@@ -1,5 +1,5 @@
 // Hospital Setup: pure rules (no data access; see ../repositories/setup.js). Each mirrors a check the database makes
-// (carehub_20270205_hospital_foundation), so the screen explains a problem before sending, and the database still
+// (carehub_20270208_hospital_foundation), so the screen explains a problem before sending, and the database still
 // decides. docs/architecture/Hospital-Phase-1-Foundation.md
 
 /** The clinical services a facility can switch on or off: only those with a working module today. */

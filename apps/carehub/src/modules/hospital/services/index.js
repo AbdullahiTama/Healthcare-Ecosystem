@@ -131,7 +131,7 @@ const STAFF_MESSAGES = [
   /^This prescription has already been dispensed/,
   /^That client is not a client of this business/,
   /^Unknown disposition/,
-  // Phase 1 (carehub_20270205_hospital_foundation)
+  // Phase 1 (carehub_20270208_hospital_foundation)
   /^Only (triage|the laboratory|imaging|the owner or a hospital administrator) /,
   /^This patient is not waiting for triage/,
   /^This lab request already has its results/,

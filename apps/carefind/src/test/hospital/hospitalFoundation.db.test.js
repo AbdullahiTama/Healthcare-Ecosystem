@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carehub_20270205_hospital_foundation (Hospital Model Phase 1) on PGlite, after the Phase 0 migrations, with the live
+// carehub_20270208_hospital_foundation (Hospital Model Phase 1) on PGlite, after the Phase 0 migrations, with the live
 // helpers and grants (hospitalFixture). Every case runs as a real signed-in role inside a rolled-back transaction.
 // docs/architecture/Hospital-Phase-1-Foundation.md
 import { describe, it, expect, beforeAll, vi } from 'vitest'

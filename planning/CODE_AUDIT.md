@@ -62,9 +62,11 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A47 | High | Data exposure (cost price, cross-business) | Any signed-in user of any business (or none: CareFind sign-up is open) could read `products.cost_price` of every product listed on CareFind through the policy "public can view listed products" (11,122 costs, 14 businesses, verified 2026-11-22) | Fixed together with A25 step 2; closes when part 2 (carehub_20270203) is applied. See Cost-Price-Access.md |
 | A48 | High | Deployment (CareFind) | CareFind production has not been deployed since 2026-10-21 (`6248c0f`): every push to `main` since builds only a Preview of the Vercel project `healthcare-ecosystem`, while `carehub` deploys to Production. 61 commits touching CareFind or shared packages are not live (fee recording, SEO pages, carefind.app canonical, among others). Verified 2026-11-23 from GitHub deployment records and the live job slots (the steps that run are exactly those of `6248c0f`) | Open: owner, Vercel project settings (see §A48) |
 | A49 | High | Scheduling | The every-minute database scheduler (`email-outbox-carehub`, `email-outbox-carefind`) has failed every run since it was created (2026-09-28; 81,475 failures each) because its Vault secrets were never set. Email, payment reconciliation, refunds, withdrawals, vendor release and order expiry run only once a day (Vercel Hobby cron) | Open: owner, Supabase Vault (see §A49) |
-| A50 | High | Hospital (authorization, foundation) | Second hospital audit (2026-11-29, Hospital-Model-Audit-2026-11-29.md), confirmed on PGlite: the department fulfilling an order can rewrite it (N3); any clinical role can set any visit status, reg no not unique (N4); the diagnosis reaches every role through the thread (N5); `javascript:` imaging links (N6); non-atomic Triage / Lab / Imaging, duplicate lab results (N7); a hospital Cashier can edit patient identity (N18). Also no facility structure, service activation, unit scope, configuration versioning or audit of views / setup / permission changes | Open: **`carehub_20270205_hospital_foundation` written and tested (35 PGlite tests), not applied**; app change ready, to deploy after it. See Hospital-Phase-1-Foundation.md |
-| A51 | High | Hospital (clinical workflow defect) | A visit sent only to the lab or imaging (or whose orders finish after dispensing) stays `at_lab` forever, and an `admitted` visit has no exit: the patient can never be registered again (N1). Lab results and imaging reports are not shown on the Doctor screen (N2) | Open: **clinical lead decision** on the post-results workflow (audit Q16) |
-| A52 | Low | Tests | The USB-scanner tests (`Purchases.test.jsx`, `Clients.scanner.test.jsx`, `Expenses.scanner.test.jsx`) fail intermittently in full CareHub runs (2026-11-29: 1, then 3 of them) and pass when run alone: they depend on key-timing timeouts under load | Open |
+| A50 | Medium | Pricing (wholesale / retail) | Pharmacy feedback 2026-11-25: optional wholesale and retail prices in Inventory, Purchases, templates and POS; the POS price guard must accept the wholesale price. Also: bulk delete hard to find, no pagination on phones, page reset after a delete, requisition cost required | Open: migration `carehub_20270205` **applied 2026-11-25** (version 20261125154202) and probed, then app deployed; owner decision on wholesale-price visibility; follow-ups listed (see §A50) |
+| A51 | High | CareFind (guests, search, sharing) | Feedback 2026-11-25: MED Market refused visitors who are not signed in (`ecommerce_products` read fails for anon through products → business_claims → `is_platform_admin`); medicine search fetched the 100 newest matches before any distance sort; shared posts sent WhatsApp the media file instead of a link | Open: app done and tested; migrations `carefind_20270206_guest_shop_read` and `carefind_20270207_nearby_product_search` **applied 2026-11-26** with owner approval and probed; app reaches users only after A48. See §A51 |
+| A52 | High | Hospital (authorization, foundation) | Second hospital audit (2026-11-29, Hospital-Model-Audit-2026-11-29.md), confirmed on PGlite: the department fulfilling an order can rewrite it (N3); any clinical role can set any visit status, reg no not unique (N4); the diagnosis reaches every role through the thread (N5); `javascript:` imaging links (N6); non-atomic Triage / Lab / Imaging, duplicate lab results (N7); a hospital Cashier can edit patient identity (N18). Also no facility structure, service activation, unit scope, configuration versioning or audit of views / setup / permission changes | Open: **`carehub_20270208_hospital_foundation` written and tested (35 PGlite tests), not applied**; app change ready, to deploy after it. See Hospital-Phase-1-Foundation.md |
+| A53 | High | Hospital (clinical workflow defect) | A visit sent only to the lab or imaging (or whose orders finish after dispensing) stays `at_lab` forever, and an `admitted` visit has no exit: the patient can never be registered again (N1). Lab results and imaging reports are not shown on the Doctor screen (N2) | Open: **clinical lead decision** on the post-results workflow (audit Q16) |
+| A54 | Low | Tests | The USB-scanner tests (`Purchases.test.jsx`, `Clients.scanner.test.jsx`, `Expenses.scanner.test.jsx`) fail intermittently in full CareHub runs (2026-11-29: 1, then 3 of them) and pass when run alone: they depend on key-timing timeouts under load | Open |
 
 ## 2. Items
 
@@ -314,7 +316,58 @@ Both Vercel projects must have the same `CRON_SECRET`. Verify after two minutes:
 `succeeded`, and `select status_code, count(*) from net._http_response group by 1` shows 200s (401 means the secret
 differs from Vercel's).
 
-### A50. Hospital authorization gaps and missing foundation (High)
+### A50. Wholesale and retail prices; bulk delete, mobile paging, requisition cost (Medium)
+
+**What (2026-11-25):** a pharmacy onboarded in Lagos needs a wholesale and a retail price on the same product, both
+optional, in Stock Inventory, Purchases, the upload templates and the POS. A product had one price, and
+`guard_sale_item_prices` refuses any other price from staff without "Edit prices", so a wholesale sale by a Cashier would
+fail. Same report: bulk delete in Stock Management was not found (the actions appeared only after ticking a row);
+Previous / Next were missing on phones (the shared DataTable's phone list had no pagination); lists went back to page 1
+after every delete; a requisition could not be saved without a cost.
+
+**Done (app, tested):** everything in [Wholesale-and-Retail-Prices.md](../docs/architecture/Wholesale-and-Retail-Prices.md).
+**Migration:** `carehub_20270205_wholesale_retail_prices` (column, guard accepts either catalogue price, column grant);
+PGlite-tested; **applied 2026-11-25 with owner approval** (version 20261125154202) and probed live (staff without "Edit
+prices": retail and wholesale accepted, any other price refused; rolled back), then the app was pushed. Evidence in the
+migration header.
+
+**Open:**
+1. Owner decision: the wholesale price is readable by whoever can read the product row, which includes any signed-in
+   user for products listed on CareFind (as for the retail price). Keep, or make it private to the business (revoke the
+   column, read it through a checked function like `product_costs()`).
+2. Follow-up: `edit_purchase` rebuilds line items without `wholesale`, so an edited purchase stops showing the wholesale
+   price its lines were recorded with (the products keep theirs), and a product first created while editing a purchase
+   gets no wholesale price.
+3. Follow-up: CareFind shows the retail price only; a wholesale-only product shows like the products already at ₦0.
+   Decide what CareFind should show (it is frozen at 2026-10-21 by A48 in any case).
+4. Follow-up: the master-catalogue push carries the retail price only.
+
+### A51. CareFind: guests blocked from MED Market; search not location-aware; shares send files (High)
+
+**What (verified 2026-11-25):** (1) as `anon`, `select … from ecommerce_products` fails with 42501 "permission denied
+for function is_platform_admin": the shop's public policy reads `products`, whose policy reads `business_claims`, whose
+policy calls a function anon may not execute; the shop then says "Sign in to browse the shop". Every other public page
+already worked for guests. (2) Products search fetched the 100 newest matches (13,988 listed) and sorted by distance only
+with "Near me" on, so nearby pharmacies were often never fetched; the search text went unescaped into a PostgREST
+`or()` filter. (3) `utils/share.js` attached the downloaded image / video file to the share sheet for posts and news.
+
+**Not done on purpose:** letting anon execute `is_platform_admin` (or scoping the claims policy) would open `products`,
+and with it `cost_price` (A25 / A47 part 2 not applied), to the internet.
+
+**Done (app, tested):** see [CareFind-Guest-Access-Nearby-Search-and-Link-Sharing.md](../docs/architecture/CareFind-Guest-Access-Nearby-Search-and-Link-Sharing.md).
+**Migrations (PGlite-tested):** `carefind_20270206_guest_shop_read` (checked helper in the shop policy; `reorder_level` on
+the public view) and `carefind_20270207_nearby_product_search` (ranked search function), **applied 2026-11-26 with owner
+approval** (versions 20261126104459, 20261126104543) and probed live as anon: guests see the same 8 shop items as a
+signed-in shopper, cost price still refused; search from Yaba returns nearest in-stock matches first. Evidence in the
+migration headers.
+
+**Open:**
+1. Owner: A48. CareFind production is frozen at 2026-10-21; none of the app changes reach users until it deploys.
+2. Follow-up: video posts have no stored thumbnail, so their preview card shows the CareFind icon; generating a
+   thumbnail at upload would give a real frame.
+3. Follow-up: `search_carefind_products` takes about 0.4-0.5 s over 13,991 products (substring match on every row). If the
+   catalogue grows or search feels slow, add a trigram index on lower(name) / lower(generic_name).
+### A52. Hospital authorization gaps and missing foundation (High)
 
 **Evidence (2026-11-29, PGlite, the Phase 0 migrations as applied):**
 - a pharmacist rewrote `prescriptions.medicines`;
@@ -327,13 +380,13 @@ differs from Vercel's).
 
 Details: [Hospital-Model-Audit-2026-11-29.md](../docs/architecture/Hospital-Model-Audit-2026-11-29.md) §D (N3–N18).
 
-**Fix (not applied):** `supabase/migrations/carehub_20270205_hospital_foundation.sql` and the app change described in
+**Fix (not applied):** `supabase/migrations/carehub_20270208_hospital_foundation.sql` and the app change described in
 [Hospital-Phase-1-Foundation.md](../docs/architecture/Hospital-Phase-1-Foundation.md). Tests:
 `apps/carefind/src/test/hospital/hospitalFoundation.db.test.js`.
 
 **Close by:** pre-check, rehearsal, owner approval, apply, live probe, then deploy (§7 of the Phase 1 note).
 
-### A51. Hospital visits that never close; results not shown to the doctor (High, clinical decision)
+### A53. Hospital visits that never close; results not shown to the doctor (High, clinical decision)
 
 **Evidence:** probe P4 (2026-11-29):
 - `complete_hospital_consultation` with only a lab test leaves the visit `at_lab`;

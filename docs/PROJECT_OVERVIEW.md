@@ -145,6 +145,7 @@ and database migrations on PGlite. On 2026-11-02 CareHub had 304 test files and 
 | Inventory upload accounting for every row, purchase debts reported, supplier phone in Purchases, POS out-of-stock price | [architecture/Bulk-Uploads-and-Debt-Linking.md](architecture/Bulk-Uploads-and-Debt-Linking.md) |
 | Expense budgets, including Set new budget and budget history | [architecture/Expense-Budgets.md](architecture/Expense-Budgets.md) |
 | Cost price at the POS (who sees it, what it shows) | [architecture/POS-Cost-Visibility.md](architecture/POS-Cost-Visibility.md) |
+| Wholesale and retail prices (Inventory, Purchases, templates, POS); bulk stock delete; mobile pagination; optional requisition cost | [architecture/Wholesale-and-Retail-Prices.md](architecture/Wholesale-and-Retail-Prices.md) |
 | Hospital Model: current state, defects and gap analysis against the hospital upgrade specification | [architecture/Hospital-Model-Current-State-and-Gap-Analysis.md](architecture/Hospital-Model-Current-State-and-Gap-Analysis.md) |
 | Hospital Model second audit (2026-11-29): new defects N1–N19, full gap matrix, dependency graph, phased plan | [architecture/Hospital-Model-Audit-2026-11-29.md](architecture/Hospital-Model-Audit-2026-11-29.md) |
 | Hospital Model Phase 1 (foundation): facility structure and services, unit scope, hospital roles, configuration versions, audit events; migration not yet applied | [architecture/Hospital-Phase-1-Foundation.md](architecture/Hospital-Phase-1-Foundation.md) |
@@ -154,6 +155,7 @@ and database migrations on PGlite. On 2026-11-02 CareHub had 304 test files and 
 | Maps: Google Maps display with OpenStreetMap fallback, the browser key and its restrictions | [architecture/Maps.md](architecture/Maps.md) |
 | Security advisor baseline: what was fixed, what is accepted and why | [architecture/Security-Advisor-Baseline.md](architecture/Security-Advisor-Baseline.md) |
 | Cost price as a data-level permission: who may read products.cost_price, product_costs() | [architecture/Cost-Price-Access.md](architecture/Cost-Price-Access.md) |
+| CareFind for guests (MED Market without an account), nearby-first medicine search, sharing links instead of files | [architecture/CareFind-Guest-Access-Nearby-Search-and-Link-Sharing.md](architecture/CareFind-Guest-Access-Nearby-Search-and-Link-Sharing.md) |
 | CareFind SEO and AI search visibility: crawler pages, structured data, slug URLs, sitemaps, IndexNow | [architecture/SEO-and-AI-Search-Visibility.md](architecture/SEO-and-AI-Search-Visibility.md) |
 | Production readiness, performance | [architecture/Production-Readiness.md](architecture/Production-Readiness.md), [architecture/Performance-and-Resilience.md](architecture/Performance-and-Resilience.md) |
 | Linting | [architecture/Linting.md](architecture/Linting.md) |

@@ -1,6 +1,6 @@
 # Hospital Model Phase 1: Foundation
 
-**Status:** implemented and tested on 2026-11-29. **The migration is not applied.** `carehub_20270205_hospital_foundation`
+**Status:** implemented and tested on 2026-11-29. **The migration is not applied.** `carehub_20270208_hospital_foundation`
 waits for owner approval, a rehearsal and a live probe; the app change must be deployed only after it is live (§8).
 
 **Builds on:** [Hospital-Phase-0.md](Hospital-Phase-0.md) (applied 2026-11-17) and the second audit,
@@ -60,7 +60,7 @@ There is no hospital-specific API middleware: CareHub's API for clinical data *i
 DEFINER functions (no Vercel handler touches a hospital table). Authorization therefore lives in the database, the one
 place every client (screen, script, direct API call) passes through.
 
-## 3. Database changes (`supabase/migrations/carehub_20270205_hospital_foundation.sql`)
+## 3. Database changes (`supabase/migrations/carehub_20270208_hospital_foundation.sql`)
 
 New tables: `hospital_units`, `hospital_services`, `hospital_facility_settings`, `hospital_staff_assignments`,
 `hospital_config_versions`, `hospital_audit_events`.

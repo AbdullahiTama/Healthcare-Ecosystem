@@ -44,7 +44,7 @@ export function createHospitalRepository(request = sbFetch) {
       return rpc('dispense_prescription', { p_prescription_id: prescriptionId })
     },
 
-    // ── Phase 1 (carehub_20270205_hospital_foundation; docs/architecture/Hospital-Phase-1-Foundation.md) ──
+    // ── Phase 1 (carehub_20270208_hospital_foundation; docs/architecture/Hospital-Phase-1-Foundation.md) ──
 
     /** The caller's clinical modules and whether they may configure the facility: the database's own answer. */
     myAccess(businessId) {

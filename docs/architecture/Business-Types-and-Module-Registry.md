@@ -73,7 +73,7 @@ Checklist:
    which business types have `reception`/`triage`/`doctor`/`rx_inbox`/`lab`/`imaging` and which preset role has which. Changing a
    clinical module's `types`, or a preset role's clinical `nav`, needs the same change there in a migration, or the screen and
    the database disagree (see [Hospital-Phase-0.md](Hospital-Phase-0.md) §2). Since Phase 1 the presets live in
-   `hospital_role_nav` (carehub_20270205), `hospital-setup` is a hospital-only module decided by `hospital_can_configure`,
+   `hospital_role_nav` (carehub_20270208), `hospital-setup` is a hospital-only module decided by `hospital_can_configure`,
    and `src/lib/__tests__/permissions.hospital.test.js` fails if the JS and SQL presets differ. At runtime the menu also
    follows the database's own answer (`hospital_my_access` → `getNavItems` context `hospitalAccess`): see
    [Hospital-Phase-1-Foundation.md](Hospital-Phase-1-Foundation.md).

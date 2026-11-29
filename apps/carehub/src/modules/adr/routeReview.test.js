@@ -35,11 +35,11 @@ describe('routeReview helpers', () => {
 describe('company notification recipients follow the real permission model', () => {
   it('SQL preset list equals the preset roles without pv-tracker', () => {
     // The latest migration that (re-)creates adr_tracker_recipients holds the live list (carehub_20261114, then
-    // carehub_20270205 when the hospital presets were added).
+    // carehub_20270208 when the hospital presets were added).
     const dir = resolve(process.cwd(), '../../supabase/migrations')
     const latest = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
       .filter((f) => /FUNCTION public\.adr_tracker_recipients/.test(readFileSync(resolve(dir, f), 'utf8'))).pop()
-    expect(latest).toBe('carehub_20270205_hospital_foundation.sql')
+    expect(latest).toBe('carehub_20270208_hospital_foundation.sql')
     const sql = readFileSync(resolve(dir, latest), 'utf8')
     const body = sql.slice(sql.lastIndexOf('FUNCTION public.adr_tracker_recipients'))
     const m = body.match(/s\.role = ANY \(ARRAY\[([^\]]+)\]\)/)

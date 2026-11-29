@@ -3,7 +3,7 @@ import { hospitalRepository } from './repositories'
 import { hospitalAccessFrom } from './services'
 
 // The database's answer to "which hospital screens may this person use here?" (hospital_my_access,
-// carehub_20270205): the clinical modules after service activation and role, and whether they may configure the
+// carehub_20270208): the clinical modules after service activation and role, and whether they may configure the
 // facility. BusinessDashboard passes it to getNavItems as context.hospitalAccess, so the menu and the route guards
 // never offer a screen the database would refuse.
 //

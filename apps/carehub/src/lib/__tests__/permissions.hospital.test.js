@@ -68,8 +68,8 @@ describe('hospital roles', () => {
     expect(ROLES['Hospital Administrator'].canManageStaff).toBe(false)
   })
 
-  it('the presets agree with the database (hospital_role_nav in carehub_20270205)', () => {
-    const sql = readFileSync(fileURLToPath(new URL('../../../../../supabase/migrations/carehub_20270205_hospital_foundation.sql', import.meta.url)), 'utf8')
+  it('the presets agree with the database (hospital_role_nav in carehub_20270208)', () => {
+    const sql = readFileSync(fileURLToPath(new URL('../../../../../supabase/migrations/carehub_20270208_hospital_foundation.sql', import.meta.url)), 'utf8')
     const body = sql.match(/FUNCTION public\.hospital_role_nav[\s\S]*?\$\$;/)[0]
     const sqlMap = Object.fromEntries([...body.matchAll(/WHEN '([^']+)'\s+THEN ARRAY\[([^\]]*)\]/g)]
       .map(([, role, list]) => [role, [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort()]))

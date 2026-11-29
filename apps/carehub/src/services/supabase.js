@@ -455,7 +455,7 @@ export async function updateRequisition(id, data) { return sbFetch('requisitions
 
 // PATIENTS (hospital). Every clinical write that moves a visit or completes an order (registration, triage,
 // consultation, lab, imaging, dispensing) is a database function called through modules/hospital/repositories, and the
-// database refuses the old direct writes (carehub_20270205). These are the remaining reads and the staff thread.
+// database refuses the old direct writes (carehub_20270208). These are the remaining reads and the staff thread.
 export async function getPatients(businessId, opts = {}) {
   let q = 'patients?business_id=eq.' + businessId + '&order=created_at.desc&select=*'
   if (opts.status) q += '&status=eq.' + opts.status

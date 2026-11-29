@@ -1,7 +1,7 @@
 import { sbFetch } from '../../../services/supabase'
 
 // ── Hospital Setup repository ─────────────────────────────────────────────────
-// Facility configuration for the Hospital Model (carehub_20270205_hospital_foundation): the clinical services the
+// Facility configuration for the Hospital Model (carehub_20270208_hospital_foundation): the clinical services the
 // facility provides, its departments / units / rooms / wards / beds / service points, which staff work in which unit,
 // the unit-scope setting, and the audit trail. The database decides who may read and change each
 // (hospital_member / hospital_can_configure); every request here is also scoped by business_id.

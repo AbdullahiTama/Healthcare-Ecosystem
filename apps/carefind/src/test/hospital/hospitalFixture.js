@@ -26,7 +26,7 @@ export const MIGRATIONS = {
   baseline: read('carehub_20270123_hospital_schema_baseline.sql'),
   access: read('carehub_20270124_hospital_access.sql'),
   identity: read('carehub_20270125_hospital_identity_and_workflow.sql'),
-  foundation: read('carehub_20270205_hospital_foundation.sql'),
+  foundation: read('carehub_20270208_hospital_foundation.sql'),
 }
 
 // What delete_clients reads (live foreign keys to clients, 2026-11-10, as clientBulkDelete.db.test.js), then the
@@ -102,7 +102,7 @@ export const SEED_SQL = `
 
 /**
  * A fresh database at the requested step: 'baseline' (live today), 'access' (+ carehub_20270124),
- * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270205, Phase 1). `seed` adds the live-like patients and clinical rows before the migrations run,
+ * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1). `seed` adds the live-like patients and clinical rows before the migrations run,
  * and `beforeIdentity` is SQL run (as the database owner) just before carehub_20270125.
  */
 export async function createHospitalDb({ upTo = 'access', seed = true, beforeIdentity = '' } = {}) {

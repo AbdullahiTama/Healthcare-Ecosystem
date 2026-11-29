@@ -145,7 +145,7 @@ export const ROLES = {
     label: 'Doctor',
   },
   // Hospital roles added with Hospital Model Phase 1 (docs/architecture/Hospital-Phase-1-Foundation.md). The database
-  // mirrors each preset's clinical entries in hospital_role_nav (carehub_20270205); permissions.test.js keeps the two
+  // mirrors each preset's clinical entries in hospital_role_nav (carehub_20270208); permissions.test.js keeps the two
   // in step. A department lead or a specialist is not a role: it is a Doctor (or any role) assigned to a unit in
   // Hospital Setup, with "lead" ticked for the lead.
   Radiographer: {
