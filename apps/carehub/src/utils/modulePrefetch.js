@@ -41,6 +41,7 @@ const MODULE_IMPORTS = {
   rx_inbox: () => import('../pages/dashboard/hospital/RxInbox'),
   lab: () => import('../pages/dashboard/hospital/Lab'),
   imaging: () => import('../pages/dashboard/hospital/Imaging'),
+  'hospital-setup': () => import('../modules/hospital/HospitalSetup'),
   overview: () => import('../modules/overview/Overview'),
   'adr-reports': () => import('../modules/adr/AdrReportPage'),
 }
@@ -56,6 +57,8 @@ const ROLE_PRIORITY = {
   Nurse: ['dashboard', 'triage', 'clients'],
   Doctor: ['dashboard', 'doctor', 'consultation', 'clients'],
   'Lab Technician': ['dashboard', 'lab', 'clients'],
+  Radiographer: ['dashboard', 'imaging', 'clients'],
+  'Hospital Administrator': ['dashboard', 'hospital-setup'],
 }
 
 // Default priority for custom roles

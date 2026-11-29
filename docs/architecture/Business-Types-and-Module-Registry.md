@@ -72,7 +72,11 @@ Checklist:
    **Clinical modules are also enforced by the database** (`hospital_clinical_modules`, carehub_20270124_hospital_access): it mirrors
    which business types have `reception`/`triage`/`doctor`/`rx_inbox`/`lab`/`imaging` and which preset role has which. Changing a
    clinical module's `types`, or a preset role's clinical `nav`, needs the same change there in a migration, or the screen and
-   the database disagree (see [Hospital-Phase-0.md](Hospital-Phase-0.md) §2).
+   the database disagree (see [Hospital-Phase-0.md](Hospital-Phase-0.md) §2). Since Phase 1 the presets live in
+   `hospital_role_nav` (carehub_20270205), `hospital-setup` is a hospital-only module decided by `hospital_can_configure`,
+   and `src/lib/__tests__/permissions.hospital.test.js` fails if the JS and SQL presets differ. At runtime the menu also
+   follows the database's own answer (`hospital_my_access` → `getNavItems` context `hospitalAccess`): see
+   [Hospital-Phase-1-Foundation.md](Hospital-Phase-1-Foundation.md).
 6. ADR — add it to `getModuleTypeFromBusinessType` only.
 7. Tests — the `signup taxonomy (config/constants.js BUSINESS_TYPES)` block in `src/lib/__tests__/permissions.test.js` iterates `BUSINESS_TYPES` directly, so a new type is automatically held to: non-empty owner nav, wallet reachable, no clinical/enterprise leaks (`manufacturer_importer` and `wholesale` are the sign-up types allowed the enterprise set; both are still held to no clinical modules).
 

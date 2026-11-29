@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Stethoscope, AlertTriangle, Pill as PillIcon, Microscope, Scan, Send, MessageCircle, CheckCircle, Check, Plus, Search as SearchIcon } from 'lucide-react'
 import { useAuth } from '../../../providers/AuthProvider'
-import { getPatients, getTriage, getPatientMessages } from '../../../services/supabase'
+import { getPatients } from '../../../services/supabase'
 import { hospitalRepository } from '../../../modules/hospital/repositories'
 import { consultationPayload, consultationProblem, hospitalErrorMessage, VISIT_STATUS_LABEL } from '../../../modules/hospital/services'
 import { fmt } from '../../../lib/utils'
@@ -20,7 +20,9 @@ export default function Doctor({ brand, products }) {
   const [triageData, setTriageData] = useState(null)
   const [messages, setMessages] = useState([])
   const [newMessage, setNewMessage] = useState('')
-  const [labResults, setLabResults] = useState([])
+  // The chart: the patient's details from their client record, the latest triage and the thread, read in one
+  // audited request (hospital_encounter_summary). 'error' is shown, never hidden: the allergy banner depends on it.
+  const [chart, setChart] = useState({ status: 'idle', patient: null })
   const [consult, setConsult] = useState({})
   const [meds, setMeds] = useState([])
   const [medSearch, setMedSearch] = useState('')
@@ -61,11 +63,20 @@ export default function Doctor({ brand, products }) {
     setDestinations({ pharmacy: false, lab: false, imaging: false })
     setLabTests([]); setLabTestInput('')
     setImagingRequests([{ scan_type: '', body_part: '', clinical_info: '' }])
+    await loadChart(p)
+  }
+
+  async function loadChart(p) {
+    setTriageData(null); setMessages([]); setChart({ status: 'loading', patient: null })
     try {
-      const [t, msgs] = await Promise.all([getTriage(p.id), getPatientMessages(p.id)])
-      setTriageData(t)
-      setMessages(msgs || [])
-    } catch (e) {}
+      const summary = await hospitalRepository.encounterSummary(p.id)
+      setTriageData(summary?.triage || null)
+      setMessages(Array.isArray(summary?.messages) ? summary.messages : [])
+      setChart({ status: 'ready', patient: summary?.patient || null })
+    } catch (e) {
+      console.error('[Doctor] chart not loaded', e)
+      setChart({ status: 'error', patient: null, message: hospitalErrorMessage(e, 'Could not load this patient\'s triage notes and allergies.') })
+    }
   }
 
   const medicines = (products || []).filter(p => (p.cat || p.category) === 'Medicines' && (p.name.toLowerCase().includes(medSearch.toLowerCase()) || (p.generic_name || '').toLowerCase().includes(medSearch.toLowerCase())))
@@ -101,8 +112,15 @@ export default function Doctor({ brand, products }) {
       </div>
       <Card style={{ padding: '14px', marginBottom: '14px', background: bg }}>
         <div style={{ fontSize: '12px', fontWeight: '700', color: gray600, marginBottom: '10px' }}>Patient Summary</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '10px' }}>
-          {[['Name', selected.full_name], ['Reg No.', selected.reg_no], ['Gender', selected.gender || 'Not set'], ['DOB', selected.date_of_birth || 'Not set'], ['Department', selected.department || 'Not set'], ['Doctor', selected.assigned_doctor || 'Not set'], ['Insurance', selected.insurance || 'Not set']].map(([l, v]) => (
+        {chart.status === 'loading' && <div role='status' style={{ fontSize: '12px', color: gray500, marginBottom: '8px' }}>Loading triage notes and allergies…</div>}
+        {chart.status === 'error' && (
+          <div role='alert' style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', padding: '8px 10px', marginBottom: '10px', borderRadius: theme.radius.sm, background: warningBg, border: `1px solid ${warning}`, fontSize: '12px', color: navy, fontWeight: '700' }}>
+            <span><AlertTriangle size={12} aria-hidden='true' /> {chart.message} Allergies and vitals are not shown: do not assume there are none.</span>
+            <GhostBtn onClick={() => loadChart(selected)}>Try again</GhostBtn>
+          </div>
+        )}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px', marginBottom: '10px' }}>
+          {(() => { const pt = chart.patient || selected; return [['Name', pt.full_name], ['Reg No.', selected.reg_no], ['Gender', pt.gender || 'Not set'], ['DOB', pt.date_of_birth || 'Not set'], ['Department', selected.department || 'Not set'], ['Doctor', selected.assigned_doctor || 'Not set'], ['Insurance', pt.insurance || 'Not set']] })().map(([l, v]) => (
             <div key={l}><div style={{ fontSize: '10px', color: gray400, fontWeight: '700' }}>{l}</div><div style={{ fontSize: '12px', fontWeight: '600', color: navy }}>{v}</div></div>
           ))}
         </div>
@@ -110,7 +128,7 @@ export default function Doctor({ brand, products }) {
           <>
             <div style={{ borderTop: `1px solid ${border}`, paddingTop: '10px', marginTop: '4px' }}>
               <div style={{ fontSize: '12px', fontWeight: '700', color: gray600, marginBottom: '8px' }}>Vitals from Nurse</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: '6px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(80px, 1fr))', gap: '6px' }}>
                 {[['BP', triageData.bp], ['Pulse', triageData.pulse], ['Temp', triageData.temperature], ['SpO2', triageData.spo2], ['Weight', triageData.weight], ['Height', triageData.height]].filter(([, v]) => v).map(([l, v]) => (
                   <div key={l} style={{ padding: '5px 8px', borderRadius: theme.radius.sm, background: 'white', border: `1px solid ${border}` }}>
                     <div style={{ fontSize: '9px', color: gray400, fontWeight: '700' }}>{l}</div>
@@ -132,7 +150,7 @@ export default function Doctor({ brand, products }) {
           <Inp label='Primary Diagnosis *' value={consult.dx1} onChange={v => c('dx1', v)} placeholder='e.g. Hypertensive crisis, Malaria, Peptic Ulcer Disease' required />
           <Inp label='Secondary Diagnosis (optional)' value={consult.dx2} onChange={v => c('dx2', v)} placeholder='Additional diagnosis...' />
           <Textarea label='Clinical Notes' value={consult.notes} onChange={v => c('notes', v)} placeholder='Additional observations...' rows={2} />
-          <Inp label='Doctor Name' value={consult.doctorName} onChange={v => c('doctorName', v)} placeholder='Your name' />
+          <div style={{ fontSize: '12px', color: gray500 }}>Saved under your name: {staffName}</div>
         </div>
       </Card>
       <Card style={{ padding: '20px', marginBottom: '14px' }}>

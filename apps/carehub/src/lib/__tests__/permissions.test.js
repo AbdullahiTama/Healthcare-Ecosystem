@@ -91,7 +91,7 @@ describe('permissions role matrix', () => {
   it('lists every role the app supports', () => {
     expect(ROLE_LIST).toEqual([
       'Owner', 'Manager', 'Pharmacist', 'Therapist', 'Receptionist',
-      'Cashier', 'Nurse', 'Doctor', 'Lab Technician',
+      'Cashier', 'Nurse', 'Doctor', 'Lab Technician', 'Radiographer', 'Hospital Administrator',
     ])
   })
 
@@ -249,7 +249,7 @@ describe('module registry (business type → modules)', () => {
     // Spot-check that the derived exports still match the pre-registry shapes.
     // Counts reflect wallet + mastercatalog + ecommerce + transfers being ALL_TYPES (added after initial registry) + discovery for enterprise + pv-tracker for enterprise.
     expect(ALL_NAV_DEFAULT.length).toBe(21)
-    expect(ALL_NAV_HOSPITAL.length).toBe(25)
+    expect(ALL_NAV_HOSPITAL.length).toBe(26) // + hospital-setup (Hospital Model Phase 1)
     expect(ALL_NAV_ENTERPRISE.length).toBe(19) // the Business Directory, Business Discovery and Territory Intelligence are platform-admin-only
     expect(ALL_NAV_ENTERPRISE.map(([id]) => id)).toContain('pv-tracker')
     expect(ALL_NAV_DEFAULT[0]).toEqual(['overview', expect.anything(), 'Overview'])
@@ -262,8 +262,14 @@ describe('module registry (business type → modules)', () => {
     expect(rolesForType('pharmacy')).not.toContain('Nurse')
     expect(rolesForType('pharmacy')).toContain('Pharmacist')
     expect(rolesForType('pharmacy')).toContain('Therapist')
-    expect(rolesForType('hospital')).not.toContain('Pharmacist')
+    // Hospital Model Phase 1: a hospital pharmacy runs Rx Inbox, so hospitals are offered the Pharmacist (the database
+    // already mapped it to rx_inbox), plus the Radiographer and Hospital Administrator.
+    expect(rolesForType('hospital')).toContain('Pharmacist')
+    expect(rolesForType('hospital')).toContain('Radiographer')
+    expect(rolesForType('hospital')).toContain('Hospital Administrator')
     expect(rolesForType('hospital')).not.toContain('Therapist')
+    expect(rolesForType('laboratory')).not.toContain('Radiographer')
+    expect(rolesForType('pharmacy')).not.toContain('Hospital Administrator')
     expect(rolesForType('hospital')).toContain('Doctor')
     expect(rolesForType('hospital')).toContain('Lab Technician')
     expect(rolesForType('wholesale')).toEqual([])

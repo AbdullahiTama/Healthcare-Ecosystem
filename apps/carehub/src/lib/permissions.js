@@ -6,7 +6,7 @@ import {
   Truck, Search, Building2, User, BarChart2, Settings, UserCheck, Activity,
   Stethoscope, Pill, Microscope, Scan, Radio, FileText, Factory, Boxes, Map as MapIcon, Mail,
   ClipboardList, LayoutDashboard, Layers, AlertTriangle, FileCheck, CalendarClock, Store,
-  MapPin, ListChecks, Sliders, ArrowLeftRight, Wallet, BookOpen,
+  MapPin, ListChecks, Sliders, ArrowLeftRight, Wallet, BookOpen, Hospital,
 } from 'lucide-react'
 
 export const ROLES = {
@@ -14,7 +14,7 @@ export const ROLES = {
     // `discovery` (Facility Discovery) is gated to manufacturers and wholesalers by the registry; listing it here gives
     // their owner, and so a representative running their own account (its Owner), location-based facility search in
     // both operating models (Importer-Operating-Models.md, spec 5.1).
-    nav: ['overview','dashboard','pos','inventory','mastercatalog','transfers','clients','appointments','consultation','expenses','debts','purchases','demand','staff','wallet','reports','adr-reports','pv-tracker','settings','carefind','locations','warehouses','territories','messages','stock','orders','activity','discovery','reception','triage','doctor','rx_inbox','lab','imaging','ecommerce'],
+    nav: ['overview','dashboard','pos','inventory','mastercatalog','transfers','clients','appointments','consultation','expenses','debts','purchases','demand','staff','wallet','reports','adr-reports','pv-tracker','settings','carefind','locations','warehouses','territories','messages','stock','orders','activity','discovery','reception','triage','doctor','rx_inbox','lab','imaging','hospital-setup','ecommerce'],
     canEditPrice: true,
     canEditStock: true,
     canDelete: true,
@@ -143,6 +143,44 @@ export const ROLES = {
     canMakeSales: false,
     canViewSettings: false,
     label: 'Doctor',
+  },
+  // Hospital roles added with Hospital Model Phase 1 (docs/architecture/Hospital-Phase-1-Foundation.md). The database
+  // mirrors each preset's clinical entries in hospital_role_nav (carehub_20270205); permissions.test.js keeps the two
+  // in step. A department lead or a specialist is not a role: it is a Doctor (or any role) assigned to a unit in
+  // Hospital Setup, with "lead" ticked for the lead.
+  Radiographer: {
+    nav: ['dashboard','imaging','clients','transfers'],
+    canEditPrice: false,
+    canEditStock: false,
+    canDelete: false,
+    canViewReports: false,
+    canExportReports: false,
+    canManageStaff: false,
+    canEditPurchases: false,
+    canViewFinance: false,
+    canViewCostPrice: false,
+    canAdjustClientTotals: false,
+    canMakeSales: false,
+    canViewSettings: false,
+    label: 'Radiographer',
+  },
+  // Configures the facility (departments, wards, beds, services, unit assignments, configuration versions); reads no
+  // clinical record. Staff management stays with the Owner or a role granted "Manage staff".
+  'Hospital Administrator': {
+    nav: ['dashboard','hospital-setup'],
+    canEditPrice: false,
+    canEditStock: false,
+    canDelete: false,
+    canViewReports: false,
+    canExportReports: false,
+    canManageStaff: false,
+    canEditPurchases: false,
+    canViewFinance: false,
+    canViewCostPrice: false,
+    canAdjustClientTotals: false,
+    canMakeSales: false,
+    canViewSettings: false,
+    label: 'Hospital Administrator',
   },
   'Lab Technician': {
     nav: ['dashboard','lab','clients','transfers'],
@@ -325,6 +363,9 @@ export const MODULES = {
   // The lab bench serves hospitals and stand-alone laboratories.
   lab: { label: 'Laboratory', icon: Microscope, types: [...HOSPITAL_TYPES, 'laboratory'], section: 'clinical' },
   imaging: { label: 'Imaging', icon: Scan, types: HOSPITAL_TYPES, section: 'clinical' },
+  // Facility configuration (departments, wards, beds, services, assignments, audit trail). The database decides who
+  // may use it (hospital_can_configure); roles grant it like any module.
+  'hospital-setup': { label: 'Hospital Setup', icon: Hospital, types: HOSPITAL_TYPES, section: 'admin' },
   // The rep's own field tool: check in, log visits, their reports. The key stays `activity` so stored role
   // permissions keep working.
   activity: { label: 'Field', icon: Radio, types: ENTERPRISE_TYPES, section: 'field' },
@@ -383,7 +424,7 @@ const NAV_ORDER = {
    default: ['overview', 'dashboard', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'appointments', 'consultation', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'settings'],
     // Clinics lead with the appointment book and consultation notes.
     clinic: ['overview', 'dashboard', 'appointments', 'consultation', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'settings'],
-    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'settings'],
+    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'hospital-setup', 'settings'],
     enterprise: ['overview', 'dashboard', 'activity', 'field-reports', 'field-map', 'field-customers', 'field-checkins', 'field-approvals', 'field-places', 'field-fields', 'discovery', 'orders', 'warehouses', 'stock', 'mastercatalog', 'transfers', 'staff', 'representatives', 'company-account', 'territories', 'messages', 'wallet', 'reports', 'adr-reports', 'pv-tracker', 'carefind', 'ecommerce', 'settings'],
 }
 
@@ -464,8 +505,19 @@ export function isRoleGrantable(id) {
 // (staff with role Owner, not the owner by email) does not pass, so the page could only fail for them.
 export const REP_ACCOUNT_HIDDEN = ['overview', 'locations', 'mastercatalog', 'carefind', 'ecommerce', 'warehouses', 'staff', 'wallet', 'field-fields', 'field-places']
 
-// context: { isMainAccount, accountKind, isRepresentative } from the signed-in account (BusinessDashboard). Omitted, it
-// changes nothing, so callers that do not know it (role editor, eligibility checks) keep today's answer.
+// context: { isMainAccount, accountKind, isRepresentative, hospitalAccess } from the signed-in account
+// (BusinessDashboard). Omitted, it changes nothing, so callers that do not know it (role editor, eligibility checks)
+// keep today's answer. hospitalAccess = { modules, canConfigure } is the database's own answer
+// (hospital_my_access): when present, a clinical module or Hospital Setup shows only if the database also allows it,
+// so a service switched off, or a role the database does not recognise, never shows a screen that would load nothing.
+export const HOSPITAL_SCOPED = new Set(['reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'hospital-setup'])
+
+function hospitalAllows(id, hospitalAccess) {
+  if (!hospitalAccess || !HOSPITAL_SCOPED.has(id)) return true
+  if (id === 'hospital-setup') return !!hospitalAccess.canConfigure
+  return Array.isArray(hospitalAccess.modules) && hospitalAccess.modules.includes(id)
+}
+
 export function getNavItems(role, businessType, customRoles = {}, context = {}) {
   const perms = getPerms(role, customRoles)
   // A manufacturer's or wholesaler's unrecognised staff role is a field rep unless its name marks a manager
@@ -475,6 +527,7 @@ export function getNavItems(role, businessType, customRoles = {}, context = {}) 
   return getModulesForType(businessType).filter(item => {
     const module = MODULES[item[0]]
     if (context.accountKind === 'rep_account' && REP_ACCOUNT_HIDDEN.includes(item[0])) return false
+    if (!hospitalAllows(item[0], context.hospitalAccess)) return false
     return module.access ? accessAllows(module, { role, perms, context }) : nav.includes(item[0])
   })
 }
@@ -569,7 +622,7 @@ export function isModuleActive(id, pathname) {
   return pathname.split('/').pop() === id
 }
 
-export const ROLE_LIST = ['Owner', 'Manager', 'Pharmacist', 'Therapist', 'Receptionist', 'Cashier', 'Nurse', 'Doctor', 'Lab Technician']
+export const ROLE_LIST = ['Owner', 'Manager', 'Pharmacist', 'Therapist', 'Receptionist', 'Cashier', 'Nurse', 'Doctor', 'Lab Technician', 'Radiographer', 'Hospital Administrator']
 
 // Preset roles offered when adding/editing staff, scoped to the business type so
 // a pharmacy is never offered Doctor/Lab Technician and a hospital is never
@@ -579,7 +632,7 @@ export const ROLE_LIST = ['Owner', 'Manager', 'Pharmacist', 'Therapist', 'Recept
 // that type's modules can actually show its nav (no Pharmacist at a cosmetics
 // shop, no Doctor at a laboratory).
 export const ROLES_FOR_TYPE = {
-  hospital: ['Owner', 'Manager', 'Receptionist', 'Nurse', 'Doctor', 'Lab Technician', 'Cashier'],
+  hospital: ['Owner', 'Manager', 'Hospital Administrator', 'Receptionist', 'Nurse', 'Doctor', 'Pharmacist', 'Lab Technician', 'Radiographer', 'Cashier'],
   retail: ['Owner', 'Manager', 'Pharmacist', 'Therapist', 'Receptionist', 'Cashier'],
   enterprise: [],
   clinic: ['Owner', 'Manager', 'Receptionist', 'Doctor', 'Cashier'],

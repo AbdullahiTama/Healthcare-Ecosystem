@@ -2,11 +2,10 @@ import { useState, useEffect } from 'react'
 import { UserCheck, CheckCircle, Bell, Users, Hourglass, BedDouble, ArrowUpRight, Siren, Search as SearchIcon } from 'lucide-react'
 import { getPatients } from '../../../services/supabase'
 import { hospitalRepository } from '../../../modules/hospital/repositories'
-import { formFromClient, clientDetailsToSave, registrationProblem, hospitalErrorMessage } from '../../../modules/hospital/services'
+import { formFromClient, clientDetailsToSave, registrationProblem, hospitalErrorMessage, departmentOptions } from '../../../modules/hospital/services'
 import { todayDate, genId } from '../../../lib/utils'
-import { NIG_STATES } from '../../../config/constants'
 import { theme } from '../../../styles/theme'
-import { Card, StatCard, SectionHead, Inp, Sel, GhostBtn, TealBtn, Avatar, Loading, Empty, ErrorState, StatusBadge, DetailHeader, useToast, Toast } from '../.././../components/ui'
+import { Card, StatCard, SectionHead, Inp, Sel, GhostBtn, TealBtn, Loading, Empty, ErrorState, StatusBadge, DetailHeader, useToast, Toast } from '../.././../components/ui'
 
 const { tealDeep, navy, gray600, gray500, gray400, gray100, gray50, border, success, warning, warningBg, info, infoBg } = theme
 
@@ -28,7 +27,20 @@ export default function Reception({ brand }) {
   const [clientSearch, setClientSearch] = useState('idle') // idle | searching | done | error
   const { msg, type, actionLabel, onAction, show: showToast } = useToast()
   const f = (k, v) => setForm(p => ({ ...p, [k]: v }))
+  // The built-in list, used until the hospital configures its own departments in Hospital Setup.
   const DEPTS = ['General OPD', 'Emergency', 'Cardiology', 'Pediatrics', 'Obstetrics', 'Surgery', 'Orthopedics', 'ENT', 'Ophthalmology', 'Dermatology', 'Psychiatry', 'Neurology', 'Other']
+  // The hospital's own departments and service points (Hospital Model Phase 1). A failed load keeps the built-in list.
+  const [units, setUnits] = useState([])
+  useEffect(() => {
+    if (!brand?.id) return undefined
+    let live = true
+    hospitalRepository.visitUnits(brand.id)
+      .then(rows => { if (live) setUnits(rows || []) })
+      .catch(e => { console.warn('[Reception] departments not loaded; using the built-in list', e?.message || e) })
+    return () => { live = false }
+  }, [brand?.id])
+  const deptChoice = departmentOptions(units.filter(u => u.kind === 'department' || u.kind === 'service_point' || u.kind === 'unit'), DEPTS)
+  const deptFilterOptions = deptChoice.configured ? deptChoice.options.map(o => units.find(u => u.id === o.value)?.name).filter(Boolean) : DEPTS
 
   // Global search across all departments — server-side ilike on name, reg no,
   // phone, department and doctor, so any staff member can pull up a patient
@@ -96,7 +108,14 @@ export default function Reception({ brand }) {
         businessId: brand.id,
         clientId: picked?.id || null,
         client: clientDetailsToSave(form, picked),
-        visit: { reg_no: form.regNo || '', department: form.dept || '', assigned_doctor: form.doctor || '', pay_status: form.payStatus || 'Pending' },
+        // With configured departments the visit records its unit (and the database copies the unit's name); otherwise the
+        // department's name, as before.
+        visit: {
+          reg_no: form.regNo || '',
+          ...(deptChoice.configured ? { unit_id: form.dept || null } : { department: form.dept || '' }),
+          assigned_doctor: form.doctor || '',
+          pay_status: form.payStatus || 'Pending',
+        },
       })
       if (result?.reg_no) f('regNo', result.reg_no)
       setSaved(true)
@@ -171,7 +190,7 @@ export default function Reception({ brand }) {
             <Inp label='Next of Kin Phone' value={form.nokPhone} onChange={v => f('nokPhone', v)} placeholder='Phone number' />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
-            <Sel label='Department' value={form.dept} onChange={v => f('dept', v)} options={DEPTS} />
+            <Sel label='Department' value={form.dept} onChange={v => f('dept', v)} options={deptChoice.options} />
             <Inp label='Assigned Doctor' value={form.doctor} onChange={v => f('doctor', v)} placeholder='Dr. Name' />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
@@ -222,7 +241,7 @@ export default function Reception({ brand }) {
               <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder='Search any patient by name, reg number, phone, department or doctor.'
                 style={{ width: '100%', padding: '10px 12px 10px 34px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: '13px', outline: 'none', boxSizing: 'border-box', color: navy, fontFamily: theme.fontFamily }} />
             </div>
-            <Sel label='' value={deptFilter} onChange={v => setDeptFilter(v)} options={DEPTS} style={{ minWidth: 180 }} placeholder='All departments' />
+            <Sel label='' aria-label='Filter by department' value={deptFilter} onChange={v => setDeptFilter(v)} options={deptFilterOptions} style={{ minWidth: 180 }} placeholder='All departments' />
           </div>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>

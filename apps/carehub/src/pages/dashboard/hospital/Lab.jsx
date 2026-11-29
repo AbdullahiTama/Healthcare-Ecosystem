@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
 import { ArrowLeft, Microscope, CheckCircle, Bell, RefreshCw, MessageCircle } from 'lucide-react'
 import { useAuth } from '../../../providers/AuthProvider'
-import { addLabResult, updateLabRequest, addPatientMessage, getPatientMessages } from '../../../services/supabase'
+import { addPatientMessage, getPatientMessages } from '../../../services/supabase'
 import { hospitalRepository } from '../../../modules/hospital/repositories'
-import { asList, patientNameOf } from '../../../modules/hospital/services'
+import { asList, patientNameOf, hospitalErrorMessage } from '../../../modules/hospital/services'
 import { fmt, todayDate } from '../../../lib/utils'
 import { theme } from '../../../styles/theme'
 import { Card, StatCard, SectionHead, Modal, Pill, Inp, Sel, Textarea, GhostBtn, TealBtn, Avatar, Loading, Empty, ErrorState, StatusBadge, useToast, Toast } from '../../../components/ui'
@@ -40,6 +40,7 @@ export default function Lab({ brand }) {
   const [loadError, setLoadError] = useState('')
   const [selected, setSelected] = useState(null)
   const [messages, setMessages] = useState([])
+  const [threadError, setThreadError] = useState('')
   const [results, setResults] = useState({})
   const [summary, setSummary] = useState('')
   const [message, setMessage] = useState('')
@@ -60,10 +61,14 @@ export default function Lab({ brand }) {
     setResults({})
     setSummary('')
     setMessage('')
+    setMessages([]); setThreadError('')
     try {
       const msgs = await getPatientMessages(req.patient_id)
       setMessages(msgs || [])
-    } catch (e) {}
+    } catch (e) {
+      console.error('[Lab] thread not loaded', e)
+      setThreadError('Could not load the messages for this patient.')
+    }
   }
 
   async function submitResults() {
@@ -78,33 +83,15 @@ export default function Lab({ brand }) {
         normal_range: test.normal_range || '',
       }))
 
-      await addLabResult({
-        lab_request_id: selected.id,
-        patient_id: selected.patient_id,
-        business_id: brand.id,
-        performed_by: staffName,
-        results: resultsList,
-        summary: summary,
-        status: 'completed',
-      })
-
-      await updateLabRequest(selected.id, { status: 'completed' })
-
-      // Send message to doctor
-      await addPatientMessage({
-        patient_id: selected.patient_id,
-        business_id: brand.id,
-        sender_name: staffName,
-        sender_role: 'Lab Technician',
-        department: 'Laboratory',
-        message: 'Lab results uploaded for patient. ' + (summary ? 'Summary: ' + summary : ''),
-        message_type: 'lab_result',
-      })
+      // One request: the result, the request completed and a note to the doctor (without the results), or nothing
+      // (complete_lab_request, Hospital Model Phase 1). A request already resulted is refused, so a retry cannot
+      // save results twice.
+      await hospitalRepository.completeLabRequest({ requestId: selected.id, results: resultsList, summary })
 
       showToast('Results submitted and sent to Doctor!')
       setSelected(null)
       load()
-    } catch (e) { console.error('[Lab] results not saved', e); showToast('Could not save the results. Please try again.', { type: 'error' }) }
+    } catch (e) { console.error('[Lab] results not saved', e); showToast(hospitalErrorMessage(e, 'Could not save the results. Nothing was saved; please try again.'), { type: 'error' }) }
     setSaving(false)
   }
 
@@ -124,7 +111,10 @@ export default function Lab({ brand }) {
       const msgs = await getPatientMessages(selected.patient_id)
       setMessages(msgs || [])
       showToast('Message sent!')
-    } catch (e) {}
+    } catch (e) {
+      console.error('[Lab] message not sent', e)
+      showToast(hospitalErrorMessage(e, 'Could not send the message. Please try again.'), { type: 'error' })
+    }
   }
 
   const pending = requests.filter(r => r.status === 'pending')
@@ -208,7 +198,9 @@ export default function Lab({ brand }) {
         <Card style={{ padding: '20px', marginBottom: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '15px', fontWeight: '800', marginBottom: '14px', color: navy }}><MessageCircle size={16} color={tealDeep} /> Communication with Doctor</div>
           <div style={{ maxHeight: '200px', overflowY: 'auto', marginBottom: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {messages.length === 0 ? (
+            {threadError ? (
+              <div role='alert' style={{ textAlign: 'center', color: theme.danger, fontSize: '13px', padding: '20px' }}>{threadError}</div>
+            ) : messages.length === 0 ? (
               <div style={{ textAlign: 'center', color: gray400, fontSize: '13px', padding: '20px' }}>No messages yet</div>
             ) : messages.map(m => { const isLab = m.sender_role === 'Lab Technician'; return (
               <div key={m.id} style={{ padding: '10px 14px', borderRadius: theme.radius.md, background: isLab ? tealMist : infoBg, border: `1px solid ${isLab ? tealMist : infoBg}` }}>

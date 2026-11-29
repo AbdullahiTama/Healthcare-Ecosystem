@@ -44,6 +44,39 @@ export function createHospitalRepository(request = sbFetch) {
       return rpc('dispense_prescription', { p_prescription_id: prescriptionId })
     },
 
+    // ── Phase 1 (carehub_20270205_hospital_foundation; docs/architecture/Hospital-Phase-1-Foundation.md) ──
+
+    /** The caller's clinical modules and whether they may configure the facility: the database's own answer. */
+    myAccess(businessId) {
+      return rpc('hospital_my_access', { p_business_id: businessId })
+    },
+
+    /** Triage's vitals and the move to the doctor, together. The nurse's name comes from the session. */
+    recordTriage({ patientId, vitals }) {
+      return rpc('record_hospital_triage', { p_patient_id: patientId, p_vitals: vitals })
+    },
+
+    /** The lab's results, the request completed and a thread note, together; once per request. */
+    completeLabRequest({ requestId, results, summary = '' }) {
+      return rpc('complete_lab_request', { p_request_id: requestId, p_results: results, p_summary: summary })
+    },
+
+    /** The imaging report (and an optional https link), the request completed and a thread note, together. */
+    completeImagingRequest({ requestId, report, reportUrl = '' }) {
+      return rpc('complete_imaging_request', { p_request_id: requestId, p_report: report, p_report_url: reportUrl })
+    },
+
+    /** A visit with the patient's details (from their client record), the latest triage and the thread. Audited as a view. */
+    encounterSummary(patientId) {
+      return rpc('hospital_encounter_summary', { p_patient_id: patientId })
+    },
+
+    /** The facility's active departments, units, wards and service points, for choosing a visit's unit. */
+    visitUnits(businessId) {
+      return request(`hospital_units?business_id=eq.${businessId}&active=is.true&kind=in.(department,unit,ward,service_point)` +
+        `&select=id,name,kind,parent_id&order=name.asc`)
+    },
+
     /** Lab requests of the business, newest first, with the patient's name and number. */
     labRequests(businessId) {
       return request(`lab_requests?business_id=eq.${businessId}&order=created_at.desc&select=*,${PATIENT}`)

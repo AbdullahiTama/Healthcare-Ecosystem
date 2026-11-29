@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
 import { ArrowLeft, Scan, CheckCircle, Bell, RefreshCw, MessageCircle, Lightbulb } from 'lucide-react'
 import { useAuth } from '../../../providers/AuthProvider'
-import { updateImagingRequest, addPatientMessage, getPatientMessages } from '../../../services/supabase'
+import { addPatientMessage, getPatientMessages } from '../../../services/supabase'
 import { hospitalRepository } from '../../../modules/hospital/repositories'
-import { patientNameOf } from '../../../modules/hospital/services'
+import { patientNameOf, hospitalErrorMessage, reportUrlProblem, safeReportHref } from '../../../modules/hospital/services'
 import { theme } from '../../../styles/theme'
 import { Card, StatCard, Inp, Sel, Textarea, GhostBtn, TealBtn, Loading, Empty, ErrorState, StatusBadge, useToast, Toast } from '../../../components/ui'
 
@@ -20,6 +20,7 @@ export default function Imaging({ brand }) {
   const [loadError, setLoadError] = useState('')
   const [selected, setSelected] = useState(null)
   const [messages, setMessages] = useState([])
+  const [threadError, setThreadError] = useState('')
   const [report, setReport] = useState('')
   const [reportUrl, setReportUrl] = useState('')
   const [message, setMessage] = useState('')
@@ -37,31 +38,25 @@ export default function Imaging({ brand }) {
 
   async function openRequest(req) {
     setSelected(req); setReport(''); setReportUrl(''); setMessage('')
-    try { const msgs = await getPatientMessages(req.patient_id); setMessages(msgs || []) } catch (e) {}
+    setMessages([]); setThreadError('')
+    try { const msgs = await getPatientMessages(req.patient_id); setMessages(msgs || []) } catch (e) {
+      console.error('[Imaging] thread not loaded', e)
+      setThreadError('Could not load the messages for this patient.')
+    }
   }
 
   async function submitReport() {
-    if (!report.trim()) { showToast('Please enter the imaging report'); return }
+    if (!report.trim()) { showToast('Please enter the imaging report', { type: 'warning' }); return }
+    const urlProblem = reportUrlProblem(reportUrl)
+    if (urlProblem) { showToast(urlProblem, { type: 'warning' }); return }
     setSaving(true)
     try {
-      await updateImagingRequest(selected.id, {
-        report,
-        report_url: reportUrl || '',
-        performed_by: staffName,
-        status: 'completed',
-      })
-      await addPatientMessage({
-        patient_id: selected.patient_id,
-        business_id: brand.id,
-        sender_name: staffName,
-        sender_role: 'Radiographer',
-        department: 'Imaging',
-        message: selected.scan_type + ' report uploaded. ' + report.slice(0, 100) + (report.length > 100 ? '...' : ''),
-        message_type: 'imaging_result',
-      })
+      // One request: the report, the request completed and a note to the doctor (without the report), or nothing
+      // (complete_imaging_request, Hospital Model Phase 1). The link must be https.
+      await hospitalRepository.completeImagingRequest({ requestId: selected.id, report, reportUrl: reportUrl.trim() })
       showToast('Report submitted and sent to Doctor!')
       setSelected(null); load()
-    } catch (e) { console.error('[Imaging] report not saved', e); showToast('Could not save the report. Please try again.', { type: 'error' }) }
+    } catch (e) { console.error('[Imaging] report not saved', e); showToast(hospitalErrorMessage(e, 'Could not save the report. Nothing was saved; please try again.'), { type: 'error' }) }
     setSaving(false)
   }
 
@@ -80,7 +75,10 @@ export default function Imaging({ brand }) {
       setMessage('')
       const msgs = await getPatientMessages(selected.patient_id)
       setMessages(msgs || [])
-    } catch (e) {}
+    } catch (e) {
+      console.error('[Imaging] message not sent', e)
+      showToast(hospitalErrorMessage(e, 'Could not send the message. Please try again.'), { type: 'error' })
+    }
   }
 
   const pending = requests.filter(r => r.status === 'pending')
@@ -122,7 +120,7 @@ export default function Imaging({ brand }) {
             <Textarea label='Imaging Report / Findings *' value={report} onChange={setReport}
               placeholder={'Enter ' + (selected.scan_type || 'imaging') + ' findings and interpretation...'} rows={6} />
             <Inp label='Report / Image URL (optional)' value={reportUrl} onChange={setReportUrl}
-              placeholder='Link to scanned image or PDF report...' />
+              placeholder='https://… link to the scanned image or PDF report' error={reportUrlProblem(reportUrl) || undefined} helperText='Only secure (https://) links are accepted.' />
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '12px', borderRadius: theme.radius.md, background: tealMist, fontSize: '12px', color: tealDeep }}>
               <Lightbulb size={13} /> After submitting, the Doctor will immediately see this report on the patient file
             </div>
@@ -138,7 +136,7 @@ export default function Imaging({ brand }) {
         <Card style={{ padding: '16px', marginBottom: '14px' }}>
           <div style={{ fontSize: '14px', fontWeight: '800', marginBottom: '8px', color: navy }}>Report Submitted</div>
           <div style={{ fontSize: '13px', color: gray600, lineHeight: '1.7' }}>{selected.report}</div>
-          {selected.report_url && <a href={selected.report_url} target='_blank' rel='noreferrer' style={{ display: 'inline-block', marginTop: '10px', color: tealDeep, fontWeight: '700', fontSize: '13px' }}>View Image/PDF →</a>}
+          {safeReportHref(selected.report_url) && <a href={safeReportHref(selected.report_url)} target='_blank' rel='noopener noreferrer' style={{ display: 'inline-block', marginTop: '10px', color: tealDeep, fontWeight: '700', fontSize: '13px' }}>View Image/PDF →</a>}
           <div style={{ marginTop: '10px', fontSize: '12px', color: gray500 }}>Performed by: {selected.performed_by}</div>
         </Card>
       )}
@@ -147,7 +145,8 @@ export default function Imaging({ brand }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '15px', fontWeight: '800', marginBottom: '14px', color: navy }}><MessageCircle size={16} color={tealDeep} /> Communication with Doctor</div>
         <div style={{ maxHeight: '180px', overflowY: 'auto', marginBottom: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {messages.length === 0 ? (
-            <div style={{ textAlign: 'center', color: gray400, fontSize: '13px', padding: '16px' }}>No messages yet</div>
+            threadError ? <div role='alert' style={{ textAlign: 'center', color: theme.danger, fontSize: '13px', padding: '16px' }}>{threadError}</div>
+            : <div style={{ textAlign: 'center', color: gray400, fontSize: '13px', padding: '16px' }}>No messages yet</div>
           ) : messages.map(m => { const isImaging = m.department === 'Imaging'; return (
             <div key={m.id} style={{ padding: '10px 14px', borderRadius: theme.radius.md, background: isImaging ? tealMist : infoBg, border: `1px solid ${isImaging ? tealMist : infoBg}` }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>

@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { useState, useEffect, Suspense, lazy } from 'react'
+import { useState, useEffect, useMemo, Suspense, lazy } from 'react'
 import { Menu } from 'lucide-react'
 import { useAuth } from '../../providers/AuthProvider'
 import Sidebar from '../../components/layout/Sidebar'
@@ -26,6 +26,7 @@ import { MOBILE_MENU_TOP, MOBILE_MENU_LEFT, MOBILE_MENU_SIZE, MOBILE_MENU_CLEAR 
 import { startRolePrefetching, stopPrefetching } from '../../utils/modulePrefetch'
 import OutboxRunner from '../../modules/live-activity/outbox/OutboxRunner'
 import { useOperatingContext } from '../../modules/representatives/useOperatingContext'
+import { useHospitalAccess } from '../../modules/hospital/useHospitalAccess'
 
 // Lazy-loaded modules for code splitting
 const DashboardHome = lazy(() => import('../../modules/dashboard-home/DashboardHome'))
@@ -66,6 +67,7 @@ const Doctor = lazy(() => import('./hospital/Doctor'))
 const RxInbox = lazy(() => import('./hospital/RxInbox'))
 const Lab = lazy(() => import('./hospital/Lab'))
 const Imaging = lazy(() => import('./hospital/Imaging'))
+const HospitalSetup = lazy(() => import('../../modules/hospital/HospitalSetup'))
 const Consultation = lazy(() => import('../../modules/consultation/Consultation'))
 const Overview = lazy(() => import('../../modules/overview/Overview'))
 const AdrReportPage = lazy(() => import('../../modules/adr/AdrReportPage'))
@@ -79,7 +81,7 @@ const PAGE_TITLES = {
   clients: 'Clients', appointments: 'Appointments', consultation: 'Consultations',
   expenses: 'Expenses', debts: 'Debts', purchases: 'Purchases', demand: 'Demand',
   staff: 'Staff', reports: 'Financial Reports', settings: 'Settings', carefind: 'CareFind Profile',
-  reception: 'Reception', triage: 'Triage', doctor: 'Doctor Consultation', rx_inbox: 'Prescription Inbox',
+  reception: 'Reception', triage: 'Triage', doctor: 'Doctor Consultation', rx_inbox: 'Prescription Inbox', 'hospital-setup': 'Hospital Setup',
   overview: 'Overview', 'adr-reports': 'Pharmacovigilance (ADR)', ecommerce: 'Online Store',
   discovery: 'Facility Discovery', activity: 'Live Field Activity', representatives: 'Representatives', 'company-account': 'My company account',
 }
@@ -122,7 +124,13 @@ function BusinessDashboardContent() {
   // Importers and manufacturers: where this account sits in the operating models (company account, a
   // representative's own account, a representative signed in). Navigation waits for it for the same reason as above.
   const operating = useOperatingContext(brand)
-  const navContext = operating.context
+  // Hospitals and laboratories: the database's answer for the hospital screens (service activation, role). The menu
+  // waits for it for the same reason as above. Hospital Model Phase 1.
+  const hospital = useHospitalAccess(brand)
+  const navContext = useMemo(
+    () => (hospital.access ? { ...(operating.context || {}), hospitalAccess: hospital.access } : operating.context),
+    [operating.context, hospital.access],
+  )
   const perms = getPerms(role, customRoles)
   const navigate = useNavigate()
   // Same business-type resolution Sidebar.jsx uses — kept identical so the
@@ -252,7 +260,7 @@ function BusinessDashboardContent() {
       >
         <>
           <Suspense fallback={<Loading text='Loading module...' />}>
-            {waitingForRoles || !operating.loaded ? <Loading text='Loading your workspace...' /> : (
+            {waitingForRoles || !operating.loaded || !hospital.loaded ? <Loading text='Loading your workspace...' /> : (
             // Keyed by the business: switching location remounts every module, so nothing from the previous location
             // (a cart, a half-filled form) survives the switch.
             <Routes key={brand?.id || 'none'}>
@@ -322,6 +330,7 @@ function BusinessDashboardContent() {
               <Route path='doctor' element={guard('doctor', <><TopBar title='Doctor Consultation' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Doctor {...pageProps} /></div></>)} />
               <Route path='rx_inbox' element={guard('rx_inbox', <><TopBar title='Prescription Inbox' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><RxInbox {...pageProps} /></div></>)} />
               <Route path='lab' element={guard('lab', <><TopBar title='Laboratory' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Lab {...pageProps} /></div></>)} />
+              <Route path='hospital-setup' element={guard('hospital-setup', <><TopBar title='Hospital Setup' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><HospitalSetup brand={brand} /></div></>)} />
               <Route path='imaging' element={guard('imaging', <><TopBar title='Imaging / Radiology' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Imaging {...pageProps} /></div></>)} />
               <Route path='*' element={<Navigate to={'/dashboard/' + landing} replace />} />
             </Routes>

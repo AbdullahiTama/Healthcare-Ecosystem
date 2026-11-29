@@ -131,6 +131,25 @@ const STAFF_MESSAGES = [
   /^This prescription has already been dispensed/,
   /^That client is not a client of this business/,
   /^Unknown disposition/,
+  // Phase 1 (carehub_20270205_hospital_foundation)
+  /^Only (triage|the laboratory|imaging|the owner or a hospital administrator) /,
+  /^This patient is not waiting for triage/,
+  /^This lab request already has its results/,
+  /^This scan has already been reported/,
+  /^Choose an active department or service point/,
+  /^That registration number is already in use/,
+  /^You do not have access to this visit/,
+  /^At a hospital, only reception or the owner/,
+  /^A visit moves along only through/,
+  /^Departments, wards and beds can only be set up/,
+  /^A unit cannot be/,
+  /^A bed must be placed/,
+  /^Nothing can be placed inside a bed/,
+  /^Units can be nested/,
+  /^That (parent unit|unit) is not part of this facility/,
+  /^That person is not a member of this facility/,
+  /^Staff are assigned to/,
+  /^An assignment cannot be moved/,
 ]
 
 /** The staff-facing message for a failed hospital request. */
@@ -138,7 +157,56 @@ export function hospitalErrorMessage(error, fallback) {
   const raw = String(error?.message || '')
   const detail = raw.replace(/^Supabase error \(\d+\): /, '')
   if (detail === 'Session expired. Please log in again.') return detail
+  if (/row-level security|permission denied/i.test(detail)) return 'You do not have permission to do this here. Ask the hospital\'s owner if you need it.'
+  if (/hospital_units_sibling_name_key/.test(detail)) return 'There is already one with that name in the same place.'
+  if (/hospital_staff_assignments_once/.test(detail)) return 'That person is already assigned there.'
   return STAFF_MESSAGES.some((re) => re.test(detail)) ? detail : fallback
+}
+
+/**
+ * The database's answer from hospital_my_access, in the shape lib/permissions.js getNavItems takes as
+ * context.hospitalAccess, or undefined when the answer is missing or malformed (the role registry then decides, as
+ * before Phase 1; the database still enforces either way).
+ */
+export function hospitalAccessFrom(raw) {
+  const a = Array.isArray(raw) ? raw[0] : raw
+  if (!a || typeof a !== 'object' || !Array.isArray(a.modules)) return undefined
+  return { modules: a.modules.filter((m) => typeof m === 'string'), canConfigure: a.can_configure === true }
+}
+
+/** The vitals record_hospital_triage takes, from Triage's form fields. */
+export function triageVitals(form = {}) {
+  const v = (k) => String(form[k] ?? '').trim()
+  return {
+    weight: v('weight'), height: v('height'), bp: v('bp'), pulse: v('pulse'), temperature: v('temp'), rr: v('rr'),
+    spo2: v('spo2'), blood_sugar: v('bs'), chief_complaint: v('complaint'), allergies: v('allergies'),
+  }
+}
+
+/** '' when an imaging link is acceptable (empty, or https://…), else the reason. Mirrors the database's check. */
+export function reportUrlProblem(url) {
+  const u = String(url || '').trim()
+  if (!u) return ''
+  return /^https:\/\/\S+$/i.test(u) ? '' : 'Enter a link that starts with https://, or leave it empty.'
+}
+
+/** A link safe to put in an href: only https URLs (older rows were stored before the database checked). */
+export function safeReportHref(url) {
+  const u = String(url || '').trim()
+  return /^https:\/\/\S+$/i.test(u) ? u : ''
+}
+
+/**
+ * Reception's department choices: the facility's configured departments and service points when it has any (with
+ * their ids, so the visit records its unit), else the built-in list (names only, as before Phase 1).
+ */
+export function departmentOptions(units = [], fallback = []) {
+  const configured = (units || []).filter((u) => u && u.id && u.name)
+  if (configured.length === 0) return { configured: false, options: fallback }
+  return {
+    configured: true,
+    options: configured.map((u) => ({ value: u.id, label: u.kind === 'service_point' ? `${u.name} (service point)` : u.name })),
+  }
 }
 
 /** Plain-language status of a visit, for queues and toasts. */

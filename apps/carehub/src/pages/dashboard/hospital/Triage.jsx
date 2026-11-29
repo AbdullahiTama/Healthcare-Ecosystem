@@ -1,11 +1,13 @@
 // Triage.jsx
 import { useState, useEffect } from 'react'
 import { Activity, AlertTriangle, CheckCircle, Bell, Search as SearchIcon } from 'lucide-react'
-import { getPatients, addTriage, updatePatient, getTriage } from '../../../services/supabase'
+import { getPatients } from '../../../services/supabase'
+import { hospitalRepository } from '../../../modules/hospital/repositories'
+import { triageVitals, hospitalErrorMessage } from '../../../modules/hospital/services'
 import { theme } from '../../../styles/theme'
-import { Card, SectionHead, Inp, Textarea, GhostBtn, TealBtn, Avatar, Loading, Empty, ErrorState, StatusBadge, DetailHeader, useToast, Toast } from '../../../components/ui'
+import { Card, SectionHead, Inp, Textarea, TealBtn, Avatar, Loading, Empty, ErrorState, StatusBadge, DetailHeader, useToast, Toast } from '../../../components/ui'
 
-const { tealDeep, tealMist, navy, gray500, gray400, gray100, border, danger, dangerBg, success, warning, warningBg } = theme
+const { tealDeep, tealMist, navy, gray500, gray400, border, danger, dangerBg, success, warning, warningBg } = theme
 
 export default function Triage({ brand }) {
   const [patients, setPatients] = useState([])
@@ -36,14 +38,18 @@ export default function Triage({ brand }) {
     setLoading(false)
   }
 
+  // One request: the database records the vitals (with the nurse's name from the session) and sends the patient to
+  // the doctor, or does neither (record_hospital_triage, Hospital Model Phase 1).
   async function sendToDoctor() {
     if (!selected) return
     setSaving(true)
     try {
-      await addTriage({ patient_id: selected.id, business_id: brand.id, weight: form.weight || '', height: form.height || '', bp: form.bp || '', pulse: form.pulse || '', temperature: form.temp || '', rr: form.rr || '', spo2: form.spo2 || '', blood_sugar: form.bs || '', chief_complaint: form.complaint || '', allergies: form.allergies || '', nurse_name: form.nurseName || '', status: 'done' })
-      await updatePatient(selected.id, { status: 'at_doctor' })
+      await hospitalRepository.recordTriage({ patientId: selected.id, vitals: triageVitals(form) })
       setDone(true); load()
-    } catch (e) { showToast('Could not save triage vitals. Please try again.', { type: 'error' }) }
+    } catch (e) {
+      console.error('[Triage] vitals not saved', e)
+      showToast(hospitalErrorMessage(e, 'Could not save triage vitals. Nothing was saved; please try again.'), { type: 'error' })
+    }
     setSaving(false)
   }
 
@@ -55,7 +61,7 @@ export default function Triage({ brand }) {
       </div>
       <Card style={{ padding: '16px', marginBottom: '14px', background: tealMist, border: `1px solid ${tealMist}` }}>
         <div style={{ fontSize: '12px', fontWeight: '700', color: tealDeep, marginBottom: '8px' }}>Patient Info, from Reception</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' }}>
           {[['Name', selected.full_name], ['Phone', selected.phone], ['DOB', selected.date_of_birth || 'Not set'], ['Gender', selected.gender || 'Not set'], ['Department', selected.department || 'Not set'], ['Doctor', selected.assigned_doctor || 'Not set'], ['Insurance', selected.insurance || 'Not set'], ['Payment', selected.pay_status || 'Not set']].map(([l, v]) => (
             <div key={l}><div style={{ fontSize: '10px', color: gray500, fontWeight: '700' }}>{l}</div><div style={{ fontSize: '12px', fontWeight: '600', color: navy }}>{v}</div></div>
           ))}
@@ -63,7 +69,7 @@ export default function Triage({ brand }) {
       </Card>
       <Card style={{ padding: '20px', marginBottom: '16px' }}>
         <div style={{ fontSize: '15px', fontWeight: '800', marginBottom: '16px', color: navy }}>Vital Signs</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px' }}>
           <Inp label='Weight (kg)' value={form.weight} onChange={v => f('weight', v)} placeholder='e.g. 68' />
           <Inp label='Height (cm)' value={form.height} onChange={v => f('height', v)} placeholder='e.g. 170' />
           <Inp label='Blood Pressure' value={form.bp} onChange={v => f('bp', v)} placeholder='e.g. 120/80 mmHg' />
@@ -77,7 +83,6 @@ export default function Triage({ brand }) {
           <Textarea label='Chief Complaint' value={form.complaint} onChange={v => f('complaint', v)} placeholder="Patient's main complaint in brief..." rows={2} />
           <Textarea label='Allergies (if any)' value={form.allergies} onChange={v => f('allergies', v)} placeholder='Known allergies...' rows={2} />
           {form.allergies && <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderRadius: theme.radius.sm, background: dangerBg, border: `1px solid ${danger}`, fontSize: '12px', color: danger, fontWeight: '700' }}><AlertTriangle size={13} /> ALLERGY ALERT: {form.allergies}</div>}
-          <Inp label='Nurse Name' value={form.nurseName} onChange={v => f('nurseName', v)} placeholder='Your name' />
         </div>
       </Card>
       <button onClick={sendToDoctor} disabled={saving}
@@ -124,7 +129,10 @@ export default function Triage({ brand }) {
               </div>
               <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                 <StatusBadge status={p.status} />
-                <TealBtn onClick={() => { setSelected(p); setForm({}); setDone(false) }}>Start Triage</TealBtn>
+                {/* Search finds patients anywhere in the hospital; only those waiting for triage can be triaged. */}
+                {p.status === 'at_triage'
+                  ? <TealBtn onClick={() => { setSelected(p); setForm({}); setDone(false) }} aria-label={`Start triage for ${p.full_name}`}>Start Triage</TealBtn>
+                  : <span style={{ fontSize: '12px', color: gray500 }}>Not waiting for triage</span>}
               </div>
             </Card>
           ))}

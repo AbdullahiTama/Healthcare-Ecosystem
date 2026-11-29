@@ -453,8 +453,9 @@ export async function updateRequisition(id, data) { return sbFetch('requisitions
 // by business_id (it was an id-only PATCH here). Reports reads purchases
 // through that repository too, so there is no second copy of the query.
 
-// PATIENTS (hospital). Clinical writes that must happen together (registration, consultation, dispensing) are
-// database functions called through modules/hospital/repositories; these are the remaining reads and simple writes.
+// PATIENTS (hospital). Every clinical write that moves a visit or completes an order (registration, triage,
+// consultation, lab, imaging, dispensing) is a database function called through modules/hospital/repositories, and the
+// database refuses the old direct writes (carehub_20270205). These are the remaining reads and the staff thread.
 export async function getPatients(businessId, opts = {}) {
   let q = 'patients?business_id=eq.' + businessId + '&order=created_at.desc&select=*'
   if (opts.status) q += '&status=eq.' + opts.status
@@ -462,24 +463,19 @@ export async function getPatients(businessId, opts = {}) {
   // Global search: matches across every department of the business, not just
   // the caller's own queue (name, reg no, phone, department, assigned doctor).
   if (opts.query) {
-    const term = encodeURIComponent(opts.query)
+    // or=() takes comma-separated conditions: commas, parentheses and the ilike wildcards are stripped from the user's
+    // text so it cannot change the filter (as hospitalRepository.searchClients; audit N11).
+    const term = encodeURIComponent(String(opts.query).replace(/[,()*%]+/g, ' ').replace(/\s+/g, ' ').trim())
     q += '&or=(full_name.ilike.*' + term + '*,reg_no.ilike.*' + term + '*,phone.ilike.*' + term + '*,department.ilike.*' + term + '*,assigned_doctor.ilike.*' + term + '*)'
   }
   return sbFetch(q)
 }
-export async function updatePatient(id, data) { return sbFetch('patients?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(data), prefer: 'return=minimal' }) }
-// A visit's latest triage (a patients row is one visit; see docs/architecture/Hospital-Phase-0.md).
-export async function getTriage(patientId) { const r = await sbFetch('triage?patient_id=eq.' + patientId + '&order=created_at.desc&limit=1&select=*'); return r[0] || null }
-export async function addTriage(data) { return sbFetch('triage', { method: 'POST', body: JSON.stringify(data) }) }
 export async function getPrescriptions(businessId) { return sbFetch('prescriptions?business_id=eq.' + businessId + '&order=created_at.desc&select=*') }
 
 // LAB / IMAGING / PATIENT MESSAGES (hospital) — previously 3 duplicate copies
 // of these, each hardcoding its own SB_URL/SB_KEY/sbFetch, in Doctor.jsx,
 // Lab.jsx, and Imaging.jsx. Consolidated here so credential rotation and any
 // future auth changes only need to happen in one place.
-export async function updateLabRequest(id, data) { return sbFetch('lab_requests?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(data), prefer: 'return=minimal' }) }
-export async function addLabResult(data) { return sbFetch('lab_results', { method: 'POST', body: JSON.stringify(data) }) }
-export async function updateImagingRequest(id, data) { return sbFetch('imaging_requests?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(data), prefer: 'return=minimal' }) }
 export async function getPatientMessages(patientId) { return sbFetch('patient_messages?patient_id=eq.' + patientId + '&order=created_at.asc&select=*') }
 export async function addPatientMessage(data) { return sbFetch('patient_messages', { method: 'POST', body: JSON.stringify(data) }) }
 

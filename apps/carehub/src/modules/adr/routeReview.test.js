@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { availableActions, validateReviewInput, selectionBasis, reviewActionLabel } from './routeReview'
 import { ROLES } from '../../lib/permissions'
@@ -34,11 +34,15 @@ describe('routeReview helpers', () => {
 // if a preset gains or loses 'pv-tracker' this fails until the SQL list follows.
 describe('company notification recipients follow the real permission model', () => {
   it('SQL preset list equals the preset roles without pv-tracker', () => {
-    const sql = readFileSync(
-      resolve(process.cwd(), '../../supabase/migrations/carehub_20261114_adr_route_review.sql'),
-      'utf8'
-    )
-    const m = sql.match(/s\.role = ANY \(ARRAY\[([^\]]+)\]\)/)
+    // The latest migration that (re-)creates adr_tracker_recipients holds the live list (carehub_20261114, then
+    // carehub_20270205 when the hospital presets were added).
+    const dir = resolve(process.cwd(), '../../supabase/migrations')
+    const latest = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
+      .filter((f) => /FUNCTION public\.adr_tracker_recipients/.test(readFileSync(resolve(dir, f), 'utf8'))).pop()
+    expect(latest).toBe('carehub_20270205_hospital_foundation.sql')
+    const sql = readFileSync(resolve(dir, latest), 'utf8')
+    const body = sql.slice(sql.lastIndexOf('FUNCTION public.adr_tracker_recipients'))
+    const m = body.match(/s\.role = ANY \(ARRAY\[([^\]]+)\]\)/)
     expect(m).toBeTruthy()
     const sqlRoles = m[1].split(',').map((x) => x.trim().replace(/^'|'$/g, '')).sort()
     const jsRoles = Object.entries(ROLES)

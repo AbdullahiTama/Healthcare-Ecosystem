@@ -62,6 +62,9 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A47 | High | Data exposure (cost price, cross-business) | Any signed-in user of any business (or none: CareFind sign-up is open) could read `products.cost_price` of every product listed on CareFind through the policy "public can view listed products" (11,122 costs, 14 businesses, verified 2026-11-22) | Fixed together with A25 step 2; closes when part 2 (carehub_20270203) is applied. See Cost-Price-Access.md |
 | A48 | High | Deployment (CareFind) | CareFind production has not been deployed since 2026-10-21 (`6248c0f`): every push to `main` since builds only a Preview of the Vercel project `healthcare-ecosystem`, while `carehub` deploys to Production. 61 commits touching CareFind or shared packages are not live (fee recording, SEO pages, carefind.app canonical, among others). Verified 2026-11-23 from GitHub deployment records and the live job slots (the steps that run are exactly those of `6248c0f`) | Open: owner, Vercel project settings (see §A48) |
 | A49 | High | Scheduling | The every-minute database scheduler (`email-outbox-carehub`, `email-outbox-carefind`) has failed every run since it was created (2026-09-28; 81,475 failures each) because its Vault secrets were never set. Email, payment reconciliation, refunds, withdrawals, vendor release and order expiry run only once a day (Vercel Hobby cron) | Open: owner, Supabase Vault (see §A49) |
+| A50 | High | Hospital (authorization, foundation) | Second hospital audit (2026-11-29, Hospital-Model-Audit-2026-11-29.md), confirmed on PGlite: the department fulfilling an order can rewrite it (N3); any clinical role can set any visit status, reg no not unique (N4); the diagnosis reaches every role through the thread (N5); `javascript:` imaging links (N6); non-atomic Triage / Lab / Imaging, duplicate lab results (N7); a hospital Cashier can edit patient identity (N18). Also no facility structure, service activation, unit scope, configuration versioning or audit of views / setup / permission changes | Open: **`carehub_20270205_hospital_foundation` written and tested (35 PGlite tests), not applied**; app change ready, to deploy after it. See Hospital-Phase-1-Foundation.md |
+| A51 | High | Hospital (clinical workflow defect) | A visit sent only to the lab or imaging (or whose orders finish after dispensing) stays `at_lab` forever, and an `admitted` visit has no exit: the patient can never be registered again (N1). Lab results and imaging reports are not shown on the Doctor screen (N2) | Open: **clinical lead decision** on the post-results workflow (audit Q16) |
+| A52 | Low | Tests | The USB-scanner tests (`Purchases.test.jsx`, `Clients.scanner.test.jsx`, `Expenses.scanner.test.jsx`) fail intermittently in full CareHub runs (2026-11-29: 1, then 3 of them) and pass when run alone: they depend on key-timing timeouts under load | Open |
 
 ## 2. Items
 
@@ -310,6 +313,39 @@ Both Vercel projects must have the same `CRON_SECRET`. Verify after two minutes:
 `select status, count(*) from cron.job_run_details where start_time > now() - interval '5 minutes' group by 1` shows
 `succeeded`, and `select status_code, count(*) from net._http_response group by 1` shows 200s (401 means the secret
 differs from Vercel's).
+
+### A50. Hospital authorization gaps and missing foundation (High)
+
+**Evidence (2026-11-29, PGlite, the Phase 0 migrations as applied):**
+- a pharmacist rewrote `prescriptions.medicines`;
+- a lab technician discharged a patient and rewrote the ordered tests;
+- a nurse reopened a discharged visit;
+- a receptionist read "Diagnosis: …" in `patient_messages`;
+- a radiographer stored `javascript:alert(document.cookie)` as `report_url`;
+- two lab results were saved for one request;
+- a duplicate reg no was accepted.
+
+Details: [Hospital-Model-Audit-2026-11-29.md](../docs/architecture/Hospital-Model-Audit-2026-11-29.md) §D (N3–N18).
+
+**Fix (not applied):** `supabase/migrations/carehub_20270205_hospital_foundation.sql` and the app change described in
+[Hospital-Phase-1-Foundation.md](../docs/architecture/Hospital-Phase-1-Foundation.md). Tests:
+`apps/carefind/src/test/hospital/hospitalFoundation.db.test.js`.
+
+**Close by:** pre-check, rehearsal, owner approval, apply, live probe, then deploy (§7 of the Phase 1 note).
+
+### A51. Hospital visits that never close; results not shown to the doctor (High, clinical decision)
+
+**Evidence:** probe P4 (2026-11-29):
+- `complete_hospital_consultation` with only a lab test leaves the visit `at_lab`;
+- completing the lab does not move it;
+- `register_hospital_visit` then refuses the patient ("already has an open visit (at lab)");
+- `Doctor.jsx` declares `labResults` and never loads it.
+
+**Close by:** the clinical lead decides where a visit goes after results, and who may close a visit (audit Q16). Then:
+- a transition function;
+- a results view on the Doctor screen.
+
+Nothing is invented before that decision.
 
 ### A15. Expense budget disappeared: stored only in the browser (Medium)
 
