@@ -29,6 +29,7 @@ export const MIGRATIONS = {
   foundation: read('carehub_20270208_hospital_foundation.sql'),
   encounters: read('carehub_20270209_hospital_encounters.sql'),
   dropView: read('carehub_20270210_drop_patients_view.sql'),
+  record: read('carehub_20270211_hospital_clinical_record.sql'),
 }
 
 // What delete_clients reads (live foreign keys to clients, 2026-11-10, as clientBulkDelete.db.test.js), then the
@@ -126,6 +127,8 @@ export async function createHospitalDb({ upTo = 'access', seed = true, beforeIde
   await db.exec(MIGRATIONS.encounters)
   if (upTo === 'encounters') return db
   await db.exec(MIGRATIONS.dropView)
+  if (upTo === 'final') return db
+  await db.exec(MIGRATIONS.record)
   return db
 }
 

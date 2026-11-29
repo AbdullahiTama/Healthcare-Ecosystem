@@ -40,6 +40,12 @@ export default function RxInbox({ brand, products }) {
     setDispensing(false)
   }
 
+  // Opening a prescription is recorded as a view (Phase 3); a failure to record never blocks dispensing.
+  function openRx(rx) {
+    setSelected(rx)
+    hospitalRepository.recordView({ patientId: rx.patient_id, record: 'prescription' }).catch(e => console.warn('[audit] view not recorded', e?.message || e))
+  }
+
   const pending = prescriptions.filter(p => p.status === 'pending')
   const dispensed = prescriptions.filter(p => p.status === 'dispensed')
 
@@ -119,7 +125,7 @@ export default function RxInbox({ brand, products }) {
           {prescriptions.map(rx => {
             const medCount = asList(rx.medicines).length
             return (
-              <Card key={rx.id} style={{ padding: '16px', cursor: 'pointer', border: rx.status === 'pending' ? `1px solid ${tealDeep}` : `1px solid ${border}` }} onClick={() => setSelected(rx)}>
+              <Card key={rx.id} style={{ padding: '16px', cursor: 'pointer', border: rx.status === 'pending' ? `1px solid ${tealDeep}` : `1px solid ${border}` }} onClick={() => openRx(rx)}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <div style={{ width: '44px', height: '44px', borderRadius: theme.radius.md, background: tealMist, color: tealDeep, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><PillIcon size={20} /></div>

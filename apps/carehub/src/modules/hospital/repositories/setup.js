@@ -67,6 +67,11 @@ export function createHospitalSetupRepository(request = sbFetch) {
       return request(`hospital_staff_assignments?id=eq.${assignmentId}&business_id=eq.${businessId}`, { method: 'DELETE', prefer: 'return=minimal' })
     },
 
+    /** Clinical record changes (table, action, who, when, column names), for the Owner (Phase 3). */
+    clinicalChanges(businessId, limit = 100) {
+      return request('rpc/hospital_clinical_changes', { method: 'POST', body: json({ p_business_id: businessId, p_limit: limit }) })
+    },
+
     auditEvents(businessId, limit = 100) {
       const n = Math.max(1, Math.min(500, Number(limit) || 100))
       return request(`hospital_audit_events?business_id=eq.${businessId}&select=id,event,subject_type,subject_id,actor_name,detail,at&order=at.desc,id.desc&limit=${n}`)

@@ -33,6 +33,22 @@ describe('hospitalRepository (Phase 1)', () => {
     ])
   })
 
+  it('adds an addendum and records a view through their functions (Phase 3)', async () => {
+    const { calls, repo } = recording(createHospitalRepository, {})
+    await repo.addAddendum({ consultationId: 'c1', note: 'Correction' })
+    await repo.recordView({ patientId: 'p1', record: 'lab_request' })
+    expect(calls.map((c) => [c.path, c.body])).toEqual([
+      ['rpc/add_consultation_addendum', { p_consultation_id: 'c1', p_note: 'Correction' }],
+      ['rpc/record_hospital_audit_event', { p_patient_id: 'p1', p_event: 'view', p_detail: { record: 'lab_request' } }],
+    ])
+  })
+
+  it('reads the clinical change trail through hospital_clinical_changes (Phase 3)', async () => {
+    const { calls, repo } = recording(createHospitalSetupRepository, [])
+    await repo.clinicalChanges('b', 50)
+    expect(calls[0]).toMatchObject({ path: 'rpc/hospital_clinical_changes', method: 'POST', body: { p_business_id: 'b', p_limit: 50 } })
+  })
+
   it('lists the hospital\'s clinicians through hospital_clinicians (Phase 2)', async () => {
     const { calls, repo } = recording(createHospitalRepository, [])
     await repo.clinicians('biz-1')

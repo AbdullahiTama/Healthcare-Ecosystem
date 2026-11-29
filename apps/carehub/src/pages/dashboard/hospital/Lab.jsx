@@ -57,6 +57,8 @@ export default function Lab({ brand }) {
   }
 
   async function openRequest(req) {
+    // Opening a record is recorded as a view (Phase 3); a failure to record never blocks the work.
+    hospitalRepository.recordView({ patientId: req.patient_id, record: 'lab_request' }).catch(e => console.warn('[audit] view not recorded', e?.message || e))
     setSelected(req)
     setResults({})
     setSummary('')

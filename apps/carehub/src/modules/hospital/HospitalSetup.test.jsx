@@ -125,6 +125,16 @@ describe('HospitalSetup', () => {
     expect(host.textContent).toContain('Dr Dayo')
   })
 
+  it('audit trail: the Owner sees clinical record changes as column names only (Phase 3)', async () => {
+    const repo = fakeRepo({ clinicalChanges: vi.fn(async () => [
+      { id: 9, table_name: 'encounters', action: 'update', actor_name: 'Dr Dayo', at: '2026-11-29T10:00:00Z', changed_columns: ['status', 'closed_at'] }]) })
+    await mount(repo)
+    await click(tab('Audit trail'))
+    const list = host.querySelector('ul[aria-label="Clinical record changes"]')
+    expect(list.textContent).toContain('Changed a visit')
+    expect(list.textContent).toContain('changed status, closed at')
+  })
+
   it('tabs are keyboard reachable with the arrow keys', async () => {
     await mount(fakeRepo())
     await act(async () => { tab('Services').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })) })

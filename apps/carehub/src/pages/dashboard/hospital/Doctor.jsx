@@ -3,7 +3,7 @@ import { Stethoscope, AlertTriangle, Pill as PillIcon, Microscope, Scan, Send, M
 import { useAuth } from '../../../providers/AuthProvider'
 import { getEncounters } from '../../../services/supabase'
 import { hospitalRepository } from '../../../modules/hospital/repositories'
-import { consultationPayload, consultationProblem, hospitalErrorMessage, chartResults, VISIT_STATUS_LABEL } from '../../../modules/hospital/services'
+import { consultationPayload, consultationProblem, hospitalErrorMessage, chartResults, chartHistory, VISIT_STATUS_LABEL } from '../../../modules/hospital/services'
 import { fmt } from '../../../lib/utils'
 import { theme } from '../../../styles/theme'
 import { Card, SectionHead, Inp, Sel, Textarea, GhostBtn, TealBtn, Avatar, Loading, Empty, ErrorState, Pill, StatusBadge, DetailHeader, useToast, Toast } from '../../../components/ui'
@@ -23,6 +23,9 @@ export default function Doctor({ brand, products }) {
   // The chart: the patient's details from their client record, the latest triage and the thread, read in one
   // audited request (hospital_encounter_summary). 'error' is shown, never hidden: the allergy banner depends on it.
   const [chart, setChart] = useState({ status: 'idle', patient: null })
+  // Addenda to earlier consultations (Phase 3): the draft per consultation and the one being saved.
+  const [addendumDrafts, setAddendumDrafts] = useState({})
+  const [addendumSaving, setAddendumSaving] = useState('')
   const [consult, setConsult] = useState({})
   const [meds, setMeds] = useState([])
   const [medSearch, setMedSearch] = useState('')
@@ -66,13 +69,29 @@ export default function Doctor({ brand, products }) {
     await loadChart(p)
   }
 
+  async function saveAddendum(consultationId) {
+    const note = (addendumDrafts[consultationId] || '').trim()
+    if (!note) { showToast('Enter the addendum.', { type: 'warning' }); return }
+    setAddendumSaving(consultationId)
+    try {
+      await hospitalRepository.addAddendum({ consultationId, note })
+      setAddendumDrafts(d => ({ ...d, [consultationId]: '' }))
+      showToast('Addendum signed and added.')
+      await loadChart(selected)
+    } catch (e) {
+      console.error('[Doctor] addendum not saved', e)
+      showToast(hospitalErrorMessage(e, 'Could not add the addendum. Nothing was saved; please try again.'), { type: 'error' })
+    }
+    setAddendumSaving('')
+  }
+
   async function loadChart(p) {
     setTriageData(null); setMessages([]); setChart({ status: 'loading', patient: null })
     try {
       const summary = await hospitalRepository.encounterSummary(p.id)
       setTriageData(summary?.triage || null)
       setMessages(Array.isArray(summary?.messages) ? summary.messages : [])
-      setChart({ status: 'ready', patient: summary?.patient || null, results: chartResults(summary) })
+      setChart({ status: 'ready', patient: summary?.patient || null, results: chartResults(summary), history: chartHistory(summary) })
     } catch (e) {
       console.error('[Doctor] chart not loaded', e)
       setChart({ status: 'error', patient: null, message: hospitalErrorMessage(e, 'Could not load this patient\'s triage notes and allergies.') })
@@ -166,6 +185,39 @@ export default function Doctor({ brand, products }) {
                 {i.report && <div style={{ fontSize: '12px', color: navy, marginTop: '4px', whiteSpace: 'pre-wrap' }}>{i.report}</div>}
                 {i.href && <a href={i.href} target='_blank' rel='noopener noreferrer' style={{ fontSize: '12px', color: tealDeep, fontWeight: '700' }}>View image or report</a>}
                 {i.by && <div style={{ fontSize: '11px', color: gray400, marginTop: '2px' }}>By {i.by}</div>}
+              </div>
+            ))}
+          </section>
+        </Card>
+      )}
+      {chart.status === 'ready' && chart.history && chart.history.length > 0 && (
+        <Card style={{ padding: '16px', marginBottom: '14px' }}>
+          <section aria-labelledby='doctor-history-title'>
+            <div id='doctor-history-title' style={{ fontSize: '15px', fontWeight: '800', marginBottom: '10px', color: navy }}>Patient record: earlier visits ({chart.history.length})</div>
+            {chart.history.map(v => (
+              <div key={v.id} style={{ padding: '10px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, marginBottom: '8px' }}>
+                <div style={{ fontSize: '12px', color: gray500, fontWeight: '700' }}>{v.date} · {v.regNo}{v.department ? ' · ' + v.department : ''} · {VISIT_STATUS_LABEL[v.status] || v.status}</div>
+                {v.consultations.length === 0 && <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>No consultation recorded.</div>}
+                {v.consultations.map(c => (
+                  <div key={c.id} style={{ marginTop: '6px' }}>
+                    <div style={{ fontSize: '13px', color: navy }}><strong>{c.diagnosis || 'No diagnosis recorded'}</strong>{c.disposition ? ' · ' + c.disposition : ''}</div>
+                    {c.notes && <div style={{ fontSize: '12px', color: gray600, whiteSpace: 'pre-wrap' }}>{c.notes}</div>}
+                    <div style={{ fontSize: '11px', color: gray400 }}>Signed {c.signedBy ? 'by ' + c.signedBy : ''}{c.signedAt ? ' · ' + c.signedAt : ''}</div>
+                    {c.addenda.map(a => (
+                      <div key={a.id} style={{ marginTop: '4px', padding: '6px 8px', borderLeft: `3px solid ${tealDeep}`, background: bg, fontSize: '12px', color: navy }}>
+                        <div style={{ whiteSpace: 'pre-wrap' }}>Addendum: {a.note}</div>
+                        <div style={{ fontSize: '11px', color: gray400 }}>{a.by}{a.at ? ' · ' + a.at : ''}</div>
+                      </div>
+                    ))}
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', flexWrap: 'wrap', marginTop: '6px' }}>
+                      <div style={{ flex: '1 1 220px' }}>
+                        <Textarea id={`addendum-${c.id}`} label='Add an addendum (signed with your name; cannot be edited)' value={addendumDrafts[c.id] || ''}
+                          onChange={val => setAddendumDrafts(d => ({ ...d, [c.id]: val }))} rows={2} placeholder='Correction or later finding…' />
+                      </div>
+                      <GhostBtn onClick={() => saveAddendum(c.id)} disabled={addendumSaving === c.id}>{addendumSaving === c.id ? 'Saving…' : 'Add addendum'}</GhostBtn>
+                    </div>
+                  </div>
+                ))}
               </div>
             ))}
           </section>

@@ -72,6 +72,16 @@ export function createHospitalRepository(request = sbFetch) {
       return rpc('hospital_encounter_summary', { p_patient_id: patientId })
     },
 
+    /** A signed addendum on a consultation (Phase 3); the author comes from the session. */
+    addAddendum({ consultationId, note }) {
+      return rpc('add_consultation_addendum', { p_consultation_id: consultationId, p_note: note })
+    },
+
+    /** Records that a lab request, scan or prescription was opened (Phase 3 view audit). */
+    recordView({ patientId, record }) {
+      return rpc('record_hospital_audit_event', { p_patient_id: patientId, p_event: 'view', p_detail: { record } })
+    },
+
     /** The hospital's staff who can take a consultation (role grants the Doctor module), for Reception. */
     clinicians(businessId) {
       return rpc('hospital_clinicians', { p_business_id: businessId })

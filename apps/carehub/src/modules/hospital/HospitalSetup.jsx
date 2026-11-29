@@ -309,13 +309,15 @@ function StaffTab({ businessId, repository, toast }) {
 
 function AuditTab({ businessId, repository }) {
   const load = useLoad(() => repository.auditEvents(businessId, 100), businessId)
+  // Clinical record changes are for the Owner (the database returns nothing to anyone else); a failure shows a note.
+  const changes = useLoad(() => (repository.clinicalChanges ? repository.clinicalChanges(businessId, 100) : Promise.resolve([])), businessId)
   if (load.status === 'loading') return <Loading />
   if (load.status === 'error') return <ErrorState message={load.error} onRetry={load.reload} />
   const events = load.data || []
   return (
     <div>
       <div style={{ fontSize: '12px', color: gray500, marginBottom: '10px' }}>
-        The latest 100 events: records viewed, setup and access changes. Clinical details are never written here. Changes to clinical records themselves are kept in the clinical audit log.
+        The latest 100 events: records viewed, setup and access changes. Clinical details are never written here.
       </div>
       {events.length === 0 ? <Empty icon={<ShieldCheck size={40} />} message='Nothing recorded yet' /> : (
         <Card>
@@ -332,6 +334,35 @@ function AuditTab({ businessId, repository }) {
           </ul>
         </Card>
       )}
+      <section aria-labelledby='hs-clinical-changes' style={{ marginTop: '20px' }}>
+        <div id='hs-clinical-changes' style={{ fontSize: '15px', fontWeight: 800, color: navy, marginBottom: '6px' }}>Clinical record changes</div>
+        <div style={{ fontSize: '12px', color: gray500, marginBottom: '10px' }}>Which clinical record was created or changed, by whom and when. Shown to the owner only; values are never shown here.</div>
+        {changes.status === 'loading' ? <Loading /> : changes.status === 'error' ? <ErrorState message={changes.error} onRetry={changes.reload} /> : (changes.data || []).length === 0 ? (
+          <Empty icon={<ShieldCheck size={40} />} message='No clinical changes to show' description='Only the owner sees this list.' />
+        ) : (
+          <Card>
+            <ul aria-label='Clinical record changes' style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+              {changes.data.map((c) => (
+                <li key={c.id} style={{ padding: '10px 14px', borderBottom: `1px solid ${gray100}` }}>
+                  <div style={{ fontSize: '13px', color: navy }}><strong>{clinicalChangeText(c)}</strong>{c.changed_columns?.length ? <span style={{ color: gray500 }}> · changed {c.changed_columns.map((x) => x.replace(/_/g, ' ')).join(', ')}</span> : null}</div>
+                  <div style={{ fontSize: '11px', color: gray400 }}>{c.actor_name || 'System'} · <time dateTime={c.at}>{c.at ? new Date(c.at).toLocaleString() : ''}</time></div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+      </section>
     </div>
   )
+}
+
+const CLINICAL_TABLES = {
+  encounters: 'a visit', patients: 'a visit', triage: 'triage vitals', consultations: 'a consultation', consultation_addenda: 'an addendum',
+  prescriptions: 'a prescription', lab_requests: 'a lab request', lab_results: 'lab results', imaging_requests: 'an imaging request',
+  patient_messages: 'a visit note', follow_ups: 'a follow-up',
+}
+/** One clinical change in plain words ("Changed a visit"). */
+export function clinicalChangeText(c = {}) {
+  const what = c.action === 'insert' ? 'Created' : 'Changed'
+  return `${what} ${CLINICAL_TABLES[c.table_name] || String(c.table_name || 'a record').replace(/_/g, ' ')}`
 }

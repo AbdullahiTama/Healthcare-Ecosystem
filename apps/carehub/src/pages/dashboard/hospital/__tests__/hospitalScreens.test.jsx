@@ -10,7 +10,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const repo = vi.hoisted(() => ({
   visitUnits: vi.fn(), registerVisit: vi.fn(), searchClients: vi.fn(async () => []), recordTriage: vi.fn(), encounterSummary: vi.fn(),
-  completeConsultation: vi.fn(), clinicians: vi.fn(),
+  completeConsultation: vi.fn(), clinicians: vi.fn(), addAddendum: vi.fn(),
 }))
 const sb = vi.hoisted(() => ({ getEncounters: vi.fn() }))
 vi.mock('../../../../modules/hospital/repositories', () => ({ hospitalRepository: repo }))
@@ -197,6 +197,31 @@ describe('Doctor results (Phase 2)', () => {
     expect(results.textContent).toContain('Summary: malaria')
     expect(results.textContent).toContain('Normal chest')
     expect([...results.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://pacs.example/1'])
+  })
+})
+
+describe('Doctor patient record (Phase 3)', () => {
+  it('shows earlier visits with signed consultations and addenda, and signs a new addendum', async () => {
+    sb.getEncounters.mockResolvedValue([{ id: 'p1', full_name: 'Ada', reg_no: 'R2', status: 'at_doctor' }])
+    const summary = (addenda) => ({ patient: { full_name: 'Ada Obi' }, triage: null, messages: [], lab: [], imaging: [], history: [
+      { id: 'p1', current: true, consultations: [] },
+      { id: 'v0', current: false, reg_no: 'R1', status: 'discharged', created_at: '2026-11-01T09:00:00Z',
+        consultations: [{ id: 'c1', primary_diagnosis: 'Malaria', disposition: 'Discharge', signed_by_name: 'Dr Dayo', signed_at: '2026-11-01T10:00:00Z', addenda }] },
+    ] })
+    repo.encounterSummary.mockResolvedValueOnce(summary([])).mockResolvedValueOnce(summary([{ id: 'a1', note: 'RDT positive', author_name: 'Dr Dayo' }]))
+    repo.addAddendum.mockResolvedValue({ addendum_id: 'a1' })
+    await mount(<Doctor brand={brand} products={[]} />)
+    await click(button('Open File'))
+    await settle()
+    const record = host.querySelector('section[aria-labelledby="doctor-history-title"]')
+    expect(record.textContent).toContain('earlier visits (1)')
+    expect(record.textContent).toContain('Malaria')
+    expect(record.textContent).toContain('Signed by Dr Dayo')
+    await type(document.getElementById('addendum-c1'), 'RDT positive')
+    await click(button('Add addendum'))
+    await settle()
+    expect(repo.addAddendum).toHaveBeenCalledWith({ consultationId: 'c1', note: 'RDT positive' })
+    expect(host.querySelector('section[aria-labelledby="doctor-history-title"]').textContent).toContain('Addendum: RDT positive')
   })
 })
 

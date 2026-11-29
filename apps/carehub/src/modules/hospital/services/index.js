@@ -150,6 +150,10 @@ const STAFF_MESSAGES = [
   /^That person is not a member of this facility/,
   /^Staff are assigned to/,
   /^An assignment cannot be moved/,
+  // Phase 3 (carehub_20270211_hospital_clinical_record)
+  /^Only a doctor of this hospital can add to this consultation/,
+  /^Enter the addendum/,
+  /^Keep an addendum to 4000 characters/,
 ]
 
 /** The staff-facing message for a failed hospital request. */
@@ -242,6 +246,31 @@ export function chartResults(summary) {
     by: String(i?.performed_by || ''),
   }))
   return { lab, imaging, pending: [...lab, ...imaging].filter((x) => x.status !== 'completed').length }
+}
+
+/**
+ * The patient's record at this hospital for the Doctor's chart (Phase 3): earlier visits (the current one is left out,
+ * the chart shows it), newest first, each with its signed consultations and their addenda. Malformed input reads as none.
+ */
+export function chartHistory(summary) {
+  return asList(summary?.history)
+    .filter((e) => e && !e.current)
+    .map((e) => ({
+      id: e.id,
+      regNo: String(e.reg_no || ''),
+      status: String(e.status || ''),
+      department: String(e.department || ''),
+      date: String(e.created_at || '').slice(0, 10),
+      consultations: asList(e.consultations).map((c) => ({
+        id: c?.id,
+        diagnosis: [c?.primary_diagnosis, c?.secondary_diagnosis].filter(Boolean).join('; '),
+        disposition: String(c?.disposition || ''),
+        notes: String(c?.clinical_notes || ''),
+        signedBy: String(c?.signed_by_name || c?.doctor_name || ''),
+        signedAt: String(c?.signed_at || '').slice(0, 16).replace('T', ' '),
+        addenda: asList(c?.addenda).map((a) => ({ id: a?.id, note: String(a?.note || ''), by: String(a?.author_name || ''), at: String(a?.created_at || '').slice(0, 16).replace('T', ' ') })),
+      })),
+    }))
 }
 
 /** Plain-language status of a visit, for queues and toasts. */
