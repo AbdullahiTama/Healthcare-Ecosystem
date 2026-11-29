@@ -4,10 +4,21 @@
 -- lab requests, scans and prescriptions audited; the clinical change trail
 -- readable in Hospital Setup (docs/architecture/Hospital-Phase-3-Clinical-Record.md)
 --
--- STATUS: NOT APPLIED. Written 2026-11-29; tested on PGlite
+-- STATUS: APPLIED 2026-11-29 with owner approval (one transaction; sent with
+--   whole-line comments and indentation removed, statements unchanged).
+--   Pre-check: the three replaced functions equal carehub_20270209's (comments
+--   and whitespace ignored); consultation_addenda and signed_* absent.
+--   Live probe as the real QA hospital roles (rolled back):
+--   - Signing: 5 completed consultations were backfilled as signed; a new
+--     consultation recorded its signer (id and name).
+--   - Addenda: the doctor's addendum was signed with their name, and editing
+--     it was refused; the nurse's addendum was refused.
+--   - Earlier visits: the doctor's chart returned the history.
+--   - View audit: the lab's view was recorded.
+--   - Change trail: the Owner read clinical changes; the doctor read none.
+--   - Isolation: a pharmacy read no addenda.
+--   No probe rows remain. Tested on PGlite
 --   (apps/carefind/src/test/hospital/hospitalClinicalRecord.db.test.js).
---   Additive: the deployed app keeps working before and after; apply, probe,
---   then deploy.
 --
 -- PROBLEM
 -- -------

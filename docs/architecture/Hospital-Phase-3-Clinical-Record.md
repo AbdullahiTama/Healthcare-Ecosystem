@@ -1,7 +1,7 @@
 # Hospital Model Phase 3: the Clinical Record
 
-**Status:** implemented and tested 2026-11-29. **Not applied.** `carehub_20270211_hospital_clinical_record` is
-additive: the deployed app keeps working before and after it. The order is apply, probe, then deploy.
+**Status:** **applied to production 2026-11-29**. `carehub_20270211_hospital_clinical_record` was applied first and
+probed live as the real hospital roles (rolled back), then the app was deployed. Evidence is in the migration header.
 
 **Builds on:** [Hospital-Phase-2-Encounter.md](Hospital-Phase-2-Encounter.md). In the dependency plan
 ([Hospital-Model-Audit-2026-11-29.md](Hospital-Model-Audit-2026-11-29.md) §M) this is step 3, the clinical-document
