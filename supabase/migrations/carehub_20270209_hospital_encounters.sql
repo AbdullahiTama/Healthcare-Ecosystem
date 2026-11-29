@@ -5,11 +5,24 @@
 -- returns to the doctor; the doctor's chart shows the results; follow_ups is
 -- brought under the clinical controls (docs/architecture/Hospital-Phase-2-Encounter.md)
 --
--- STATUS: NOT APPLIED. Written 2026-11-29; tested on PGlite
---   (apps/carefind/src/test/hospital/hospitalEncounter.db.test.js). Apply this
---   migration, then deploy the app, then apply
---   carehub_20270210_drop_patients_view. Until the deploy, the compatibility
---   view `patients` keeps the deployed app's reads working.
+-- STATUS: APPLIED 2026-11-29 with owner approval as version 20261129201231
+--   (sent with whole-line comments and indentation removed, statements
+--   unchanged; one transaction). Pre-checks passed: session time zone UTC;
+--   exactly the 12 listed functions named `patients`; no view on the clinical
+--   tables; follow_ups empty; the backfill had nothing to move (the one at_lab
+--   encounter still had a pending order).
+--   Live probe as the real QA hospital roles (rolled back):
+--   - Reading: Reception read the same 7 visits through the view and through
+--     encounters; hospital_clinicians returned the Doctor.
+--   - Registering: registration with the attending doctor succeeded, and the
+--     database kept the doctor's name.
+--   - Back to the doctor: a consultation with a lab test went to at_lab; the
+--     last lab result moved it back to at_doctor.
+--   - Results: the doctor's summary returned the lab results; the nurse's
+--     returned none.
+--   - Refused: a pharmacy read 0 through the view and in follow_ups; anon was
+--     refused on both.
+--   No probe rows remain. Then the app was deployed; carehub_20270210 follows.
 --
 -- OWNER DECISIONS (2026-11-29): rename `patients` to `encounters` (audit Q11);
 --   after lab or imaging results the visit goes back to the doctor's queue

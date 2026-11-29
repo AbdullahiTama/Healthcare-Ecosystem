@@ -1,8 +1,10 @@
 -- ============================================================================
 -- Hospital Model Phase 2: remove the compatibility view `patients`
 --
--- STATUS: NOT APPLIED. Apply only after the app that reads `encounters` is
---   deployed (docs/architecture/Hospital-Phase-2-Encounter.md, release steps).
+-- STATUS: APPLIED 2026-11-29 with owner approval as version 20261129201509,
+--   after the app reading `encounters` (commit 1ce1104) was deployed to
+--   production (Vercel "carehub": Deployment has completed). Verified: the
+--   view is gone, 12 encounters intact.
 --
 -- carehub_20270209_hospital_encounters renamed `patients` to `encounters` and
 -- left a read-only view of the old name for the app deployed at the time. Once

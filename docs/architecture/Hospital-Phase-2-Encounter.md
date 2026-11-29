@@ -1,9 +1,11 @@
 # Hospital Model Phase 2: the Encounter
 
-**Status:** implemented and tested 2026-11-29. **Not applied.** The release order matters (§6):
-1. apply `carehub_20270209_hospital_encounters`;
-2. deploy the app;
-3. apply `carehub_20270210_drop_patients_view`.
+**Status:** **applied to production 2026-11-29** in the release order:
+1. `carehub_20270209_hospital_encounters` as version 20261129201231, then a rolled-back live probe as the real hospital roles;
+2. the app deployed (commit `1ce1104`);
+3. `carehub_20270210_drop_patients_view` as version 20261129201509.
+
+Evidence is in the migration headers.
 
 **Owner decisions (2026-11-29):**
 - Phase 2 is the encounter, before orders and results.
