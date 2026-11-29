@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { UserCheck, CheckCircle, Bell, Users, Hourglass, BedDouble, ArrowUpRight, Siren, Search as SearchIcon } from 'lucide-react'
-import { getPatients } from '../../../services/supabase'
+import { getEncounters } from '../../../services/supabase'
 import { hospitalRepository } from '../../../modules/hospital/repositories'
-import { formFromClient, clientDetailsToSave, registrationProblem, hospitalErrorMessage, departmentOptions } from '../../../modules/hospital/services'
+import { formFromClient, clientDetailsToSave, registrationProblem, hospitalErrorMessage, departmentOptions, clinicianOptions } from '../../../modules/hospital/services'
 import { todayDate, genId } from '../../../lib/utils'
 import { theme } from '../../../styles/theme'
 import { Card, StatCard, SectionHead, Inp, Sel, GhostBtn, TealBtn, Loading, Empty, ErrorState, StatusBadge, DetailHeader, useToast, Toast } from '../.././../components/ui'
@@ -39,6 +39,16 @@ export default function Reception({ brand }) {
       .catch(e => { console.warn('[Reception] departments not loaded; using the built-in list', e?.message || e) })
     return () => { live = false }
   }, [brand?.id])
+  // The hospital's doctors (Hospital Model Phase 2). A failed load or an empty list keeps the free-text field.
+  const [clinicians, setClinicians] = useState([])
+  useEffect(() => {
+    if (!brand?.id) return undefined
+    let live = true
+    hospitalRepository.clinicians(brand.id)
+      .then(rows => { if (live) setClinicians(clinicianOptions(rows)) })
+      .catch(e => { console.warn('[Reception] doctors not loaded; using the free-text field', e?.message || e) })
+    return () => { live = false }
+  }, [brand?.id])
   const deptChoice = departmentOptions(units.filter(u => u.kind === 'department' || u.kind === 'service_point' || u.kind === 'unit'), DEPTS)
   const deptFilterOptions = deptChoice.configured ? deptChoice.options.map(o => units.find(u => u.id === o.value)?.name).filter(Boolean) : DEPTS
 
@@ -50,7 +60,7 @@ export default function Reception({ brand }) {
     setSearching(true)
     const t = setTimeout(async () => {
       try {
-        const p = await getPatients(brand.id, { query: searchTerm.trim(), department: deptFilter || undefined })
+        const p = await getEncounters(brand.id, { query: searchTerm.trim(), department: deptFilter || undefined })
         setPatients(p || []); setLoadError('')
       } catch (e) { setLoadError('Could not load patients. Check your connection and try again.') }
       setSearching(false)
@@ -88,12 +98,12 @@ export default function Reception({ brand }) {
 
   function unpickClient() {
     setPicked(null)
-    setForm(p => ({ regDate: p.regDate, regNo: p.regNo, dept: p.dept, doctor: p.doctor, payStatus: p.payStatus }))
+    setForm(p => ({ regDate: p.regDate, regNo: p.regNo, dept: p.dept, doctor: p.doctor, doctorId: p.doctorId, payStatus: p.payStatus }))
   }
 
   async function load() {
     setLoading(true)
-    try { const p = await getPatients(brand.id); setPatients(p || []); setLoadError('') } catch (e) { setLoadError('Could not load patients. Check your connection and try again.') }
+    try { const p = await getEncounters(brand.id); setPatients(p || []); setLoadError('') } catch (e) { setLoadError('Could not load patients. Check your connection and try again.') }
     setLoading(false)
   }
 
@@ -113,7 +123,9 @@ export default function Reception({ brand }) {
         visit: {
           reg_no: form.regNo || '',
           ...(deptChoice.configured ? { unit_id: form.dept || null } : { department: form.dept || '' }),
-          assigned_doctor: form.doctor || '',
+          // A listed doctor is recorded as the attending clinician (the database keeps their name); otherwise the
+          // typed name, as before.
+          ...(clinicians.length > 0 && form.doctorId ? { attending_staff_id: form.doctorId } : { assigned_doctor: form.doctor || '' }),
           pay_status: form.payStatus || 'Pending',
         },
       })
@@ -191,7 +203,9 @@ export default function Reception({ brand }) {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
             <Sel label='Department' value={form.dept} onChange={v => f('dept', v)} options={deptChoice.options} />
-            <Inp label='Assigned Doctor' value={form.doctor} onChange={v => f('doctor', v)} placeholder='Dr. Name' />
+            {clinicians.length > 0
+              ? <Sel label='Attending Doctor' value={form.doctorId} onChange={v => f('doctorId', v)} options={clinicians} placeholder='Not assigned yet' />
+              : <Inp label='Assigned Doctor' value={form.doctor} onChange={v => f('doctor', v)} placeholder='Dr. Name' />}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
             <Sel label='Insurance / HMO' value={form.insurance} onChange={v => f('insurance', v)} options={['None / Self-pay', 'NHIS', 'PHIS', 'Leadway', 'Aiico', 'Hygeia', 'Reliance', 'AXA Mansard', 'Other']} />

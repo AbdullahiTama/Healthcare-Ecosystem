@@ -10,7 +10,8 @@ import { sbFetch } from '../../../services/supabase'
 // recording transport.
 export function createHospitalRepository(request = sbFetch) {
   const rpc = (name, args) => request('rpc/' + name, { method: 'POST', body: JSON.stringify(args) })
-  const PATIENT = 'patient:patients(full_name,reg_no,status)'
+  // The encounter a request belongs to (its patient_id column refers to the encounter since Phase 2).
+  const PATIENT = 'patient:encounters(full_name,reg_no,status)'
 
   return {
     /** Clients of the business matching a name or phone (Reception's "existing patient" search). */
@@ -69,6 +70,11 @@ export function createHospitalRepository(request = sbFetch) {
     /** A visit with the patient's details (from their client record), the latest triage and the thread. Audited as a view. */
     encounterSummary(patientId) {
       return rpc('hospital_encounter_summary', { p_patient_id: patientId })
+    },
+
+    /** The hospital's staff who can take a consultation (role grants the Doctor module), for Reception. */
+    clinicians(businessId) {
+      return rpc('hospital_clinicians', { p_business_id: businessId })
     },
 
     /** The facility's active departments, units, wards and service points, for choosing a visit's unit. */

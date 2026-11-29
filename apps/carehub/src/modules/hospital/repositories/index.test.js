@@ -56,8 +56,8 @@ describe('hospitalRepository', () => {
     await repo.labRequests('biz-1')
     await repo.imagingRequests('biz-1')
     expect(calls.map((c) => c.path)).toEqual([
-      'lab_requests?business_id=eq.biz-1&order=created_at.desc&select=*,patient:patients(full_name,reg_no,status)',
-      'imaging_requests?business_id=eq.biz-1&order=created_at.desc&select=*,patient:patients(full_name,reg_no,status)',
+      'lab_requests?business_id=eq.biz-1&order=created_at.desc&select=*,patient:encounters(full_name,reg_no,status)',
+      'imaging_requests?business_id=eq.biz-1&order=created_at.desc&select=*,patient:encounters(full_name,reg_no,status)',
     ])
   })
 })

@@ -209,6 +209,41 @@ export function departmentOptions(units = [], fallback = []) {
   }
 }
 
+/**
+ * Reception's attending-doctor choice (Hospital Model Phase 2): the hospital's clinicians from hospital_clinicians
+ * as options, or none (the free-text field stays, as before, when the hospital has none listed or the list fails).
+ */
+export function clinicianOptions(rows = []) {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((r) => r && r.staff_id && r.full_name)
+    .map((r) => ({ value: r.staff_id, label: r.full_name }))
+}
+
+/**
+ * The encounter's results for the Doctor's chart (hospital_encounter_summary, Phase 2): each lab request with its
+ * result lines, and each imaging request with its report. Links only when https. Missing or malformed input reads as
+ * no results.
+ */
+export function chartResults(summary) {
+  const lab = asList(summary?.lab).map((l) => ({
+    id: l?.id,
+    tests: asList(l?.tests).map(testName).filter(Boolean),
+    status: l?.status || '',
+    lines: asList(l?.result?.results).map((r) => ({ test: String(r?.test_name || ''), result: String(r?.result ?? ''), unit: String(r?.unit || '') })),
+    summary: String(l?.result?.summary || ''),
+    by: String(l?.result?.performed_by || ''),
+  }))
+  const imaging = asList(summary?.imaging).map((i) => ({
+    id: i?.id,
+    scan: [i?.scan_type, i?.body_part].filter(Boolean).join(' · '),
+    status: i?.status || '',
+    report: String(i?.report || ''),
+    href: safeReportHref(i?.report_url),
+    by: String(i?.performed_by || ''),
+  }))
+  return { lab, imaging, pending: [...lab, ...imaging].filter((x) => x.status !== 'completed').length }
+}
+
 /** Plain-language status of a visit, for queues and toasts. */
 export const VISIT_STATUS_LABEL = {
   at_reception: 'At reception',

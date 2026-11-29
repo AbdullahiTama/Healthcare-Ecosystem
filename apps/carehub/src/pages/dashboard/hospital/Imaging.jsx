@@ -54,7 +54,7 @@ export default function Imaging({ brand }) {
       // One request: the report, the request completed and a note to the doctor (without the report), or nothing
       // (complete_imaging_request, Hospital Model Phase 1). The link must be https.
       await hospitalRepository.completeImagingRequest({ requestId: selected.id, report, reportUrl: reportUrl.trim() })
-      showToast('Report submitted and sent to Doctor!')
+      showToast('Report saved. When all of this patient\'s tests are in, they go back to the doctor.')
       setSelected(null); load()
     } catch (e) { console.error('[Imaging] report not saved', e); showToast(hospitalErrorMessage(e, 'Could not save the report. Nothing was saved; please try again.'), { type: 'error' }) }
     setSaving(false)

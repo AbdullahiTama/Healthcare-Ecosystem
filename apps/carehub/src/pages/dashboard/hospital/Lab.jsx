@@ -88,7 +88,7 @@ export default function Lab({ brand }) {
       // save results twice.
       await hospitalRepository.completeLabRequest({ requestId: selected.id, results: resultsList, summary })
 
-      showToast('Results submitted and sent to Doctor!')
+      showToast('Results saved. When all of this patient\'s tests are in, they go back to the doctor.')
       setSelected(null)
       load()
     } catch (e) { console.error('[Lab] results not saved', e); showToast(hospitalErrorMessage(e, 'Could not save the results. Nothing was saved; please try again.'), { type: 'error' }) }

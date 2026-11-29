@@ -1,7 +1,7 @@
 // Triage.jsx
 import { useState, useEffect } from 'react'
 import { Activity, AlertTriangle, CheckCircle, Bell, Search as SearchIcon } from 'lucide-react'
-import { getPatients } from '../../../services/supabase'
+import { getEncounters } from '../../../services/supabase'
 import { hospitalRepository } from '../../../modules/hospital/repositories'
 import { triageVitals, hospitalErrorMessage } from '../../../modules/hospital/services'
 import { theme } from '../../../styles/theme'
@@ -32,7 +32,7 @@ export default function Triage({ brand }) {
       // Global search: searching pulls matching patients from every
       // department; otherwise the at_triage queue as before.
       const q = searchTerm.trim()
-      const p = await getPatients(brand.id, { status: q ? undefined : 'at_triage', query: q })
+      const p = await getEncounters(brand.id, { status: q ? undefined : 'at_triage', query: q })
       setPatients(p || []); setLoadError('')
     } catch (e) { setLoadError('Could not load triage queue. Check your connection and try again.') }
     setLoading(false)

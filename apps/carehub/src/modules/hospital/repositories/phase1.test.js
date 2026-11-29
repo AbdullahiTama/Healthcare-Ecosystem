@@ -33,6 +33,12 @@ describe('hospitalRepository (Phase 1)', () => {
     ])
   })
 
+  it('lists the hospital\'s clinicians through hospital_clinicians (Phase 2)', async () => {
+    const { calls, repo } = recording(createHospitalRepository, [])
+    await repo.clinicians('biz-1')
+    expect(calls).toEqual([{ path: 'rpc/hospital_clinicians', method: 'POST', prefer: undefined, body: { p_business_id: 'biz-1' } }])
+  })
+
   it('lists the active units a visit can belong to, scoped to the business', async () => {
     const { calls, repo } = recording(createHospitalRepository)
     await repo.visitUnits('biz-1')

@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
 import { Stethoscope, AlertTriangle, Pill as PillIcon, Microscope, Scan, Send, MessageCircle, CheckCircle, Check, Plus, Search as SearchIcon } from 'lucide-react'
 import { useAuth } from '../../../providers/AuthProvider'
-import { getPatients } from '../../../services/supabase'
+import { getEncounters } from '../../../services/supabase'
 import { hospitalRepository } from '../../../modules/hospital/repositories'
-import { consultationPayload, consultationProblem, hospitalErrorMessage, VISIT_STATUS_LABEL } from '../../../modules/hospital/services'
+import { consultationPayload, consultationProblem, hospitalErrorMessage, chartResults, VISIT_STATUS_LABEL } from '../../../modules/hospital/services'
 import { fmt } from '../../../lib/utils'
 import { theme } from '../../../styles/theme'
 import { Card, SectionHead, Inp, Sel, Textarea, GhostBtn, TealBtn, Avatar, Loading, Empty, ErrorState, Pill, StatusBadge, DetailHeader, useToast, Toast } from '../../../components/ui'
@@ -52,7 +52,7 @@ export default function Doctor({ brand, products }) {
       // Global search: when the doctor searches, pull matching patients from
       // EVERY department; otherwise show the at_doctor queue as before.
       const q = searchTerm.trim()
-      const p = await getPatients(brand.id, { status: q ? undefined : 'at_doctor', query: q })
+      const p = await getEncounters(brand.id, { status: q ? undefined : 'at_doctor', query: q })
       setPatients(p || []); setLoadError('')
     } catch (e) { setLoadError('Could not load the doctor queue. Check your connection and try again.') }
     setLoading(false)
@@ -72,7 +72,7 @@ export default function Doctor({ brand, products }) {
       const summary = await hospitalRepository.encounterSummary(p.id)
       setTriageData(summary?.triage || null)
       setMessages(Array.isArray(summary?.messages) ? summary.messages : [])
-      setChart({ status: 'ready', patient: summary?.patient || null })
+      setChart({ status: 'ready', patient: summary?.patient || null, results: chartResults(summary) })
     } catch (e) {
       console.error('[Doctor] chart not loaded', e)
       setChart({ status: 'error', patient: null, message: hospitalErrorMessage(e, 'Could not load this patient\'s triage notes and allergies.') })
@@ -142,6 +142,35 @@ export default function Doctor({ brand, products }) {
           </>
         )}
       </Card>
+      {chart.status === 'ready' && chart.results && (chart.results.lab.length > 0 || chart.results.imaging.length > 0) && (
+        <Card style={{ padding: '16px', marginBottom: '14px' }}>
+          <section aria-labelledby='doctor-results-title'>
+            <div id='doctor-results-title' style={{ fontSize: '15px', fontWeight: '800', marginBottom: '10px', color: navy }}>
+              Results {chart.results.pending > 0 ? `(${chart.results.pending} still pending)` : ''}
+            </div>
+            {chart.results.lab.map(l => (
+              <div key={l.id} style={{ padding: '10px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, marginBottom: '8px' }}>
+                <div style={{ fontSize: '13px', fontWeight: '700', color: navy }}>Lab: {l.tests.join(', ') || 'Tests'} <span style={{ fontWeight: '600', color: l.status === 'completed' ? success : warning }}>· {l.status === 'completed' ? 'Resulted' : 'Pending'}</span></div>
+                {l.lines.length > 0 && (
+                  <ul style={{ margin: '6px 0 0', paddingLeft: '18px', fontSize: '12px', color: navy }}>
+                    {l.lines.map((r, i) => <li key={i}><strong>{r.test}</strong>: {r.result || 'No result entered'}{r.unit ? ' ' + r.unit : ''}</li>)}
+                  </ul>
+                )}
+                {l.summary && <div style={{ fontSize: '12px', color: gray600, marginTop: '4px' }}>Summary: {l.summary}</div>}
+                {l.by && <div style={{ fontSize: '11px', color: gray400, marginTop: '2px' }}>By {l.by}</div>}
+              </div>
+            ))}
+            {chart.results.imaging.map(i => (
+              <div key={i.id} style={{ padding: '10px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, marginBottom: '8px' }}>
+                <div style={{ fontSize: '13px', fontWeight: '700', color: navy }}>Imaging: {i.scan || 'Scan'} <span style={{ fontWeight: '600', color: i.status === 'completed' ? success : warning }}>· {i.status === 'completed' ? 'Reported' : 'Pending'}</span></div>
+                {i.report && <div style={{ fontSize: '12px', color: navy, marginTop: '4px', whiteSpace: 'pre-wrap' }}>{i.report}</div>}
+                {i.href && <a href={i.href} target='_blank' rel='noopener noreferrer' style={{ fontSize: '12px', color: tealDeep, fontWeight: '700' }}>View image or report</a>}
+                {i.by && <div style={{ fontSize: '11px', color: gray400, marginTop: '2px' }}>By {i.by}</div>}
+              </div>
+            ))}
+          </section>
+        </Card>
+      )}
       <Card style={{ padding: '20px', marginBottom: '14px' }}>
         <div style={{ fontSize: '15px', fontWeight: '800', marginBottom: '14px', color: navy }}>Clinical Assessment</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

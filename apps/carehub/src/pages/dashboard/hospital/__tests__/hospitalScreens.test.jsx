@@ -10,11 +10,11 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const repo = vi.hoisted(() => ({
   visitUnits: vi.fn(), registerVisit: vi.fn(), searchClients: vi.fn(async () => []), recordTriage: vi.fn(), encounterSummary: vi.fn(),
-  completeConsultation: vi.fn(),
+  completeConsultation: vi.fn(), clinicians: vi.fn(),
 }))
-const sb = vi.hoisted(() => ({ getPatients: vi.fn() }))
+const sb = vi.hoisted(() => ({ getEncounters: vi.fn() }))
 vi.mock('../../../../modules/hospital/repositories', () => ({ hospitalRepository: repo }))
-vi.mock('../../../../services/supabase', () => ({ getPatients: sb.getPatients }))
+vi.mock('../../../../services/supabase', () => ({ getEncounters: sb.getEncounters }))
 vi.mock('../../../../providers/AuthProvider', () => ({ useAuth: () => ({ auth: { staff: { full_name: 'Dr Dayo' } } }) }))
 
 import Reception from '../Reception.jsx'
@@ -45,7 +45,8 @@ async function mount(element) {
 beforeEach(() => {
   Object.values(repo).forEach((f) => f.mockReset())
   repo.searchClients.mockResolvedValue([])
-  sb.getPatients.mockReset().mockResolvedValue([])
+  repo.clinicians.mockResolvedValue([])
+  sb.getEncounters.mockReset().mockResolvedValue([])
 })
 afterEach(() => { act(() => root.unmount()); host.remove() })
 
@@ -109,6 +110,38 @@ describe('Reception (regression of patient registration)', () => {
   })
 })
 
+describe('Reception: attending doctor (Phase 2)', () => {
+  it('offers the hospital\'s doctors and records the chosen one as the attending clinician', async () => {
+    repo.visitUnits.mockResolvedValue([])
+    repo.clinicians.mockResolvedValue([{ staff_id: 's-1', full_name: 'Dr Dayo', role: 'Doctor' }])
+    repo.registerVisit.mockResolvedValue({ reg_no: 'REG-3' })
+    await mount(<Reception brand={brand} />)
+    await click(button('+ Register'))
+    await type(field('Full Name'), 'Ada Obi')
+    await type(field('Phone Number'), '08011111111')
+    expect(field('Assigned Doctor')).toBeFalsy()
+    await type(field('Attending Doctor'), 's-1')
+    await click(button('Register Patient'))
+    await settle()
+    const visit = repo.registerVisit.mock.calls[0][0].visit
+    expect(visit).toMatchObject({ attending_staff_id: 's-1' })
+    expect(visit).not.toHaveProperty('assigned_doctor')
+  })
+
+  it('keeps the free-text doctor field when no doctor is listed', async () => {
+    repo.visitUnits.mockResolvedValue([])
+    repo.registerVisit.mockResolvedValue({ reg_no: 'REG-4' })
+    await mount(<Reception brand={brand} />)
+    await click(button('+ Register'))
+    await type(field('Full Name'), 'Ada Obi')
+    await type(field('Phone Number'), '08011111111')
+    await type(field('Assigned Doctor'), 'Dr Visiting')
+    await click(button('Register Patient'))
+    await settle()
+    expect(repo.registerVisit.mock.calls[0][0].visit).toMatchObject({ assigned_doctor: 'Dr Visiting' })
+  })
+})
+
 describe('Triage', () => {
   const queue = [
     { id: 'p1', full_name: 'Ada Obi', reg_no: 'R1', phone: '0801', status: 'at_triage' },
@@ -116,7 +149,7 @@ describe('Triage', () => {
   ]
 
   it('offers triage only to patients waiting for it, and saves through record_hospital_triage without a typed nurse name', async () => {
-    sb.getPatients.mockResolvedValue(queue)
+    sb.getEncounters.mockResolvedValue(queue)
     repo.recordTriage.mockResolvedValue({ status: 'at_doctor' })
     await mount(<Triage brand={brand} />)
     expect([...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Start Triage')).toHaveLength(1)
@@ -132,7 +165,7 @@ describe('Triage', () => {
   })
 
   it('shows the database\'s reason when the patient is no longer waiting', async () => {
-    sb.getPatients.mockResolvedValue(queue)
+    sb.getEncounters.mockResolvedValue(queue)
     repo.recordTriage.mockRejectedValue(new Error('Supabase error (400): This patient is not waiting for triage (at doctor).'))
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await mount(<Triage brand={brand} />)
@@ -144,9 +177,32 @@ describe('Triage', () => {
   })
 })
 
+describe('Doctor results (Phase 2)', () => {
+  it('shows the encounter\'s lab results and imaging reports, with only https links', async () => {
+    sb.getEncounters.mockResolvedValue([{ id: 'p1', full_name: 'Ada', reg_no: 'R1', status: 'at_doctor' }])
+    repo.encounterSummary.mockResolvedValue({
+      patient: { full_name: 'Ada Obi' }, triage: null, messages: [],
+      lab: [{ id: 'l1', tests: [{ name: 'MP' }], status: 'completed', result: { results: [{ test_name: 'MP', result: 'Positive' }], summary: 'malaria', performed_by: 'Lanre' } }],
+      imaging: [
+        { id: 'i1', scan_type: 'X-ray', body_part: 'Chest', status: 'completed', report: 'Normal chest', report_url: 'https://pacs.example/1' },
+        { id: 'i2', scan_type: 'USS', status: 'pending', report: '', report_url: 'javascript:alert(1)' },
+      ],
+    })
+    await mount(<Doctor brand={brand} products={[]} />)
+    await click(button('Open File'))
+    await settle()
+    const results = host.querySelector('section[aria-labelledby="doctor-results-title"]')
+    expect(results.textContent).toContain('Results (1 still pending)')
+    expect(results.textContent).toContain('MP: Positive')
+    expect(results.textContent).toContain('Summary: malaria')
+    expect(results.textContent).toContain('Normal chest')
+    expect([...results.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://pacs.example/1'])
+  })
+})
+
 describe('Doctor chart', () => {
   it('a failed chart load is shown, not hidden; retrying shows the allergy and the patient from the client record', async () => {
-    sb.getPatients.mockResolvedValue([{ id: 'p1', full_name: 'Old Copy', reg_no: 'R1', status: 'at_doctor' }])
+    sb.getEncounters.mockResolvedValue([{ id: 'p1', full_name: 'Old Copy', reg_no: 'R1', status: 'at_doctor' }])
     repo.encounterSummary
       .mockRejectedValueOnce(new Error('Supabase error (500): boom'))
       .mockResolvedValueOnce({ patient: { full_name: 'Ada Obi', insurance: 'NHIS' }, triage: { allergies: 'Penicillin', bp: '120/80' }, messages: [] })
