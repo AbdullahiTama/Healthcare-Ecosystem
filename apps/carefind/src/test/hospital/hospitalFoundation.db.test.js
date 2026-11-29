@@ -250,6 +250,24 @@ describe('unit scope (care relationship)', () => {
   })
 })
 
+describe('visit closing time', () => {
+  it('backfills closed visits once, and stamps a visit when it closes', async () => {
+    const r = await steps([
+      [null, `update patients set status = 'discharged' where id = '${PT(2)}'`],
+      [null, `select closed_at is not null c from patients where id = '${PT(2)}'`],
+      [null, `update patients set closed_at = null where id = '${PT(2)}'`],
+      [null, `select closed_at is null c from patients where id = '${PT(2)}'`],
+      [null, `update patients set closed_at = created_at::timestamptz where id = '${PT(2)}' and closed_at is null`],
+      [null, `select closed_at is not null c from patients where id = '${PT(2)}'`],
+      [null, `update patients set status = 'at_triage' where id = '${PT(2)}'`],
+      [null, `select closed_at is null c from patients where id = '${PT(2)}'`],
+    ])
+    expect(r[1].rows).toEqual([{ c: true }])
+    expect(r[5].rows).toEqual([{ c: true }]) // the backfill's update is not undone by the trigger
+    expect(r[7].rows).toEqual([{ c: true }])
+  })
+})
+
 describe('direct writes are refused outside the flows (audit P1, P2, P5, P6, P7, P9)', () => {
   it('a pharmacist cannot rewrite a prescription', async () => {
     expect((await as(PHARMACIST, `update prescriptions set medicines = '[{"name": "Tramadol"}]' where id = '${RX}'`)).error).toMatch(/cannot be changed/)

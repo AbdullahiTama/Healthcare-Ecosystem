@@ -1,7 +1,9 @@
 # Hospital Model Phase 1: Foundation
 
-**Status:** implemented and tested on 2026-11-29. **The migration is not applied.** `carehub_20270208_hospital_foundation`
-waits for owner approval, a rehearsal and a live probe; the app change must be deployed only after it is live (§8).
+**Status:** **applied to production on 2026-11-29** in three ordered parts (versions 20261129185125, 20261129190212,
+20261129190446), and probed live as the real hospital roles (rolled back). The app was already deployed. Evidence is in
+the migration header. One defect was found and fixed during the apply: the `closed_at` backfill. Its regression test
+is in `hospitalFoundation.db.test.js`.
 
 **Builds on:** [Hospital-Phase-0.md](Hospital-Phase-0.md) (applied 2026-11-17) and the second audit,
 [Hospital-Model-Audit-2026-11-29.md](Hospital-Model-Audit-2026-11-29.md) (findings N1–N19). This phase is the audit's

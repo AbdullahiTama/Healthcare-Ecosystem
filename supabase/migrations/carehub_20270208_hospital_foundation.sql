@@ -4,12 +4,32 @@
 -- transitions and immutable orders, versioned configuration, and a clinical
 -- audit event trail (docs/architecture/Hospital-Phase-1-Foundation.md)
 --
--- STATUS: NOT APPLIED. Written 2026-11-29; tested on PGlite
---   (apps/carefind/src/test/hospital/hospitalFoundation.db.test.js). Needs
---   owner approval, a rehearsal (apply inside a transaction that ends in a
---   raised error, probing as each real hospital role), then apply, then a
---   rolled-back live probe, then deploy the app. The app change calls the new
---   functions, so this migration must be live first (as Phase 0).
+-- STATUS: APPLIED 2026-11-29 with owner approval, in three ordered parts
+--   (versions 20261129185125 part1, 20261129190212 part2, 20261129190446
+--   part3; the precedent is carehub_20270131). Sent with whole-line comments
+--   and indentation removed, statements unchanged. Each new table had RLS on and
+--   API grants revoked in the part that created it, so none was ever exposed.
+--   Part 3 also carried the closed_at fix (patients_unit_and_closure kept a
+--   closed visit's empty closed_at, so part 1's backfill set nothing) and
+--   re-ran the backfill: 3 closed visits stamped.
+--   Pre-checks: no duplicate reg_no; no non-https report_url; the five
+--   replaced function bodies equal the repository's (comments and whitespace
+--   ignored), adr_tracker_recipients byte-equal.
+--   No in-transaction rehearsal: the full text could not be sent in one call.
+--   Instead, after applying, two rolled-back probes ran as the real QA
+--   hospital roles, a pharmacy owner and anon.
+--   - Access: Owner had all six modules and could configure; Receptionist,
+--     Nurse, Doctor, Lab Technician and Pharmacist had exactly their one
+--     module; the pharmacy had nothing.
+--   - Flows: the owner added a unit; record_hospital_triage moved the visit
+--     to at_doctor; the doctor's chart returned the visit, patient, triage and
+--     messages; reception registered a visit.
+--   - Refused: lab rewriting tests, lab discharging a patient, pharmacist
+--     rewriting a prescription, a pharmacy adding a unit, anon reading units.
+--     Reception reads 0 consultations.
+--   - Audit: 2 audit events written. No probe rows remain.
+--   Security advisor: no new error; the new SECURITY DEFINER functions are
+--   executable by authenticated only (each checks its caller), none by anon.
 --
 -- PRE-CHECK (run live before applying; must return no rows):
 --   select business_id, reg_no, count(*) from patients group by 1, 2 having count(*) > 1;
@@ -627,7 +647,9 @@ BEGIN
   ELSIF TG_OP = 'INSERT' OR NEW.status IS DISTINCT FROM OLD.status THEN
     NEW.closed_at := coalesce(NEW.closed_at, now());
   ELSE
-    NEW.closed_at := OLD.closed_at;
+    -- Status unchanged: keep the closing time, or take one the database sets on a closed visit that has none (the
+    -- backfill below). Clients cannot reach this: direct visit updates are refused (hospital_guard_direct_write).
+    NEW.closed_at := coalesce(OLD.closed_at, NEW.closed_at);
   END IF;
   RETURN NEW;
 END;

@@ -64,7 +64,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A49 | High | Scheduling | The every-minute database scheduler (`email-outbox-carehub`, `email-outbox-carefind`) has failed every run since it was created (2026-09-28; 81,475 failures each) because its Vault secrets were never set. Email, payment reconciliation, refunds, withdrawals, vendor release and order expiry run only once a day (Vercel Hobby cron) | Open: owner, Supabase Vault (see §A49) |
 | A50 | Medium | Pricing (wholesale / retail) | Pharmacy feedback 2026-11-25: optional wholesale and retail prices in Inventory, Purchases, templates and POS; the POS price guard must accept the wholesale price. Also: bulk delete hard to find, no pagination on phones, page reset after a delete, requisition cost required | Open: migration `carehub_20270205` **applied 2026-11-25** (version 20261125154202) and probed, then app deployed; owner decision on wholesale-price visibility; follow-ups listed (see §A50) |
 | A51 | High | CareFind (guests, search, sharing) | Feedback 2026-11-25: MED Market refused visitors who are not signed in (`ecommerce_products` read fails for anon through products → business_claims → `is_platform_admin`); medicine search fetched the 100 newest matches before any distance sort; shared posts sent WhatsApp the media file instead of a link | Open: app done and tested; migrations `carefind_20270206_guest_shop_read` and `carefind_20270207_nearby_product_search` **applied 2026-11-26** with owner approval and probed; app reaches users only after A48. See §A51 |
-| A52 | High | Hospital (authorization, foundation) | Second hospital audit (2026-11-29, Hospital-Model-Audit-2026-11-29.md), confirmed on PGlite: the department fulfilling an order can rewrite it (N3); any clinical role can set any visit status, reg no not unique (N4); the diagnosis reaches every role through the thread (N5); `javascript:` imaging links (N6); non-atomic Triage / Lab / Imaging, duplicate lab results (N7); a hospital Cashier can edit patient identity (N18). Also no facility structure, service activation, unit scope, configuration versioning or audit of views / setup / permission changes | Open: **`carehub_20270208_hospital_foundation` written and tested (35 PGlite tests), not applied**; app change ready, to deploy after it. See Hospital-Phase-1-Foundation.md |
+| A52 | High | Hospital (authorization, foundation) | Second hospital audit (2026-11-29, Hospital-Model-Audit-2026-11-29.md), confirmed on PGlite: the department fulfilling an order can rewrite it (N3); any clinical role can set any visit status, reg no not unique (N4); the diagnosis reaches every role through the thread (N5); `javascript:` imaging links (N6); non-atomic Triage / Lab / Imaging, duplicate lab results (N7); a hospital Cashier can edit patient identity (N18). Also no facility structure, service activation, unit scope, configuration versioning or audit of views / setup / permission changes | **Closed 2026-11-29**: `carehub_20270208_hospital_foundation` applied with owner approval in three parts (versions 20261129185125/190212/190446) and probed live as the real hospital roles; app deployed. See Hospital-Phase-1-Foundation.md |
 | A53 | High | Hospital (clinical workflow defect) | A visit sent only to the lab or imaging (or whose orders finish after dispensing) stays `at_lab` forever, and an `admitted` visit has no exit: the patient can never be registered again (N1). Lab results and imaging reports are not shown on the Doctor screen (N2) | Open: **clinical lead decision** on the post-results workflow (audit Q16) |
 | A54 | Low | Tests | The USB-scanner tests (`Purchases.test.jsx`, `Clients.scanner.test.jsx`, `Expenses.scanner.test.jsx`) fail intermittently in full CareHub runs (2026-11-29: 1, then 3 of them) and pass when run alone: they depend on key-timing timeouts under load | Open |
 
@@ -367,7 +367,7 @@ migration headers.
    thumbnail at upload would give a real frame.
 3. Follow-up: `search_carefind_products` takes about 0.4-0.5 s over 13,991 products (substring match on every row). If the
    catalogue grows or search feels slow, add a trigram index on lower(name) / lower(generic_name).
-### A52. Hospital authorization gaps and missing foundation (High)
+### A52. Hospital authorization gaps and missing foundation (High) — closed 2026-11-29
 
 **Evidence (2026-11-29, PGlite, the Phase 0 migrations as applied):**
 - a pharmacist rewrote `prescriptions.medicines`;
@@ -380,7 +380,7 @@ migration headers.
 
 Details: [Hospital-Model-Audit-2026-11-29.md](../docs/architecture/Hospital-Model-Audit-2026-11-29.md) §D (N3–N18).
 
-**Fix (not applied):** `supabase/migrations/carehub_20270208_hospital_foundation.sql` and the app change described in
+**Fix (applied 2026-11-29, see the migration header):** `supabase/migrations/carehub_20270208_hospital_foundation.sql` and the app change described in
 [Hospital-Phase-1-Foundation.md](../docs/architecture/Hospital-Phase-1-Foundation.md). Tests:
 `apps/carefind/src/test/hospital/hospitalFoundation.db.test.js`.
 
