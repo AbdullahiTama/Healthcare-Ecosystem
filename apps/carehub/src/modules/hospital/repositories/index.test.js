@@ -45,12 +45,6 @@ describe('hospitalRepository', () => {
       body: { p_patient_id: 'p1', p_consultation: { primary_diagnosis: 'Malaria' }, p_medicines: [], p_lab: { tests: ['FBC'] }, p_imaging: [] } }])
   })
 
-  it('dispenses through dispense_prescription', async () => {
-    const { calls, repo } = recording()
-    await repo.dispensePrescription('rx1')
-    expect(calls).toEqual([{ path: 'rpc/dispense_prescription', method: 'POST', body: { p_prescription_id: 'rx1' } }])
-  })
-
   it('reads lab and imaging requests with the patient embedded (the tables have no patient name)', async () => {
     const { calls, repo } = recording()
     await repo.labRequests('biz-1')

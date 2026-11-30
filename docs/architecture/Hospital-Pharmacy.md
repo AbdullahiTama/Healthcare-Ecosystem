@@ -5,15 +5,18 @@
    20261130111345);
 2. a rolled-back live probe as the real hospital roles passed (prescribe, query and answer, verify, full and partial
    supply from stock, unavailable, completion, permissions, integrity, isolation);
-3. the app deployed (push to `main`).
+3. the app deployed (push to `main`, commit `ec5a987`; Vercel succeeded).
 
 Evidence is in the migration header.
+
+**Tightening step, not yet applied:** `carehub_20270215_hospital_pharmacy_retire_one_step` withdraws the one-step
+`dispense_prescription` from signed-in users (see §7). It is safe to apply now that the deployed app no longer calls it.
 
 The app deployed before this release kept working between steps 1 and 3:
 - `complete_hospital_consultation` keeps its signature. A medicine list without quantities (the earlier form) is
   accepted, with the quantity unknown.
-- `dispense_prescription` (the earlier Rx Inbox button) still dispenses in one step. It records each remaining item
-  as dispensed without stock, as before, and says so on the event.
+- `dispense_prescription` (the earlier Rx Inbox button) still dispensed in one step. It recorded each remaining item
+  as dispensed without stock, as before, and said so on the event. `carehub_20270215` withdraws it.
 
 **Builds on:**
 - [Hospital-Nursing-and-Consultation.md](Hospital-Nursing-and-Consultation.md) (consultation, clinical context);
@@ -132,7 +135,9 @@ arrow keys, controls are at least 44 px, and the allergy banner is an alert.
 | Nurse, reception, lab | Nothing here (administration will be the nurse's in the inpatient module) | |
 | Anyone, the database owner included | | Change what was prescribed or by whom, an item, a review or a dispensing event; reopen a closed prescription; delete any of them |
 
-Direct INSERT and UPDATE on `prescriptions` are withdrawn, and the new tables have no client writes. The new tables
+Direct INSERT and UPDATE on `prescriptions` are withdrawn, and the new tables have no client writes. Until
+`carehub_20270215` is applied, a pharmacy member can still call the earlier one-step `dispense_prescription` directly,
+skipping review and stock; that migration withdraws it from signed-in users (a rollback of the app needs one `GRANT`). The new tables
 are read only by the doctor and pharmacy modules (medication administration also by triage), within the unit scope.
 Another hospital, a branch and anon see nothing.
 
@@ -143,7 +148,7 @@ member is a stock edit, as it already was; it is not a dispensing event.
 
 | What | Where | Count |
 |---|---|---|
-| Full trace (queue; dispensing before verification refused; partial supply limited by stock; unavailable needs a reason; completion; ledger rows with source, key and actor; the trace function; audit events); batch-tracked product and another hospital's product; medication record, timeline, ward setting; clarification (only a doctor answers); rejection, replacement and cancellation; discharge on cancellation; prescriber and pharmacist permissions; structured lines; integrity (even the database owner); a closed prescription stays closed; no administration writes; the earlier one-step dispense; tenant and facility isolation | `apps/carefind/src/test/hospital/hospitalPharmacy.db.test.js` (PGlite, real roles, the live stock ledger, whose `apply_stock_change` matches production by md5) | 11 |
+| Full trace (queue; dispensing before verification refused; partial supply limited by stock; unavailable needs a reason; completion; ledger rows with source, key and actor; the trace function; audit events); batch-tracked product and another hospital's product; medication record, timeline, ward setting; clarification (only a doctor answers); rejection, replacement and cancellation; discharge on cancellation; prescriber and pharmacist permissions; structured lines; integrity (even the database owner); a closed prescription stays closed; no administration writes; the one-step dispense withdrawn (pharmacist, owner, doctor refused); tenant and facility isolation | `apps/carefind/src/test/hospital/hospitalPharmacy.db.test.js` (PGlite, real roles, the live stock ledger, whose `apply_stock_change` matches production by md5) | 11 |
 | Earlier hospital DB suites, unchanged | `apps/carefind/src/test/hospital/*.db.test.js` | 127 |
 | Pharmacy workspace: views, review, dispensing rules, batch, refusal, record, load failure | `modules/hospital/pharmacy/PharmacyWorkspace.test.jsx` | 6 |
 | Doctor: structured lines (quantity required, product by id only); answering the pharmacy | `pages/dashboard/hospital/__tests__/hospitalScreens.test.jsx` | +2 |
@@ -176,7 +181,7 @@ trace was undefined. They now use `clock_timestamp()`, and the trace orders by t
   refused doses) come with the inpatient module.
 - **Returns to stock:** returning dispensed medicine is not built. It would be a `sale_reversal`-style movement with
   its own event.
-- **Retire the one-step dispense:** `dispense_prescription` can be revoked once the deployed app no longer calls it
-  (this release stops calling it).
+- **Retire the one-step dispense:** written as `carehub_20270215_hospital_pharmacy_retire_one_step` (not yet
+  applied).
 - **Formulary and clinical decision support** (interactions, dose ranges) need approved hospital content and are not
   built.

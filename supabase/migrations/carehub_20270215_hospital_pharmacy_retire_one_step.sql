@@ -1,0 +1,34 @@
+-- ============================================================================
+-- Hospital Model: retire the one-step dispense. The tightening step after
+-- carehub_20270214_hospital_pharmacy, in the Phase 0 release order
+-- (compatible migration -> deploy -> tightening migration).
+-- (docs/architecture/Hospital-Pharmacy.md)
+--
+-- STATUS: NOT APPLIED. Written 2026-11-30; tested on PGlite
+--   (apps/carefind/src/test/hospital/hospitalPharmacy.db.test.js).
+--   Apply only while the deployed app is at or after commit 8143a87 (the
+--   pharmacy workspace); it does not call dispense_prescription.
+--
+-- WHY
+-- ---
+-- dispense_prescription(uuid) was kept by carehub_20270214 only so that the
+-- app deployed before it kept working. It marks every outstanding item
+-- dispensed in one step, with no quantity, no stock movement and no
+-- pharmacist review. Left callable, a pharmacy member can still bypass
+-- verification and the stock ledger with a direct API call. The current app
+-- dispenses only through dispense_prescription_items.
+--
+-- FIX
+-- ---
+-- EXECUTE on dispense_prescription(uuid) is withdrawn from authenticated (and
+-- PUBLIC and anon, already). The body is kept unchanged, so the database's own
+-- history of earlier events stays explained, and a rollback of the app to a
+-- build before 8143a87 needs one statement:
+--   GRANT EXECUTE ON FUNCTION public.dispense_prescription(uuid) TO authenticated;
+-- service_role keeps EXECUTE (server-side only; no client holds it).
+--
+-- Nothing else changes: no table, no data, no other function.
+-- ============================================================================
+
+REVOKE ALL ON FUNCTION public.dispense_prescription(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.dispense_prescription(uuid) TO service_role;

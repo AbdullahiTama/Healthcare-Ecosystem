@@ -35,6 +35,7 @@ export const MIGRATIONS = {
   patientRecord: read('carehub_20270212_hospital_patient_record.sql'),
   nursing: read('carehub_20270213_hospital_nursing_consultation.sql'),
   pharmacy: read('carehub_20270214_hospital_pharmacy.sql'),
+  pharmacyTighten: read('carehub_20270215_hospital_pharmacy_retire_one_step.sql'),
 }
 
 // What delete_clients reads (live foreign keys to clients, 2026-11-10, as clientBulkDelete.db.test.js), then the
@@ -139,7 +140,7 @@ export const SEED_SQL = `
 
 /**
  * A fresh database at the requested step: 'baseline' (live today), 'access' (+ carehub_20270124),
- * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1), 'encounters' (+ carehub_20270209, Phase 2, with the compatibility view), 'final' (+ carehub_20270210, view dropped), 'record' (+ carehub_20270211), 'patient' (+ carehub_20270212), 'nursing' (+ carehub_20270213), 'pharmacy' (+ the live stock ledger and carehub_20270214). `seed` adds the live-like patients and clinical rows before the migrations run,
+ * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1), 'encounters' (+ carehub_20270209, Phase 2, with the compatibility view), 'final' (+ carehub_20270210, view dropped), 'record' (+ carehub_20270211), 'patient' (+ carehub_20270212), 'nursing' (+ carehub_20270213), 'pharmacy' (+ the live stock ledger and carehub_20270214), 'pharmacyTightened' (+ carehub_20270215, the one-step dispense withdrawn). `seed` adds the live-like patients and clinical rows before the migrations run,
  * and `beforeIdentity` is SQL run (as the database owner) just before carehub_20270125.
  */
 export async function createHospitalDb({ upTo = 'access', seed = true, beforeIdentity = '' } = {}) {
@@ -171,6 +172,8 @@ export async function createHospitalDb({ upTo = 'access', seed = true, beforeIde
   await db.exec(STOCK_SQL)
   await db.exec(LEDGER_LIVE)
   await db.exec(MIGRATIONS.pharmacy)
+  if (upTo === 'pharmacy') return db
+  await db.exec(MIGRATIONS.pharmacyTighten)
   return db
 }
 

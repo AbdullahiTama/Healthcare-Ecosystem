@@ -19,7 +19,7 @@ const LEGACY_RX = 'c4000000-0000-4000-8000-000000000001' // seeded: medicines [{
 
 let db
 beforeAll(async () => {
-  db = await createHospitalDb({ upTo: 'pharmacy' })
+  db = await createHospitalDb({ upTo: 'pharmacyTightened' })
   await db.exec(`
     insert into businesses (id, name, email, owner_name, business_type) values ('${HOSP2}', 'Hosp Two', 'owner@hosp2.ng', 'Owen', 'hospital');
     insert into businesses (id, name, email, owner_name, business_type, parent_business_id) values ('${BRANCH}', 'Hosp Branch', null, 'Branch', 'hospital', '${BIZ}');
@@ -302,17 +302,20 @@ describe('signed prescription integrity and unauthorized modification', () => {
     expect(r[3].rows).toEqual([{ n: 0 }])
   })
 
-  it('the earlier one-step dispense still works for the deployed screen, records events without stock, and says so', async () => {
+  it('the one-step dispense is withdrawn (carehub_20270215): no member can bypass review and stock with it', async () => {
     const r = await steps([
-      [PHARMACIST, `select dispense_prescription('${LEGACY_RX}') ->> 'dispensed_by' by`],
-      [null, `select kind, quantity, note, stock_movement_id from dispensing_events where prescription_id = '${LEGACY_RX}'`],
-      [null, `select status from prescriptions where id = '${LEGACY_RX}'`],
       [PHARMACIST, `select dispense_prescription('${LEGACY_RX}')`],
+      [OWNER, `select dispense_prescription('${LEGACY_RX}')`],
+      [DOCTOR, `select dispense_prescription('${LEGACY_RX}')`],
+      [null, `select count(*)::int n from dispensing_events where prescription_id = '${LEGACY_RX}'`],
+      [null, `select status from prescriptions where id = '${LEGACY_RX}'`],
+      [null, `select has_function_privilege('authenticated', 'public.dispense_prescription(uuid)', 'execute') a,
+                     has_function_privilege('service_role', 'public.dispense_prescription(uuid)', 'execute') s`],
     ])
-    expect(r[0].rows).toEqual([{ by: 'Phebe Pharm' }])
-    expect(r[1].rows).toEqual([{ kind: 'dispensed', quantity: null, note: 'Recorded by the earlier Rx Inbox screen; stock not adjusted.', stock_movement_id: null }])
-    expect(r[2].rows).toEqual([{ status: 'dispensed' }])
-    expect(r[3].error).toMatch(/already been dispensed/)
+    for (const i of [0, 1, 2]) expect(r[i].error).toMatch(/permission denied/)
+    expect(r[3].rows).toEqual([{ n: 0 }])
+    expect(r[4].rows).toEqual([{ status: 'pending' }])
+    expect(r[5].rows).toEqual([{ a: false, s: true }])
   })
 })
 

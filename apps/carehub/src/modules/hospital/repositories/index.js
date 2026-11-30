@@ -40,11 +40,6 @@ export function createHospitalRepository(request = sbFetch) {
       })
     },
 
-    /** Marks a prescription dispensed; the database decides whether the patient is discharged. */
-    dispensePrescription(prescriptionId) {
-      return rpc('dispense_prescription', { p_prescription_id: prescriptionId })
-    },
-
     // ── Phase 1 (carehub_20270208_hospital_foundation; docs/architecture/Hospital-Phase-1-Foundation.md) ──
 
     /** The caller's clinical modules and whether they may configure the facility: the database's own answer. */
