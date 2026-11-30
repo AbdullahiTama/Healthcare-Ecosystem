@@ -12,14 +12,39 @@
 -- (docs/architecture/Hospital-Orders-and-Results.md,
 --  docs/architecture/Hospital-Laboratory.md)
 --
--- STATUS: NOT APPLIED. Written 2026-11-30 and extended the same day into the
+-- STATUS: APPLIED 2026-11-30 in seven parts (statements unchanged, comments
+--   removed) as versions 20261130155844, 20261130160112, 20261130160313,
+--   20261130160435, 20261130160603, 20261130160852, 20261130161014
+--   (carehub_20270216_hospital_orders_results_part1..part7), before the app
+--   that uses it was deployed. After the apply: all 50 functions defined here
+--   matched this file (normalized md5, one overload each); RLS on for all nine
+--   new tables; the backfill gave both live lab requests their order lines
+--   (4 lines: 3 requested, 1 released) and the live imaging request its status.
+--   Live probe (rolled back; no rows left behind) as the QA hospital's real
+--   roles on an at_doctor visit, with a test catalogue entry whose limits are
+--   arbitrary numbers, not clinical values: the owner activated the entry; the
+--   doctor ordered it (visit at_lab); the lab could not enter results before a
+--   specimen; the nurse could not record, could not read the line, collected
+--   from the collection list (type Blood from the catalogue) and could not
+--   receive; the lab received and recorded a critical-low value; release before
+--   validation was refused; the doctor saw "completed" with no values (table
+--   and visit results) and could not validate; another business's owner saw no
+--   lines, no values, no worklist and was refused the detail; the lab validated
+--   and released (critical); the alert reached the lab's list; the doctor then
+--   saw the value and flag and the result in the inbox; acknowledging without a
+--   note was refused, with a note it closed the alert and set "reviewed"; the
+--   doctor and the database owner could not edit a value, and the database
+--   owner could not delete the trail. Trail: requested > collected > completed
+--   > validated > released > reviewed; alert: notified, viewed, acknowledged;
+--   audit: specimen create, result edit, approve, release, acknowledgement.
+--   Written 2026-11-30 and extended the same day into the
 --   laboratory module, before any apply (one migration, each function defined
 --   once). Tested on PGlite (apps/carefind/src/test/hospital/
 --   hospitalOrdersResults.db.test.js, hospitalLaboratory.db.test.js).
 --   Compatible with the deployed app (complete_hospital_consultation keeps its
 --   signature and accepts test names; complete_lab_request and
 --   complete_imaging_request keep working and also settle the new lines).
---   Apply, probe, then deploy. A later migration retires the one-step result
+--   Applied, probed, then deployed. A later migration retires the one-step result
 --   functions for hospitals.
 --   Drift check 2026-11-30: the seven functions re-created here matched their
 --   committed definitions in production (normalized md5).

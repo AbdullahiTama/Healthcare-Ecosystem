@@ -1,6 +1,6 @@
 # Hospital Model: Laboratory
 
-**Status:** implemented and tested; **not yet applied**. It is part of `carehub_20270216_hospital_orders_results`,
+**Status:** **applied 2026-11-30** (versions 20261130155844 … 20261130161014, seven parts) and probed live; see §Live evidence. It is part of `carehub_20270216_hospital_orders_results`,
 which was extended into the laboratory module before any apply (one migration, each function defined once).
 Release order:
 1. apply `carehub_20270216`;
@@ -173,6 +173,36 @@ Hospital Setup: the laboratory workflow. Stand-alone laboratory businesses keep 
 6. Doctor: "Critical results to acknowledge" shows it; the visit shows the value; acknowledging without a note is
    refused; acknowledge with the action taken. Lab › Done shows it reviewed.
 7. Leave a second critical result unacknowledged past 15 minutes, reopen the Lab: it shows escalated.
+
+## Live evidence (2026-11-30)
+
+Applied in seven parts (`carehub_20270216_hospital_orders_results_part1` … `part7`, versions 20261130155844 …
+20261130161014) before the app was deployed.
+
+- **Definitions:** all 50 functions in the migration matched the file (normalized md5, one overload each). RLS is on for all
+  nine new tables. The backfill gave both live lab requests their order lines (4 lines) and the live imaging request
+  its status.
+- **Probe:** rolled back, with no rows left behind. It ran as the QA hospital's real roles on an `at_doctor` visit.
+  The test catalogue entry's limits were arbitrary numbers, not clinical values.
+
+| Step | Result |
+|---|---|
+| Owner activates the catalogue entry; doctor orders it | active; visit `at_lab`; line `requested` |
+| Lab enters results before a specimen | refused |
+| Nurse records results / reads the line / receives | refused (42501) / 0 rows / refused |
+| Nurse collects from the collection list | specimen type `Blood`, taken from the catalogue |
+| Lab receives, records a critical-low value | received; flag `critical_low` |
+| Release before validation | refused |
+| Doctor before release | status `completed`, 0 values (table and visit results); validation refused |
+| Another business's owner | 0 lines, 0 values, empty worklist; detail refused |
+| Lab validates, releases | released; critical alert on the lab's list |
+| Doctor after release | value and flag visible; result in the inbox |
+| Acknowledge without a note / with a note | refused / alert acknowledged, line `reviewed` |
+| Doctor or database owner edits a value; database owner deletes the trail | refused |
+
+- **Trail:** requested › collected › completed › validated › released › reviewed.
+- **Alert:** notified, viewed, acknowledged.
+- **Audit:** specimen create, result edit, approve, release, acknowledgement.
 
 ## 11. Remaining
 

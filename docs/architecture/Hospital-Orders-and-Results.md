@@ -1,6 +1,6 @@
 # Hospital Model: Catalogues, Orders, Results and Review
 
-**Status:** implemented and tested; **not yet applied**. Release order:
+**Status:** **applied 2026-11-30** as part of `carehub_20270216` (seven parts, versions 20261130155844 … 20261130161014), probed live as the real hospital roles; see [Hospital-Laboratory.md](Hospital-Laboratory.md) §Live evidence. Release order:
 1. apply `carehub_20270216_hospital_orders_results` (compatible with the deployed app);
 2. run a rolled-back live probe as the real hospital roles;
 3. deploy the app (push to `main`);
