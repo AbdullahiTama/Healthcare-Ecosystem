@@ -27,19 +27,35 @@ export const patientNameOf = (row) => row?.patient?.full_name || row?.patient_na
 
 /**
  * A prescription line: only what the prescription needs. The Doctor screen builds lines from catalogue products,
- * which carry cost price, stock and supplier data that must not be copied into a clinical record.
+ * which carry cost price, stock and supplier data that must not be copied into a clinical record; the product is
+ * referenced by its id (product_id), never copied. Structured fields (carehub_20270214): strength, dosage form and the
+ * quantity to supply.
  */
 export function prescriptionLine(med) {
+  const qty = String(med.quantity ?? '').trim()
   return {
-    id: med.id ?? null,
+    product_id: med.product_id ?? med.id ?? null,
     name: med.name || '',
     generic_name: med.generic_name || '',
+    strength: String(med.strength || '').trim(),
+    dosage_form: String(med.dosage_form || '').trim(),
     dose: med.dose || '',
-    freq: med.freq || '',
-    dur: med.dur || '',
     route: med.route || '',
+    frequency: med.frequency || med.freq || '',
+    duration: med.duration || med.dur || '',
+    quantity: /^[0-9]+$/.test(qty) ? Number(qty) : qty,
     instructions: med.instructions || '',
   }
+}
+
+/** '' when a prescription line is complete, else the reason (mirrors hospital_write_prescription). */
+export function prescriptionLineProblem(med = {}) {
+  const name = String(med.name || '').trim() || 'this medicine'
+  if (!String(med.name || '').trim()) return 'Name every medicine.'
+  if (!String(med.dose || '').trim() || !String(med.frequency || med.freq || '').trim()) return `Enter the dose and frequency for ${name}.`
+  const q = String(med.quantity ?? '').trim()
+  if (!/^[0-9]{1,6}$/.test(q) || +q < 1 || +q > 100000) return `Enter the quantity to supply for ${name}, as a whole number.`
+  return ''
 }
 
 /**
@@ -76,6 +92,10 @@ export function consultationProblem({ consult = {}, meds = [], labTests = [], im
   if (!(consult.dx1 || '').trim()) return 'Please enter at least a primary diagnosis.'
   if (!destinations.pharmacy && !destinations.lab && !destinations.imaging) return 'Please select at least one destination: Pharmacy, Lab or Imaging.'
   if (destinations.pharmacy && meds.length === 0) return 'Add at least one medicine, or untick Pharmacy.'
+  if (destinations.pharmacy) {
+    const problem = meds.map(prescriptionLineProblem).find(Boolean)
+    if (problem) return problem
+  }
   if (destinations.lab && !labTests.map(testName).some(Boolean)) return 'Add at least one lab test, or untick Lab.'
   if (destinations.imaging && !imagingRequests.some((i) => (i.scan_type || '').trim())) return 'Choose a scan type, or untick Imaging.'
   return ''
@@ -223,6 +243,25 @@ const STAFF_MESSAGES = [
   /^Each template section/,
   /^An approved configuration cannot be edited/,
   /^A (draft|approved|active|retired) version cannot be given the action/,
+  // Prescription and hospital pharmacy (carehub_20270214_hospital_pharmacy)
+  /^A prescription has 1 to 30 medicines/,
+  /^Medicine \d+ is not/,
+  /^Name medicine/,
+  /^Only the pharmacy of this hospital can/,
+  /^Only a doctor of this hospital can (prescribe|answer)/,
+  /^Prescribe for a visit that is open/,
+  /^That prescription (is not this visit's|has already been dispensed from or closed)/,
+  /^This prescription is .+ (and cannot be|; it is dispensed once)/,
+  /^This prescription has already been dispensed/,
+  /^This prescription is closed/,
+  /^Choose what to dispense/,
+  /^A dispensing line does not name a medicine/,
+  /^.+ has already been dispensed or recorded unavailable/,
+  /^Only \d+ of .+ (is still to be dispensed|in stock)/,
+  /^That product is not in this hospital's stock/,
+  /^Choose the batch of/,
+  /^A signed prescription cannot be changed/,
+  /^You do not have access to this prescription/,
 ]
 
 /** The staff-facing message for a failed hospital request. */

@@ -471,7 +471,6 @@ export async function getEncounters(businessId, opts = {}) {
   }
   return sbFetch(q)
 }
-export async function getPrescriptions(businessId) { return sbFetch('prescriptions?business_id=eq.' + businessId + '&order=created_at.desc&select=*') }
 
 // LAB / IMAGING / PATIENT MESSAGES (hospital) — previously 3 duplicate copies
 // of these, each hardcoding its own SB_URL/SB_KEY/sbFetch, in Doctor.jsx,

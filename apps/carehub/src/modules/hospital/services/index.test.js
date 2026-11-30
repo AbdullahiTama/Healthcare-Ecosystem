@@ -59,14 +59,15 @@ describe('names', () => {
 describe('prescriptionLine', () => {
   it('keeps only the prescription fields: no cost price, stock or supplier from the catalogue product', () => {
     const product = { id: 'p1', name: 'Amoxicillin', generic_name: 'amoxicillin', cost_price: 120, price: 300, stock: 40, supplier: 'X', dose: '500mg', freq: 'TDS', dur: '5 days', route: 'Oral', instructions: '' }
-    expect(prescriptionLine(product)).toEqual({ id: 'p1', name: 'Amoxicillin', generic_name: 'amoxicillin', dose: '500mg', freq: 'TDS', dur: '5 days', route: 'Oral', instructions: '' })
+    expect(prescriptionLine({ ...product, strength: ' 500mg ', dosage_form: 'Capsule', quantity: '15' })).toEqual({ product_id: 'p1', name: 'Amoxicillin', generic_name: 'amoxicillin',
+      strength: '500mg', dosage_form: 'Capsule', dose: '500mg', route: 'Oral', frequency: 'TDS', duration: '5 days', quantity: 15, instructions: '' })
   })
 })
 
 describe('consultation payload and checks', () => {
   const form = {
     consult: { hpi: 'Fever', exam: 'Warm', dx1: ' Malaria ', dx2: '', disposition: 'Discharge', labPriority: 'urgent', labNotes: 'Fasting' },
-    meds: [{ id: 'p1', name: 'Artemether', cost_price: 50, dose: '80mg' }],
+    meds: [{ id: 'p1', name: 'Artemether', cost_price: 50, dose: '80mg', freq: 'BD', quantity: '6' }],
     labTests: ['FBC', ' '],
     imagingRequests: [{ scan_type: 'X-ray', body_part: 'Chest' }, { scan_type: '' }],
     destinations: { pharmacy: true, lab: true, imaging: true },
@@ -75,7 +76,8 @@ describe('consultation payload and checks', () => {
   it('maps the form to the function\'s arguments', () => {
     const p = consultationPayload(form)
     expect(p.consultation).toMatchObject({ hpi: 'Fever', examination: 'Warm', primary_diagnosis: 'Malaria', disposition: 'Discharge' })
-    expect(p.medicines).toEqual([{ id: 'p1', name: 'Artemether', generic_name: '', dose: '80mg', freq: '', dur: '', route: '', instructions: '' }])
+    expect(p.medicines).toEqual([{ product_id: 'p1', name: 'Artemether', generic_name: '', strength: '', dosage_form: '', dose: '80mg', route: '', frequency: 'BD',
+      duration: '', quantity: 6, instructions: '' }])
     expect(p.lab).toEqual({ tests: ['FBC'], priority: 'urgent', notes: 'Fasting' })
     expect(p.imaging).toEqual([{ scan_type: 'X-ray', body_part: 'Chest', clinical_info: '' }])
   })
@@ -92,6 +94,8 @@ describe('consultation payload and checks', () => {
     expect(consultationProblem({ ...form, consult: { dx1: ' ' } })).toMatch(/primary diagnosis/)
     expect(consultationProblem({ ...form, destinations: {} })).toMatch(/at least one destination/)
     expect(consultationProblem({ ...form, meds: [] })).toMatch(/at least one medicine/)
+    expect(consultationProblem({ ...form, meds: [{ ...form.meds[0], quantity: '' }] })).toMatch(/quantity to supply for Artemether/)
+    expect(consultationProblem({ ...form, meds: [{ ...form.meds[0], freq: '' }] })).toMatch(/dose and frequency for Artemether/)
     expect(consultationProblem({ ...form, labTests: [' '] })).toMatch(/at least one lab test/)
     expect(consultationProblem({ ...form, imagingRequests: [{ scan_type: '' }] })).toMatch(/scan type/)
   })

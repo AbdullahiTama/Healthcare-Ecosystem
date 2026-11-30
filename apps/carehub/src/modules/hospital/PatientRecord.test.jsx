@@ -37,6 +37,8 @@ function fakeRepo(over = {}) {
     ]),
     patientDocuments: vi.fn(async () => [SIGNED]),
     possibleDuplicates: vi.fn(async () => []),
+    patientMedications: vi.fn(async () => [{ item_id: 'm1', medicine_name: 'Paracetamol', strength: '500mg', dosage_form: 'Tablet', dose: '2 tablets', frequency: 'TDS',
+      quantity: 18, dispensed: 10, outstanding: 8, prescriber: 'Dr Dayo', signed_at: '2026-11-30T09:00:00Z', prescription_status: 'partially_dispensed', reg_no: 'REG-1' }]),
     saveDocument: vi.fn(async () => ({})), amendDocument: vi.fn(async () => ({})), recordAllergy: vi.fn(async () => ({})),
     setAllergyStatus: vi.fn(async () => {}), routeEncounter: vi.fn(async () => ({})), resolveDuplicate: vi.fn(async () => ({})),
     visitUnits: vi.fn(async () => [{ id: 'u2', name: 'Cardiology', kind: 'department' }]), clinicians: vi.fn(async () => []),
@@ -72,7 +74,7 @@ describe('PatientRecord', () => {
     expect(host.textContent).toContain('Outpatient: Waiting for the doctor')
     expect(repo.patientTimeline).toHaveBeenCalledWith('c1')
     expect(host.querySelector('[aria-label="Patient timeline"]').textContent).toContain('Ward round')
-    expect(tabs()).toEqual(['Timeline', 'Visits', 'Documents', 'Allergies'])
+    expect(tabs()).toEqual(['Timeline', 'Visits', 'Documents', 'Allergies', 'Medicines'])
   })
 
   it('reception sees the timeline, visits and duplicates, but not documents or allergies', async () => {
@@ -153,5 +155,17 @@ describe('PatientRecord', () => {
     await type(byId('dup-reason-c2'), 'Different mothers')
     await click(button('Record as different'))
     expect(repo.resolveDuplicate).toHaveBeenCalledWith({ businessId: 'biz-1', keepClientId: 'c1', otherClientId: 'c2', decision: 'distinct', reason: 'Different mothers' })
+  })
+
+  it('doctors and the pharmacy see the medication record: what was prescribed, by whom, and what was supplied', async () => {
+    const repo = fakeRepo()
+    await mount(repo)
+    await openAda()
+    await click(tab('Medicines'))
+    const list = host.querySelector('[aria-label="Medicines"]').textContent
+    expect(list).toContain('Paracetamol 500mg Tablet')
+    expect(list).toContain('prescribed 18 · dispensed 10 · 8 to supply')
+    expect(list).toContain('Partly dispensed')
+    expect(repo.patientMedications).toHaveBeenCalledWith('c1')
   })
 })

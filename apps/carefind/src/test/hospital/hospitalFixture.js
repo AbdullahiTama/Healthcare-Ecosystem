@@ -1,4 +1,6 @@
 import { PGlite } from '@electric-sql/pglite'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { LIVE_HELPERS_SQL, read, BIZ, OTHER, OWNER, MANAGER, CASHIER, STRANGER, UID } from '../debts/debtsFixture'
 
 // Shared PGlite fixture for the Hospital Model Phase 0 migrations (docs/architecture/Hospital-Phase-0.md):
@@ -32,6 +34,7 @@ export const MIGRATIONS = {
   record: read('carehub_20270211_hospital_clinical_record.sql'),
   patientRecord: read('carehub_20270212_hospital_patient_record.sql'),
   nursing: read('carehub_20270213_hospital_nursing_consultation.sql'),
+  pharmacy: read('carehub_20270214_hospital_pharmacy.sql'),
 }
 
 // What delete_clients reads (live foreign keys to clients, 2026-11-10, as clientBulkDelete.db.test.js), then the
@@ -48,6 +51,35 @@ const CLIENT_DELETE_SQL = `
   create table client_visits (id uuid primary key default gen_random_uuid(), global_client_id uuid references clients(id) on delete cascade);
 `
 const CLIENT_BULK_DELETE = read('carehub_20270111_client_bulk_delete.sql')
+
+// The stock tables the hospital pharmacy dispenses from, with the live columns it uses (products: live 2026-11-30), the
+// live movement-type check and the live stock ledger (docs/architecture/stock-ledger-live-snapshot.sql, as the stock
+// test suites load it). PRODUCT(n) are products of the hospital BIZ; PRODUCT(9) belongs to OTHER.
+export const PRODUCT = (n) => 'd1000000-0000-4000-8000-00000000000' + n
+const STOCK_SQL = `
+  create table products (id uuid primary key default gen_random_uuid(), business_id uuid references businesses(id), name text not null, generic_name text,
+    category text, price numeric default 0, cost_price numeric default 0, stock integer default 0, tracking_mode text not null default 'none',
+    master_product_id uuid, expiry_date date, created_at timestamp default now());
+  create table stock_batches (id uuid primary key default gen_random_uuid(), business_id uuid, product_id uuid, product_name text not null default '',
+    batch_number text, quantity integer not null default 0, expiry_date date, status text not null default 'available', created_at timestamptz default now());
+  create table stock_movements (id uuid primary key default gen_random_uuid(), business_id uuid, batch_id uuid, from_location_id uuid, to_location_id uuid,
+    movement_type text not null, quantity integer not null, reason text, moved_by text, created_at timestamptz default now(), product_id uuid, source_type text,
+    source_id text, source_line_id text, idempotency_key text, actor_id uuid, qty_before integer, qty_after integer,
+    constraint stock_movements_type_check check (movement_type in ('opening','purchase_receipt','sale','sale_reversal','return_restock','return_writeoff',
+      'adjustment','write_off','transfer','tracking_change','correction')));
+  alter table products enable row level security;
+  create policy "products of own business" on products for all using (business_id in (select current_business_ids())) with check (business_id in (select current_business_ids()));
+  grant select, insert, update on products, stock_batches to authenticated;
+  grant select on stock_movements to authenticated;
+  insert into products (id, business_id, name, generic_name, category, stock, tracking_mode) values
+    ('${PRODUCT(1)}', '${BIZ}', 'Artemether-Lumefantrine 20/120mg tablets', 'Artemether', 'Medicines', 30, 'none'),
+    ('${PRODUCT(2)}', '${BIZ}', 'Paracetamol 500mg tablets', 'Paracetamol', 'Medicines', 5, 'none'),
+    ('${PRODUCT(3)}', '${BIZ}', 'Amoxicillin 500mg capsules', 'Amoxicillin', 'Medicines', 40, 'batch_expiry'),
+    ('${PRODUCT(9)}', '${OTHER}', 'Other pharmacy paracetamol', 'Paracetamol', 'Medicines', 100, 'none');
+  insert into stock_batches (id, business_id, product_id, product_name, batch_number, quantity, expiry_date) values
+    ('d2000000-0000-4000-8000-000000000001', '${BIZ}', '${PRODUCT(3)}', 'Amoxicillin 500mg capsules', 'AMX-1', 40, '2099-01-01');
+`
+const LEDGER_LIVE = readFileSync(fileURLToPath(new URL('../../../../../docs/architecture/stock-ledger-live-snapshot.sql', import.meta.url)), 'utf8')
 
 const SETUP_SQL = `
   alter table businesses add column business_type text;
@@ -107,7 +139,7 @@ export const SEED_SQL = `
 
 /**
  * A fresh database at the requested step: 'baseline' (live today), 'access' (+ carehub_20270124),
- * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1), 'encounters' (+ carehub_20270209, Phase 2, with the compatibility view), 'final' (+ carehub_20270210, view dropped), 'record' (+ carehub_20270211), 'patient' (+ carehub_20270212), 'nursing' (+ carehub_20270213). `seed` adds the live-like patients and clinical rows before the migrations run,
+ * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1), 'encounters' (+ carehub_20270209, Phase 2, with the compatibility view), 'final' (+ carehub_20270210, view dropped), 'record' (+ carehub_20270211), 'patient' (+ carehub_20270212), 'nursing' (+ carehub_20270213), 'pharmacy' (+ the live stock ledger and carehub_20270214). `seed` adds the live-like patients and clinical rows before the migrations run,
  * and `beforeIdentity` is SQL run (as the database owner) just before carehub_20270125.
  */
 export async function createHospitalDb({ upTo = 'access', seed = true, beforeIdentity = '' } = {}) {
@@ -135,6 +167,10 @@ export async function createHospitalDb({ upTo = 'access', seed = true, beforeIde
   await db.exec(MIGRATIONS.patientRecord)
   if (upTo === 'patient') return db
   await db.exec(MIGRATIONS.nursing)
+  if (upTo === 'nursing') return db
+  await db.exec(STOCK_SQL)
+  await db.exec(LEDGER_LIVE)
+  await db.exec(MIGRATIONS.pharmacy)
   return db
 }
 

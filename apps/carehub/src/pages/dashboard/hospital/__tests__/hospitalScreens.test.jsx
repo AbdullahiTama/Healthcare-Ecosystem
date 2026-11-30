@@ -12,6 +12,7 @@ const repo = vi.hoisted(() => ({
   visitUnits: vi.fn(), registerVisit: vi.fn(), searchClients: vi.fn(async () => []), recordTriage: vi.fn(), encounterSummary: vi.fn(),
   completeConsultation: vi.fn(), clinicians: vi.fn(), addAddendum: vi.fn(), possibleDuplicates: vi.fn(), patientEncounters: vi.fn(),
   doctorQueue: vi.fn(), clinicalForms: vi.fn(), nursingQueue: vi.fn(), respondEscalation: vi.fn(), saveDocument: vi.fn(),
+  prescriptionQueries: vi.fn(), pharmacyQueue: vi.fn(),
 }))
 const sb = vi.hoisted(() => ({ getEncounters: vi.fn() }))
 vi.mock('../../../../modules/hospital/repositories', () => ({ hospitalRepository: repo }))
@@ -52,6 +53,8 @@ beforeEach(() => {
   repo.clinicalForms.mockResolvedValue({})
   repo.nursingQueue.mockResolvedValue([])
   repo.doctorQueue.mockResolvedValue([])
+  repo.prescriptionQueries.mockResolvedValue([])
+  repo.pharmacyQueue.mockResolvedValue([])
   sb.getEncounters.mockReset().mockResolvedValue([])
 })
 afterEach(() => { act(() => root.unmount()); host.remove() })
@@ -370,5 +373,50 @@ describe('Doctor: structured consultation (nursing and consultation workflows)',
     await click(button('Sign progress note'))
     await settle()
     expect(repo.saveDocument).toHaveBeenCalledWith({ patientId: 'p1', noteType: 'progress_note', title: 'Review of results', body: 'Improving', sign: true })
+  })
+})
+
+describe('Doctor: structured prescription lines (hospital pharmacy)', () => {
+  it('a medicine line needs dose, frequency and quantity; the line sends strength, form, quantity and the product by id only', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    repo.doctorQueue.mockResolvedValue([{ patient_id: 'p1', full_name: 'Ada Obi', reg_no: 'R1' }])
+    repo.encounterSummary.mockResolvedValue({ patient: { full_name: 'Ada Obi' }, triage: { chief_complaint: 'Fever' }, messages: [] })
+    repo.completeConsultation.mockResolvedValue({ status: 'at_pharmacy', sent: ['pharmacy'] })
+    const products = [{ id: 'prod-1', name: 'Paracetamol 500mg', category: 'Medicines', stock: 10, cost_price: 5, generic_name: 'paracetamol' }]
+    await mount(<Doctor brand={brand} products={products} />)
+    await click(button('Open File'))
+    await settle()
+    await type(field('Primary Diagnosis'), 'Malaria')
+    await type(field('Management Plan'), 'Treat')
+    await type(document.querySelector('input[placeholder="Search medicines from inventory..."]'), 'para')
+    await click(button('Paracetamol 500mg'))
+    const pharmacyBox = [...document.querySelectorAll('input[type="checkbox"]')].find((b) => b.closest('label')?.textContent.includes('Pharmacy'))
+    await click(pharmacyBox)
+    await type(field('Dose'), '2 tablets')
+    await type(field('Frequency'), 'Three times daily')
+    await click(button('Save & Send'))
+    expect(repo.completeConsultation).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Enter the quantity to supply for Paracetamol 500mg')
+    await type(field('Strength'), '500mg')
+    await type(field('Dosage form'), 'Tablet')
+    await type(field('Quantity to supply'), '18')
+    await click(button('Save & Send'))
+    await settle()
+    expect(repo.completeConsultation.mock.calls[0][0].medicines).toEqual([{ product_id: 'prod-1', name: 'Paracetamol 500mg', generic_name: 'paracetamol',
+      strength: '500mg', dosage_form: 'Tablet', dose: '2 tablets', route: 'Oral', frequency: 'Three times daily', duration: '', quantity: 18, instructions: '' }])
+  })
+
+  it('shows the pharmacy\'s question and sends the doctor\'s answer', async () => {
+    repo.prescriptionQueries.mockResolvedValue([{ prescription_id: 'rx1', patient_id: 'p1', patient_name: 'Ada Obi', reg_no: 'R1', status: 'clarification_requested',
+      prescriber: 'Dr Dayo', note: 'Confirm the dose', noted_by: 'Phebe Pharm', mine: true }])
+    repo.respondPrescriptionReview = vi.fn(async () => ({ status: 'pending' }))
+    await mount(<Doctor brand={brand} products={[]} />)
+    const panel = host.querySelector('[aria-label="Pharmacy queries"]')
+    expect(panel.textContent).toContain('Phebe Pharm: Confirm the dose')
+    await click(button('Answer'))
+    await type(document.getElementById('q-note-rx1'), 'Dose confirmed')
+    await click(button('Send answer'))
+    await settle()
+    expect(repo.respondPrescriptionReview).toHaveBeenCalledWith({ prescriptionId: 'rx1', action: 'answer', note: 'Dose confirmed' })
   })
 })

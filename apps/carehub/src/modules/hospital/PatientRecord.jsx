@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect, useCallback, useRef } from 'react'
-import { Search as SearchIcon, UserCheck, Clock, ClipboardList, FileText, AlertTriangle, Users, FolderOpen, ArrowLeft } from 'lucide-react'
+import { Search as SearchIcon, UserCheck, Clock, ClipboardList, FileText, AlertTriangle, Users, FolderOpen, ArrowLeft, Pill as PillIcon } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Card, SectionHead, Inp, Sel, Textarea, TealBtn, GhostBtn, Loading, Empty, ErrorState, Pill, useToast, Toast } from '../../components/ui'
 import { hospitalRepository } from './repositories'
@@ -8,6 +8,7 @@ import {
   timelineEntries, timelineKinds, TIMELINE_KIND, encounterRows, documentRows, documentProblem, amendmentProblem, NOTE_TYPES,
   allergyRows, SEVERITIES, CRITICALITIES, ALLERGY_STATUS_LABEL, duplicateRows, recordSections,
 } from './services/record'
+import { medicationRows } from './services/pharmacy'
 
 // Patient Records (Hospital Model: patient and encounter foundation, carehub_20270212). Find a patient, confirm who
 // they are, then their longitudinal record at this hospital: a clinical context panel, the typed timeline, their
@@ -142,6 +143,7 @@ const TABS = [
   { key: 'visits', label: 'Visits', icon: ClipboardList, needs: 'encounters' },
   { key: 'documents', label: 'Documents', icon: FileText, needs: 'documents' },
   { key: 'allergies', label: 'Allergies', icon: AlertTriangle, needs: 'allergies' },
+  { key: 'medications', label: 'Medicines', icon: PillIcon, needs: 'medications' },
   { key: 'duplicates', label: 'Possible duplicates', icon: Users, needs: 'duplicates' },
 ]
 
@@ -185,6 +187,7 @@ function RecordView({ patient, businessId, sections, repository, toast, onClose 
         {tab === 'visits' && <VisitsTab visits={visits} businessId={businessId} canRoute={sections.route} repository={repository} toast={toast} />}
         {tab === 'documents' && <DocumentsTab clientId={clientId} visits={visits.data || []} canWrite={sections.writeDocuments} repository={repository} toast={toast} />}
         {tab === 'allergies' && <AllergiesTab allergies={allergies} visit={openVisit || (visits.data || [])[0]} canWrite={sections.writeAllergies} repository={repository} toast={toast} />}
+        {tab === 'medications' && <MedicationsTab clientId={clientId} repository={repository} />}
         {tab === 'duplicates' && <DuplicatesTab patient={patient} businessId={businessId} canMerge={sections.merge} repository={repository} toast={toast} />}
       </div>
     </div>
@@ -611,5 +614,33 @@ function DuplicatesTab({ patient, businessId, canMerge, repository, toast }) {
         </Card>
       ))}
     </div>
+  )
+}
+
+/** The patient's medication record: each prescribed medicine, who prescribed it, and what the pharmacy supplied. */
+function MedicationsTab({ clientId, repository }) {
+  const load = useLoad(async () => medicationRows(await repository.patientMedications(clientId)), clientId)
+  if (load.status === 'loading') return <Loading text='Loading medicines…' />
+  if (load.status === 'error') return <ErrorState message={load.error} onRetry={load.reload} />
+  const rows = load.data || []
+  if (!rows.length) return <Empty icon={<PillIcon size={40} />} message='No medicines prescribed at this hospital.' />
+  return (
+    <ul aria-label='Medicines' style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '8px' }}>
+      {rows.map((m) => (
+        <li key={m.id}>
+          <Card style={{ padding: '12px 16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ fontWeight: 800, color: navy }}>{m.name}{m.detail ? ` ${m.detail}` : ''} {m.ward && <Pill label='Ward' type='purple' />}</div>
+              <Pill label={m.status} type={m.status === 'Dispensed' ? 'green' : 'gray'} />
+            </div>
+            {m.sig && <div style={{ fontSize: 13, color: navy }}>{m.sig}</div>}
+            <div style={panelText}>
+              {[m.quantity != null ? `prescribed ${m.quantity}` : null, `dispensed ${m.dispensed}`, m.unavailable ? 'rest unavailable' : m.outstanding ? `${m.outstanding} to supply` : null,
+                `${m.prescriber} · ${m.at}`, m.regNo].filter(Boolean).join(' · ')}
+            </div>
+          </Card>
+        </li>
+      ))}
+    </ul>
   )
 }

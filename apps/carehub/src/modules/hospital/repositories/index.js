@@ -210,6 +210,41 @@ export function createHospitalRepository(request = sbFetch) {
       return rpc('record_care_plan_event', { p_item_id: itemId, p_kind: kind, p_note: note, p_reason: reason })
     },
 
+    // ── Prescription and hospital pharmacy (carehub_20270214; docs/architecture/Hospital-Pharmacy.md) ──
+
+    /** Open prescriptions (to review, to dispense, waiting for the prescriber), then those closed in the last days. */
+    pharmacyQueue(businessId, closedDays = 2) {
+      return rpc('hospital_pharmacy_queue', { p_business_id: businessId, p_closed_days: closedDays })
+    },
+    /** One prescription traced end to end (patient, visit, prescriber, items, reviews, dispensing with stock). Audited. */
+    prescriptionDetail(prescriptionId) {
+      return rpc('hospital_prescription_detail', { p_prescription_id: prescriptionId })
+    },
+    /** Pharmacy: 'verify', 'clarify' (with the question) or 'reject' (with the reason). */
+    reviewPrescription({ prescriptionId, action, note = null }) {
+      return rpc('review_prescription', { p_prescription_id: prescriptionId, p_action: action, p_note: note })
+    },
+    /** Pharmacy: [{ item_id, quantity, product_id?, batch_id?, note? }] or [{ item_id, unavailable: true, reason }]. */
+    dispenseItems({ prescriptionId, lines }) {
+      return rpc('dispense_prescription_items', { p_prescription_id: prescriptionId, p_lines: lines })
+    },
+    /** Doctors: prescriptions the pharmacy is waiting on them for. */
+    prescriptionQueries(businessId) {
+      return rpc('hospital_prescription_queries', { p_business_id: businessId })
+    },
+    /** Doctor: 'answer' the pharmacy's question or 'cancel' the prescription, with the text. */
+    respondPrescriptionReview({ prescriptionId, action, note }) {
+      return rpc('respond_prescription_review', { p_prescription_id: prescriptionId, p_action: action, p_note: note })
+    },
+    /** Doctor: a prescription outside a consultation, optionally replacing one not yet dispensed from. */
+    issuePrescription({ patientId, items, notes = '', replaces = null }) {
+      return rpc('issue_prescription', { p_patient_id: patientId, p_items: items, p_notes: notes, p_replaces: replaces })
+    },
+    /** The patient's medication record at this hospital (doctors and the pharmacy). */
+    patientMedications(clientId) {
+      return rpc('hospital_patient_medications', { p_client_id: clientId })
+    },
+
     /** Lab requests of the business, newest first, with the patient's name and number. */
     labRequests(businessId) {
       return request(`lab_requests?business_id=eq.${businessId}&order=created_at.desc&select=*,${PATIENT}`)

@@ -6,6 +6,7 @@ import { hospitalRepository } from '../../../modules/hospital/repositories'
 import { consultationPayload, consultationProblem, hospitalErrorMessage, chartResults, chartHistory, VISIT_STATUS_LABEL } from '../../../modules/hospital/services'
 import { clinicalForms, clinicalContext, doctorQueueRows, structuredConsultation, structuredConsultationProblem } from '../../../modules/hospital/services/nursing'
 import DoctorContext from '../../../modules/hospital/nursing/DoctorContext'
+import PharmacyQueries from '../../../modules/hospital/pharmacy/PharmacyQueries'
 import { fmt } from '../../../lib/utils'
 import { theme } from '../../../styles/theme'
 import { Card, SectionHead, Inp, Sel, Textarea, GhostBtn, TealBtn, Avatar, Loading, Empty, ErrorState, Pill, StatusBadge, DetailHeader, useToast, Toast } from '../../../components/ui'
@@ -140,7 +141,7 @@ export default function Doctor({ brand, products }) {
   }
 
   const medicines = (products || []).filter(p => (p.cat || p.category) === 'Medicines' && (p.name.toLowerCase().includes(medSearch.toLowerCase()) || (p.generic_name || '').toLowerCase().includes(medSearch.toLowerCase())))
-  const addMed = m => { setMeds(prev => [...prev, { ...m, dose: '', freq: '', dur: '', route: 'Oral', instructions: '' }]); setMedSearch('') }
+  const addMed = m => { setMeds(prev => [...prev, { ...m, strength: '', dosage_form: '', dose: '', freq: '', dur: '', route: 'Oral', quantity: '', instructions: '' }]); setMedSearch('') }
   const updMed = (i, k, v) => setMeds(prev => prev.map((m, j) => j === i ? { ...m, [k]: v } : m))
 
   // One request: the database saves the consultation, prescription, lab and imaging requests, the patient's next
@@ -297,13 +298,16 @@ export default function Doctor({ brand, products }) {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '700', fontSize: '13px', color: navy }}><PillIcon size={14} color={tealDeep} /> {med.name}</div>
                 <button onClick={() => setMeds(prev => prev.filter((_, i) => i !== idx))} style={{ background: 'none', border: 'none', cursor: 'pointer', color: danger, fontWeight: '700', fontSize: '12px' }}>Remove</button>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                <Inp label='Dose' value={med.dose} onChange={v => updMed(idx, 'dose', v)} placeholder='e.g. 500mg' />
-                <Inp label='Frequency' value={med.freq} onChange={v => updMed(idx, 'freq', v)} placeholder='e.g. Twice daily' />
-                <Inp label='Duration' value={med.dur} onChange={v => updMed(idx, 'dur', v)} placeholder='e.g. 5 days' />
-                <Sel label='Route' value={med.route} onChange={v => updMed(idx, 'route', v)} options={['Oral', 'IV', 'IM', 'SC', 'Topical', 'Inhalation', 'Sublingual', 'Rectal', 'Other']} />
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' }}>
+                <Inp id={`med-${idx}-strength`} label='Strength' value={med.strength} onChange={v => updMed(idx, 'strength', v)} placeholder='e.g. 500mg' />
+                <Inp id={`med-${idx}-form`} label='Dosage form' value={med.dosage_form} onChange={v => updMed(idx, 'dosage_form', v)} placeholder='e.g. Tablet' />
+                <Inp id={`med-${idx}-dose`} label='Dose *' value={med.dose} onChange={v => updMed(idx, 'dose', v)} placeholder='e.g. 1 tablet' />
+                <Inp id={`med-${idx}-freq`} label='Frequency *' value={med.freq} onChange={v => updMed(idx, 'freq', v)} placeholder='e.g. Twice daily' />
+                <Inp id={`med-${idx}-dur`} label='Duration' value={med.dur} onChange={v => updMed(idx, 'dur', v)} placeholder='e.g. 5 days' />
+                <Inp id={`med-${idx}-qty`} label='Quantity to supply *' value={med.quantity} onChange={v => updMed(idx, 'quantity', v)} placeholder='e.g. 10' />
+                <Sel id={`med-${idx}-route`} label='Route' value={med.route} onChange={v => updMed(idx, 'route', v)} options={['Oral', 'IV', 'IM', 'SC', 'Topical', 'Inhalation', 'Sublingual', 'Rectal', 'Other']} />
               </div>
-              <div style={{ marginTop: '8px' }}><Inp label='Instructions' value={med.instructions} onChange={v => updMed(idx, 'instructions', v)} placeholder='e.g. Take after meals' /></div>
+              <div style={{ marginTop: '8px' }}><Inp id={`med-${idx}-instructions`} label='Instructions' value={med.instructions} onChange={v => updMed(idx, 'instructions', v)} placeholder='e.g. Take after meals' /></div>
             </div>
           ))}
         <div style={{ fontSize: '12px', color: gray500, marginTop: '10px' }}>Lab tests and scans are requested under "Send Patient To" below.</div>
@@ -460,6 +464,7 @@ export default function Doctor({ brand, products }) {
   return (
     <div>
       <SectionHead title='Doctor Consultation' sub='Patients waiting to see doctor' />
+      <PharmacyQueries businessId={brand?.id} />
       <div style={{ position: 'relative', marginBottom: '16px' }}>
         <SearchIcon size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: gray400 }} />
         <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder='Search any patient across all departments by name, reg number or phone number.'

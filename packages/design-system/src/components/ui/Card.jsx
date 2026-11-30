@@ -7,10 +7,15 @@ import { theme } from '../../theme'
 // when the Card ITSELF is focused — a keydown bubbling up from a child input
 // must NOT be prevented, or the spacebar can never be typed into fields
 // inside the Card. Interactive cards get a subtle elevation lift on hover.
-export const Card = forwardRef(function Card({ children, style = {}, onClick, className }, ref) {
+// Accessibility and test attributes (aria-*, data-*, id) are passed to the element, so a Card can be a labelled
+// region or announce aria-busy; any other prop is ignored as before.
+const passThrough = (rest) => Object.fromEntries(Object.entries(rest).filter(([k]) => k === 'id' || k.startsWith('aria-') || k.startsWith('data-')))
+
+export const Card = forwardRef(function Card({ children, style = {}, onClick, className, ...rest }, ref) {
   const interactive = !!onClick
   return (
     <div
+      {...passThrough(rest)}
       ref={ref}
       onClick={onClick}
       className={className}
