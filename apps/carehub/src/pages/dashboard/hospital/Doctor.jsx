@@ -4,11 +4,13 @@ import { useAuth } from '../../../providers/AuthProvider'
 import { getEncounters } from '../../../services/supabase'
 import { hospitalRepository } from '../../../modules/hospital/repositories'
 import { consultationPayload, consultationProblem, hospitalErrorMessage, chartResults, chartHistory, VISIT_STATUS_LABEL } from '../../../modules/hospital/services'
+import { clinicalForms, clinicalContext, doctorQueueRows, structuredConsultation, structuredConsultationProblem } from '../../../modules/hospital/services/nursing'
+import DoctorContext from '../../../modules/hospital/nursing/DoctorContext'
 import { fmt } from '../../../lib/utils'
 import { theme } from '../../../styles/theme'
 import { Card, SectionHead, Inp, Sel, Textarea, GhostBtn, TealBtn, Avatar, Loading, Empty, ErrorState, Pill, StatusBadge, DetailHeader, useToast, Toast } from '../../../components/ui'
 
-const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray100, border, danger, dangerBg, success, successBg, warning, warningBg, info, infoBg, bg } = theme
+const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray100, border, danger, success, successBg, warning, warningBg, info, infoBg, bg } = theme
 
 export default function Doctor({ brand, products }) {
   const { auth } = useAuth()
@@ -43,6 +45,20 @@ export default function Doctor({ brand, products }) {
   const [imagingRequests, setImagingRequests] = useState([{ scan_type: '', body_part: '', clinical_info: '' }])
   const { msg, type, actionLabel, onAction, show: showToast } = useToast()
   const c = (k, v) => setConsult(p => ({ ...p, [k]: v }))
+  // The hospital's active consultation templates (Hospital Setup › Clinical forms). A failed load leaves the core form.
+  const [templates, setTemplates] = useState([])
+  const template = templates.find(t => t.key === consult.templateKey) || null
+  // A progress note on this visit (signed when saved; clinical_documents).
+  const [progress, setProgress] = useState({ title: '', body: '' })
+  const [progressSaving, setProgressSaving] = useState(false)
+  useEffect(() => {
+    if (!brand?.id) return undefined
+    let live = true
+    hospitalRepository.clinicalForms(brand.id)
+      .then(raw => { if (live) setTemplates(clinicalForms(raw).templates) })
+      .catch(e => { console.warn('[Doctor] templates not loaded; the core form is used', e?.message || e) })
+    return () => { live = false }
+  }, [brand?.id])
 
   useEffect(() => {
     const t = setTimeout(() => { load() }, 300)
@@ -54,15 +70,23 @@ export default function Doctor({ brand, products }) {
     try {
       // Global search: when the doctor searches, pull matching patients from
       // EVERY department; otherwise show the at_doctor queue as before.
+      // Without a search: the doctor's queue (hospital_doctor_queue), escalated first, then priority and arrival.
       const q = searchTerm.trim()
-      const p = await getEncounters(brand.id, { status: q ? undefined : 'at_doctor', query: q })
-      setPatients(p || []); setLoadError('')
+      if (q) {
+        const p = await getEncounters(brand.id, { query: q })
+        setPatients(p || [])
+      } else {
+        const rows = doctorQueueRows(await hospitalRepository.doctorQueue(brand.id))
+        setPatients(rows.map(r => ({ id: r.id, full_name: r.name, reg_no: r.regNo, phone: r.phone, department: r.department, assigned_doctor: r.doctor,
+          status: 'at_doctor', priority: r.priority, priorityRank: r.priorityRank, concern: r.concern, escalations: r.escalations, escalationUrgency: r.escalationUrgency, emergency: r.emergency })))
+      }
+      setLoadError('')
     } catch (e) { setLoadError('Could not load the doctor queue. Check your connection and try again.') }
     setLoading(false)
   }
 
   async function openPatient(p) {
-    setSelected(p); setConsult({}); setMeds([]); setDone(false); setSentTo([]); setOutcome('')
+    setSelected(p); setConsult({}); setMeds([]); setDone(false); setSentTo([]); setOutcome(''); setProgress({ title: '', body: '' })
     setDestinations({ pharmacy: false, lab: false, imaging: false })
     setLabTests([]); setLabTestInput('')
     setImagingRequests([{ scan_type: '', body_part: '', clinical_info: '' }])
@@ -85,13 +109,30 @@ export default function Doctor({ brand, products }) {
     setAddendumSaving('')
   }
 
+  async function saveProgressNote() {
+    if (!progress.title.trim() || !progress.body.trim()) { showToast('Enter a title and the progress note.', { type: 'warning' }); return }
+    setProgressSaving(true)
+    try {
+      await hospitalRepository.saveDocument({ patientId: selected.id, noteType: 'progress_note', title: progress.title.trim(), body: progress.body, sign: true })
+      setProgress({ title: '', body: '' })
+      showToast('Progress note signed. Later changes are added as an addendum or a correction in Patient Records.')
+    } catch (e) {
+      console.error('[Doctor] progress note not saved', e)
+      showToast(hospitalErrorMessage(e, 'Could not save the progress note. Nothing was saved; please try again.'), { type: 'error' })
+    }
+    setProgressSaving(false)
+  }
+
   async function loadChart(p) {
     setTriageData(null); setMessages([]); setChart({ status: 'loading', patient: null })
     try {
       const summary = await hospitalRepository.encounterSummary(p.id)
       setTriageData(summary?.triage || null)
       setMessages(Array.isArray(summary?.messages) ? summary.messages : [])
-      setChart({ status: 'ready', patient: summary?.patient || null, results: chartResults(summary), history: chartHistory(summary) })
+      const context = clinicalContext(summary)
+      setChart({ status: 'ready', patient: summary?.patient || null, results: chartResults(summary), history: chartHistory(summary), context })
+      // The presenting complaint starts from triage's; the doctor can change it.
+      setConsult(prev => (prev.pc ? prev : { ...prev, pc: summary?.triage?.chief_complaint || '' }))
     } catch (e) {
       console.error('[Doctor] chart not loaded', e)
       setChart({ status: 'error', patient: null, message: hospitalErrorMessage(e, 'Could not load this patient\'s triage notes and allergies.') })
@@ -106,11 +147,12 @@ export default function Doctor({ brand, products }) {
   // status and the thread message together, or none of them (complete_hospital_consultation, CODE_AUDIT A36).
   async function sendToPharmacy() {
     const form = { consult, meds, labTests, imagingRequests, destinations }
-    const problem = consultationProblem(form)
+    const problem = structuredConsultationProblem(consult, { template, triageComplaint: triageData?.chief_complaint }) || consultationProblem(form)
     if (problem) { showToast(problem, { type: 'warning' }); return }
     setSaving(true)
     try {
       const p = consultationPayload(form)
+      p.consultation = { ...p.consultation, ...structuredConsultation(consult, template) }
       const result = await hospitalRepository.completeConsultation({ patientId: selected.id, ...p })
       setSentTo(result?.sent || [])
       setOutcome(result?.status || '')
@@ -143,24 +185,10 @@ export default function Doctor({ brand, products }) {
             <div key={l}><div style={{ fontSize: '10px', color: gray400, fontWeight: '700' }}>{l}</div><div style={{ fontSize: '12px', fontWeight: '600', color: navy }}>{v}</div></div>
           ))}
         </div>
-        {triageData && (
-          <>
-            <div style={{ borderTop: `1px solid ${border}`, paddingTop: '10px', marginTop: '4px' }}>
-              <div style={{ fontSize: '12px', fontWeight: '700', color: gray600, marginBottom: '8px' }}>Vitals from Nurse</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(80px, 1fr))', gap: '6px' }}>
-                {[['BP', triageData.bp], ['Pulse', triageData.pulse], ['Temp', triageData.temperature], ['SpO2', triageData.spo2], ['Weight', triageData.weight], ['Height', triageData.height]].filter(([, v]) => v).map(([l, v]) => (
-                  <div key={l} style={{ padding: '5px 8px', borderRadius: theme.radius.sm, background: 'white', border: `1px solid ${border}` }}>
-                    <div style={{ fontSize: '9px', color: gray400, fontWeight: '700' }}>{l}</div>
-                    <div style={{ fontSize: '12px', fontWeight: '700', color: navy }}>{v}</div>
-                  </div>
-                ))}
-              </div>
-              {triageData.chief_complaint && <div style={{ marginTop: '8px', padding: '8px 10px', borderRadius: theme.radius.sm, background: 'white', border: `1px solid ${border}`, fontSize: '12px', color: navy }}><strong>Chief Complaint:</strong> {triageData.chief_complaint}</div>}
-              {triageData.allergies && <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '6px', padding: '8px 10px', borderRadius: theme.radius.sm, background: dangerBg, border: `1px solid ${danger}`, fontSize: '12px', color: danger, fontWeight: '700' }}><AlertTriangle size={12} /> ALLERGY: {triageData.allergies}</div>}
-            </div>
-          </>
-        )}
       </Card>
+      {chart.status === 'ready' && chart.context && (
+        <DoctorContext ctx={chart.context} legacyAllergies={triageData?.allergies || ''} repository={hospitalRepository} toast={showToast} onChanged={() => loadChart(selected)} />
+      )}
       {chart.status === 'ready' && chart.results && (chart.results.lab.length > 0 || chart.results.imaging.length > 0) && (
         <Card style={{ padding: '16px', marginBottom: '14px' }}>
           <section aria-labelledby='doctor-results-title'>
@@ -226,12 +254,24 @@ export default function Doctor({ brand, products }) {
       <Card style={{ padding: '20px', marginBottom: '14px' }}>
         <div style={{ fontSize: '15px', fontWeight: '800', marginBottom: '14px', color: navy }}>Clinical Assessment</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <Textarea label='History of Present Illness' value={consult.hpi} onChange={v => c('hpi', v)} placeholder='Onset, duration, severity, progression, associated symptoms...' rows={4} />
-          <Textarea label='Physical Examination Findings' value={consult.exam} onChange={v => c('exam', v)} placeholder='General appearance, systemic examination...' rows={3} />
-          <Inp label='Primary Diagnosis *' value={consult.dx1} onChange={v => c('dx1', v)} placeholder='e.g. Hypertensive crisis, Malaria, Peptic Ulcer Disease' required />
-          <Inp label='Secondary Diagnosis (optional)' value={consult.dx2} onChange={v => c('dx2', v)} placeholder='Additional diagnosis...' />
-          <Textarea label='Clinical Notes' value={consult.notes} onChange={v => c('notes', v)} placeholder='Additional observations...' rows={2} />
-          <div style={{ fontSize: '12px', color: gray500 }}>Saved under your name: {staffName}</div>
+          {templates.length > 0 && (
+            <Sel id='dc-template' label='Specialty template' value={consult.templateKey} onChange={v => c('templateKey', v)} placeholder='No template (core consultation)'
+              options={templates.map(t => ({ value: t.key, label: `${t.specialty}: ${t.name}` }))} />
+          )}
+          <Textarea id='dc-pc' label='Presenting Complaint *' value={consult.pc} onChange={v => c('pc', v)} rows={2} helperText='Starts from the presenting concern recorded at triage.' />
+          <Textarea id='dc-hpi' label='History of Presenting Illness' value={consult.hpi} onChange={v => c('hpi', v)} placeholder='Onset, duration, severity, progression, associated symptoms...' rows={4} />
+          <Textarea id='dc-ros' label='Review of Systems' value={consult.ros} onChange={v => c('ros', v)} rows={3} />
+          <Textarea id='dc-exam' label='Examination' value={consult.exam} onChange={v => c('exam', v)} placeholder='General appearance, systemic examination...' rows={3} />
+          {template && template.sections.map(sec => (
+            <Textarea key={sec.key} id={`dc-sec-${sec.key}`} label={`${sec.label}${sec.required ? ' *' : ''}`} value={consult.sections?.[sec.key]} rows={2}
+              onChange={v => setConsult(p => ({ ...p, sections: { ...(p.sections || {}), [sec.key]: v } }))} helperText={sec.hint || undefined} />
+          ))}
+          <Textarea id='dc-assessment' label='Assessment' value={consult.assessment} onChange={v => c('assessment', v)} rows={2} />
+          <Inp id='dc-dx1' label='Primary Diagnosis *' value={consult.dx1} onChange={v => c('dx1', v)} placeholder='e.g. Hypertensive crisis, Malaria, Peptic Ulcer Disease' required />
+          <Inp id='dc-dx2' label='Secondary Diagnosis (optional)' value={consult.dx2} onChange={v => c('dx2', v)} placeholder='Additional diagnosis...' />
+          <Textarea id='dc-plan' label='Management Plan *' value={consult.plan} onChange={v => c('plan', v)} rows={3} />
+          <Textarea id='dc-notes' label='Clinical Notes' value={consult.notes} onChange={v => c('notes', v)} placeholder='Additional observations...' rows={2} />
+          <div style={{ fontSize: '12px', color: gray500 }}>Signed under your name ({staffName}) when sent. A signed consultation cannot be changed; add an addendum later.</div>
         </div>
       </Card>
       <Card style={{ padding: '20px', marginBottom: '14px' }}>
@@ -266,10 +306,7 @@ export default function Doctor({ brand, products }) {
               <div style={{ marginTop: '8px' }}><Inp label='Instructions' value={med.instructions} onChange={v => updMed(idx, 'instructions', v)} placeholder='e.g. Take after meals' /></div>
             </div>
           ))}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginTop: '10px' }}>
-          <Textarea label='Lab Tests Ordered' value={consult.labTests} onChange={v => c('labTests', v)} placeholder='FBC, LFT, Malaria RDT...' rows={2} />
-          <Textarea label='Imaging Requested' value={consult.imaging} onChange={v => c('imaging', v)} placeholder='Chest X-ray, USS...' rows={2} />
-        </div>
+        <div style={{ fontSize: '12px', color: gray500, marginTop: '10px' }}>Lab tests and scans are requested under "Send Patient To" below.</div>
       </Card>
       <Card style={{ padding: '20px', marginBottom: '14px' }}>
         <div style={{ fontSize: '15px', fontWeight: '800', marginBottom: '14px', color: navy }}>Disposition & Follow-up</div>
@@ -282,14 +319,16 @@ export default function Doctor({ brand, products }) {
         </div>
         {consult.disposition === 'Admit' && <Inp label='Ward / Bed' value={consult.ward} onChange={v => c('ward', v)} placeholder='e.g. Male Medical Ward, Bed 5' />}
         {consult.disposition === 'Refer to Specialist' && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
-          <Inp label='Referral Destination' value={consult.refDest} onChange={v => c('refDest', v)} placeholder='e.g. LUTH Cardiology' />
+          <Inp id='dc-ref-dest' label='Referral Destination *' value={consult.refDest} onChange={v => c('refDest', v)} placeholder='e.g. LUTH Cardiology' required />
           <Textarea label='Reason' value={consult.refReason} onChange={v => c('refReason', v)} rows={2} />
         </div>}
         <Textarea label='Patient Counselling & Instructions' value={consult.counselling} onChange={v => c('counselling', v)} placeholder='Diet, lifestyle, medication compliance...' rows={2} />
-        <div style={{ marginTop: '12px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-          <Inp label='Follow-up Date' value={consult.fuDate} onChange={v => c('fuDate', v)} type='date' />
-          <Sel label='Follow-up Clinic' value={consult.fuClinic} onChange={v => c('fuClinic', v)} options={['Same Doctor', 'General OPD', 'Cardiology', 'Pediatrics', 'Surgery', 'Other']} />
+        <div style={{ marginTop: '12px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
+          <Inp id='dc-fu-date' label='Follow-up Date' value={consult.fuDate} onChange={v => c('fuDate', v)} type='date' />
+          <Inp id='dc-fu-clinic' label='Follow-up Clinic' value={consult.fuClinic} onChange={v => c('fuClinic', v)} placeholder='e.g. General OPD' />
+          <Inp id='dc-fu-reason' label='Follow-up Reason' value={consult.fuReason} onChange={v => c('fuReason', v)} />
         </div>
+        <div style={{ fontSize: '12px', color: gray500, marginTop: '6px' }}>A follow-up date books the follow-up with the consultation.</div>
       </Card>
       {/* Destination Selection */}
       <Card style={{ padding: '20px', marginBottom: '14px' }}>
@@ -366,6 +405,16 @@ export default function Doctor({ brand, products }) {
         )}
       </Card>
 
+      <Card style={{ padding: '20px', marginBottom: '14px' }}>
+        <div style={{ fontSize: '15px', fontWeight: '800', marginBottom: '6px', color: navy }}>Progress note</div>
+        <div style={{ fontSize: '12px', color: gray500, marginBottom: '10px' }}>For a patient you are already managing (for example after results). Signed when saved; separate from the consultation.</div>
+        <div style={{ display: 'grid', gap: '10px' }} aria-busy={progressSaving}>
+          <Inp id='dc-progress-title' label='Title' value={progress.title} onChange={v => setProgress(p => ({ ...p, title: v }))} placeholder='e.g. Review of results' />
+          <Textarea id='dc-progress-body' label='Note' value={progress.body} onChange={v => setProgress(p => ({ ...p, body: v }))} rows={3} />
+          <div><GhostBtn onClick={saveProgressNote} disabled={progressSaving}>{progressSaving ? 'Saving…' : 'Sign progress note'}</GhostBtn></div>
+        </div>
+      </Card>
+
       {/* Communication thread */}
       {messages.length > 0 && (
         <Card style={{ padding: '20px', marginBottom: '14px' }}>
@@ -428,6 +477,12 @@ export default function Doctor({ brand, products }) {
                   <div style={{ fontWeight: '800', fontSize: '15px', color: navy }}>{p.full_name}</div>
                   <div style={{ fontSize: '12px', color: gray500, marginTop: '2px' }}>{p.reg_no} · {p.phone}</div>
                   <div style={{ fontSize: '12px', color: gray500, marginTop: '2px' }}>{p.department || 'General OPD'}{p.assigned_doctor ? ' · ' + p.assigned_doctor : ''}</div>
+                  {p.concern && <div style={{ fontSize: '12px', color: navy, marginTop: '2px' }}>Concern: {p.concern}</div>}
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}>
+                    {p.escalations > 0 && <Pill label={`Escalated (${p.escalationUrgency || 'open'})`} type='red' />}
+                    {p.emergency && <Pill label='Emergency' type='red' />}
+                    {p.priority && <Pill label={`Priority: ${p.priority}`} type={p.priorityRank === 1 ? 'red' : 'amber'} />}
+                  </div>
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>

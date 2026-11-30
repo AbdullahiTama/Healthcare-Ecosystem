@@ -31,6 +31,7 @@ export const MIGRATIONS = {
   dropView: read('carehub_20270210_drop_patients_view.sql'),
   record: read('carehub_20270211_hospital_clinical_record.sql'),
   patientRecord: read('carehub_20270212_hospital_patient_record.sql'),
+  nursing: read('carehub_20270213_hospital_nursing_consultation.sql'),
 }
 
 // What delete_clients reads (live foreign keys to clients, 2026-11-10, as clientBulkDelete.db.test.js), then the
@@ -106,7 +107,7 @@ export const SEED_SQL = `
 
 /**
  * A fresh database at the requested step: 'baseline' (live today), 'access' (+ carehub_20270124),
- * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1), 'encounters' (+ carehub_20270209, Phase 2, with the compatibility view), 'final' (+ carehub_20270210, view dropped), 'record' (+ carehub_20270211), 'patient' (+ carehub_20270212). `seed` adds the live-like patients and clinical rows before the migrations run,
+ * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1), 'encounters' (+ carehub_20270209, Phase 2, with the compatibility view), 'final' (+ carehub_20270210, view dropped), 'record' (+ carehub_20270211), 'patient' (+ carehub_20270212), 'nursing' (+ carehub_20270213). `seed` adds the live-like patients and clinical rows before the migrations run,
  * and `beforeIdentity` is SQL run (as the database owner) just before carehub_20270125.
  */
 export async function createHospitalDb({ upTo = 'access', seed = true, beforeIdentity = '' } = {}) {
@@ -132,6 +133,8 @@ export async function createHospitalDb({ upTo = 'access', seed = true, beforeIde
   await db.exec(MIGRATIONS.record)
   if (upTo === 'record') return db
   await db.exec(MIGRATIONS.patientRecord)
+  if (upTo === 'patient') return db
+  await db.exec(MIGRATIONS.nursing)
   return db
 }
 

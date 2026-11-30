@@ -164,6 +164,52 @@ export function createHospitalRepository(request = sbFetch) {
       return rpc('route_hospital_encounter', { p_patient_id: patientId, p_unit_id: unitId, p_attending_staff_id: attendingStaffId, p_reason: reason })
     },
 
+    // ── Nursing and consultation workflows (carehub_20270213; docs/architecture/Hospital-Nursing-and-Consultation.md) ──
+
+    /** The triage scale in use, the facility's observations, and (doctors) the active consultation templates. */
+    clinicalForms(businessId) {
+      return rpc('hospital_clinical_forms', { p_business_id: businessId })
+    },
+    /** Open visits waiting for triage or under nursing care, most urgent first. */
+    nursingQueue(businessId) {
+      return rpc('hospital_nursing_queue', { p_business_id: businessId })
+    },
+    /** Visits waiting for the doctor: escalated first, then priority and arrival. */
+    doctorQueue(businessId) {
+      return rpc('hospital_doctor_queue', { p_business_id: businessId })
+    },
+    /** The hospital's nurses (role grants Triage). */
+    nurses(businessId) {
+      return rpc('hospital_nurses', { p_business_id: businessId })
+    },
+    /** Takes the patient (staffId null: the caller) or assigns another nurse. */
+    assignNurse({ patientId, staffId = null }) {
+      return rpc('assign_triage_nurse', { p_patient_id: patientId, p_staff_id: staffId })
+    },
+    /** An initial assessment (sends the patient to the doctor) or a reassessment; final once recorded. */
+    recordAssessment({ patientId, assessment }) {
+      return rpc('record_triage_assessment', { p_patient_id: patientId, p_assessment: assessment })
+    },
+    amendAssessment({ triageId, kind, body, reason = null }) {
+      return rpc('amend_triage_assessment', { p_triage_id: triageId, p_kind: kind, p_body: body, p_reason: reason })
+    },
+    raiseEscalation({ patientId, urgency, reason }) {
+      return rpc('raise_clinical_escalation', { p_patient_id: patientId, p_urgency: urgency, p_reason: reason })
+    },
+    /** A doctor acknowledges ('acknowledge') or resolves ('resolve', with what was done) an escalation. */
+    respondEscalation({ escalationId, action, resolution = null }) {
+      return rpc('respond_clinical_escalation', { p_escalation_id: escalationId, p_action: action, p_resolution: resolution })
+    },
+    carePlan(patientId) {
+      return rpc('hospital_care_plan', { p_patient_id: patientId })
+    },
+    addCarePlanItem({ patientId, item }) {
+      return rpc('add_care_plan_item', { p_patient_id: patientId, p_item: item })
+    },
+    recordCarePlanEvent({ itemId, kind, note = null, reason = null }) {
+      return rpc('record_care_plan_event', { p_item_id: itemId, p_kind: kind, p_note: note, p_reason: reason })
+    },
+
     /** Lab requests of the business, newest first, with the patient's name and number. */
     labRequests(businessId) {
       return request(`lab_requests?business_id=eq.${businessId}&order=created_at.desc&select=*,${PATIENT}`)

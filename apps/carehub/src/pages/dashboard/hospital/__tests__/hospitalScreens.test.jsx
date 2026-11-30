@@ -11,6 +11,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const repo = vi.hoisted(() => ({
   visitUnits: vi.fn(), registerVisit: vi.fn(), searchClients: vi.fn(async () => []), recordTriage: vi.fn(), encounterSummary: vi.fn(),
   completeConsultation: vi.fn(), clinicians: vi.fn(), addAddendum: vi.fn(), possibleDuplicates: vi.fn(), patientEncounters: vi.fn(),
+  doctorQueue: vi.fn(), clinicalForms: vi.fn(), nursingQueue: vi.fn(), respondEscalation: vi.fn(), saveDocument: vi.fn(),
 }))
 const sb = vi.hoisted(() => ({ getEncounters: vi.fn() }))
 vi.mock('../../../../modules/hospital/repositories', () => ({ hospitalRepository: repo }))
@@ -48,6 +49,9 @@ beforeEach(() => {
   repo.clinicians.mockResolvedValue([])
   repo.possibleDuplicates.mockResolvedValue([])
   repo.patientEncounters.mockResolvedValue([])
+  repo.clinicalForms.mockResolvedValue({})
+  repo.nursingQueue.mockResolvedValue([])
+  repo.doctorQueue.mockResolvedValue([])
   sb.getEncounters.mockReset().mockResolvedValue([])
 })
 afterEach(() => { act(() => root.unmount()); host.remove() })
@@ -207,43 +211,19 @@ describe('Reception: attending doctor (Phase 2)', () => {
 })
 
 describe('Triage', () => {
-  const queue = [
-    { id: 'p1', full_name: 'Ada Obi', reg_no: 'R1', phone: '0801', status: 'at_triage' },
-    { id: 'p2', full_name: 'Bayo Ade', reg_no: 'R2', phone: '0803', status: 'discharged' },
-  ]
-
-  it('offers triage only to patients waiting for it, and saves through record_hospital_triage without a typed nurse name', async () => {
-    sb.getEncounters.mockResolvedValue(queue)
-    repo.recordTriage.mockResolvedValue({ status: 'at_doctor' })
+  it('is the nursing workspace, reading the nursing queue from the database', async () => {
+    repo.nursingQueue.mockResolvedValue([{ patient_id: 'p1', full_name: 'Ada Obi', reg_no: 'R1', status: 'at_triage', triage_status: 'waiting' }])
     await mount(<Triage brand={brand} />)
-    expect([...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Start Triage')).toHaveLength(1)
-    expect(host.textContent).toContain('Not waiting for triage')
-    await click(button('Start Triage'))
-    expect(field('Nurse Name')).toBeFalsy()
-    await type(field('Temperature'), '37.2')
-    await type(field('Allergies'), 'Penicillin')
-    await click(button('Save Vitals'))
-    await settle()
-    expect(repo.recordTriage).toHaveBeenCalledWith({ patientId: 'p1', vitals: expect.objectContaining({ temperature: '37.2', allergies: 'Penicillin' }) })
-    expect(host.textContent).toContain('Triage Complete!')
-  })
-
-  it('shows the database\'s reason when the patient is no longer waiting', async () => {
-    sb.getEncounters.mockResolvedValue(queue)
-    repo.recordTriage.mockRejectedValue(new Error('Supabase error (400): This patient is not waiting for triage (at doctor).'))
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    await mount(<Triage brand={brand} />)
-    await click(button('Start Triage'))
-    await click(button('Save Vitals'))
-    await settle()
-    expect(host.textContent).toContain('This patient is not waiting for triage (at doctor).')
-    expect(host.textContent).not.toContain('Triage Complete!')
+    expect(repo.nursingQueue).toHaveBeenCalledWith('biz-1')
+    expect(host.textContent).toContain('Nursing & Triage')
+    expect(host.textContent).toContain('Ada Obi')
+    expect(sb.getEncounters).not.toHaveBeenCalled()
   })
 })
 
 describe('Doctor results (Phase 2)', () => {
   it('shows the encounter\'s lab results and imaging reports, with only https links', async () => {
-    sb.getEncounters.mockResolvedValue([{ id: 'p1', full_name: 'Ada', reg_no: 'R1', status: 'at_doctor' }])
+    repo.doctorQueue.mockResolvedValue([{ patient_id: 'p1', full_name: 'Ada', reg_no: 'R1' }])
     repo.encounterSummary.mockResolvedValue({
       patient: { full_name: 'Ada Obi' }, triage: null, messages: [],
       lab: [{ id: 'l1', tests: [{ name: 'MP' }], status: 'completed', result: { results: [{ test_name: 'MP', result: 'Positive' }], summary: 'malaria', performed_by: 'Lanre' } }],
@@ -266,7 +246,7 @@ describe('Doctor results (Phase 2)', () => {
 
 describe('Doctor patient record (Phase 3)', () => {
   it('shows earlier visits with signed consultations and addenda, and signs a new addendum', async () => {
-    sb.getEncounters.mockResolvedValue([{ id: 'p1', full_name: 'Ada', reg_no: 'R2', status: 'at_doctor' }])
+    repo.doctorQueue.mockResolvedValue([{ patient_id: 'p1', full_name: 'Ada', reg_no: 'R2' }])
     const summary = (addenda) => ({ patient: { full_name: 'Ada Obi' }, triage: null, messages: [], lab: [], imaging: [], history: [
       { id: 'p1', current: true, consultations: [] },
       { id: 'v0', current: false, reg_no: 'R1', status: 'discharged', created_at: '2026-11-01T09:00:00Z',
@@ -291,7 +271,7 @@ describe('Doctor patient record (Phase 3)', () => {
 
 describe('Doctor chart', () => {
   it('a failed chart load is shown, not hidden; retrying shows the allergy and the patient from the client record', async () => {
-    sb.getEncounters.mockResolvedValue([{ id: 'p1', full_name: 'Old Copy', reg_no: 'R1', status: 'at_doctor' }])
+    repo.doctorQueue.mockResolvedValue([{ patient_id: 'p1', full_name: 'Old Copy', reg_no: 'R1' }])
     repo.encounterSummary
       .mockRejectedValueOnce(new Error('Supabase error (500): boom'))
       .mockResolvedValueOnce({ patient: { full_name: 'Ada Obi', insurance: 'NHIS' }, triage: { allergies: 'Penicillin', bp: '120/80' }, messages: [] })
@@ -301,13 +281,94 @@ describe('Doctor chart', () => {
     await settle()
     const alert = host.querySelector('[role="alert"]')
     expect(alert.textContent).toContain('do not assume there are none')
-    expect(host.textContent).not.toContain('ALLERGY')
+    expect(host.textContent).not.toContain('Penicillin')
     await click(button('Try again'))
     await settle()
     expect(host.querySelector('[role="alert"]')).toBeNull()
-    expect(host.textContent).toContain('ALLERGY: Penicillin')
+    expect(host.querySelector('section[aria-label="Clinical context"]').textContent).toContain('Penicillin (noted at triage)')
     expect(host.textContent).toContain('Ada Obi')
-    expect(host.textContent).toContain('Saved under your name: Dr Dayo')
+    expect(host.textContent).toContain('Signed under your name (Dr Dayo)')
     expect(field('Doctor Name')).toBeFalsy()
+  })
+})
+
+describe('Doctor: structured consultation (nursing and consultation workflows)', () => {
+  const summary = {
+    patient: { full_name: 'Ada Obi' }, messages: [], lab: [], imaging: [],
+    triage: { chief_complaint: 'Fever for 3 days', bp: '130/85' },
+    assessments: [
+      { id: 't2', assessment_kind: 'reassessment', assessed_at: '2026-11-30T10:00:00Z', nurse_name: 'Nkem', priority_label: 'Urgent', pulse: '120', observations: [{ label: 'GCS', value: '14' }], amendments: [] },
+      { id: 't1', assessment_kind: 'initial', assessed_at: '2026-11-30T09:00:00Z', nurse_name: 'Nkem', priority_label: 'Standard', pulse: '90', chief_complaint: 'Fever for 3 days', observations: [], amendments: [] },
+    ],
+    allergies: [{ id: 'a1', substance: 'Penicillin', severity: 'moderate' }],
+    medicines: [{ id: 'rx1', status: 'pending', medicines: [{ name: 'Artemether', dose: '80mg' }], created_at: '2026-11-30T09:30:00Z' }],
+    escalations: [{ id: 'e1', urgency: 'urgent', reason: 'Drowsy', status: 'open', raised_by_name: 'Nkem', raised_at: '2026-11-30T10:01:00Z' }],
+    care_plan: [], visit: { encounter_type: 'outpatient' },
+  }
+  const TEMPLATE = { key: 'consultation.paeds', name: 'Paediatric review', specialty: 'Paediatrics', sections: [{ key: 'birth_history', label: 'Birth history', required: true }] }
+  async function open() {
+    repo.doctorQueue.mockResolvedValue([{ patient_id: 'p1', full_name: 'Ada Obi', reg_no: 'R1', priority_label: 'Urgent', priority_rank: 2, open_escalations: 1, escalation_urgency: 'urgent', presenting_concern: 'Fever for 3 days' }])
+    repo.encounterSummary.mockResolvedValue(summary)
+    repo.clinicalForms.mockResolvedValue({ templates: [TEMPLATE] })
+    await mount(<Doctor brand={brand} products={[]} />)
+    expect(host.textContent).toContain('Escalated (urgent)')
+    expect(host.textContent).toContain('Concern: Fever for 3 days')
+    await click(button('Open File'))
+    await settle()
+  }
+
+  it('shows only the relevant context: allergies, current medicines, latest observations against the previous, the escalation', async () => {
+    await open()
+    const ctx = host.querySelector('section[aria-label="Clinical context"]').textContent
+    expect(ctx).toContain('Penicillin (moderate)')
+    expect(ctx).toContain('Artemether · 80mg')
+    expect(ctx).toContain('Pulse 120 (was 90)')
+    expect(ctx).toContain('GCS 14')
+    expect(ctx).toContain('Escalated (urgent): Drowsy')
+    repo.respondEscalation.mockResolvedValue({ status: 'acknowledged' })
+    await click(button('Acknowledge'))
+    await settle()
+    expect(repo.respondEscalation).toHaveBeenCalledWith({ escalationId: 'e1', action: 'acknowledge', resolution: null })
+  })
+
+  it('an incomplete consultation is not sent; a complete one sends the structured fields, the template sections and the follow-up', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await open()
+    expect(field('Presenting Complaint').value).toBe('Fever for 3 days')
+    await type(field('Specialty template'), 'consultation.paeds')
+    await type(field('Primary Diagnosis'), 'Malaria')
+    const labBox = [...document.querySelectorAll('input[type="checkbox"]')].find((b) => b.closest('label')?.textContent.includes('Laboratory'))
+    await click(labBox)
+    await click(button('FBC'))
+    await click(button('Save & Send'))
+    expect(repo.completeConsultation).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Enter the management plan.')
+    await type(field('Management Plan'), 'Treat and review')
+    await click(button('Save & Send'))
+    expect(repo.completeConsultation).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Complete the template section "Birth history".')
+    await type(field('Birth history'), 'Term')
+    await type(field('Review of Systems'), 'No cough')
+    await type(field('Follow-up Date'), '2099-01-01')
+    await type(field('Follow-up Clinic'), 'General OPD')
+    repo.completeConsultation.mockResolvedValue({ status: 'at_lab', sent: ['lab'] })
+    await click(button('Save & Send'))
+    await settle()
+    expect(repo.completeConsultation).toHaveBeenCalledTimes(1)
+    const arg = repo.completeConsultation.mock.calls[0][0]
+    expect(arg.consultation).toMatchObject({ presenting_complaint: 'Fever for 3 days', review_of_systems: 'No cough', management_plan: 'Treat and review',
+      primary_diagnosis: 'Malaria', template_key: 'consultation.paeds', sections: { birth_history: 'Term' }, follow_up_date: '2099-01-01', follow_up_clinic: 'General OPD' })
+    expect(arg.lab.tests).toEqual(['FBC'])
+    expect(host.textContent).toContain('Consultation Saved!')
+  })
+
+  it('signs a progress note on the visit', async () => {
+    await open()
+    repo.saveDocument.mockResolvedValue({ status: 'signed' })
+    await type(field('Title'), 'Review of results')
+    await type(field('Note'), 'Improving')
+    await click(button('Sign progress note'))
+    await settle()
+    expect(repo.saveDocument).toHaveBeenCalledWith({ patientId: 'p1', noteType: 'progress_note', title: 'Review of results', body: 'Improving', sign: true })
   })
 })

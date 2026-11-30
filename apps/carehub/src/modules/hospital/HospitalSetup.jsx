@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Building2, Users, ShieldCheck, Stethoscope } from 'lucide-react'
+import { Building2, Users, ShieldCheck, Stethoscope, ClipboardList } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Card, SectionHead, Inp, Sel, TealBtn, GhostBtn, Loading, Empty, ErrorState, Toggle, Pill, useToast, Toast } from '../../components/ui'
 import { hospitalSetupRepository } from './repositories/setup'
+import ClinicalFormsSetup from './ClinicalFormsSetup'
 import { hospitalErrorMessage } from './services'
 import {
   SERVICES, serviceStates, UNIT_KINDS, unitKindLabel, parentChoices, unitProblem, unitTree, unitPath, assignableUnits, auditEventText,
@@ -19,6 +20,7 @@ const TABS = [
   { key: 'services', label: 'Services', icon: Stethoscope },
   { key: 'units', label: 'Departments & wards', icon: Building2 },
   { key: 'staff', label: 'Staff assignments', icon: Users },
+  { key: 'forms', label: 'Clinical forms', icon: ClipboardList },
   { key: 'audit', label: 'Audit trail', icon: ShieldCheck },
 ]
 
@@ -78,6 +80,7 @@ export default function HospitalSetup({ brand, repository = hospitalSetupReposit
         {tab === 'services' && <ServicesTab businessId={businessId} repository={repository} toast={toast.show} />}
         {tab === 'units' && <UnitsTab businessId={businessId} repository={repository} toast={toast.show} />}
         {tab === 'staff' && <StaffTab businessId={businessId} repository={repository} toast={toast.show} />}
+        {tab === 'forms' && <ClinicalFormsSetup businessId={businessId} repository={repository} toast={toast.show} />}
         {tab === 'audit' && <AuditTab businessId={businessId} repository={repository} />}
       </div>
       <Toast msg={toast.msg} type={toast.type} actionLabel={toast.actionLabel} onAction={toast.onAction} />

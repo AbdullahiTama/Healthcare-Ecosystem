@@ -76,6 +76,22 @@ export function createHospitalSetupRepository(request = sbFetch) {
       const n = Math.max(1, Math.min(500, Number(limit) || 100))
       return request(`hospital_audit_events?business_id=eq.${businessId}&select=id,event,subject_type,subject_id,actor_name,detail,at&order=at.desc,id.desc&limit=${n}`)
     },
+
+    // Clinical forms (carehub_20270213): versioned definitions in hospital_config_versions (Phase 1). Drafts are written,
+    // approved and activated through the database functions; the database checks who may and the definition's shape.
+    configVersions(businessId) {
+      return request(`hospital_config_versions?business_id=eq.${businessId}&or=(and(config_type.eq.form,config_key.in.(triage_scale,nursing_observations)),and(config_type.eq.template,config_key.like.consultation.*))` +
+        `&select=id,config_type,config_key,version,status,definition,change_note,created_by_name,created_at,approved_by_name,approved_at,activated_at&order=config_key.asc,version.desc`)
+    },
+    createConfigDraft(businessId, { type, key, definition, note = '' }) {
+      return request('rpc/hospital_config_create_draft', { method: 'POST', body: json({ p_business_id: businessId, p_config_type: type, p_config_key: key, p_definition: definition, p_change_note: note }) })
+    },
+    updateConfigDraft(versionId, { definition, note = null }) {
+      return request('rpc/hospital_config_update_draft', { method: 'POST', body: json({ p_version_id: versionId, p_definition: definition, p_change_note: note }) })
+    },
+    transitionConfig(versionId, action) {
+      return request('rpc/hospital_config_transition', { method: 'POST', body: json({ p_version_id: versionId, p_action: action }) })
+    },
   }
 }
 
