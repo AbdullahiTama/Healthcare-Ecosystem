@@ -6,10 +6,35 @@
 -- patient's medication record; the table for future medication administration
 -- (docs/architecture/Hospital-Pharmacy.md)
 --
--- STATUS: NOT APPLIED. Written 2026-11-30; tested on PGlite with the live stock
---   ledger (apps/carefind/src/test/hospital/hospitalPharmacy.db.test.js).
---   Additive for reads; narrows writes (prescriptions only through functions,
---   as the app has done since Phase 0). Apply, probe, then deploy.
+-- STATUS: APPLIED 2026-11-30 as versions 20261130110751, 20261130111026,
+--   20261130111232 and 20261130111345 (four parts, statements unchanged, whole-
+--   line comments removed). Pre-check: complete_hospital_consultation,
+--   hospital_patient_timeline, dispense_prescription and apply_stock_change
+--   matched their committed definitions; the movement check had exactly the 11
+--   earlier types; the new tables and columns were absent. After: all 16
+--   function bodies match this file; apply_stock_change unchanged; the 2 earlier
+--   prescriptions have their 3 items; the movement check allows dispense; the
+--   only policy left on prescriptions is read.
+--   Live probe (rolled back) as the QA hospital's real roles: the doctor's lines
+--   without a quantity refused, then a consultation prescribed two stocked
+--   products and a typed medicine (visit at the pharmacy); the doctor could not
+--   review or dispense; the nurse saw no items, could not review, and could not
+--   insert a prescription; the pharmacist saw it pending, could not dispense
+--   before verifying, prescribe, ask without a question, or answer for the
+--   doctor; the doctor saw the query and answered; the pharmacist verified,
+--   dispensed one item in full and one in part (partially dispensed), was
+--   refused over-supply and an unreasoned "unavailable", then finished
+--   (dispensed, visit discharged). The trace: 3 items, reviews clarification
+--   requested / answered / verified, 4 events, 3 with stock movements (stock
+--   152 -> 149 and 60 -> 58, movements dispense / hospital_dispense), signed
+--   by the doctor with role. Audit: sign, approve, edit, approve, release,
+--   release, view. A closed prescription refused more dispensing. Another
+--   hospital's owner saw no items, events or queue and was refused the trace
+--   and review. The hospital owner could not update a prescription or item; the
+--   database owner could not edit an item or what was prescribed, reopen the
+--   prescription, or delete an event. No probe rows left; stock unchanged.
+--   Tested on PGlite with the live stock ledger
+--   (apps/carefind/src/test/hospital/hospitalPharmacy.db.test.js).
 --
 -- FIX
 -- ---

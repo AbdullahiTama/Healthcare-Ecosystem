@@ -1,11 +1,15 @@
 # Hospital Model: Prescription and Hospital Pharmacy
 
-**Status:** implemented and tested; **not yet applied**. The release order is:
-1. apply `carehub_20270214_hospital_pharmacy`;
-2. run a rolled-back live probe as the real hospital roles;
-3. deploy the app (push to `main`).
+**Status:** **applied to production 2026-11-30**, in the release order:
+1. `carehub_20270214_hospital_pharmacy` applied (versions 20261130110751, 20261130111026, 20261130111232 and
+   20261130111345);
+2. a rolled-back live probe as the real hospital roles passed (prescribe, query and answer, verify, full and partial
+   supply from stock, unavailable, completion, permissions, integrity, isolation);
+3. the app deployed (push to `main`).
 
-The deployed app keeps working between steps 1 and 3:
+Evidence is in the migration header.
+
+The app deployed before this release kept working between steps 1 and 3:
 - `complete_hospital_consultation` keeps its signature. A medicine list without quantities (the earlier form) is
   accepted, with the quantity unknown.
 - `dispense_prescription` (the earlier Rx Inbox button) still dispenses in one step. It records each remaining item
