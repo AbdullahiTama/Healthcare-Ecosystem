@@ -1,12 +1,11 @@
 # Hospital Model: Patient and Encounter Foundation
 
-**Status:** implemented and tested; **not yet applied**. The release order is:
-1. apply `carehub_20270212_hospital_patient_record`;
-2. run a rolled-back live probe as the real hospital roles;
-3. deploy the app (push to `main`).
+**Status:** **applied to production 2026-11-30**, in the release order:
+1. `carehub_20270212_hospital_patient_record` applied (versions 20261130091917 and 20261130092144);
+2. a rolled-back live probe as the real hospital roles passed;
+3. the app deployed (push to `main`).
 
-The migration is additive: new columns have defaults for existing rows, and function signatures are unchanged. The
-deployed app keeps working between steps 1 and 3.
+Evidence is in the migration header.
 
 **Builds on:**
 - [Hospital-Phase-1-Foundation.md](Hospital-Phase-1-Foundation.md): boundary, units, roles, audit.
@@ -124,7 +123,7 @@ controls are at least 44 px, statuses are text (never colour alone), and the lay
 | Reception: duplicate warning and confirmation, exact match uses the existing record, kind of visit and referral | `pages/dashboard/hospital/__tests__/hospitalScreens.test.jsx` | +3 |
 | Navigation | `lib/__tests__/permissions.hospital.test.js` | +1 |
 
-**Results:**
+**Results (before release):**
 - CareHub: 4131 tests passed; lint 0 errors (340 warnings, as before); build OK.
 - CareFind: 3612 passed, 72 skipped (as before).
 

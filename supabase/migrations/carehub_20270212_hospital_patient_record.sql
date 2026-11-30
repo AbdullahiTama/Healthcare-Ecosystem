@@ -6,10 +6,22 @@
 -- clinical documents with amendments); the patient timeline
 -- (docs/architecture/Hospital-Patient-and-Encounter-Foundation.md)
 --
--- STATUS: NOT APPLIED. Written 2026-11-29; tested on PGlite
---   (apps/carefind/src/test/hospital/hospitalPatientRecord.db.test.js).
---   Additive (new columns default for existing rows; new tables; functions with
---   unchanged signatures): apply, probe, then deploy.
+-- STATUS: APPLIED 2026-11-30 as versions 20261130091917 (part 1, through
+--   hospital_resolve_duplicate) and 20261130092144 (part 2), statements
+--   unchanged (whole-line comments removed). Pre-check: register_hospital_visit
+--   and patients_from_client matched the committed definitions (normalized md5);
+--   clients.date_of_birth is text; time zone UTC; new tables absent. After: all
+--   18 function bodies match this file; the 12 live visits read outpatient/walk_in.
+--   Live probe (rolled back) as the QA hospital's real roles: search and exact
+--   duplicate found; emergency referral registered (responsible service
+--   emergency); referral without source refused; routing recorded; reception
+--   merge refused; nurse allergy with author and role; doctor signed a note,
+--   edit refused (function, API, database owner), correction without reason
+--   refused, with reason kept, original intact; reception timeline only
+--   encounter/routing, no documents or allergies; pharmacist no documents, sees
+--   allergy, cannot write; another hospital's owner refused (timeline, search,
+--   documents, allergies, routing); anon refused. No probe rows left.
+--   Tested on PGlite (apps/carefind/src/test/hospital/hospitalPatientRecord.db.test.js).
 --
 -- FIX
 -- ---
