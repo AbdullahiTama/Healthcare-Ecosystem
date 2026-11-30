@@ -1,14 +1,12 @@
 # Hospital Model: Nursing/Triage and Doctor Consultation
 
-**Status:** implemented and tested; **not yet applied**. The release order is:
-1. apply `carehub_20270213_hospital_nursing_consultation`;
-2. run a rolled-back live probe as the real hospital roles;
-3. deploy the app (push to `main`).
+**Status:** **applied to production 2026-11-30**, in the release order:
+1. `carehub_20270213_hospital_nursing_consultation` applied (versions 20261130100041, 20261130100200, 20261130100301
+   and 20261130100447);
+2. a rolled-back live probe as the real hospital roles passed;
+3. the app deployed (push to `main`).
 
-The deployed app keeps working between steps 1 and 3:
-- it saves triage through `record_hospital_triage` (kept);
-- it completes consultations through `complete_hospital_consultation`, whose signature is unchanged. A management
-  plan is required only when the form sends one, and the presenting complaint falls back to triage's.
+Evidence is in the migration header.
 
 **Builds on:** [Hospital-Patient-and-Encounter-Foundation.md](Hospital-Patient-and-Encounter-Foundation.md),
 [Hospital-Phase-3-Clinical-Record.md](Hospital-Phase-3-Clinical-Record.md), [Hospital-Phase-1-Foundation.md](Hospital-Phase-1-Foundation.md)
@@ -172,7 +170,7 @@ The unit scope (Phase 1) applies to every new read and write.
 | Clinical forms setup: set up, edit (codes, no flags saved), bad shape, approve, activate, new template | `modules/hospital/ClinicalFormsSetup.test.jsx` | 4 |
 | Rules and requests | `services/nursing.test.js`, `repositories/nursing.test.js` | 11 |
 
-**Results:**
+**Results (before release):**
 - CareHub: 4155 tests passed; lint 0 errors (339 warnings, one fewer than before); build OK.
 - CareFind: 3627 passed, 72 skipped (as before).
 

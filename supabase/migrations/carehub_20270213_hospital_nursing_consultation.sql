@@ -6,10 +6,28 @@
 -- a booked follow-up; the doctor's clinical context
 -- (docs/architecture/Hospital-Nursing-and-Consultation.md)
 --
--- STATUS: NOT APPLIED. Written 2026-11-30; tested on PGlite
---   (apps/carefind/src/test/hospital/hospitalNursingConsultation.db.test.js).
---   Additive for reads; narrows writes (triage and consultations only through
---   their functions, as the app has done since Phase 1). Apply, probe, deploy.
+-- STATUS: APPLIED 2026-11-30 as versions 20261130100041, 20261130100200,
+--   20261130100301 and 20261130100447 (four parts, statements unchanged, whole-
+--   line comments removed). Pre-check: complete_hospital_consultation,
+--   hospital_encounter_summary (carehub_20270211) and hospital_patient_timeline
+--   (carehub_20270212) matched their committed definitions; the new tables were
+--   absent; no configuration versions. After: all 23 function bodies match this
+--   file; the 2 live triage rows have assessed_at; no INSERT grant on triage or
+--   consultations for authenticated.
+--   Live probe (rolled back) as the QA hospital's real roles: the owner's empty
+--   scale refused at approval, then a scale and a template activated; the
+--   emergency first in the nurse's queue (reception sees no queue); triage
+--   without a concern or with a level not on the scale refused; recorded with
+--   its priority, a 15-minute reassessment and the nurse's name, escalated; the
+--   nurse refused a consultation and the escalation response; the escalated
+--   patient first for the doctor, with the context; the doctor refused triage
+--   and configuration; consultation without a plan or the required template
+--   section refused, then saved (presenting complaint from triage, plan,
+--   follow-up, section); after the lab the patient was back with the doctor;
+--   reassessment recorded; delayed care and an unreasoned correction refused;
+--   the database owner could not edit the assessment; the pharmacist and
+--   another hospital's owner saw and changed nothing. No probe rows left.
+--   Tested on PGlite (apps/carefind/src/test/hospital/hospitalNursingConsultation.db.test.js).
 --
 -- FIX
 -- ---
