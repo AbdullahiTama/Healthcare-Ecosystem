@@ -13,6 +13,7 @@ const repo = vi.hoisted(() => ({
   completeConsultation: vi.fn(), clinicians: vi.fn(), addAddendum: vi.fn(), possibleDuplicates: vi.fn(), patientEncounters: vi.fn(),
   doctorQueue: vi.fn(), clinicalForms: vi.fn(), nursingQueue: vi.fn(), respondEscalation: vi.fn(), saveDocument: vi.fn(),
   prescriptionQueries: vi.fn(), pharmacyQueue: vi.fn(),
+  catalogue: vi.fn(), visitResults: vi.fn(), resultsInbox: vi.fn(), acknowledgeResults: vi.fn(), cancelLabItem: vi.fn(), cancelImaging: vi.fn(),
 }))
 const sb = vi.hoisted(() => ({ getEncounters: vi.fn() }))
 vi.mock('../../../../modules/hospital/repositories', () => ({ hospitalRepository: repo }))
@@ -55,6 +56,9 @@ beforeEach(() => {
   repo.doctorQueue.mockResolvedValue([])
   repo.prescriptionQueries.mockResolvedValue([])
   repo.pharmacyQueue.mockResolvedValue([])
+  repo.catalogue.mockResolvedValue([])
+  repo.visitResults.mockResolvedValue({ lab: [], imaging: [] })
+  repo.resultsInbox.mockResolvedValue([])
   sb.getEncounters.mockReset().mockResolvedValue([])
 })
 afterEach(() => { act(() => root.unmount()); host.remove() })
@@ -224,26 +228,62 @@ describe('Triage', () => {
   })
 })
 
-describe('Doctor results (Phase 2)', () => {
-  it('shows the encounter\'s lab results and imaging reports, with only https links', async () => {
+describe('Doctor results (carehub_20270216)', () => {
+  const released = (over = {}) => ({ id: 'li1', test_name: 'Glucose test', status: 'released', critical: true, result_version: 1, catalogued: true, released_by_name: 'Lanre',
+    entries: [{ entry_no: 1, by: 'Lanre', values: [{ code: 'glucose', label: 'Glucose', kind: 'numeric', value_numeric: 4, unit: 'u/L', flag: 'critical_low', range: { low: 10, high: 20, critical_low: 5 } }] }],
+    acknowledgements: [], ...over })
+
+  it('shows the visit\'s results with flags and ranges, reports with only https links, and pending orders', async () => {
     repo.doctorQueue.mockResolvedValue([{ patient_id: 'p1', full_name: 'Ada', reg_no: 'R1' }])
-    repo.encounterSummary.mockResolvedValue({
-      patient: { full_name: 'Ada Obi' }, triage: null, messages: [],
-      lab: [{ id: 'l1', tests: [{ name: 'MP' }], status: 'completed', result: { results: [{ test_name: 'MP', result: 'Positive' }], summary: 'malaria', performed_by: 'Lanre' } }],
+    repo.encounterSummary.mockResolvedValue({ patient: { full_name: 'Ada Obi' }, triage: null, messages: [] })
+    repo.visitResults.mockResolvedValue({
+      lab: [released(), { id: 'li2', test_name: 'Malaria smear', status: 'ordered', result_version: 0, entries: [] }],
       imaging: [
-        { id: 'i1', scan_type: 'X-ray', body_part: 'Chest', status: 'completed', report: 'Normal chest', report_url: 'https://pacs.example/1' },
-        { id: 'i2', scan_type: 'USS', status: 'pending', report: '', report_url: 'javascript:alert(1)' },
+        { id: 'i1', scan_type: 'Chest X-ray', status: 'completed', result_version: 1, released_by_name: 'Remi', reports: [{ entry_no: 1, findings: 'Clear', impression: 'Normal', report_url: 'https://pacs.example/1', by: 'Remi' }] },
+        { id: 'i2', scan_type: 'USS', status: 'pending', result_version: 0, reports: [{ entry_no: 1, findings: 'x', report_url: 'javascript:alert(1)' }] },
       ],
     })
     await mount(<Doctor brand={brand} products={[]} />)
     await click(button('Open File'))
     await settle()
+    expect(repo.visitResults).toHaveBeenCalledWith('p1')
     const results = host.querySelector('section[aria-labelledby="doctor-results-title"]')
-    expect(results.textContent).toContain('Results (1 still pending)')
-    expect(results.textContent).toContain('MP: Positive')
-    expect(results.textContent).toContain('Summary: malaria')
-    expect(results.textContent).toContain('Normal chest')
+    expect(results.textContent).toContain('Results (2 still pending)')
+    expect(results.textContent).toContain('Glucose test')
+    expect(results.textContent).toContain('4 u/L')
+    expect(results.textContent).toContain('Critically low')
+    expect(results.textContent).toContain('10–20 u/L')
+    expect(results.textContent).toContain('Findings: Clear')
     expect([...results.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://pacs.example/1'])
+  })
+
+  it('a critical result is acknowledged only with the action taken', async () => {
+    repo.doctorQueue.mockResolvedValue([{ patient_id: 'p1', full_name: 'Ada', reg_no: 'R1' }])
+    repo.encounterSummary.mockResolvedValue({ patient: { full_name: 'Ada Obi' }, triage: null, messages: [] })
+    repo.visitResults.mockResolvedValue({ lab: [released()], imaging: [] })
+    repo.acknowledgeResults.mockResolvedValue({ acknowledged: 1 })
+    await mount(<Doctor brand={brand} products={[]} />)
+    await click(button('Open File'))
+    await settle()
+    await click(button('Acknowledge'))
+    expect(repo.acknowledgeResults).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('A critical result needs a note of the action taken.')
+    await type(document.getElementById('note-li1'), 'Called back; treated')
+    await click(button('Acknowledge'))
+    await settle()
+    expect(repo.acknowledgeResults).toHaveBeenCalledWith({ items: [{ type: 'lab_item', id: 'li1' }], note: 'Called back; treated' })
+  })
+
+  it('lists results to review across the hospital, critical first', async () => {
+    repo.resultsInbox.mockResolvedValue([
+      { subject_type: 'lab_item', subject_id: 'a', patient_id: 'p2', patient_name: 'Bayo', reg_no: 'R2', name: 'Panel', critical: false, abnormal: true },
+      { subject_type: 'lab_item', subject_id: 'b', patient_id: 'p1', patient_name: 'Ada', reg_no: 'R1', name: 'Glucose test', critical: true, abnormal: true },
+    ])
+    await mount(<Doctor brand={brand} products={[]} />)
+    const inbox = host.querySelector('[aria-label="Results to review"]')
+    expect(inbox.textContent).toContain('Results to review (2)')
+    expect(inbox.textContent.indexOf('Ada')).toBeLessThan(inbox.textContent.indexOf('Bayo'))
+    expect(inbox.textContent).toContain('Glucose test · critical')
   })
 })
 
@@ -313,6 +353,7 @@ describe('Doctor: structured consultation (nursing and consultation workflows)',
     repo.doctorQueue.mockResolvedValue([{ patient_id: 'p1', full_name: 'Ada Obi', reg_no: 'R1', priority_label: 'Urgent', priority_rank: 2, open_escalations: 1, escalation_urgency: 'urgent', presenting_concern: 'Fever for 3 days' }])
     repo.encounterSummary.mockResolvedValue(summary)
     repo.clinicalForms.mockResolvedValue({ templates: [TEMPLATE] })
+    repo.catalogue.mockResolvedValue([{ key: 'lab_test.fbc', version_id: 'v1', kind: 'lab', name: 'Full blood count', definition: { name: 'Full blood count', components: [] } }])
     await mount(<Doctor brand={brand} products={[]} />)
     expect(host.textContent).toContain('Escalated (urgent)')
     expect(host.textContent).toContain('Concern: Fever for 3 days')
@@ -342,7 +383,8 @@ describe('Doctor: structured consultation (nursing and consultation workflows)',
     await type(field('Primary Diagnosis'), 'Malaria')
     const labBox = [...document.querySelectorAll('input[type="checkbox"]')].find((b) => b.closest('label')?.textContent.includes('Laboratory'))
     await click(labBox)
-    await click(button('FBC'))
+    await type(field('Find a test'), 'blood')
+    await click(button('Full blood count'))
     await click(button('Save & Send'))
     expect(repo.completeConsultation).not.toHaveBeenCalled()
     expect(document.body.textContent).toContain('Enter the management plan.')
@@ -361,7 +403,7 @@ describe('Doctor: structured consultation (nursing and consultation workflows)',
     const arg = repo.completeConsultation.mock.calls[0][0]
     expect(arg.consultation).toMatchObject({ presenting_complaint: 'Fever for 3 days', review_of_systems: 'No cough', management_plan: 'Treat and review',
       primary_diagnosis: 'Malaria', template_key: 'consultation.paeds', sections: { birth_history: 'Term' }, follow_up_date: '2099-01-01', follow_up_clinic: 'General OPD' })
-    expect(arg.lab.tests).toEqual(['FBC'])
+    expect(arg.lab.tests).toEqual([{ key: 'lab_test.fbc' }])
     expect(host.textContent).toContain('Consultation Saved!')
   })
 

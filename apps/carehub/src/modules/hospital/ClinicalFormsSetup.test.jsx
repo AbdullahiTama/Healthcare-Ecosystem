@@ -85,4 +85,38 @@ describe('ClinicalFormsSetup', () => {
     await click(buttons('Create draft')[0])
     expect(repo.createConfigDraft).toHaveBeenCalledWith('biz-1', expect.objectContaining({ type: 'template', key: 'consultation.obstetrics_antenatal_visit' }))
   })
+
+  // The lab test and imaging catalogue and the release rule (carehub_20270216).
+  it('creates a lab test draft from its name; nothing clinical is pre-filled', async () => {
+    const repo = fakeRepo([])
+    await mount(repo)
+    expect(host.textContent).toContain('Lab test catalogue (0)')
+    expect(host.textContent).toContain('Release of lab and imaging results')
+    await click(buttons('New lab test')[0])
+    await type(byId('new-lab'), 'Blood glucose (random)')
+    await click(buttons('Create draft')[0])
+    expect(repo.createConfigDraft).toHaveBeenCalledWith('biz-1', { type: 'terminology', key: 'lab_test.blood_glucose_random',
+      definition: { name: 'Blood glucose (random)', components: [{ code: 'result', label: 'Blood glucose (random)', kind: 'numeric' }] }, note: 'New lab test' })
+  })
+
+  it('edits a lab test\'s ranges; limits out of order are refused before saving', async () => {
+    const draft = { id: 'v3', config_type: 'terminology', config_key: 'lab_test.glucose', version: 1, status: 'draft',
+      definition: { name: 'Glucose', components: [{ code: 'glucose', label: 'Glucose', kind: 'numeric' }] } }
+    const repo = fakeRepo([draft])
+    const toast = await mount(repo)
+    expect(host.textContent).toContain('Lab test: Glucose')
+    await click(buttons('Edit draft')[0])
+    await type(byId('lc-unit-0'), 'mmol/L')
+    await click(buttons('Add range')[0])
+    await type(byId('lr-lo-0-0'), '9')
+    await type(byId('lr-hi-0-0'), '3')
+    await click(buttons('Save draft')[0])
+    expect(repo.updateConfigDraft).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/in order/), { type: 'warning' })
+    await type(byId('lr-lo-0-0'), '3')
+    await type(byId('lr-hi-0-0'), '9')
+    await click(buttons('Save draft')[0])
+    expect(repo.updateConfigDraft).toHaveBeenCalledWith('v3', { definition: { name: 'Glucose',
+      components: [{ code: 'glucose', label: 'Glucose', kind: 'numeric', unit: 'mmol/L', ranges: [{ sex: 'any', low: 3, high: 9 }] }] } })
+  })
 })

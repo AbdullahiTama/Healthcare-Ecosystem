@@ -3,10 +3,13 @@ import { Stethoscope, AlertTriangle, Pill as PillIcon, Microscope, Scan, Send, M
 import { useAuth } from '../../../providers/AuthProvider'
 import { getEncounters } from '../../../services/supabase'
 import { hospitalRepository } from '../../../modules/hospital/repositories'
-import { consultationPayload, consultationProblem, hospitalErrorMessage, chartResults, chartHistory, VISIT_STATUS_LABEL } from '../../../modules/hospital/services'
+import { consultationPayload, consultationProblem, hospitalErrorMessage, chartHistory, VISIT_STATUS_LABEL } from '../../../modules/hospital/services'
+import { catalogueFrom } from '../../../modules/hospital/services/results'
 import { clinicalForms, clinicalContext, doctorQueueRows, structuredConsultation, structuredConsultationProblem } from '../../../modules/hospital/services/nursing'
 import DoctorContext from '../../../modules/hospital/nursing/DoctorContext'
 import PharmacyQueries from '../../../modules/hospital/pharmacy/PharmacyQueries'
+import { LabOrderPicker, ImagingOrderPicker, emptyScan } from '../../../modules/hospital/results/OrderPicker'
+import { ResultsInbox, VisitResults } from '../../../modules/hospital/results/ResultsReview'
 import { fmt } from '../../../lib/utils'
 import { theme } from '../../../styles/theme'
 import { Card, SectionHead, Inp, Sel, Textarea, GhostBtn, TealBtn, Avatar, Loading, Empty, ErrorState, Pill, StatusBadge, DetailHeader, useToast, Toast } from '../../../components/ui'
@@ -39,11 +42,11 @@ export default function Doctor({ brand, products }) {
   const [searchTerm, setSearchTerm] = useState('')
   // Destinations — doctor can select multiple
   const [destinations, setDestinations] = useState({ pharmacy: false, lab: false, imaging: false })
-  // Lab tests to order
+  // Lab tests ([{ key?, name }]) and scans ([{ key?, scan_type?, body_part?, clinical_info }]) to order, from the
+  // hospital's catalogue or by name (carehub_20270216).
   const [labTests, setLabTests] = useState([])
-  const [labTestInput, setLabTestInput] = useState('')
-  // Imaging requests
-  const [imagingRequests, setImagingRequests] = useState([{ scan_type: '', body_part: '', clinical_info: '' }])
+  const [imagingRequests, setImagingRequests] = useState([emptyScan()])
+  const [catalogue, setCatalogue] = useState({ lab: [], imaging: [] })
   const { msg, type, actionLabel, onAction, show: showToast } = useToast()
   const c = (k, v) => setConsult(p => ({ ...p, [k]: v }))
   // The hospital's active consultation templates (Hospital Setup › Clinical forms). A failed load leaves the core form.
@@ -58,6 +61,10 @@ export default function Doctor({ brand, products }) {
     hospitalRepository.clinicalForms(brand.id)
       .then(raw => { if (live) setTemplates(clinicalForms(raw).templates) })
       .catch(e => { console.warn('[Doctor] templates not loaded; the core form is used', e?.message || e) })
+    // The catalogue: a failed load leaves ordering by name.
+    hospitalRepository.catalogue(brand.id)
+      .then(raw => { if (live) setCatalogue(catalogueFrom(raw)) })
+      .catch(e => { console.warn('[Doctor] catalogue not loaded; tests are ordered by name', e?.message || e) })
     return () => { live = false }
   }, [brand?.id])
 
@@ -89,8 +96,8 @@ export default function Doctor({ brand, products }) {
   async function openPatient(p) {
     setSelected(p); setConsult({}); setMeds([]); setDone(false); setSentTo([]); setOutcome(''); setProgress({ title: '', body: '' })
     setDestinations({ pharmacy: false, lab: false, imaging: false })
-    setLabTests([]); setLabTestInput('')
-    setImagingRequests([{ scan_type: '', body_part: '', clinical_info: '' }])
+    setLabTests([])
+    setImagingRequests([emptyScan()])
     await loadChart(p)
   }
 
@@ -131,7 +138,7 @@ export default function Doctor({ brand, products }) {
       setTriageData(summary?.triage || null)
       setMessages(Array.isArray(summary?.messages) ? summary.messages : [])
       const context = clinicalContext(summary)
-      setChart({ status: 'ready', patient: summary?.patient || null, results: chartResults(summary), history: chartHistory(summary), context })
+      setChart({ status: 'ready', patient: summary?.patient || null, history: chartHistory(summary), context })
       // The presenting complaint starts from triage's; the doctor can change it.
       setConsult(prev => (prev.pc ? prev : { ...prev, pc: summary?.triage?.chief_complaint || '' }))
     } catch (e) {
@@ -190,35 +197,7 @@ export default function Doctor({ brand, products }) {
       {chart.status === 'ready' && chart.context && (
         <DoctorContext ctx={chart.context} legacyAllergies={triageData?.allergies || ''} repository={hospitalRepository} toast={showToast} onChanged={() => loadChart(selected)} />
       )}
-      {chart.status === 'ready' && chart.results && (chart.results.lab.length > 0 || chart.results.imaging.length > 0) && (
-        <Card style={{ padding: '16px', marginBottom: '14px' }}>
-          <section aria-labelledby='doctor-results-title'>
-            <div id='doctor-results-title' style={{ fontSize: '15px', fontWeight: '800', marginBottom: '10px', color: navy }}>
-              Results {chart.results.pending > 0 ? `(${chart.results.pending} still pending)` : ''}
-            </div>
-            {chart.results.lab.map(l => (
-              <div key={l.id} style={{ padding: '10px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, marginBottom: '8px' }}>
-                <div style={{ fontSize: '13px', fontWeight: '700', color: navy }}>Lab: {l.tests.join(', ') || 'Tests'} <span style={{ fontWeight: '600', color: l.status === 'completed' ? success : warning }}>· {l.status === 'completed' ? 'Resulted' : 'Pending'}</span></div>
-                {l.lines.length > 0 && (
-                  <ul style={{ margin: '6px 0 0', paddingLeft: '18px', fontSize: '12px', color: navy }}>
-                    {l.lines.map((r, i) => <li key={i}><strong>{r.test}</strong>: {r.result || 'No result entered'}{r.unit ? ' ' + r.unit : ''}</li>)}
-                  </ul>
-                )}
-                {l.summary && <div style={{ fontSize: '12px', color: gray600, marginTop: '4px' }}>Summary: {l.summary}</div>}
-                {l.by && <div style={{ fontSize: '11px', color: gray400, marginTop: '2px' }}>By {l.by}</div>}
-              </div>
-            ))}
-            {chart.results.imaging.map(i => (
-              <div key={i.id} style={{ padding: '10px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, marginBottom: '8px' }}>
-                <div style={{ fontSize: '13px', fontWeight: '700', color: navy }}>Imaging: {i.scan || 'Scan'} <span style={{ fontWeight: '600', color: i.status === 'completed' ? success : warning }}>· {i.status === 'completed' ? 'Reported' : 'Pending'}</span></div>
-                {i.report && <div style={{ fontSize: '12px', color: navy, marginTop: '4px', whiteSpace: 'pre-wrap' }}>{i.report}</div>}
-                {i.href && <a href={i.href} target='_blank' rel='noopener noreferrer' style={{ fontSize: '12px', color: tealDeep, fontWeight: '700' }}>View image or report</a>}
-                {i.by && <div style={{ fontSize: '11px', color: gray400, marginTop: '2px' }}>By {i.by}</div>}
-              </div>
-            ))}
-          </section>
-        </Card>
-      )}
+      <VisitResults patientId={selected.id} toast={showToast} />
       {chart.status === 'ready' && chart.history && chart.history.length > 0 && (
         <Card style={{ padding: '16px', marginBottom: '14px' }}>
           <section aria-labelledby='doctor-history-title'>
@@ -356,55 +335,18 @@ export default function Doctor({ brand, products }) {
           </label>
         </div>
 
-        {/* Lab test entry */}
+        {/* Lab tests: from the catalogue, or by name */}
         {destinations.lab && (
-          <div style={{ marginTop: '16px', padding: '14px', borderRadius: theme.radius.md, background: warningBg, border: `1px solid ${warning}` }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '700', fontSize: '13px', marginBottom: '10px', color: navy }}><Microscope size={14} color={warning} /> Lab Tests to Order</div>
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
-              <input value={labTestInput} onChange={e => setLabTestInput(e.target.value)} placeholder='Type test name and press Add'
-                style={{ flex: 1, padding: '8px 12px', borderRadius: theme.radius.sm, border: `1px solid ${border}`, fontSize: '13px', outline: 'none', color: navy }}
-                onKeyDown={e => { if (e.key === 'Enter' && labTestInput.trim()) { setLabTests(prev => [...prev, labTestInput.trim()]); setLabTestInput('') } }} />
-              <button onClick={() => { if (labTestInput.trim()) { setLabTests(prev => [...prev, labTestInput.trim()]); setLabTestInput('') } }}
-                style={{ padding: '8px 14px', borderRadius: theme.radius.sm, border: 'none', background: warning, color: 'white', fontWeight: '700', cursor: 'pointer', fontSize: '13px' }}>Add</button>
-            </div>
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' }}>
-              {['Malaria RDT', 'FBC', 'PCV', 'Blood Sugar', 'Widal', 'Urinalysis', 'LFT', 'KFT', 'HIV', 'HBsAg'].map(t => { const on = labTests.includes(t); return (
-                <button key={t} onClick={() => !on && setLabTests(prev => [...prev, t])}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', padding: '4px 10px', borderRadius: theme.radius.sm, border: `1px solid ${on ? warning : border}`, background: on ? warningBg : 'white', color: on ? warning : gray600, fontWeight: '600', fontSize: '11px', cursor: 'pointer' }}>
-                  {on ? <Check size={11} /> : <Plus size={11} />}{t}
-                </button>
-              )})}
-            </div>
-            {labTests.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {labTests.map((t, i) => (
-                  <span key={i} style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: theme.radius.full, background: 'white', border: `1px solid ${warning}`, color: warning, fontSize: '12px', fontWeight: '600' }}>
-                    {t}
-                    <button onClick={() => setLabTests(prev => prev.filter((_, j) => j !== i))} style={{ background: 'none', border: 'none', cursor: 'pointer', color: warning, fontWeight: '900', fontSize: '14px', lineHeight: 1 }}>×</button>
-                  </span>
-                ))}
-              </div>
-            )}
-            <Sel label='Priority' value={consult.labPriority} onChange={v => setConsult(p => ({ ...p, labPriority: v }))} options={['routine', 'urgent', 'stat']} style={{ marginTop: '10px' }} />
+          <div style={{ marginTop: '16px' }}>
+            <LabOrderPicker catalogue={catalogue.lab} tests={labTests} onChange={setLabTests} priority={consult.labPriority || 'routine'}
+              onPriority={v => setConsult(p => ({ ...p, labPriority: v }))} idPrefix='dc-lab' />
           </div>
         )}
 
-        {/* Imaging entry */}
+        {/* Scans: from the catalogue, or another */}
         {destinations.imaging && (
-          <div style={{ marginTop: '16px', padding: '14px', borderRadius: theme.radius.md, background: infoBg, border: `1px solid ${info}` }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '700', fontSize: '13px', marginBottom: '10px', color: navy }}><Scan size={14} color={info} /> Imaging Requests</div>
-            {imagingRequests.map((img, i) => (
-              <div key={i} style={{ marginBottom: '12px', padding: '12px', borderRadius: theme.radius.sm, background: 'white', border: `1px solid ${border}` }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
-                  <Sel label='Scan Type' value={img.scan_type} onChange={v => setImagingRequests(prev => prev.map((x, j) => j === i ? { ...x, scan_type: v } : x))} options={['X-ray', 'Ultrasound (USS)', 'CT Scan', 'MRI', 'Echocardiogram', 'Mammogram', 'Other']} />
-                  <Sel label='Body Part' value={img.body_part} onChange={v => setImagingRequests(prev => prev.map((x, j) => j === i ? { ...x, body_part: v } : x))} options={['Chest', 'Abdomen', 'Pelvis', 'Head', 'Spine', 'Upper Limb', 'Lower Limb', 'Neck', 'Heart', 'Other']} />
-                </div>
-                <Inp label='Clinical Information' value={img.clinical_info} onChange={v => setImagingRequests(prev => prev.map((x, j) => j === i ? { ...x, clinical_info: v } : x))} placeholder='Reason for scan...' />
-                {imagingRequests.length > 1 && <button onClick={() => setImagingRequests(prev => prev.filter((_, j) => j !== i))} style={{ marginTop: '6px', background: 'none', border: 'none', color: danger, cursor: 'pointer', fontSize: '12px', fontWeight: '700' }}>Remove</button>}
-              </div>
-            ))}
-            <button onClick={() => setImagingRequests(prev => [...prev, { scan_type: '', body_part: '', clinical_info: '' }])}
-              style={{ padding: '7px 14px', borderRadius: theme.radius.sm, border: `1px dashed ${info}`, background: 'white', color: info, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>+ Add Another Scan</button>
+          <div style={{ marginTop: '16px' }}>
+            <ImagingOrderPicker catalogue={catalogue.imaging} scans={imagingRequests} onChange={setImagingRequests} idPrefix='dc-img' />
           </div>
         )}
       </Card>
@@ -464,6 +406,11 @@ export default function Doctor({ brand, products }) {
   return (
     <div>
       <SectionHead title='Doctor Consultation' sub='Patients waiting to see doctor' />
+      <ResultsInbox businessId={brand?.id} onOpen={pid => {
+        const p = patients.find(x => x.id === pid)
+        if (p) openPatient(p)
+        else showToast('This patient is not in your queue. Search for them, or open their record in Patient Records.', { type: 'warning' })
+      }} />
       <PharmacyQueries businessId={brand?.id} />
       <div style={{ position: 'relative', marginBottom: '16px' }}>
         <SearchIcon size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: gray400 }} />

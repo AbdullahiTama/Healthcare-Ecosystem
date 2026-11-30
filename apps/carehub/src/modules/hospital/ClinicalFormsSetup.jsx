@@ -5,12 +5,15 @@ import { Card, Inp, Sel, TealBtn, GhostBtn, Loading, ErrorState, Pill } from '..
 import { hospitalErrorMessage } from './services'
 import { definitionProblem, configGroups, codeFrom } from './services/nursing'
 import { useLoad, Check, sectionTitle, muted } from './nursing/shared'
+import { CatalogueForm, CatalogueView, isCatalogueKey } from './results/CatalogueForms'
 
 // Hospital Setup › Clinical forms (carehub_20270213): the hospital's own triage scale, nursing observations and
 // specialty consultation templates, as versioned configuration (hospital_config_versions, Phase 1): a draft is
 // edited, then approved, then activated; an approved version never changes. Nothing clinical is pre-filled: the
 // hospital writes its own levels, observations and sections. The database checks who may and the shape.
 // docs/architecture/Hospital-Nursing-and-Consultation.md
+// Also the lab test and imaging catalogue and the result-release rule (carehub_20270216,
+// docs/architecture/Hospital-Orders-and-Results.md).
 
 const { navy, border, gray500 } = theme
 const STATUS_PILL = { draft: 'amber', approved: 'blue', active: 'green', retired: 'gray' }
@@ -24,16 +27,48 @@ const KINDS = {
     type: 'form', title: 'Nursing observations', empty: { items: [] },
     help: 'Observations nurses record at triage in addition to the core vital signs (blood pressure, pulse, temperature, respiratory rate, oxygen saturation, weight, height, blood sugar).',
   },
+  results_release: {
+    type: 'workflow', title: 'Release of lab and imaging results', empty: { two_person_release: false },
+    help: 'Whether a second member of the laboratory or imaging must release results the first entered. If this is not set up, the person who enters results may release them.',
+  },
+}
+const CATALOGUE = {
+  lab: { prefix: 'lab_test.', noun: 'lab test', title: 'Lab test catalogue',
+    help: 'The tests doctors order and the laboratory results. Each has its components (one for a single result), with the units, reference ranges, critical limits or answers your laboratory uses. Results are flagged only against the ranges you enter.',
+    empty: (name) => ({ name, components: [{ code: 'result', label: name, kind: 'numeric' }] }) },
+  imaging: { prefix: 'imaging.', noun: 'imaging procedure', title: 'Imaging procedures',
+    help: 'The scans doctors order: modality, body part and any preparation the patient needs.',
+    empty: (name) => ({ name, modality: '' }) },
 }
 
 export default function ClinicalFormsSetup({ businessId, repository, toast }) {
   const load = useLoad(async () => configGroups(await repository.configVersions(businessId)), businessId, { label: 'HospitalSetup' })
   const [newTemplate, setNewTemplate] = useState(null) // { specialty, name }
+  const [newEntry, setNewEntry] = useState(null) // { kind: 'lab' | 'imaging', name }
   if (load.status === 'loading') return <Loading />
   if (load.status === 'error') return <ErrorState message={load.error} onRetry={load.reload} />
   const groups = load.data || []
   const group = (key) => groups.find((g) => g.key === key) || { key, type: KINDS[key]?.type || 'template', active: null, draft: null, approved: null, versions: [] }
   const templates = groups.filter((g) => g.type === 'template')
+  const entries = (prefix) => groups.filter((g) => g.key.startsWith(prefix))
+  const entryName = (g) => (g.draft || g.active || g.approved || g.versions[0])?.definition?.name || g.key
+
+  async function createEntry() {
+    const c = CATALOGUE[newEntry.kind]
+    const name = (newEntry.name || '').trim()
+    if (!name) { toast(`Enter the ${c.noun}'s name.`, { type: 'warning' }); return }
+    const key = `${c.prefix}${codeFrom(name, 60)}`
+    if (groups.some((g) => g.key === key)) { toast(`A ${c.noun} with that name exists; edit it instead.`, { type: 'warning' }); return }
+    try {
+      await repository.createConfigDraft(businessId, { type: 'terminology', key, definition: c.empty(name), note: `New ${c.noun}` })
+      toast(`Draft created. Complete the ${c.noun}, then approve and activate it.`)
+      setNewEntry(null)
+      await load.reload()
+    } catch (e) {
+      console.error('[HospitalSetup] catalogue draft failed', e)
+      toast(hospitalErrorMessage(e, 'Could not create it. Nothing was saved; please try again.'), { type: 'error' })
+    }
+  }
 
   async function createTemplate() {
     const specialty = (newTemplate?.specialty || '').trim()
@@ -73,6 +108,25 @@ export default function ClinicalFormsSetup({ businessId, repository, toast }) {
         <ConfigEditor key={g.key} group={g} businessId={businessId} repository={repository} toast={toast} onChanged={load.reload}
           kind={{ type: 'template', title: `Template: ${(g.draft || g.active || g.approved || g.versions[0])?.definition?.specialty || ''} · ${(g.draft || g.active || g.approved || g.versions[0])?.definition?.name || g.key}`,
             help: 'Section labels and hints are yours; mark a section required if the consultation cannot be signed without it.' }} />
+      ))}
+      {Object.entries(CATALOGUE).map(([kindKey, c]) => (
+        <section key={kindKey} aria-label={c.title} style={{ display: 'grid', gap: '16px' }}>
+          <Card style={{ padding: '16px 20px' }}>
+            <div style={sectionTitle}>{c.title} ({entries(c.prefix).length})</div>
+            <div style={{ ...muted, margin: '4px 0 10px' }}>{c.help}</div>
+            {newEntry?.kind !== kindKey && <GhostBtn onClick={() => setNewEntry({ kind: kindKey, name: '' })}><Plus size={14} aria-hidden='true' /> New {c.noun}</GhostBtn>}
+            {newEntry?.kind === kindKey && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10, alignItems: 'end' }}>
+                <Inp id={`new-${kindKey}`} label='Name *' value={newEntry.name} onChange={(v) => setNewEntry((n) => ({ ...n, name: v }))} />
+                <div style={{ display: 'flex', gap: 8 }}><TealBtn onClick={createEntry}>Create draft</TealBtn><GhostBtn onClick={() => setNewEntry(null)}>Cancel</GhostBtn></div>
+              </div>
+            )}
+          </Card>
+          {entries(c.prefix).map((g) => (
+            <ConfigEditor key={g.key} group={g} businessId={businessId} repository={repository} toast={toast} onChanged={load.reload}
+              kind={{ type: 'terminology', title: `${c.noun[0].toUpperCase()}${c.noun.slice(1)}: ${entryName(g)}`, help: 'Doctors see only the active version; a result keeps the version its test was ordered with.' }} />
+          ))}
+        </section>
       ))}
     </div>
   )
@@ -131,6 +185,7 @@ function ConfigEditor({ group, kind, businessId, repository, toast, onChanged })
 
 function DefinitionView({ configKey, def }) {
   const li = { fontSize: 13, color: navy }
+  if (isCatalogueKey(configKey)) return <CatalogueView configKey={configKey} def={def} />
   if (configKey === 'triage_scale') {
     return <ol style={{ margin: 0, paddingLeft: 18 }}>{[...(def.levels || [])].sort((a, b) => a.rank - b.rank).map((l) => <li key={l.code} style={li}>{l.label}{l.reassess_minutes ? ` · reassess every ${l.reassess_minutes} min` : ''}</li>)}</ol>
   }
@@ -142,6 +197,7 @@ function DefinitionView({ configKey, def }) {
 
 /** Row editors; codes and keys are made from the labels for new rows and kept for existing ones. */
 function DefinitionForm({ configKey, value, onChange }) {
+  if (isCatalogueKey(configKey)) return <CatalogueForm configKey={configKey} value={value} onChange={onChange} />
   const row = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, alignItems: 'end', padding: '8px 0', borderBottom: `1px solid ${border}` }
   const remove = (field, i) => onChange({ ...value, [field]: value[field].filter((_, j) => j !== i) })
   const update = (field, i, patch) => onChange({ ...value, [field]: value[field].map((x, j) => (j === i ? { ...x, ...patch } : x)) })

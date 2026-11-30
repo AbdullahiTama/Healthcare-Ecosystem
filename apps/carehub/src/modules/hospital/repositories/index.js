@@ -240,6 +240,69 @@ export function createHospitalRepository(request = sbFetch) {
       return rpc('hospital_patient_medications', { p_client_id: clientId })
     },
 
+    // ── Catalogues, orders, results and review (carehub_20270216; docs/architecture/Hospital-Orders-and-Results.md) ──
+
+    /** The hospital's active lab test and imaging catalogue (doctors, lab, imaging). */
+    catalogue(businessId) {
+      return rpc('hospital_catalogue', { p_business_id: businessId })
+    },
+    /** Orders tests or scans on an open visit (doctor); lab and imaging as from orderPayload. */
+    placeOrders({ patientId, lab, imaging }) {
+      return rpc('place_orders', { p_patient_id: patientId, p_lab: lab, p_imaging: imaging })
+    },
+    /** The lab's worklist: open requests, and those finished in the last days. */
+    labWorklist(businessId, days = 2) {
+      return rpc('hospital_lab_worklist', { p_business_id: businessId, p_days: days })
+    },
+    /** One lab request with the patient's sex and age, the release rule and each line's entries. Audited. */
+    labRequestDetail(requestId) {
+      return rpc('hospital_lab_request_detail', { p_request_id: requestId })
+    },
+    /** Enters (or corrects, or amends, with a reason) the results of one line. The database works out the flags. */
+    recordLabResults({ itemId, values, reason = null }) {
+      return rpc('record_lab_results', { p_item_id: itemId, p_values: values, p_reason: reason })
+    },
+    /** Releases entered results (validation). */
+    releaseLabResults(itemIds) {
+      return rpc('release_lab_results', { p_item_ids: itemIds })
+    },
+    /** Cancels a test not yet released, with a reason (doctor or lab). */
+    cancelLabItem({ itemId, reason }) {
+      return rpc('cancel_lab_item', { p_item_id: itemId, p_reason: reason })
+    },
+    /** Imaging's worklist. */
+    imagingWorklist(businessId, days = 2) {
+      return rpc('hospital_imaging_worklist', { p_business_id: businessId, p_days: days })
+    },
+    /** One scan with its reports and the release rule. Audited. */
+    imagingDetail(requestId) {
+      return rpc('hospital_imaging_detail', { p_request_id: requestId })
+    },
+    /** Enters (or amends, with a reason) a scan's report; it waits for release. */
+    reportImaging({ requestId, findings, impression, technique = '', reportUrl = '', reason = null }) {
+      return rpc('report_imaging', { p_request_id: requestId, p_findings: findings, p_impression: impression, p_technique: technique, p_report_url: reportUrl, p_reason: reason })
+    },
+    /** Releases a scan's report. */
+    releaseImaging(requestId) {
+      return rpc('release_imaging', { p_request_id: requestId })
+    },
+    /** Cancels a scan not yet released, with a reason (doctor or imaging). */
+    cancelImaging({ requestId, reason }) {
+      return rpc('cancel_imaging', { p_request_id: requestId, p_reason: reason })
+    },
+    /** A visit's lab lines and scans, with entries, reports and acknowledgements (doctor). Audited. */
+    visitResults(patientId) {
+      return rpc('hospital_visit_results', { p_patient_id: patientId })
+    },
+    /** Released results no doctor has acknowledged in their current version, critical first. */
+    resultsInbox(businessId) {
+      return rpc('hospital_results_inbox', { p_business_id: businessId })
+    },
+    /** Acknowledges results: items [{ type: 'lab_item' | 'imaging', id }]; a critical result needs a note. */
+    acknowledgeResults({ items, note = null }) {
+      return rpc('acknowledge_results', { p_items: items, p_note: note })
+    },
+
     /** Lab requests of the business, newest first, with the patient's name and number. */
     labRequests(businessId) {
       return request(`lab_requests?business_id=eq.${businessId}&order=created_at.desc&select=*,${PATIENT}`)

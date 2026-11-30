@@ -58,6 +58,14 @@ export function prescriptionLineProblem(med = {}) {
   return ''
 }
 
+/** A lab test to order: { key } from the catalogue, { name } otherwise, or null. */
+function orderTest(t) {
+  if (t && typeof t === 'object' && t.key) return { key: t.key }
+  const name = testName(t)
+  return name ? { name } : null
+}
+const isScanChosen = (i) => !!(i && (i.key || (i.scan_type || '').trim()))
+
 /**
  * What the Doctor screen sends to complete_hospital_consultation, built from its form state. Destinations the
  * doctor did not tick send nothing, even if the form still holds medicines, tests or scans.
@@ -78,11 +86,15 @@ export function consultationPayload({ consult = {}, meds = [], labTests = [], im
       prescription_notes: consult.prescNotes || '',
     },
     medicines: destinations.pharmacy ? meds.map(prescriptionLine) : [],
+    // A test or scan from the hospital's catalogue is sent by its key; one ordered by name, by name
+    // (carehub_20270216). Plain names (the earlier form) are still accepted.
     lab: destinations.lab
-      ? { tests: labTests.map(testName).filter(Boolean), priority: consult.labPriority === 'urgent' ? 'urgent' : 'routine', notes: consult.labNotes || '' }
+      ? { tests: labTests.map(orderTest).filter(Boolean), priority: consult.labPriority === 'urgent' ? 'urgent' : 'routine', notes: consult.labNotes || '' }
       : { tests: [] },
     imaging: destinations.imaging
-      ? imagingRequests.filter((i) => (i.scan_type || '').trim()).map((i) => ({ scan_type: i.scan_type.trim(), body_part: i.body_part || '', clinical_info: i.clinical_info || '' }))
+      ? imagingRequests.filter(isScanChosen).map((i) => (i.key
+        ? { key: i.key, clinical_info: i.clinical_info || '' }
+        : { scan_type: i.scan_type.trim(), body_part: i.body_part || '', clinical_info: i.clinical_info || '' }))
       : [],
   }
 }
@@ -96,8 +108,8 @@ export function consultationProblem({ consult = {}, meds = [], labTests = [], im
     const problem = meds.map(prescriptionLineProblem).find(Boolean)
     if (problem) return problem
   }
-  if (destinations.lab && !labTests.map(testName).some(Boolean)) return 'Add at least one lab test, or untick Lab.'
-  if (destinations.imaging && !imagingRequests.some((i) => (i.scan_type || '').trim())) return 'Choose a scan type, or untick Imaging.'
+  if (destinations.lab && !labTests.map(orderTest).some(Boolean)) return 'Add at least one lab test, or untick Lab.'
+  if (destinations.imaging && !imagingRequests.some(isScanChosen)) return 'Choose a scan, or untick Imaging.'
   return ''
 }
 
@@ -262,6 +274,26 @@ const STAFF_MESSAGES = [
   /^Choose the batch of/,
   /^A signed prescription cannot be changed/,
   /^You do not have access to this prescription/,
+  // Catalogues, orders, results and review (carehub_20270216_hospital_orders_results)
+  /^A lab test has/,
+  /^Each component/,
+  /^.+: (up to 10 reference ranges|each range has|the limits must be in order|a choice has|each answer)/,
+  /^An imaging procedure has/,
+  /^Say whether results need a second person/,
+  /^Only (a doctor|a doctor or the laboratory|a doctor or imaging|the laboratory|imaging) (of|at) this hospital can/,
+  /^That is not a lab test/,
+  /^A (test|scan) ordered is no longer in this hospital's catalogue/,
+  /^Order (up to|for a visit that is open)/,
+  /^Choose (at least one test or scan|the results to|one of the answers for)/,
+  /^This (test|scan) (was cancelled|is .+ and cannot be cancelled|has no report waiting)/,
+  /^.+ has no results waiting for release/,
+  /^"[^"]+" is not part of/,
+  /^Another member of (the laboratory|imaging) must release/,
+  /^A critical result needs a note/,
+  /^A result to release was not found/,
+  /^You do not have access to this (lab request|scan|visit's results)/,
+  /^An ordered test cannot be/,
+  /^A released result cannot be withdrawn/,
 ]
 
 /** The staff-facing message for a failed hospital request. */
@@ -331,30 +363,6 @@ export function clinicianOptions(rows = []) {
     .map((r) => ({ value: r.staff_id, label: r.full_name }))
 }
 
-/**
- * The encounter's results for the Doctor's chart (hospital_encounter_summary, Phase 2): each lab request with its
- * result lines, and each imaging request with its report. Links only when https. Missing or malformed input reads as
- * no results.
- */
-export function chartResults(summary) {
-  const lab = asList(summary?.lab).map((l) => ({
-    id: l?.id,
-    tests: asList(l?.tests).map(testName).filter(Boolean),
-    status: l?.status || '',
-    lines: asList(l?.result?.results).map((r) => ({ test: String(r?.test_name || ''), result: String(r?.result ?? ''), unit: String(r?.unit || '') })),
-    summary: String(l?.result?.summary || ''),
-    by: String(l?.result?.performed_by || ''),
-  }))
-  const imaging = asList(summary?.imaging).map((i) => ({
-    id: i?.id,
-    scan: [i?.scan_type, i?.body_part].filter(Boolean).join(' · '),
-    status: i?.status || '',
-    report: String(i?.report || ''),
-    href: safeReportHref(i?.report_url),
-    by: String(i?.performed_by || ''),
-  }))
-  return { lab, imaging, pending: [...lab, ...imaging].filter((x) => x.status !== 'completed').length }
-}
 
 /**
  * The patient's record at this hospital for the Doctor's chart (Phase 3): earlier visits (the current one is left out,

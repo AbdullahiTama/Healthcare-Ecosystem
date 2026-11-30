@@ -68,8 +68,8 @@ describe('consultation payload and checks', () => {
   const form = {
     consult: { hpi: 'Fever', exam: 'Warm', dx1: ' Malaria ', dx2: '', disposition: 'Discharge', labPriority: 'urgent', labNotes: 'Fasting' },
     meds: [{ id: 'p1', name: 'Artemether', cost_price: 50, dose: '80mg', freq: 'BD', quantity: '6' }],
-    labTests: ['FBC', ' '],
-    imagingRequests: [{ scan_type: 'X-ray', body_part: 'Chest' }, { scan_type: '' }],
+    labTests: ['FBC', ' ', { key: 'lab_test.glucose', name: 'Glucose' }, { name: 'Malaria smear' }],
+    imagingRequests: [{ scan_type: 'X-ray', body_part: 'Chest' }, { scan_type: '' }, { key: 'imaging.cxr', clinical_info: 'Cough' }, { key: null }],
     destinations: { pharmacy: true, lab: true, imaging: true },
   }
 
@@ -78,8 +78,9 @@ describe('consultation payload and checks', () => {
     expect(p.consultation).toMatchObject({ hpi: 'Fever', examination: 'Warm', primary_diagnosis: 'Malaria', disposition: 'Discharge' })
     expect(p.medicines).toEqual([{ product_id: 'p1', name: 'Artemether', generic_name: '', strength: '', dosage_form: '', dose: '80mg', route: '', frequency: 'BD',
       duration: '', quantity: 6, instructions: '' }])
-    expect(p.lab).toEqual({ tests: ['FBC'], priority: 'urgent', notes: 'Fasting' })
-    expect(p.imaging).toEqual([{ scan_type: 'X-ray', body_part: 'Chest', clinical_info: '' }])
+    // A catalogue entry goes by its key, anything else by name (carehub_20270216).
+    expect(p.lab).toEqual({ tests: [{ name: 'FBC' }, { key: 'lab_test.glucose' }, { name: 'Malaria smear' }], priority: 'urgent', notes: 'Fasting' })
+    expect(p.imaging).toEqual([{ scan_type: 'X-ray', body_part: 'Chest', clinical_info: '' }, { key: 'imaging.cxr', clinical_info: 'Cough' }])
   })
 
   it('sends nothing to a destination the doctor did not tick', () => {
@@ -97,7 +98,7 @@ describe('consultation payload and checks', () => {
     expect(consultationProblem({ ...form, meds: [{ ...form.meds[0], quantity: '' }] })).toMatch(/quantity to supply for Artemether/)
     expect(consultationProblem({ ...form, meds: [{ ...form.meds[0], freq: '' }] })).toMatch(/dose and frequency for Artemether/)
     expect(consultationProblem({ ...form, labTests: [' '] })).toMatch(/at least one lab test/)
-    expect(consultationProblem({ ...form, imagingRequests: [{ scan_type: '' }] })).toMatch(/scan type/)
+    expect(consultationProblem({ ...form, imagingRequests: [{ scan_type: '' }, { key: null }] })).toMatch(/Choose a scan/)
   })
 })
 

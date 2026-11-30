@@ -2,6 +2,7 @@
 // (carehub_20270213; no data access). The database checks the same rules; these only explain them before sending.
 // docs/architecture/Hospital-Nursing-and-Consultation.md
 import { asList } from './index'
+import { catalogueProblem } from './results'
 
 const str = (v) => (v == null ? '' : String(v)).trim()
 const when = (v) => String(v || '').slice(0, 16).replace('T', ' ')
@@ -261,6 +262,8 @@ export function definitionProblem(type, key, def = {}) {
     if (sections.length < 1 || sections.length > 30) return 'A consultation template has 1 to 30 sections.'
     for (const s of sections) if (!KEY.test(str(s.key)) || !str(s.label) || str(s.label).length > 80) return 'Each template section has a key and a label.'
     if (new Set(sections.map((s) => s.key)).size !== sections.length) return 'Each template section needs its own key.'
+  } else {
+    return catalogueProblem(type, key, def)
   }
   return ''
 }
