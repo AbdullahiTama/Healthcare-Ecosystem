@@ -10,7 +10,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const repo = vi.hoisted(() => ({
   visitUnits: vi.fn(), registerVisit: vi.fn(), searchClients: vi.fn(async () => []), recordTriage: vi.fn(), encounterSummary: vi.fn(),
-  completeConsultation: vi.fn(), clinicians: vi.fn(), addAddendum: vi.fn(),
+  completeConsultation: vi.fn(), clinicians: vi.fn(), addAddendum: vi.fn(), possibleDuplicates: vi.fn(), patientEncounters: vi.fn(),
 }))
 const sb = vi.hoisted(() => ({ getEncounters: vi.fn() }))
 vi.mock('../../../../modules/hospital/repositories', () => ({ hospitalRepository: repo }))
@@ -46,6 +46,8 @@ beforeEach(() => {
   Object.values(repo).forEach((f) => f.mockReset())
   repo.searchClients.mockResolvedValue([])
   repo.clinicians.mockResolvedValue([])
+  repo.possibleDuplicates.mockResolvedValue([])
+  repo.patientEncounters.mockResolvedValue([])
   sb.getEncounters.mockReset().mockResolvedValue([])
 })
 afterEach(() => { act(() => root.unmount()); host.remove() })
@@ -107,6 +109,68 @@ describe('Reception (regression of patient registration)', () => {
     await mount(<Reception brand={brand} />)
     await click(button('+ Register'))
     expect([...field('Department').options].map((o) => o.textContent)).toContain('General OPD')
+  })
+})
+
+describe('Reception: possible duplicates and the kind of visit (patient and encounter foundation)', () => {
+  async function fillAda() {
+    await click(button('+ Register'))
+    await type(field('Full Name'), 'Ada Obi')
+    await type(field('Phone Number'), '07011111111')
+  }
+  const dup = { client_id: 'c1', full_name: 'Ada Obi', phone: '0801 111 1111', date_of_birth: '1990-01-02', reasons: ['same_name_similar_phone'], exact: false }
+
+  it('warns of a possible existing record before registering a new one; registers only once confirmed as a different person', async () => {
+    repo.visitUnits.mockResolvedValue([])
+    repo.possibleDuplicates.mockResolvedValue([dup])
+    repo.registerVisit.mockResolvedValue({ reg_no: 'REG-9' })
+    await mount(<Reception brand={brand} />)
+    await fillAda()
+    await click(button('Register Patient'))
+    await settle()
+    expect(repo.possibleDuplicates).toHaveBeenCalledWith({ businessId: 'biz-1', fullName: 'Ada Obi', dateOfBirth: undefined, phone: '07011111111' })
+    expect(repo.registerVisit).not.toHaveBeenCalled()
+    expect(host.textContent).toContain('This may be a patient we already have')
+    expect(host.textContent).toContain('same name, phone ending the same')
+    await click(button('It is a different person'))
+    await click(button('Register New Patient'))
+    await settle()
+    expect(repo.registerVisit).toHaveBeenCalledTimes(1)
+    expect(repo.registerVisit.mock.calls[0][0]).toMatchObject({ clientId: null, visit: { encounter_type: 'outpatient', source: 'walk_in' } })
+  })
+
+  it('an exact match cannot be registered as new: Reception uses the existing record', async () => {
+    repo.visitUnits.mockResolvedValue([])
+    repo.possibleDuplicates.mockResolvedValue([{ ...dup, exact: true, reasons: ['same_phone'] }])
+    repo.searchClients.mockResolvedValue([{ id: 'c1', full_name: 'Ada Obi', phone: '0801 111 1111' }])
+    repo.registerVisit.mockResolvedValue({ reg_no: 'REG-10' })
+    await mount(<Reception brand={brand} />)
+    await fillAda()
+    await click(button('Register Patient'))
+    await settle()
+    expect(button('It is a different person')).toBeUndefined()
+    await click(button('Use this record'))
+    await settle()
+    expect(host.textContent).toContain('Existing patient: Ada Obi')
+    await click(button('Register Patient'))
+    await settle()
+    expect(repo.registerVisit.mock.calls[0][0]).toMatchObject({ clientId: 'c1' })
+  })
+
+  it('records the kind of visit and a referral source; a referral without its source is not sent', async () => {
+    repo.visitUnits.mockResolvedValue([])
+    repo.registerVisit.mockResolvedValue({ reg_no: 'REG-11' })
+    await mount(<Reception brand={brand} />)
+    await fillAda()
+    await type(field('Kind of visit'), 'emergency')
+    await type(field('Arrived by'), 'referral')
+    await click(button('Register Patient'))
+    await settle()
+    expect(repo.registerVisit).not.toHaveBeenCalled()
+    await type(field('Referred by'), 'General Hospital Ikeja')
+    await click(button('Register Patient'))
+    await settle()
+    expect(repo.registerVisit.mock.calls[0][0].visit).toMatchObject({ encounter_type: 'emergency', source: 'referral', referral_source: 'General Hospital Ikeja' })
   })
 })
 

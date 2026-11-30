@@ -93,6 +93,77 @@ export function createHospitalRepository(request = sbFetch) {
         `&select=id,name,kind,parent_id&order=name.asc`)
     },
 
+    // ── Patient and encounter foundation (carehub_20270212; docs/architecture/Hospital-Patient-and-Encounter-Foundation.md) ──
+
+    /** Patients of the hospital by name, phone or registration number, with their last visit. */
+    searchPatients(businessId, query) {
+      const q = String(query || '').trim()
+      if (q.length < 2) return Promise.resolve([])
+      return rpc('hospital_patient_search', { p_business_id: businessId, p_query: q, p_limit: 20 })
+    },
+
+    /** Possible duplicates of the given details (never merged automatically), each with its reasons. */
+    possibleDuplicates({ businessId, fullName = '', dateOfBirth = '', phone = '', excludeClientId = null }) {
+      return rpc('hospital_find_possible_duplicates', {
+        p_business_id: businessId, p_full_name: fullName, p_date_of_birth: dateOfBirth || null, p_phone: phone || null,
+        p_exclude_client_id: excludeClientId,
+      })
+    },
+
+    /** Records a review of two records: 'distinct' (reception or owner) or 'merged' into keepClientId (owner). */
+    resolveDuplicate({ businessId, keepClientId, otherClientId, decision, reason }) {
+      return rpc('hospital_resolve_duplicate', {
+        p_business_id: businessId, p_keep_client_id: keepClientId, p_other_client_id: otherClientId, p_decision: decision, p_reason: reason,
+      })
+    },
+
+    /** The patient's visits at this hospital with type, source, department, attending and routes. */
+    patientEncounters(clientId) {
+      return rpc('hospital_patient_encounters', { p_client_id: clientId })
+    },
+
+    /** The patient's typed timeline, filtered by the caller's modules. Audited as a view. */
+    patientTimeline(clientId) {
+      return rpc('hospital_patient_timeline', { p_client_id: clientId })
+    },
+
+    /** Signed documents (and the caller's drafts) with their amendments; doctors and triage only. */
+    patientDocuments(clientId) {
+      return rpc('hospital_patient_documents', { p_client_id: clientId })
+    },
+
+    /** The patient's allergies (clinical modules only; RLS returns none to others). */
+    patientAllergies(clientId) {
+      return request(`patient_allergies?client_id=eq.${clientId}&order=recorded_at.desc&select=*`)
+    },
+
+    /** A new draft (documentId null) or a change to the caller's draft; sign=true signs it. */
+    saveDocument({ patientId, documentId = null, noteType, title, body, sign = false }) {
+      return rpc('save_clinical_document', {
+        p_patient_id: patientId, p_document_id: documentId, p_note_type: noteType, p_title: title, p_body: body, p_sign: sign,
+      })
+    },
+
+    /** An addendum, or a correction with its reason, on a signed document. */
+    amendDocument({ documentId, kind, body, reason = null }) {
+      return rpc('amend_clinical_document', { p_document_id: documentId, p_kind: kind, p_body: body, p_reason: reason })
+    },
+
+    recordAllergy({ patientId, substance, reaction = null, severity = null, criticality = null }) {
+      return rpc('record_patient_allergy', {
+        p_patient_id: patientId, p_substance: substance, p_reaction: reaction, p_severity: severity, p_criticality: criticality,
+      })
+    },
+
+    setAllergyStatus({ allergyId, status, reason }) {
+      return rpc('set_patient_allergy_status', { p_allergy_id: allergyId, p_status: status, p_reason: reason })
+    },
+
+    /** Moves an open visit to another department or clinician, with the reason. */
+    routeEncounter({ patientId, unitId = null, attendingStaffId = null, reason }) {
+      return rpc('route_hospital_encounter', { p_patient_id: patientId, p_unit_id: unitId, p_attending_staff_id: attendingStaffId, p_reason: reason })
+    },
+
     /** Lab requests of the business, newest first, with the patient's name and number. */
     labRequests(businessId) {
       return request(`lab_requests?business_id=eq.${businessId}&order=created_at.desc&select=*,${PATIENT}`)

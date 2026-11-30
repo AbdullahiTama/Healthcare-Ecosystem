@@ -80,3 +80,15 @@ describe('hospital roles', () => {
     expect(sqlMap).toEqual(jsMap)
   })
 })
+
+describe('Patient Records (patient and encounter foundation)', () => {
+  it('is offered at hospitals to anyone with a clinical module, follows the database when it answers, and is never role-granted', () => {
+    expect(ids(getNavItems('Owner', 'hospital'))).toContain('patient-records')
+    for (const role of ['Receptionist', 'Nurse', 'Doctor', 'Lab Technician', 'Radiographer']) expect(ids(getNavItems(role, 'hospital')), role).toContain('patient-records')
+    expect(ids(getNavItems('Cashier', 'hospital'))).not.toContain('patient-records')
+    expect(ids(getNavItems('Doctor', 'hospital', {}, { hospitalAccess: { modules: [], canConfigure: false } }))).not.toContain('patient-records')
+    expect(ids(getNavItems('Cashier', 'hospital', {}, { hospitalAccess: { modules: ['reception'], canConfigure: false } }))).toContain('patient-records')
+    for (const type of ['clinic', 'pharmacy', 'laboratory']) expect(ids(getNavItems('Owner', type)), type).not.toContain('patient-records')
+    expect(MODULES['patient-records'].access).toBe('hospital-clinical')
+  })
+})

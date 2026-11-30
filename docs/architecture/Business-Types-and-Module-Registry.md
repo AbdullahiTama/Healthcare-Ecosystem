@@ -76,7 +76,9 @@ Checklist:
    `hospital_role_nav` (carehub_20270208), `hospital-setup` is a hospital-only module decided by `hospital_can_configure`,
    and `src/lib/__tests__/permissions.hospital.test.js` fails if the JS and SQL presets differ. At runtime the menu also
    follows the database's own answer (`hospital_my_access` → `getNavItems` context `hospitalAccess`): see
-   [Hospital-Phase-1-Foundation.md](Hospital-Phase-1-Foundation.md).
+   [Hospital-Phase-1-Foundation.md](Hospital-Phase-1-Foundation.md). `patient-records` (Patient Records) is access-ruled
+   (`hospital-clinical`), not role-granted: it shows at hospitals to anyone with a clinical module, and each part of the
+   record follows the modules that may read it ([Hospital-Patient-and-Encounter-Foundation.md](Hospital-Patient-and-Encounter-Foundation.md)).
 6. ADR — add it to `getModuleTypeFromBusinessType` only.
 7. Tests — the `signup taxonomy (config/constants.js BUSINESS_TYPES)` block in `src/lib/__tests__/permissions.test.js` iterates `BUSINESS_TYPES` directly, so a new type is automatically held to: non-empty owner nav, wallet reachable, no clinical/enterprise leaks (`manufacturer_importer` and `wholesale` are the sign-up types allowed the enterprise set; both are still held to no clinical modules).
 

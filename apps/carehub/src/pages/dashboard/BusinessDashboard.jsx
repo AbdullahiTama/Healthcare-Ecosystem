@@ -68,6 +68,7 @@ const RxInbox = lazy(() => import('./hospital/RxInbox'))
 const Lab = lazy(() => import('./hospital/Lab'))
 const Imaging = lazy(() => import('./hospital/Imaging'))
 const HospitalSetup = lazy(() => import('../../modules/hospital/HospitalSetup'))
+const PatientRecord = lazy(() => import('../../modules/hospital/PatientRecord'))
 const Consultation = lazy(() => import('../../modules/consultation/Consultation'))
 const Overview = lazy(() => import('../../modules/overview/Overview'))
 const AdrReportPage = lazy(() => import('../../modules/adr/AdrReportPage'))
@@ -81,7 +82,7 @@ const PAGE_TITLES = {
   clients: 'Clients', appointments: 'Appointments', consultation: 'Consultations',
   expenses: 'Expenses', debts: 'Debts', purchases: 'Purchases', demand: 'Demand',
   staff: 'Staff', reports: 'Financial Reports', settings: 'Settings', carefind: 'CareFind Profile',
-  reception: 'Reception', triage: 'Triage', doctor: 'Doctor Consultation', rx_inbox: 'Prescription Inbox', 'hospital-setup': 'Hospital Setup',
+  reception: 'Reception', triage: 'Triage', doctor: 'Doctor Consultation', rx_inbox: 'Prescription Inbox', 'hospital-setup': 'Hospital Setup', 'patient-records': 'Patient Records',
   overview: 'Overview', 'adr-reports': 'Pharmacovigilance (ADR)', ecommerce: 'Online Store',
   discovery: 'Facility Discovery', activity: 'Live Field Activity', representatives: 'Representatives', 'company-account': 'My company account',
 }
@@ -330,6 +331,7 @@ function BusinessDashboardContent() {
               <Route path='doctor' element={guard('doctor', <><TopBar title='Doctor Consultation' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Doctor {...pageProps} /></div></>)} />
               <Route path='rx_inbox' element={guard('rx_inbox', <><TopBar title='Prescription Inbox' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><RxInbox {...pageProps} /></div></>)} />
               <Route path='lab' element={guard('lab', <><TopBar title='Laboratory' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Lab {...pageProps} /></div></>)} />
+              <Route path='patient-records' element={guard('patient-records', <><TopBar title='Patient Records' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><PatientRecord brand={brand} role={role} modules={hospital.access?.modules ?? (perms?.nav || [])} /></div></>)} />
               <Route path='hospital-setup' element={guard('hospital-setup', <><TopBar title='Hospital Setup' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><HospitalSetup brand={brand} /></div></>)} />
               <Route path='imaging' element={guard('imaging', <><TopBar title='Imaging / Radiology' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Imaging {...pageProps} /></div></>)} />
               <Route path='*' element={<Navigate to={'/dashboard/' + landing} replace />} />

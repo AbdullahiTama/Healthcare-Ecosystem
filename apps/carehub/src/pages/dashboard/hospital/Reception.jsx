@@ -3,6 +3,7 @@ import { UserCheck, CheckCircle, Bell, Users, Hourglass, BedDouble, ArrowUpRight
 import { getEncounters } from '../../../services/supabase'
 import { hospitalRepository } from '../../../modules/hospital/repositories'
 import { formFromClient, clientDetailsToSave, registrationProblem, hospitalErrorMessage, departmentOptions, clinicianOptions } from '../../../modules/hospital/services'
+import { ENCOUNTER_TYPES, ENCOUNTER_SOURCES, encounterProblem, encounterFields, encounterRows, duplicateRows } from '../../../modules/hospital/services/record'
 import { todayDate, genId } from '../../../lib/utils'
 import { theme } from '../../../styles/theme'
 import { Card, StatCard, SectionHead, Inp, Sel, GhostBtn, TealBtn, Loading, Empty, ErrorState, StatusBadge, DetailHeader, useToast, Toast } from '../.././../components/ui'
@@ -25,6 +26,12 @@ export default function Reception({ brand }) {
   const [clientQuery, setClientQuery] = useState('')
   const [clientMatches, setClientMatches] = useState([])
   const [clientSearch, setClientSearch] = useState('idle') // idle | searching | done | error
+  // Possible duplicates of a new patient's details (hospital_find_possible_duplicates): shown before registering;
+  // Reception either uses an existing record or confirms this is a different person. Nothing is merged here.
+  const [duplicates, setDuplicates] = useState([])
+  const [confirmedNew, setConfirmedNew] = useState(false)
+  // A follow-up names one of the patient's earlier visits.
+  const [earlierVisits, setEarlierVisits] = useState([])
   const { msg, type, actionLabel, onAction, show: showToast } = useToast()
   const f = (k, v) => setForm(p => ({ ...p, [k]: v }))
   // The built-in list, used until the hospital configures its own departments in Hospital Setup.
@@ -85,9 +92,34 @@ export default function Reception({ brand }) {
     return () => { live = false; clearTimeout(t) }
   }, [view, picked, brand?.id, clientQuery])
 
+  useEffect(() => {
+    if (!picked?.id || form.encounterType !== 'follow_up') { setEarlierVisits([]); return undefined }
+    let live = true
+    hospitalRepository.patientEncounters(picked.id)
+      .then(raw => { if (live) setEarlierVisits(encounterRows(raw).filter(v => !v.open)) })
+      .catch(e => { console.warn('[Reception] earlier visits not loaded', e?.message || e); if (live) setEarlierVisits([]) })
+    return () => { live = false }
+  }, [picked?.id, form.encounterType])
+
+  // The details changed: an earlier "different person" confirmation no longer applies.
+  useEffect(() => { setConfirmedNew(false); setDuplicates([]) }, [form.patName, form.phone, form.dob])
+
+  // Opens a possible duplicate as the patient of this visit (full record, so the form shows what is stored).
+  async function openExisting(dup) {
+    try {
+      const rows = await hospitalRepository.searchClients(brand.id, dup.phone || dup.fullName, 20)
+      const full = (rows || []).find(c => c.id === dup.clientId)
+      pickClient(full || { id: dup.clientId, full_name: dup.fullName, phone: dup.phone, date_of_birth: dup.dateOfBirth, gender: dup.gender })
+      setDuplicates([])
+    } catch (e) {
+      showToast(hospitalErrorMessage(e, 'Could not open that patient record. Please try again.'), { type: 'error' })
+    }
+  }
+
   function startNew() {
-    setForm({ regDate: todayDate(), regNo: genId('REG') })
+    setForm({ regDate: todayDate(), regNo: genId('REG'), encounterType: 'outpatient', source: 'walk_in' })
     setPicked(null); setClientQuery(''); setClientMatches([]); setClientSearch('idle')
+    setDuplicates([]); setConfirmedNew(false)
     setSaved(false); setView('new')
   }
 
@@ -98,7 +130,8 @@ export default function Reception({ brand }) {
 
   function unpickClient() {
     setPicked(null)
-    setForm(p => ({ regDate: p.regDate, regNo: p.regNo, dept: p.dept, doctor: p.doctor, doctorId: p.doctorId, payStatus: p.payStatus }))
+    setForm(p => ({ regDate: p.regDate, regNo: p.regNo, dept: p.dept, doctor: p.doctor, doctorId: p.doctorId, payStatus: p.payStatus,
+      encounterType: p.encounterType === 'follow_up' ? 'outpatient' : p.encounterType, source: p.source, referralSource: p.referralSource }))
   }
 
   async function load() {
@@ -110,9 +143,19 @@ export default function Reception({ brand }) {
   // One request: the database saves the patient's details on their client record (new or existing) and opens the
   // visit at triage, or does nothing (register_hospital_visit; clients are the patient identity, CODE_AUDIT A38).
   async function register() {
-    const problem = registrationProblem(form)
+    const visitDetails = { encounterType: form.encounterType || 'outpatient', source: form.source || 'walk_in', referralSource: form.referralSource || '', previousEncounterId: form.previousEncounterId || '' }
+    const problem = registrationProblem(form) || encounterProblem(visitDetails)
     if (problem) { showToast(problem, { type: 'warning' }); return }
     setSaving(true)
+    if (!picked && !confirmedNew) {
+      try {
+        const found = duplicateRows(await hospitalRepository.possibleDuplicates({ businessId: brand.id, fullName: form.patName, dateOfBirth: form.dob, phone: form.phone }))
+        if (found.length > 0) { setDuplicates(found); setSaving(false); return }
+      } catch (e) {
+        // The check is a help, not a gate: the database still refuses a second record with the same phone number.
+        console.warn('[Reception] possible-duplicate check failed; registering', e?.message || e)
+      }
+    }
     try {
       const result = await hospitalRepository.registerVisit({
         businessId: brand.id,
@@ -127,6 +170,7 @@ export default function Reception({ brand }) {
           // typed name, as before.
           ...(clinicians.length > 0 && form.doctorId ? { attending_staff_id: form.doctorId } : { assigned_doctor: form.doctor || '' }),
           pay_status: form.payStatus || 'Pending',
+          ...encounterFields(visitDetails),
         },
       })
       if (result?.reg_no) f('regNo', result.reg_no)
@@ -208,14 +252,55 @@ export default function Reception({ brand }) {
               : <Inp label='Assigned Doctor' value={form.doctor} onChange={v => f('doctor', v)} placeholder='Dr. Name' />}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+            <Sel id='reception-visit-type' label='Kind of visit' value={form.encounterType || 'outpatient'} onChange={v => f('encounterType', v)}
+              options={picked ? ENCOUNTER_TYPES : ENCOUNTER_TYPES.filter(t => t.value !== 'follow_up')} placeholder='Choose…' />
+            <Sel id='reception-visit-source' label='Arrived by' value={form.source || 'walk_in'} onChange={v => f('source', v)} options={ENCOUNTER_SOURCES} placeholder='Choose…' />
+          </div>
+          {form.source === 'referral' && (
+            <Inp id='reception-referred-by' label='Referred by *' value={form.referralSource} onChange={v => f('referralSource', v)} placeholder='Hospital, clinic or doctor' required />
+          )}
+          {form.encounterType === 'follow_up' && picked && (
+            earlierVisits.length > 0
+              ? <Sel id='reception-earlier-visit' label='Follow-up of *' value={form.previousEncounterId} onChange={v => f('previousEncounterId', v)}
+                  options={earlierVisits.map(v => ({ value: v.id, label: `${v.startedAt.slice(0, 10)} · ${v.regNo} · ${v.department || v.type}` }))} placeholder='Choose the earlier visit' />
+              : <div role='status' style={{ fontSize: '12px', color: gray500 }}>This patient has no finished visit to follow up. Choose another kind of visit.</div>
+          )}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
             <Sel label='Insurance / HMO' value={form.insurance} onChange={v => f('insurance', v)} options={['None / Self-pay', 'NHIS', 'PHIS', 'Leadway', 'Aiico', 'Hygeia', 'Reliance', 'AXA Mansard', 'Other']} />
             <Sel label='Payment Status' value={form.payStatus} onChange={v => f('payStatus', v)} options={['Paid', 'Pending', 'Insurance', 'Waived']} />
           </div>
         </div>
       </Card>
+      {duplicates.length > 0 && (
+        <Card style={{ padding: '16px 20px', marginBottom: '16px', border: `1px solid ${warning}` }}>
+          <div role='alert' style={{ fontSize: '14px', fontWeight: '800', color: navy, marginBottom: '4px' }}>This may be a patient we already have</div>
+          <div style={{ fontSize: '12px', color: gray500, marginBottom: '10px' }}>
+            Check the patient's details with them. Use their existing record if it is the same person; nothing is merged automatically.
+          </div>
+          <ul aria-label='Possible existing records' style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {duplicates.map(d => (
+              <li key={d.clientId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', padding: '10px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}` }}>
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: '700', color: navy }}>{d.fullName}{d.exact ? ' (same phone number)' : ''}</div>
+                  <div style={{ fontSize: '12px', color: gray500 }}>
+                    {[d.phone, d.dateOfBirth && 'DOB ' + d.dateOfBirth, d.gender, d.lastVisit && 'last visit ' + d.lastVisit].filter(Boolean).join(' · ')}
+                  </div>
+                  <div style={{ fontSize: '12px', color: gray600 }}>Why: {d.reasons.join('; ')}</div>
+                </div>
+                <GhostBtn onClick={() => openExisting(d)}>Use this record</GhostBtn>
+              </li>
+            ))}
+          </ul>
+          {!duplicates.some(d => d.exact) && (
+            <div style={{ marginTop: '12px' }}>
+              <GhostBtn onClick={() => { setDuplicates([]); setConfirmedNew(true) }}>It is a different person: register as new</GhostBtn>
+            </div>
+          )}
+        </Card>
+      )}
       <button onClick={register} disabled={saving}
         style={{ width: '100%', padding: '14px', borderRadius: theme.radius.md, border: 'none', background: saving ? theme.gray200 : tealDeep, color: saving ? gray400 : 'white', fontWeight: '800', fontSize: '15px', cursor: saving ? 'not-allowed' : 'pointer' }}>
-        {saving ? 'Saving...' : 'Register Patient & Send to Triage →'}
+        {saving ? 'Saving...' : confirmedNew ? 'Register New Patient & Send to Triage →' : 'Register Patient & Send to Triage →'}
       </button>
       <Toast msg={msg} type={type} actionLabel={actionLabel} onAction={onAction} />
     </div>

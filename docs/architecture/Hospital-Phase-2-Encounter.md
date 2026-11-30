@@ -115,5 +115,5 @@ and function.
 - **Admitted encounters still have no exit.** That comes with the inpatient module.
 - **No doctor acknowledgement of results yet.** Review, acknowledgement and critical results are the orders-and-results
   phase.
-- **No encounter type yet.** Outpatient is the only kind with screens; emergency and inpatient types come with their
-  modules.
+- ~~No encounter type yet.~~ Done in [Hospital-Patient-and-Encounter-Foundation.md](Hospital-Patient-and-Encounter-Foundation.md)
+  (outpatient, emergency, specialist, follow-up; inpatient reserved for its module).

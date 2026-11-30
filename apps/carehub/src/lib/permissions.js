@@ -6,7 +6,7 @@ import {
   Truck, Search, Building2, User, BarChart2, Settings, UserCheck, Activity,
   Stethoscope, Pill, Microscope, Scan, Radio, FileText, Factory, Boxes, Map as MapIcon, Mail,
   ClipboardList, LayoutDashboard, Layers, AlertTriangle, FileCheck, CalendarClock, Store,
-  MapPin, ListChecks, Sliders, ArrowLeftRight, Wallet, BookOpen, Hospital,
+  MapPin, ListChecks, Sliders, ArrowLeftRight, Wallet, BookOpen, Hospital, FolderOpen,
 } from 'lucide-react'
 
 export const ROLES = {
@@ -366,6 +366,10 @@ export const MODULES = {
   // Facility configuration (departments, wards, beds, services, assignments, audit trail). The database decides who
   // may use it (hospital_can_configure); roles grant it like any module.
   'hospital-setup': { label: 'Hospital Setup', icon: Hospital, types: HOSPITAL_TYPES, section: 'admin' },
+  // The patient's longitudinal record (search, timeline, visits, documents, allergies). Not granted by a role: it
+  // follows the clinical modules a person already has (each part shows only what those modules may read; the
+  // database filters again).
+  'patient-records': { label: 'Patient Records', icon: FolderOpen, types: HOSPITAL_TYPES, section: 'clinical', access: 'hospital-clinical' },
   // The rep's own field tool: check in, log visits, their reports. The key stays `activity` so stored role
   // permissions keep working.
   activity: { label: 'Field', icon: Radio, types: ENTERPRISE_TYPES, section: 'field' },
@@ -424,7 +428,7 @@ const NAV_ORDER = {
    default: ['overview', 'dashboard', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'appointments', 'consultation', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'settings'],
     // Clinics lead with the appointment book and consultation notes.
     clinic: ['overview', 'dashboard', 'appointments', 'consultation', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'settings'],
-    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'hospital-setup', 'settings'],
+    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'patient-records', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'hospital-setup', 'settings'],
     enterprise: ['overview', 'dashboard', 'activity', 'field-reports', 'field-map', 'field-customers', 'field-checkins', 'field-approvals', 'field-places', 'field-fields', 'discovery', 'orders', 'warehouses', 'stock', 'mastercatalog', 'transfers', 'staff', 'representatives', 'company-account', 'territories', 'messages', 'wallet', 'reports', 'adr-reports', 'pv-tracker', 'carefind', 'ecommerce', 'settings'],
 }
 
@@ -491,6 +495,10 @@ function accessAllows(module, { role, perms, context = {} }) {
   if (module.access === 'owner') return role === 'Owner'
   if (module.access === 'place-reviewer') return role === 'Owner' || isManagerRole(role)
   if (module.access === 'field-manager') return canSeeAllActivity({ isOwner: role === 'Owner', role, perms })
+  if (module.access === 'hospital-clinical') {
+    if (context.hospitalAccess) return Array.isArray(context.hospitalAccess.modules) && context.hospitalAccess.modules.length > 0
+    return role === 'Owner' || CLINICAL_MODULES.some((m) => perms.nav?.includes(m))
+  }
   return false
 }
 
@@ -511,6 +519,7 @@ export const REP_ACCOUNT_HIDDEN = ['overview', 'locations', 'mastercatalog', 'ca
 // (hospital_my_access): when present, a clinical module or Hospital Setup shows only if the database also allows it,
 // so a service switched off, or a role the database does not recognise, never shows a screen that would load nothing.
 export const HOSPITAL_SCOPED = new Set(['reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'hospital-setup'])
+const CLINICAL_MODULES = ['reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging']
 
 function hospitalAllows(id, hospitalAccess) {
   if (!hospitalAccess || !HOSPITAL_SCOPED.has(id)) return true
