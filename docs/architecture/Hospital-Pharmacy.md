@@ -9,8 +9,9 @@
 
 Evidence is in the migration header.
 
-**Tightening step, not yet applied:** `carehub_20270215_hospital_pharmacy_retire_one_step` withdraws the one-step
-`dispense_prescription` from signed-in users (see §7). It is safe to apply now that the deployed app no longer calls it.
+**Tightening step, applied 2026-11-30:** `carehub_20270215_hospital_pharmacy_retire_one_step` (version 20261130142531)
+withdraws the one-step `dispense_prescription` from signed-in users (see §7); a rolled-back live probe confirmed the
+refusal and the normal dispensing path.
 
 The app deployed before this release kept working between steps 1 and 3:
 - `complete_hospital_consultation` keeps its signature. A medicine list without quantities (the earlier form) is
@@ -135,9 +136,9 @@ arrow keys, controls are at least 44 px, and the allergy banner is an alert.
 | Nurse, reception, lab | Nothing here (administration will be the nurse's in the inpatient module) | |
 | Anyone, the database owner included | | Change what was prescribed or by whom, an item, a review or a dispensing event; reopen a closed prescription; delete any of them |
 
-Direct INSERT and UPDATE on `prescriptions` are withdrawn, and the new tables have no client writes. Until
-`carehub_20270215` is applied, a pharmacy member can still call the earlier one-step `dispense_prescription` directly,
-skipping review and stock; that migration withdraws it from signed-in users (a rollback of the app needs one `GRANT`). The new tables
+Direct INSERT and UPDATE on `prescriptions` are withdrawn, and the new tables have no client writes. The earlier
+one-step `dispense_prescription`, which skipped review and stock, is withdrawn from signed-in users by `carehub_20270215`
+(applied); a rollback of the app to a build before `8143a87` needs one `GRANT`. The new tables
 are read only by the doctor and pharmacy modules (medication administration also by triage), within the unit scope.
 Another hospital, a branch and anon see nothing.
 
@@ -181,7 +182,5 @@ trace was undefined. They now use `clock_timestamp()`, and the trace orders by t
   refused doses) come with the inpatient module.
 - **Returns to stock:** returning dispensed medicine is not built. It would be a `sale_reversal`-style movement with
   its own event.
-- **Retire the one-step dispense:** written as `carehub_20270215_hospital_pharmacy_retire_one_step` (not yet
-  applied).
 - **Formulary and clinical decision support** (interactions, dose ranges) need approved hospital content and are not
   built.

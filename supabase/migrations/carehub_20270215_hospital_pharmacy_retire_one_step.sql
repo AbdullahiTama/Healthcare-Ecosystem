@@ -4,10 +4,18 @@
 -- (compatible migration -> deploy -> tightening migration).
 -- (docs/architecture/Hospital-Pharmacy.md)
 --
--- STATUS: NOT APPLIED. Written 2026-11-30; tested on PGlite
---   (apps/carefind/src/test/hospital/hospitalPharmacy.db.test.js).
---   Apply only while the deployed app is at or after commit 8143a87 (the
---   pharmacy workspace); it does not call dispense_prescription.
+-- STATUS: APPLIED 2026-11-30 as version 20261130142531 (statements unchanged,
+--   comments removed), with the deployed app at ec5a987 (after 8143a87, the
+--   pharmacy workspace, which does not call dispense_prescription).
+--   Pre-check: no live function calls dispense_prescription; its body matched
+--   carehub_20270214; authenticated could execute it; it had never been used
+--   since that release. After: authenticated false, service_role true.
+--   Live probe (rolled back) as the QA hospital's real roles: the doctor, the
+--   pharmacist and the owner were refused the one-step call (permission
+--   denied); a new prescription was verified and dispensed through
+--   dispense_prescription_items (stock 152 -> 150, one dispense movement,
+--   visit discharged). No probe rows left; stock unchanged.
+--   Tested on PGlite (apps/carefind/src/test/hospital/hospitalPharmacy.db.test.js).
 --
 -- WHY
 -- ---
