@@ -1,6 +1,6 @@
 # Hospital Model: Radiology and Clinical Report Generation
 
-**Status:** implemented and tested; **not yet applied**. Migration `carehub_20270217_hospital_radiology_reports`.
+**Status:** applied to production 2026-11-30 (versions 20261130233132 … 20261130234623, parts 1–9), verified by function hashes and a rolled-back live probe of template four-eyes approval, the second-person verification, issue on release, the V1/V2 immutability sequence (report A unchanged after V2, B on V2, the reprint of A identical to V1), direct-update refusal and cross-business access; see the migration header for the evidence. Migration `carehub_20270217_hospital_radiology_reports`.
 Release order:
 1. apply the migration;
 2. run a rolled-back live probe as the real hospital roles;

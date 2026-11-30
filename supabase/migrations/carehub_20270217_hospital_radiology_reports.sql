@@ -4,7 +4,27 @@
 -- engine, immutable issued reports, print/PDF retrieval, DICOM/PACS/RIS-ready
 -- interfaces. docs/architecture/Hospital-Radiology-and-Reports.md
 --
--- STATUS: NOT APPLIED. Written 2026-11-30. Tested on PGlite
+-- STATUS: APPLIED 2026-11-30 in nine parts (statements unchanged, comments
+--   removed) as versions 20261130233132, 20261130233223, 20261130233511,
+--   20261130233859, 20261130233939, 20261130234059, 20261130234221,
+--   20261130234354, 20261130234623
+--   (carehub_20270217_hospital_radiology_reports_part1..part9), before the app
+--   that uses it was deployed. After the apply: all 50 functions defined here
+--   matched this file (normalized md5, one overload each); the backfill gave
+--   the one live imaging request exam_status 'requested' and an accession
+--   number. A rolled-back live probe (QA roles; a nurse and a receptionist
+--   given Hospital Administrator and Radiographer inside the probe only)
+--   confirmed: a template with an unapproved field cannot be submitted; the
+--   author cannot approve their own template; a radiographer can neither
+--   approve nor activate; the reporter and the doctor cannot verify;
+--   verification released the exam and issued report A on template V1;
+--   activating V2 retired V1 and left A byte-identical; a direct UPDATE of A
+--   was refused; an amendment issued B on V2, superseding A; the doctor's
+--   print then reprint of A returned exactly the V1 document; the doctor cannot
+--   read the table directly or issue reports; another business cannot read or
+--   print A; the audit trail held submit, approve, activate, generate, verify,
+--   release, print and reprint. No probe rows remained afterwards.
+-- Written 2026-11-30. Tested on PGlite
 --   (apps/carefind/src/test/hospital/hospitalRadiology.db.test.js,
 --   hospitalReports.db.test.js). Compatible with the deployed app: the
 --   earlier imaging status column is kept and derived from the new
