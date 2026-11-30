@@ -13,6 +13,10 @@
 - Diagnoses stay free text this phase (a code set is its own decision: licence and content).
 - Stand-alone `laboratory` businesses keep their current Lab bench unchanged.
 
+**Laboratory module:** the lab lifecycle (acceptance, specimens, processing, validation before release, critical
+alerts, the patient record) is in [Hospital-Laboratory.md](Hospital-Laboratory.md); it supersedes §1 steps 3–4 and the
+lab rows of §2 below, which describe this document's first version.
+
 **Builds on:**
 - [Hospital-Phase-1-Foundation.md](Hospital-Phase-1-Foundation.md): versioned configuration (draft → approved →
   active), `hospital_can`, unit scope, audit events;

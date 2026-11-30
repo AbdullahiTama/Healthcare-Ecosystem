@@ -3,7 +3,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   catalogueFrom, searchCatalogue, pickRange, numericFlag, flagPreview, rangeLabel, resultValues, catalogueProblem, labLine, scanFrom,
-  visitResults, inboxGroups, labWorklist, imagingWorklist, orderPayload, isCritical,
+  visitResults, inboxGroups, labWorklist, imagingWorklist, orderPayload, isCritical, lifecycleFrom, nextSteps, criticalAlerts, specimenFrom,
+  suggestedSpecimen, commentsFrom,
 } from './results'
 
 const R = { low: 10, high: 20, critical_low: 5, critical_high: 40 }
@@ -78,6 +79,10 @@ describe('catalogue checks (mirror the database at approval)', () => {
     expect(catalogueProblem('terminology', 'imaging.x', { name: 'CXR', modality: 'X-ray' })).toBe('')
     expect(catalogueProblem('workflow', 'results_release', { two_person_release: 'yes' })).toMatch(/second person/)
     expect(catalogueProblem('workflow', 'results_release', { two_person_release: false })).toBe('')
+    expect(catalogueProblem('workflow', 'lab_lifecycle', { require_specimen: 'yes' })).toMatch(/on or off/)
+    expect(catalogueProblem('workflow', 'lab_lifecycle', { critical_ack_minutes: 2 })).toMatch(/5 to 1440/)
+    expect(catalogueProblem('workflow', 'lab_lifecycle', { validator_roles: [''] })).toMatch(/Roles/)
+    expect(catalogueProblem('workflow', 'lab_lifecycle', { require_acceptance: true, critical_ack_minutes: 15, validator_roles: ['Lab Scientist'] })).toBe('')
   })
 })
 
@@ -106,7 +111,7 @@ describe('reading the database\'s answers', () => {
   it('reads a scan and a visit\'s results, counting what is still open', () => {
     const s = scanFrom({ id: 's', scan_type: 'CXR', body_part: 'Chest', status: 'completed', result_version: 1, reports: [{ entry_no: 1, findings: 'F', impression: 'I' }] })
     expect(s).toMatchObject({ name: 'CXR · Chest', latest: { findings: 'F', impression: 'I' } })
-    const v = visitResults({ lab: [{ status: 'ordered' }, { status: 'released' }, { status: 'cancelled' }], imaging: [{ status: 'reported' }] })
+    const v = visitResults({ lab: [{ status: 'requested' }, { status: 'released' }, { status: 'cancelled' }], imaging: [{ status: 'reported' }] })
     expect(v.pending).toBe(2)
     expect(visitResults(null)).toEqual({ lab: [], imaging: [], pending: 0 })
   })
@@ -120,13 +125,44 @@ describe('reading the database\'s answers', () => {
     expect(g.map((x) => [x.patientName, x.items.length, x.critical])).toEqual([['A', 1, true], ['B', 2, false]])
   })
 
-  it('sorts the worklists into views', () => {
-    const rows = [{ id: 1, items: [{ status: 'ordered' }, { status: 'resulted' }] }, { id: 2, items: [{ status: 'released' }] }]
-    expect(labWorklist(rows, 'enter').map((r) => r.id)).toEqual([1])
-    expect(labWorklist(rows, 'release').map((r) => r.id)).toEqual([1])
-    expect(labWorklist(rows, 'done').map((r) => r.id)).toEqual([2])
+  it('sorts the lab worklist into the queues', () => {
+    const rows = [
+      { id: 1, items: [{ status: 'requested' }, { status: 'collected', specimen_status: 'collected' }] },
+      { id: 2, items: [{ status: 'collected', specimen_status: 'received' }, { status: 'completed' }] },
+      { id: 3, items: [{ status: 'validated' }, { status: 'processing' }] },
+      { id: 4, items: [{ status: 'reviewed' }, { status: 'cancelled' }] },
+    ]
+    expect(['pending', 'specimens', 'processing', 'validation', 'release', 'done'].map((v) => labWorklist(rows, v).map((r) => r.id)))
+      .toEqual([[1], [1], [2, 3], [2], [3], [4]])
     const scans = [{ id: 1, status: 'pending' }, { id: 2, status: 'reported' }, { id: 3, status: 'cancelled' }]
     expect(['report', 'release', 'done'].map((v) => imagingWorklist(scans, v).map((r) => r.id))).toEqual([[1], [2], [3]])
+  })
+
+  it('reads the hospital\'s workflow with its defaults, and the next steps for a line', () => {
+    expect(lifecycleFrom(null)).toMatchObject({ requireAcceptance: false, requireSpecimen: true, processingStep: false, releaseOnValidation: false, validatorRoles: [], criticalAckMinutes: null })
+    const lc = lifecycleFrom({ require_acceptance: true, processing_step: true, critical_ack_minutes: 15, validator_roles: ['Lab Scientist', ' '] })
+    expect(lc).toMatchObject({ requireAcceptance: true, processingStep: true, criticalAckMinutes: 15, validatorRoles: ['Lab Scientist'] })
+    const received = { status: 'received' }
+    expect(nextSteps({ status: 'requested' }, lc)).toMatchObject({ accept: true, collect: false, enter: false, cancel: true })
+    expect(nextSteps({ status: 'requested' }, lifecycleFrom())).toMatchObject({ accept: false, collect: true, enter: false })
+    expect(nextSteps({ status: 'requested' }, lifecycleFrom({ require_specimen: false }))).toMatchObject({ collect: true, enter: true })
+    expect(nextSteps({ status: 'collected', specimen: received }, lc)).toMatchObject({ process: true, enter: false })
+    expect(nextSteps({ status: 'collected', specimen: received }, lifecycleFrom())).toMatchObject({ process: false, enter: true })
+    expect(nextSteps({ status: 'collected', specimen: { status: 'collected' } }, lifecycleFrom())).toMatchObject({ enter: false })
+    expect(nextSteps({ status: 'completed' }, lc)).toMatchObject({ validate: true, change: true, release: false })
+    expect(nextSteps({ status: 'validated' }, lc)).toMatchObject({ release: true, change: true })
+    expect(nextSteps({ status: 'released', version: 1 }, lc)).toMatchObject({ amend: true, cancel: false })
+    expect(nextSteps({ status: 'completed', version: 1 }, lc)).toMatchObject({ cancel: false })
+  })
+
+  it('reads critical alerts, specimens, and suggests the specimen type', () => {
+    expect(criticalAlerts([{ id: 'a', patient_name: 'A', test_name: 'G', status: 'escalated', level: 2, overdue: true, mine: true, events: [{ event: 'notified' }] }, null])[0])
+      .toMatchObject({ test: 'G', level: 2, overdue: true, mine: true, events: [{ event: 'notified' }] })
+    expect(specimenFrom({ id: 's', accession_no: 'S1', specimen_type: 'Blood', status: 'rejected', rejection_reason: 'Clotted' })).toMatchObject({ accession: 'S1', type: 'Blood', rejectionReason: 'Clotted' })
+    expect(suggestedSpecimen([{ definition: { specimen: 'Blood' } }, { definition: { specimen: 'Blood' } }])).toBe('Blood')
+    expect(suggestedSpecimen([{ definition: { specimen: 'Blood' } }, { definition: { specimen: 'Urine' } }])).toBe('')
+    expect(commentsFrom({ components: [{ code: 'a' }, { code: 'b' }] }, { a: ' x ', b: ' ', z: 'y' })).toEqual({ a: 'x' })
+    expect(commentsFrom(null, { result: 'ok' })).toEqual({ result: 'ok' })
   })
 
   it('builds an order: catalogue entries by key, others by name or scan type', () => {

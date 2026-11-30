@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect, useCallback, useRef } from 'react'
-import { Search as SearchIcon, UserCheck, Clock, ClipboardList, FileText, AlertTriangle, Users, FolderOpen, ArrowLeft, Pill as PillIcon } from 'lucide-react'
+import { Search as SearchIcon, UserCheck, Clock, ClipboardList, FileText, AlertTriangle, Users, FolderOpen, ArrowLeft, Pill as PillIcon, Microscope } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Card, SectionHead, Inp, Sel, Textarea, TealBtn, GhostBtn, Loading, Empty, ErrorState, Pill, useToast, Toast } from '../../components/ui'
 import { hospitalRepository } from './repositories'
@@ -9,6 +9,9 @@ import {
   allergyRows, SEVERITIES, CRITICALITIES, ALLERGY_STATUS_LABEL, duplicateRows, recordSections,
 } from './services/record'
 import { medicationRows } from './services/pharmacy'
+import { labLine, scanFrom } from './services/results'
+import { ValuesTable } from './results/LabWorkspace'
+import { ReportView } from './results/ImagingWorkspace'
 
 // Patient Records (Hospital Model: patient and encounter foundation, carehub_20270212). Find a patient, confirm who
 // they are, then their longitudinal record at this hospital: a clinical context panel, the typed timeline, their
@@ -144,6 +147,7 @@ const TABS = [
   { key: 'documents', label: 'Documents', icon: FileText, needs: 'documents' },
   { key: 'allergies', label: 'Allergies', icon: AlertTriangle, needs: 'allergies' },
   { key: 'medications', label: 'Medicines', icon: PillIcon, needs: 'medications' },
+  { key: 'results', label: 'Results', icon: Microscope, needs: 'results' },
   { key: 'duplicates', label: 'Possible duplicates', icon: Users, needs: 'duplicates' },
 ]
 
@@ -188,6 +192,7 @@ function RecordView({ patient, businessId, sections, repository, toast, onClose 
         {tab === 'documents' && <DocumentsTab clientId={clientId} visits={visits.data || []} canWrite={sections.writeDocuments} repository={repository} toast={toast} />}
         {tab === 'allergies' && <AllergiesTab allergies={allergies} visit={openVisit || (visits.data || [])[0]} canWrite={sections.writeAllergies} repository={repository} toast={toast} />}
         {tab === 'medications' && <MedicationsTab clientId={clientId} repository={repository} />}
+        {tab === 'results' && <ResultsTab clientId={clientId} repository={repository} />}
         {tab === 'duplicates' && <DuplicatesTab patient={patient} businessId={businessId} canMerge={sections.merge} repository={repository} toast={toast} />}
       </div>
     </div>
@@ -642,5 +647,47 @@ function MedicationsTab({ clientId, repository }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+/** Released lab results and imaging reports across the patient's visits (carehub_20270216; doctors). Newest first. */
+function ResultsTab({ clientId, repository }) {
+  const load = useLoad(async () => {
+    const raw = await repository.patientResults(clientId)
+    return { lab: (raw?.lab || []).map(labLine), imaging: (raw?.imaging || []).map(scanFrom) }
+  }, clientId)
+  if (load.status === 'loading') return <Loading text='Loading results…' />
+  if (load.status === 'error') return <ErrorState message={load.error} onRetry={load.reload} />
+  const { lab = [], imaging = [] } = load.data || {}
+  if (!lab.length && !imaging.length) return <Empty icon={<Microscope size={40} />} message='No released results at this hospital.' />
+  return (
+    <div style={{ display: 'grid', gap: '8px' }}>
+      {lab.length > 0 && (
+        <ul aria-label='Lab results' style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '8px' }}>
+          {lab.map((l) => (
+            <li key={l.id}>
+              <Card style={{ padding: '12px 16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ fontWeight: 800, color: navy }}>{l.name} {l.critical && <Pill label='Critical' type='red' />} {l.version > 1 && <Pill label='Amended' type='purple' />}</div>
+                  <Pill label={l.status === 'reviewed' ? 'Reviewed' : 'Released'} type='green' />
+                </div>
+                {l.latest && <ValuesTable entry={l.latest} />}
+                <div style={panelText}>{[l.regNo, `released ${String(l.releasedAt).slice(0, 16).replace('T', ' ')} by ${l.releasedBy || 'the laboratory'}`, l.validatedBy ? `validated by ${l.validatedBy}` : '', l.reviewedBy ? `reviewed by ${l.reviewedBy}` : ''].filter(Boolean).join(' · ')}</div>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+      {imaging.length > 0 && (
+        <ul aria-label='Imaging reports' style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '8px' }}>
+          {imaging.map((s) => (
+            <li key={s.id}>
+              <div style={{ fontWeight: 800, color: navy, marginBottom: 4 }}>{s.name}</div>
+              {s.latest && <ReportView report={s.latest} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

@@ -202,6 +202,7 @@ export function recordSections(modules = [], { isOwner = false } = {}) {
     writeDocuments: has('triage', 'doctor'),
     allergies: has('triage', 'doctor', 'rx_inbox', 'lab', 'imaging'),
     medications: has('doctor', 'rx_inbox'),
+    results: has('doctor'),
     writeAllergies: has('triage', 'doctor'),
     route: has('reception', 'triage', 'doctor'),
     duplicates: has('reception'),

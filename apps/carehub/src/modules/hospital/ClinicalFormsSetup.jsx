@@ -27,9 +27,14 @@ const KINDS = {
     type: 'form', title: 'Nursing observations', empty: { items: [] },
     help: 'Observations nurses record at triage in addition to the core vital signs (blood pressure, pulse, temperature, respiratory rate, oxygen saturation, weight, height, blood sugar).',
   },
+  lab_lifecycle: {
+    type: 'workflow', title: 'Laboratory workflow', empty: { require_acceptance: false, require_specimen: true, processing_step: false, validator_must_differ: false,
+      release_on_validation: false, validator_roles: [], critical_ack_minutes: null, escalate_to_roles: [] },
+    help: 'The steps your laboratory uses between a test being requested and its result reaching the clinician, who validates, and when an unacknowledged critical result escalates. Until this is set up: a received specimen is needed before results, any laboratory member validates, release is a separate step, and nothing escalates.',
+  },
   results_release: {
-    type: 'workflow', title: 'Release of lab and imaging results', empty: { two_person_release: false },
-    help: 'Whether a second member of the laboratory or imaging must release results the first entered. If this is not set up, the person who enters results may release them.',
+    type: 'workflow', title: 'Release of imaging reports', empty: { two_person_release: false },
+    help: 'Whether a second member of imaging must release a report the first entered. If this is not set up, the person who reports may release it.',
   },
 }
 const CATALOGUE = {

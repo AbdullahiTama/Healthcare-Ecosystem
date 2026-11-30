@@ -16,7 +16,47 @@ export const FLAG_LABEL = {
 export const FLAG_TONE = { normal: 'green', low: 'amber', high: 'amber', abnormal: 'amber', critical_low: 'red', critical_high: 'red', critical: 'red' }
 export const isCritical = (flag) => flag === 'critical' || flag === 'critical_low' || flag === 'critical_high'
 
-export const LINE_STATUS_LABEL = { ordered: 'Waiting for results', resulted: 'Waiting for release', released: 'Released', cancelled: 'Cancelled' }
+// The laboratory lifecycle (carehub_20270216); which optional steps are used is the hospital's workflow / lab_lifecycle.
+export const LINE_STATUS_LABEL = {
+  requested: 'Requested', accepted: 'Accepted', collected: 'Sample collected', processing: 'Processing', completed: 'Completed',
+  validated: 'Validated', released: 'Released', reviewed: 'Reviewed', cancelled: 'Cancelled',
+}
+export const LINE_STATUS_TONE = {
+  requested: 'amber', accepted: 'amber', collected: 'blue', processing: 'blue', completed: 'purple', validated: 'teal', released: 'green', reviewed: 'green', cancelled: 'gray',
+}
+const DONE = ['released', 'reviewed', 'cancelled']
+export const SPECIMEN_STATUS_LABEL = { collected: 'Collected, not yet received', received: 'Received', rejected: 'Rejected' }
+
+/** The hospital's laboratory workflow with its defaults (hospital_lab_lifecycle). */
+export function lifecycleFrom(raw = {}) {
+  const r = raw || {}
+  const list = (v) => (Array.isArray(v) ? v.map(str).filter(Boolean) : [])
+  return {
+    requireAcceptance: r.require_acceptance === true, requireSpecimen: r.require_specimen !== false, processingStep: r.processing_step === true,
+    releaseOnValidation: r.release_on_validation === true, validatorMustDiffer: r.validator_must_differ === true,
+    validatorRoles: list(r.validator_roles), escalateToRoles: list(r.escalate_to_roles),
+    criticalAckMinutes: isNum(r.critical_ack_minutes) ? r.critical_ack_minutes : null,
+  }
+}
+
+/** What the laboratory can do next with a line, given the hospital's workflow and the line's specimen. */
+export function nextSteps(line, lifecycle) {
+  const lc = lifecycle || lifecycleFrom()
+  const st = line?.status
+  const received = line?.specimen?.status === 'received'
+  return {
+    accept: st === 'requested' && lc.requireAcceptance,
+    collect: st === 'accepted' || (st === 'requested' && !lc.requireAcceptance),
+    process: lc.processingStep && st === 'collected' && received,
+    enter: (st === 'processing') || (st === 'collected' && received && !lc.processingStep)
+      || (!lc.requireSpecimen && (st === 'accepted' || (st === 'requested' && !lc.requireAcceptance))),
+    validate: st === 'completed',
+    release: st === 'validated',
+    change: st === 'completed' || st === 'validated',
+    amend: st === 'released' || st === 'reviewed',
+    cancel: !DONE.includes(st) && !(line?.version > 0),
+  }
+}
 export const SCAN_STATUS_LABEL = { pending: 'Waiting for the report', reported: 'Waiting for release', completed: 'Released', cancelled: 'Cancelled' }
 
 /** The hospital's active catalogue (hospital_catalogue) split into lab tests and imaging procedures. */
@@ -119,7 +159,15 @@ export function resultValues(definition, form = {}) {
   return { values, problem: '' }
 }
 
-/** Mirrors hospital_config_shape_problem for the catalogue and release setting ('' when fine). */
+/** Per-component comments to send: only the non-empty ones, for components of the test (or 'result'). */
+export function commentsFrom(definition, comments = {}) {
+  const codes = definition ? asList(definition.components).map((c) => c.code) : ['result']
+  const out = {}
+  for (const code of codes) if (str(comments[code])) out[code] = str(comments[code])
+  return out
+}
+
+/** Mirrors hospital_config_shape_problem for the catalogue and the workflows ('' when fine). */
 export function catalogueProblem(type, key, def = {}) {
   if (type === 'terminology' && key.startsWith('lab_test.')) {
     if (!str(def.name) || str(def.name).length > 120) return 'A lab test has a name (up to 120 characters).'
@@ -154,29 +202,45 @@ export function catalogueProblem(type, key, def = {}) {
     if (!str(def.name) || !str(def.modality)) return 'An imaging procedure has a name and a modality.'
   } else if (type === 'workflow' && key === 'results_release') {
     if (typeof def.two_person_release !== 'boolean') return 'Say whether results need a second person to release them.'
+  } else if (type === 'workflow' && key === 'lab_lifecycle') {
+    for (const k of ['require_acceptance', 'require_specimen', 'processing_step', 'release_on_validation', 'validator_must_differ']) {
+      if (def[k] != null && typeof def[k] !== 'boolean') return 'Each laboratory workflow step is on or off.'
+    }
+    for (const k of ['validator_roles', 'escalate_to_roles']) {
+      if (def[k] != null && (!Array.isArray(def[k]) || def[k].length > 20 || def[k].some((r) => !str(r) || str(r).length > 60))) return 'Roles are listed by name (up to 20).'
+    }
+    const m = def.critical_ack_minutes
+    if (m != null && !(Number.isInteger(m) && m >= 5 && m <= 1440)) return 'The time to acknowledge a critical result is 5 to 1440 minutes, or not set.'
   }
   return ''
 }
 
-/** A lab line from hospital_lab_item_json: the latest entry, earlier entries, acknowledgement of the current version. */
+/** A lab line from hospital_lab_item_json: status, specimen, latest and earlier entries, acknowledgement of the current version. */
 export function labLine(raw) {
   const entries = asList(raw?.entries).map((e) => ({
-    entryNo: e.entry_no, reason: str(e.reason), by: str(e.by), role: str(e.role), at: str(e.at),
+    entryNo: e.entry_no, reason: str(e.reason), comment: str(e.comment), by: str(e.by), role: str(e.role), at: str(e.at),
     values: asList(e.values).map((v) => ({
-      code: v.code, label: str(v.label), kind: v.kind, unit: str(v.unit), flag: v.flag || null, range: v.range || null,
+      code: v.code, label: str(v.label), kind: v.kind, unit: str(v.unit), flag: v.flag || null, range: v.range || null, comment: str(v.comment),
       value: v.kind === 'numeric' && v.value_numeric != null ? String(v.value_numeric) : str(v.value_text),
     })),
   }))
   const acks = asList(raw?.acknowledgements)
   const version = Number(raw?.result_version || 0)
+  const sp = raw?.specimen
   return {
     id: raw?.id, name: str(raw?.test_name), status: raw?.status || '', critical: !!raw?.critical, version,
     catalogued: !!raw?.catalogued, definition: raw?.definition || null, catalogueVersion: raw?.catalogue_version ?? null,
-    resultedBy: str(raw?.resulted_by_name), resultedById: raw?.resulted_by_id || null, releasedBy: str(raw?.released_by_name), releasedAt: str(raw?.released_at),
+    specimen: sp ? { id: sp.id, accession: str(sp.accession_no), type: str(sp.type), status: sp.status, collectedAt: str(sp.collected_at), collectedBy: str(sp.collected_by),
+      receivedAt: str(sp.received_at), receivedBy: str(sp.received_by) } : null,
+    acceptedBy: str(raw?.accepted_by_name), processingBy: str(raw?.processing_by_name),
+    resultedBy: str(raw?.resulted_by_name), resultedById: raw?.resulted_by_id || null, validatedBy: str(raw?.validated_by_name),
+    releasedBy: str(raw?.released_by_name), releasedAt: str(raw?.released_at), reviewedBy: str(raw?.reviewed_by_name),
     cancelledBy: str(raw?.cancelled_by_name), cancelReason: str(raw?.cancel_reason),
-    latest: entries[0] || null, earlier: entries.slice(1), amended: version > 1 || (raw?.status === 'resulted' && version >= 1),
+    latest: entries[0] || null, earlier: entries.slice(1), pendingAmendment: !!raw?.pending_amendment,
+    amended: version > 1 || !!raw?.pending_amendment,
     acknowledged: version > 0 && acks.some((a) => Number(a.version) === version), acks,
-    priority: raw?.priority || '', orderedAt: str(raw?.ordered_at), requestedBy: str(raw?.requested_by),
+    alert: raw?.alert ? { id: raw.alert.id, status: raw.alert.status, dueAt: str(raw.alert.due_at), level: Number(raw.alert.level || 0), notifyName: str(raw.alert.notify_name) } : null,
+    priority: raw?.priority || '', orderedAt: str(raw?.ordered_at), requestedBy: str(raw?.requested_by), regNo: str(raw?.reg_no),
   }
 }
 
@@ -202,7 +266,7 @@ export function scanFrom(raw) {
 export function visitResults(raw) {
   const lab = asList(raw?.lab).map(labLine)
   const imaging = asList(raw?.imaging).map(scanFrom)
-  const open = [...lab.filter((l) => l.status === 'ordered' || l.status === 'resulted'), ...imaging.filter((s) => s.status === 'pending' || s.status === 'reported')]
+  const open = [...lab.filter((l) => !DONE.includes(l.status)), ...imaging.filter((s) => s.status === 'pending' || s.status === 'reported')]
   return { lab, imaging, pending: open.length }
 }
 
@@ -213,24 +277,37 @@ export function inboxGroups(rows) {
     if (!r?.subject_id) continue
     const g = groups.get(r.patient_id) || { patientId: r.patient_id, patientName: str(r.patient_name) || 'Patient', regNo: str(r.reg_no), status: r.encounter_status, critical: false, items: [] }
     g.items.push({ type: r.subject_type, id: r.subject_id, name: str(r.name), critical: !!r.critical, abnormal: !!r.abnormal, amended: !!r.amended,
-      releasedAt: str(r.released_at), releasedBy: str(r.released_by) })
+      releasedAt: str(r.released_at), releasedBy: str(r.released_by), mine: !!r.mine })
     g.critical = g.critical || !!r.critical
     groups.set(r.patient_id, g)
   }
   return [...groups.values()].sort((a, b) => Number(b.critical) - Number(a.critical))
 }
 
-/** The lab worklist (hospital_lab_worklist) by view: results to enter, to release, or done. */
-export function labWorklist(rows, view = 'enter') {
+export const LAB_VIEWS = [
+  { key: 'pending', label: 'Pending orders' }, { key: 'specimens', label: 'Specimens' }, { key: 'processing', label: 'Processing' },
+  { key: 'validation', label: 'Validation' }, { key: 'release', label: 'Release' }, { key: 'done', label: 'Done' },
+]
+/**
+ * The lab worklist (hospital_lab_worklist) by view: pending orders (to accept or collect), specimens (collected, not
+ * yet received), processing (received; results to enter), validation (completed), release (validated), done.
+ */
+export function labWorklist(rows, view = 'pending') {
   const list = asList(rows).map((r) => ({
     id: r.id, patientId: r.patient_id, patientName: str(r.patient_name) || 'Patient', regNo: str(r.reg_no), priority: r.priority || 'routine',
-    notes: str(r.notes), status: r.status, requestedBy: str(r.requested_by), createdAt: str(r.created_at),
-    items: asList(r.items).map((i) => ({ id: i.id, name: str(i.name), status: i.status, critical: !!i.critical, catalogued: !!i.catalogued })),
+    notes: str(r.notes), status: r.status, requestedBy: str(r.requested_by), department: str(r.department), createdAt: str(r.created_at),
+    items: asList(r.items).map((i) => ({ id: i.id, name: str(i.name), status: i.status, critical: !!i.critical, catalogued: !!i.catalogued,
+      specimenStatus: i.specimen_status || null, version: Number(i.version || 0) })),
   }))
-  const has = (r, s) => r.items.some((i) => i.status === s)
-  if (view === 'enter') return list.filter((r) => has(r, 'ordered'))
-  if (view === 'release') return list.filter((r) => has(r, 'resulted'))
-  return list.filter((r) => !has(r, 'ordered') && !has(r, 'resulted'))
+  const match = {
+    pending: (i) => i.status === 'requested' || i.status === 'accepted',
+    specimens: (i) => i.status === 'collected' && i.specimenStatus === 'collected',
+    processing: (i) => i.status === 'processing' || (i.status === 'collected' && i.specimenStatus === 'received'),
+    validation: (i) => i.status === 'completed',
+    release: (i) => i.status === 'validated',
+  }[view]
+  if (match) return list.filter((r) => r.items.some(match))
+  return list.filter((r) => r.items.every((i) => DONE.includes(i.status)))
 }
 
 /** The imaging worklist (hospital_imaging_worklist) by view. */
@@ -253,4 +330,26 @@ export function orderPayload({ tests = [], scans = [], priority = 'routine', not
       ? { key: s.key, clinical_info: str(s.clinical_info) }
       : { scan_type: str(s.scan_type), body_part: str(s.body_part), clinical_info: str(s.clinical_info) })),
   }
+}
+
+/** Open and escalated critical results (hospital_critical_alerts). */
+export function criticalAlerts(rows) {
+  return asList(rows).filter((a) => a && a.id).map((a) => ({
+    id: a.id, itemId: a.item_id, patientId: a.patient_id, patientName: str(a.patient_name) || 'Patient', regNo: str(a.reg_no), test: str(a.test_name),
+    status: a.status, level: Number(a.level || 0), dueAt: str(a.due_at), overdue: !!a.overdue, notifyName: str(a.notify_name), mine: !!a.mine,
+    createdAt: str(a.created_at), events: asList(a.events).map((e) => ({ event: e.event, note: str(e.note), by: str(e.by), at: str(e.at) })),
+  }))
+}
+
+/** A specimen from hospital_lab_request_detail. */
+export function specimenFrom(s) {
+  return { id: s?.id, accession: str(s?.accession_no), type: str(s?.specimen_type), status: s?.status, collectedAt: str(s?.collected_at),
+    collectedBy: str(s?.collected_by_name), receivedAt: str(s?.received_at), receivedBy: str(s?.received_by_name), rejectedBy: str(s?.rejected_by_name),
+    rejectionReason: str(s?.rejection_reason) }
+}
+
+/** The specimen type to suggest for lines: the catalogue's, when every line names the same one. */
+export function suggestedSpecimen(lines) {
+  const types = [...new Set(asList(lines).map((l) => str(l?.definition?.specimen)))]
+  return types.length === 1 ? types[0] : ''
 }

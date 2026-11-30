@@ -4,7 +4,7 @@ import { theme } from '../../../styles/theme'
 import { Card, Inp, TealBtn, GhostBtn, Pill } from '../../../components/ui'
 import { hospitalRepository } from '../repositories'
 import { hospitalErrorMessage } from '../services'
-import { inboxGroups, visitResults, LINE_STATUS_LABEL, SCAN_STATUS_LABEL } from '../services/results'
+import { inboxGroups, visitResults, LINE_STATUS_LABEL, LINE_STATUS_TONE, SCAN_STATUS_LABEL, SPECIMEN_STATUS_LABEL } from '../services/results'
 import { useLoad, sectionTitle, muted } from '../nursing/shared'
 import { ValuesTable } from './LabWorkspace'
 import { ReportView } from './ImagingWorkspace'
@@ -80,8 +80,12 @@ export function VisitResults({ patientId, repository = hospitalRepository, toast
     setBusy('')
   }
   const ackControls = (type, item) => {
-    const releasedNow = type === 'lab_item' ? item.status === 'released' : item.status === 'completed'
-    const open = type === 'lab_item' ? (item.status === 'ordered' || item.status === 'resulted') : (item.status === 'pending' || item.status === 'reported')
+    // A released version waits for acknowledgement even while an amendment is being prepared; an order not yet released
+    // can be cancelled.
+    const releasedNow = type === 'lab_item'
+      ? item.version > 0 && item.status !== 'cancelled'
+      : item.version > 0 && (item.status === 'completed' || item.status === 'reported')
+    const open = type === 'lab_item' ? item.version === 0 && !['released', 'reviewed', 'cancelled'].includes(item.status) : (item.status === 'pending' || (item.status === 'reported' && item.version === 0))
     if (!(releasedNow && !item.acknowledged) && !open) return item.acknowledged ? <div style={muted}>Acknowledged by {item.acks.filter((a) => Number(a.version) === item.version).map((a) => a.by).join(', ')}</div> : null
     return (
       <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap', marginTop: 6 }} aria-busy={busy === item.id}>
@@ -105,13 +109,16 @@ export function VisitResults({ patientId, repository = hospitalRepository, toast
           <div key={l.id} style={{ padding: '10px 12px', borderRadius: theme.radius.md, border: `1px solid ${l.critical ? danger : border}`, marginTop: 8 }}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <strong style={{ color: navy }}>Lab: {l.name}</strong>
-              <Pill label={LINE_STATUS_LABEL[l.status] || l.status} type={l.status === 'released' ? 'green' : l.status === 'cancelled' ? 'gray' : 'amber'} />
+              <Pill label={LINE_STATUS_LABEL[l.status] || l.status} type={LINE_STATUS_TONE[l.status] || 'gray'} />
               {l.critical && <Pill label='Critical' type='red' />}
-              {l.status === 'released' && l.version > 1 && <Pill label='Amended' type='purple' />}
+              {l.version > 1 && <Pill label='Amended' type='purple' />}
+              {l.pendingAmendment && <Pill label='Amendment in the laboratory' type='purple' />}
               {!l.catalogued && <Pill label='Not in the catalogue' type='gray' />}
             </div>
-            {l.status === 'released' && l.latest && <ValuesTable entry={l.latest} />}
-            {l.status === 'released' && <div style={muted}>Released by {l.releasedBy || 'the laboratory'}{l.latest?.reason ? ` · ${l.latest.reason}` : ''}</div>}
+            {l.version === 0 && l.specimen && l.status !== 'cancelled' && <div style={muted}>Specimen: {l.specimen.type} · {SPECIMEN_STATUS_LABEL[l.specimen.status] || l.specimen.status}</div>}
+            {l.version === 0 && !['cancelled'].includes(l.status) && <div style={muted}>Results are shown here once the laboratory has validated and released them.</div>}
+            {l.latest && <ValuesTable entry={l.latest} />}
+            {l.latest && <div style={muted}>Released by {l.releasedBy || 'the laboratory'}{l.validatedBy ? `, validated by ${l.validatedBy}` : ''}{l.latest.reason ? ` · ${l.latest.reason}` : ''}</div>}
             {l.status === 'cancelled' && <div style={muted}>Cancelled: {l.cancelReason} ({l.cancelledBy})</div>}
             {ackControls('lab_item', l)}
           </div>

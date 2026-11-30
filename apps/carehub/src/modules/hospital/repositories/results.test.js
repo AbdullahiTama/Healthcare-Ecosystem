@@ -11,8 +11,19 @@ describe('hospitalRepository (orders and results)', () => {
     await repo.labWorklist('b')
     await repo.labRequestDetail('r')
     await repo.recordLabResults({ itemId: 'i', values: { g: 4 } })
-    await repo.recordLabResults({ itemId: 'i', values: { g: 5 }, reason: 'Repeat' })
+    await repo.recordLabResults({ itemId: 'i', values: { g: 5 }, reason: 'Repeat', comment: 'c', comments: { g: 'x' } })
     await repo.releaseLabResults(['i', 'j'])
+    await repo.validateLabResults(['i'], 'QC ok')
+    await repo.acceptLabItems(['i'])
+    await repo.collectSpecimen({ itemIds: ['i'], specimenType: 'Blood' })
+    await repo.receiveSpecimen('s1')
+    await repo.rejectSpecimen({ specimenId: 's1', reason: 'Clotted' })
+    await repo.startLabProcessing(['i'])
+    await repo.specimensToCollect('b')
+    await repo.criticalAlerts('b')
+    await repo.escalateCriticalAlerts('b')
+    await repo.recordCriticalContact({ alertId: 'a', note: 'Phoned' })
+    await repo.patientResults('c')
     await repo.cancelLabItem({ itemId: 'i', reason: 'x' })
     await repo.imagingWorklist('b', 5)
     await repo.imagingDetail('s')
@@ -27,9 +38,20 @@ describe('hospitalRepository (orders and results)', () => {
       ['rpc/place_orders', { p_patient_id: 'p', p_lab: { tests: [{ key: 'lab_test.g' }] }, p_imaging: [] }],
       ['rpc/hospital_lab_worklist', { p_business_id: 'b', p_days: 2 }],
       ['rpc/hospital_lab_request_detail', { p_request_id: 'r' }],
-      ['rpc/record_lab_results', { p_item_id: 'i', p_values: { g: 4 }, p_reason: null }],
-      ['rpc/record_lab_results', { p_item_id: 'i', p_values: { g: 5 }, p_reason: 'Repeat' }],
+      ['rpc/record_lab_results', { p_item_id: 'i', p_values: { g: 4 }, p_reason: null, p_comment: null, p_comments: null }],
+      ['rpc/record_lab_results', { p_item_id: 'i', p_values: { g: 5 }, p_reason: 'Repeat', p_comment: 'c', p_comments: { g: 'x' } }],
       ['rpc/release_lab_results', { p_item_ids: ['i', 'j'] }],
+      ['rpc/validate_lab_results', { p_item_ids: ['i'], p_note: 'QC ok' }],
+      ['rpc/accept_lab_items', { p_item_ids: ['i'] }],
+      ['rpc/collect_specimen', { p_item_ids: ['i'], p_specimen_type: 'Blood', p_collected_at: null }],
+      ['rpc/receive_specimen', { p_specimen_id: 's1' }],
+      ['rpc/reject_specimen', { p_specimen_id: 's1', p_reason: 'Clotted' }],
+      ['rpc/start_lab_processing', { p_item_ids: ['i'] }],
+      ['rpc/hospital_specimens_to_collect', { p_business_id: 'b' }],
+      ['rpc/hospital_critical_alerts', { p_business_id: 'b' }],
+      ['rpc/hospital_escalate_critical_alerts', { p_business_id: 'b' }],
+      ['rpc/record_critical_contact', { p_alert_id: 'a', p_note: 'Phoned' }],
+      ['rpc/hospital_patient_results', { p_client_id: 'c' }],
       ['rpc/cancel_lab_item', { p_item_id: 'i', p_reason: 'x' }],
       ['rpc/hospital_imaging_worklist', { p_business_id: 'b', p_days: 5 }],
       ['rpc/hospital_imaging_detail', { p_request_id: 's' }],

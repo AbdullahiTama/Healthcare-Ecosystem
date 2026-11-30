@@ -1,21 +1,24 @@
-import { useState } from 'react'
-import { ArrowLeft, Microscope, RefreshCw } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { ArrowLeft, Microscope, RefreshCw, AlertTriangle, TestTube } from 'lucide-react'
 import { theme } from '../../../styles/theme'
 import { Card, Inp, Sel, Textarea, TealBtn, GhostBtn, Pill, Loading, Empty, ErrorState, useToast, Toast } from '../../../components/ui'
 import { hospitalRepository } from '../repositories'
 import { hospitalErrorMessage } from '../services'
-import { labWorklist, labLine, flagPreview, resultValues, rangeLabel, pickRange, FLAG_LABEL, FLAG_TONE, LINE_STATUS_LABEL } from '../services/results'
-import { useLoad, Tabs, sectionTitle, muted, grid } from '../nursing/shared'
+import {
+  labWorklist, labLine, flagPreview, resultValues, commentsFrom, rangeLabel, pickRange, lifecycleFrom, nextSteps, criticalAlerts, specimenFrom,
+  suggestedSpecimen, LAB_VIEWS, FLAG_LABEL, FLAG_TONE, LINE_STATUS_LABEL, LINE_STATUS_TONE, SPECIMEN_STATUS_LABEL,
+} from '../services/results'
+import { useLoad, Tabs, sectionTitle, muted, grid, localNow } from '../nursing/shared'
 import PatientThread from './PatientThread'
 
-// The hospital laboratory (carehub_20270216): the worklist; per test, enter a value for each component of the
-// hospital's catalogue (the database works out the flag; it is shown before saving), change before release or amend
-// after it with a reason, release (a second person if the hospital requires it), or record that a test cannot be done.
-// docs/architecture/Hospital-Orders-and-Results.md
+// The hospital laboratory (carehub_20270216): queues for pending orders, specimens, processing, validation and
+// release; per request, the patient's context, specimen collection, receipt and rejection, result entry per component
+// (the database works out the flag; it is shown before saving), validation by an authorised member, release, and
+// amendments with a reason; open critical results with the record of contact. The steps a hospital uses are its own
+// (Hospital Setup › Laboratory workflow). docs/architecture/Hospital-Laboratory.md
 
-const { navy, border, gray500 } = theme
-const VIEWS = [{ key: 'enter', label: 'Enter results' }, { key: 'release', label: 'To release' }, { key: 'done', label: 'Recently done' }]
-const STATUS_TONE = { ordered: 'amber', resulted: 'blue', released: 'green', cancelled: 'gray' }
+const { navy, border, gray500, danger } = theme
+const fmtTime = (t) => String(t || '').replace('T', ' ').slice(0, 16)
 
 export function FlagPill({ flag }) {
   if (!flag) return null
@@ -25,11 +28,16 @@ export function FlagPill({ flag }) {
 export default function LabWorkspace({ businessId, staffName, repository = hospitalRepository }) {
   const toast = useToast()
   const show = (m, o) => toast.show(m, o)
-  const [view, setView] = useState('enter')
+  const [view, setView] = useState('pending')
   const [openId, setOpenId] = useState(null)
+  // Critical results past the hospital's time are escalated whenever the laboratory opens its worklist.
+  useEffect(() => {
+    if (!businessId) return
+    repository.escalateCriticalAlerts(businessId).catch((e) => console.warn('[Lab] escalation check failed', e?.message || e))
+  }, [businessId, repository])
   const list = useLoad(() => repository.labWorklist(businessId), businessId, { label: 'Lab', enabled: !!businessId })
   const rows = labWorklist(list.data, view)
-  const counts = Object.fromEntries(VIEWS.map((v) => [v.key, labWorklist(list.data, v.key).length]))
+  const counts = Object.fromEntries(LAB_VIEWS.map((v) => [v.key, labWorklist(list.data, v.key).length]))
 
   if (openId) {
     return (
@@ -49,21 +57,22 @@ export default function LabWorkspace({ businessId, staffName, repository = hospi
         </div>
         <GhostBtn onClick={list.reload}><RefreshCw size={13} aria-hidden='true' /> Refresh</GhostBtn>
       </div>
-      <Tabs tabs={VIEWS.map((v) => ({ ...v, count: counts[v.key] }))} value={view} onChange={setView} label='Laboratory worklist' idPrefix='lab' />
+      <CriticalPanel businessId={businessId} repository={repository} toast={show} />
+      <Tabs tabs={LAB_VIEWS.map((v) => ({ ...v, count: counts[v.key] }))} value={view} onChange={setView} label='Laboratory queues' idPrefix='lab' />
       <div role='tabpanel' id='lab-panel' aria-labelledby={`lab-tab-${view}`}>
         {list.status === 'loading' && <Loading />}
         {list.status === 'error' && <ErrorState message={list.error} onRetry={list.reload} />}
-        {list.status === 'ready' && rows.length === 0 && <Empty icon={<Microscope size={40} />} message={view === 'enter' ? 'No tests waiting for results' : view === 'release' ? 'No results waiting for release' : 'Nothing finished recently'} />}
+        {list.status === 'ready' && rows.length === 0 && <Empty icon={<Microscope size={40} />} message={`Nothing in ${LAB_VIEWS.find((v) => v.key === view)?.label.toLowerCase()}`} />}
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
           {rows.map((r) => (
             <li key={r.id}>
-              <Card style={{ padding: '14px 16px', border: `1px solid ${r.priority === 'urgent' ? theme.danger : border}` }}>
+              <Card style={{ padding: '14px 16px', border: `1px solid ${r.priority === 'urgent' ? danger : border}` }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                   <div>
                     <div style={{ fontWeight: 800, color: navy }}>{r.patientName} <span style={muted}>{r.regNo}</span></div>
-                    <div style={muted}>Requested by {r.requestedBy || 'a doctor'} · {r.createdAt.replace('T', ' ').slice(0, 16)}</div>
+                    <div style={muted}>Requested by {r.requestedBy || 'a doctor'}{r.department ? ` · ${r.department}` : ''} · {fmtTime(r.createdAt)}</div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                      {r.items.map((i) => <Pill key={i.id} label={`${i.name}: ${LINE_STATUS_LABEL[i.status] || i.status}${i.critical ? ' (critical)' : ''}`} type={i.critical ? 'red' : STATUS_TONE[i.status] || 'gray'} />)}
+                      {r.items.map((i) => <Pill key={i.id} label={`${i.name}: ${LINE_STATUS_LABEL[i.status] || i.status}${i.critical ? ' (critical)' : ''}`} type={i.critical ? 'red' : LINE_STATUS_TONE[i.status] || 'gray'} />)}
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -81,62 +90,157 @@ export default function LabWorkspace({ businessId, staffName, repository = hospi
   )
 }
 
+/** Open and escalated critical results, with the record of contact (the laboratory phones the clinician). */
+export function CriticalPanel({ businessId, repository, toast, title = 'Critical results not yet acknowledged' }) {
+  const load = useLoad(() => repository.criticalAlerts(businessId), businessId, { label: 'Critical', enabled: !!businessId })
+  const [notes, setNotes] = useState({})
+  const [busy, setBusy] = useState('')
+  const alerts = criticalAlerts(load.data)
+  if (load.status === 'error') return <div role='alert' style={{ ...muted, color: danger, margin: '10px 0' }}>Critical results could not be loaded. {load.error}</div>
+  if (!alerts.length) return null
+  async function contact(a) {
+    const note = (notes[a.id] || '').trim()
+    if (!note) { toast('Enter who was contacted and how.', { type: 'warning' }); return }
+    setBusy(a.id)
+    try {
+      await repository.recordCriticalContact({ alertId: a.id, note })
+      setNotes((n) => ({ ...n, [a.id]: '' }))
+      toast('Contact recorded.')
+      await load.reload()
+    } catch (e) {
+      console.error('[Critical] contact not recorded', e)
+      toast(hospitalErrorMessage(e, 'Could not record it. Nothing was saved; please try again.'), { type: 'error' })
+    }
+    setBusy('')
+  }
+  return (
+    <Card style={{ padding: '12px 16px', margin: '12px 0', border: `2px solid ${danger}` }} aria-label={title} role='region'>
+      <div style={{ ...sectionTitle, display: 'flex', alignItems: 'center', gap: 6, color: danger }}><AlertTriangle size={16} aria-hidden='true' /> {title} ({alerts.length})</div>
+      <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0', display: 'grid', gap: 8 }}>
+        {alerts.map((a) => (
+          <li key={a.id} style={{ padding: '8px 10px', borderRadius: theme.radius.md, border: `1px solid ${border}` }} aria-busy={busy === a.id}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong style={{ color: navy }}>{a.patientName}</strong> <span style={muted}>{a.regNo}</span> · {a.test}
+              {a.status === 'escalated' && <Pill label={`Escalated (level ${a.level})`} type='red' />}
+              {a.overdue && <Pill label='Overdue' type='red' />}
+              {a.mine && <Pill label='Your patient' type='purple' />}
+            </div>
+            <div style={muted}>For {a.notifyName || 'the requesting doctor'}{a.dueAt ? ` · acknowledge by ${fmtTime(a.dueAt)}` : ''}</div>
+            {a.events.length > 0 && <div style={muted}>{a.events.map((e) => `${e.event}${e.note ? `: ${e.note}` : ''}${e.by ? ` (${e.by})` : ''}`).join(' · ')}</div>}
+            <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap', marginTop: 4 }}>
+              <div style={{ flex: '1 1 220px' }}><Inp id={`contact-${a.id}`} label='Contact made (who, how, when)' value={notes[a.id] || ''} onChange={(v) => setNotes((n) => ({ ...n, [a.id]: v }))} /></div>
+              <GhostBtn onClick={() => contact(a)} disabled={busy === a.id}>Record contact</GhostBtn>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 function RequestView({ requestId, repository, businessId, staffName, toast, onBack }) {
   const load = useLoad(() => repository.labRequestDetail(requestId), requestId, { label: 'Lab' })
   const [selected, setSelected] = useState([])
   const [busy, setBusy] = useState(false)
+  const [collect, setCollect] = useState(null) // { type, at }
+  const [validationNote, setValidationNote] = useState('')
   if (load.status === 'loading') return <Loading />
   if (load.status === 'error') return <ErrorState message={load.error} onRetry={load.reload} />
   const d = load.data || {}
+  const lc = lifecycleFrom(d.lifecycle)
   const patient = { sex: d.patient?.sex || null, ageYears: d.patient?.age_years != null ? Number(d.patient.age_years) : null }
   const lines = (d.items || []).map(labLine)
-  const releasable = lines.filter((l) => l.status === 'resulted')
-  const blockedByMe = (l) => d.two_person_release && l.resultedById && l.resultedById === d.me
+  const specimens = (d.specimens || []).map(specimenFrom)
+  const steps = Object.fromEntries(lines.map((l) => [l.id, nextSteps(l, lc)]))
+  const pick = (action) => lines.filter((l) => selected.includes(l.id) && steps[l.id][action] && !(action === 'validate' && blockedFromValidating(l)))
+  const blockedFromValidating = (l) => !d.can_validate || (lc.validatorMustDiffer && l.resultedById && l.resultedById === d.me)
 
-  async function release(ids) {
+  async function run(fn, done) {
     setBusy(true)
-    try {
-      const r = await repository.releaseLabResults(ids)
-      toast(r?.critical ? 'Released. A critical result: the doctor has been told to review it now.' : 'Released to the doctor.')
-      setSelected([])
-      await load.reload()
-    } catch (e) {
-      console.error('[Lab] release failed', e)
-      toast(hospitalErrorMessage(e, 'Could not release. Nothing was released; please try again.'), { type: 'error' })
+    try { const r = await fn(); toast(typeof done === 'function' ? done(r) : done); setSelected([]); setCollect(null); await load.reload() } catch (e) {
+      console.error('[Lab] action failed', e)
+      toast(hospitalErrorMessage(e, 'Could not save. Nothing was changed; please try again.'), { type: 'error' })
     }
     setBusy(false)
   }
+  const ids = (action) => pick(action).map((l) => l.id)
+  function startCollect() {
+    setCollect({ type: suggestedSpecimen(pick('collect')), at: localNow() })
+  }
+  function saveCollect() {
+    if (!collect.type.trim()) { toast('Enter the specimen type.', { type: 'warning' }); return }
+    run(() => repository.collectSpecimen({ itemIds: ids('collect'), specimenType: collect.type.trim(), collectedAt: new Date(collect.at).toISOString() }),
+      (r) => `Specimen ${r?.accession_no || ''} recorded. Label it with this number.`)
+  }
+
+  const workflow = [lc.requireAcceptance && 'acceptance', lc.requireSpecimen && 'a received specimen', lc.processingStep && 'processing',
+    'validation', lc.releaseOnValidation ? 'release on validation' : 'release'].filter(Boolean).join(' → ')
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-        <GhostBtn onClick={onBack} aria-label='Back to the worklist'><ArrowLeft size={16} aria-hidden='true' /></GhostBtn>
-        <div>
-          <h1 style={{ fontSize: 18, fontWeight: 900, color: navy, margin: 0 }}>{d.patient?.full_name || 'Patient'} <span style={muted}>{d.patient?.reg_no}</span></h1>
-          <div style={muted}>
-            {[patient.sex ? `Sex: ${patient.sex}` : 'Sex not recorded', patient.ageYears != null ? `Age: ${Math.floor(patient.ageYears)}` : 'Age not recorded',
-              `Requested by ${d.request?.requested_by || 'a doctor'}`].join(' · ')}
-          </div>
-        </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+        <GhostBtn onClick={onBack} aria-label='Back to the queues'><ArrowLeft size={16} aria-hidden='true' /></GhostBtn>
+        <h1 style={{ fontSize: 18, fontWeight: 900, color: navy, margin: 0 }}>{d.patient?.full_name || 'Patient'} <span style={muted}>{d.patient?.reg_no}</span></h1>
         {d.request?.priority === 'urgent' && <Pill label='Urgent' type='red' />}
       </div>
-      {d.request?.notes && <Card style={{ padding: '10px 14px', marginBottom: 12, background: theme.warningBg }}><strong>Doctor's notes:</strong> {d.request.notes}</Card>}
-      {(!patient.sex || patient.ageYears == null) && (
-        <div style={{ ...muted, marginBottom: 10 }}>Ranges for a particular sex or age are not applied while the patient's {!patient.sex ? 'sex' : 'date of birth'} is not recorded.</div>
-      )}
-      {d.two_person_release && <div style={{ ...muted, marginBottom: 10 }}>This hospital requires a second person to release results: you cannot release results you entered.</div>}
+
+      <Card style={{ padding: '12px 16px', marginBottom: 12 }} aria-label='Patient context'>
+        <div style={grid(170)}>
+          {[['Sex', patient.sex || 'Not recorded'], ['Age', patient.ageYears != null ? `${Math.floor(patient.ageYears)} years` : 'Not recorded'],
+            ['Visit', [d.patient?.encounter_type, d.patient?.department].filter(Boolean).join(' · ') || '—'],
+            ['Requested by', d.request?.requested_by || '—'], ['Requesting department', d.request?.department || '—'], ['Requested at', fmtTime(d.request?.created_at)]].map(([k, v]) => (
+            <div key={k}><div style={{ fontSize: 11, color: gray500, fontWeight: 700 }}>{k}</div><div style={{ fontSize: 13, color: navy, fontWeight: 600 }}>{v}</div></div>
+          ))}
+        </div>
+        {d.request?.notes && <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: theme.radius.sm, background: theme.warningBg, fontSize: 13 }}><strong>Doctor's notes:</strong> {d.request.notes}</div>}
+        {(!patient.sex || patient.ageYears == null) && <div style={{ ...muted, marginTop: 6 }}>Ranges for a particular sex or age are not applied while the patient's {!patient.sex ? 'sex' : 'date of birth'} is not recorded.</div>}
+        <div style={{ ...muted, marginTop: 6 }}>This hospital's workflow: {workflow}.{!d.can_validate ? ' Your role does not validate results here.' : ''}{lc.validatorMustDiffer ? ' Results are validated by someone other than the person who entered them.' : ''}</div>
+      </Card>
+
+      {specimens.length > 0 && <SpecimenPanel specimens={specimens} repository={repository} toast={toast} onChanged={load.reload} />}
+
+      <Card style={{ padding: '10px 16px', marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} aria-label='Actions on the selected tests' aria-busy={busy}>
+        <div style={{ ...muted, flex: '1 1 200px' }}>Select tests, then act on them together.</div>
+        {pick('accept').length > 0 && <GhostBtn onClick={() => run(() => repository.acceptLabItems(ids('accept')), 'Accepted.')} disabled={busy}>Accept ({pick('accept').length})</GhostBtn>}
+        {pick('collect').length > 0 && !collect && <GhostBtn onClick={startCollect} disabled={busy}><TestTube size={13} aria-hidden='true' /> Collect specimen ({pick('collect').length})</GhostBtn>}
+        {pick('process').length > 0 && <GhostBtn onClick={() => run(() => repository.startLabProcessing(ids('process')), 'Processing started.')} disabled={busy}>Start processing ({pick('process').length})</GhostBtn>}
+        {pick('validate').length > 0 && <TealBtn onClick={() => run(() => repository.validateLabResults(ids('validate'), validationNote.trim() || null),
+          (r) => (r?.released ? (r.critical ? 'Validated and released. A critical result: the doctor has been alerted.' : 'Validated and released.') : 'Validated. Release when ready.'))} disabled={busy}>Validate ({pick('validate').length})</TealBtn>}
+        {pick('release').length > 0 && <TealBtn onClick={() => run(() => repository.releaseLabResults(ids('release')),
+          (r) => (r?.critical ? 'Released. A critical result: the doctor has been alerted.' : 'Released to the doctor.'))} disabled={busy}>Release ({pick('release').length})</TealBtn>}
+        {pick('validate').length > 0 && <div style={{ flex: '1 1 100%' }}><Inp id='validation-note' label='Validation note (optional)' value={validationNote} onChange={setValidationNote} /></div>}
+        {collect && (
+          <div style={{ flex: '1 1 100%', display: 'grid', gap: 8 }}>
+            <div style={grid(180)}>
+              <Inp id='collect-type' label='Specimen type *' value={collect.type} onChange={(v) => setCollect((c) => ({ ...c, type: v }))} placeholder='e.g. Blood' />
+              <Inp id='collect-at' label='Collected at' type='datetime-local' value={collect.at} onChange={(v) => setCollect((c) => ({ ...c, at: v }))} />
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <TealBtn onClick={saveCollect} disabled={busy}>Record collection</TealBtn>
+              <GhostBtn onClick={() => setCollect(null)} disabled={busy}>Back</GhostBtn>
+            </div>
+          </div>
+        )}
+      </Card>
+
       <div style={{ display: 'grid', gap: 12 }}>
         {lines.map((l) => (
-          <LineCard key={l.id} line={l} patient={patient} repository={repository} toast={toast} onChanged={load.reload}
-            selected={selected.includes(l.id)} canSelect={l.status === 'resulted' && !blockedByMe(l)} blocked={blockedByMe(l)}
-            onSelect={(on) => setSelected((s) => (on ? [...s, l.id] : s.filter((x) => x !== l.id)))} />
+          <LineCard key={l.id} line={l} steps={steps[l.id]} patient={patient} repository={repository} toast={toast} onChanged={load.reload}
+            selected={selected.includes(l.id)} onSelect={(on) => setSelected((s) => (on ? [...s, l.id] : s.filter((x) => x !== l.id)))}
+            validateBlocked={l.status === 'completed' && blockedFromValidating(l)} />
         ))}
       </div>
-      {releasable.length > 0 && (
-        <Card style={{ padding: '12px 16px', margin: '12px 0', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ ...muted, flex: 1 }}>Check each result, then release it to the doctor.</div>
-          <TealBtn onClick={() => release(selected)} disabled={busy || selected.length === 0}>{busy ? 'Releasing…' : `Release selected (${selected.length})`}</TealBtn>
-        </Card>
+
+      {(d.events || []).length > 0 && (
+        <details style={{ margin: '12px 0' }}>
+          <summary style={{ fontSize: 13, color: navy, fontWeight: 700, cursor: 'pointer' }}>Order trail ({d.events.length})</summary>
+          <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, color: gray500 }}>
+            {d.events.map((e, i) => (
+              <li key={i}>{fmtTime(e.at)} · {e.event === 'status' ? `${lines.find((l) => l.id === e.item_id)?.name || 'Test'}: ${e.from ? `${LINE_STATUS_LABEL[e.from] || e.from} → ` : ''}${LINE_STATUS_LABEL[e.to] || e.to}`
+                : e.event.replace('_', ' ')}{e.note ? ` (${e.note})` : ''}{e.by ? ` · ${e.by}` : ''}</li>
+            ))}
+          </ol>
+        </details>
       )}
       <div style={{ marginTop: 12 }}>
         <PatientThread patientId={d.patient?.encounter_id} businessId={businessId} senderName={staffName} senderRole='Lab Technician' department='Laboratory' toast={toast} />
@@ -145,29 +249,71 @@ function RequestView({ requestId, repository, businessId, staffName, toast, onBa
   )
 }
 
-function LineCard({ line, patient, repository, toast, onChanged, selected, canSelect, blocked, onSelect }) {
-  const [mode, setMode] = useState(line.status === 'ordered' ? 'enter' : null) // 'enter' | 'cancel' | null
+function SpecimenPanel({ specimens, repository, toast, onChanged }) {
+  const [rejecting, setRejecting] = useState(null) // { id, reason }
+  const [busy, setBusy] = useState(false)
+  async function run(fn, done) {
+    setBusy(true)
+    try { await fn(); toast(done); setRejecting(null); await onChanged() } catch (e) {
+      console.error('[Lab] specimen action failed', e)
+      toast(hospitalErrorMessage(e, 'Could not save. Nothing was changed; please try again.'), { type: 'error' })
+    }
+    setBusy(false)
+  }
+  return (
+    <Card style={{ padding: '12px 16px', marginBottom: 12 }} aria-label='Specimens' aria-busy={busy}>
+      <div style={sectionTitle}>Specimens</div>
+      <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0', display: 'grid', gap: 6 }}>
+        {specimens.map((s) => (
+          <li key={s.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '6px 0', borderTop: `1px solid ${border}` }}>
+            <strong style={{ color: navy }}>{s.accession}</strong> · {s.type}
+            <Pill label={SPECIMEN_STATUS_LABEL[s.status] || s.status} type={s.status === 'received' ? 'green' : s.status === 'rejected' ? 'red' : 'amber'} />
+            <span style={muted}>Collected {fmtTime(s.collectedAt)} by {s.collectedBy || '—'}{s.receivedAt ? ` · received ${fmtTime(s.receivedAt)} by ${s.receivedBy}` : ''}
+              {s.status === 'rejected' ? ` · rejected by ${s.rejectedBy}: ${s.rejectionReason}` : ''}</span>
+            {s.status === 'collected' && <GhostBtn onClick={() => run(() => repository.receiveSpecimen(s.id), 'Specimen received.')} disabled={busy}>Receive</GhostBtn>}
+            {s.status !== 'rejected' && rejecting?.id !== s.id && <GhostBtn onClick={() => setRejecting({ id: s.id, reason: '' })} disabled={busy}>Reject</GhostBtn>}
+            {rejecting?.id === s.id && (
+              <div style={{ flex: '1 1 100%', display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }}>
+                <div style={{ flex: '1 1 220px' }}><Inp id={`reject-${s.id}`} label='Reason for rejecting *' value={rejecting.reason} onChange={(v) => setRejecting((r) => ({ ...r, reason: v }))} placeholder='e.g. Haemolysed; unlabelled' /></div>
+                <TealBtn onClick={() => (rejecting.reason.trim() ? run(() => repository.rejectSpecimen({ specimenId: s.id, reason: rejecting.reason.trim() }), 'Specimen rejected; its tests wait for a new sample.') : toast('Enter the reason for rejecting the specimen.', { type: 'warning' }))} disabled={busy}>Reject specimen</TealBtn>
+                <GhostBtn onClick={() => setRejecting(null)} disabled={busy}>Back</GhostBtn>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+function LineCard({ line, steps, patient, repository, toast, onChanged, selected, onSelect, validateBlocked }) {
+  const [mode, setMode] = useState(null) // 'enter' | 'cancel' | null
   const [form, setForm] = useState({})
+  const [comments, setComments] = useState({})
+  const [comment, setComment] = useState('')
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const def = line.definition
-  const needsReason = line.status === 'resulted' || line.status === 'released'
+  const editing = mode === 'enter' || (mode === null && steps.enter && !line.latest)
+  const needsReason = line.status !== 'collected' && line.status !== 'processing' && line.status !== 'requested' && line.status !== 'accepted'
+  const selectable = steps.accept || steps.collect || steps.process || (steps.validate && !validateBlocked) || steps.release
 
   function startEdit() {
-    const f = {}
-    for (const v of line.latest?.values || []) f[line.catalogued ? v.code : 'result'] = v.value
+    const f = {}; const c = {}
+    for (const v of line.latest?.values || []) { f[line.catalogued ? v.code : 'result'] = v.value; if (v.comment) c[line.catalogued ? v.code : 'result'] = v.comment }
     if (!line.catalogued && line.latest?.values?.[0]?.unit) f.unit = line.latest.values[0].unit
-    setForm(f); setReason(''); setMode('enter')
+    setForm(f); setComments(c); setComment(line.latest?.comment || ''); setReason(''); setMode('enter')
   }
   async function save() {
     const { values, problem } = resultValues(line.catalogued ? def : null, form)
     if (problem) { toast(problem, { type: 'warning' }); return }
-    if (needsReason && !reason.trim()) { toast(line.status === 'released' ? 'Enter the reason for amending a released result.' : 'Enter the reason for changing the results entered.', { type: 'warning' }); return }
+    if (needsReason && !reason.trim()) { toast(steps.amend ? 'Enter the reason for amending a released result.' : 'Enter the reason for changing the results entered.', { type: 'warning' }); return }
     setBusy(true)
     try {
-      await repository.recordLabResults({ itemId: line.id, values, reason: needsReason ? reason.trim() : null })
-      toast(line.status === 'released' ? 'Amended. Release it again for the doctor.' : 'Saved. Release it when checked.')
-      setMode(null); setForm({})
+      const cm = commentsFrom(line.catalogued ? def : null, comments)
+      await repository.recordLabResults({ itemId: line.id, values, reason: needsReason ? reason.trim() : null, comment: comment.trim() || null, comments: Object.keys(cm).length ? cm : null })
+      toast(steps.amend ? 'Amended. Validate and release it again; the doctor keeps the released result meanwhile.' : 'Saved as completed. It is released only after validation.')
+      setMode(null)
       await onChanged()
     } catch (e) {
       console.error('[Lab] results not saved', e)
@@ -191,21 +337,28 @@ function LineCard({ line, patient, repository, toast, onChanged, selected, canSe
   }
 
   return (
-    <Card style={{ padding: '14px 16px', border: `1px solid ${line.critical ? theme.danger : border}` }} aria-busy={busy} aria-label={line.name}>
+    <Card style={{ padding: '14px 16px', border: `1px solid ${line.critical ? danger : border}` }} aria-busy={busy} aria-label={line.name}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <div style={sectionTitle}>{line.name}</div>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
+          <input type='checkbox' checked={selected} disabled={!selectable} onChange={(e) => onSelect(e.target.checked)} aria-label={`Select ${line.name}`}
+            style={{ width: 18, height: 18, accentColor: theme.tealDeep }} />
+          <span style={sectionTitle}>{line.name}</span>
+        </label>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {!line.catalogued && <Pill label='Not in the catalogue' type='gray' />}
-          {line.amended && <Pill label='Amended' type='purple' />}
+          {line.pendingAmendment && <Pill label='Amendment waiting' type='purple' />}
           {line.critical && <Pill label='Critical' type='red' />}
-          <Pill label={LINE_STATUS_LABEL[line.status] || line.status} type={STATUS_TONE[line.status] || 'gray'} />
+          <Pill label={LINE_STATUS_LABEL[line.status] || line.status} type={LINE_STATUS_TONE[line.status] || 'gray'} />
         </div>
       </div>
+      {line.specimen && <div style={muted}>Specimen {line.specimen.accession} · {line.specimen.type} · {SPECIMEN_STATUS_LABEL[line.specimen.status] || line.specimen.status}</div>}
       {line.status === 'cancelled' && <div style={muted}>Not done: {line.cancelReason} ({line.cancelledBy})</div>}
+      {validateBlocked && <div style={muted}>Another member must validate this.</div>}
 
-      {line.latest && mode !== 'enter' && <ValuesTable entry={line.latest} />}
-      {line.latest && mode !== 'enter' && (
-        <div style={muted}>Entered by {line.latest.by}{line.latest.reason ? ` · ${line.latest.reason}` : ''}{line.releasedBy && line.status === 'released' ? ` · released by ${line.releasedBy}` : ''}</div>
+      {line.latest && !editing && <ValuesTable entry={line.latest} />}
+      {line.latest && !editing && (
+        <div style={muted}>Entered by {line.latest.by}{line.latest.reason ? ` · ${line.latest.reason}` : ''}{line.validatedBy && ['validated', 'released', 'reviewed'].includes(line.status) ? ` · validated by ${line.validatedBy}` : ''}
+          {line.releasedBy && ['released', 'reviewed'].includes(line.status) ? ` · released by ${line.releasedBy}` : ''}{line.reviewedBy && line.status === 'reviewed' ? ` · reviewed by ${line.reviewedBy}` : ''}</div>
       )}
       {line.earlier.length > 0 && (
         <details style={{ marginTop: 6 }}>
@@ -214,10 +367,10 @@ function LineCard({ line, patient, repository, toast, onChanged, selected, canSe
         </details>
       )}
 
-      {mode === 'enter' && (
+      {editing && (
         <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
           {line.catalogued ? (
-            <div style={grid(180)}>
+            <div style={grid(200)}>
               {(def?.components || []).map((c) => {
                 const flag = flagPreview(c, form[c.code], patient)
                 const range = c.kind === 'numeric' ? pickRange(c.ranges, patient.sex, patient.ageYears) : null
@@ -231,6 +384,7 @@ function LineCard({ line, patient, repository, toast, onChanged, selected, canSe
                         : <Inp id={id} label={`${c.label}${c.unit ? ` (${c.unit})` : ''}`} value={form[c.code] || ''} onChange={(v) => setForm((f) => ({ ...f, [c.code]: v }))} inputMode='decimal'
                             helperText={range ? `Range: ${rangeLabel(range, c.unit)}` : 'No reference range applies: not flagged.'} />}
                     <div aria-live='polite' style={{ minHeight: 22, marginTop: 2 }}><FlagPill flag={flag} /></div>
+                    <Inp id={`${id}-comment`} label={`Comment on ${c.label}`} value={comments[c.code] || ''} onChange={(v) => setComments((x) => ({ ...x, [c.code]: v }))} />
                   </div>
                 )
               })}
@@ -241,40 +395,32 @@ function LineCard({ line, patient, repository, toast, onChanged, selected, canSe
               <Inp id={`res-${line.id}-unit`} label='Unit' value={form.unit || ''} onChange={(v) => setForm((f) => ({ ...f, unit: v }))} />
             </div>
           )}
-          {needsReason && <Inp id={`res-${line.id}-reason`} label={line.status === 'released' ? 'Reason for the amendment *' : 'Reason for the change *'} value={reason} onChange={setReason} />}
+          <Inp id={`res-${line.id}-comment`} label='Comment on the result' value={comment} onChange={setComment} />
+          {needsReason && <Inp id={`res-${line.id}-reason`} label={steps.amend ? 'Reason for the amendment *' : 'Reason for the change *'} value={reason} onChange={setReason} />}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <TealBtn onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save results'}</TealBtn>
-            {line.status !== 'ordered' && <GhostBtn onClick={() => setMode(null)} disabled={busy}>Back</GhostBtn>}
+            {line.latest && <GhostBtn onClick={() => setMode(null)} disabled={busy}>Back</GhostBtn>}
+            {steps.cancel && <GhostBtn onClick={() => { setReason(''); setMode('cancel') }} disabled={busy}>Cannot be done</GhostBtn>}
           </div>
         </div>
       )}
 
       {mode === 'cancel' && (
         <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
-          <Inp id={`cancel-${line.id}`} label='Why this test cannot be done *' value={reason} onChange={setReason} placeholder='e.g. Sample haemolysed; recollect' />
+          <Inp id={`cancel-${line.id}`} label='Why this test cannot be done *' value={reason} onChange={setReason} placeholder='e.g. Test not offered; patient left' />
           <div style={{ display: 'flex', gap: 8 }}>
             <TealBtn onClick={cancel} disabled={busy}>Record as not done</TealBtn>
-            <GhostBtn onClick={() => setMode(line.status === 'ordered' ? 'enter' : null)} disabled={busy}>Back</GhostBtn>
+            <GhostBtn onClick={() => setMode(null)} disabled={busy}>Back</GhostBtn>
           </div>
         </div>
       )}
 
-      {mode === null && line.status !== 'cancelled' && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }}>
-          {line.status === 'resulted' && (
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, fontSize: 13, color: navy }}>
-              <input type='checkbox' checked={selected} disabled={!canSelect} onChange={(e) => onSelect(e.target.checked)} style={{ width: 18, height: 18, accentColor: theme.tealDeep }} />
-              Select to release
-            </label>
-          )}
-          {blocked && <span style={muted}>Another member must release this.</span>}
-          {line.status === 'resulted' && <GhostBtn onClick={startEdit}>Change results</GhostBtn>}
-          {line.status === 'released' && <GhostBtn onClick={startEdit}>Amend</GhostBtn>}
-          {(line.status === 'resulted') && <GhostBtn onClick={() => { setReason(''); setMode('cancel') }}>Cannot be done</GhostBtn>}
+      {!editing && mode !== 'cancel' && line.status !== 'cancelled' && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+          {steps.change && <GhostBtn onClick={startEdit}>Change results</GhostBtn>}
+          {steps.amend && <GhostBtn onClick={startEdit}>Amend</GhostBtn>}
+          {steps.cancel && <GhostBtn onClick={() => { setReason(''); setMode('cancel') }}>Cannot be done</GhostBtn>}
         </div>
-      )}
-      {mode === 'enter' && line.status === 'ordered' && (
-        <div style={{ marginTop: 6 }}><GhostBtn onClick={() => { setReason(''); setMode('cancel') }}>Cannot be done</GhostBtn></div>
       )}
     </Card>
   )
@@ -282,18 +428,21 @@ function LineCard({ line, patient, repository, toast, onChanged, selected, canSe
 
 export function ValuesTable({ entry }) {
   return (
-    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginTop: 8 }}>
-      <thead><tr style={{ textAlign: 'left', color: gray500, fontSize: 11 }}><th scope='col'>Component</th><th scope='col'>Result</th><th scope='col'>Range applied</th><th scope='col'>Flag</th></tr></thead>
-      <tbody>
-        {entry.values.map((v) => (
-          <tr key={v.code} style={{ borderTop: `1px solid ${border}` }}>
-            <td style={{ padding: '4px 6px 4px 0' }}>{v.label}</td>
-            <td style={{ padding: '4px 6px 4px 0', fontWeight: 700, color: navy }}>{v.value}{v.unit ? ` ${v.unit}` : ''}</td>
-            <td style={{ padding: '4px 6px 4px 0', color: gray500 }}>{v.kind === 'numeric' ? (rangeLabel(v.range, v.unit) || 'None') : '—'}</td>
-            <td style={{ padding: '4px 0' }}><FlagPill flag={v.flag} /></td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginTop: 8 }}>
+        <thead><tr style={{ textAlign: 'left', color: gray500, fontSize: 11 }}><th scope='col'>Component</th><th scope='col'>Result</th><th scope='col'>Range applied</th><th scope='col'>Flag</th></tr></thead>
+        <tbody>
+          {entry.values.map((v) => (
+            <tr key={v.code} style={{ borderTop: `1px solid ${border}` }}>
+              <td style={{ padding: '4px 6px 4px 0' }}>{v.label}</td>
+              <td style={{ padding: '4px 6px 4px 0', fontWeight: 700, color: navy }}>{v.value}{v.unit ? ` ${v.unit}` : ''}{v.comment ? <div style={{ fontWeight: 400, fontSize: 12, color: gray500 }}>{v.comment}</div> : null}</td>
+              <td style={{ padding: '4px 6px 4px 0', color: gray500 }}>{v.kind === 'numeric' ? (rangeLabel(v.range, v.unit) || 'None') : '—'}</td>
+              <td style={{ padding: '4px 0' }}><FlagPill flag={v.flag} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {entry.comment && <div style={{ fontSize: 12, color: navy, marginTop: 4 }}><strong>Comment:</strong> {entry.comment}</div>}
+    </div>
   )
 }

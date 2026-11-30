@@ -14,6 +14,7 @@ const repo = vi.hoisted(() => ({
   doctorQueue: vi.fn(), clinicalForms: vi.fn(), nursingQueue: vi.fn(), respondEscalation: vi.fn(), saveDocument: vi.fn(),
   prescriptionQueries: vi.fn(), pharmacyQueue: vi.fn(),
   catalogue: vi.fn(), visitResults: vi.fn(), resultsInbox: vi.fn(), acknowledgeResults: vi.fn(), cancelLabItem: vi.fn(), cancelImaging: vi.fn(),
+  criticalAlerts: vi.fn(), escalateCriticalAlerts: vi.fn(), recordCriticalContact: vi.fn(),
 }))
 const sb = vi.hoisted(() => ({ getEncounters: vi.fn() }))
 vi.mock('../../../../modules/hospital/repositories', () => ({ hospitalRepository: repo }))
@@ -59,6 +60,8 @@ beforeEach(() => {
   repo.catalogue.mockResolvedValue([])
   repo.visitResults.mockResolvedValue({ lab: [], imaging: [] })
   repo.resultsInbox.mockResolvedValue([])
+  repo.criticalAlerts.mockResolvedValue([])
+  repo.escalateCriticalAlerts.mockResolvedValue(0)
   sb.getEncounters.mockReset().mockResolvedValue([])
 })
 afterEach(() => { act(() => root.unmount()); host.remove() })

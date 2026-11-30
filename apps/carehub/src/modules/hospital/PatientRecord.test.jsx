@@ -39,6 +39,12 @@ function fakeRepo(over = {}) {
     possibleDuplicates: vi.fn(async () => []),
     patientMedications: vi.fn(async () => [{ item_id: 'm1', medicine_name: 'Paracetamol', strength: '500mg', dosage_form: 'Tablet', dose: '2 tablets', frequency: 'TDS',
       quantity: 18, dispensed: 10, outstanding: 8, prescriber: 'Dr Dayo', signed_at: '2026-11-30T09:00:00Z', prescription_status: 'partially_dispensed', reg_no: 'REG-1' }]),
+    patientResults: vi.fn(async () => ({
+      lab: [{ id: 'l1', test_name: 'Glucose test', status: 'reviewed', critical: true, result_version: 1, released_at: '2026-11-30T10:00:00Z', released_by_name: 'Lanre Lab',
+        validated_by_name: 'Sade Scientist', reviewed_by_name: 'Dr Dayo', reg_no: 'REG-1',
+        entries: [{ entry_no: 1, values: [{ code: 'g', label: 'Glucose', kind: 'numeric', value_numeric: 4, unit: 'u/L', flag: 'critical_low', range: { low: 10, high: 20 } }] }] }],
+      imaging: [{ id: 'x1', scan_type: 'Chest X-ray', status: 'completed', result_version: 1, reports: [{ entry_no: 1, findings: 'Clear', impression: 'Normal' }] }],
+    })),
     saveDocument: vi.fn(async () => ({})), amendDocument: vi.fn(async () => ({})), recordAllergy: vi.fn(async () => ({})),
     setAllergyStatus: vi.fn(async () => {}), routeEncounter: vi.fn(async () => ({})), resolveDuplicate: vi.fn(async () => ({})),
     visitUnits: vi.fn(async () => [{ id: 'u2', name: 'Cardiology', kind: 'department' }]), clinicians: vi.fn(async () => []),
@@ -74,7 +80,7 @@ describe('PatientRecord', () => {
     expect(host.textContent).toContain('Outpatient: Waiting for the doctor')
     expect(repo.patientTimeline).toHaveBeenCalledWith('c1')
     expect(host.querySelector('[aria-label="Patient timeline"]').textContent).toContain('Ward round')
-    expect(tabs()).toEqual(['Timeline', 'Visits', 'Documents', 'Allergies', 'Medicines'])
+    expect(tabs()).toEqual(['Timeline', 'Visits', 'Documents', 'Allergies', 'Medicines', 'Results'])
   })
 
   it('reception sees the timeline, visits and duplicates, but not documents or allergies', async () => {
@@ -167,5 +173,18 @@ describe('PatientRecord', () => {
     expect(list).toContain('prescribed 18 · dispensed 10 · 8 to supply')
     expect(list).toContain('Partly dispensed')
     expect(repo.patientMedications).toHaveBeenCalledWith('c1')
+  })
+
+  it('doctors see released results across the patient\'s visits (carehub_20270216)', async () => {
+    const repo = fakeRepo()
+    await mount(repo)
+    await openAda()
+    await click(tab('Results'))
+    const lab = host.querySelector('[aria-label="Lab results"]').textContent
+    expect(lab).toContain('Glucose test')
+    expect(lab).toContain('Critically low')
+    expect(lab).toContain('validated by Sade Scientist · reviewed by Dr Dayo')
+    expect(host.querySelector('[aria-label="Imaging reports"]').textContent).toContain('Findings: Clear')
+    expect(repo.patientResults).toHaveBeenCalledWith('c1')
   })
 })

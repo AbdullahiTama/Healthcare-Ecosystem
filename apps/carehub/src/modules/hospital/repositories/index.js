@@ -258,13 +258,57 @@ export function createHospitalRepository(request = sbFetch) {
     labRequestDetail(requestId) {
       return rpc('hospital_lab_request_detail', { p_request_id: requestId })
     },
-    /** Enters (or corrects, or amends, with a reason) the results of one line. The database works out the flags. */
-    recordLabResults({ itemId, values, reason = null }) {
-      return rpc('record_lab_results', { p_item_id: itemId, p_values: values, p_reason: reason })
+    /** Enters (or changes, or amends, with a reason) the results of one line, with comments. The database works out the flags. */
+    recordLabResults({ itemId, values, reason = null, comment = null, comments = null }) {
+      return rpc('record_lab_results', { p_item_id: itemId, p_values: values, p_reason: reason, p_comment: comment, p_comments: comments })
     },
-    /** Releases entered results (validation). */
+    /** Validates completed results (an authorised laboratory member); released at once if the hospital chooses. */
+    validateLabResults(itemIds, note = null) {
+      return rpc('validate_lab_results', { p_item_ids: itemIds, p_note: note })
+    },
+    /** Releases validated results to the clinician. */
     releaseLabResults(itemIds) {
       return rpc('release_lab_results', { p_item_ids: itemIds })
+    },
+    /** Accepts requested tests (when the hospital uses acceptance). */
+    acceptLabItems(itemIds) {
+      return rpc('accept_lab_items', { p_item_ids: itemIds })
+    },
+    /** Records a specimen collected for tests of one order (type defaults to the catalogue's; time defaults to now). */
+    collectSpecimen({ itemIds, specimenType = null, collectedAt = null }) {
+      return rpc('collect_specimen', { p_item_ids: itemIds, p_specimen_type: specimenType, p_collected_at: collectedAt })
+    },
+    /** Records receipt of a specimen in the laboratory. */
+    receiveSpecimen(specimenId) {
+      return rpc('receive_specimen', { p_specimen_id: specimenId })
+    },
+    /** Rejects a specimen with a reason; its tests wait for a new collection. */
+    rejectSpecimen({ specimenId, reason }) {
+      return rpc('reject_specimen', { p_specimen_id: specimenId, p_reason: reason })
+    },
+    /** Starts processing tests whose specimen was received (when the hospital uses that step). */
+    startLabProcessing(itemIds) {
+      return rpc('start_lab_processing', { p_item_ids: itemIds })
+    },
+    /** Tests waiting for a specimen (laboratory or nurse; no results). */
+    specimensToCollect(businessId) {
+      return rpc('hospital_specimens_to_collect', { p_business_id: businessId })
+    },
+    /** Open and escalated critical results (doctors and the laboratory). */
+    criticalAlerts(businessId) {
+      return rpc('hospital_critical_alerts', { p_business_id: businessId })
+    },
+    /** Escalates critical results past the hospital's time to acknowledge; returns how many. */
+    escalateCriticalAlerts(businessId) {
+      return rpc('hospital_escalate_critical_alerts', { p_business_id: businessId })
+    },
+    /** Records contact about a critical result (for example, a call to the clinician). */
+    recordCriticalContact({ alertId, note }) {
+      return rpc('record_critical_contact', { p_alert_id: alertId, p_note: note })
+    },
+    /** The patient's released results across their visits (doctors). Audited. */
+    patientResults(clientId) {
+      return rpc('hospital_patient_results', { p_client_id: clientId })
     },
     /** Cancels a test not yet released, with a reason (doctor or lab). */
     cancelLabItem({ itemId, reason }) {

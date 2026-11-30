@@ -61,6 +61,9 @@ beforeAll(async () => {
   await activateAs(OWNER, 'terminology', 'lab_test.glucose', GLUCOSE)
   await activateAs(OWNER, 'terminology', 'lab_test.panel_a', PANEL)
   await activateAs(OWNER, 'terminology', 'imaging.cxr', CXR)
+  // This suite is about ordering and review: results are entered without a specimen step (the laboratory lifecycle,
+  // specimens included, is hospitalLaboratory.db.test.js).
+  await activateAs(OWNER, 'workflow', 'lab_lifecycle', { require_specimen: false })
 })
 
 /** Statements in one rolled-back transaction; each [email|null, sql] runs as that user (null: the database owner). */
@@ -96,7 +99,9 @@ const REQ = `(select id from lab_requests where patient_id = '${PT(1)}' and id <
 const ITEM = (name) => `(select id from lab_order_items where lab_request_id = ${REQ} and test_name = '${name}')`
 const SCAN = `(select id from imaging_requests where patient_id = '${PT(1)}' and imaging_key = 'imaging.cxr' order by created_at desc limit 1)`
 const record = (name, values, reason = null) => `select record_lab_results(${ITEM(name)}, ${j(values)}, ${reason == null ? 'null' : `'${reason}'`}) r`
-const release = (...names) => `select release_lab_results(array[${names.map(ITEM).join(', ')}]) r`
+// Validation, then release (results are never released straight from entry).
+const ids = (names) => `array[${names.map(ITEM).join(', ')}]::uuid[]`
+const release = (...names) => `select release_lab_results(${ids(names)}) r from (select validate_lab_results(${ids(names)})) v`
 const report = (reason = null) => `select report_imaging(${SCAN}, 'Clear lung fields', 'Normal study', 'PA view', 'https://pacs.example/1', ${reason == null ? 'null' : `'${reason}'`}) r`
 const visitStatus = [null, `select status from encounters where id = '${PT(1)}'`]
 const flags = (name) => `select component_code c, flag from lab_result_values where item_id = ${ITEM(name)}
@@ -178,14 +183,14 @@ describe('the loop: order → result → release → back to the doctor → ackn
     expect(r[0].rows[0].r).toMatchObject({ status: 'at_lab', sent: ['lab', 'imaging'] })
     expect(r[1].rows).toEqual([{ status: 'at_lab' }])
     expect(r[2].rows).toEqual([
-      { test_name: 'Glucose test', catalogued: true, status: 'ordered' },
-      { test_name: 'Panel A', catalogued: true, status: 'ordered' },
-      { test_name: 'Malaria smear', catalogued: false, status: 'ordered' },
+      { test_name: 'Glucose test', catalogued: true, status: 'requested' },
+      { test_name: 'Panel A', catalogued: true, status: 'requested' },
+      { test_name: 'Malaria smear', catalogued: false, status: 'requested' },
     ])
     expect(r[3].rows).toEqual([{ priority: 'urgent', notes: 'Fasting' }])
     expect(r[4].rows).toEqual([{ scan_type: 'Chest X-ray', modality: 'X-ray', body_part: 'Chest', clinical_info: 'Cough', status: 'pending' }])
     expect(r[5].rows).toEqual([{ n: 3 }])
-    expect(r[6].rows[0].r).toMatchObject({ status: 'resulted', flags: { glucose: 'critical_low' } })
+    expect(r[6].rows[0].r).toMatchObject({ status: 'completed', flags: { glucose: 'critical_low' } })
     expect(r[9].rows).toEqual([{ c: 'glucose', flag: 'critical_low' }])
     expect(r[10].rows).toEqual([{ c: 'a', flag: 'normal' }, { c: 'b', flag: 'abnormal' }, { c: 'c', flag: null }]) // female range applied
     expect(r[11].rows).toEqual([{ c: 'result', flag: null }])
@@ -209,7 +214,7 @@ describe('the loop: order → result → release → back to the doctor → ackn
     expect(r[24].rows).toEqual([{ n: 0 }])
     expect(r[25].rows[0].r).toEqual({ acknowledged: 0 })
     expect(r[26].rows).toEqual([{ n: 4 }]) // three new lines and the seeded FBC
-    expect(r[27].rows[0].e).toBe('edit:lab_result,edit:lab_result,edit:lab_result,release:lab_request,edit:imaging_report,release:imaging_report,sign:result_acknowledgement,sign:result_acknowledgement,sign:result_acknowledgement,sign:result_acknowledgement')
+    expect(r[27].rows[0].e).toBe('edit:lab_result,edit:lab_result,edit:lab_result,approve:lab_result,approve:lab_result,approve:lab_result,release:lab_request,edit:imaging_report,release:imaging_report,sign:result_acknowledgement,sign:result_acknowledgement,sign:result_acknowledgement,sign:result_acknowledgement')
   })
 
   it('when the last order is done the visit returns to the doctor, with a note that says so (no values in it)', async () => {
@@ -279,11 +284,12 @@ describe('entry rules, corrections and amendments', () => {
       [LABTECH, record('Glucose test', { glucose: 45 })],                         // 10 amend without a reason
       [LABTECH, record('Glucose test', { glucose: 45 }, 'Repeat analysis')],      // 11
       [null, `select status, result_version from lab_order_items where id = ${ITEM('Glucose test')}`], // 12
-      [DOCTOR, `select count(*)::int n from hospital_results_inbox('${BIZ}') where name = 'Glucose test'`], // 13 resulted again: not in the inbox
+      [DOCTOR, `select count(*)::int n from hospital_results_inbox('${BIZ}') where name = 'Glucose test'`], // 13 the released version still waits for review
       [LABTECH, release('Glucose test')],                                         // 14
       [DOCTOR, `select critical, amended, result_version from hospital_results_inbox('${BIZ}') where name = 'Glucose test'`], // 15
-      [null, `select entry_no, value_numeric::text v, reason from lab_result_values where item_id = ${ITEM('Glucose test')} order by entry_no`], // 16
-      [LABTECH, release('Glucose test')],                                         // 17 nothing waiting
+      [null, `select v.entry_no, v.value_numeric::text v, e.reason from lab_result_values v join lab_result_entries e on e.item_id = v.item_id and e.entry_no = v.entry_no
+              where v.item_id = ${ITEM('Glucose test')} order by v.entry_no`], // 16
+      [LABTECH, `select release_lab_results(${ids(['Glucose test'])})`],          // 17 nothing validated
     ])
     expect(r[1].error).toMatch(/Enter Glucose as a number/)
     expect(r[2].error).toMatch(/Choose one of the answers for Screen B/)
@@ -294,13 +300,13 @@ describe('entry rules, corrections and amendments', () => {
     expect(r[8].rows[0].r).toMatchObject({ entry_no: 2 })
     expect(r[10].error).toMatch(/reason for amending a released result/)
     expect(r[11].rows[0].r).toMatchObject({ entry_no: 3, amended: true })
-    expect(r[12].rows).toEqual([{ status: 'resulted', result_version: 1 }])
-    expect(r[13].rows).toEqual([{ n: 0 }])
+    expect(r[12].rows).toEqual([{ status: 'completed', result_version: 1 }])
+    expect(r[13].rows).toEqual([{ n: 1 }])
     expect(r[15].rows).toEqual([{ critical: true, amended: true, result_version: 2 }])
     expect(r[16].rows).toEqual([
       { entry_no: 1, v: '12', reason: null }, { entry_no: 2, v: '13', reason: 'Transcription error' }, { entry_no: 3, v: '45', reason: 'Repeat analysis' },
     ])
-    expect(r[17].error).toMatch(/no results waiting for release/)
+    expect(r[17].error).toMatch(/cannot be released; results are released once validated/)
   })
 
   it('an amended report is released again and needs acknowledging again', async () => {
@@ -326,26 +332,30 @@ describe('entry rules, corrections and amendments', () => {
   })
 })
 
-describe('two-person release, when the hospital turns it on', () => {
-  it('the person who entered cannot release; another member can (lab and imaging)', async () => {
+describe('a second person, when the hospital requires one', () => {
+  it('the person who entered cannot validate lab results (lab_lifecycle) or release an imaging report (results_release)', async () => {
     const r = await steps([
+      [OWNER, `select hospital_config_transition((hospital_config_create_draft('${BIZ}', 'workflow', 'lab_lifecycle', '{"require_specimen": false, "validator_must_differ": true}', 't') ->> 'id')::uuid, 'approve') ->> 'id' id`],
+      [OWNER, `select hospital_config_transition((select id from hospital_config_versions where config_key = 'lab_lifecycle' and status = 'approved'), 'activate') ->> 'status' s`],
       [OWNER, `select hospital_config_transition((hospital_config_create_draft('${BIZ}', 'workflow', 'results_release', '{"two_person_release": true}', 't') ->> 'id')::uuid, 'approve') ->> 'id' id`],
       [OWNER, `select hospital_config_transition((select id from hospital_config_versions where config_key = 'results_release' and status = 'approved'), 'activate') ->> 'status' s`],
       consult(),
       [LABTECH, record('Malaria smear', { result: 'Seen' })],
-      [LABTECH, release('Malaria smear')],
-      [LAB_B, release('Malaria smear')],
+      [LABTECH, `select validate_lab_results(${ids(['Malaria smear'])})`],
+      [LAB_B, `select validate_lab_results(${ids(['Malaria smear'])}) ->> 'validated' n`],
+      [LABTECH, `select release_lab_results(${ids(['Malaria smear'])}) ->> 'critical' c`],
       [RADIOGRAPHER, report()],
       [RADIOGRAPHER, `select release_imaging(${SCAN})`],
       [RADIO_B, `select release_imaging(${SCAN}) ->> 'status' s`],
-      [null, `select resulted_by_name, released_by_name from lab_order_items where id = ${ITEM('Malaria smear')}`],
+      [null, `select resulted_by_name, validated_by_name, released_by_name from lab_order_items where id = ${ITEM('Malaria smear')}`],
     ])
     expect(r[1].rows).toEqual([{ s: 'active' }])
-    expect(r[4].error).toMatch(/Another member of the laboratory must release/)
-    expect(r[5].rows[0].r).toMatchObject({ critical: false })
-    expect(r[7].error).toMatch(/Another member of imaging must release/)
-    expect(r[8].rows).toEqual([{ s: 'completed' }])
-    expect(r[9].rows).toEqual([{ resulted_by_name: 'Lanre Lab', released_by_name: 'Second Lab' }])
+    expect(r[6].error).toMatch(/Another member of the laboratory must validate/)
+    expect(r[7].rows).toEqual([{ n: '1' }])
+    expect(r[8].rows).toEqual([{ c: 'false' }])
+    expect(r[10].error).toMatch(/Another member of imaging must release/)
+    expect(r[11].rows).toEqual([{ s: 'completed' }])
+    expect(r[12].rows).toEqual([{ resulted_by_name: 'Lanre Lab', validated_by_name: 'Second Lab', released_by_name: 'Lanre Lab' }])
   })
 })
 
@@ -365,7 +375,7 @@ describe('ordering on an open visit, and cancellation', () => {
       [NURSE, `select cancel_lab_item(${GL}, 'x')`],
       [LABTECH, `select cancel_lab_item(${GL}, 'Sample haemolysed; recollect') ->> 'status' s`],
       [LABTECH, `select record_lab_results(${GL}, '{"glucose": 12}', null)`],
-      [LABTECH, `select release_lab_results(array[${GL}])`],
+      [LABTECH, `select release_lab_results(array[${GL}]::uuid[])`],
       [null, `update encounters set status = 'discharged', closed_at = now() where id = '${PT(1)}'`],
       [DOCTOR, `select place_orders('${PT(1)}', ${j({ tests: ['X'] })}, '[]')`],
     ])
@@ -379,7 +389,7 @@ describe('ordering on an open visit, and cancellation', () => {
     expect(r[8].error).toMatch(/Only a doctor or the laboratory/)
     expect(r[9].rows).toEqual([{ s: 'cancelled' }])
     expect(r[10].error).toMatch(/cancelled/)
-    expect(r[11].error).toMatch(/no results waiting/)
+    expect(r[11].error).toMatch(/cannot be released/)
     expect(r[13].error).toMatch(/open and has been seen/)
   })
 })
@@ -443,9 +453,9 @@ describe('integrity: recorded results never change', () => {
       [null, `update lab_order_items set test_name = 'Other' where id = ${ITEM('Malaria smear')}`],
       [null, `delete from lab_order_items where id = ${ITEM('Malaria smear')}`],
       [null, `update lab_order_items set result_version = 0 where id = ${ITEM('Malaria smear')}`],
-      [null, `update lab_order_items set status = 'ordered' where id = ${ITEM('Glucose test')}`],
+      [null, `update lab_order_items set status = 'requested' where id = ${ITEM('Glucose test')}`],
       [LABTECH, `select cancel_lab_item(${ITEM('Glucose test')}, 'x')`],
-      [null, `update lab_order_items set status = 'ordered' where id = ${ITEM('Glucose test')}`],
+      [null, `update lab_order_items set status = 'requested' where id = ${ITEM('Glucose test')}`],
     ])
     expect(r[6].error).toMatch(/cannot be changed/)
     expect(r[7].error).toMatch(/cannot be deleted/)
@@ -498,7 +508,7 @@ describe('compatibility with the deployed screens, and stand-alone laboratories'
       [null, `select test_name, test_key from lab_order_items where lab_request_id = ${REQ} order by line_no`],
       [null, `select scan_type, body_part, imaging_key from imaging_requests where patient_id = '${PT(1)}' and scan_type like 'Ultra%'`],
     ])
-    expect(r[0].rows).toEqual([{ test_name: 'FBC', status: 'ordered' }])
+    expect(r[0].rows).toEqual([{ test_name: 'FBC', status: 'requested' }])
     expect(r[1].rows).toEqual([{ s: 'completed' }])
     expect(r[2].rows).toEqual([{ status: 'released', value_text: 'Normal', result_version: 1 }])
     expect(r[3].rows).toEqual([{ s: 'completed' }])

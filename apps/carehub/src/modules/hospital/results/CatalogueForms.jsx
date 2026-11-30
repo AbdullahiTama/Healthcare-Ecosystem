@@ -16,10 +16,30 @@ const KIND_OPTIONS = [{ value: 'numeric', label: 'Number' }, { value: 'choice', 
 const SEX_OPTIONS = [{ value: 'any', label: 'Any sex' }, { value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }]
 const MARK_OPTIONS = [{ value: 'none', label: 'Normal' }, { value: 'abnormal', label: 'Abnormal' }, { value: 'critical', label: 'Critical' }]
 
-export const isCatalogueKey = (key = '') => key.startsWith('lab_test.') || key.startsWith('imaging.') || key === 'results_release'
+export const isCatalogueKey = (key = '') => key.startsWith('lab_test.') || key.startsWith('imaging.') || key === 'results_release' || key === 'lab_lifecycle'
+
+// The laboratory workflow's optional steps and rules (workflow / lab_lifecycle), with what each means.
+const LIFECYCLE_STEPS = [
+  ['require_acceptance', 'The laboratory accepts each test before a specimen is collected'],
+  ['require_specimen', 'Results are entered only from a received specimen'],
+  ['processing_step', 'Tests are marked as processing before results are entered'],
+  ['validator_must_differ', 'Results are validated by someone other than the person who entered them'],
+  ['release_on_validation', 'Validated results are released to the clinician at once (no separate release)'],
+]
+const LIFECYCLE_DEFAULTS = { require_specimen: true }
+const roleList = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean)
 
 export function CatalogueView({ configKey, def = {} }) {
   const li = { fontSize: 13, color: navy }
+  if (configKey === 'lab_lifecycle') {
+    return (
+      <ul style={{ margin: 0, paddingLeft: 18 }}>
+        {LIFECYCLE_STEPS.map(([k, label]) => <li key={k} style={li}>{(def[k] ?? LIFECYCLE_DEFAULTS[k] ?? false) ? 'Yes' : 'No'}: {label.toLowerCase()}</li>)}
+        <li style={li}>Validated by: {(def.validator_roles || []).length ? def.validator_roles.join(', ') : 'any member of the laboratory'}</li>
+        <li style={li}>Critical results: {def.critical_ack_minutes ? `escalated if not acknowledged within ${def.critical_ack_minutes} minutes, to ${(def.escalate_to_roles || []).length ? def.escalate_to_roles.join(', ') : 'every doctor'}` : 'no time set (not escalated)'}</li>
+      </ul>
+    )
+  }
   if (configKey === 'results_release') {
     return <div style={li}>{def.two_person_release ? 'A second member of the laboratory or imaging releases results the first entered.' : 'The person who enters results may release them.'}</div>
   }
@@ -44,6 +64,22 @@ export function CatalogueView({ configKey, def = {} }) {
 }
 
 export function CatalogueForm({ configKey, value, onChange }) {
+  if (configKey === 'lab_lifecycle') {
+    return (
+      <div style={{ display: 'grid', gap: 6 }}>
+        {LIFECYCLE_STEPS.map(([k, label]) => <Check key={k} id={`lc-${k}`} label={label} checked={value[k] ?? LIFECYCLE_DEFAULTS[k] ?? false} onChange={(v) => onChange({ ...value, [k]: v })} />)}
+        <div style={row}>
+          <Inp id='lc-validators' label='Roles that validate (comma-separated; empty: any laboratory member)' value={(value.validator_roles || []).join(', ')}
+            onChange={(v) => onChange({ ...value, validator_roles: roleList(v) })} />
+          <Inp id='lc-minutes' label='Minutes to acknowledge a critical result (empty: no escalation)' value={value.critical_ack_minutes ?? ''}
+            onChange={(v) => onChange({ ...value, critical_ack_minutes: num(v) })} />
+          <Inp id='lc-escalate' label='Escalate to roles (comma-separated; empty: every doctor)' value={(value.escalate_to_roles || []).join(', ')}
+            onChange={(v) => onChange({ ...value, escalate_to_roles: roleList(v) })} />
+        </div>
+        <div style={muted}>Critical limits themselves are set on each test in the lab test catalogue; nothing is critical unless your catalogue says so.</div>
+      </div>
+    )
+  }
   if (configKey === 'results_release') {
     return <Check id='rr-two' label='A second person releases results (the person who entered them cannot)' checked={value.two_person_release} onChange={(v) => onChange({ ...value, two_person_release: v })} />
   }

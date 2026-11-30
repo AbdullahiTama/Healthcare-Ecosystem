@@ -10,6 +10,7 @@ import DoctorContext from '../../../modules/hospital/nursing/DoctorContext'
 import PharmacyQueries from '../../../modules/hospital/pharmacy/PharmacyQueries'
 import { LabOrderPicker, ImagingOrderPicker, emptyScan } from '../../../modules/hospital/results/OrderPicker'
 import { ResultsInbox, VisitResults } from '../../../modules/hospital/results/ResultsReview'
+import { CriticalPanel } from '../../../modules/hospital/results/LabWorkspace'
 import { fmt } from '../../../lib/utils'
 import { theme } from '../../../styles/theme'
 import { Card, SectionHead, Inp, Sel, Textarea, GhostBtn, TealBtn, Avatar, Loading, Empty, ErrorState, Pill, StatusBadge, DetailHeader, useToast, Toast } from '../../../components/ui'
@@ -61,6 +62,8 @@ export default function Doctor({ brand, products }) {
     hospitalRepository.clinicalForms(brand.id)
       .then(raw => { if (live) setTemplates(clinicalForms(raw).templates) })
       .catch(e => { console.warn('[Doctor] templates not loaded; the core form is used', e?.message || e) })
+    // Critical results past the hospital's time to acknowledge are escalated whenever a doctor opens the queue.
+    hospitalRepository.escalateCriticalAlerts(brand.id).catch(e => { console.warn('[Doctor] escalation check failed', e?.message || e) })
     // The catalogue: a failed load leaves ordering by name.
     hospitalRepository.catalogue(brand.id)
       .then(raw => { if (live) setCatalogue(catalogueFrom(raw)) })
@@ -406,6 +409,7 @@ export default function Doctor({ brand, products }) {
   return (
     <div>
       <SectionHead title='Doctor Consultation' sub='Patients waiting to see doctor' />
+      <CriticalPanel businessId={brand?.id} repository={hospitalRepository} toast={showToast} title='Critical results to acknowledge' />
       <ResultsInbox businessId={brand?.id} onOpen={pid => {
         const p = patients.find(x => x.id === pid)
         if (p) openPatient(p)
