@@ -12,6 +12,7 @@ import { medicationRows } from './services/pharmacy'
 import { labLine, scanFrom } from './services/results'
 import { ValuesTable } from './results/LabWorkspace'
 import { ReportView } from './results/ImagingWorkspace'
+import { VisitDocuments } from './results/ResultsReview'
 
 // Patient Records (Hospital Model: patient and encounter foundation, carehub_20270212). Find a patient, confirm who
 // they are, then their longitudinal record at this hospital: a clinical context panel, the typed timeline, their
@@ -192,7 +193,7 @@ function RecordView({ patient, businessId, sections, repository, toast, onClose 
         {tab === 'documents' && <DocumentsTab clientId={clientId} visits={visits.data || []} canWrite={sections.writeDocuments} repository={repository} toast={toast} />}
         {tab === 'allergies' && <AllergiesTab allergies={allergies} visit={openVisit || (visits.data || [])[0]} canWrite={sections.writeAllergies} repository={repository} toast={toast} />}
         {tab === 'medications' && <MedicationsTab clientId={clientId} repository={repository} />}
-        {tab === 'results' && <ResultsTab clientId={clientId} repository={repository} />}
+        {tab === 'results' && <ResultsTab clientId={clientId} repository={repository} toast={toast} />}
         {tab === 'duplicates' && <DuplicatesTab patient={patient} businessId={businessId} canMerge={sections.merge} repository={repository} toast={toast} />}
       </div>
     </div>
@@ -650,8 +651,9 @@ function MedicationsTab({ clientId, repository }) {
   )
 }
 
-/** Released lab results and imaging reports across the patient's visits (carehub_20270216; doctors). Newest first. */
-function ResultsTab({ clientId, repository }) {
+/** Released lab results and imaging reports across the patient's visits (carehub_20270216; doctors), newest first, and
+ * the issued report documents (carehub_20270217), viewable and printable exactly as issued. */
+function ResultsTab({ clientId, repository, toast }) {
   const load = useLoad(async () => {
     const raw = await repository.patientResults(clientId)
     return { lab: (raw?.lab || []).map(labLine), imaging: (raw?.imaging || []).map(scanFrom) }
@@ -662,6 +664,7 @@ function ResultsTab({ clientId, repository }) {
   if (!lab.length && !imaging.length) return <Empty icon={<Microscope size={40} />} message='No released results at this hospital.' />
   return (
     <div style={{ display: 'grid', gap: '8px' }}>
+      <VisitDocuments clientId={clientId} repository={repository} toast={toast} title='Report documents (all visits)' />
       {lab.length > 0 && (
         <ul aria-label='Lab results' style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '8px' }}>
           {lab.map((l) => (
@@ -682,8 +685,9 @@ function ResultsTab({ clientId, repository }) {
         <ul aria-label='Imaging reports' style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '8px' }}>
           {imaging.map((s) => (
             <li key={s.id}>
-              <div style={{ fontWeight: 800, color: navy, marginBottom: 4 }}>{s.name}</div>
+              <div style={{ fontWeight: 800, color: navy, marginBottom: 4 }}>{s.name}{s.version > 1 ? ' (amended)' : ''}</div>
               {s.latest && <ReportView report={s.latest} />}
+              <div style={panelText}>{[s.accessionNo, s.verifiedBy ? `verified by ${s.verifiedBy}` : '', s.releasedAt ? `released ${String(s.releasedAt).slice(0, 16).replace('T', ' ')}` : ''].filter(Boolean).join(' · ')}</div>
             </li>
           ))}
         </ul>

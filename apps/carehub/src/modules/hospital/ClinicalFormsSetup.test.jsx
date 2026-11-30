@@ -92,12 +92,29 @@ describe('ClinicalFormsSetup', () => {
     await mount(repo)
     expect(host.textContent).toContain('Lab test catalogue (0)')
     expect(host.textContent).toContain('Laboratory workflow')
-    expect(host.textContent).toContain('Release of imaging reports')
+    expect(host.textContent).toContain('Radiology workflow')
+    expect(host.textContent).toContain('Imaging integration (RIS / PACS)')
+    expect(host.textContent).not.toContain('Release of imaging reports')
     await click(buttons('New lab test')[0])
     await type(byId('new-lab'), 'Blood glucose (random)')
     await click(buttons('Create draft')[0])
     expect(repo.createConfigDraft).toHaveBeenCalledWith('biz-1', { type: 'terminology', key: 'lab_test.blood_glucose_random',
       definition: { name: 'Blood glucose (random)', components: [{ code: 'result', label: 'Blood glucose (random)', kind: 'numeric' }] }, note: 'New lab test' })
+  })
+
+  it('sets up the radiology workflow: a draft with the owner-chosen defaults, then its own roles that verify', async () => {
+    const draft = { id: 'v7', config_type: 'workflow', config_key: 'imaging_lifecycle', version: 1, status: 'draft',
+      definition: { require_scheduling: false, verifier_must_differ: true, verifier_roles: [] } }
+    const repo = fakeRepo([draft])
+    await mount(repo)
+    expect(host.textContent).toContain('No: an examination is scheduled before it is performed')
+    expect(host.textContent).toContain('Yes: a report is verified by someone other than the person who wrote it')
+    await click(buttons('Edit draft')[0])
+    await act(async () => { byId('il-require_scheduling').click() })
+    await type(byId('il-verifiers'), 'Radiologist, Consultant Radiologist')
+    await click(buttons('Save draft')[0])
+    expect(repo.updateConfigDraft).toHaveBeenCalledWith('v7', { definition: { require_scheduling: true, verifier_must_differ: true,
+      verifier_roles: ['Radiologist', 'Consultant Radiologist'] } })
   })
 
   it('edits a lab test\'s ranges; limits out of order are refused before saving', async () => {

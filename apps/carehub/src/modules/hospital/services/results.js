@@ -1,4 +1,5 @@
 import { asList } from './index'
+import { examStatusOf } from './radiology'
 
 // Catalogues, orders, results and review (carehub_20270216_hospital_orders_results). Pure functions shared by the setup
 // screen, the Doctor, the Lab and Imaging. The database is the authority on flags; flagPreview mirrors its rule only so
@@ -57,7 +58,6 @@ export function nextSteps(line, lifecycle) {
     cancel: !DONE.includes(st) && !(line?.version > 0),
   }
 }
-export const SCAN_STATUS_LABEL = { pending: 'Waiting for the report', reported: 'Waiting for release', completed: 'Released', cancelled: 'Cancelled' }
 
 /** The hospital's active catalogue (hospital_catalogue) split into lab tests and imaging procedures. */
 export function catalogueFrom(rows) {
@@ -200,8 +200,16 @@ export function catalogueProblem(type, key, def = {}) {
     if (new Set(comps.map((c) => c.code)).size !== comps.length) return 'Each component needs its own code.'
   } else if (type === 'terminology' && key.startsWith('imaging.')) {
     if (!str(def.name) || !str(def.modality)) return 'An imaging procedure has a name and a modality.'
-  } else if (type === 'workflow' && key === 'results_release') {
-    if (typeof def.two_person_release !== 'boolean') return 'Say whether results need a second person to release them.'
+  } else if (type === 'workflow' && key === 'imaging_lifecycle') {
+    if (Object.keys(def).some((k) => !['require_scheduling', 'verifier_must_differ', 'verifier_roles'].includes(k))) {
+      return 'The radiology workflow has: scheduling required, a second person to verify, and the roles that verify.'
+    }
+    for (const k of ['require_scheduling', 'verifier_must_differ']) if (def[k] != null && typeof def[k] !== 'boolean') return 'Each radiology workflow setting is on or off.'
+    if (def.verifier_roles != null && (!Array.isArray(def.verifier_roles) || def.verifier_roles.length > 20 || def.verifier_roles.some((r) => !str(r) || str(r).length > 60))) {
+      return 'Roles are listed by name (up to 20).'
+    }
+  } else if (type === 'workflow' && key === 'imaging_integration') {
+    if (typeof def.enabled !== 'boolean' || str(def.system).length > 60) return 'The imaging integration is on or off, with optionally the name of the system it feeds.'
   } else if (type === 'workflow' && key === 'lab_lifecycle') {
     for (const k of ['require_acceptance', 'require_specimen', 'processing_step', 'release_on_validation', 'validator_must_differ']) {
       if (def[k] != null && typeof def[k] !== 'boolean') return 'Each laboratory workflow step is on or off.'
@@ -248,15 +256,22 @@ export function labLine(raw) {
 export function scanFrom(raw) {
   const reports = asList(raw?.reports).map((r) => ({
     entryNo: r.entry_no, technique: str(r.technique), findings: str(r.findings), impression: str(r.impression), url: str(r.report_url),
-    reason: str(r.reason), by: str(r.by), at: str(r.at),
+    reason: str(r.reason), by: str(r.by), role: str(r.role), at: str(r.at),
   }))
   const version = Number(raw?.result_version || 0)
   const acks = asList(raw?.acknowledgements)
   return {
     id: raw?.id, patientId: raw?.patient_id, name: [str(raw?.scan_type), str(raw?.body_part)].filter(Boolean).join(' · ') || 'Scan',
+    examName: str(raw?.scan_type) || 'Scan', bodyRegion: str(raw?.body_part),
     modality: str(raw?.modality), clinicalInfo: str(raw?.clinical_info), preparation: str(raw?.preparation), status: raw?.status || '',
-    catalogued: !!raw?.catalogued, requestedBy: str(raw?.requested_by), createdAt: str(raw?.created_at),
-    reportedBy: str(raw?.reported_by_name), releasedBy: str(raw?.released_by_name), releasedAt: str(raw?.released_at),
+    examStatus: examStatusOf(raw || {}), priority: raw?.priority === 'urgent' ? 'urgent' : 'routine', accessionNo: str(raw?.accession_no),
+    catalogued: !!raw?.catalogued, requestedBy: str(raw?.requested_by), requestingDepartment: str(raw?.requesting_department), createdAt: str(raw?.created_at),
+    scheduledFor: str(raw?.scheduled_for), scheduledLocation: str(raw?.scheduled_location), scheduleNote: str(raw?.schedule_note),
+    scheduledBy: str(raw?.scheduled_by_name), performedAt: str(raw?.performed_at), performedBy: str(raw?.performed_by_name),
+    reportedBy: str(raw?.reported_by_name), verifiedBy: str(raw?.verified_by_name), verifiedAt: str(raw?.verified_at),
+    releasedBy: str(raw?.released_by_name), releasedAt: str(raw?.released_at),
+    studyUid: str(raw?.study_instance_uid), viewerUrl: str(raw?.viewer_url), latestEntryById: raw?.latest_entry_by_id || null,
+    pendingAmendment: !!raw?.pending_amendment,
     cancelledBy: str(raw?.cancelled_by_name), cancelReason: str(raw?.cancel_reason), version,
     latest: reports[0] || null, earlier: reports.slice(1), acknowledged: version > 0 && acks.some((a) => Number(a.version) === version), acks,
   }
@@ -266,7 +281,7 @@ export function scanFrom(raw) {
 export function visitResults(raw) {
   const lab = asList(raw?.lab).map(labLine)
   const imaging = asList(raw?.imaging).map(scanFrom)
-  const open = [...lab.filter((l) => !DONE.includes(l.status)), ...imaging.filter((s) => s.status === 'pending' || s.status === 'reported')]
+  const open = [...lab.filter((l) => !DONE.includes(l.status)), ...imaging.filter((s) => !['released', 'cancelled'].includes(s.examStatus))]
   return { lab, imaging, pending: open.length }
 }
 
@@ -308,18 +323,6 @@ export function labWorklist(rows, view = 'pending') {
   }[view]
   if (match) return list.filter((r) => r.items.some(match))
   return list.filter((r) => r.items.every((i) => DONE.includes(i.status)))
-}
-
-/** The imaging worklist (hospital_imaging_worklist) by view. */
-export function imagingWorklist(rows, view = 'report') {
-  const list = asList(rows).map((r) => ({
-    id: r.id, patientId: r.patient_id, patientName: str(r.patient_name) || 'Patient', regNo: str(r.reg_no), status: r.status,
-    name: [str(r.scan_type), str(r.body_part)].filter(Boolean).join(' · ') || 'Scan', modality: str(r.modality), requestedBy: str(r.requested_by),
-    createdAt: str(r.created_at), catalogued: !!r.catalogued,
-  }))
-  if (view === 'report') return list.filter((r) => r.status === 'pending')
-  if (view === 'release') return list.filter((r) => r.status === 'reported')
-  return list.filter((r) => r.status === 'completed' || r.status === 'cancelled')
 }
 
 /** The lab and imaging parts of an order, from the picker's state, for place_orders or the consultation. */

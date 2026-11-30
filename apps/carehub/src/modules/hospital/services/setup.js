@@ -93,11 +93,15 @@ export const assignableUnits = (units = []) =>
 const EVENT_LABELS = {
   view: 'Viewed a record', create: 'Created', edit: 'Edited', sign: 'Signed', approve: 'Approved', release: 'Released',
   export: 'Exported', print: 'Printed', disclose: 'Disclosed', permission_change: 'Access changed', config_change: 'Setup changed',
+  // carehub_20270217: report templates and issued reports.
+  upload: 'Uploaded', submit: 'Submitted for review', return: 'Returned for changes', activate: 'Activated', generate: 'Generated',
+  verify: 'Verified', reprint: 'Reprinted',
 }
 const SUBJECT_LABELS = {
   encounter: 'a visit', hospital_units: 'a department, ward or bed', hospital_services: 'a clinical service',
   hospital_facility_settings: 'the unit-scope setting', hospital_staff_assignments: 'a staff assignment', staff: 'a staff member',
-  role: 'a role', config_version: 'a configuration version',
+  role: 'a role', config_version: 'a configuration version', issued_report: 'a report document', imaging_report: 'an imaging report',
+  imaging_request: 'an examination', lab_request: 'a lab request',
 }
 
 /** One audit event in plain words. Detail holds no clinical content, only operation codes and column names. */
@@ -110,5 +114,8 @@ export function auditEventText(e = {}) {
   if (Array.isArray(d.changed) && d.changed.length) extra.push('changed ' + d.changed.map((c) => String(c).replace(/_/g, ' ')).join(', '))
   if (d.role) extra.push('role ' + d.role + (d.previous_role && d.previous_role !== d.role ? ' (was ' + d.previous_role + ')' : ''))
   if (d.config_key) extra.push(d.config_key + (d.version ? ' v' + d.version : ''))
+  if (d.report_no) extra.push(d.report_no + (d.print_no > 1 ? ' (print ' + d.print_no + ')' : ''))
+  if (d.template_key) extra.push('template ' + d.template_key + (d.template_version ? ' v' + d.template_version : ''))
+  if (d.failed) extra.push('failed (' + (d.sqlstate || 'error') + '); the result was still released')
   return { what, subject, extra: extra.join(' · ') }
 }

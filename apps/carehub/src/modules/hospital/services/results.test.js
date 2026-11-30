@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   catalogueFrom, searchCatalogue, pickRange, numericFlag, flagPreview, rangeLabel, resultValues, catalogueProblem, labLine, scanFrom,
-  visitResults, inboxGroups, labWorklist, imagingWorklist, orderPayload, isCritical, lifecycleFrom, nextSteps, criticalAlerts, specimenFrom,
+  visitResults, inboxGroups, labWorklist, orderPayload, isCritical, lifecycleFrom, nextSteps, criticalAlerts, specimenFrom,
   suggestedSpecimen, commentsFrom,
 } from './results'
 
@@ -77,8 +77,11 @@ describe('catalogue checks (mirror the database at approval)', () => {
     expect(catalogueProblem('terminology', 'lab_test.x', { components: [{ code: 'a', label: 'A', kind: 'text' }] })).toMatch(/name/)
     expect(catalogueProblem('terminology', 'imaging.x', { name: 'CXR' })).toMatch(/modality/)
     expect(catalogueProblem('terminology', 'imaging.x', { name: 'CXR', modality: 'X-ray' })).toBe('')
-    expect(catalogueProblem('workflow', 'results_release', { two_person_release: 'yes' })).toMatch(/second person/)
-    expect(catalogueProblem('workflow', 'results_release', { two_person_release: false })).toBe('')
+    expect(catalogueProblem('workflow', 'imaging_lifecycle', { verifier_must_differ: 'yes' })).toMatch(/on or off/)
+    expect(catalogueProblem('workflow', 'imaging_lifecycle', { colour: 'blue' })).toMatch(/scheduling required/)
+    expect(catalogueProblem('workflow', 'imaging_lifecycle', { verifier_roles: ['Radiologist'], require_scheduling: true })).toBe('')
+    expect(catalogueProblem('workflow', 'imaging_integration', { enabled: 'on' })).toMatch(/on or off/)
+    expect(catalogueProblem('workflow', 'imaging_integration', { enabled: true, system: 'RIS' })).toBe('')
     expect(catalogueProblem('workflow', 'lab_lifecycle', { require_specimen: 'yes' })).toMatch(/on or off/)
     expect(catalogueProblem('workflow', 'lab_lifecycle', { critical_ack_minutes: 2 })).toMatch(/5 to 1440/)
     expect(catalogueProblem('workflow', 'lab_lifecycle', { validator_roles: [''] })).toMatch(/Roles/)
@@ -134,8 +137,6 @@ describe('reading the database\'s answers', () => {
     ]
     expect(['pending', 'specimens', 'processing', 'validation', 'release', 'done'].map((v) => labWorklist(rows, v).map((r) => r.id)))
       .toEqual([[1], [1], [2, 3], [2], [3], [4]])
-    const scans = [{ id: 1, status: 'pending' }, { id: 2, status: 'reported' }, { id: 3, status: 'cancelled' }]
-    expect(['report', 'release', 'done'].map((v) => imagingWorklist(scans, v).map((r) => r.id))).toEqual([[1], [2], [3]])
   })
 
   it('reads the hospital\'s workflow with its defaults, and the next steps for a line', () => {

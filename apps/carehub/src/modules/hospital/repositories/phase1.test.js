@@ -19,16 +19,15 @@ describe('hospitalRepository (Phase 1)', () => {
     expect(calls).toEqual([{ path: 'rpc/hospital_my_access', method: 'POST', prefer: undefined, body: { p_business_id: 'biz-1' } }])
   })
 
-  it('records triage, completes lab and imaging requests, and reads the chart through their functions', async () => {
+  it('records triage, completes lab requests, and reads the chart through their functions (the one-step imaging report is withdrawn, carehub_20270217)', async () => {
     const { calls, repo } = recording(createHospitalRepository, {})
     await repo.recordTriage({ patientId: 'p1', vitals: { bp: '120/80' } })
     await repo.completeLabRequest({ requestId: 'l1', results: [{ test_name: 'FBC', result: '12' }], summary: 's' })
-    await repo.completeImagingRequest({ requestId: 'i1', report: 'Normal', reportUrl: 'https://x/1' })
     await repo.encounterSummary('p1')
+    expect(repo.completeImagingRequest).toBeUndefined()
     expect(calls.map((c) => [c.path, c.body])).toEqual([
       ['rpc/record_hospital_triage', { p_patient_id: 'p1', p_vitals: { bp: '120/80' } }],
       ['rpc/complete_lab_request', { p_request_id: 'l1', p_results: [{ test_name: 'FBC', result: '12' }], p_summary: 's' }],
-      ['rpc/complete_imaging_request', { p_request_id: 'i1', p_report: 'Normal', p_report_url: 'https://x/1' }],
       ['rpc/hospital_encounter_summary', { p_patient_id: 'p1' }],
     ])
   })

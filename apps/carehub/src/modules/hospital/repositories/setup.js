@@ -8,6 +8,14 @@ import { sbFetch } from '../../../services/supabase'
 // docs/architecture/Hospital-Phase-1-Foundation.md
 //
 // `request` has sbFetch's shape: (path, options) => Promise<rows>. Tests bind a recording transport.
+// The configuration rows of Hospital Setup › Clinical forms, as a PostgREST or() filter.
+export const CLINICAL_FORMS = [
+  'and(config_type.eq.form,config_key.in.(triage_scale,nursing_observations))',
+  'and(config_type.eq.template,config_key.like.consultation.*)',
+  'and(config_type.eq.terminology,or(config_key.like.lab_test.*,config_key.like.imaging.*))',
+  'and(config_type.eq.workflow,config_key.in.(lab_lifecycle,imaging_lifecycle,imaging_integration))',
+].join(',')
+
 export function createHospitalSetupRepository(request = sbFetch) {
   const json = (body) => JSON.stringify(body)
   const upsert = (table, conflict, body) => request(`${table}?on_conflict=${conflict}`, {
@@ -79,8 +87,11 @@ export function createHospitalSetupRepository(request = sbFetch) {
 
     // Clinical forms (carehub_20270213): versioned definitions in hospital_config_versions (Phase 1). Drafts are written,
     // approved and activated through the database functions; the database checks who may and the definition's shape.
+    // Every type the Clinical forms tab shows: forms, consultation templates, the lab test and imaging catalogue
+    // (terminology) and the laboratory and radiology workflows. (Before carehub_20270217 only forms and templates were
+    // loaded, so catalogue entries and workflow settings never appeared once created.)
     configVersions(businessId) {
-      return request(`hospital_config_versions?business_id=eq.${businessId}&or=(and(config_type.eq.form,config_key.in.(triage_scale,nursing_observations)),and(config_type.eq.template,config_key.like.consultation.*))` +
+      return request(`hospital_config_versions?business_id=eq.${businessId}&or=(${CLINICAL_FORMS})` +
         `&select=id,config_type,config_key,version,status,definition,change_note,created_by_name,created_at,approved_by_name,approved_at,activated_at&order=config_key.asc,version.desc`)
     },
     createConfigDraft(businessId, { type, key, definition, note = '' }) {
@@ -89,8 +100,28 @@ export function createHospitalSetupRepository(request = sbFetch) {
     updateConfigDraft(versionId, { definition, note = null }) {
       return request('rpc/hospital_config_update_draft', { method: 'POST', body: json({ p_version_id: versionId, p_definition: definition, p_change_note: note }) })
     },
-    transitionConfig(versionId, action) {
-      return request('rpc/hospital_config_transition', { method: 'POST', body: json({ p_version_id: versionId, p_action: action }) })
+    /** submit, return (with a note), approve, activate or retire; the note is sent only when given. */
+    transitionConfig(versionId, action, note = null) {
+      return request('rpc/hospital_config_transition', { method: 'POST',
+        body: json({ p_version_id: versionId, p_action: action, ...(note != null ? { p_note: note } : {}) }) })
+    },
+
+    // Report templates (carehub_20270217; docs/architecture/Hospital-Radiology-and-Reports.md): report_layout versions,
+    // with the review state and whether the signed-in member is an author (four-eyes), from the database.
+    reportTemplates(businessId) {
+      return request('rpc/hospital_report_templates', { method: 'POST', body: json({ p_business_id: businessId }) })
+    },
+    /** The approved fields a template may map to, for a report type. */
+    reportFields(type) {
+      return request('rpc/hospital_report_fields', { method: 'POST', body: json({ p_type: type }) })
+    },
+    /** What is wrong with a definition (null when it can be submitted) and its rendering with sample data. */
+    previewReportTemplate(businessId, key, definition) {
+      return request('rpc/preview_report_template', { method: 'POST', body: json({ p_business_id: businessId, p_config_key: key, p_definition: definition }) })
+    },
+    /** A template imported from a file, as a new draft (audited as an upload). */
+    uploadReportTemplate(businessId, key, definition, note = '') {
+      return request('rpc/upload_report_template', { method: 'POST', body: json({ p_business_id: businessId, p_config_key: key, p_definition: definition, p_change_note: note }) })
     },
   }
 }

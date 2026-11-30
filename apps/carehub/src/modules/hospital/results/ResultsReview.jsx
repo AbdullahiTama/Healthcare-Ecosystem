@@ -3,15 +3,19 @@ import { ClipboardCheck } from 'lucide-react'
 import { theme } from '../../../styles/theme'
 import { Card, Inp, TealBtn, GhostBtn, Pill } from '../../../components/ui'
 import { hospitalRepository } from '../repositories'
-import { hospitalErrorMessage } from '../services'
-import { inboxGroups, visitResults, LINE_STATUS_LABEL, LINE_STATUS_TONE, SCAN_STATUS_LABEL, SPECIMEN_STATUS_LABEL } from '../services/results'
+import { hospitalErrorMessage, safeReportHref } from '../services'
+import { inboxGroups, visitResults, LINE_STATUS_LABEL, LINE_STATUS_TONE, SPECIMEN_STATUS_LABEL } from '../services/results'
+import { EXAM_STATUS_LABEL, EXAM_STATUS_TONE } from '../services/radiology'
 import { useLoad, sectionTitle, muted } from '../nursing/shared'
 import { ValuesTable } from './LabWorkspace'
 import { ReportView } from './ImagingWorkspace'
+import { ReportDocuments } from './ReportDocuments'
 
 // The doctor's review of results (carehub_20270216): results released and not yet acknowledged, critical first; and
 // a visit's results, each acknowledged by a doctor (a critical result with a note of the action taken; an amended
 // result again); an order not yet released can be cancelled with a reason. docs/architecture/Hospital-Orders-and-Results.md
+// Radiology examinations show their lifecycle, the released report (kept while an amendment is prepared), the image
+// viewer link, and the visit's issued report documents (carehub_20270217, docs/architecture/Hospital-Radiology-and-Reports.md).
 
 const { navy, border, danger } = theme
 
@@ -84,8 +88,8 @@ export function VisitResults({ patientId, repository = hospitalRepository, toast
     // can be cancelled.
     const releasedNow = type === 'lab_item'
       ? item.version > 0 && item.status !== 'cancelled'
-      : item.version > 0 && (item.status === 'completed' || item.status === 'reported')
-    const open = type === 'lab_item' ? item.version === 0 && !['released', 'reviewed', 'cancelled'].includes(item.status) : (item.status === 'pending' || (item.status === 'reported' && item.version === 0))
+      : item.version > 0 && item.examStatus !== 'cancelled'
+    const open = type === 'lab_item' ? item.version === 0 && !['released', 'reviewed', 'cancelled'].includes(item.status) : (item.version === 0 && !['released', 'cancelled'].includes(item.examStatus))
     if (!(releasedNow && !item.acknowledged) && !open) return item.acknowledged ? <div style={muted}>Acknowledged by {item.acks.filter((a) => Number(a.version) === item.version).map((a) => a.by).join(', ')}</div> : null
     return (
       <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap', marginTop: 6 }} aria-busy={busy === item.id}>
@@ -127,16 +131,30 @@ export function VisitResults({ patientId, repository = hospitalRepository, toast
           <div key={s.id} style={{ padding: '10px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, marginTop: 8 }}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <strong style={{ color: navy }}>Imaging: {s.name}</strong>
-              <Pill label={SCAN_STATUS_LABEL[s.status] || s.status} type={s.status === 'completed' ? 'green' : s.status === 'cancelled' ? 'gray' : 'amber'} />
-              {s.status === 'completed' && s.version > 1 && <Pill label='Amended' type='purple' />}
+              <Pill label={EXAM_STATUS_LABEL[s.examStatus] || s.examStatus} type={EXAM_STATUS_TONE[s.examStatus] || 'gray'} />
+              {s.priority === 'urgent' && <Pill label='Urgent' type='red' />}
+              {s.version > 1 && <Pill label='Amended' type='purple' />}
+              {s.pendingAmendment && <Pill label='Amendment in imaging' type='purple' />}
             </div>
-            {s.status === 'completed' && s.latest && <div style={{ marginTop: 6 }}><ReportView report={s.latest} /></div>}
-            {s.status === 'completed' && <div style={muted}>Reported by {s.reportedBy || s.latest?.by || 'imaging'}{s.releasedBy ? `, released by ${s.releasedBy}` : ''}</div>}
-            {s.status === 'cancelled' && <div style={muted}>Cancelled: {s.cancelReason} ({s.cancelledBy})</div>}
+            {s.version === 0 && s.scheduledFor && s.examStatus === 'scheduled' && <div style={muted}>Booked for {new Date(s.scheduledFor).toLocaleString()}{s.scheduledLocation ? ` · ${s.scheduledLocation}` : ''}</div>}
+            {s.version === 0 && !['cancelled'].includes(s.examStatus) && <div style={muted}>The report is shown here once imaging has verified and released it.</div>}
+            {s.version > 0 && s.latest && <div style={{ marginTop: 6 }}><ReportView report={s.latest} /></div>}
+            {s.version > 0 && <div style={muted}>Reported by {s.latest?.by || s.reportedBy || 'imaging'}{s.verifiedBy ? `, verified by ${s.verifiedBy}` : s.releasedBy ? `, released by ${s.releasedBy}` : ''}{s.accessionNo ? ` · accession ${s.accessionNo}` : ''}</div>}
+            {safeReportHref(s.viewerUrl) && <a href={safeReportHref(s.viewerUrl)} target='_blank' rel='noopener noreferrer' style={{ color: theme.tealDeep, fontWeight: 700, fontSize: 13 }}>Open the images</a>}
+            {s.examStatus === 'cancelled' && <div style={muted}>Cancelled: {s.cancelReason} ({s.cancelledBy})</div>}
             {ackControls('imaging', s)}
           </div>
         ))}
+        {!nothing && <div style={{ marginTop: 10 }}><VisitDocuments patientId={patientId} repository={repository} toast={toast} /></div>}
       </section>
     </Card>
   )
+}
+
+/** The visit's issued report documents (laboratory and radiology), viewable and printable as issued. */
+export function VisitDocuments({ patientId = null, clientId = null, repository = hospitalRepository, toast, title = 'Report documents' }) {
+  const load = useLoad(() => repository.issuedReports({ patientId, clientId }), patientId || clientId, { label: 'Reports', enabled: !!(patientId || clientId) })
+  if (load.status === 'loading') return <div style={muted}>Loading report documents…</div>
+  if (load.status === 'error') return <div role='alert' style={muted}>Report documents could not be loaded. {load.error} <GhostBtn onClick={load.reload}>Try again</GhostBtn></div>
+  return <ReportDocuments docs={load.data || []} repository={repository} toast={toast} title={title} emptyText='No report documents issued yet.' />
 }

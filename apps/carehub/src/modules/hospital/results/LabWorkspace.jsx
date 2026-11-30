@@ -10,6 +10,7 @@ import {
 } from '../services/results'
 import { useLoad, Tabs, sectionTitle, muted, grid, localNow } from '../nursing/shared'
 import PatientThread from './PatientThread'
+import { ReportDocuments } from './ReportDocuments'
 
 // The hospital laboratory (carehub_20270216): queues for pending orders, specimens, processing, validation and
 // release; per request, the patient's context, specimen collection, receipt and rejection, result entry per component
@@ -242,10 +243,27 @@ function RequestView({ requestId, repository, businessId, staffName, toast, onBa
           </ol>
         </details>
       )}
+      {lines.some((l) => l.version > 0) && (
+        <div style={{ marginTop: 12 }}>
+          <LabDocuments requestId={requestId} patientId={d.patient?.encounter_id} repository={repository} toast={toast} />
+        </div>
+      )}
       <div style={{ marginTop: 12 }}>
         <PatientThread patientId={d.patient?.encounter_id} businessId={businessId} senderName={staffName} senderRole='Lab Technician' department='Laboratory' toast={toast} />
       </div>
     </div>
+  )
+}
+
+/** The request's issued report documents (carehub_20270217); the laboratory can issue one for released results. */
+function LabDocuments({ requestId, patientId, repository, toast }) {
+  const load = useLoad(() => repository.issuedReports({ patientId }), `${requestId}/${patientId}`, { label: 'Lab', enabled: !!patientId })
+  if (load.status === 'loading') return <div style={muted}>Loading report documents…</div>
+  if (load.status === 'error') return <div role='alert' style={muted}>Report documents could not be loaded. {load.error}</div>
+  const docs = (load.data || []).filter((x) => x.subject_id === requestId)
+  return (
+    <ReportDocuments docs={docs} repository={repository} toast={toast} canIssue={!docs.some((x) => !x.superseded)}
+      onIssue={async () => { await repository.issueReport({ subjectType: 'lab_request', subjectId: requestId }); await load.reload() }} />
   )
 }
 

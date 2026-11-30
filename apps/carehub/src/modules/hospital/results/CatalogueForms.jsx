@@ -5,7 +5,8 @@ import { codeFrom } from '../services/nursing'
 import { rangeLabel } from '../services/results'
 import { Check, muted } from '../nursing/shared'
 
-// The hospital's own lab tests, imaging procedures and result-release rule (carehub_20270216), edited inside the
+// The hospital's own lab tests, imaging procedures and the laboratory and radiology workflows (carehub_20270216,
+// carehub_20270217), edited inside the
 // versioned configuration editor of Hospital Setup › Clinical forms. Nothing clinical is pre-filled: names, units,
 // ranges, critical limits and answers are the hospital's. docs/architecture/Hospital-Orders-and-Results.md
 
@@ -16,7 +17,16 @@ const KIND_OPTIONS = [{ value: 'numeric', label: 'Number' }, { value: 'choice', 
 const SEX_OPTIONS = [{ value: 'any', label: 'Any sex' }, { value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }]
 const MARK_OPTIONS = [{ value: 'none', label: 'Normal' }, { value: 'abnormal', label: 'Abnormal' }, { value: 'critical', label: 'Critical' }]
 
-export const isCatalogueKey = (key = '') => key.startsWith('lab_test.') || key.startsWith('imaging.') || key === 'results_release' || key === 'lab_lifecycle'
+export const isCatalogueKey = (key = '') => key.startsWith('lab_test.') || key.startsWith('imaging.')
+  || ['lab_lifecycle', 'imaging_lifecycle', 'imaging_integration'].includes(key)
+
+// The radiology workflow (workflow / imaging_lifecycle, carehub_20270217) and its defaults: no scheduling step
+// required, a second imaging member verifies, any imaging member may verify.
+const IMAGING_STEPS = [
+  ['require_scheduling', 'An examination is scheduled before it is performed'],
+  ['verifier_must_differ', 'A report is verified by someone other than the person who wrote it'],
+]
+const IMAGING_DEFAULTS = { require_scheduling: false, verifier_must_differ: true }
 
 // The laboratory workflow's optional steps and rules (workflow / lab_lifecycle), with what each means.
 const LIFECYCLE_STEPS = [
@@ -40,8 +50,16 @@ export function CatalogueView({ configKey, def = {} }) {
       </ul>
     )
   }
-  if (configKey === 'results_release') {
-    return <div style={li}>{def.two_person_release ? 'A second member of the laboratory or imaging releases results the first entered.' : 'The person who enters results may release them.'}</div>
+  if (configKey === 'imaging_lifecycle') {
+    return (
+      <ul style={{ margin: 0, paddingLeft: 18 }}>
+        {IMAGING_STEPS.map(([k, label]) => <li key={k} style={li}>{(def[k] ?? IMAGING_DEFAULTS[k]) ? 'Yes' : 'No'}: {label.toLowerCase()}</li>)}
+        <li style={li}>Verified by: {(def.verifier_roles || []).length ? def.verifier_roles.join(', ') : 'any member of imaging'}</li>
+      </ul>
+    )
+  }
+  if (configKey === 'imaging_integration') {
+    return <div style={li}>{def.enabled ? `On${def.system ? `, for ${def.system}` : ''}: examination events are queued for an external RIS or PACS service.` : 'Off: nothing is queued.'}</div>
   }
   if (configKey.startsWith('imaging.')) {
     return <div style={li}>{def.modality}{def.body_part ? ` · ${def.body_part}` : ''}{def.preparation ? <div style={muted}>Preparation: {def.preparation}</div> : null}</div>
@@ -80,8 +98,23 @@ export function CatalogueForm({ configKey, value, onChange }) {
       </div>
     )
   }
-  if (configKey === 'results_release') {
-    return <Check id='rr-two' label='A second person releases results (the person who entered them cannot)' checked={value.two_person_release} onChange={(v) => onChange({ ...value, two_person_release: v })} />
+  if (configKey === 'imaging_lifecycle') {
+    return (
+      <div style={{ display: 'grid', gap: 6 }}>
+        {IMAGING_STEPS.map(([k, label]) => <Check key={k} id={`il-${k}`} label={label} checked={value[k] ?? IMAGING_DEFAULTS[k]} onChange={(v) => onChange({ ...value, [k]: v })} />)}
+        <Inp id='il-verifiers' label='Roles that verify reports (comma-separated; empty: any imaging member)' value={(value.verifier_roles || []).join(', ')}
+          onChange={(v) => onChange({ ...value, verifier_roles: roleList(v) })} />
+      </div>
+    )
+  }
+  if (configKey === 'imaging_integration') {
+    return (
+      <div style={{ display: 'grid', gap: 6 }}>
+        <Check id='ii-on' label='Queue examination events for an external RIS or PACS service' checked={value.enabled === true} onChange={(v) => onChange({ ...value, enabled: v })} />
+        <Inp id='ii-system' label='System name (optional)' value={value.system || ''} onChange={(v) => onChange({ ...value, system: v })} />
+        <div style={muted}>Only accession numbers, codes and times are queued, never names. Nothing is sent until an integration service is connected.</div>
+      </div>
+    )
   }
   if (configKey.startsWith('imaging.')) {
     return (

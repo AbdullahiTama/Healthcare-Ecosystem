@@ -12,11 +12,12 @@ import { CatalogueForm, CatalogueView, isCatalogueKey } from './results/Catalogu
 // edited, then approved, then activated; an approved version never changes. Nothing clinical is pre-filled: the
 // hospital writes its own levels, observations and sections. The database checks who may and the shape.
 // docs/architecture/Hospital-Nursing-and-Consultation.md
-// Also the lab test and imaging catalogue and the result-release rule (carehub_20270216,
-// docs/architecture/Hospital-Orders-and-Results.md).
+// Also the lab test and imaging catalogue and the laboratory workflow (carehub_20270216,
+// docs/architecture/Hospital-Orders-and-Results.md), and the radiology workflow and imaging integration
+// (carehub_20270217, docs/architecture/Hospital-Radiology-and-Reports.md).
 
 const { navy, border, gray500 } = theme
-const STATUS_PILL = { draft: 'amber', approved: 'blue', active: 'green', retired: 'gray' }
+const STATUS_PILL = { draft: 'amber', in_review: 'purple', approved: 'blue', active: 'green', retired: 'gray' }
 
 const KINDS = {
   triage_scale: {
@@ -32,9 +33,13 @@ const KINDS = {
       release_on_validation: false, validator_roles: [], critical_ack_minutes: null, escalate_to_roles: [] },
     help: 'The steps your laboratory uses between a test being requested and its result reaching the clinician, who validates, and when an unacknowledged critical result escalates. Until this is set up: a received specimen is needed before results, any laboratory member validates, release is a separate step, and nothing escalates.',
   },
-  results_release: {
-    type: 'workflow', title: 'Release of imaging reports', empty: { two_person_release: false },
-    help: 'Whether a second member of imaging must release a report the first entered. If this is not set up, the person who reports may release it.',
+  imaging_lifecycle: {
+    type: 'workflow', title: 'Radiology workflow', empty: { require_scheduling: false, verifier_must_differ: true, verifier_roles: [] },
+    help: 'The steps between a scan being requested and its report reaching the clinician, and who verifies reports. Until this is set up: scheduling is optional, and a report is verified by an imaging member other than the person who wrote it.',
+  },
+  imaging_integration: {
+    type: 'workflow', title: 'Imaging integration (RIS / PACS)', empty: { enabled: false },
+    help: 'Whether examination events (ordered, scheduled, performed, report released, images linked) are queued for a future RIS or PACS service. Off until set up.',
   },
 }
 const CATALOGUE = {

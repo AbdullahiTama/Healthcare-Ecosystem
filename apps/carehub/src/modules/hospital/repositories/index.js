@@ -57,11 +57,6 @@ export function createHospitalRepository(request = sbFetch) {
       return rpc('complete_lab_request', { p_request_id: requestId, p_results: results, p_summary: summary })
     },
 
-    /** The imaging report (and an optional https link), the request completed and a thread note, together. */
-    completeImagingRequest({ requestId, report, reportUrl = '' }) {
-      return rpc('complete_imaging_request', { p_request_id: requestId, p_report: report, p_report_url: reportUrl })
-    },
-
     /** A visit with the patient's details (from their client record), the latest triage and the thread. Audited as a view. */
     encounterSummary(patientId) {
       return rpc('hospital_encounter_summary', { p_patient_id: patientId })
@@ -333,6 +328,54 @@ export function createHospitalRepository(request = sbFetch) {
     /** Cancels a scan not yet released, with a reason (doctor or imaging). */
     cancelImaging({ requestId, reason }) {
       return rpc('cancel_imaging', { p_request_id: requestId, p_reason: reason })
+    },
+
+    // ── Radiology (carehub_20270217; docs/architecture/Hospital-Radiology-and-Reports.md) ──
+    /** Books (or rebooks) an examination: when (an ISO instant), the room, a note for the patient. */
+    scheduleImaging({ requestId, scheduledFor, location = null, note = null }) {
+      return rpc('schedule_imaging', { p_request_id: requestId, p_scheduled_for: scheduledFor, p_location: location, p_note: note })
+    },
+    /** Records the examination as performed by the signed-in member (now, unless a time is given). */
+    performImaging({ requestId, performedAt = null, note = null }) {
+      return rpc('perform_imaging', { p_request_id: requestId, p_performed_at: performedAt, p_note: note })
+    },
+    /** Saves the report being written; after release it is an amendment (its reason is needed to submit it). */
+    saveImagingDraft({ requestId, technique = null, findings = null, impression = null, reason = null, reportUrl = null }) {
+      return rpc('save_imaging_draft', { p_request_id: requestId, p_technique: technique, p_findings: findings, p_impression: impression, p_reason: reason, p_report_url: reportUrl })
+    },
+    /** Submits the draft for verification; the signed-in member is the reporting professional. */
+    submitImagingReport(requestId) {
+      return rpc('submit_imaging_report', { p_request_id: requestId })
+    },
+    /** A verifier sends the report back for changes, saying what to change. */
+    returnImagingReport({ requestId, reason }) {
+      return rpc('return_imaging_report', { p_request_id: requestId, p_reason: reason })
+    },
+    /** Verifies the report, which releases it to the doctor and issues the report document. */
+    verifyImagingReport({ requestId, note = null }) {
+      return rpc('verify_imaging_report', { p_request_id: requestId, p_note: note })
+    },
+    /** Links the examination's images: a DICOM Study Instance UID and/or an https viewer link. */
+    attachImagingStudy({ requestId, studyUid = null, viewerUrl = null }) {
+      return rpc('attach_imaging_study', { p_request_id: requestId, p_study_instance_uid: studyUid, p_viewer_url: viewerUrl })
+    },
+
+    // ── Issued reports (carehub_20270217): read and printed as issued, never regenerated ──
+    /** The documents of a visit (patientId) or of a patient across visits (clientId) the member may read, without content. */
+    issuedReports({ patientId = null, clientId = null }) {
+      return rpc('hospital_issued_reports', { p_patient_id: patientId, p_client_id: clientId })
+    },
+    /** One document with its stored HTML (audited as a view). */
+    issuedReport(reportId) {
+      return rpc('hospital_issued_report', { p_report_id: reportId })
+    },
+    /** Records a print (or reprint) and returns the stored HTML to print. */
+    printReport(reportId) {
+      return rpc('record_report_print', { p_report_id: reportId })
+    },
+    /** Issues the document for released results that have none (subjectType: 'lab_request' | 'imaging_request'). */
+    issueReport({ subjectType, subjectId }) {
+      return rpc('issue_clinical_report', { p_subject_type: subjectType, p_subject_id: subjectId })
     },
     /** A visit's lab lines and scans, with entries, reports and acknowledgements (doctor). Audited. */
     visitResults(patientId) {
