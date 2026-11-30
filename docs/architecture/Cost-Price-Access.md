@@ -82,6 +82,8 @@ For a member of the business (`current_business_ids`):
 
 ## Rollout
 
+**Status:** part 1 applied 2026-11-23; part 2 **Applied 2026-11-30 as version 20261130203332 (statements unchanged). Before: anon and authenticated could read cost_price (12,608 costs on file). Pre-checks: no CareHub or CareFind products read uses select=* or reads a whole row back; no upsert on products; the invoker functions and views over products name their columns; no products policy reads cost_price; product_costs live; tests 14/14. After: neither role has table-wide SELECT or SELECT on cost_price; every other column readable; INSERT/UPDATE of cost_price unchanged. Live probe (rolled back, nothing left behind): the Owner of a business with 3,257 products read them with the app's column list and got 3,257 costs from product_costs, but cost_price, select * and RETURNING cost_price were refused (42501); a new product saved its cost (product_costs read it back); inventory_reconciliation and shop_public_products still read; another business's owner got 0 costs and was refused the column; anon was refused the column and still read carefind_products (14,036 rows).**
+
 1. Apply part 1 (additive; nothing changes for anyone).
 2. Deploy the CareHub app (it names its columns and reads costs through `product_costs`; works before and after part 2).
 3. Apply part 2. From then on `select=*` on products by the API roles fails with `42501`. Nothing in CareHub or CareFind

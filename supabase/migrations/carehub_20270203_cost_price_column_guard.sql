@@ -1,8 +1,16 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Cost price: the API roles can no longer read products.cost_price (CODE_AUDIT A25, part 2 of 2).
 -- 2026-11-22. Docs: docs/architecture/Cost-Price-Access.md
--- Status: NOT APPLIED. Apply only after carehub_20270202_cost_price_access AND the CareHub app that reads costs through
--- product_costs (no `select=*` on products) are live. Tested on PGlite (apps/carefind/src/test/cost-price/costPriceAccess.db.test.js).
+-- Status: APPLIED 2026-11-30 as version 20261130203332 (statements unchanged), after carehub_20270202_cost_price_access
+--   (applied 2026-11-23) and the CareHub app that reads costs through product_costs were live.
+--   Before: anon and authenticated could read cost_price (12,608 costs on file). Pre-checks: no products read in
+--   CareHub or CareFind uses select=* or reads a whole row back; no upsert on products; the invoker functions and
+--   views over products name their columns; no products policy reads cost_price; costPriceAccess.db.test.js 14/14.
+--   Live probe (rolled back, nothing left behind): the Owner of a business with 3,257 products read them with the
+--   app's column list and got 3,257 costs from product_costs; cost_price, select * and RETURNING cost_price were
+--   refused (42501); a new product saved its cost; inventory_reconciliation and shop_public_products still read;
+--   another business's owner got 0 costs and was refused the column; anon was refused the column and still read
+--   carefind_products (14,036 rows). Tested on PGlite (apps/carefind/src/test/cost-price/costPriceAccess.db.test.js).
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY
