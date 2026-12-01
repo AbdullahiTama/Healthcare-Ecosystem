@@ -19,7 +19,7 @@ import PurchaseHistory from './PurchaseHistory'
 import PurchaseForm, { formLineProblems } from './PurchaseForm'
 import { useSupplierDirectory, useProductInsights } from './hooks'
 import { useSuppliers, keys as queryKeys } from '../../hooks/queries'
-import { recordPurchase, resolveExistingProduct, NEW_PRODUCT_MARKUP } from './recordPurchase'
+import { recordPurchase, resolveExistingProduct, NEW_PRODUCT_MARKUP_PCT } from './recordPurchase'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { restrictedMessage } from '../../lib/planStatus'
 import { isMissingObject } from '../../lib/dbErrors'
@@ -400,7 +400,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       const parts = ['Purchase recorded!']
       if (r.created > 0 || r.updated > 0) {
         parts.push(r.created + ' new product(s) added to Inventory, ' + r.updated + ' updated')
-        if (r.newProductsAutoPriced) parts.push('new items priced at a ' + Math.round((NEW_PRODUCT_MARKUP - 1) * 100) + '% markup: adjust in Inventory anytime')
+        if (r.newProductsAutoPriced) parts.push('new items priced at a ' + NEW_PRODUCT_MARKUP_PCT + '% markup on cost: adjust in Inventory anytime')
       }
       if (r.syncFailed.length > 0) parts.push('Not added to Inventory: ' + r.syncFailed.join(', ') + '. Add their stock from Inventory')
       if (r.balance > 0) parts.push(r.debtFailed ? 'The ' + fmt(r.balance) + ' balance could not be added to Debts: add it there' : 'Debt of ' + fmt(r.balance) + ' added to Debts automatically')

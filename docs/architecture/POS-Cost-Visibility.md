@@ -1,5 +1,8 @@
 # POS: quick cost price visibility
 
+> 2026-12-01: the percentage shown is **markup on cost**, labelled (it was an unlabelled margin). See
+> [Markup-and-Margin.md](Markup-and-Margin.md).
+
 2026-11-11. Pending item 3 of "Still Pending Issues – CareFind Hub". App only; no migration. CODE_AUDIT item A25 records
 the data-level follow-up.
 

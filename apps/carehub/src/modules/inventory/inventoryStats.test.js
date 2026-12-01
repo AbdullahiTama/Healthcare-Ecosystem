@@ -13,6 +13,14 @@ describe('computeInventoryStats', () => {
     expect(stats.costValue).toBe(17000)
     expect(stats.profit).toBe(8000)
     expect(stats.margin).toBeCloseTo(32)
+    // Markup is on cost (owner review 2026-12-01, item 6): 8,000 ÷ 17,000.
+    expect(stats.markup).toBe(47.06)
+  })
+
+  it("the owner's example: ₦1,350 cost sold at ₦1,800 is 33.33% markup and 25% margin", () => {
+    const stats = computeInventoryStats([product({ price: 1800, cost_price: 1350, stock: 1 })])
+    expect(stats.markup).toBe(33.33)
+    expect(stats.margin).toBe(25)
   })
 
   it('reports a negative profit and margin when stock is priced below cost', () => {

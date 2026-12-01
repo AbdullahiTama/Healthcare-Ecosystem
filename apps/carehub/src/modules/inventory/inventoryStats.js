@@ -52,9 +52,10 @@ export function computeInventoryStats(products = []) {
   // Profit is the margin still to be earned on stock currently on the shelf,
   // not realised profit — that comes from sales (see the Reports module).
   const profit = stockValue - costValue
-  // Margin is expressed against selling value (the same basis as the per-product
-  // margin column), so it stays comparable row-to-row. Undefined with no stock.
-  const margin = stockValue > 0 ? (profit / stockValue) * 100 : null
+  // Margin is on selling value, markup on cost (lib/pricingMath.js): 2 decimals, null with no stock (or no cost, for
+  // markup). They are different figures and are labelled as such.
+  const margin = stockValue > 0 ? Math.round((profit / stockValue) * 10000) / 100 : null
+  const markup = stockValue > 0 && costValue > 0 ? Math.round((profit / costValue) * 10000) / 100 : null
 
-  return { lowStock, outOfStock, stockValue, costValue, profit, margin, missingCost, onCareFind }
+  return { lowStock, outOfStock, stockValue, costValue, profit, margin, markup, missingCost, onCareFind }
 }

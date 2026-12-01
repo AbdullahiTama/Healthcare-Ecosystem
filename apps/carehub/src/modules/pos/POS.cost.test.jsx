@@ -45,12 +45,13 @@ const add = async (host, name) => { await act(async () => { host.querySelector(`
 const costs = (host, id) => [...host.querySelectorAll(`[data-testid="${id}"]`)].map((n) => n.textContent)
 
 describe('cost price at the POS', () => {
-  it('shows the Owner cost and margin on the product cards straight away', async () => {
+  it('shows the Owner cost and markup on the product cards straight away', async () => {
     const host = await renderPOS()
     expect(toggle(host).getAttribute('aria-pressed')).toBe('true')
     expect(toggle(host).getAttribute('aria-label')).toBe('Hide cost prices')
-    // Services carry no stock cost and show none; a zero cost is "not set", not a 100% margin.
-    expect(costs(host, 'pos-cost')).toEqual(['Cost ₦80033%', 'No cost set'])
+    // Services carry no stock cost and show none; a zero cost is "not set", not a 100% figure. Markup is on cost:
+    // ₦1,200 selling, ₦800 cost → 50% (it showed the 33% margin, unlabelled).
+    expect(costs(host, 'pos-cost')).toEqual(['Cost ₦800Markup 50%', 'No cost set'])
   })
 
   it('the Cost switch hides it all, and shows it again', async () => {
@@ -70,13 +71,13 @@ describe('cost price at the POS', () => {
     await add(host, 'Amoxicillin')
     await add(host, 'Amoxicillin')
     expect(costs(host, 'pos-line-cost')).toEqual(['Cost ₦800 each · profit ₦800'])
-    expect(costs(host, 'pos-sale-cost')).toEqual(['Est. profit₦800 · 33%'])
+    expect(costs(host, 'pos-sale-cost')).toEqual(['Est. profit₦800 · 50% markup'])
     const discount = host.querySelector('input[placeholder="Discount"]')
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(discount, '400')
       discount.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    expect(costs(host, 'pos-sale-cost')).toEqual(['Est. profit₦400 · 20%'])
+    expect(costs(host, 'pos-sale-cost')).toEqual(['Est. profit₦400 · 25% markup'])
     await add(host, 'ORS')
     expect(costs(host, 'pos-sale-cost')[0]).toMatch(/^Est. profit \(1 without cost\)/)
     // The sale itself is unchanged: the total is still the price less the discount.

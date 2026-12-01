@@ -14,13 +14,16 @@ import { productRepository } from '../inventory/repositories'
 import { debtRepository } from '../debts/repositories'
 import { todayDate } from '../../lib/utils'
 import { findByProductName } from '../../lib/productMatches'
+import { priceForMarkup } from '../../lib/pricingMath'
 import { purchaseExpirySummary } from './expirySummary'
 import { isBlankItem, findProductByBarcode, groupLinesByProduct, lineAmount } from './lineItems'
 import { purchaseItemsFromForm, isAmountOnly } from './purchaseInvoice'
 
-// Margin applied to newly created products from a purchase so they are
+// Markup applied to newly created products from a purchase so they are
 // immediately sellable. Existing products keep their own selling price.
-export const NEW_PRODUCT_MARKUP = 1.5
+// 50% markup on cost (lib/pricingMath.js): ₦1,000 cost → ₦1,500.
+export const NEW_PRODUCT_MARKUP_PCT = 50
+export const NEW_PRODUCT_MARKUP = 1 + NEW_PRODUCT_MARKUP_PCT / 100
 
 const DEFAULT_REPOS = { purchaseRepository, productRepository, debtRepository }
 
@@ -118,7 +121,7 @@ export async function recordPurchase({ businessId, form, inventory = [], canRepr
         const createdRow = await products.create(businessId, {
           name,
           category: cat,
-          price: sell || (wholesale ? 0 : Math.ceil(cost * NEW_PRODUCT_MARKUP)),
+          price: sell || (wholesale ? 0 : Math.ceil(priceForMarkup(cost, NEW_PRODUCT_MARKUP_PCT))),
           wholesale_price: wholesale || null,
           cost_price: cost,
           stock: 0,

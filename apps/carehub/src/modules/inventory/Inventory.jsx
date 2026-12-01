@@ -30,6 +30,7 @@ import { theme } from '../../styles/theme'
 import { Card, StatCard, SectionHead, Modal, ConfirmDialog, Pill, Inp, Sel, Textarea, Toggle, GhostBtn, TealBtn, RedBtn, Loading, Empty, ErrorState, DataTable, useToast, Toast } from '../../components/ui'
 import { planLimitsFor, PLAN_LABELS } from '../../lib/planLimits'
 import { usePlanGate } from '../../hooks/usePlanGate'
+import { markupPct, formatPct } from '../../lib/pricingMath'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray300, border, danger, dangerBg, warning, warningBg, success, successBg, bg } = theme
 
@@ -126,7 +127,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
   useEffect(() => { setPage(0) }, [search, catFilter, stockFilter, expiryFilter])
   // Summary figures (issue #3): one pass in inventoryStats.js, recomputed
   // whenever the product list changes so the KPI row tracks stock live.
-  const { lowStock, outOfStock, stockValue, costValue, profit, margin, missingCost, onCareFind } =
+  const { lowStock, outOfStock, stockValue, costValue, profit, margin, markup, missingCost, onCareFind } =
     useMemo(() => computeInventoryStats(products), [products])
 
   // Exports the filtered list (all pages), so what the user sees is what they get.
@@ -610,9 +611,9 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
         )}
         {canSeeCost && (
           <StatCard
-            icon={<Percent />} label='Profit Margin' value={margin === null ? 'Not set' : Math.round(margin) + '%'}
+            icon={<Percent />} label='Profit Margin' value={formatPct(margin)}
             tone={margin !== null && margin < 0 ? 'danger' : undefined}
-            sub={margin === null ? 'No stock on hand' : 'Of stock value'}
+            sub={margin === null ? 'No stock on hand' : 'Of stock value · markup ' + formatPct(markup)}
           />
         )}
         <StatCard icon={<Search />} label='On CareFind' value={onCareFind} sub='Visible to public' />
@@ -733,14 +734,14 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
               render: p => <span style={{ fontSize: '13px', color: gray500 }}>{p.cost_price ? fmt(p.cost_price) : 'Not set'}</span>,
             },
             {
-              key: 'margin', label: 'Margin', sortable: true, align: 'right',
-              // On the retail price, or the wholesale price when that is the only one.
-              sortValue: p => { const sp = referencePrice(p); return sp && p.cost_price ? ((sp - p.cost_price) / sp) : -1 },
+              // Markup on cost (lib/pricingMath.js): (selling price − cost) ÷ cost. On the retail price, or the wholesale
+              // price when that is the only one.
+              key: 'markup', label: 'Markup', sortable: true, align: 'right',
+              sortValue: p => markupPct(referencePrice(p), p.cost_price) ?? -Infinity,
               render: p => {
-                const sp = referencePrice(p)
-                const margin = sp && p.cost_price ? Math.round(((sp - p.cost_price) / sp) * 100) : null
-                return <span style={{ fontSize: '12px', fontWeight: '700', color: margin !== null ? (margin > 30 ? success : warning) : gray400 }}>
-                  {margin !== null ? margin + '%' : 'Not set'}
+                const m = markupPct(referencePrice(p), p.cost_price)
+                return <span style={{ fontSize: '12px', fontWeight: '700', color: m == null ? gray400 : m < 0 ? danger : success }}>
+                  {formatPct(m)}
                 </span>
               },
             }] : []),

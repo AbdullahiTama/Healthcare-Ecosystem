@@ -33,7 +33,8 @@ import CustomerPicker from './CustomerPicker'
 import NewCustomerForm from './NewCustomerForm'
 import SaleDetailModal from './SaleDetailModal'
 import { creditCustomerFor } from './customerPick'
-import { unitCost, marginPct, saleCostSummary, readShowCost, writeShowCost } from './costView'
+import { unitCost, markupPct, saleCostSummary, readShowCost, writeShowCost } from './costView'
+import { formatPct } from '../../lib/pricingMath'
 import { priceOptions, priceFor, priceSummary, hasBothPrices, TIER_LABELS } from '../../lib/productPricing'
 import { newCartLine, catalogPriceOf, withTier, applyPriceMode, catalogHasWholesale } from './priceTiers'
 import { isDuplicateError } from '../../lib/dbErrors'
@@ -157,17 +158,17 @@ function ProductPrices({ p, mode }) {
   )
 }
 
-// Cost and margin of one unit, in a band under the price so it reads at a glance.
-// "No cost set" when none is recorded (never a 100% margin).
+// Cost and markup of one unit, in a band under the price so it reads at a glance. Markup is on cost
+// (lib/pricingMath.js): ₦1,350 cost sold at ₦1,800 is 33.33%. "No cost set" when none is recorded (never a 100% figure).
 function CostLine({ price, cost }) {
-  const m = marginPct(price, cost)
+  const m = markupPct(price, cost)
   return (
     <div data-testid='pos-cost' style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 6, padding: '4px 8px', borderRadius: theme.radius.sm, background: cost == null ? warningBg : bg, fontSize: 11.5 }}>
       {cost == null
         ? <span style={{ color: warning, fontWeight: 700 }}>No cost set</span>
         : <>
             <span style={{ color: gray600 }}>Cost <strong style={{ color: navy, fontWeight: 800 }}>{fmt(cost)}</strong></span>
-            {m != null && <span style={{ color: m < 0 ? danger : success, fontWeight: 800 }}>{m}%</span>}
+            {m != null && <span style={{ color: m < 0 ? danger : success, fontWeight: 800 }} title='Markup: (selling price − cost) ÷ cost'>Markup {formatPct(m)}</span>}
           </>}
     </div>
   )
@@ -1468,7 +1469,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
                   <>
                     <span>Est. profit{costSummary.missing ? ' (' + costSummary.missing + ' without cost)' : ''}</span>
                     <span style={{ fontWeight: 800, color: costSummary.profit < 0 ? danger : success }}>
-                      {fmt(costSummary.profit)}{costSummary.marginPct != null ? ' · ' + costSummary.marginPct + '%' : ''}
+                      {fmt(costSummary.profit)}{costSummary.markupPct != null ? ' · ' + formatPct(costSummary.markupPct) + ' markup' : ''}
                     </span>
                   </>
                 )}

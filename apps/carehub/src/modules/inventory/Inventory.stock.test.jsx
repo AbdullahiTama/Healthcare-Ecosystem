@@ -381,3 +381,14 @@ describe('Inventory — duplicate warning (brand, generic and strength)', () => 
     expect(calls.filter(c => c[0] === 'receiveStock')).toHaveLength(0)
   })
 })
+
+// Owner review 2026-12-01, item 6: the per-product percentage is markup on cost, labelled.
+describe('Inventory — markup column', () => {
+  it("shows (selling − cost) ÷ cost: ₦1,350 cost at ₦1,800 is 33.33%", async () => {
+    await render(OWNER, [{ ...AMOXIL, price: 1800, cost_price: 1350 }])
+    const headers = [...host.querySelectorAll('th')].map((t) => t.textContent.trim())
+    expect(headers).toContain('Markup')
+    expect(headers).not.toContain('Margin')
+    expect(host.textContent).toContain('33.33%')
+  })
+})

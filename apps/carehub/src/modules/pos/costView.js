@@ -1,7 +1,12 @@
 // Cost price at the POS (docs/architecture/POS-Cost-Visibility.md): what a
-// product cost, its margin, and the estimated profit on the sale in progress,
+// product cost, its markup, and the estimated profit on the sale in progress,
 // for users allowed to see costs. Display only: nothing here changes a price,
 // a sale or what is saved. Pure, so the rules are tested without the screen.
+
+import { markupPct, marginPct } from '../../lib/pricingMath'
+
+// Markup and margin have one definition each (lib/pricingMath.js, Markup-and-Margin.md); re-exported for the POS.
+export { markupPct, marginPct }
 
 const toKobo = (n) => Math.round((Number(n) || 0) * 100)
 
@@ -12,18 +17,10 @@ export function unitCost(product) {
   return Number.isFinite(c) && c > 0 ? c : null
 }
 
-// Margin on the selling price, in whole percent: (price - cost) / price.
-// null when either is unknown or the price is not above zero.
-export function marginPct(price, cost) {
-  const p = Number(price)
-  if (cost == null || !(p > 0)) return null
-  return Math.round(((p - cost) / p) * 100)
-}
-
 /**
  * The sale in progress, at cost. `costOf(line)` returns the unit cost of a cart
  * line (from the catalogue), or null. `total` is what the customer pays (after
- * discount). Returns { cost, profit, marginPct, missing } where `missing` is the
+ * discount). Returns { cost, profit, markupPct, marginPct, missing } where `missing` is the
  * number of lines without a cost: their cost is unknown, so profit is only an
  * estimate over the lines that have one (shown as such).
  */
@@ -38,7 +35,7 @@ export function saleCostSummary(cart, costOf, total) {
     pricedKobo += toKobo(line.price) * (Number(line.qty) || 0)
   }
   const lines = (cart || []).length
-  if (!lines || missing === lines) return { cost: null, profit: null, marginPct: null, missing }
+  if (!lines || missing === lines) return { cost: null, profit: null, markupPct: null, marginPct: null, missing }
   // The discount is spread over the whole cart, so the lines with a cost carry their share of it.
   const subKobo = (cart || []).reduce((s, l) => s + toKobo(l.price) * (Number(l.qty) || 0), 0)
   const share = subKobo > 0 ? pricedKobo / subKobo : 0
@@ -47,7 +44,9 @@ export function saleCostSummary(cart, costOf, total) {
   return {
     cost: costKobo / 100,
     profit: profitKobo / 100,
-    marginPct: revenueKobo > 0 ? Math.round((profitKobo / revenueKobo) * 100) : null,
+    // On the cost of the lines with one (markup) and on what they sold for after discount (margin).
+    markupPct: markupPct(revenueKobo / 100, costKobo / 100),
+    marginPct: marginPct(revenueKobo / 100, costKobo / 100),
     missing,
   }
 }

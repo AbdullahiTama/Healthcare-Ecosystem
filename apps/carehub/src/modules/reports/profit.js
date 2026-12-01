@@ -15,6 +15,7 @@
 // Held, deleted and voided rows are not sales (isCompletedSale).
 
 import { parseItems, saleNet, isCompletedSale } from '../pos/salesReport'
+import { markupPct, marginPct } from '../../lib/pricingMath'
 
 const num = (v) => {
   const n = Number(v)
@@ -92,8 +93,10 @@ export function computeProfit(sales, sources = {}) {
     totalSales: money(totalSales),
     costOfSales: money(costOfSales),
     totalProfit: money(totalProfit),
-    // Profit as a share of the sales it was worked out on (those with a cost), one decimal.
-    marginPct: salesWithCost > 0 ? Math.round((totalProfit / salesWithCost) * 1000) / 10 : null,
+    // Margin: profit as a share of the sales it was worked out on (those with a cost). Markup: profit on the cost of
+    // sales. Both 2 decimals (lib/pricingMath.js).
+    marginPct: marginPct(salesWithCost, costOfSales),
+    markupPct: markupPct(salesWithCost, costOfSales),
     salesWithCost: money(salesWithCost),
     salesWithoutCost: money(salesWithoutCost),
     linesWithoutCost,

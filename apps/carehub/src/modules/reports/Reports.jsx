@@ -15,6 +15,7 @@ import { purchaseRepository } from '../purchases/repositories'
 import { adrReportRepository } from '../adr/repositories'
 import { inPeriod, periodRange } from './periodFilter'
 import { computeProfit, productIdsOf } from './profit'
+import { formatPct } from '../../lib/pricingMath'
 import { profitRepository } from './repositories'
 import { businessDateOf } from '../../lib/businessDay'
 import { createSearchIndex } from '../pos/transactionSearch'
@@ -160,7 +161,8 @@ export default function Reports({ brand, role, perms, embedded = false }) {
       ...(profit ? [
         ['Cost of Sales', profit.costOfSales],
         ['Total Profit', profit.totalProfit],
-        ['Profit Margin (%)', profit.marginPct ?? ''],
+        ['Markup on Cost (%)', profit.markupPct ?? ''],
+        ['Profit Margin on Sales (%)', profit.marginPct ?? ''],
         ['Sales Without a Cost Price (not in profit)', profit.salesWithoutCost],
       ] : []),
       ['Total Expenses', totalExpenses],
@@ -427,7 +429,7 @@ function ProfitCard({ canSee, query, profit }) {
       {head}
       <div style={{ fontSize: '28px', fontWeight: '900', color: loss ? danger : tealDeep }}>{fmt(profit.totalProfit)}</div>
       <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>
-        Cost of sales {fmt(profit.costOfSales)}{profit.marginPct != null ? ` · ${profit.marginPct}% margin` : ''}
+        Cost of sales {fmt(profit.costOfSales)}{profit.markupPct != null ? ` · ${formatPct(profit.markupPct)} markup · ${formatPct(profit.marginPct)} margin` : ''}
       </div>
       {profit.salesWithoutCost > 0 && (
         <div style={{ display: 'flex', gap: 4, alignItems: 'flex-start', fontSize: '11.5px', color: warning, marginTop: '6px', lineHeight: 1.45 }}>
