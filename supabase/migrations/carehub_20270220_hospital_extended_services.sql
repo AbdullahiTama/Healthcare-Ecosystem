@@ -13,8 +13,35 @@
 -- unit scope.
 -- docs/architecture/Hospital-Extended-Services.md
 --
--- STATUS: NOT APPLIED. Written 2026-12-01. Tested on PGlite
+-- STATUS: APPLIED 2026-12-01 in six parts (statements unchanged, comments
+--   removed) as versions 20261201144048, 20261201144321, 20261201144614,
+--   20261201144853, 20261201145029, 20261201145305
+--   (carehub_20270220_hospital_extended_services_part1..part6), before the app
+--   that uses it was deployed. After the apply: all 87 functions defined here
+--   matched this file (normalized md5, one overload each); the one-off
+--   hospital_ext_lock_table is gone; RLS on for all 20 new tables; no write
+--   grant to authenticated or anon; the consultations trigger is in place.
+--   A rolled-back live probe on the QA hospital as its real roles confirmed:
+--   the owner switched the four services on (they were off); a nurse cannot
+--   request an admission, a doctor can; reception cannot approve; the doctor
+--   approved onto a ward and bed, opening an inpatient/admission visit while
+--   the earlier visit closed as admitted_to_ward; an occupied bed cannot go
+--   out of service; the nurse moved the patient to another bed; the lab
+--   technician cannot see inpatients and another business cannot see the
+--   admission; reception sees the patient's name but not the reason, and no
+--   admission rows by direct read; discharge is refused without a signed
+--   summary, the summary starts as a draft and signing is refused while
+--   incomplete; a doctor requested a procedure, reception scheduled it without
+--   seeing the indication, and starting it unassessed is refused; a referral
+--   was sent and reception lists it; inpatient services cannot be turned off
+--   while a patient is admitted. No probe rows remained.
+-- Written 2026-12-01. Tested on PGlite
 --   (apps/carefind/src/test/hospital/hospitalExtendedServices.db.test.js).
+--   Drift check 2026-12-01: the 4 functions re-created here matched their
+--   committed definitions in production (normalized md5); none of the new
+--   tables, functions or the trigger existed; no hospital had a row for the
+--   new services. One older visit is in status admitted (from before this
+--   module); it is untouched.
 --
 -- OWNER DECISIONS (2026-12-01): the existing roles (a doctor requests; a
 -- doctor, the Owner or the ward's lead nurse approves; nurses and reception

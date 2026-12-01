@@ -1,6 +1,11 @@
 # Hospital Model: Extended Hospital Services
 
-**Status:** written 2026-12-01; **not applied**. Migration `supabase/migrations/carehub_20270220_hospital_extended_services.sql`.
+**Status:** **applied to production 2026-12-01**, in the release order:
+1. `carehub_20270220_hospital_extended_services` applied in six parts (versions 20261201144048 to 20261201145305); all 87 functions matched the file.
+2. A rolled-back live probe as the QA hospital's real roles passed.
+3. The app deployed (push to `main`).
+
+Evidence is in the migration header. The four services are still **off** for every hospital until a configurer switches them on.
 
 **Builds on (all applied):**
 - [Hospital-Phase-1-Foundation.md](Hospital-Phase-1-Foundation.md): units (department, unit, room, ward, bed, service point), services, unit scope, audit.
