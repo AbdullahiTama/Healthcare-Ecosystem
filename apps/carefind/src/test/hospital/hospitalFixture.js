@@ -40,6 +40,7 @@ export const MIGRATIONS = {
   radiology: read('carehub_20270217_hospital_radiology_reports.sql'),
   reportDefaults: read('carehub_20270218_hospital_default_report_templates.sql'),
   continuity: read('carehub_20270219_hospital_continuity.sql'),
+  extended: read('carehub_20270220_hospital_extended_services.sql'),
 }
 
 // What carehub_20270219 uses that the hospital fixture had not needed, with the live shapes (2026-12-01):
@@ -189,7 +190,7 @@ export const SEED_SQL = `
 
 /**
  * A fresh database at the requested step: 'baseline' (live today), 'access' (+ carehub_20270124),
- * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1), 'encounters' (+ carehub_20270209, Phase 2, with the compatibility view), 'final' (+ carehub_20270210, view dropped), 'record' (+ carehub_20270211), 'patient' (+ carehub_20270212), 'nursing' (+ carehub_20270213), 'pharmacy' (+ the live stock ledger and carehub_20270214), 'pharmacyTightened' (+ carehub_20270215, the one-step dispense withdrawn), 'orders' (+ carehub_20270216, catalogues, orders and results), 'radiology' (+ carehub_20270217, radiology workflow, report templates, issued reports), 'reportDefaults' (+ carehub_20270218, default report templates in review), 'continuity' (+ CONTINUITY_PREREQ_SQL and carehub_20270219: appointments, patient communication, staff messages, tasks, queues, handover, the job). `seed` adds the live-like patients and clinical rows before the migrations run,
+ * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1), 'encounters' (+ carehub_20270209, Phase 2, with the compatibility view), 'final' (+ carehub_20270210, view dropped), 'record' (+ carehub_20270211), 'patient' (+ carehub_20270212), 'nursing' (+ carehub_20270213), 'pharmacy' (+ the live stock ledger and carehub_20270214), 'pharmacyTightened' (+ carehub_20270215, the one-step dispense withdrawn), 'orders' (+ carehub_20270216, catalogues, orders and results), 'radiology' (+ carehub_20270217, radiology workflow, report templates, issued reports), 'reportDefaults' (+ carehub_20270218, default report templates in review), 'continuity' (+ CONTINUITY_PREREQ_SQL and carehub_20270219: appointments, patient communication, staff messages, tasks, queues, handover, the job), 'extended' (+ carehub_20270220: admission, beds, medication administration, discharge, procedures, referrals, registers). `seed` adds the live-like patients and clinical rows before the migrations run,
  * and `beforeIdentity` is SQL run (as the database owner) just before carehub_20270125.
  */
 export async function createHospitalDb({ upTo = 'access', seed = true, beforeIdentity = '' } = {}) {
@@ -232,6 +233,8 @@ export async function createHospitalDb({ upTo = 'access', seed = true, beforeIde
   if (upTo === 'reportDefaults') return db
   await db.exec(CONTINUITY_PREREQ_SQL)
   await db.exec(MIGRATIONS.continuity)
+  if (upTo === 'continuity') return db
+  await db.exec(MIGRATIONS.extended)
   return db
 }
 
