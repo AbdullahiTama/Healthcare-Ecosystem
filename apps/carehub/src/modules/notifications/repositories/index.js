@@ -1,19 +1,38 @@
 import { sbFetch } from '../../../services/supabase'
+import { isMissingObject } from '../../../lib/dbErrors'
 
 // ── Notification repository ──────────────────────────────────────────────────
-// A deep module over `staff_notifications` — the in-app alert system. The
-// interface is small (getAll/notify/markRead/markAllRead); the implementation
-// owns the PostgREST query shape and tenant scoping.
+// A deep module over `staff_notifications` — the in-app alert system — and the staff notification permissions
+// (carehub_20270221; docs/architecture/Staff-Notification-Permissions.md).
 //
-// `notify` writes one row per recipient and never throws — a failed
-// notification must not break the action that triggered it.
+// Two kinds of row: personal (staff_id set: for that staff member) and business (is_owner: stock and expiry alerts,
+// orders, ADR cases, appointments, CareFind leads). The owner sees the business rows; a staff member sees their
+// personal rows plus the business rows of the categories the owner granted them, with their own read state.
+//
+// The database decides who sees what (my_notifications / mark_notifications_read). Until carehub_20270221 is applied
+// those functions do not exist, and the earlier direct reads are used: the owner's business rows, a staff member's
+// personal rows — exactly what each saw before.
+//
+// `notify` writes one row per recipient and never throws — a failed notification must not break the action that
+// triggered it.
 export function createNotificationRepository(request = sbFetch) {
-  return {
+  const legacyWho = (staffId) => (staffId ? 'staff_id=eq.' + staffId : 'is_owner=eq.true')
+
+  const repo = {
+    // The caller's notifications for the business, newest first, each with `scope`: 'personal' or 'business'.
+    async getMine(businessId, staffId) {
+      try {
+        const rows = await request('rpc/my_notifications?p_business_id=' + businessId + '&p_limit=50')
+        return rows || []
+      } catch (e) {
+        if (!isMissingObject(e)) throw e
+        return ((await repo.getAll(businessId, staffId)) || []).map((n) => ({ ...n, scope: 'personal' }))
+      }
+    },
+
+    // The earlier direct read (before carehub_20270221): the owner's business rows, or a staff member's own.
     async getAll(businessId, staffId) {
-      const who = staffId
-        ? 'staff_id=eq.' + staffId
-        : 'is_owner=eq.true'
-      return request('staff_notifications?business_id=eq.' + businessId + '&' + who + '&order=created_at.desc&select=*&limit=50')
+      return request('staff_notifications?business_id=eq.' + businessId + '&' + legacyWho(staffId) + '&order=created_at.desc&select=*&limit=50')
     },
 
     async notify(businessId, recipients, kind, title, body, link) {
@@ -36,7 +55,16 @@ export function createNotificationRepository(request = sbFetch) {
       }
     },
 
-    async markRead(id) {
+    // One notification read, for the caller only: a staff member's mark on a business row never clears it for the
+    // owner.
+    async markRead(id, businessId) {
+      if (businessId) {
+        try {
+          return await request('rpc/mark_notifications_read', { method: 'POST', body: JSON.stringify({ p_business_id: businessId, p_ids: [id] }) })
+        } catch (e) {
+          if (!isMissingObject(e)) throw e
+        }
+      }
       return request('staff_notifications?id=eq.' + id, {
         method: 'PATCH',
         body: JSON.stringify({ read_at: new Date().toISOString() }),
@@ -45,14 +73,40 @@ export function createNotificationRepository(request = sbFetch) {
     },
 
     async markAllRead(businessId, staffId) {
-      const who = staffId ? 'staff_id=eq.' + staffId : 'is_owner=eq.true'
-      return request('staff_notifications?business_id=eq.' + businessId + '&' + who + '&read_at=is.null', {
+      try {
+        return await request('rpc/mark_notifications_read', { method: 'POST', body: JSON.stringify({ p_business_id: businessId, p_ids: null }) })
+      } catch (e) {
+        if (!isMissingObject(e)) throw e
+      }
+      return request('staff_notifications?business_id=eq.' + businessId + '&' + legacyWho(staffId) + '&read_at=is.null', {
         method: 'PATCH',
         body: JSON.stringify({ read_at: new Date().toISOString() }),
         prefer: 'return=minimal',
       })
     },
+
+    // ── Staff notification permissions ────────────────────────────────────────
+    // { available, byStaff: { [staffId]: categories[] } }. `available: false` until carehub_20270221 is applied.
+    // Rows the caller may read: their own, or everyone's when they manage staff (the table's policy).
+    async getAccess(businessId) {
+      try {
+        const rows = await request('staff_notification_access?business_id=eq.' + businessId + '&select=staff_id,categories,updated_at,updated_by')
+        return { available: true, byStaff: Object.fromEntries((rows || []).map((r) => [r.staff_id, r.categories || []])) }
+      } catch (e) {
+        if (isMissingObject(e)) return { available: false, byStaff: {} }
+        throw e
+      }
+    },
+
+    // Sets the categories of business notifications a staff member may see; the database checks the caller manages
+    // staff, is not changing their own, and only the owner level changes another staff manager. Returns the saved
+    // categories (unique, sorted).
+    async setAccess(staffId, categories) {
+      const r = await request('rpc/set_staff_notification_access', { method: 'POST', body: JSON.stringify({ p_staff_id: staffId, p_categories: categories }) })
+      return r?.categories || []
+    },
   }
+  return repo
 }
 
 export const notificationRepository = createNotificationRepository()

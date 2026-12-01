@@ -10,7 +10,7 @@ import NotificationBell from '../NotificationBell'
 // patch reverts the optimistic state instead of silently losing the unread.
 
 const notificationRepository = vi.hoisted(() => ({
-  getAll: vi.fn(),
+  getMine: vi.fn(),
   markRead: vi.fn(),
   markAllRead: vi.fn(),
 }))
@@ -31,8 +31,8 @@ describe('NotificationBell', () => {
 
   beforeEach(() => {
     localStorage.setItem('carehub_auth', JSON.stringify({ staff: { id: 'staff-1' } }))
-    notificationRepository.getAll.mockReset()
-    notificationRepository.getAll.mockResolvedValue(ROWS.map(r => ({ ...r })))
+    notificationRepository.getMine.mockReset()
+    notificationRepository.getMine.mockResolvedValue(ROWS.map(r => ({ ...r })))
     notificationRepository.markRead.mockReset()
     notificationRepository.markRead.mockResolvedValue({})
     navigate.mockReset()
@@ -65,7 +65,7 @@ describe('NotificationBell', () => {
 
     await act(async () => { item.click() })
     await act(async () => {})
-    expect(notificationRepository.markRead).toHaveBeenCalledWith('n1')
+    expect(notificationRepository.markRead).toHaveBeenCalledWith('n1', 'b1')
     expect(navigate).toHaveBeenCalledWith('/dashboard/inventory')
     // Panel closed after tap; badge reflects one remaining unread.
     expect(bellButton().textContent).toContain('1')
@@ -73,7 +73,7 @@ describe('NotificationBell', () => {
   })
 
   it('opens a shop order notification on that order (its link is a full path, not a section name)', async () => {
-    notificationRepository.getAll.mockResolvedValue([
+    notificationRepository.getMine.mockResolvedValue([
       { id: 'n3', kind: 'shop_order_status', title: 'Order CF-1 → paid', body: 'Status changed', link: '/dashboard/ecommerce/orders/o1', read_at: null, created_at: NOW, staff_id: null },
     ])
     await renderBell()
@@ -109,5 +109,46 @@ describe('NotificationBell', () => {
     await act(async () => { inventoryTab.click() })
     expect(buttonByText('Low stock alert')).toBeDefined()
     expect(buttonByText('New booking')).toBeUndefined()
+  })
+
+  // Owner review 2026-12-01, item 3: staff see business notifications only when the owner granted the category.
+  it('tags a business notification shared with a staff member, not their personal ones', async () => {
+    notificationRepository.getMine.mockResolvedValue([
+      { ...ROWS[0], id: 'b1n', staff_id: null, is_owner: true, scope: 'business', title: '3 products running low' },
+      { ...ROWS[1], scope: 'personal' },
+    ])
+    await renderBell()
+    await act(async () => { bellButton().click() })
+    expect(buttonByText('3 products running low').textContent).toContain('Business')
+    expect(buttonByText('New booking').textContent).not.toContain('Business')
+  })
+
+  it('offers the Orders & Payments and Safety Reports tabs', async () => {
+    await renderBell()
+    await act(async () => { bellButton().click() })
+    expect(buttonByText('Orders & Payments')).toBeDefined()
+    expect(buttonByText('Safety Reports')).toBeDefined()
+  })
+
+  it('a failed load says so with a retry instead of "Nothing yet"', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    notificationRepository.getMine.mockRejectedValueOnce(new Error('offline'))
+    await renderBell()
+    await act(async () => { bellButton().click() })
+    expect(host.textContent).toContain("We couldn't load your notifications.")
+    expect(host.textContent).not.toContain('Nothing yet')
+    await act(async () => { buttonByText('Try again').click() })
+    await act(async () => {})
+    expect(buttonByText('Low stock alert')).toBeDefined()
+    err.mockRestore()
+  })
+
+  it('a business notification arriving live for a staff member re-reads the list (the database decides)', async () => {
+    const { watchTable } = await import('../../../lib/realtime')
+    await renderBell()
+    const onRow = watchTable.mock.calls.at(-1)[2]
+    notificationRepository.getMine.mockClear()
+    await act(async () => { onRow({ id: 'new', is_owner: true, staff_id: null, kind: 'shop_order_paid', title: 'Order paid' }) })
+    expect(notificationRepository.getMine).toHaveBeenCalledTimes(1)
   })
 })

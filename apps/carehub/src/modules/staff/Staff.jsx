@@ -2,6 +2,10 @@ import { useState, useEffect } from 'react'
 import { useQueryParamAction } from '../../hooks/useQueryParamAction'
 import { AlertTriangle, Bell, Check, X, User, CheckCircle, Pause, Shield, Plus, Sparkles } from 'lucide-react'
 import { staffRepository } from './repositories'
+import { notificationRepository } from '../notifications/repositories'
+import NotificationAccessModal from './components/NotificationAccessModal'
+import { CATEGORY_LABELS, NOTIFICATION_CATEGORIES } from '../../lib/notificationCategories'
+import { useAuth } from '../../providers/AuthProvider'
 import StaffActivity from './StaffActivity'
 import { invitationService, readableError } from './services/invitations'
 import { rolesForType, getModulesForType, isRoleGrantable, REP_LEDGER_FLAGS } from '../../lib/permissions'
@@ -38,6 +42,14 @@ function StaffTeam({ brand, role, perms }) {
   const plan = usePlanGate(showToast)
   const f = (k, v) => setForm(p => ({ ...p, [k]: v }))
   const isOwner = role === 'Owner'
+  // Notification access per staff member (Staff-Notification-Permissions.md): the Owner, or a role that manages
+  // staff. The database applies the same rule and its limits (not your own; only the Owner for another staff manager).
+  const { auth } = useAuth() || {}
+  const meStaffId = auth?.staff?.id || null
+  const canManageNotifications = isOwner || !!perms?.canManageStaff
+  // status: loading | ready | unavailable (database update not applied) | error
+  const [notifAccess, setNotifAccess] = useState({ status: 'loading', byStaff: {} })
+  const [notifTarget, setNotifTarget] = useState(null)
   const bType = brand?.business_type || brand?.type
   const isEnterprise = bType === 'manufacturer_importer' || bType === 'wholesale'
 
@@ -58,6 +70,35 @@ function StaffTeam({ brand, role, perms }) {
       setRoles(r || [])
     } catch (e) {}
     setLoading(false)
+    if (canManageNotifications) loadNotifAccess()
+  }
+
+  async function loadNotifAccess() {
+    setNotifAccess(a => ({ ...a, status: 'loading' }))
+    try {
+      const r = await notificationRepository.getAccess(brand.id)
+      setNotifAccess({ status: r.available ? 'ready' : 'unavailable', byStaff: r.byStaff })
+    } catch (e) {
+      console.error('[staff] notification access load failed:', e?.message || e)
+      setNotifAccess({ status: 'error', byStaff: {} })
+    }
+  }
+
+  async function saveNotifAccess(categories) {
+    const target = notifTarget
+    const saved = await notificationRepository.setAccess(target.id, categories)
+    console.info('[staff] notification access saved', { staff: target.id, categories: saved })
+    setNotifAccess(a => ({ ...a, byStaff: { ...a.byStaff, [target.id]: saved } }))
+    setNotifTarget(null)
+    showToast('Notification access saved for ' + (target.full_name || 'this staff member') + '.', { type: 'success' })
+  }
+
+  // What a staff member's card says about their notification access.
+  function notifSummary(s) {
+    const cats = notifAccess.byStaff[s.id] || []
+    if (cats.length === 0) return 'Personal notifications only'
+    if (cats.length === NOTIFICATION_CATEGORIES.length) return 'All business notifications'
+    return 'Business notifications: ' + NOTIFICATION_CATEGORIES.filter(c => cats.includes(c)).map(c => CATEGORY_LABELS[c]).join(', ')
   }
 
   // Every role already used at this company — becomes the suggestion list,
@@ -303,6 +344,18 @@ function StaffTeam({ brand, role, perms }) {
         <StatCard icon={<Pause />} label='Inactive' value={staff.filter(s => s.status === 'inactive').length} />
       </div>
 
+      {canManageNotifications && notifAccess.status === 'unavailable' && staff.length > 0 && (
+        <div role='status' style={{ fontSize: 12, color: gray500, marginBottom: 12 }}>
+          Choosing which business notifications each staff member sees becomes available once the latest database update is applied.
+        </div>
+      )}
+      {canManageNotifications && notifAccess.status === 'error' && (
+        <div role='alert' style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12, color: danger, marginBottom: 12 }}>
+          Could not load who sees which notifications.
+          <button type='button' onClick={loadNotifAccess} style={{ padding: '5px 10px', borderRadius: theme.radius.sm, border: `1px solid ${border}`, background: 'white', color: tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Try again</button>
+        </div>
+      )}
+
       {loading ? <Loading /> : staff.length === 0 ? (
         <Empty icon={<User size={40} />} message='No staff added yet' action={isOwner ? '+ Add Staff Member' : undefined} onAction={() => plan.allow('adding staff') && setShowAdd(true)} />
       ) : (
@@ -320,10 +373,24 @@ function StaffTeam({ brand, role, perms }) {
                     <Pill label={s.status === 'active' ? 'Active' : s.status === 'invited' ? 'Invited' : 'Inactive'} type={s.status === 'active' ? 'green' : s.status === 'invited' ? 'amber' : 'gray'} />
                     {s.show_on_carefind && <Pill label='On CareFind' type='teal' />}
                   </div>
+                  {canManageNotifications && notifAccess.status === 'ready' && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '12px', color: gray600, marginTop: '6px' }}>
+                      <Bell size={12} aria-hidden='true' /> {notifSummary(s)}
+                    </div>
+                  )}
                 </div>
               </div>
-              {isOwner && (
+              {(isOwner || canManageNotifications) && (
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {canManageNotifications && s.id !== meStaffId && (
+                    <button type='button' onClick={() => setNotifTarget(s)} disabled={notifAccess.status !== 'ready'}
+                      aria-label={'Notifications for ' + s.full_name}
+                      title={notifAccess.status === 'unavailable' ? 'Available once the latest database update is applied' : notifAccess.status === 'error' ? 'Could not load notification access' : undefined}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 12px', borderRadius: theme.radius.sm, border: `1px solid ${border}`, background: 'white', color: notifAccess.status === 'ready' ? tealDeep : gray400, fontWeight: '700', fontSize: '12px', cursor: notifAccess.status === 'ready' ? 'pointer' : 'not-allowed' }}>
+                      <Bell size={12} aria-hidden='true' /> Notifications
+                    </button>
+                  )}
+                  {isOwner && <>
                   <button onClick={() => openRoleEdit(s)}
                     style={{ padding: '7px 12px', borderRadius: theme.radius.sm, border: `1px solid ${border}`, background: 'white', color: tealDeep, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>
                     Edit role
@@ -343,6 +410,7 @@ function StaffTeam({ brand, role, perms }) {
                     {s.status === 'active' ? 'Deactivate' : 'Activate'}
                   </button>}
                   <RedBtn onClick={() => askDelete(s)} style={{ padding: '6px 12px' }}>{s.status === 'invited' ? 'Revoke' : 'Remove'}</RedBtn>
+                  </>}
                 </div>
               )}
             </Card>
@@ -402,6 +470,11 @@ function StaffTeam({ brand, role, perms }) {
 
         </div>
       </Modal>
+
+      {notifTarget && (
+        <NotificationAccessModal staff={notifTarget} current={notifAccess.byStaff[notifTarget.id] || []}
+          onSave={saveNotifAccess} onClose={() => setNotifTarget(null)} />
+      )}
 
             <Modal show={!!editTarget} onClose={() => setEditTarget(null)} title={'Edit role for ' + (editTarget?.full_name || 'this staff member')}
         footer={<><GhostBtn onClick={() => setEditTarget(null)} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn><TealBtn onClick={saveRoleEdit} style={{ flex: 1, padding: '12px' }}>{savingRoleEdit ? 'Saving...' : 'Save Role'}</TealBtn></>}>

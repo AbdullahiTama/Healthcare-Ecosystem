@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import { notificationRepository } from '../../modules/notifications/repositories'
 import { watchTable } from '../../lib/realtime'
-import { categoryForKind, notificationTarget, NOTIFICATION_CATEGORIES } from '../../lib/notificationCategories'
+import { categoryForKind, notificationTarget, NOTIFICATION_CATEGORIES, CATEGORY_LABELS } from '../../lib/notificationCategories'
 import { theme } from '../../styles/theme'
 import { useToast, Toast } from '../ui'
 
@@ -28,6 +28,8 @@ export default function NotificationBell({ brand }) {
   const meStaffId = (authData && authData.staff && authData.staff.id) ? authData.staff.id : null
 
   const [items, setItems] = useState([])
+  // 'loading' until the first read, 'error' when it failed (shown in the panel with a retry), else 'ready'.
+  const [status, setStatus] = useState('loading')
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('all')
   const { msg, type, actionLabel, onAction, show: showToast } = useToast()
@@ -38,6 +40,9 @@ export default function NotificationBell({ brand }) {
   useEffect(function () {
     if (!brand || !brand.id) return
     const stop = watchTable('staff_notifications', brand.id, function (row) {
+      // A business row reaching a staff member: whether they may see it, and their read state, is the database's
+      // decision (Staff › Notifications), so the list is read again rather than the row trusted.
+      if (meStaffId && row.is_owner === true) { load(); return }
       const mine = meStaffId ? row.staff_id === meStaffId : row.is_owner === true
       if (!mine) return
       setItems(function (prev) {
@@ -60,10 +65,13 @@ export default function NotificationBell({ brand }) {
   async function load() {
     if (!brand || !brand.id) return
     try {
-      const rows = await notificationRepository.getAll(brand.id, meStaffId)
+      const rows = await notificationRepository.getMine(brand.id, meStaffId)
       setItems(rows || [])
+      setStatus('ready')
     } catch (e) {
-      // Silent — a failed notification fetch must not break the dashboard.
+      // Never breaks the dashboard: the panel says so and offers a retry; the badge keeps what it had.
+      console.error('[notifications] load failed:', e?.message || e)
+      setStatus(function (s) { return s === 'ready' ? 'ready' : 'error' })
     }
   }
 
@@ -95,7 +103,7 @@ export default function NotificationBell({ brand }) {
         })
       })
       try {
-        await notificationRepository.markRead(n.id)
+        await notificationRepository.markRead(n.id, brand.id)
       } catch (e) {
         console.error('Mark-as-read failed:', e)
         setItems(function (prev) {
@@ -169,8 +177,7 @@ export default function NotificationBell({ brand }) {
                 (e.g. expiry alerts) cannot bury the others. */}
             <div role='tablist' aria-label='Notification categories' style={{ display: 'flex', gap: '6px', padding: '10px 18px', borderBottom: `1px solid ${border}`, overflowX: 'auto', flexShrink: 0 }}>
               {[['all', 'All']].concat(NOTIFICATION_CATEGORIES.map(function (c) {
-                const labels = { appointments: 'Appointments', inventory: 'Inventory & Expiry', social: 'CareFind Social', general: 'General' }
-                return [c, labels[c]]
+                return [c, CATEGORY_LABELS[c]]
               })).map(function (t) {
                 const on = tab === t[0]
                 const count = tabCounts[t[0]] || 0
@@ -192,7 +199,19 @@ export default function NotificationBell({ brand }) {
             </div>
 
             <div style={{ flex: 1, overflowY: 'auto' }}>
-              {visibleItems.length === 0 && (
+              {status === 'loading' && items.length === 0 && (
+                <div role='status' style={{ padding: '40px 20px', textAlign: 'center', fontSize: '13px', fontWeight: '700', color: gray500 }}>Loading notifications…</div>
+              )}
+              {status === 'error' && items.length === 0 && (
+                <div role='alert' style={{ padding: '40px 20px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '13px', fontWeight: '700', color: navy }}>We couldn&apos;t load your notifications.</div>
+                  <button type='button' onClick={function () { setStatus('loading'); load() }}
+                    style={{ marginTop: '10px', padding: '8px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: tealDeep, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>
+                    Try again
+                  </button>
+                </div>
+              )}
+              {status === 'ready' && visibleItems.length === 0 && (
                 <div style={{ padding: '40px 20px', textAlign: 'center' }}>
                   <div style={{ fontSize: '13px', fontWeight: '700', color: navy }}>{tab === 'all' ? 'Nothing yet' : 'Nothing here yet'}</div>
                   <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>
@@ -211,6 +230,10 @@ export default function NotificationBell({ brand }) {
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
                       <span style={{ fontSize: '13px', fontWeight: isNew ? '800' : '600', color: navy }}>
                         {n.title}
+                        {/* Shown to staff on a business notification the owner shared with them. */}
+                        {n.scope === 'business' && (
+                          <span style={{ marginLeft: '6px', padding: '1px 6px', borderRadius: '8px', background: gray100, color: gray600, fontSize: '9.5px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em', verticalAlign: '1px' }}>Business</span>
+                        )}
                       </span>
                       <span style={{ fontSize: '10px', color: gray400, flexShrink: 0, whiteSpace: 'nowrap' }}>
                         {timeAgo(n.created_at)}

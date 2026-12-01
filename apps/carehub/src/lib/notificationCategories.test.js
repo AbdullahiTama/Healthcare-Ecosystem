@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { categoryForKind, notificationPath, NOTIFICATION_CATEGORIES } from './notificationCategories.js'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { categoryForKind, notificationPath, NOTIFICATION_CATEGORIES, CATEGORY_LABELS, CATEGORY_DESCRIPTIONS, CATEGORISED_KINDS } from './notificationCategories.js'
 
 describe('categoryForKind', () => {
   it('routes appointment kinds to appointments', () => {
@@ -32,8 +34,25 @@ describe('categoryForKind', () => {
     expect(categoryForKind(undefined)).toBe('general')
   })
 
-  it('exposes exactly the four tab categories', () => {
-    expect(NOTIFICATION_CATEGORIES).toEqual(['appointments', 'inventory', 'social', 'general'])
+  // Owner review 2026-12-01, item 3: orders and ADR cases are their own categories, so an owner can grant stock
+  // alerts without payments or safety reports.
+  it('exposes the six categories, each with a label and a description', () => {
+    expect(NOTIFICATION_CATEGORIES).toEqual(['appointments', 'inventory', 'orders', 'safety', 'social', 'general'])
+    for (const c of NOTIFICATION_CATEGORIES) {
+      expect(CATEGORY_LABELS[c]).toMatch(/\w/)
+      expect(CATEGORY_DESCRIPTIONS[c]).toMatch(/\w/)
+    }
+  })
+
+  it('routes shop orders to orders and ADR cases to safety (they were in general)', () => {
+    for (const kind of ['shop_order', 'shop_order_paid', 'shop_order_status']) expect(categoryForKind(kind)).toBe('orders')
+    for (const kind of ['adr_case_routed', 'adr_routing_review_needed']) expect(categoryForKind(kind)).toBe('safety')
+  })
+
+  it('routes kinds that used to fall into general by mistake', () => {
+    expect(categoryForKind('booking_completed')).toBe('appointments')
+    expect(categoryForKind('booking_interest')).toBe('appointments')
+    expect(categoryForKind('facility_review')).toBe('social')
   })
 })
 
@@ -54,5 +73,27 @@ describe('notificationPath', () => {
   it('opens nothing for an empty link', () => {
     expect(notificationPath(null)).toBeNull()
     expect(notificationPath('  ')).toBeNull()
+  })
+})
+
+// The database decides what a staff member may read with notification_category() (carehub_20270221). If it and
+// KIND_TO_CATEGORY drift apart, the bell would file a notification under a category the staff member was not given.
+describe('the database mapping matches', () => {
+  const sql = readFileSync(resolve(__dirname, '../../../../supabase/migrations/carehub_20270221_staff_notification_access.sql'), 'utf8')
+  const fn = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.notification_category'), sql.indexOf('COMMENT ON FUNCTION public.notification_category'))
+  const fromSql = {}
+  for (const m of fn.matchAll(/WHEN p_kind IN \(([^)]*)\) THEN '(\w+)'/g)) {
+    for (const k of m[1].matchAll(/'(\w+)'/g)) fromSql[k[1]] = m[2]
+  }
+
+  it('every kind maps to the same category in SQL and in the app', () => {
+    expect(Object.keys(fromSql).length).toBeGreaterThan(10)
+    expect(fromSql).toEqual(CATEGORISED_KINDS)
+  })
+
+  it('the SQL falls back to general and allows exactly the app categories', () => {
+    expect(fn).toMatch(/ELSE 'general'/)
+    const allowed = sql.match(/categories <@ ARRAY\[([^\]]*)\]/)[1].match(/'(\w+)'/g).map((x) => x.slice(1, -1))
+    expect(allowed).toEqual(NOTIFICATION_CATEGORIES)
   })
 })

@@ -1,23 +1,56 @@
-// Notification tab categories (issue #4). Pure mapping so the bell's tabs and
-// any future digest share one source of truth for which kind lands where.
+// Notification tab categories (issue #4). Pure mapping so the bell's tabs, the staff notification permissions
+// (owner review 2026-12-01, item 3) and the database share one source of truth for which kind lands where.
+// The database mirrors KIND_TO_CATEGORY in notification_category() (carehub_20270221); notificationCategories.test.js
+// fails when the two differ.
 
-export const NOTIFICATION_CATEGORIES = ['appointments', 'inventory', 'social', 'general']
+export const NOTIFICATION_CATEGORIES = ['appointments', 'inventory', 'orders', 'safety', 'social', 'general']
+
+// Tab label, and what granting the category lets a staff member see (Staff › Notifications).
+export const CATEGORY_LABELS = {
+  appointments: 'Appointments',
+  inventory: 'Inventory & Expiry',
+  orders: 'Orders & Payments',
+  safety: 'Safety Reports',
+  social: 'CareFind Social',
+  general: 'General',
+}
+export const CATEGORY_DESCRIPTIONS = {
+  appointments: 'Bookings made, confirmed, paid or completed, and booking requests from CareFind.',
+  inventory: 'Low and out-of-stock alerts, products expiring or expired, and the sales velocity digest.',
+  orders: 'CareFind shop orders: placed, paid, and status changes.',
+  safety: 'Adverse drug reaction (ADR) cases routed to the business or needing routing review.',
+  social: 'Contact requests and reviews from CareFind.',
+  general: 'Everything else sent to the business, such as operating model changes and new patients.',
+}
 
 const KIND_TO_CATEGORY = {
   // Appointments
   booking_created: 'appointments',
   booking_confirmed: 'appointments',
   booking_paid: 'appointments',
+  booking_completed: 'appointments',
+  booking_interest: 'appointments',
   // Inventory & expiry
   product_expiring_soon: 'inventory',
   product_expired: 'inventory',
   low_stock: 'inventory',
   out_of_stock: 'inventory',
   sales_velocity: 'inventory',
+  // Orders & payments (CareFind shop)
+  shop_order: 'orders',
+  shop_order_paid: 'orders',
+  shop_order_status: 'orders',
+  // Safety reports (ADR)
+  adr_case_routed: 'safety',
+  adr_routing_review_needed: 'safety',
   // CareFind social
   contact_lead: 'social',
   review_created: 'social',
+  facility_review: 'social',
 }
+
+// Every kind with a category of its own (for the database parity test).
+export const CATEGORISED_KINDS = Object.freeze({ ...KIND_TO_CATEGORY })
 
 /**
  * Maps a staff_notifications.kind to its tab category. Unknown kinds —
