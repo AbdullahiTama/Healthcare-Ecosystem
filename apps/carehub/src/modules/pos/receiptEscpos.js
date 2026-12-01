@@ -171,7 +171,7 @@ export function buildReceiptEscpos({ receipt = {}, business = {}, settings = {} 
   if (r.method === 'Cash' && Number(r.cashGiven) > 0) {
     twoCol('Cash Given', money(r.cashGiven), cols).forEach(line)
     twoCol('Change', money(Number(r.cashGiven) - total), cols).forEach(line)
-  } else if (r.method === 'Credit') {
+  } else if (r.method === 'Credit' || Number(r.balance) > 0) {
     twoCol('Amount Paid', money(r.amtPaid), cols).forEach(line)
     twoCol('Balance Owed', money(r.balance), cols).forEach(line)
   }

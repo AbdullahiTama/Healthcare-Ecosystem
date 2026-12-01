@@ -210,7 +210,7 @@ describe('POS — USB scanner works wherever focus is', () => {
     await act(async () => { setNativeValue(disc, '50') })
     await scanWithScanner(disc, '6205555555555')
     expect(disc.value).toBe('50')
-    const cash = m.host.querySelector('input[placeholder="Cash received (₦)"]')
+    const cash = m.host.querySelector('#pos-amount-received')
     await act(async () => { setNativeValue(cash, '2000') })
     await scanWithScanner(cash, '6201234567890', 'Tab')
     expect(cash.value).toBe('2000')

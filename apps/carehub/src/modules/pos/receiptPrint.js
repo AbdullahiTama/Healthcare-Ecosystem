@@ -140,7 +140,7 @@ export function buildReceiptHtml({ receipt = {}, business = {}, settings = {}, q
   const paymentRows = r.method === 'Cash' && Number(r.cashGiven) > 0
     ? '<div style="display:grid;grid-template-columns:1fr auto;gap:0 6px;margin-top:3px"><div>Cash Given</div><div style="text-align:right">' + fmt(r.cashGiven) + '</div></div>' +
       '<div style="display:grid;grid-template-columns:1fr auto;gap:0 6px;margin-top:3px"><div>Change</div><div style="text-align:right;font-weight:bold">' + fmt(Number(r.cashGiven) - total) + '</div></div>'
-    : r.method === 'Credit'
+    : (r.method === 'Credit' || Number(r.balance) > 0)
       ? '<div style="display:grid;grid-template-columns:1fr auto;gap:0 6px;margin-top:3px"><div>Amount Paid</div><div style="text-align:right">' + fmt(r.amtPaid) + '</div></div>' +
         '<div style="display:grid;grid-template-columns:1fr auto;gap:0 6px;margin-top:3px"><div>Balance Owed</div><div style="text-align:right;font-weight:bold">' + fmt(r.balance) + '</div></div>'
       : ''

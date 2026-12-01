@@ -30,6 +30,7 @@ import { CatalogStatusBanner, loadingLabel } from '../inventory/components/Catal
 import CreditCollections from './CreditCollections'
 import { limitQty, cartStockProblems, stockLimitMessage, cartStockMessage } from './stockLimit'
 import CustomerPicker from './CustomerPicker'
+import { planPayment, CREDIT_NEEDS_CUSTOMER } from './paymentPlan'
 import NewCustomerForm from './NewCustomerForm'
 import SaleDetailModal from './SaleDetailModal'
 import { creditCustomerFor } from './customerPick'
@@ -538,8 +539,10 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
   }
   const lineCost = (item) => unitCost(productById.get(item.id) || item)
   const costSummary = showCost ? saleCostSummary(cart, lineCost, total) : null
-  const change = method === 'Cash' && cash ? parseFloat(cash) - total : 0
-  const splitTotal = method === 'Split' ? Object.values(splitAmounts).reduce((s, v) => s + (parseFloat(v) || 0), 0) : 0
+  // What the payment entered means for the sale (paymentPlan.js): amount received, balance owed, change, and whether
+  // it is a credit sale (anything left owing, or Credit chosen). `cash` holds the amount received for Cash, Transfer
+  // and POS (the draft field kept its name).
+  const payPlan = planPayment({ method, total, received: cash, splitAmounts, creditPaid: creditAmountPaid, creditMethod })
 
   // When the typed client name matches a saved client, the sale and any debt
   // it creates get linked to that client's record (customer database).
@@ -609,20 +612,24 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
     return result
   }
 
+  // One way to charge, whatever the method (paymentPlan.js): full payment, a part payment (any method, the balance
+  // becomes the customer's debt) or a credit sale (pay later, with an optional deposit). Anything left owing needs the
+  // customer's record: the database refuses a credit sale without one (sales_require_credit_customer), and the debt is
+  // linked to it, so Debts and Credit › Record payment follow it from there.
   async function charge() {
     if (!cart.length) return
     if (charging) return
     if (refuseOverStock()) return
-    if (method === 'Split' && splitTotal < total) { showToast('Split amounts do not add up to total.', { type: 'warning' }); return }
+    const plan = payPlan
+    if (plan.problems.length) { showToast(plan.problems[0], { type: 'warning' }); return }
+    const customer = plan.isCredit ? creditCustomer : null
+    if (plan.isCredit && !customer) { showToast(CREDIT_NEEDS_CUSTOMER, { type: 'warning' }); return }
     setCharging(true)
     try {
     const txnNo = genId('TXN')
-    const clientName = client || 'Walk-in'
-    const clientId = resolveClientId(clientName)
+    const clientName = customer ? customer.full_name : (client || 'Walk-in')
+    const clientId = customer ? customer.id : resolveClientId(clientName)
     const items = await tagItems(clientId)
-    const amtPaid = method === 'Cash' ? parseFloat(cash) || total : method === 'Split' ? splitTotal : total
-    const balance = Math.max(0, total - amtPaid)
-    const isShortfall = amtPaid < total && method !== 'Credit'
 
     const saleData = {
       txn_no: txnNo,
@@ -632,11 +639,11 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
       subtotal: sub,
       discount: discAmt,
       total,
-      payment_method: method,
-      payment_split: method === 'Split' ? JSON.stringify(splitAmounts) : null,
-      amount_paid: amtPaid,
-      balance: balance,
-      is_credit: isShortfall,
+      payment_method: plan.paymentMethod,
+      payment_split: plan.paymentSplit ? JSON.stringify(plan.paymentSplit) : null,
+      amount_paid: plan.amountPaid,
+      balance: plan.balance,
+      is_credit: plan.isCredit,
       is_on_hold: false,
       ...(resumedSale ? { resumed_from: resumedSale.id } : {}),
     }
@@ -648,11 +655,12 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
       subtotal: sub,
       disc: discAmt,
       total,
-      method,
-      cashGiven: parseFloat(cash) || 0,
-      splitAmounts: method === 'Split' ? { ...splitAmounts } : null,
-      balance,
-      amtPaid,
+      method: plan.paymentMethod,
+      // Cash given and change only when the cash covered the sale; a part payment shows paid and owed instead.
+      cashGiven: method === 'Cash' && plan.balance === 0 && plan.amountPaid > total ? plan.amountPaid : 0,
+      splitAmounts: method === 'Split' ? { ...plan.paymentSplit } : null,
+      balance: plan.balance,
+      amtPaid: plan.received,
       date: new Date().toISOString(),
     }
 
@@ -661,7 +669,9 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
     // throws, so the receipt never shows, product state never decrements and
     // no debt is created for a sale that did not happen.
     await saveSale(saleData)
+    console.info('[pos] sale charged', { method: plan.paymentMethod, received: plan.received, balance: plan.balance, credit: plan.isCredit })
     setReceipt(receiptData)
+    // Display only: the authoritative decrement is the sale_stock_movement trigger. Services carry no stock.
     setProducts(prev => prev.map(p => {
       const s = cart.find(c => c.id === p.id)
       return s && (p.cat || p.category) !== 'Services' ? { ...p, stock: Math.max(0, p.stock - s.qty) } : p
@@ -671,85 +681,23 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
     // call's own copy.)
     clearDraft()
 
-    // AUTO-CREATE DEBT if amount paid is less than total
-    if (balance > 0 && brand?.id) {
-      const isWalkIn = clientName === 'Walk-in'
-      await debtRepository.recordUnderpayment({
-        businessId: brand.id,
-        direction: 'owes_us',
-        clientId,
-        partyName: isWalkIn ? 'Walk-in · ' + txnNo : clientName,
-        amount: total,
-        amountPaid: amtPaid,
-        description: (isShortfall && !isWalkIn ? 'Shortfall on sale' : isWalkIn ? 'Sale shortfall' : 'Credit sale')
-          + ' · TXN: ' + txnNo + ' | Items: ' + cart.map(i => i.name + ' x' + i.qty).join(', '),
-        source: 'credit_sale',
-        sourceRef: txnNo,
-      })
-      if (!isWalkIn) showToast('Sale saved! ₦' + balance.toLocaleString() + ' debt recorded for ' + clientName, { type: 'success' })
-    }
-
-    invalidateSales()
-    } finally { setCharging(false) }
-  }
-
-  async function chargeCredit() {
-    if (!cart.length) return
-    if (charging) return
-    if (refuseOverStock()) return
-    setCharging(true)
-    try {
-    const txnNo = genId('TXN')
-    // Every credit sale belongs to a customer record, so the debt can be
-    // traced to the right person. The database refuses one without it too.
-    const customer = creditCustomer
-    if (!customer) { showToast('Select the customer before recording a credit sale.', { type: 'warning' }); return }
-    const amtPaid = parseFloat(creditAmountPaid) || 0
-    const balance = total - amtPaid
-    const clientName = customer.full_name
-    const clientId = customer.id
-    const items = await tagItems(clientId)
-    const saleData = {
-      txn_no: txnNo,
-      client_id: clientId,
-      client_name: clientName,
-      items: JSON.stringify(items),
-      subtotal: sub,
-      discount: discAmt,
-      total,
-      payment_method: 'Credit',
-      payment_split: amtPaid > 0 ? JSON.stringify({ [creditMethod]: amtPaid }) : null,
-      amount_paid: amtPaid,
-      balance,
-      is_credit: true,
-      is_on_hold: false,
-      ...(resumedSale ? { resumed_from: resumedSale.id } : {}),
-    }
-    // Record before advancing the UI — a server rejection (price guard)
-    // must not show a receipt, decrement stock state or open a debt for a
-    // sale that did not happen.
-    await saveSale(saleData)
-    setReceipt({ id: txnNo, client: clientName, items, subtotal: sub, disc: discAmt, total, method: 'Credit', amtPaid, balance, date: new Date().toISOString() })
-    // `p.cat` was always undefined here — the column is `category` (Inventory
-    // strips `cat` on write), so Services lines were decremented on this path
-    // but not in charge(). Both now agree, and both are display-only: the
-    // authoritative decrement is the sale_stock_movement trigger.
-    setProducts(prev => prev.map(p => { const s = cart.find(c => c.id === p.id); return s && (p.cat || p.category) !== 'Services' ? { ...p, stock: Math.max(0, p.stock - s.qty) } : p }))
-    clearDraft()
-    // AUTO-CREATE DEBT: credit sale automatically appears in debts as "Owes Us"
-    if (balance > 0 && brand?.id) {
+    // The balance owed appears in Debts as "Owes us", linked to the customer's record.
+    if (plan.balance > 0 && brand?.id) {
       await debtRepository.recordUnderpayment({
         businessId: brand.id,
         direction: 'owes_us',
         clientId,
         partyName: clientName,
         amount: total,
-        amountPaid: amtPaid,
-        description: 'Credit sale · TXN: ' + txnNo,
+        amountPaid: plan.received,
+        description: (plan.paymentMethod === 'Credit' ? 'Credit sale' : 'Part payment (' + plan.paymentMethod + ')')
+          + ' · TXN: ' + txnNo + ' | Items: ' + cart.map(i => i.name + ' x' + i.qty).join(', '),
         source: 'credit_sale',
         sourceRef: txnNo,
       })
+      showToast('Sale saved. ' + fmt(plan.balance) + ' owed by ' + clientName + ' is in Debts.', { type: 'success' })
     }
+
     invalidateSales()
     } finally { setCharging(false) }
   }
@@ -1014,7 +962,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
             {receipt.method === 'Cash' && receipt.cashGiven > 0 && (
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: '700', color: success, marginTop: '6px' }}><span>Change</span><span>{fmt(receipt.cashGiven - receipt.total)}</span></div>
             )}
-            {receipt.method === 'Credit' && (
+            {(receipt.method === 'Credit' || receipt.balance > 0) && (
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: warning, marginTop: '4px' }}><span>Paid Now</span><span>{fmt(receipt.amtPaid)}</span></div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: danger, fontWeight: '700' }}><span>Balance Owed</span><span>{fmt(receipt.balance)}</span></div>
@@ -1155,8 +1103,13 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
   )
 
   // ── MAIN POS VIEW (Sell tab) ──────────────────────────────────────────────
-  const chargeLabel = !cart.length ? 'Add products' : method === 'Credit' ? (creditCustomer ? 'Record credit sale' : 'Select a customer') : 'Charge ' + fmt(total)
-  const creditBlocked = method === 'Credit' && !creditCustomer
+  const needsCustomer = payPlan.isCredit && !creditCustomer
+  const chargeLabel = !cart.length ? 'Add products'
+    : needsCustomer ? 'Select a customer'
+    : method === 'Credit' ? 'Record credit sale'
+    : payPlan.balance > 0 ? 'Record part payment · ' + fmt(payPlan.received)
+    : 'Charge ' + fmt(total)
+  const creditBlocked = needsCustomer || payPlan.problems.length > 0
 
   return (
     <div ref={posRootRef} style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', height: isMobile ? 'auto' : '100%', minHeight: isMobile ? 'auto' : '100%', overflow: isMobile ? 'visible' : 'hidden', background: bg }}>
@@ -1491,11 +1444,19 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
           </div>
 
           {/* Method-specific inputs */}
-          {method === 'Cash' && (
+          {(method === 'Cash' || method === 'Transfer' || method === 'POS') && (
             <div>
-              <input type='number' value={cash} onChange={e => setCash(e.target.value)} placeholder='Cash received (₦)'
-                style={{ width: '100%', padding: '10px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12.5, outline: 'none', boxSizing: 'border-box', background: bg, color: navy }} />
-              {cash !== '' && <div style={{ fontSize: 11.5, fontWeight: 700, marginTop: 5, color: change >= 0 ? theme.success : danger }}>{change >= 0 ? 'Change: ' + fmt(change) : 'Short: ' + fmt(Math.abs(change))}</div>}
+              <label htmlFor='pos-amount-received' style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: gray600, marginBottom: 4 }}>Amount received</label>
+              <input id='pos-amount-received' type='number' inputMode='decimal' min='0' value={cash} onChange={e => setCash(e.target.value)}
+                placeholder={'Full amount: ' + fmt(total)} aria-describedby='pos-amount-received-note'
+                style={{ width: '100%', padding: '10px 12px', borderRadius: theme.radius.md, border: `1px solid ${payPlan.problems.length && cash !== '' ? danger : border}`, fontSize: 12.5, outline: 'none', boxSizing: 'border-box', background: bg, color: navy }} />
+              <div id='pos-amount-received-note' aria-live='polite' style={{ fontSize: 11.5, fontWeight: 700, marginTop: 5 }}>
+                {cash === '' ? null
+                  : payPlan.problems.length ? <span role='alert' style={{ color: danger }}>{payPlan.problems[0]}</span>
+                  : payPlan.balance > 0 ? <span style={{ color: danger }}>Balance outstanding: {fmt(payPlan.balance)}</span>
+                  : payPlan.change > 0 ? <span style={{ color: theme.success }}>Change: {fmt(payPlan.change)}</span>
+                  : <span style={{ color: theme.success }}>Paid in full</span>}
+              </div>
             </div>
           )}
           {method === 'Split' && (
@@ -1507,18 +1468,16 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
                     placeholder='0' style={{ flex: 1, padding: '8px 10px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12.5, outline: 'none', background: bg, color: navy }} />
                 </div>
               ))}
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: splitTotal >= total ? theme.success : danger, textAlign: 'right' }}>
-                {splitTotal >= total ? 'Balanced' : 'Short: ' + fmt(total - splitTotal)}
+              <div aria-live='polite' style={{ fontSize: 11.5, fontWeight: 700, color: payPlan.problems.length || payPlan.balance > 0 ? danger : theme.success, textAlign: 'right' }}>
+                {payPlan.problems.length ? payPlan.problems[0] : payPlan.balance > 0 ? 'Balance outstanding: ' + fmt(payPlan.balance) : 'Balanced'}
               </div>
             </div>
           )}
           {method === 'Credit' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <CustomerPicker clients={clients} loading={clientsQuery.isLoading} error={clientsQuery.isError} onRetry={() => clientsQuery.refetch()}
-                selected={creditCustomer} onSelect={pickCustomer} onCreate={addCustomer} />
-              <input type='number' value={creditAmountPaid} onChange={e => setCreditAmountPaid(e.target.value)} placeholder='Amount paid now (₦)'
+              <input type='number' aria-label='Amount paid now' value={creditAmountPaid} onChange={e => setCreditAmountPaid(e.target.value)} placeholder='Amount paid now (₦)'
                 style={{ width: '100%', padding: '10px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12.5, outline: 'none', boxSizing: 'border-box', background: bg, color: navy }} />
-              {creditAmountPaid !== '' && <div style={{ fontSize: 11.5, fontWeight: 700, marginTop: 5, color: danger }}>Balance owed: {fmt(total - (parseFloat(creditAmountPaid) || 0))}</div>}
+              {creditAmountPaid !== '' && <div aria-live='polite' style={{ fontSize: 11.5, fontWeight: 700, marginTop: 5, color: danger }}>{payPlan.problems.length ? <span role='alert'>{payPlan.problems[0]}</span> : 'Balance owed: ' + fmt(payPlan.balance)}</div>}
               {parseFloat(creditAmountPaid) > 0 && (
                 <div role='radiogroup' aria-label='Deposit paid by' style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                   {['Cash', 'Transfer', 'POS'].map(m => (
@@ -1529,6 +1488,18 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Anything left owing (Credit, or a part payment by any method) is the customer's debt: name them (an existing
+              customer, or a new one with a name and, optionally, a phone number). */}
+          {payPlan.isCredit && cart.length > 0 && (
+            <div data-testid='pos-credit-customer' style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px', borderRadius: theme.radius.md, border: `1px solid ${creditCustomer ? border : warning}`, background: creditCustomer ? 'white' : warningBg }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: navy }}>
+                {fmt(payPlan.balance)} owed{method !== 'Credit' ? ' after this part payment' : ''}. {creditCustomer ? 'Recorded against ' + creditCustomer.full_name + '.' : 'Who is it owed by?'}
+              </div>
+              <CustomerPicker clients={clients} loading={clientsQuery.isLoading} error={clientsQuery.isError} onRetry={() => clientsQuery.refetch()}
+                selected={creditCustomer} onSelect={pickCustomer} onCreate={addCustomer} />
             </div>
           )}
 
@@ -1547,13 +1518,9 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
               style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '14px 16px', borderRadius: theme.radius.md, fontWeight: 700, fontSize: 13, opacity: cart.length ? 1 : 0.5, flexShrink: 0 }}>
               <Pause size={14} /> Hold
             </button>
-            {/* Credit MUST route to chargeCredit. charge() computes
-                `amtPaid = method === 'Cash' ? … : method === 'Split' ? … :
-                total`, so a Credit sale would be stored as paid in full
-                (balance 0, is_credit false), the `creditAmountPaid` the
-                cashier typed would be ignored, and the debt would never be
-                recorded — the balance simply disappears. */}
-            <button onClick={method === 'Credit' ? chargeCredit : charge} disabled={!cart.length || charging || creditBlocked} className="pos-charge"
+            {/* Every method goes through charge(): paymentPlan.js decides what is paid and what is owed, so a credit
+                sale can never be stored as paid in full. */}
+            <button onClick={charge} disabled={!cart.length || charging || creditBlocked} className="pos-charge"
               style={{ flex: 1, padding: '14px 0', borderRadius: theme.radius.md, border: 'none', fontWeight: 800, fontSize: 14, opacity: charging || creditBlocked ? 0.6 : 1, cursor: charging || creditBlocked ? 'not-allowed' : 'pointer' }}>
               {charging ? 'Processing...' : chargeLabel}
             </button>

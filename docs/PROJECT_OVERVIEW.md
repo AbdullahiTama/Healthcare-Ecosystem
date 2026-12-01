@@ -144,6 +144,7 @@ and database migrations on PGlite. On 2026-11-02 CareHub had 304 test files and 
 | Supplier list: contact details, Excel/CSV import with validation, export | [architecture/Supplier-Directory.md](architecture/Supplier-Directory.md) |
 | Inventory upload accounting for every row, purchase debts reported, supplier phone in Purchases, POS out-of-stock price | [architecture/Bulk-Uploads-and-Debt-Linking.md](architecture/Bulk-Uploads-and-Debt-Linking.md) |
 | Expense budgets, including Set new budget and budget history | [architecture/Expense-Budgets.md](architecture/Expense-Budgets.md) |
+| POS payment collection: Amount received, part payments by any method, credit sales with the customer's name, debts kept in step | [architecture/POS-Payment-Collection.md](architecture/POS-Payment-Collection.md) |
 | Markup (on cost) and margin (on selling price): one definition, labelled everywhere | [architecture/Markup-and-Margin.md](architecture/Markup-and-Margin.md) |
 | Total Profit in Financial Reports: (selling − cost) × qty after discounts and refunds; cost when sold (carehub_20270222, not yet applied); net profit | [architecture/Total-Profit.md](architecture/Total-Profit.md) |
 | Product duplicate detection: brand name, generic name and strength together; strength read from the name; Add as a separate product | [architecture/Product-Duplicate-Detection.md](architecture/Product-Duplicate-Detection.md) |
