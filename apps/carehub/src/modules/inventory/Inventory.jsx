@@ -202,6 +202,14 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
       // Someone who cannot see costs never sends one: they never had it to send back, so an edit would otherwise
       // save their blank cost over the real one (CODE_AUDIT A25). A new product starts with no cost.
       if (!canSeeCost) delete productData.cost_price
+      // An edit by someone without "Edit prices" sends no prices: the fields were read-only, and the database refuses
+      // a price change from them (carehub_20270224). Sending the prices the page loaded (possibly older than the
+      // product's current ones) would be refused, or before that put back an old price.
+      if (isEdit && !perms?.canEditPrice) {
+        delete productData.price
+        delete productData.wholesale_price
+        delete productData.cost_price
+      }
       // Stock is only written when the caller sent it: ProductModal omits it on
       // an edit that did not change it (see ProductModal.save).
       if (category === 'Services') productData.stock = 999

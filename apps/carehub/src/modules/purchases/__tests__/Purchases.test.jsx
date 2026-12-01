@@ -33,6 +33,8 @@ vi.mock('../../inventory/repositories', () => ({
       return { stock: 99, replayed: false }
     },
     update: async (...a) => { calls.push(['product.update', ...a]); return { id: a[0], ...a[2] } },
+    // carehub_20270224: the cost goes through the purchase just recorded.
+    setCostFromPurchase: async (...a) => { calls.push(['product.setCost', ...a]); return true },
     create: async (...a) => { calls.push(['product.create', ...a]); return [{ id: 'new1' }] },
   },
 }))
@@ -185,7 +187,8 @@ describe('Purchases — bulk stock entry', () => {
     expect(new Set(receipts.map(c => c[4].idempotencyKey)).size).toBe(2)
     expect(calls.filter(c => c[0] === 'product.create')).toHaveLength(0)
     // Cost is written once per product, never stock.
-    expect(calls.filter(c => c[0] === 'product.update').map(c => c[3])).toEqual([{ cost_price: 800 }])
+    expect(calls.filter(c => c[0] === 'product.update')).toEqual([])
+    expect(calls.filter(c => c[0] === 'product.setCost').map(c => [c[2], c[3]])).toEqual([['p1', 800]])
     const purchase = calls.find(c => c[0] === 'purchase.create')[2]
     expect(purchase).toMatchObject({ supplier_name: 'MedSupply Ltd', quantity: 15, total_cost: 12000, amount_paid: 12000, status: 'paid' })
     expect(host.querySelector('[role="dialog"]')).toBeNull()
@@ -231,8 +234,9 @@ describe('Purchases — bulk stock entry', () => {
     await click(button('Save Purchase'))
     await flush()
 
-    const update = calls.find(c => c[0] === 'product.update')
-    expect(update[3]).toEqual({ cost_price: 850 })
+    // No price is written for a role without price permission; the new cost goes through the purchase.
+    expect(calls.find(c => c[0] === 'product.update')).toBeUndefined()
+    expect(calls.find(c => c[0] === 'product.setCost').slice(2)).toEqual(['p1', 850])
   })
 
   it('has an optional wholesale price beside the retail price, filled from the product and locked without price permission', async () => {
@@ -259,7 +263,8 @@ describe('Purchases — bulk stock entry', () => {
     expect(field(0, 'sell').value).toBe('1500')
     await click(button('Save Purchase'))
     await flush()
-    expect(calls.find(c => c[0] === 'product.update')[3]).toEqual({ cost_price: 800 })
+    expect(calls.find(c => c[0] === 'product.update')).toBeUndefined()
+    expect(calls.find(c => c[0] === 'product.setCost').slice(2)).toEqual(['p1', 800])
   })
 
   it('blocks saving until the product list has loaded, so existing products are not duplicated', async () => {
@@ -385,7 +390,8 @@ describe('Purchases — suppliers, barcodes and purchase insight', () => {
     await type(field(1, 'barcode'), '8909999999999')
     await click(button('Save Purchase'))
     await flush()
-    expect(calls.find(c => c[0] === 'product.update')[3]).toEqual({ cost_price: 800, barcode: '8901234567890' })
+    expect(calls.find(c => c[0] === 'product.update')[3]).toEqual({ barcode: '8901234567890' })
+    expect(calls.find(c => c[0] === 'product.setCost').slice(2)).toEqual(['p1', 800])
     expect(calls.find(c => c[0] === 'product.create')[2]).toMatchObject({ name: 'Brand New Syrup', barcode: '8909999999999' })
     // Each line keeps its id (the stock receipt key) and product for later edits.
     const items = calls.find(c => c[0] === 'purchase.create')[2].items

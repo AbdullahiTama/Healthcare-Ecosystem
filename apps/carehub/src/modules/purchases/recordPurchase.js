@@ -18,6 +18,7 @@ import { purchaseExpirySummary } from './expirySummary'
 import { isBlankItem, findProductByBarcode, groupLinesByProduct, lineAmount } from './lineItems'
 import { purchaseItemsFromForm, isAmountOnly } from './purchaseInvoice'
 import { DEFAULT_REORDER_LEVEL } from '../../lib/reorderLevel'
+import { isMissingObject } from '../../lib/dbErrors'
 
 // Margin applied to newly created products from a purchase so they are
 // immediately sellable. Existing products keep their own selling price.
@@ -90,6 +91,8 @@ export async function recordPurchase({ businessId, form, inventory = [], canRepr
   let updated = 0
   const syncFailed = []
   const changedRows = []
+  // Products whose cost could not be set from this purchase (their stock was still received).
+  const costFailed = []
   const keyBase = purchaseId || ('unsaved-' + Date.now().toString(36))
   // Only lines with a quantity reach Inventory: an amount-only line has no units to receive.
   for (const group of groupLinesByProduct(stocked, l => resolveExistingProduct(inventory, l))) {
@@ -104,11 +107,30 @@ export async function recordPurchase({ businessId, form, inventory = [], canRepr
         // A changed selling price is an explicit repricing intent, honoured
         // only for roles allowed to edit prices (the same rule as Inventory).
         // Retail and wholesale prices are each optional: only a price entered on the line can change the product's.
-        const updates = { cost_price: cost }
+        const updates = {}
         if (canReprice && sell && sell !== Number(existing.price)) updates.price = sell
         if (canReprice && wholesale && wholesale !== Number(existing.wholesale_price)) updates.wholesale_price = wholesale
         if (newBarcode && !String(existing.barcode || '').trim()) updates.barcode = newBarcode
-        row = (await products.update(existing.id, businessId, updates)) || { id: existing.id, ...updates }
+        row = Object.keys(updates).length
+          ? ((await products.update(existing.id, businessId, updates)) || { id: existing.id, ...updates })
+          : { ...existing }
+        // The new unit cost becomes the product's cost through the purchase just recorded
+        // (set_product_cost_from_purchase, carehub_20270224): the database refuses direct cost writes from staff
+        // without "Edit prices", and this path checks the purchase has that line. Before that migration, the direct
+        // write is used as before. The person recording typed this cost, so their list shows it.
+        try {
+          if (!purchaseId) throw new Error('the purchase has no id')
+          try {
+            await products.setCostFromPurchase(purchaseId, existing.id, cost)
+          } catch (e) {
+            if (!isMissingObject(e)) throw e
+            await products.update(existing.id, businessId, { cost_price: cost })
+          }
+          row = { ...row, cost_price: cost }
+        } catch (e) {
+          costFailed.push(name)
+          console.error('[purchases] cost not set for:', name, e?.message)
+        }
         updated++
       } else {
         // Created empty, then received like any other line, so the units are
@@ -197,7 +219,7 @@ export async function recordPurchase({ businessId, form, inventory = [], canRepr
   }
 
   return {
-    purchaseId, total, paid, balance, created, updated, syncFailed, changedRows, debtFailed, phone,
+    purchaseId, total, paid, balance, created, updated, syncFailed, costFailed, changedRows, debtFailed, phone,
     newProductsAutoPriced: created > 0 && !lines.some(i => !i.productId && (Number(i.sell) > 0 || Number(i.wholesale) > 0)),
   }
 }

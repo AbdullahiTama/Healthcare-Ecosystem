@@ -25,6 +25,7 @@ const repos = () => {
     purchaseRepository: { create: vi.fn(async () => [{ id: 'PUR1' }]) },
     productRepository: {
       update: vi.fn(async (id, _b, u) => ({ id, ...u })),
+      setCostFromPurchase: vi.fn(async () => true),
       create: vi.fn(async (_b, row) => { created.push(row); return [{ id: 'NEW' + created.length, ...row }] }),
       receiveStock: vi.fn(async () => ({ stock: 10 })),
     },
@@ -74,17 +75,38 @@ describe('new products', () => {
 describe('existing products', () => {
   it('a role that may reprice changes only the prices entered on the line', async () => {
     const { r } = await record([line({ productId: 'P2', name: 'Zinc', sell: '', wholesale: '260' })], { canReprice: true })
-    expect(r.productRepository.update).toHaveBeenCalledWith('P2', 'B1', { cost_price: 100, wholesale_price: 260 })
+    expect(r.productRepository.update).toHaveBeenCalledWith('P2', 'B1', { wholesale_price: 260 })
+    // The cost goes through the purchase just recorded (carehub_20270224), not a direct write.
+    expect(r.productRepository.setCostFromPurchase).toHaveBeenCalledWith('PUR1', 'P2', 100)
   })
 
   it('a role that may not reprice changes no price', async () => {
     const { r } = await record([line({ productId: 'P1', name: 'Paracetamol', sell: '99', wholesale: '70' })], { canReprice: false })
-    expect(r.productRepository.update).toHaveBeenCalledWith('P1', 'B1', { cost_price: 100 })
+    expect(r.productRepository.update).not.toHaveBeenCalled()
+    expect(r.productRepository.setCostFromPurchase).toHaveBeenCalledWith('PUR1', 'P1', 100)
   })
 
   it('an unchanged wholesale price is not written again', async () => {
     const { r } = await record([line({ productId: 'P1', name: 'Paracetamol', sell: '80', wholesale: '65' })], { canReprice: true })
+    expect(r.productRepository.update).not.toHaveBeenCalled()
+  })
+
+  // carehub_20270224: the database refuses direct cost writes from staff without "Edit prices".
+  it('before the database update, the cost is written directly as before', async () => {
+    const r = repos()
+    r.productRepository.setCostFromPurchase.mockRejectedValueOnce(new Error('Supabase error (404): Could not find the function public.set_product_cost_from_purchase'))
+    await recordPurchase({ businessId: 'B1', form: { supplier: 'Emzor', supplyDate: '2026-11-25', amountPaid: '100000', items: [line({ productId: 'P1', name: 'Paracetamol' })] }, inventory, repos: r })
     expect(r.productRepository.update).toHaveBeenCalledWith('P1', 'B1', { cost_price: 100 })
+  })
+
+  it('a cost the database refuses is reported; the stock is still received', async () => {
+    const r = repos()
+    r.productRepository.setCostFromPurchase.mockRejectedValueOnce(new Error('Supabase error (400): COST_REFUSED: This purchase has no line for Paracetamol at that unit cost.'))
+    const out = await recordPurchase({ businessId: 'B1', form: { supplier: 'Emzor', supplyDate: '2026-11-25', amountPaid: '100000', items: [line({ productId: 'P1', name: 'Paracetamol' })] }, inventory, repos: r })
+    expect(out.costFailed).toEqual(['Paracetamol'])
+    expect(out.syncFailed).toEqual([])
+    expect(r.productRepository.receiveStock).toHaveBeenCalledTimes(1)
+    expect(r.productRepository.update).not.toHaveBeenCalled()
   })
 })
 

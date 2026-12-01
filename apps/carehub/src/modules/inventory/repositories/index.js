@@ -131,6 +131,16 @@ export function createProductRepository(request = sbFetch) {
       return Array.isArray(rows) ? withSentCost(rows, body) : rows
     },
 
+    // Record Purchase: the product's cost becomes the unit cost of a line of the purchase just recorded
+    // (set_product_cost_from_purchase, carehub_20270224). Staff may record purchases without "Edit prices", and the
+    // database refuses their direct cost writes, so the cost goes through this checked path.
+    async setCostFromPurchase(purchaseId, productId, cost) {
+      return request('rpc/set_product_cost_from_purchase', {
+        method: 'POST',
+        body: JSON.stringify({ p_purchase_id: purchaseId, p_product_id: productId, p_cost: cost }),
+      })
+    },
+
     // Returns the saved row (or null when nothing matched — wrong tenant or a
     // deleted product) so callers can update their local list from what the
     // database actually stored instead of re-downloading the catalog.

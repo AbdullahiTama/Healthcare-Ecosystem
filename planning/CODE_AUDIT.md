@@ -809,9 +809,10 @@ back to the standard and in-use lists).
 (edit_purchase prices, wholesale kept, cost reaches the product, cost leak closed).
 
 **Open (follow-ups):**
-1. members can still update `products.price` / `cost_price` directly through the API (policy "products of
-   own business"); the app hides the fields, the database does not refuse. Closing it means moving Inventory's saves
-   behind a checked function (as `can_edit_prices` now does for counts and purchase edits).
+1. ~~Direct price writes through the API~~ **closed 2026-12-01** by `carehub_20270224_product_price_guard`: trigger
+   `guard_product_prices` (a direct change to price, wholesale or cost needs "Edit prices", cost also "See cost
+   prices"; CareFind owners/claimants and checked functions unaffected); Record Purchase sets the cost through
+   `set_product_cost_from_purchase`.
 2. Existing products keep their stored reorder level (mostly 5); owners change them per product or with Bulk edit.
 
 ## 3. Open items recorded in other audits

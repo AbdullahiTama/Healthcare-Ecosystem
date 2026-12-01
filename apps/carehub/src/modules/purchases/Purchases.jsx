@@ -385,11 +385,12 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
         if (r.newProductsAutoPriced) parts.push('new items priced at a ' + Math.round((NEW_PRODUCT_MARKUP - 1) * 100) + '% markup: adjust in Inventory anytime')
       }
       if (r.syncFailed.length > 0) parts.push('Not added to Inventory: ' + r.syncFailed.join(', ') + '. Add their stock from Inventory')
+      if (r.costFailed?.length > 0) parts.push('Stock added, but the new cost was not saved for: ' + r.costFailed.join(', ') + '. Correct it with Edit purchase')
       if (r.balance > 0) parts.push(r.debtFailed ? 'The ' + fmt(r.balance) + ' balance could not be added to Debts: add it there' : 'Debt of ' + fmt(r.balance) + ' added to Debts automatically')
       if (r.phone === 'kept') parts.push("A different phone is already on file for this supplier, so it was kept: change it in Supplier summary")
       if (r.phone === 'failed' || r.phone === 'unavailable') parts.push("The supplier's phone could not be saved: add it in Supplier summary")
       if (r.phone === 'saved' || r.phone === 'kept') queryClient.invalidateQueries({ queryKey: queryKeys.suppliers(brand.id) })
-      const warn = r.syncFailed.length > 0 || r.debtFailed || r.phone === 'failed' || r.phone === 'unavailable'
+      const warn = r.syncFailed.length > 0 || r.costFailed?.length > 0 || r.debtFailed || r.phone === 'failed' || r.phone === 'unavailable'
       showToast(parts.join(' · '), { type: warn ? 'warning' : 'success', duration: warn ? 10000 : 5000 })
       setShowErrors(false)
       clearDraft()

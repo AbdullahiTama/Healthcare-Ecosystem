@@ -391,3 +391,29 @@ describe('Inventory — reorder level and categories (pharmacy feedback 2026-12)
     expect(calls.find(c => c[0] === 'create')[2].category).toBe('Blood tonics')
   })
 })
+
+// carehub_20270224: the database refuses a price change from staff without "Edit prices". Their edit sends no prices
+// (the fields were read-only), so a page loaded before the Owner repriced cannot put the old price back.
+describe('Inventory — edits by staff without "Edit prices"', () => {
+  it('send no retail, wholesale or cost price', async () => {
+    await render({ canEditPrice: false, canEditStock: true, canViewCostPrice: true }, [{ ...AMOXIL, wholesale_price: 1200 }])
+    await click(button('Edit'))
+    await type(byLabel('Shelf Label'), 'B-02')
+    await click(button('Save Changes'))
+    await flush()
+    const update = calls.find(c => c[0] === 'update')
+    expect(update[3].shelf_label).toBe('B-02')
+    expect(update[3]).not.toHaveProperty('price')
+    expect(update[3]).not.toHaveProperty('wholesale_price')
+    expect(update[3]).not.toHaveProperty('cost_price')
+  })
+
+  it('the Owner\'s edit still sends them', async () => {
+    await render()
+    await click(button('Edit'))
+    await type(byLabel('Retail Price'), '1600')
+    await click(button('Save Changes'))
+    await flush()
+    expect(calls.find(c => c[0] === 'update')[3]).toMatchObject({ price: 1600, cost_price: 800 })
+  })
+})

@@ -126,9 +126,32 @@ the fields are read-only, as when recording.
 - New table `business_product_categories`: tenant-scoped RLS, SELECT/INSERT only, no anon.
 - `can_edit_prices` is SECURITY DEFINER with a pinned `search_path`, answers only for a business the caller belongs to,
   executable by `authenticated` only.
-- Not in scope: direct `products` updates by any member stay possible through the API (as today). Moving all price
-  writes behind `can_edit_prices` would need Inventory's own saves to go through a checked function: a follow-up
-  (A64, open item).
+- Direct price writes are now checked in the database too: see the next section.
+
+## Price writes in the database (carehub_20270224)
+
+Before this, the policy "products of own business" let any member change `price`, `wholesale_price` and `cost_price`
+with a direct API request; only the screens hid the fields. Now:
+
+- **`guard_product_prices`** (BEFORE UPDATE OF price, wholesale_price, cost_price on `products`): a change made as an
+  API role needs "Edit prices" (`can_edit_prices`), and a cost change also "See cost prices". Exempt: platform admins,
+  the product's `owner_id`, and approved CareFind claimants of the business (they manage the listing as its owner).
+  A value sent unchanged is not a change; inserts are not checked (staff may price a product they add, by design).
+  Functions that run as their owner (stock counts, `edit_purchase`, the stock ledger, catalogue fixes) check the
+  caller themselves and are not affected. `carry_master_items` and `push_master_product` run as the caller, so a
+  location price they change now needs "Edit prices" as well.
+- **Recording a purchase** sets the product's cost through `set_product_cost_from_purchase(purchase, product, cost)`:
+  allowed for a member of the business only when that purchase was recorded in the last day and has a line for that
+  product at that cost. Older costs are corrected with Edit purchase. If the cost cannot be set, the stock is still
+  received and the toast names the product. Against a database without the function, the app writes the cost
+  directly as before.
+- **Inventory ▸ Edit** by staff without "Edit prices" no longer sends prices (the fields are read-only). Before, a page
+  loaded before the Owner repriced would put the old price back on save.
+
+Tests: `scripts/db-tests/productPriceGuard.pglite.mjs` (32: direct writes refused for Cashier and preset Manager,
+unchanged values pass, Owner / "Edit prices" / claimant allowed, cost needs "See cost prices", ledger sale and
+`edit_purchase` still work for staff, purchase cost path including refusals, grants), `purchaseWholesalePrices.test.js`,
+`Purchases.test.jsx`, `Purchases.importExport.test.jsx`, `Inventory.stock.test.jsx`.
 
 ## Release order
 
