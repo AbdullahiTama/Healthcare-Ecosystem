@@ -146,9 +146,9 @@ and database migrations on PGlite. On 2026-11-02 CareHub had 304 test files and 
 | Expense budgets, including Set new budget and budget history | [architecture/Expense-Budgets.md](architecture/Expense-Budgets.md) |
 | POS payment collection: Amount received, part payments by any method, credit sales with the customer's name, debts kept in step | [architecture/POS-Payment-Collection.md](architecture/POS-Payment-Collection.md) |
 | Markup (on cost) and margin (on selling price): one definition, labelled everywhere | [architecture/Markup-and-Margin.md](architecture/Markup-and-Margin.md) |
-| Total Profit in Financial Reports: (selling − cost) × qty after discounts and refunds; cost when sold (carehub_20270226, not yet applied); net profit | [architecture/Total-Profit.md](architecture/Total-Profit.md) |
+| Total Profit in Financial Reports: (selling − cost) × qty after discounts and refunds; cost when sold (carehub_20270226, applied 2026-12-01); net profit | [architecture/Total-Profit.md](architecture/Total-Profit.md) |
 | Product duplicate detection: brand name, generic name and strength together; strength read from the name; Add as a separate product | [architecture/Product-Duplicate-Detection.md](architecture/Product-Duplicate-Detection.md) |
-| Staff notification permissions: which business notifications each staff member sees (by category), set by the Owner or a staff manager; carehub_20270225 not yet applied | [architecture/Staff-Notification-Permissions.md](architecture/Staff-Notification-Permissions.md) |
+| Staff notification permissions: which business notifications each staff member sees (by category), set by the Owner or a staff manager; carehub_20270225 applied 2026-12-01 | [architecture/Staff-Notification-Permissions.md](architecture/Staff-Notification-Permissions.md) |
 | Rows per page on every table (25, 50, 100, 200, Custom, All): the shared Pager, Purchases server paging | [architecture/Table-Rows-Per-Page.md](architecture/Table-Rows-Per-Page.md) |
 | Cost price at the POS (who sees it, what it shows) | [architecture/POS-Cost-Visibility.md](architecture/POS-Cost-Visibility.md) |
 | Wholesale and retail prices (Inventory, Purchases, templates, POS); bulk stock delete; mobile pagination; optional requisition cost | [architecture/Wholesale-and-Retail-Prices.md](architecture/Wholesale-and-Retail-Prices.md) |

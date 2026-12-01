@@ -3,10 +3,17 @@
 -- each staff member may see (owner review 2026-12-01, item 3; CODE_AUDIT A67)
 -- Docs: docs/architecture/Staff-Notification-Permissions.md
 --
--- STATUS: NOT APPLIED. Written and tested on PGlite
+-- STATUS: APPLIED 2026-12-01 as version 20261201225342, at the owner's request. Tested on PGlite
 --   (apps/carefind/src/test/staff-notifications/staffNotificationAccess.db.test.js) against the live shapes read
---   2026-12-01. Apply with owner approval; the app works before and after (it falls back to the earlier reads while
---   my_notifications / mark_notifications_read do not exist).
+--   2026-12-01. Probed live before (the whole migration in a rolled-back block) and after (rolled back), as a real
+--   owner and a staff member whose role does not manage staff, at a business with 146 business notifications (132 of
+--   them inventory): staff with no grant read 0 (directly and through my_notifications); staff cannot grant; the
+--   owner reads 146 directly (the deployed app is unaffected) and through my_notifications; after the owner grants
+--   Inventory the staff member reads exactly 132, updates 0, deletes 0; their read marks leave the owner's 11 unread
+--   unread; one audit_log row; TRUNCATE and anon refused; policies DELETE, INSERT, SELECT, UPDATE.
+--   Security advisor: four expected warnings, authenticated_security_definer_function_executable for
+--   can_view_business_notification, my_notifications, mark_notifications_read and set_staff_notification_access:
+--   intended (each answers only for the caller, as can_view_cost_price); nothing on the tables.
 --
 -- PROBLEM (read live 2026-12-01)
 -- -------

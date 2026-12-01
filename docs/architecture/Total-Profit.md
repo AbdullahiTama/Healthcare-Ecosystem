@@ -4,8 +4,8 @@ Owner review 2026-12-01, item 5: Total Profit in Financial Reports must be the p
 Σ[(selling price − cost price) × quantity sold], after discounts, returns and refunds, for the report's period. Total
 Sales and Total Profit are different figures.
 
-Parts: app (Financial Reports, `modules/reports/profit.js`) and migration `carehub_20270226_sale_costs` (**written and
-tested on PGlite, not applied**). The app works before and after the migration.
+Parts: app (Financial Reports, `modules/reports/profit.js`) and migration `carehub_20270226_sale_costs`: **applied
+2026-12-01** (version 20261201230457) and probed live (see the migration header). The app also works without it.
 
 ## 1. Before (verified 2026-12-01)
 

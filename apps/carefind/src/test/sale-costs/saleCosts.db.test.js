@@ -124,10 +124,18 @@ beforeAll(async () => {
   // Zinc line has none; the consultation has no cost anywhere.
   await db.query('insert into sales (id, business_id, items, total, created_at) values ($1, $2, $3::jsonb, 3500, $4)', [S_OLD, BIZ,
     itemsJson([{ id: P1, name: 'Amoxil 500mg', qty: 1, price: 1500, cost_price: 700 }, { id: P2, name: 'Zinc 20mg', qty: 10, price: 100 }, { id: P3, name: 'Consultation', qty: 1, price: 1000 }]), '2026-11-20 10:00'])
+  // Lines whose cost is not a number must not stop the backfill (live lines carry whatever the browser sent).
+  await db.query('insert into sales (business_id, items, total, created_at) values ($1, $2::jsonb, 100, $3)', [BIZ,
+    itemsJson([{ id: P2, qty: 1, price: 100, cost_price: '' }, { id: P1, qty: 1, price: 100, cost_price: 'n/a' }, { id: P1, qty: 1, price: 100, cost_price: null }]), '2026-11-21 10:00'])
   await db.exec(MIGRATION)
 })
 
 describe('carehub_20270226 sale costs', () => {
+  it('a line cost that is not a number is ignored, and today\'s cost used as an estimate', async () => {
+    const id = (await db.query(`select id from sales where created_at = '2026-11-21 10:00'`)).rows[0].id
+    expect(await costsOf(id)).toEqual({ line_costs: { [P1]: 800, [P2]: 50 }, estimated_ids: expect.arrayContaining([P1, P2]) })
+  })
+
   it('backfills a sale from its own line cost, else the current cost (marked estimated); no cost is left out', async () => {
     expect(await costsOf(S_OLD)).toEqual({ line_costs: { [P1]: 700, [P2]: 50 }, estimated_ids: [P2] })
   })
@@ -184,8 +192,8 @@ describe('carehub_20270226 sale costs', () => {
   })
 
   it('read by those who may see cost prices only', async () => {
-    expect((await as('owner', 'select sale_id from sale_costs')).rows).toHaveLength(1)
-    expect((await as('manager', 'select sale_id from sale_costs')).rows).toHaveLength(1)
+    expect((await as('owner', 'select sale_id from sale_costs')).rows).toHaveLength(2)
+    expect((await as('manager', 'select sale_id from sale_costs')).rows).toHaveLength(2)
     expect((await as('cashier', 'select sale_id from sale_costs')).rows).toEqual([])
     expect((await as('rival', 'select sale_id from sale_costs')).rows).toEqual([])
     expect((await as(null, 'select sale_id from sale_costs')).code).toBe('42501')

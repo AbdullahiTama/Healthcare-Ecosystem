@@ -3,8 +3,8 @@
 Owner review 2026-12-01, item 3: the business owner or an administrator decides which staff members may see the
 business's notifications; staff see only what they were authorised to; changes take effect promptly.
 
-Migration `carehub_20270225_staff_notification_access` (**written and tested on PGlite, not applied**). The app is
-written to work before and after it, so it can be deployed first.
+Migration `carehub_20270225_staff_notification_access`: **applied 2026-12-01** (version 20261201225342) and probed live
+(see the migration header). The app also works without it (it falls back to the earlier reads).
 
 ## 1. How notifications worked (read live 2026-12-01)
 

@@ -3,9 +3,14 @@
 -- (owner review 2026-12-01, item 5; CODE_AUDIT A69)
 -- Docs: docs/architecture/Total-Profit.md
 --
--- STATUS: NOT APPLIED. Written and tested on PGlite (apps/carefind/src/test/sale-costs/saleCosts.db.test.js) against the
---   live shapes read 2026-12-01. Apply with owner approval. The app works before and after: until this exists it reads
---   costs from the sale lines and the current catalogue, and says which figures are estimates.
+-- STATUS: APPLIED 2026-12-01 as version 20261201230457, at the owner's request. Tested on PGlite
+--   (apps/carefind/src/test/sale-costs/saleCosts.db.test.js) against the live shapes read 2026-12-01. Probed live before
+--   (rolled back) and after (rolled back): 5,755 sales, 5,752 costed by the backfill (3 have no product lines), 5,727 with
+--   at least one cost, 1,356 product entries estimated from today's cost; a sale inserted as the app writes it (items as
+--   a JSON string, no line cost) was written, costed at its product's cost and posted to the payments ledger; the owner
+--   reads the costs and cannot change them; a staff member without "See cost prices" reads 0; anon refused. Live line
+--   costs were all numeric or absent (9,829 / 1,318). Security advisor: nothing for sale_costs, sale_lines or the
+--   trigger function (not executable by API roles).
 --
 -- PROBLEM (read live 2026-12-01)
 -- -------
@@ -115,8 +120,9 @@ CREATE TRIGGER sales_stamp_costs AFTER INSERT OR UPDATE OF items ON public.sales
 -- product's current cost (listed in estimated_ids).
 WITH lines AS (
   SELECT s.id AS sale_id, s.business_id, s.created_at, l ->> 'id' AS pid,
-         CASE WHEN (l ->> 'cost_price') ~ '^\s*[0-9]+(\.[0-9]+)?\s*$' AND (l ->> 'cost_price')::numeric > 0
-              THEN (l ->> 'cost_price')::numeric END AS line_cost
+         -- Nested CASE, not AND: Postgres does not promise to test the pattern before the cast.
+         CASE WHEN (l ->> 'cost_price') ~ '^\s*[0-9]+(\.[0-9]+)?\s*$'
+              THEN CASE WHEN (l ->> 'cost_price')::numeric > 0 THEN (l ->> 'cost_price')::numeric END END AS line_cost
     FROM public.sales s, jsonb_array_elements(public.sale_lines(s.items)) l
    WHERE s.business_id IS NOT NULL AND (l ->> 'id') IS NOT NULL
 ), per_product AS (
