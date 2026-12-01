@@ -130,6 +130,8 @@ the fields are read-only, as when recording.
 
 ## Price writes in the database (carehub_20270224)
 
+Applied 2026-12-01 (version 20261201222407), probed live; evidence in the migration header.
+
 Before this, the policy "products of own business" let any member change `price`, `wholesale_price` and `cost_price`
 with a direct API request; only the screens hid the fields. Now:
 

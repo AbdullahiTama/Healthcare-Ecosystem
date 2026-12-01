@@ -2,7 +2,15 @@
 -- Product prices are changed only by people allowed to: a database guard on products.price, wholesale_price and
 -- cost_price, and a checked path for the cost a recorded purchase sets.
 -- 2026-12-01. Docs: docs/architecture/Pharmacy-Feedback-2026-12.md ("Price writes in the database"). CODE_AUDIT A64 follow-up 1.
--- Status: NOT APPLIED. Tested on PGlite (scripts/db-tests/productPriceGuard.pglite.mjs).
+-- Status: APPLIED to the live carehub project 2026-12-01 with owner approval (version 20261201222407); app pushed
+-- right after (a830dc1, deployed). Live bodies match this file (md5 of prosrc: guard_product_prices c79b7317…,
+-- set_product_cost_from_purchase 688bc734…); one trigger; trigger function not executable by API roles; the cost
+-- function authenticated only. Probed live on a test business in a rolled-back block: staff without "Edit prices"
+-- refused for a direct price and a direct cost change (PRICE_FORBIDDEN), an unchanged price saved, their stock count
+-- worked; for a purchase just recorded the staff set its line cost (123.45) and a cost not on the purchase was refused
+-- (COST_REFUSED); the Owner changed price and cost directly. Afterwards the product read 700 / 450 / 3 and no probe
+-- rows remained. No purchase was recorded between the apply and the deploy (checked).
+-- Tested first on PGlite (scripts/db-tests/productPriceGuard.pglite.mjs).
 -- Requires carehub_20270221_stock_count_prices (can_edit_prices) and carehub_20270202_cost_price_access (can_view_cost_price).
 -- ─────────────────────────────────────────────────────────────────────────────
 --
