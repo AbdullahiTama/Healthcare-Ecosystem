@@ -208,6 +208,15 @@ export function catalogueProblem(type, key, def = {}) {
     if (def.verifier_roles != null && (!Array.isArray(def.verifier_roles) || def.verifier_roles.length > 20 || def.verifier_roles.some((r) => !str(r) || str(r).length > 60))) {
       return 'Roles are listed by name (up to 20).'
     }
+  } else if (type === 'workflow' && key === 'continuity') {
+    const NUMS = { reminder_hours_before: [0, 168], missed_grace_minutes: [5, 1440], post_consultation_hours: [0, 720], post_discharge_hours: [0, 720],
+      review_reminder_days_before: [0, 30], max_attempts: [1, 10], retry_minutes: [1, 1440], task_escalate_after_minutes: [5, 10080] }
+    const SWITCHES = ['missed_outreach', 'notify_on_booking']
+    if (Object.keys(def).some((k) => !(k in NUMS) && !SWITCHES.includes(k))) return 'The continuity settings are the reminder, missed, follow-up, retry and escalation settings.'
+    for (const k of SWITCHES) if (def[k] != null && typeof def[k] !== 'boolean') return 'Missed-appointment outreach and booking notices are on or off.'
+    for (const [k, [lo, hi]] of Object.entries(NUMS)) {
+      if (def[k] != null && !(Number.isInteger(def[k]) && def[k] >= lo && def[k] <= hi)) return `Enter a whole number from ${lo} to ${hi} for each continuity setting.`
+    }
   } else if (type === 'workflow' && key === 'imaging_integration') {
     if (typeof def.enabled !== 'boolean' || str(def.system).length > 60) return 'The imaging integration is on or off, with optionally the name of the system it feeds.'
   } else if (type === 'workflow' && key === 'lab_lifecycle') {

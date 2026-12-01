@@ -16,6 +16,7 @@ const HUB_TEMPLATE_MAP = {
   purchaseConfirmed: 'purchase_confirmed',
   orderStatusUpdate: 'order_status_update',
   appointmentConfirmed: 'appointment_confirmed',
+  hospitalPatientMessage: 'hospital_patient_message',
   passwordReset: 'password_reset',
   emailVerification: 'email_verification',
   creditReminder: 'credit_reminder',

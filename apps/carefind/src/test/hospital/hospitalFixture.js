@@ -39,7 +39,53 @@ export const MIGRATIONS = {
   orders: read('carehub_20270216_hospital_orders_results.sql'),
   radiology: read('carehub_20270217_hospital_radiology_reports.sql'),
   reportDefaults: read('carehub_20270218_hospital_default_report_templates.sql'),
+  continuity: read('carehub_20270219_hospital_continuity.sql'),
 }
+
+// What carehub_20270219 uses that the hospital fixture had not needed, with the live shapes (2026-12-01):
+// auth.users (the fixture's accounts); the live appointments columns it reads and writes (the fixture's table had only
+// id and client_id); CareFind profiles and notifications (recipient_id references profiles); CareHub staff
+// notifications; and the shared email outbox with its event catalog. enqueue_business_email_event is a stand-in with
+// the live contract (carefind_20260928_email_rollout_mode_canary_and_dispatch_pause): unknown event raises, a disabled
+// or paused event returns NULL, one row per (app, event_key, source_id). Its payload-schema and suppression checks are
+// the email system's own (tested in packages/shared-email) and are not repeated here.
+export const CONTINUITY_PREREQ_SQL = `
+  create table if not exists auth.users (id uuid primary key, email text);
+  insert into auth.users (id, email) select (u.value #>> '{}')::uuid, u.key from jsonb_each('${JSON.stringify(USERS)}'::jsonb) u on conflict do nothing;
+  alter table appointments add column business_id uuid references businesses(id) on delete cascade, add column client_name text, add column service text,
+    add column date text, add column time text, add column status text, add column staff_name text, add column notes text,
+    add column created_at timestamp default now(), add column booking_type text, add column source text, add column phone text,
+    add column payment_status text, add column patient_user_id uuid, add column client_email text, add column cancelled_at timestamptz;
+  alter table appointments enable row level security;
+  create policy "appointments of own business" on appointments for all using ((business_id in (select current_business_ids())) or is_platform_admin())
+    with check ((business_id in (select current_business_ids())) or is_platform_admin());
+  grant select, insert, update, delete on appointments to anon, authenticated;
+  create table profiles (id uuid primary key, full_name text);
+  create table notifications (id uuid primary key default gen_random_uuid(), recipient_id uuid references profiles(id) on delete cascade, actor_id uuid,
+    type text, message text, link text, post_id uuid, read boolean default false, created_at timestamptz default now());
+  create table staff_notifications (id uuid primary key default gen_random_uuid(), business_id uuid, staff_id uuid, is_owner boolean default false,
+    kind text, title text, body text, link text, read_at timestamptz, created_at timestamptz default now());
+  create table email_event_catalog (id uuid primary key default gen_random_uuid(), app text not null, event_key text not null, template_key text,
+    subject_template text, from_email text, reply_to text, payload_schema jsonb, enabled boolean default true, required_for_business boolean default false,
+    category text, created_at timestamptz default now(), updated_at timestamptz default now(), rollout_mode text default 'live', unique (app, event_key));
+  create table email_outbox (id uuid primary key default gen_random_uuid(), to_email text, subject text, template_key text, payload jsonb,
+    status text default 'pending', app text, event_key text, source_id uuid, delivered_at timestamptz, dead_at timestamptz,
+    created_at timestamptz default now(), unique (app, event_key, source_id));
+  create function public.enqueue_business_email_event(p_app text, p_event_key text, p_to_email text, p_payload jsonb, p_source_id uuid)
+  returns uuid language plpgsql as $f$
+  declare c record; v uuid;
+  begin
+    select * into c from public.email_event_catalog where app = p_app and event_key = p_event_key;
+    if c is null then raise exception 'unknown_catalog_event'; end if;
+    if not c.enabled or c.rollout_mode = 'paused' then return null; end if;
+    insert into public.email_outbox (to_email, subject, template_key, payload, app, event_key, source_id)
+    values (p_to_email, c.subject_template, c.template_key, p_payload, p_app, p_event_key, p_source_id)
+    on conflict (app, event_key, source_id) do nothing returning id into v;
+    if v is null then select id into v from public.email_outbox where app = p_app and event_key = p_event_key and source_id = p_source_id; end if;
+    return v;
+  end $f$;
+  revoke all on function public.enqueue_business_email_event(text, text, text, jsonb, uuid) from public, anon, authenticated;
+`
 
 // What delete_clients reads (live foreign keys to clients, 2026-11-10, as clientBulkDelete.db.test.js), then the
 // live client bulk delete migration itself, so the identity migration replaces the real definition.
@@ -143,7 +189,7 @@ export const SEED_SQL = `
 
 /**
  * A fresh database at the requested step: 'baseline' (live today), 'access' (+ carehub_20270124),
- * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1), 'encounters' (+ carehub_20270209, Phase 2, with the compatibility view), 'final' (+ carehub_20270210, view dropped), 'record' (+ carehub_20270211), 'patient' (+ carehub_20270212), 'nursing' (+ carehub_20270213), 'pharmacy' (+ the live stock ledger and carehub_20270214), 'pharmacyTightened' (+ carehub_20270215, the one-step dispense withdrawn), 'orders' (+ carehub_20270216, catalogues, orders and results), 'radiology' (+ carehub_20270217, radiology workflow, report templates, issued reports), 'reportDefaults' (+ carehub_20270218, default report templates in review). `seed` adds the live-like patients and clinical rows before the migrations run,
+ * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1), 'encounters' (+ carehub_20270209, Phase 2, with the compatibility view), 'final' (+ carehub_20270210, view dropped), 'record' (+ carehub_20270211), 'patient' (+ carehub_20270212), 'nursing' (+ carehub_20270213), 'pharmacy' (+ the live stock ledger and carehub_20270214), 'pharmacyTightened' (+ carehub_20270215, the one-step dispense withdrawn), 'orders' (+ carehub_20270216, catalogues, orders and results), 'radiology' (+ carehub_20270217, radiology workflow, report templates, issued reports), 'reportDefaults' (+ carehub_20270218, default report templates in review), 'continuity' (+ CONTINUITY_PREREQ_SQL and carehub_20270219: appointments, patient communication, staff messages, tasks, queues, handover, the job). `seed` adds the live-like patients and clinical rows before the migrations run,
  * and `beforeIdentity` is SQL run (as the database owner) just before carehub_20270125.
  */
 export async function createHospitalDb({ upTo = 'access', seed = true, beforeIdentity = '' } = {}) {
@@ -183,6 +229,9 @@ export async function createHospitalDb({ upTo = 'access', seed = true, beforeIde
   await db.exec(MIGRATIONS.radiology)
   if (upTo === 'radiology') return db
   await db.exec(MIGRATIONS.reportDefaults)
+  if (upTo === 'reportDefaults') return db
+  await db.exec(CONTINUITY_PREREQ_SQL)
+  await db.exec(MIGRATIONS.continuity)
   return db
 }
 

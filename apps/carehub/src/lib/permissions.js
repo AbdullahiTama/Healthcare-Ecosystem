@@ -370,6 +370,9 @@ export const MODULES = {
   // follows the clinical modules a person already has (each part shows only what those modules may read; the
   // database filters again).
   'patient-records': { label: 'Patient Records', icon: FolderOpen, types: HOSPITAL_TYPES, section: 'clinical', access: 'hospital-clinical' },
+  // Appointments, tasks, handover, staff messages and patient contact (carehub_20270219): any hospital clinical role;
+  // each tab inside shows only what that role's modules allow.
+  care: { label: 'Care Coordination', icon: CalendarClock, types: HOSPITAL_TYPES, section: 'clinical', access: 'hospital-clinical' },
   // The rep's own field tool: check in, log visits, their reports. The key stays `activity` so stored role
   // permissions keep working.
   activity: { label: 'Field', icon: Radio, types: ENTERPRISE_TYPES, section: 'field' },
@@ -428,7 +431,7 @@ const NAV_ORDER = {
    default: ['overview', 'dashboard', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'appointments', 'consultation', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'settings'],
     // Clinics lead with the appointment book and consultation notes.
     clinic: ['overview', 'dashboard', 'appointments', 'consultation', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'settings'],
-    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'patient-records', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'hospital-setup', 'settings'],
+    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'patient-records', 'care', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'hospital-setup', 'settings'],
     enterprise: ['overview', 'dashboard', 'activity', 'field-reports', 'field-map', 'field-customers', 'field-checkins', 'field-approvals', 'field-places', 'field-fields', 'discovery', 'orders', 'warehouses', 'stock', 'mastercatalog', 'transfers', 'staff', 'representatives', 'company-account', 'territories', 'messages', 'wallet', 'reports', 'adr-reports', 'pv-tracker', 'carefind', 'ecommerce', 'settings'],
 }
 

@@ -390,6 +390,131 @@ export function createHospitalRepository(request = sbFetch) {
       return rpc('acknowledge_results', { p_items: items, p_note: note })
     },
 
+    // ── Continuity of care and communication (carehub_20270219; docs/architecture/Hospital-Continuity-and-Communication.md) ──
+    /** The hospital's clinical members by account (for task owners, message recipients, handover receivers). */
+    careMembers(businessId) {
+      return rpc('hospital_care_members', { p_business_id: businessId })
+    },
+    /** The appointment book from one day to another (up to 31 days), optionally one department or clinician, and open requests. */
+    appointments({ businessId, from, to = null, unitId = null, clinicianStaffId = null }) {
+      return rpc('hospital_appointments', { p_business_id: businessId, p_from: from, p_to: to, p_unit_id: unitId, p_clinician_staff_id: clinicianStaffId })
+    },
+    /** One appointment with its trail and its patient messages. */
+    appointmentDetail(appointmentId) {
+      return rpc('hospital_appointment_detail', { p_id: appointmentId })
+    },
+    /** Books an appointment. details: starts_at (ISO), duration_minutes, unit_id, clinician_staff_id, visit_type, service, follow_up_id, rebooked_from_id. */
+    bookAppointment({ businessId, clientId, details }) {
+      return rpc('hospital_book_appointment', { p_business_id: businessId, p_client_id: clientId, p_details: details })
+    },
+    /** Turns an online request into a booking on a patient record. */
+    confirmAppointment({ appointmentId, clientId, details }) {
+      return rpc('hospital_confirm_appointment', { p_id: appointmentId, p_client_id: clientId, p_details: details })
+    },
+    /** Moves a booked appointment (new time, department or clinician), with the reason. */
+    rescheduleAppointment({ appointmentId, details, reason }) {
+      return rpc('hospital_reschedule_appointment', { p_id: appointmentId, p_details: details, p_reason: reason })
+    },
+    cancelAppointment({ appointmentId, reason }) {
+      return rpc('hospital_cancel_appointment', { p_id: appointmentId, p_reason: reason })
+    },
+    markArrived(appointmentId) {
+      return rpc('hospital_mark_arrived', { p_id: appointmentId })
+    },
+    /** Opens the visit for the appointment (registration through the database) and links it. */
+    checkInAppointment({ appointmentId, visit = {} }) {
+      return rpc('hospital_check_in_appointment', { p_id: appointmentId, p_visit: visit })
+    },
+    markMissed(appointmentId) {
+      return rpc('hospital_mark_missed', { p_id: appointmentId })
+    },
+    /** The patient's consent per channel, preferences and which channels can be used (contacts masked). */
+    contactProfile(clientId) {
+      return rpc('hospital_contact_profile', { p_client_id: clientId })
+    },
+    /** Records the patient's answer for one channel: granted or withdrawn, and how it was given. */
+    recordConsent({ clientId, channel, granted, source, note = null }) {
+      return rpc('record_contact_consent', { p_client_id: clientId, p_channel: channel, p_granted: granted, p_source: source, p_note: note })
+    },
+    setContactPreferences({ clientId, channels, doNotContact = false }) {
+      return rpc('set_contact_preferences', { p_client_id: clientId, p_channels: channels, p_do_not_contact: doNotContact })
+    },
+    /** The patient's messages with each attempt. */
+    patientCommunications(clientId) {
+      return rpc('hospital_patient_communications', { p_client_id: clientId })
+    },
+    /** Messages that failed, were not sent or will retry (last 30 days), and counts by status (reception). */
+    communicationIssues(businessId) {
+      return rpc('hospital_communication_issues', { p_business_id: businessId })
+    },
+    retryCommunication(communicationId) {
+      return rpc('retry_hospital_communication', { p_id: communicationId })
+    },
+    stopCommunication({ communicationId, reason }) {
+      return rpc('cancel_hospital_communication', { p_id: communicationId, p_reason: reason })
+    },
+    /** The reminders job: scheduled, last run, failures, this hospital's messages and overdue tasks. */
+    continuityHealth(businessId) {
+      return rpc('hospital_continuity_health', { p_business_id: businessId })
+    },
+    /** Runs the reminders job now for this hospital (owner or hospital administrator). */
+    runContinuity(businessId) {
+      return rpc('run_hospital_continuity', { p_business_id: businessId })
+    },
+    careInbox(businessId) {
+      return rpc('hospital_care_inbox', { p_business_id: businessId })
+    },
+    /** One conversation (participants only); marks it read. */
+    careThread(threadId) {
+      return rpc('hospital_care_thread', { p_thread_id: threadId })
+    },
+    /** A new message (recipients: account ids; patientId: a visit) or a reply (replyTo: a message id). */
+    sendCareMessage({ businessId, recipients = null, body, patientId = null, replyTo = null }) {
+      return rpc('send_care_message', { p_business_id: businessId, p_recipient_user_ids: recipients, p_body: body, p_patient_id: patientId, p_reply_to: replyTo })
+    },
+    /** Tasks: scope 'mine' | 'created' | 'patient' | 'all'. */
+    taskList({ businessId, scope = 'mine', patientId = null, includeClosed = false }) {
+      return rpc('hospital_task_list', { p_business_id: businessId, p_scope: scope, p_patient_id: patientId, p_include_closed: includeClosed })
+    },
+    taskDetail(taskId) {
+      return rpc('hospital_task_detail', { p_task_id: taskId })
+    },
+    /** details: title, detail, owner_user_id, priority, due_at (ISO), patient_id. */
+    createTask({ businessId, details }) {
+      return rpc('create_hospital_task', { p_business_id: businessId, p_details: details })
+    },
+    /** action: 'start' | 'complete' (note) | 'cancel' (note = reason) | 'reassign' (ownerUserId, note). */
+    updateTask({ taskId, action, note = null, ownerUserId = null }) {
+      return rpc('update_hospital_task', { p_task_id: taskId, p_action: action, p_note: note, p_owner_user_id: ownerUserId })
+    },
+    /** The caller's work queues (only those their modules allow), with counts and first items. */
+    workQueues(businessId) {
+      return rpc('hospital_work_queues', { p_business_id: businessId })
+    },
+    handoverList({ businessId, scope = 'mine' }) {
+      return rpc('hospital_handover_list', { p_business_id: businessId, p_scope: scope })
+    },
+    handoverDetail(handoverId) {
+      return rpc('hospital_handover_detail', { p_id: handoverId })
+    },
+    /** details: shift ('morning' | 'afternoon' | 'night'), shift_date, to_user_id, unit_id, summary. */
+    createHandover({ businessId, details }) {
+      return rpc('create_handover', { p_business_id: businessId, p_details: details })
+    },
+    /** item: patient_id, situation, background, assessment, recommendation, risk, task_title, task_due_at, task_priority. */
+    saveHandoverItem({ handoverId, item }) {
+      return rpc('save_handover_item', { p_handover_id: handoverId, p_item: item })
+    },
+    removeHandoverItem(itemId) {
+      return rpc('remove_handover_item', { p_item_id: itemId })
+    },
+    giveHandover(handoverId) {
+      return rpc('give_handover', { p_id: handoverId })
+    },
+    acknowledgeHandover({ handoverId, note = null }) {
+      return rpc('acknowledge_handover', { p_id: handoverId, p_note: note })
+    },
+
     /** Lab requests of the business, newest first, with the patient's name and number. */
     labRequests(businessId) {
       return request(`lab_requests?business_id=eq.${businessId}&order=created_at.desc&select=*,${PATIENT}`)

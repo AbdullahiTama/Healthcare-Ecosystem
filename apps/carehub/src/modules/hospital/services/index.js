@@ -294,6 +294,14 @@ const STAFF_MESSAGES = [
   /^You do not have access to this (lab request|scan|visit's results)/,
   /^An ordered test cannot be/,
   /^A released result cannot be withdrawn/,
+  // Continuity of care and communication (carehub_20270219): every message the new functions raise is written for staff.
+  /^(A follow-up appointment|A handover that|A hospital appointment|A recipient does|A task (for|is|title)|Add at least|An appointment (cannot|is|lasts)) /,
+  /^(Book appointments up|Choose (a clinician|a different|a patient|someone else|the (channel|date|department|kind|shift)|up to|when the)) /,
+  /^(Describe the service|Enter a valid|Every recipient must|Give (at least|the task)|Hand over to|Keep the (detail|note|summary)|Link the request|List the channels) /,
+  /^Only (a (booked|failed|handover|hospital|message|missed|requested)|clinical members|nurses|reception|the owner|the person|the task's|whoever) /,
+  /^(Say (how|whether|why) the|Send the message|That earlier visit, follow-up|That person does|The (situation|background|assessment|recommendation) is too long) /,
+  /^(The clinician already|The priority is|The receiver does|The risk is|This appointment (can|is)|This follow-up already|This task (has|is)) /,
+  /^(Write (the message|what was)|You are not part|You can reply|You cannot change|You do not have access to (this|that|these)) /,
 ]
 
 /** The staff-facing message for a failed hospital request. */

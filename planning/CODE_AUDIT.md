@@ -75,6 +75,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A60 | Medium | Hospital lab and imaging results | Lab results were one free-text value per test with no units, ranges or flags; nobody released or validated them, a correction overwrote nothing because nothing could be corrected, and no doctor ever confirmed reading a result (a critical one included). The Doctor's "stat" priority was saved as routine. Found 2026-11-30 | **Closed 2026-11-30** (`carehub_20270216_hospital_orders_results`, applied 2026-11-30 in seven parts and probed live as the real hospital roles): the hospital's own catalogue; one line per test; values with the range applied and a computed flag; release (optional two-person); amendments with a reason, released again; acknowledgement of every released result version; "stat" is urgent; extended into the laboratory module (specimens, validation before release, doctors read only released results, critical-result alerts with escalation); see `docs/architecture/Hospital-Orders-and-Results.md` and `docs/architecture/Hospital-Laboratory.md` |
 | A61 | Medium | Hospital Setup (clinical forms) | The Clinical forms tab loaded only form and consultation-template versions, so a lab test or imaging procedure added to the catalogue, and the laboratory workflow setting, never appeared once created, and "Set up" made another draft each time (`repositories/setup.js` configVersions filter). Introduced with carehub_20270216's screens; found 2026-11-30 while building radiology | **Fixed in code 2026-11-30** (app only): the query loads every type the tab shows (forms, consultation templates, the lab and imaging catalogue, the laboratory and radiology workflows), checked by `repositories/radiology.test.js` |
 | A62 | Medium | Hospital imaging (radiology) | `hospital_imaging_detail` returned every report entry, unreleased ones included, to doctors (the doctor's screens did not show them, but the API did); imaging had no scheduling, no performed step, no verification by a second person and no report document; the one-step `complete_imaging_request` released without any check. Found 2026-11-30 | **Fixed 2026-11-30** (`carehub_20270217_hospital_radiology_reports`, applied 2026-11-30 and verified by a live probe): doctors read released entries only; the examination lifecycle (requested, scheduled, performed, report draft, verification, released) with the hospital's settings; verification (a second imaging member by default) releases and issues the report document; the one-step function is withdrawn from signed-in users; see `docs/architecture/Hospital-Radiology-and-Reports.md` |
+| A63 | Medium | Messages (privacy) | `internal_messages` (the business mailbox, every business type) is readable by every member of the business: one policy `business_id IN current_business_ids()`, and its recipients table likewise. A message between two staff can be read through the API by any colleague, a cashier included. Found 2026-12-01 while building hospital staff messages | Open: unchanged; hospital messages about a patient use their own table readable by participants only (`hospital_care_messages`, carehub_20270219). Fixing the mailbox's scope (participants, plus the owner if the owner decides) is a separate change for every business type |
 
 ## 2. Items
 
@@ -323,6 +324,16 @@ Both Vercel projects must have the same `CRON_SECRET`. Verify after two minutes:
 `select status, count(*) from cron.job_run_details where start_time > now() - interval '5 minutes' group by 1` shows
 `succeeded`, and `select status_code, count(*) from net._http_response group by 1` shows 200s (401 means the secret
 differs from Vercel's).
+
+**Update (2026-12-01):** still open; `vault.secrets` is still empty. In addition, since 2026-11-02 most runs of both
+jobs now end `job startup timeout` before the command starts (the rest still fail on the missing secret). The database
+has `max_connections = 60` with about 26 in use and `cron.use_background_workers = off`, so pg_cron starts each job
+through a new database connection; when that connection is not established in time the run is recorded as a startup
+timeout. The new `hospital-continuity` job (carehub_20270219, every 5 minutes, SQL only, no secret) runs through the same
+launcher, so it can miss runs for the same reason: every step selects "due at or before now" and is idempotent, so a
+missed run is caught up by the next one, and Care Coordination shows the last run and warns when none has run for
+20 minutes. If the timeouts persist, the owner can turn on `cron.use_background_workers` (Supabase support or project
+settings) or reduce the number of every-minute jobs.
 
 ### A50. Wholesale and retail prices; bulk delete, mobile paging, requisition cost (Medium)
 

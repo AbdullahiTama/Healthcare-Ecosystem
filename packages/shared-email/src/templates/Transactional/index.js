@@ -14,6 +14,7 @@ export {
   purchaseConfirmed,
   orderStatusUpdate,
   appointmentConfirmed,
+  hospitalPatientMessage,
   passwordReset,
   emailVerification,
   creditReminder,

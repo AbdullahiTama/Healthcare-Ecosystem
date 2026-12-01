@@ -48,7 +48,7 @@ describe('hospitalSetupRepository (report templates and the clinical forms)', ()
     await createHospitalSetupRepository(request).configVersions('b')
     expect(calls[0][0]).toContain(`or=(${CLINICAL_FORMS})`)
     expect(CLINICAL_FORMS).toContain('and(config_type.eq.terminology,or(config_key.like.lab_test.*,config_key.like.imaging.*))')
-    expect(CLINICAL_FORMS).toContain('config_key.in.(lab_lifecycle,imaging_lifecycle,imaging_integration)')
+    expect(CLINICAL_FORMS).toContain('config_key.in.(lab_lifecycle,imaging_lifecycle,imaging_integration,continuity)')
   })
 
   it('reads, previews, uploads and moves report templates; a note is sent only with a return', async () => {

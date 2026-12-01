@@ -18,7 +18,7 @@ const SEX_OPTIONS = [{ value: 'any', label: 'Any sex' }, { value: 'female', labe
 const MARK_OPTIONS = [{ value: 'none', label: 'Normal' }, { value: 'abnormal', label: 'Abnormal' }, { value: 'critical', label: 'Critical' }]
 
 export const isCatalogueKey = (key = '') => key.startsWith('lab_test.') || key.startsWith('imaging.')
-  || ['lab_lifecycle', 'imaging_lifecycle', 'imaging_integration'].includes(key)
+  || ['lab_lifecycle', 'imaging_lifecycle', 'imaging_integration', 'continuity'].includes(key)
 
 // The radiology workflow (workflow / imaging_lifecycle, carehub_20270217) and its defaults: no scheduling step
 // required, a second imaging member verifies, any imaging member may verify.
@@ -37,6 +37,22 @@ const LIFECYCLE_STEPS = [
   ['release_on_validation', 'Validated results are released to the clinician at once (no separate release)'],
 ]
 const LIFECYCLE_DEFAULTS = { require_specimen: true }
+// Continuity (workflow / continuity, carehub_20270219): numbers and two switches, with the database's defaults
+// (hospital_continuity_settings). The ranges are checked by catalogueProblem (services/results.js) and the database.
+const CONTINUITY_NUMBERS = [
+  ['reminder_hours_before', 'Remind patients this many hours before an appointment (0: no reminder)', 24],
+  ['missed_grace_minutes', 'Minutes after the start before an appointment counts as missed', 30],
+  ['post_consultation_hours', 'Hours after an outpatient visit to send a follow-up message (0: none)', 0],
+  ['post_discharge_hours', 'Hours after discharge to send a follow-up message (0: none)', 24],
+  ['review_reminder_days_before', 'Days before a booked follow-up date to remind the patient to book (0: none)', 1],
+  ['max_attempts', 'Attempts before a message counts as failed', 3],
+  ['retry_minutes', 'Minutes before the first retry (doubling after each failure)', 15],
+  ['task_escalate_after_minutes', 'Minutes after an overdue task first alerts its owner before it goes to the department leads', 60],
+]
+const CONTINUITY_SWITCHES = [
+  ['notify_on_booking', 'Tell patients when an appointment is booked, moved or cancelled', true],
+  ['missed_outreach', 'Contact patients who miss an appointment', true],
+]
 const roleList = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean)
 
 export function CatalogueView({ configKey, def = {} }) {
@@ -55,6 +71,14 @@ export function CatalogueView({ configKey, def = {} }) {
       <ul style={{ margin: 0, paddingLeft: 18 }}>
         {IMAGING_STEPS.map(([k, label]) => <li key={k} style={li}>{(def[k] ?? IMAGING_DEFAULTS[k]) ? 'Yes' : 'No'}: {label.toLowerCase()}</li>)}
         <li style={li}>Verified by: {(def.verifier_roles || []).length ? def.verifier_roles.join(', ') : 'any member of imaging'}</li>
+      </ul>
+    )
+  }
+  if (configKey === 'continuity') {
+    return (
+      <ul style={{ margin: 0, paddingLeft: 18 }}>
+        {CONTINUITY_NUMBERS.map(([k, label, d]) => <li key={k} style={li}>{label}: {def[k] ?? d}</li>)}
+        {CONTINUITY_SWITCHES.map(([k, label, d]) => <li key={k} style={li}>{(def[k] ?? d) ? 'Yes' : 'No'}: {label.toLowerCase()}</li>)}
       </ul>
     )
   }
@@ -104,6 +128,19 @@ export function CatalogueForm({ configKey, value, onChange }) {
         {IMAGING_STEPS.map(([k, label]) => <Check key={k} id={`il-${k}`} label={label} checked={value[k] ?? IMAGING_DEFAULTS[k]} onChange={(v) => onChange({ ...value, [k]: v })} />)}
         <Inp id='il-verifiers' label='Roles that verify reports (comma-separated; empty: any imaging member)' value={(value.verifier_roles || []).join(', ')}
           onChange={(v) => onChange({ ...value, verifier_roles: roleList(v) })} />
+      </div>
+    )
+  }
+  if (configKey === 'continuity') {
+    return (
+      <div style={{ display: 'grid', gap: 6 }}>
+        <div style={row}>
+          {CONTINUITY_NUMBERS.map(([k, label, d]) => (
+            <Inp key={k} id={`ct-${k}`} label={label} type='number' value={value[k] ?? d} onChange={(v) => onChange({ ...value, [k]: num(v) })} />
+          ))}
+        </div>
+        {CONTINUITY_SWITCHES.map(([k, label, d]) => <Check key={k} id={`ct-${k}`} label={label} checked={value[k] ?? d} onChange={(v) => onChange({ ...value, [k]: v })} />)}
+        <div style={muted}>Patients get only the hospital&apos;s name, the date and time, and the hospital&apos;s phone; never a diagnosis, result or department. SMS is not set up yet.</div>
       </div>
     )
   }

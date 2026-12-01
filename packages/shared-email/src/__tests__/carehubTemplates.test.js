@@ -93,3 +93,30 @@ describe('owner_setup', () => {
     expect(html).not.toContain('<img src=x')
   })
 })
+
+// carehub_20270219: a hospital's message to a patient. The payload comes from the database's fixed wording; the email adds
+// no link, no details and escapes everything.
+describe('hospital_patient_message', () => {
+  const render = (p) => getTemplate('hospital_patient_message', 'carehub')(p)
+
+  it('shows the hospital and the message, and nothing else about the patient', () => {
+    const out = render({ facility_name: 'Lifecare Hospital', message: 'Lifecare Hospital: a reminder of your appointment on Mon 07 Dec 2026 at 09:00 AM. To change it, call 0801 234 5678.' })
+    const text = htmlToText(out)
+    expect(out).toContain('CareHub')
+    expect(text).toContain('A message from Lifecare Hospital')
+    expect(text).toContain('a reminder of your appointment on Mon 07 Dec 2026')
+    expect(text).toContain('Contact the hospital directly about your care')
+    expect(out).not.toMatch(/href="[^"]*(record|result|patient)/i)
+  })
+
+  it('escapes what it is given', () => {
+    const out = render({ facility_name: '<b>X</b>', message: '<script>alert(1)</script>' })
+    expect(out).not.toContain('<script>alert(1)</script>')
+    expect(out).not.toContain('<b>X</b>')
+  })
+
+  it('is registered for CareHub only', () => {
+    expect(getTemplate('hospital_patient_message', 'carehub')).toBeTypeOf('function')
+    expect(getTemplate('hospital_patient_message', 'carefind')).toBeNull()
+  })
+})

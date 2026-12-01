@@ -14,6 +14,7 @@ export const SUBJECTS = {
   business_approved: 'CareHub: your business has been approved',
   business_rejected: 'CareHub: application update',
   appointment_confirmed: 'CareHub: your appointment is confirmed',
+  hospital_patient_message: 'CareHub: a message from your hospital',
   credit_reminder: 'CareHub: payment reminder',
   staff_welcome: 'CareHub: you have been invited',
   owner_setup: 'CareHub: verify your email and set your password',
@@ -283,6 +284,21 @@ export function appointmentConfirmed({ fullName, businessName, service, date, ti
       smallPrint('If you need to change or cancel, please contact the business directly.'),
     ],
     reason: 'You are receiving this email because an appointment was booked for you with a business that uses CareHub.',
+  })
+}
+
+// A hospital's message to a patient (carehub_20270219). The payload is the database's own: the hospital's name and a
+// sentence written from fixed wording (hospital_comm_body). It never holds clinical content, and this template adds
+// none: no link to records, no details table.
+export function hospitalPatientMessage({ facility_name: facilityName, message } = {}) {
+  return email({
+    title: `A message from ${facilityName || 'your hospital'}`,
+    preheader: message || '',
+    body: [
+      paragraph(html`${message || ''}`),
+      smallPrint('Please do not reply to this email. Contact the hospital directly about your care.'),
+    ],
+    reason: 'You are receiving this email because you agreed to hear from this hospital by email. You can ask the hospital to stop at any time.',
   })
 }
 

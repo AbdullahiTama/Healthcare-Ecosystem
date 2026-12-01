@@ -38,6 +38,9 @@ const SYSTEM = {
   stock_alert:          { iconKey: 'pill',    tone: 'success', headline: () => 'Back in stock' },
   // 'stock_alert' is what the database writes; the UI has always known it as 'product_available'.
   product_available:    { iconKey: 'pill',    tone: 'success', headline: () => 'Back in stock' },
+  // A hospital's message to its patient (CareHub carehub_20270219): fixed wording with the hospital's name and, where
+  // it applies, the appointment's date and time. Never clinical content.
+  hospital_message:     { iconKey: 'stethoscope', tone: 'brand', headline: () => 'Message from your hospital' },
 }
 
 // Icon and tint for rows another member wrote.

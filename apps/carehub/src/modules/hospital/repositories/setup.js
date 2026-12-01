@@ -13,7 +13,7 @@ export const CLINICAL_FORMS = [
   'and(config_type.eq.form,config_key.in.(triage_scale,nursing_observations))',
   'and(config_type.eq.template,config_key.like.consultation.*)',
   'and(config_type.eq.terminology,or(config_key.like.lab_test.*,config_key.like.imaging.*))',
-  'and(config_type.eq.workflow,config_key.in.(lab_lifecycle,imaging_lifecycle,imaging_integration))',
+  'and(config_type.eq.workflow,config_key.in.(lab_lifecycle,imaging_lifecycle,imaging_integration,continuity))',
 ].join(',')
 
 export function createHospitalSetupRepository(request = sbFetch) {

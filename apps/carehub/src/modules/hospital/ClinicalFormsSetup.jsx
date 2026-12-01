@@ -37,6 +37,12 @@ const KINDS = {
     type: 'workflow', title: 'Radiology workflow', empty: { require_scheduling: false, verifier_must_differ: true, verifier_roles: [] },
     help: 'The steps between a scan being requested and its report reaching the clinician, and who verifies reports. Until this is set up: scheduling is optional, and a report is verified by an imaging member other than the person who wrote it.',
   },
+  continuity: {
+    type: 'workflow', title: 'Appointments, reminders and follow-up', empty: { reminder_hours_before: 24, missed_grace_minutes: 30, missed_outreach: true,
+      post_consultation_hours: 0, post_discharge_hours: 24, review_reminder_days_before: 1, notify_on_booking: true, max_attempts: 3, retry_minutes: 15,
+      task_escalate_after_minutes: 60 },
+    help: 'When patients are reminded and followed up (only on channels they agreed to, and never with clinical details), when an appointment counts as missed, how often a message is retried, and when an overdue task escalates. Until this is set up, the values shown are used.',
+  },
   imaging_integration: {
     type: 'workflow', title: 'Imaging integration (RIS / PACS)', empty: { enabled: false },
     help: 'Whether examination events (ordered, scheduled, performed, report released, images linked) are queued for a future RIS or PACS service. Off until set up.',

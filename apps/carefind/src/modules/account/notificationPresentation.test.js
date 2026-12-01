@@ -90,6 +90,11 @@ describe('presentNotification', () => {
       expect(b.headline).toBe(a.headline)
     })
 
+    it('shows a hospital\'s message as the hospital wrote it, under its own headline and with no name in front', () => {
+      const v = presentNotification({ type: 'hospital_message', message: 'Lifecare Hospital: a reminder of your appointment on Mon 07 Dec 2026 at 09:00 AM.' })
+      expect(v).toMatchObject({ headline: 'Message from your hospital', body: 'Lifecare Hospital: a reminder of your appointment on Mon 07 Dec 2026 at 09:00 AM.' })
+    })
+
     it('adds the order total and items when the order could be read, only for rows about a purchase', () => {
       const order = { total_kobo: 1850000, shop_order_items: [{ product_name: 'Paracetamol 500mg', quantity: 2 }, { product_name: 'Vitamin C', quantity: 1 }] }
       const paid = presentNotification({ type: 'shop_payment', message: 'Payment confirmed for order CF-1' }, { order })
