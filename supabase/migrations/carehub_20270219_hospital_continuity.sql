@@ -10,7 +10,29 @@
 -- retries and escalation with idempotency and run monitoring.
 -- docs/architecture/Hospital-Continuity-and-Communication.md
 --
--- STATUS: NOT APPLIED. Written 2026-12-01. Tested on PGlite
+-- STATUS: APPLIED 2026-12-01 in six parts (statements unchanged, comments
+--   removed) as versions 20261201074215, 20261201074316, 20261201074527,
+--   20261201074741, 20261201074949, 20261201075325
+--   (carehub_20270219_hospital_continuity_part1..part6), before the app that
+--   uses it was deployed. After the apply: all 79 functions defined here
+--   matched this file (normalized md5, one overload each); RLS on for all 12
+--   new tables; the cron job hospital-continuity is scheduled (*/5, active)
+--   and its first run (07:55 UTC) succeeded with no errors; the email event
+--   carehub/hospital_patient_message is enabled (live).
+--   A rolled-back live probe on the QA hospital as its real roles confirmed:
+--   a nurse cannot book; reception booked (confirmed), a direct API status
+--   update and a clinician clash were refused; the booking notice was not
+--   sent without consent ("No channel with the patient's consent") and its
+--   wording held no clinician; a nurse cannot record consent; reception's
+--   in-app consent showed as unusable without a CareFind account; arrival and
+--   check-in opened the visit at triage; a doctor's task for the nurse could
+--   be completed only by the nurse; a doctor's message about a patient was
+--   read by the nurse, refused to the lab technician (thread and table) and
+--   another business could neither send nor see queues; a nurse's handover
+--   was given and acknowledged by the doctor; each role saw its own queues;
+--   job health showed it scheduled; reception cannot run the job, the owner
+--   ran it (ok), and the tick itself is not callable. No probe rows remained.
+-- Written 2026-12-01. Tested on PGlite
 --   (apps/carefind/src/test/hospital/hospitalContinuity.db.test.js).
 --   Compatible with the deployed app: other business types' appointments are
 --   untouched; the new appointment columns are nullable; existing functions

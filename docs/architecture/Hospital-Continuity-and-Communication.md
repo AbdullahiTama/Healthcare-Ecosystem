@@ -1,6 +1,6 @@
 # Hospital Model: Continuity of Care and Communication
 
-**Status:** implemented and tested; **not yet applied**. Migration `carehub_20270219_hospital_continuity`.
+**Status:** applied to production 2026-12-01 (versions 20261201074215 … 20261201075325, parts 1–6). All 79 functions were verified by hash; the 5-minute job is scheduled and its first run succeeded; a rolled-back live probe covered booking, the guard, consent, check-in, tasks, messages, handover, queues and the job (see the migration header). Migration `carehub_20270219_hospital_continuity`.
 
 This note covers appointments, patient communication, staff messages, tasks, work queues, handover and the background
 job that drives them. It builds on encounters (`register_hospital_visit`), follow-ups (`follow_ups`), the email outbox
