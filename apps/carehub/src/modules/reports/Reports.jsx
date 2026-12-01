@@ -26,6 +26,7 @@ import { fmt, currentMonth } from '../../lib/utils'
 import { theme } from '../../styles/theme'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { Card, StatCard, Loading, TealBtn, Pill, useToast, Toast } from '../../components/ui'
+import { Pager, pageWindow } from '@care-ecosystem/design-system/components/ui'
 
 const { tealDeep, navy, gray600, gray500, gray400, gray100, gray50, border, danger, success, warning, bg } = theme
 
@@ -38,7 +39,11 @@ export default function Reports({ brand, role, perms, embedded = false }) {
   const [period, setPeriod] = useState('month')
   const [customMonth, setCustomMonth] = useState(currentMonth())
   const [query, setQuery] = useState('')
-  const [limit, setLimit] = useState(PAGE)
+  // The page shown and its rows per page (Pager: 25, 50, 100, 200, a custom number or All; owner review 2026-12-01).
+  const [listPage, setListPage] = useState(0)
+  const [listSize, setListSize] = useState(PAGE)
+  // [start, end) of the page shown in a list of n rows (a page past the end reads as the last page).
+  const sliceOf = (n) => { const w = pageWindow(n, listPage, listSize); return [w.start, w.end] }
   const [openSaleId, setOpenSaleId] = useState(null)
   const { msg, type: toastType, show: showToast } = useToast()
   const plan = usePlanGate(showToast)
@@ -195,11 +200,11 @@ export default function Reports({ brand, role, perms, embedded = false }) {
 
       <div role='search' style={{ position: 'relative', marginBottom: '20px', maxWidth: 520 }}>
         <Search size={15} color={gray400} aria-hidden='true' style={{ position: 'absolute', left: 12, top: 12 }} />
-        <input type='search' value={query} onChange={e => { setQuery(e.target.value); setLimit(PAGE) }}
+        <input type='search' value={query} onChange={e => { setQuery(e.target.value); setListPage(0) }}
           aria-label='Search transactions' placeholder='Search customer, receipt no., amount, product, cashier…'
           style={{ width: '100%', boxSizing: 'border-box', padding: '10px 36px 10px 34px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: '13px', outline: 'none', color: navy, background: 'white' }} />
         {query && (
-          <button onClick={() => { setQuery(''); setLimit(PAGE) }} aria-label='Clear search'
+          <button onClick={() => { setQuery(''); setListPage(0) }} aria-label='Clear search'
             style={{ position: 'absolute', right: 6, top: 6, background: 'none', border: 'none', cursor: 'pointer', padding: 6, display: 'flex', color: gray400 }}><X size={15} /></button>
         )}
       </div>
@@ -317,7 +322,7 @@ export default function Reports({ brand, role, perms, embedded = false }) {
               <div style={{ padding: '32px', textAlign: 'center', color: gray400, fontSize: '13px' }}>
                 No transactions match &ldquo;{query.trim()}&rdquo;. <button onClick={() => setQuery('')} style={{ background: 'none', border: 'none', color: tealDeep, fontWeight: 700, cursor: 'pointer', fontSize: 13 }}>Clear search</button>
               </div>
-            ) : searched.slice(0, limit).map(s => {
+            ) : searched.slice(...sliceOf(searched.length)).map(s => {
               const refunded = saleRefunded(s)
               return (
                 <button key={s.id} onClick={() => setOpenSaleId(s.id)} aria-label={`Open ${s.txn_no}, ${s.client_name || 'Walk-in'}, ${fmt(s.total || 0)}`}
@@ -340,11 +345,7 @@ export default function Reports({ brand, role, perms, embedded = false }) {
                 </button>
               )
             })}
-            {searched.length > limit && (
-              <div style={{ padding: 12, textAlign: 'center' }}>
-                <button onClick={() => setLimit(l => l + PAGE)} style={{ padding: '8px 16px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Show more ({searched.length - limit} left)</button>
-              </div>
-            )}
+            <Pager total={searched.length} page={listPage} size={listSize} inside onPageChange={setListPage} onSizeChange={(size, next) => { setListSize(size); setListPage(next) }} />
           </Card>
         </>
       )}

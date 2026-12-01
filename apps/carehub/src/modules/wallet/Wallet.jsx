@@ -351,6 +351,7 @@ export default function Wallet({ brand, role, perms }) {
 
       <DataTable
         rows={filtered}
+        pageSize={25}
         loading={false}
         empty={<Empty icon={<WalletIcon size={40} />} message="No transactions yet. Payments from booked appointments will appear here." />}
         count={`${filtered.length} transaction${filtered.length !== 1 ? 's' : ''}`}
@@ -367,6 +368,7 @@ export default function Wallet({ brand, role, perms }) {
           <div style={{ fontSize: '16px', fontWeight: '800', color: navy, margin: '24px 0 12px' }}>Withdrawal History</div>
           <DataTable
             rows={withdrawals}
+            pageSize={25}
             empty={<Empty message="No withdrawals yet" />}
             count={`${withdrawals.length} withdrawal${withdrawals.length !== 1 ? 's' : ''}`}
             columns={[

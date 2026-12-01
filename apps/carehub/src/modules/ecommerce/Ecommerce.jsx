@@ -522,6 +522,7 @@ export default function Ecommerce({ brand, role, products, catalog }) {
         </div>
         <DataTable
           rows={filtered}
+          pageSize={25}
           loading={invLoading || catalog?.status === 'loading'}
           error={invError || (catalog?.status === 'error' ? (catalog.error || "We couldn't load your products.") : '')}
           onRetry={() => { if (catalog?.status === 'error') catalog.reload(); loadInventory() }}

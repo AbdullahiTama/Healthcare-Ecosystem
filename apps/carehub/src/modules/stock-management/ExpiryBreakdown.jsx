@@ -49,6 +49,7 @@ export default function ExpiryBreakdown({ products = [], catalog, section = '', 
             </h2>
             <DataTable
               rows={rows}
+              pageSize={25}
               empty={<Empty message={s.key === 'expired' ? 'No product has expired.' : 'No product expires within ' + EXPIRY_SOON_DAYS + ' days.'} cause='filtered' />}
               columns={[
                 { key: 'name', label: 'Product', render: r => <span style={{ fontWeight: 700, color: theme.navy }}>{r.name}</span> },

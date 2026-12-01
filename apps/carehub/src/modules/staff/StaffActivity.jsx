@@ -9,6 +9,7 @@ import { fmt, todayDate } from '../../lib/utils'
 import { BUSINESS_TZ, parseDbTime } from '../../lib/businessDay'
 import { theme } from '../../styles/theme'
 import { Card, Pill, Empty, ErrorState, Loading, Sel, Inp, Avatar } from '../../components/ui'
+import { Pager, pageWindow } from '@care-ecosystem/design-system/components/ui'
 
 const { navy, gray400, gray500, gray600, gray100, border, tealDeep, danger, warning, warningBg } = theme
 const PAGE = 100
@@ -25,7 +26,11 @@ export default function StaffActivity({ brand }) {
   const [from, setFrom] = useState(todayDate())
   const [to, setTo] = useState(todayDate())
   const [filters, setFilters] = useState({ person: '', role: '', kind: '', query: '' })
-  const [limit, setLimit] = useState(PAGE)
+  // The page shown and its rows per page (Pager: 25, 50, 100, 200, a custom number or All; owner review 2026-12-01).
+  const [listPage, setListPage] = useState(0)
+  const [listSize, setListSize] = useState(PAGE)
+  // [start, end) of the page shown in a list of n rows (a page past the end reads as the last page).
+  const sliceOf = (n) => { const w = pageWindow(n, listPage, listSize); return [w.start, w.end] }
 
   const range = useMemo(() => periodRange(period, { from, to }), [period, from, to])
   const fromIso = range?.start.toISOString()
@@ -42,7 +47,7 @@ export default function StaffActivity({ brand }) {
     const filtered = filterActivity(rows, filters)
     return { filtered, people: summarisePeople(rows), choices: filterChoices(rows) }
   }, [rows, filters])
-  const set = (k, v) => { setFilters((f) => ({ ...f, [k]: v })); setLimit(PAGE) }
+  const set = (k, v) => { setFilters((f) => ({ ...f, [k]: v })); setListPage(0) }
   const capped = rows.length >= ACTIVITY_LIMIT
 
   if (!range) {
@@ -119,7 +124,7 @@ export default function StaffActivity({ brand }) {
               <Empty icon={<Activity size={40} strokeWidth={1.5} />} message='No activity matches these filters.' cause='filtered' />
             ) : (
               <Card style={{ padding: 0 }}>
-                {view.filtered.slice(0, limit).map((r, i) => (
+                {view.filtered.slice(...sliceOf(view.filtered.length)).map((r, i) => (
                   <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 14px', borderTop: i ? `1px solid ${gray100}` : 'none' }}>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -136,11 +141,7 @@ export default function StaffActivity({ brand }) {
                 ))}
               </Card>
             )}
-            {view.filtered.length > limit && (
-              <div style={{ textAlign: 'center', marginTop: 10 }}>
-                <button onClick={() => setLimit((l) => l + PAGE)} style={{ padding: '8px 16px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Show more ({view.filtered.length - limit} left)</button>
-              </div>
-            )}
+            <Pager total={view.filtered.length} page={listPage} size={listSize} onPageChange={setListPage} onSizeChange={(size, next) => { setListSize(size); setListPage(next) }} />
           </section>
           <div style={{ fontSize: 11.5, color: gray400, display: 'flex', gap: 6, alignItems: 'center' }}>
             <ShieldAlert size={12} aria-hidden='true' /> Read-only. Expenses are matched to staff by the name recorded; activity with no staff match is the Owner&apos;s or an unlinked login.

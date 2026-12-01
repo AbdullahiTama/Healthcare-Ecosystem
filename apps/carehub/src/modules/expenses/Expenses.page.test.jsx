@@ -186,3 +186,33 @@ describe('Expenses: filters and totals', () => {
     expect(text()).toContain('₦62,999')
   })
 })
+
+// Owner review 2026-12-01, item 2: the list pages with 25, 50, 100, 200, a custom number or All (it only had
+// "Show more", 50 at a time).
+describe('Expenses list pages', () => {
+  const month = new Date().toISOString().slice(0, 7)
+  const many = Array.from({ length: 120 }, (_, i) => ({ id: 'e' + i, category: 'Rent', description: 'Row ' + String(i).padStart(3, '0'), amount: 10, date: month + '-05', staff_name: '' }))
+  const bodyRows = () => host.querySelectorAll('tbody tr').length
+  const sizeSelect = () => host.querySelector('nav[aria-label="Pagination"] select')
+
+  it('opens on 50 rows, pages with Next, and offers every size', async () => {
+    repo.getAll.mockResolvedValue(many)
+    await mount()
+    expect(bodyRows()).toBe(50)
+    expect(text()).toContain('1 to 50 of 120')
+    expect([...sizeSelect().options].map((o) => o.textContent)).toEqual(['25', '50', '100', '200', 'Custom', 'All'])
+    await act(async () => { host.querySelector('button[aria-label="Next page"]').click() })
+    expect(text()).toContain('51 to 100 of 120')
+    expect(text()).not.toContain('Show more')
+  })
+
+  it('All shows every expense; 25 shows 25', async () => {
+    repo.getAll.mockResolvedValue(many)
+    await mount()
+    await setValue(sizeSelect(), 'all')
+    expect(bodyRows()).toBe(120)
+    await setValue(sizeSelect(), '25')
+    expect(bodyRows()).toBe(25)
+    expect(text()).toContain('1 to 25 of 120')
+  })
+})

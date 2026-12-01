@@ -6,6 +6,7 @@ import { fmt, todayDate } from '../../../lib/utils'
 import { theme } from '../../../styles/theme'
 import { buildClientLedger, clientStatement, accountSummary, summaryLines } from '../clientLedger'
 import { exportClientStatementXlsx, printClientStatement, periodText } from '../clientStatementExport'
+import { Pager, pageWindow, PAGE_SIZE_OPTIONS } from '@care-ecosystem/design-system/components/ui'
 
 const { navy, gray400, gray500, gray600, gray100, border, danger, dangerBg, success, tealDeep, tealMist, warning, warningBg, bg } = theme
 const PAGE = 100
@@ -35,7 +36,11 @@ export default function ClientAccount({ brand, client, position, canExport, show
   const today = todayDate()
   const [range, setRange] = useState({ preset: 'all', from: '', to: '' })
   const [view, setView] = useState('detailed')
-  const [limit, setLimit] = useState(PAGE)
+  // The page shown and its rows per page (Pager: 25, 50, 100, 200, a custom number or All; owner review 2026-12-01).
+  const [listPage, setListPage] = useState(0)
+  const [listSize, setListSize] = useState(PAGE)
+  // [start, end) of the page shown in a list of n rows (a page past the end reads as the last page).
+  const sliceOf = (n) => { const w = pageWindow(n, listPage, listSize); return [w.start, w.end] }
   const ledger = useMemo(() => (q.data ? buildClientLedger(q.data) : []), [q.data])
   const summary = useMemo(() => accountSummary(ledger, {
     openSales: (q.data?.sales || []).filter((s) => Number(s.balance) > 0 && !s.is_on_hold && (s.status == null || s.status === 'completed')).length,
@@ -63,7 +68,7 @@ export default function ClientAccount({ brand, client, position, canExport, show
   function print() {
     try { printClientStatement(st, who) } catch (e) { showToast?.(e?.message || 'Could not open the statement for printing.', { type: 'error' }) }
   }
-  const setPreset = (key) => { const p = presets(today).find(([k]) => k === key); setRange({ preset: key, from: p[2], to: p[3] }); setLimit(PAGE) }
+  const setPreset = (key) => { const p = presets(today).find(([k]) => k === key); setRange({ preset: key, from: p[2], to: p[3] }); setListPage(0) }
   const statusTone = summary.status.status === 'owes' ? { bg: dangerBg, fg: danger } : summary.status.status === 'credit' ? { bg: tealMist, fg: tealDeep } : { bg, fg: success }
 
   return (
@@ -109,11 +114,11 @@ export default function ClientAccount({ brand, client, position, canExport, show
               ))}
             </div>
             <label style={{ fontSize: 11.5, color: gray600, fontWeight: 700, display: 'flex', flexDirection: 'column', gap: 3 }}>From
-              <input type='date' value={range.from} max={today} onChange={(e) => { setRange((r) => ({ ...r, preset: 'custom', from: e.target.value })); setLimit(PAGE) }}
+              <input type='date' value={range.from} max={today} onChange={(e) => { setRange((r) => ({ ...r, preset: 'custom', from: e.target.value })); setListPage(0) }}
                 style={{ padding: '6px 8px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12, color: navy }} />
             </label>
             <label style={{ fontSize: 11.5, color: gray600, fontWeight: 700, display: 'flex', flexDirection: 'column', gap: 3 }}>To
-              <input type='date' value={range.to} max={today} onChange={(e) => { setRange((r) => ({ ...r, preset: 'custom', to: e.target.value })); setLimit(PAGE) }}
+              <input type='date' value={range.to} max={today} onChange={(e) => { setRange((r) => ({ ...r, preset: 'custom', to: e.target.value })); setListPage(0) }}
                 style={{ padding: '6px 8px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12, color: navy }} />
             </label>
           </div>
@@ -167,7 +172,7 @@ export default function ClientAccount({ brand, client, position, canExport, show
                         <td colSpan={5} style={{ padding: '8px 10px', fontStyle: 'italic', color: gray600 }}>Opening balance brought forward</td>
                         <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800 }}><BalanceText value={st.opening} /></td>
                       </tr>
-                      {st.entries.slice(0, limit).map((e) => (
+                      {st.entries.slice(...sliceOf(st.entries.length)).map((e) => (
                         <tr key={e.id} style={{ borderTop: `1px solid ${gray100}` }}>
                           <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', color: gray600 }}>{e.date}</td>
                           <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', color: navy, fontWeight: 700 }}>{e.ref}</td>
@@ -191,10 +196,10 @@ export default function ClientAccount({ brand, client, position, canExport, show
                   </table>
                 </div>
               )}
-              {view === 'detailed' && st.entries.length > limit && (
-                <div style={{ textAlign: 'center' }}>
-                  <GhostBtn onClick={() => setLimit((l) => l + PAGE)} style={{ padding: '6px 14px' }}>Show more ({st.entries.length - limit} more)</GhostBtn>
-                  <div style={{ fontSize: 11, color: gray500, marginTop: 4 }}>The closing balance and the exports cover every transaction in the period.</div>
+              {view === 'detailed' && st.entries.length > 0 && (
+                <div>
+                  <Pager total={st.entries.length} page={listPage} size={listSize} onPageChange={setListPage} onSizeChange={(size, next) => { setListSize(size); setListPage(next) }} />
+                  {st.entries.length > PAGE_SIZE_OPTIONS[0] && <div style={{ fontSize: 11, color: gray500, marginTop: 4, textAlign: 'center' }}>The closing balance and the exports cover every transaction in the period.</div>}
                 </div>
               )}
               <div style={{ fontSize: 11.5, color: gray500 }}>Debit increases what the client owes; credit (payments, returns, credit notes) reduces it. The closing balance of a period is the opening balance of the next.</div>

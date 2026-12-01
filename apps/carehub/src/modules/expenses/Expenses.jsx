@@ -1,6 +1,6 @@
 import { businessDateOf, businessDateTime } from '../../lib/businessDay'
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { Target, AlertCircle, AlertTriangle, CheckCircle, Receipt, BarChart2, Clipboard, DollarSign, Plus, ChevronDown, Search, Pencil, Trash2, RotateCcw, RefreshCw } from 'lucide-react'
+import { Target, AlertCircle, AlertTriangle, CheckCircle, Receipt, BarChart2, Clipboard, DollarSign, Plus, Search, Pencil, Trash2, RotateCcw, RefreshCw } from 'lucide-react'
 import { expenseRepository } from './repositories'
 import { useQueryParamAction } from '../../hooks/useQueryParamAction'
 import { validateExpense, newExpenseId, budgetSummary, expenseDate, expensePaymentStatus, expenseBalance, budgetStartDay, spentSince, newBudgetStartRange } from './expenseRules'
@@ -21,9 +21,11 @@ import { fmt, todayDate, currentMonth } from '../../lib/utils'
 import { EXPENSE_CATS } from '../../config/constants'
 import { theme } from '../../styles/theme'
 import { Card, StatCard, SectionHead, Modal, ConfirmDialog, Pill, Inp, Sel, Textarea, GhostBtn, TealBtn, RedBtn, Loading, Empty, useToast, Toast } from '../../components/ui'
+import { Pager, pageWindow } from '@care-ecosystem/design-system/components/ui'
 
 const { tealDeep, tealBright, tealMist, navy, gray600, gray500, gray400, gray100, gray50, border, danger, dangerBg, success, successBg, warning, warningBg, bg } = theme
 
+// The list's default rows per page; the Pager under it offers 25, 50, 100, 200, a custom number and All.
 const PAGE_SIZE = 50
 
 export default function Expenses({ brand, role, perms, staffName }) {
@@ -32,7 +34,8 @@ export default function Expenses({ brand, role, perms, staffName }) {
   // a server-side filter is the next step if a business records many thousands.
   const [expenses, setExpenses] = useState([])
   const [loading, setLoading] = useState(true)
-  const [shownCount, setShownCount] = useState(PAGE_SIZE)
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const thisMonth = currentMonth()
   const [filters, setFilters] = useState(() => defaultExpenseFilters(thisMonth))
   const setFilter = (k, v) => setFilters(p => ({ ...p, [k]: v }))
@@ -83,7 +86,7 @@ export default function Expenses({ brand, role, perms, staffName }) {
   const [showNewBudget, setShowNewBudget] = useState(false)
 
   useEffect(() => { load() }, [brand?.id])
-  useEffect(() => { setShownCount(PAGE_SIZE) }, [filters])
+  useEffect(() => { setPage(0) }, [filters])
   useEffect(() => { setBudgetInput(budget > 0 ? String(budget) : '') }, [budget, budgetMonth])
 
   async function load() {
@@ -169,6 +172,8 @@ export default function Expenses({ brand, role, perms, staffName }) {
   const [showDeleted, setShowDeleted] = useState(false)
   const canBulkDelete = !!perms?.canDelete
   const markedExpenses = expenses.filter(e => marked.has(e.id))
+  // The rows of the page shown (a page past the end, after a delete, reads as the last page).
+  const pageRows = pageWindow(filtered.length, page, pageSize)
   const allShownMarked = filtered.length > 0 && filtered.every(e => marked.has(e.id))
   const toggleMarked = (id) => setMarked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
   async function runExpenseUpdates(groups, onProgress) {
@@ -466,7 +471,7 @@ export default function Expenses({ brand, role, perms, staffName }) {
                 </tr>
               </thead>
               <tbody>
-                {filtered.slice(0, shownCount).map(e => (
+                {filtered.slice(pageRows.start, pageRows.end).map(e => (
                   <tr key={e.id} style={{ borderBottom: `1px solid ${gray100}`, background: marked.has(e.id) ? tealMist : undefined }}>
                     <td style={{ padding: '12px 0 12px 16px' }}>
                       <input type='checkbox' checked={marked.has(e.id)} onChange={() => toggleMarked(e.id)}
@@ -500,14 +505,8 @@ export default function Expenses({ brand, role, perms, staffName }) {
               </tbody>
             </table>
           </div>
-          {filtered.length > shownCount && (
-            <div style={{ padding: '16px', textAlign: 'center' }}>
-              <button onClick={() => setShownCount(n => n + PAGE_SIZE)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '10px 20px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}>
-                <ChevronDown size={14} /> Show more ({filtered.length - shownCount} left)
-              </button>
-            </div>
-          )}
+          <Pager total={filtered.length} page={pageRows.page} size={pageSize} inside
+            onPageChange={setPage} onSizeChange={(size, next) => { setPageSize(size); setPage(next) }} />
         </Card>
         </>
       )}

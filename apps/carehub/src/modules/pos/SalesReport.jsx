@@ -24,6 +24,7 @@ import SaleDetailModal from './SaleDetailModal'
 import { createSearchIndex, paymentMatches, looksLikeReceipt } from './transactionSearch'
 import { saleRepository } from './repositories'
 import ShiftControl from './ShiftControl'
+import { Pager, pageWindow } from '@care-ecosystem/design-system/components/ui'
 
 const { navy, gray400, gray500, gray600, gray100, border, bg, tealDeep, tealMist, danger, success, warning, warningBg } = theme
 
@@ -63,7 +64,11 @@ export default function SalesReport({ brand, role, perms, staffName }) {
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [showFilters, setShowFilters] = useState(false)
   const [tab, setTab] = useState('sales')
-  const [limit, setLimit] = useState(PAGE)
+  // The page shown and its rows per page (Pager: 25, 50, 100, 200, a custom number or All; owner review 2026-12-01).
+  const [listPage, setListPage] = useState(0)
+  const [listSize, setListSize] = useState(PAGE)
+  // [start, end) of the page shown in a list of n rows (a page past the end reads as the last page).
+  const sliceOf = (n) => { const w = pageWindow(n, listPage, listSize); return [w.start, w.end] }
   const [openSaleId, setOpenSaleId] = useState(null)
   const [exporting, setExporting] = useState(false)
   // Search: narrows the lists only (totals and exports keep covering the whole
@@ -120,7 +125,7 @@ export default function SalesReport({ brand, role, perms, staffName }) {
 
   function changeQuery(v) {
     setQuery(v)
-    setLimit(PAGE)
+    setListPage(0)
     setLookup({ status: 'idle', query: '', sales: [] })
   }
 
@@ -139,7 +144,7 @@ export default function SalesReport({ brand, role, perms, staffName }) {
   }
   const lookupById = useMemo(() => Object.fromEntries(lookup.sales.map((s) => [s.id, s])), [lookup.sales])
 
-  const setFilter = (k, v) => { setFilters((f) => ({ ...f, [k]: v })); setLimit(PAGE) }
+  const setFilter = (k, v) => { setFilters((f) => ({ ...f, [k]: v })); setListPage(0) }
   const activeFilterCount = Object.entries(filters).filter(([k, v]) => v && (seeAll || k !== 'cashier')).length
   const periodLabel = period === 'custom'
     ? (range ? `${from} to ${to}` : 'Custom range')
@@ -236,7 +241,7 @@ export default function SalesReport({ brand, role, perms, staffName }) {
           {PERIODS.map(([p, label]) => {
             const on = period === p
             return (
-              <button key={p} onClick={() => { setPeriod(p); setLimit(PAGE) }} aria-pressed={on}
+              <button key={p} onClick={() => { setPeriod(p); setListPage(0) }} aria-pressed={on}
                 style={{ padding: '7px 14px', borderRadius: theme.radius.full, border: `1px solid ${on ? tealDeep : border}`, background: on ? tealDeep : 'white', color: on ? 'white' : gray600, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                 {label}
               </button>
@@ -282,7 +287,7 @@ export default function SalesReport({ brand, role, perms, staffName }) {
               <span style={{ fontSize: 11.5, color: gray500, display: 'flex', alignItems: 'center', gap: 5 }}>
                 <Info size={12} aria-hidden='true' /> Cashier and shift: sales follow who made the sale, money follows who received it.
               </span>
-              {activeFilterCount > 0 && <button onClick={() => { setFilters(EMPTY_FILTERS); setLimit(PAGE) }} style={{ background: 'none', border: 'none', color: tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Clear filters</button>}
+              {activeFilterCount > 0 && <button onClick={() => { setFilters(EMPTY_FILTERS); setListPage(0) }} style={{ background: 'none', border: 'none', color: tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Clear filters</button>}
             </div>
           </Card>
         )}
@@ -353,7 +358,7 @@ export default function SalesReport({ brand, role, perms, staffName }) {
                 const on = tab === v
                 if (v === 'payments' && !data.ledgerAvailable) return null
                 return (
-                  <button key={v} role='tab' aria-selected={on} onClick={() => { setTab(v); setLimit(PAGE) }}
+                  <button key={v} role='tab' aria-selected={on} onClick={() => { setTab(v); setListPage(0) }}
                     style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '10px 2px', marginBottom: -1, fontSize: 13, fontWeight: on ? 800 : 600, color: on ? tealDeep : gray600, borderBottom: on ? `2px solid ${tealDeep}` : '2px solid transparent', display: 'flex', alignItems: 'center', gap: 6 }}>
                     {label}<span style={{ background: on ? tealMist : gray100, color: on ? tealDeep : gray500, borderRadius: theme.radius.full, padding: '1px 7px', fontSize: 11, fontWeight: 800 }}>{count}</span>
                   </button>
@@ -372,18 +377,18 @@ export default function SalesReport({ brand, role, perms, staffName }) {
                     cause={data.sales.length === 0 ? 'none' : 'filtered'} />
                 )
               ) : (
-                <SalesList rows={shown.rows.slice(0, limit)} isMobile={isMobile} onOpen={setOpenSaleId} />
+                <SalesList rows={shown.rows.slice(...sliceOf(shown.rows.length))} isMobile={isMobile} onOpen={setOpenSaleId} />
               )
             ) : shown.paymentRows.length === 0 ? (
               <Empty icon={<Wallet size={40} strokeWidth={1.5} />}
                 message={searching ? `No payments match “${deferredQuery.trim()}”.` : 'No money was received or refunded in this period with these filters.'}
                 cause={data.payments.length ? 'filtered' : 'none'} />
             ) : (
-              <PaymentsList rows={shown.paymentRows.slice(0, limit)} salesById={data.salesById} isMobile={isMobile} onOpen={setOpenSaleId} />
+              <PaymentsList rows={shown.paymentRows.slice(...sliceOf(shown.paymentRows.length))} salesById={data.salesById} isMobile={isMobile} onOpen={setOpenSaleId} />
             )}
 
-            {(tab === 'sales' ? shown.rows.length : shown.paymentRows.length) > limit && (
-              <button onClick={() => setLimit((l) => l + PAGE)} style={{ ...btn, alignSelf: 'center' }}>Show more</button>
+            {(tab === 'sales' ? shown.rows.length : shown.paymentRows.length) > 0 && (
+              <Pager total={tab === 'sales' ? shown.rows.length : shown.paymentRows.length} page={listPage} size={listSize} onPageChange={setListPage} onSizeChange={(size, next) => { setListSize(size); setListPage(next) }} />
             )}
           </div>
         </>

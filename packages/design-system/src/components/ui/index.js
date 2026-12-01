@@ -10,6 +10,8 @@ export { ConfirmDialog } from './ConfirmDialog'
 export { Toast } from './Toast'
 export { useBreakpoint } from './useBreakpoint'
 export { DataTable, NOT_SET } from './DataTable'
+export { Pager } from './Pager'
+export { PAGE_SIZE_OPTIONS, ALL_ROWS, parsePageSize, pageWindow, pageAfterResize } from './pageSize'
 export { StatCard } from './StatCard'
 
 // Dashboard primitives (components/dashboard/*) — see DASHBOARD_FOUNDATION.md.

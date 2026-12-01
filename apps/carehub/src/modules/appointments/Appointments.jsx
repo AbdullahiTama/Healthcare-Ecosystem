@@ -429,6 +429,7 @@ export default function Appointments({ brand, role, perms }) {
 
       <DataTable
         rows={filtered}
+        pageSize={25}
         loading={loading}
         error={loadError}
         onRetry={load}

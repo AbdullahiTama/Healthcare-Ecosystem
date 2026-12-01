@@ -1,11 +1,13 @@
-import { useMemo, useRef, useState } from 'react'
-import { ArrowUp, ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUp, ArrowDown } from 'lucide-react'
 import { theme } from '../../theme'
 import { useBreakpoint } from './useBreakpoint'
 import { Card } from './Card'
 import { CardSkeleton } from './State'
 import { Empty } from './State'
 import { ErrorState } from './State'
+import { pageWindow } from './pageSize'
+import { Pager } from './Pager'
 
 // The single place the ecosystem decides what an absent cell says. Both apps
 // import this rather than writing their own placeholder, so a table rendered in
@@ -25,12 +27,19 @@ export const NOT_SET = 'Not set'
 // `actions(row)`: optional trailing column of per-row controls.
 // `onRowClick`/`rowStyle`: row interaction (rowStyle can tint rows, e.g. the
 // Inventory low-stock / Appointments "today" highlights).
-// Pagination is fully controlled: pass `page`, `setPage`, `pageSize`, and
-// optionally `total` (when rows are a slice of a larger set). Previous / Next
-// are shown at every width, the phone card list included. A `page` beyond the
-// last page (rows were deleted from it) shows the last page, and the buttons
-// move from the page shown, so a caller can keep its page across a delete
-// instead of resetting to the first one.
+// Pagination: pass `pageSize` (the table's default rows per page) to page the
+// rows. `page` / `setPage` make the page controlled, so the caller decides when
+// it goes back to the first one (on a filter change, not on a delete); without
+// them the table keeps its own page and goes back to the first when the number
+// of rows changes. `total` sets the default count line ("N items"); the page
+// range always counts the rows given. Previous / Next are shown at every width, the phone card list included.
+// A `page` beyond the last page (rows were deleted from it) shows the last
+// page, and the buttons move from the page shown, so a caller can keep its page
+// across a delete instead of resetting to the first one.
+// Rows per page (owner review 2026-12-01): every paged table offers 25, 50,
+// 100, 200, a custom whole number and All (Pager.jsx, pageSize.js). The choice starts at
+// `pageSize` and lives in the table; `onPageSizeChange(size)` reports it (a
+// number, or 'all'). Changing it keeps the first row on screen.
 // `mobileCard(row)` (table variant only): the mobile card-list transform;
 // defaults to a label/value card built from the columns.
 // `renderCard(row)` (cards variant only): the rich card body.
@@ -55,11 +64,21 @@ const cellStyle = { padding: '12px 14px' }
 const labelStyle = { fontSize: 11, fontWeight: 700, color: theme.gray400, textTransform: 'uppercase' }
 const valueStyle = { fontSize: 13, color: theme.navy, textAlign: 'right' }
 
-export function DataTable({ rows = [], columns = [], actions, onRowClick, rowStyle, count, empty, loading, error, onRetry, page, setPage, pageSize, total, variant = 'table', renderCard, mobileCard }) {
+export function DataTable({ rows = [], columns = [], actions, onRowClick, rowStyle, count, empty, loading, error, onRetry, page, setPage, pageSize, onPageSizeChange, total, variant = 'table', renderCard, mobileCard }) {
   const { isMobile } = useBreakpoint()
   const topRef = useRef(null)
   const [sortKey, setSortKey] = useState(null)
   const [sortDir, setSortDir] = useState('asc')
+
+  // Rows per page: starts at the caller's default; a new default from the caller replaces the choice.
+  const [size, setSize] = useState(pageSize)
+  useEffect(() => { setSize(pageSize) }, [pageSize])
+  // The page: the caller's when controlled, otherwise the table's own, back to the first when the row count changes.
+  const controlled = page != null && setPage != null
+  const [ownPage, setOwnPage] = useState(0)
+  useEffect(() => { if (!controlled) setOwnPage(0) }, [rows.length, controlled])
+  const currentPage = controlled ? page : ownPage
+  const changePage = controlled ? setPage : setOwnPage
 
   const sortable = columns.some(c => c.sortable)
   const sorted = useMemo(() => {
@@ -78,10 +97,9 @@ export function DataTable({ rows = [], columns = [], actions, onRowClick, rowSty
     })
   }, [rows, columns, sortKey, sortDir])
 
-  const hasPagination = pageSize != null && setPage != null && page != null
-  const pageCount = hasPagination ? Math.max(1, Math.ceil(sorted.length / pageSize)) : 1
-  const safePage = hasPagination ? Math.min(page, pageCount - 1) : 0
-  const visible = hasPagination ? sorted.slice(safePage * pageSize, safePage * pageSize + pageSize) : sorted
+  const hasPagination = pageSize != null
+  const win = hasPagination ? pageWindow(sorted.length, currentPage, size) : null
+  const visible = hasPagination ? sorted.slice(win.start, win.end) : sorted
   const shown = total != null ? total : rows.length
 
   if (loading) return (
@@ -132,22 +150,20 @@ export function DataTable({ rows = [], columns = [], actions, onRowClick, rowSty
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: theme.space[6] }}>{actions(row)}</div>
   )
 
-  // Moves from the page shown (safePage), never from a stale `page` beyond the
+  // Moves from the page shown (Pager reads the safe page), never from a stale `page` beyond the
   // end. On a phone the list is long and the buttons are at its foot, so the
   // new page is brought into view from its top.
   const goTo = (p) => {
-    setPage(p)
+    changePage(p)
     if (isMobile) topRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
   }
-  const pageButton = (disabled) => ({ minHeight: 40, minWidth: 44, padding: '6px 12px', borderRadius: theme.radius.sm, border: `1px solid ${theme.border}`, background: disabled ? theme.gray100 : 'white', color: disabled ? theme.gray400 : theme.navy, fontWeight: 700, fontSize: 12, cursor: disabled ? 'not-allowed' : 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 })
-  const pagination = (inside) => hasPagination && pageCount > 1 && (
-    <nav aria-label="Pagination" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', ...(inside ? { padding: '12px 14px', borderTop: `1px solid ${theme.border}` } : { padding: '12px 4px' }), fontSize: 12, color: theme.gray500 }}>
-      <span aria-live="polite">{safePage * pageSize + 1} to {Math.min((safePage + 1) * pageSize, shown)} of {shown}</span>
-      <div style={{ display: 'flex', gap: 6 }}>
-        <button type="button" onClick={() => goTo(Math.max(0, safePage - 1))} disabled={safePage === 0} aria-label="Previous page" style={pageButton(safePage === 0)}><ChevronLeft size={13} aria-hidden="true" /> {inside ? 'Previous' : 'Prev'}</button>
-        <button type="button" onClick={() => goTo(Math.min(pageCount - 1, safePage + 1))} disabled={safePage >= pageCount - 1} aria-label="Next page" style={pageButton(safePage >= pageCount - 1)}>Next <ChevronRight size={13} aria-hidden="true" /></button>
-      </div>
-    </nav>
+  const onSizeChange = (next, nextPage) => {
+    setSize(next)
+    changePage(nextPage)
+    onPageSizeChange?.(next)
+  }
+  const pagination = (inside) => hasPagination && (
+    <Pager total={sorted.length} page={win.page} size={size} onPageChange={goTo} onSizeChange={onSizeChange} inside={inside} />
   )
 
   // ── CARDS VARIANT (rich card lists: Orders, Stock, Clients) ────────────────

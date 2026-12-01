@@ -137,4 +137,129 @@ describe('design-system DataTable', () => {
     expect(host.querySelectorAll('button').length).toBe(5)
     expect([...host.querySelectorAll('button')].filter((b) => b.textContent === 'Edit').length).toBe(3)
   })
+
+  // Owner review 2026-12-01, item 2: 25 / 50 / 100 / 200 / Custom / All on every paged table.
+  describe('rows per page', () => {
+    const MANY = Array.from({ length: 260 }, (_, i) => ({ id: i + 1, name: 'Item ' + String(i + 1).padStart(3, '0'), qty: i }))
+    const select = () => host.querySelector('select')
+    const bodyRows = () => host.querySelectorAll('tbody tr').length
+    const choose = async (value) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select(), value)
+        select().dispatchEvent(new Event('change', { bubbles: true }))
+      })
+    }
+    const typeCustom = async (value) => {
+      const input = host.querySelector('input[aria-label="Custom number of rows per page"]')
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    const clickText = async (text) => {
+      const b = [...host.querySelectorAll('button')].find((x) => x.textContent === text)
+      await act(async () => { b.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    }
+
+    it('offers 25, 50, 100, 200, Custom and All, labelled, starting at the table default', async () => {
+      await act(async () => { root.render(<DataTable rows={MANY} columns={COLUMNS} pageSize={50} />) })
+      expect([...select().options].map((o) => o.textContent)).toEqual(['25', '50', '100', '200', 'Custom', 'All'])
+      expect(select().value).toBe('50')
+      expect(host.querySelector('label[for="' + select().id + '"]').textContent).toBe('Rows per page')
+      expect(bodyRows()).toBe(50)
+    })
+
+    it('each preset shows that many rows and pages correctly', async () => {
+      await act(async () => { root.render(<DataTable rows={MANY} columns={COLUMNS} pageSize={25} />) })
+      for (const n of [25, 50, 100, 200]) {
+        await choose(String(n))
+        expect(bodyRows()).toBe(n)
+        expect(host.textContent).toContain('1 to ' + n + ' of 260')
+      }
+      // 200 per page: two pages, the second holds the last 60.
+      await act(async () => { host.querySelector('button[aria-label="Next page"]').dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+      expect(bodyRows()).toBe(60)
+      expect(host.textContent).toContain('201 to 260 of 260')
+    })
+
+    it('All shows every row with no Previous / Next', async () => {
+      await act(async () => { root.render(<DataTable rows={MANY} columns={COLUMNS} pageSize={25} />) })
+      await choose('all')
+      expect(bodyRows()).toBe(260)
+      expect(host.textContent).toContain('All 260 shown')
+      expect(host.querySelector('button[aria-label="Next page"]')).toBeNull()
+    })
+
+    it('Custom takes a whole number, pages by it, and can be changed again', async () => {
+      const sizes = []
+      await act(async () => { root.render(<DataTable rows={MANY} columns={COLUMNS} pageSize={25} onPageSizeChange={(s) => sizes.push(s)} />) })
+      await choose('custom')
+      await typeCustom('30')
+      await clickText('Apply')
+      expect(bodyRows()).toBe(30)
+      expect(host.textContent).toContain('1 to 30 of 260')
+      expect([...select().options].find((o) => o.value === 'custom').textContent).toBe('Custom (30)')
+      await act(async () => { host.querySelector('button[aria-label="Next page"]').dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+      expect(host.textContent).toContain('31 to 60 of 260')
+      await clickText('Change')
+      await typeCustom('70')
+      const input = host.querySelector('input[aria-label="Custom number of rows per page"]')
+      await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+      expect(bodyRows()).toBe(70)
+      expect(sizes).toEqual([30, 70])
+    })
+
+    it('refuses a custom size that is not a whole number, says why, and keeps the current size', async () => {
+      await act(async () => { root.render(<DataTable rows={MANY} columns={COLUMNS} pageSize={25} />) })
+      await choose('custom')
+      await typeCustom('12.5')
+      await clickText('Apply')
+      const alert = host.querySelector('[role="alert"]')
+      expect(alert.textContent).toContain('whole number')
+      const input = host.querySelector('input[aria-label="Custom number of rows per page"]')
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+      expect(input.getAttribute('aria-describedby')).toBe(alert.id)
+      expect(bodyRows()).toBe(25)
+      await clickText('Cancel')
+      expect(host.querySelector('input[aria-label="Custom number of rows per page"]')).toBeNull()
+      expect(select().value).toBe('25')
+    })
+
+    it('changing the size keeps the first row on screen (row 51 stays in view)', async () => {
+      let page = 2
+      const setPage = (p) => { page = p }
+      const draw = async () => { await act(async () => { root.render(<DataTable rows={MANY} columns={COLUMNS} page={page} setPage={setPage} pageSize={25} />) }) }
+      await draw()
+      expect(host.textContent).toContain('51 to 75 of 260')
+      await choose('50')
+      expect(page).toBe(1)
+      await draw()
+      expect(host.textContent).toContain('51 to 100 of 260')
+    })
+
+    it('without page props the table pages itself and goes back to the first page when the rows change', async () => {
+      await act(async () => { root.render(<DataTable rows={MANY} columns={COLUMNS} pageSize={25} />) })
+      await act(async () => { host.querySelector('button[aria-label="Next page"]').dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+      expect(host.textContent).toContain('26 to 50 of 260')
+      await act(async () => { root.render(<DataTable rows={MANY.slice(0, 100)} columns={COLUMNS} pageSize={25} />) })
+      expect(host.textContent).toContain('1 to 25 of 100')
+    })
+
+    it('a short list (no more rows than the smallest size) shows no pager', async () => {
+      await act(async () => { root.render(<DataTable rows={MANY.slice(0, 20)} columns={COLUMNS} pageSize={25} />) })
+      expect(select()).toBeNull()
+      expect(bodyRows()).toBe(20)
+    })
+
+    it('the phone card list has the same control', async () => {
+      const width = window.innerWidth
+      window.innerWidth = 375
+      try {
+        await act(async () => { root.render(<DataTable rows={MANY} columns={COLUMNS} pageSize={25} />) })
+        expect(host.querySelectorAll('table').length).toBe(0)
+        await choose('100')
+        expect(host.textContent).toContain('1 to 100 of 260')
+      } finally { window.innerWidth = width }
+    })
+  })
 })

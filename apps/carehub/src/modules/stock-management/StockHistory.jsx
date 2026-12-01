@@ -63,6 +63,7 @@ export default function StockHistory({ brand }) {
       ) : (
         <DataTable
           rows={sessions}
+          pageSize={25}
           loading={loading}
           columns={[
             {
@@ -121,6 +122,7 @@ function SessionDetail({ session, onBack }) {
 
       <DataTable
         rows={session.items || []}
+        pageSize={25}
         columns={[
           {
             key: 'product_name', label: 'Product',

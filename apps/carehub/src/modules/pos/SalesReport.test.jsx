@@ -248,3 +248,30 @@ describe('SalesReport search', () => {
     expect(keyFigure(host, 'Total sales')).toBe('₦103,000')
   })
 })
+
+// Owner review 2026-12-01, item 2: the transactions page with 25, 50, 100, 200, a custom number or All
+// (they had "Show more", 100 at a time).
+describe('SalesReport transactions page', () => {
+  const many = Array.from({ length: 140 }, (_, i) => sale({ id: 'm' + i, txn_no: 'TXN-' + String(i).padStart(3, '0'), total: 100, amount_paid: 100, cashier_user_id: 'u1' }))
+  const pager = (host) => host.querySelector('nav[aria-label="Pagination"]')
+  const choose = async (host, value) => {
+    const sel = pager(host).querySelector('select')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, value)
+      sel.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+  }
+
+  it('opens on 100 transactions, pages with Next, and All shows every one', async () => {
+    state.query = loaded({ sales: many, payments: [], salesById: Object.fromEntries(many.map((s) => [s.id, s])) })
+    const host = await render()
+    expect(pager(host).textContent).toContain('1 to 100 of 140')
+    expect(host.textContent).not.toContain('Show more')
+    await act(async () => { host.querySelector('button[aria-label="Next page"]').click() })
+    expect(pager(host).textContent).toContain('101 to 140 of 140')
+    await choose(host, '25')
+    expect(pager(host).textContent).toContain('101 to 125 of 140')
+    await choose(host, 'all')
+    expect(pager(host).textContent).toContain('All 140 shown')
+  })
+})

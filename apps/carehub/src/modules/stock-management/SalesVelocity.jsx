@@ -68,6 +68,7 @@ export default function SalesVelocity({ brand, products = [], catalog, group = '
           </h2>
           <DataTable
             rows={groups[g.key]}
+            pageSize={25}
             empty={<Empty message={'No ' + g.label.toLowerCase() + ' products in the last ' + VELOCITY_WINDOW_DAYS + ' days.'} cause='filtered' />}
             columns={[
               { key: 'name', label: 'Product', render: r => <span style={{ fontWeight: 700, color: theme.navy }}>{r.name}</span> },

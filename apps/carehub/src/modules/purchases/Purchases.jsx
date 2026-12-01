@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Truck, CreditCard, Hourglass, Search, ChevronDown, History, CheckCircle, Pencil, Trash2, RotateCcw, Upload, Download, Receipt } from 'lucide-react'
+import { Truck, CreditCard, Hourglass, Search, History, CheckCircle, Pencil, Trash2, RotateCcw, Upload, Download, Receipt } from 'lucide-react'
 import { purchaseRepository } from './repositories'
 import { useQueryParamAction } from '../../hooks/useQueryParamAction'
 // Recording a purchase composes three aggregates (the purchase record, inventory
@@ -35,11 +35,14 @@ import { duplicateKey } from './purchaseImport'
 import { exportPurchases } from './purchaseExport'
 import { auditRepository } from '../audit/repositories'
 import { runPurchaseBulkEdit, purchaseKeptText, purchaseLabel } from './purchaseBulkEdit'
+import { fetchPurchasePage, purchaseListTotal } from './listPaging'
+import { Pager } from '@care-ecosystem/design-system/components/ui'
 import { theme } from '../../styles/theme'
 import { Card, StatCard, SectionHead, Modal, ConfirmDialog, Pill, GhostBtn, TealBtn, RedBtn, Loading, Empty, ErrorState, useToast, Toast } from '../../components/ui'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray100, gray50, border, danger, warning, warningBg, success } = theme
 
+// The list's default rows per page; the Pager under it offers 25, 50, 100, 200, a custom number and All.
 const PAGE_SIZE = 50
 
 export const EMPTY_TOTALS = { purchase_count: 0, total_amount: 0, total_paid: 0, total_owed: 0 }
@@ -93,8 +96,14 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   // A failed load used to be swallowed and shown as "No purchases recorded"
   // with zero totals, which hid a broken get_purchases_page for every business.
   const [loadError, setLoadError] = useState('')
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [hasMore, setHasMore] = useState(true)
+  // The page of the list shown and its rows per page (Pager), the number of purchases in the list for the range, and
+  // a page being fetched while the current rows stay on screen. Replaces "Load more", which only ever added 50.
+  const [listPage, setListPage] = useState(0)
+  const [listSize, setListSize] = useState(PAGE_SIZE)
+  const [listTotal, setListTotal] = useState(0)
+  const [pageLoading, setPageLoading] = useState(false)
+  // Only the latest request may fill the list: a slow page must not land over a newer one.
+  const loadSeq = useRef(0)
   const [search, setSearch] = useState('')
   const [period, setPeriod] = useState(ALL_TIME)
   const [supplierFilter, setSupplierFilter] = useState('')
@@ -149,7 +158,23 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   const totalsLabel = totalsScope === 'all'
     ? 'All purchases'
     : [periodLabel, supplierFilter ? (directory.suppliers.find(s => s.key === supplierFilter)?.name || supplierFilter) : '', search ? '"' + search + '"' : ''].filter(Boolean).join(' · ')
-  useEffect(() => { load() }, [brand?.id, periodFrom, periodTo, supplierFilter, search])
+  // A new search, period or supplier starts again from the first page with the full loading state; a new page or
+  // rows per page keeps the rows on screen until the next ones arrive. Marks are for the rows shown, so they are
+  // cleared with the page (a purchase marked on another page is never edited or deleted unseen).
+  const filterKey = [brand?.id, periodFrom, periodTo, supplierFilter, search].join('|')
+  const lastFilterKey = useRef(null)
+  const freshList = useRef(false)
+  useEffect(() => {
+    if (lastFilterKey.current !== filterKey) {
+      lastFilterKey.current = filterKey
+      freshList.current = true
+      if (listPage !== 0) { setListPage(0); return }
+    }
+    const fresh = freshList.current
+    freshList.current = false
+    setMarked(new Set())
+    load({ keepRows: !fresh })
+  }, [filterKey, listPage, listSize])
 
   function openForm() { setDraft(d => ({ ...d, open: true })) }
 
@@ -173,15 +198,15 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   // The list for the period and supplier chosen. A database without the
   // filters (migration not applied yet) answers "function not found": the list
   // is then loaded unfiltered and the filters say why they do nothing.
-  async function fetchPage(offset) {
+  async function fetchPage({ offset, limit }) {
     try {
-      return await purchaseRepository.getPage(brand.id, { ...pageFilters(), offset, limit: PAGE_SIZE })
+      return await purchaseRepository.getPage(brand.id, { ...pageFilters(), offset, limit })
     } catch (e) {
       if (!isMissingObject(e) || filtersUnavailableRef.current) throw e
       console.warn('[purchases] date and supplier filters not deployed yet; listing without them')
       filtersUnavailableRef.current = true
       setFiltersUnavailable(true)
-      return purchaseRepository.getPage(brand.id, { search, offset, limit: PAGE_SIZE })
+      return purchaseRepository.getPage(brand.id, { search, offset, limit })
     }
   }
 
@@ -203,40 +228,35 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
     }
   }
 
-  async function load() {
+  // `keepRows`: a page change keeps the current rows on screen (dimmed) instead of the full loading state.
+  async function load({ keepRows = false } = {}) {
     if (!brand?.id) return
-    setLoading(true)
+    const seq = ++loadSeq.current
+    if (keepRows) setPageLoading(true)
+    else { setLoading(true); setPurchases([]) }
     setLoadError('')
-    setPurchases([])
-    setHasMore(true)
     try {
       const [page, totalData] = await Promise.all([
-        fetchPage(0),
+        fetchPurchasePage(fetchPage, { page: listPage, size: listSize }),
         fetchTotals(),
       ])
-      setPurchases(page || [])
+      if (seq !== loadSeq.current) return
+      const counted = totalData?.[0]?.purchase_count
+      // The page asked for no longer exists (its last purchases were deleted): show the one before it.
+      if (page.rows.length === 0 && listPage > 0) {
+        setListPage(p => Math.max(0, p - 1))
+        return
+      }
+      setPurchases(page.rows)
+      setListTotal(purchaseListTotal({ rows: page.rows, start: page.start, size: listSize, counted }))
       setTotals(totalData?.[0] || EMPTY_TOTALS)
-      setHasMore((page || []).length === PAGE_SIZE)
     } catch (e) {
+      if (seq !== loadSeq.current) return
       console.error('[purchases] load failed:', e)
-      setHasMore(false)
       setLoadError(e?.message?.startsWith('Session expired') ? e.message : "We couldn't load your purchases. Check your connection and try again.")
+    } finally {
+      if (seq === loadSeq.current) { setLoading(false); setPageLoading(false) }
     }
-    setLoading(false)
-  }
-
-  async function loadMore() {
-    if (loadingMore || !hasMore) return
-    setLoadingMore(true)
-    try {
-      const more = await fetchPage(purchases.length)
-      setPurchases(p => [...p, ...(more || [])])
-      setHasMore((more || []).length === PAGE_SIZE)
-    } catch (e) {
-      console.error('[purchases] load more failed:', e)
-      showToast('Could not load more purchases. Please try again.', { type: 'error' })
-    }
-    setLoadingMore(false)
   }
 
   // ── Bulk actions: mark purchases, edit their headers together, delete them (stock taken back; restorable) ─────
@@ -489,7 +509,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
           </SelectionBar>
         )}
         <Card>
-          <div style={{ overflowX: 'auto' }}>
+          <div aria-busy={pageLoading || undefined} style={{ overflowX: 'auto', opacity: pageLoading ? 0.6 : 1, transition: 'opacity 120ms' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ borderBottom: `1px solid ${border}`, background: gray50 }}>
@@ -549,14 +569,8 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
               </tbody>
             </table>
           </div>
-          {hasMore && (
-            <div style={{ padding: '16px', textAlign: 'center' }}>
-              <button onClick={loadMore} disabled={loadingMore}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '10px 20px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '13px', cursor: loadingMore ? 'wait' : 'pointer' }}>
-                {loadingMore ? 'Loading...' : <><ChevronDown size={14} /> Load more</>}
-              </button>
-            </div>
-          )}
+          <Pager total={listTotal} page={listPage} size={listSize} inside busy={pageLoading}
+            onPageChange={setListPage} onSizeChange={(size, next) => { setListSize(size); setListPage(next) }} />
         </Card>
         </>
       )}
