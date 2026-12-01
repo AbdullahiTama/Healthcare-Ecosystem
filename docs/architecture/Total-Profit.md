@@ -4,7 +4,7 @@ Owner review 2026-12-01, item 5: Total Profit in Financial Reports must be the p
 Σ[(selling price − cost price) × quantity sold], after discounts, returns and refunds, for the report's period. Total
 Sales and Total Profit are different figures.
 
-Parts: app (Financial Reports, `modules/reports/profit.js`) and migration `carehub_20270222_sale_costs` (**written and
+Parts: app (Financial Reports, `modules/reports/profit.js`) and migration `carehub_20270226_sale_costs` (**written and
 tested on PGlite, not applied**). The app works before and after the migration.
 
 ## 1. Before (verified 2026-12-01)
@@ -41,7 +41,7 @@ Rules:
 - **Cost used, in order:** the cost recorded by the database when it was sold (`sale_costs`); else the cost captured on
   the line at the sale; else the product's cost today, counted as an estimate and said under the figure.
 
-## 3. The cost when it was sold (`carehub_20270222_sale_costs`)
+## 3. The cost when it was sold (`carehub_20270226_sale_costs`)
 
 - `sale_costs (sale_id, business_id, sale_created_at, line_costs { product id: unit cost }, estimated_ids)`.
 - `sales_stamp_costs`, **AFTER INSERT OR UPDATE OF items** on `sales`: records `products.cost_price` for each product on
@@ -58,7 +58,7 @@ Rules:
   Others see Total sales and expenses, and "Shown to the Owner and roles allowed to see cost prices" in place of profit;
   the page does not read costs for them. Before, Net profit (from purchases) was shown to anyone with Reports.
 - `sale_costs` is readable only through `can_view_cost_price` (RLS), written only by the trigger; anon has nothing.
-- **Found, not changed here (CODE_AUDIT A68):** `sales.items` carries a line's `cost_price` when the person who rang the
+- **Found, not changed here (CODE_AUDIT A69):** `sales.items` carries a line's `cost_price` when the person who rang the
   sale could see costs, and every member who can read sales (a cashier included) can read it through the API. Closing it
   means removing `cost_price` from lines as they are saved (and from stored rows) once this record exists, a change to
   the sales write path to be done on its own.
@@ -67,7 +67,7 @@ Rules:
 
 1. Deploy the app. Before the migration, costs come from the lines and today's catalogue (more lines are estimates, and
    all are said to be).
-2. With owner approval, apply `carehub_20270222`. Probe in a rolled-back block: a sale inserted as a cashier gets a
+2. With owner approval, apply `carehub_20270226`. Probe in a rolled-back block: a sale inserted as a cashier gets a
    `sale_costs` row with the current costs; an edit keeps them; the Owner reads it, a cashier does not.
 
 ## 6. Tests

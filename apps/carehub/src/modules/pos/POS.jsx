@@ -43,6 +43,7 @@ import { startCameraScan } from '../../lib/barcodeScanner'
 import { useKeyboardScanner } from '../../hooks/useKeyboardScanner'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useOpenSales, useRecentSales, useSettings, useClients, useCreateClient, useInvalidateSales, useUpsertOpenSale } from '../../hooks/queries'
+import { isLowStock, reorderLevelOf } from '../../lib/reorderLevel'
 
 const { tealDeep, tealMist, bg, navy, gray600, gray500, gray400, gray100, border, danger, dangerBg, warning, warningBg, success } = theme
 
@@ -108,7 +109,7 @@ export default function POS(props) {
 // the next unit will be added at is the large one (docs/architecture/Wholesale-and-Retail-Prices.md).
 const ProductCard = memo(function ProductCard({ p, qty, onAdd, showCost = false, mode = 'retail' }) {
   const service = isService(p)
-  const low = !service && p.stock > 0 && p.stock <= (p.reorder_level || 5)
+  const low = isLowStock(p)
   const Icon = productIcon(p)
   const badge = service ? { t: 'Service', bg: tealMist, fg: tealDeep }
     : low ? { t: p.stock + ' left', bg: warningBg, fg: warning }
@@ -1565,7 +1566,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
             <div key={p.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '12px 14px', borderRadius: theme.radius.md, border: `1px solid ${gray100}`, background: 'white' }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: '13px', fontWeight: 700, color: navy, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
-                <div style={{ fontSize: '11.5px', color: gray400, marginTop: 2 }}>{p.cat || p.category || 'Product'}{p.reorder_level ? ' · reorder at ' + p.reorder_level : ''} · <span style={{ color: navy, fontWeight: 700 }}>Selling price {priceSummary(p)}</span></div>
+                <div style={{ fontSize: '11.5px', color: gray400, marginTop: 2 }}>{p.cat || p.category || 'Product'}{' · reorder at ' + reorderLevelOf(p)} · <span style={{ color: navy, fontWeight: 700 }}>Selling price {priceSummary(p)}</span></div>
               </div>
               <Pill label='Out of stock' type='red' />
             </div>

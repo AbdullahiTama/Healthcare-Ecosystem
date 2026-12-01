@@ -158,7 +158,21 @@ function SessionDetail({ session, onBack }) {
             }
           },
           { key: 'reason', label: 'Reason', render: i => i.reason || 'Not set' },
-          { key: 'unit_price', label: 'Unit Price', align: 'right', render: i => fmt(i.unit_price) }
+          // Selling price after the count; "was …" when the count corrected it (counts before carehub_20270221 recorded
+          // none). A cost correction is only flagged: cost values are not kept in the count history.
+          {
+            key: 'unit_price', label: 'Price', align: 'right',
+            render: i => {
+              const changed = i.previous_price != null && i.new_price != null && Number(i.previous_price) !== Number(i.new_price)
+              return (
+                <>
+                  <div style={{ fontWeight: changed ? '700' : '400', color: changed ? theme.tealDeep : theme.navy }}>{fmt(i.new_price ?? i.unit_price)}</div>
+                  {changed && <div style={{ fontSize: '12px', color: theme.gray500 }}>was {fmt(i.previous_price)}</div>}
+                  {i.cost_price_changed && <div style={{ fontSize: '12px', color: theme.tealDeep }}>Cost price updated</div>}
+                </>
+              )
+            }
+          }
         ]}
       />
     </>

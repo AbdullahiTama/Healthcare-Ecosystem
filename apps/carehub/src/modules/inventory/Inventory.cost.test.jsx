@@ -21,13 +21,16 @@ const products = [{ id: '1', name: 'Amoxil', generic_name: 'Amoxicillin', catego
 const catalog = { status: 'ready', refreshing: false, stale: false, staleReason: null, loadedCount: 0, error: null, reload: vi.fn() }
 const text = () => host.textContent
 const button = (label) => [...host.querySelectorAll('button')].find((b) => b.textContent.trim().includes(label))
+// The stat cards sit behind "Show summary" (pharmacy feedback 2026-12: search first): open it so every figure is checked.
 async function render(role, perms) {
   await act(async () => {
     root.render(<MemoryRouter><Inventory brand={brand} perms={perms} role={role} setProducts={vi.fn()} products={products} catalog={catalog} /></MemoryRouter>)
   })
+  const show = button('Show summary')
+  if (show) await act(async () => show.click())
 }
 
-beforeEach(() => { vi.clearAllMocks(); host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host) })
+beforeEach(() => { vi.clearAllMocks(); try { localStorage.clear() } catch { /* none */ } host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host) })
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); document.body.innerHTML = '' })
 
 describe('Inventory: who sees cost', () => {
@@ -35,7 +38,7 @@ describe('Inventory: who sees cost', () => {
     await render('Pharmacist', { canEditStock: true, canExportReports: true, canViewCostPrice: false })
     expect(text()).toContain('Amoxil')
     expect(text()).not.toContain('Cost Price')
-    expect(text()).not.toContain('Total Profit')
+    expect(text()).not.toContain('Profit on Stock')
     expect(text()).not.toContain('Profit Margin')
     expect(text()).not.toContain('₦60')
     expect(text()).toContain('At selling price')
@@ -43,7 +46,7 @@ describe('Inventory: who sees cost', () => {
 
   it('the Owner and staff given access see them', async () => {
     await render('Owner', { canViewCostPrice: true })
-    expect(text()).toContain('Total Profit')
+    expect(text()).toContain('Profit on Stock')
     expect(text()).toContain('Cost Price')
     await act(async () => root.unmount()); root = createRoot(host)
     await render('Pharmacist', { canEditStock: true, canViewCostPrice: true })

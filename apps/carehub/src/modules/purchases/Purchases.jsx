@@ -17,6 +17,7 @@ import PurchaseDetailModal from './PurchaseDetail'
 import EditPurchaseModal from './EditPurchase'
 import PurchaseHistory from './PurchaseHistory'
 import PurchaseForm, { formLineProblems } from './PurchaseForm'
+import { useProductCategories } from '../inventory/hooks/useProductCategories'
 import { useSupplierDirectory, useProductInsights } from './hooks'
 import { useSuppliers, keys as queryKeys } from '../../hooks/queries'
 import { recordPurchase, resolveExistingProduct, NEW_PRODUCT_MARKUP_PCT } from './recordPurchase'
@@ -149,6 +150,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   const hasDraft = formHasContent(form)
   // Earlier purchases of each product, fetched once while the form is open.
   const insights = useProductInsights(brand?.id, showAdd)
+  const productCategories = useProductCategories(brand?.id, inventory)
   const canReprice = !!perms?.canEditPrice
 
   const setForm = (updater) => setDraft(d => ({ ...d, form: typeof updater === 'function' ? updater(d.form) : updater }))
@@ -403,11 +405,12 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
         if (r.newProductsAutoPriced) parts.push('new items priced at a ' + NEW_PRODUCT_MARKUP_PCT + '% markup on cost: adjust in Inventory anytime')
       }
       if (r.syncFailed.length > 0) parts.push('Not added to Inventory: ' + r.syncFailed.join(', ') + '. Add their stock from Inventory')
+      if (r.costFailed?.length > 0) parts.push('Stock added, but the new cost was not saved for: ' + r.costFailed.join(', ') + '. Correct it with Edit purchase')
       if (r.balance > 0) parts.push(r.debtFailed ? 'The ' + fmt(r.balance) + ' balance could not be added to Debts: add it there' : 'Debt of ' + fmt(r.balance) + ' added to Debts automatically')
       if (r.phone === 'kept') parts.push("A different phone is already on file for this supplier, so it was kept: change it in Supplier summary")
       if (r.phone === 'failed' || r.phone === 'unavailable') parts.push("The supplier's phone could not be saved: add it in Supplier summary")
       if (r.phone === 'saved' || r.phone === 'kept') queryClient.invalidateQueries({ queryKey: queryKeys.suppliers(brand.id) })
-      const warn = r.syncFailed.length > 0 || r.debtFailed || r.phone === 'failed' || r.phone === 'unavailable'
+      const warn = r.syncFailed.length > 0 || r.costFailed?.length > 0 || r.debtFailed || r.phone === 'failed' || r.phone === 'unavailable'
       showToast(parts.join(' · '), { type: warn ? 'warning' : 'success', duration: warn ? 10000 : 5000 })
       setShowErrors(false)
       clearDraft()
@@ -605,7 +608,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       {viewing && !paying && !editing && <PurchaseDetailModal brand={brand} purchase={viewing} onClose={() => setViewing(null)} onPay={(p) => { setViewing(null); setPaying(p) }}
         onEdit={canEditPurchases ? (p) => { setViewing(null); setEditing(p) } : undefined} />}
       {editing && <EditPurchaseModal brand={brand} purchase={editing} inventory={inventory} inventoryStatus={inventoryStatus} catalog={catalog} setProducts={setProducts}
-        staffName={staffName} showToast={showToast} onClose={() => setEditing(null)} onSaved={load} />}
+        staffName={staffName} showToast={showToast} onClose={() => setEditing(null)} onSaved={load} canReprice={canReprice} />}
       {paying && <PurchasePaymentModal brand={brand} purchase={paying} staffName={staffName} showToast={showToast} onPaid={load} onClose={() => setPaying(null)} />}
 
       {/* A tap outside the sheet or Escape must never cost a long entry, so the
@@ -634,7 +637,8 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
           <PurchaseForm ref={formRef} form={form} setForm={setForm} inventory={inventory} inventoryStatus={inventoryStatus} catalog={catalog}
             canReprice={canReprice} showErrors={showErrors} brandId={brand?.id} insights={insights}
             suppliers={directory.suppliers} suppliersStatus={directory.isLoading ? 'loading' : directory.isError ? 'error' : 'ready'}
-            supplierPhones={supplierPhones} />
+            supplierPhones={supplierPhones}
+            categories={productCategories.categories} onCreateCategory={productCategories.create} />
         </div>
       </Modal>
 

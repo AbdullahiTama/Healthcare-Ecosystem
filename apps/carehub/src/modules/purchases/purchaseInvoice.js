@@ -74,8 +74,37 @@ export function formFromPurchase(purchase, editItems) {
   }
 }
 
-// What edit_purchase takes for each line. Blank lines are the caller's to drop.
-export function editItemsFromForm(items) {
+// The selling prices a linked line shows when the edit opens: the product's prices now (from the catalogue), not the
+// ones the line was recorded with, so the screen shows what Inventory and the POS sell at, and an untouched line
+// matches its product (pharmacy feedback 2026-12, item 6).
+export function withCurrentPrices(form, inventory = []) {
+  if (!form) return form
+  const byId = new Map((inventory || []).map((p) => [p.id, p]))
+  return {
+    ...form,
+    items: form.items.map((it) => {
+      const p = it.productId ? byId.get(it.productId) : null
+      if (!p || isAmountOnly(it)) return it
+      return { ...it, sell: Number(p.price) > 0 ? String(p.price) : '', wholesale: Number(p.wholesale_price) > 0 ? String(p.wholesale_price) : '' }
+    }),
+  }
+}
+
+const samePrice = (a, b) => (Number(a) > 0 ? Math.round(Number(a) * 100) : 0) === (Number(b) > 0 ? Math.round(Number(b) * 100) : 0)
+
+// Lines whose retail or wholesale price the person changed in this edit (compared with the form as it opened).
+// Only these set their product's prices on the server; nothing else does.
+export function repricedLineIds(items, initialItems = []) {
+  const before = new Map((initialItems || []).map((i) => [i.id, i]))
+  return new Set((items || []).filter((i) => {
+    const b = before.get(i.id)
+    return i.productId && b && b.productId === i.productId && !isAmountOnly(i) && (!samePrice(i.sell, b.sell) || !samePrice(i.wholesale, b.wholesale))
+  }).map((i) => i.id))
+}
+
+// What edit_purchase takes for each line. Blank lines are the caller's to drop. `repriced`: line ids whose product's
+// selling prices are to be set (repricedLineIds, for someone allowed to edit prices).
+export function editItemsFromForm(items, { repriced = new Set() } = {}) {
   return (items || []).map((i) => isAmountOnly(i) ? {
     id: i.id,
     product_id: i.productId || null,
@@ -95,6 +124,8 @@ export function editItemsFromForm(items) {
     qty: Number(i.qty),
     cost: Number(i.cost),
     sell: Number(i.sell) > 0 ? Number(i.sell) : null,
+    wholesale: Number(i.wholesale) > 0 ? Number(i.wholesale) : null,
+    ...(repriced.has(i.id) ? { apply_price: true } : {}),
     batch: String(i.batch || '').trim() || null,
     expiry: i.expiry || null,
     barcode: String(i.barcode || '').trim() || null,

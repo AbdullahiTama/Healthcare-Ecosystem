@@ -1,5 +1,5 @@
 // Staff › Notifications (owner review 2026-12-01, item 3): the Owner, or a role that manages staff, chooses which
-// categories of business notifications each staff member sees. The database enforces it (carehub_20270221).
+// categories of business notifications each staff member sees. The database enforces it (carehub_20270225).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'

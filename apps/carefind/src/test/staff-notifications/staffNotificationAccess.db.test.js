@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carehub_20270221_staff_notification_access on PGlite (owner review 2026-12-01, item 3; CODE_AUDIT A66).
+// carehub_20270225_staff_notification_access on PGlite (owner review 2026-12-01, item 3; CODE_AUDIT A67).
 // staff_notifications carries its live columns, grants and the one live FOR ALL policy (read 2026-12-01);
 // current_business_ids, is_platform_admin, can_manage_staff_as and its helpers are the live definitions.
 // Before: a business notification (is_owner) is readable only by the business's own email. After: also by a staff
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 120000 })
 const repoFile = (rel) => readFileSync(fileURLToPath(new URL('../../../../../' + rel, import.meta.url)), 'utf8')
-const MIGRATION = repoFile('supabase/migrations/carehub_20270221_staff_notification_access.sql')
+const MIGRATION = repoFile('supabase/migrations/carehub_20270225_staff_notification_access.sql')
 
 const BIZ = 'a0000000-0000-4000-8000-000000000001'
 const RIVAL = 'b0000000-0000-4000-8000-000000000001'
@@ -138,7 +138,7 @@ describe('before the migration', () => {
   })
 })
 
-describe('after carehub_20270221', () => {
+describe('after carehub_20270225', () => {
   beforeAll(async () => {
     db = new PGlite()
     await db.exec(BASE)

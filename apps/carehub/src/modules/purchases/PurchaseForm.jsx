@@ -5,6 +5,7 @@ import { normalize } from '../../lib/productMatches'
 import { canScanWithCamera, startCameraScan } from '../../lib/barcodeScanner'
 import { useKeyboardScanner } from '../../hooks/useKeyboardScanner'
 import { PRODUCT_CATS } from '../../config/constants'
+import CategoryField from '../inventory/components/CategoryField'
 import { theme } from '../../styles/theme'
 import { Inp, Textarea } from '../../components/ui'
 import { blankItem, isBlankItem, findProductForEntry, findProductByBarcode, applyProduct, itemProblems, isPastExpiry, looksLikeBarcode } from './lineItems'
@@ -58,9 +59,10 @@ export function formLineProblems(form, inventory, editLines = null) {
 // form: the caller owns the state (`form`/`setForm`), the dialog and the save.
 //
 // mode 'edit' adds what the database said about each line (`editLines`):
-// locked lines keep their product and quantity, a line cannot go below what is
-// still in stock, and selling prices of existing products are changed in
-// Inventory, not here. The caller can focus a line field through the ref
+// locked lines keep their product and quantity, and a line cannot go below what is
+// still in stock. Selling prices of existing products can be changed here by roles
+// allowed to edit prices (carehub_20270223); the edit sets them on the product.
+// The caller can focus a line field through the ref
 // (focusLine(id, field)) to point at a problem.
 // A supplier phone is optional; when given it must look like one (the database refuses anything else).
 export function phoneError(phone) {
@@ -71,6 +73,8 @@ export function phoneError(phone) {
 const PurchaseForm = forwardRef(function PurchaseForm({
   form, setForm, inventory = [], inventoryStatus = 'ready', catalog, canReprice = false, showErrors = false,
   brandId, suppliers = [], suppliersStatus = 'ready', insights, mode = 'record', editLines = null, supplierPhones = new Map(),
+  // The business's categories (useProductCategories) and how to create one; without them the standard list is offered.
+  categories = PRODUCT_CATS, onCreateCategory,
 }, ref) {
   const [focusTarget, setFocusTarget] = useState(null)
   const [scanningId, setScanningId] = useState(null)
@@ -296,7 +300,7 @@ const PurchaseForm = forwardRef(function PurchaseForm({
             const qtyValid = Number.isInteger(qtyNum) && qtyNum > 0
             const sub = lineSubtotal(item)
             const amountOnly = isAmountOnly(item)
-            const priceLocked = !!product && (!canReprice || editing)
+            const priceLocked = !!product && !canReprice
             const isService = (product?.category || product?.cat) === 'Services'
             const tracking = product?.tracking_mode || 'none'
             const productBarcode = product?.barcode ? String(product.barcode).trim() : ''
@@ -355,10 +359,8 @@ const PurchaseForm = forwardRef(function PurchaseForm({
                 ) : String(item.name).trim() ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', margin: '8px 0 0 32px', fontSize: '12px', color: gray600 }}>
                     <span><strong style={{ fontWeight: '700', color: warning }}>New product</strong>, added to Inventory as</span>
-                    <select value={item.cat} onChange={e => setItem(item.id, 'cat', e.target.value)} aria-label={'Category for item ' + (i + 1)}
-                      style={{ padding: '4px 8px', borderRadius: theme.radius.sm, border: `1px solid ${border}`, fontSize: '12px', background: 'white', color: navy }}>
-                      {PRODUCT_CATS.map(c => <option key={c}>{c}</option>)}
-                    </select>
+                    <CategoryField compact id={fid('cat')} ariaLabel={'Category for item ' + (i + 1)} value={item.cat}
+                      onChange={v => setItem(item.id, 'cat', v)} categories={categories} onCreate={onCreateCategory} />
                   </div>
                 ) : null}
 
@@ -389,20 +391,18 @@ const PurchaseForm = forwardRef(function PurchaseForm({
                       aria-invalid={!!problems.cost} aria-describedby={described('cost')} style={lineInput(problems.cost)} />
                   </LineField>
                   {/* Retail and wholesale prices are both optional (lib/productPricing.js). A new product with neither gets
-                      the automatic retail markup. Editing a purchase changes no prices, so the wholesale field is for
-                      recording only (docs/architecture/Wholesale-and-Retail-Prices.md). */}
+                      the automatic retail markup. In an edit, a changed price is set on the product (roles allowed to
+                      edit prices; docs/architecture/Pharmacy-Feedback-2026-12.md). */}
                   <LineField id={fid('sell')} label='Retail price (₦)'>
                     <input id={fid('sell')} ref={reg('sell')} value={item.sell} onChange={e => setItem(item.id, 'sell', e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'sell')}
                       type='number' inputMode='decimal' min='0' placeholder={product || Number(item.wholesale) > 0 ? 'Optional' : 'Auto +50%'} readOnly={priceLocked}
                       aria-describedby={priceLocked ? fid('sell') + '-locked' : undefined} style={lineInput(false, priceLocked)} />
                   </LineField>
-                  {!editing && (
-                    <LineField id={fid('wholesale')} label='Wholesale price (₦)'>
-                      <input id={fid('wholesale')} ref={reg('wholesale')} value={item.wholesale || ''} onChange={e => setItem(item.id, 'wholesale', e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'wholesale')}
-                        type='number' inputMode='decimal' min='0' placeholder='Optional' readOnly={priceLocked}
-                        aria-describedby={priceLocked ? fid('sell') + '-locked' : undefined} style={lineInput(false, priceLocked)} />
-                    </LineField>
-                  )}
+                  <LineField id={fid('wholesale')} label='Wholesale price (₦)'>
+                    <input id={fid('wholesale')} ref={reg('wholesale')} value={item.wholesale || ''} onChange={e => setItem(item.id, 'wholesale', e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'wholesale')}
+                      type='number' inputMode='decimal' min='0' placeholder='Optional' readOnly={priceLocked}
+                      aria-describedby={priceLocked ? fid('sell') + '-locked' : undefined} style={lineInput(false, priceLocked)} />
+                  </LineField>
                   <LineField id={fid('barcode')} label='Barcode' error={problems.barcode}>
                     <div style={{ display: 'flex', gap: 4 }}>
                       <input id={fid('barcode')} ref={reg('barcode')} value={productBarcode || item.barcode || ''} onChange={e => changeBarcode(item, e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'barcode')}
@@ -439,7 +439,7 @@ const PurchaseForm = forwardRef(function PurchaseForm({
 
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', marginTop: '8px', marginLeft: '32px' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11.5px', flex: '1 1 220px', minWidth: 0 }}>
-                    {priceLocked && <span id={fid('sell') + '-locked'} style={{ color: gray500 }}>{editing ? 'Retail and wholesale prices of existing products are changed in Inventory.' : 'Retail and wholesale prices can only be changed by roles with price permission.'}</span>}
+                    {priceLocked && <span id={fid('sell') + '-locked'} style={{ color: gray500 }}>Retail and wholesale prices can only be changed by roles with price permission.</span>}
                     {sameProduct && info.min_qty > 1 && (
                       <span id={fid('qty') + '-min'} style={{ color: gray500 }}>{(Number(info.received) || 0) - Math.max(Number(info.product_stock) || 0, 0)} of the {info.received} from this purchase are already sold: the lowest quantity is {info.min_qty}.</span>
                     )}
@@ -496,7 +496,7 @@ const PurchaseForm = forwardRef(function PurchaseForm({
 
       <div style={{ padding: '10px 14px', borderRadius: theme.radius.md, background: tealMist, border: `1px solid ${tealDeep}`, fontSize: '12px', color: tealDeep, lineHeight: '1.7' }}>
         {editing
-          ? 'Saving moves stock by the difference on each line (removed lines give their units back, new lines add theirs), updates the supplier debt and the payment history, and records who changed what and why.'
+          ? 'Saving moves stock by the difference on each line (removed lines give their units back, new lines add theirs), updates the supplier debt and the payment history, and records who changed what and why. A retail or wholesale price you change is set on the product; a changed unit cost becomes the product\'s cost unless a later purchase has set it since.'
           : 'Saving adds every item to Inventory: existing products get the extra stock and the new unit cost; new products are created with the retail and wholesale prices you enter (both optional; with neither, a retail price of unit cost + 50%). A barcode entered for a product without one is saved on it. Batch and expiry details create a stock batch for expiry tracking.'}
       </div>
     </div>

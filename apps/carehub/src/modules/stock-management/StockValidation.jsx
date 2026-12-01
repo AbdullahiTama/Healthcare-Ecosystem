@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { Search, Plus, Minus, Package } from 'lucide-react'
 import { stockValidationRepository, isCountRefusal } from './repositories'
+import { isMissingObject } from '../../lib/dbErrors'
 import { intentKey } from '../../lib/intentKey'
 import { useAuth } from '../../providers/AuthProvider'
 import { SessionUnavailableError } from '../../lib/sessionFetch'
@@ -63,9 +64,52 @@ export function expiryChange(item) {
   return next && next !== toDateInput(item.product.expiry_date) ? next : null
 }
 
-// A line counts as changed when it adjusts the quantity or corrects the expiry.
+// Prices (carehub_20270221_stock_count_prices). A count can correct the selling (retail) price and, for people
+// allowed to see cost prices, the cost price. Both need "Edit prices"; the database checks the same rule. The inputs
+// hold text as typed; a blank field or a value equal to the product's current price is not a change.
+const PRICE_RE = /^\d{1,10}(\.\d{1,2})?$/
+export const MAX_PRICE = 1000000000
+
+export function toPriceInput(value) {
+  if (value == null || value === '') return ''
+  const n = Number(value)
+  return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : ''
+}
+
+// '' when the typed amount is acceptable (or blank), else the message to show under the field.
+export function priceInputError(value) {
+  const s = String(value ?? '').trim()
+  if (s === '') return ''
+  if (!PRICE_RE.test(s) || Number(s) > MAX_PRICE) return 'Enter an amount of 0 or more, with up to 2 decimals.'
+  return ''
+}
+
+function changedAmount(input, current) {
+  const s = String(input ?? '').trim()
+  if (s === '' || priceInputError(s)) return null
+  const next = Math.round(Number(s) * 100) / 100
+  const now = Math.round((Number(current) || 0) * 100) / 100
+  return next === now ? null : next
+}
+
+// The selling price to save for this line, or null when it is unchanged.
+export function priceChange(item) {
+  return changedAmount(item.price, item.product.price)
+}
+
+// The cost price to save, or null. A line opened by someone who cannot see costs has no costPrice at all.
+export function costChange(item) {
+  if (item.costPrice === undefined) return null
+  return changedAmount(item.costPrice, item.product.cost_price)
+}
+
+export function linePriceProblem(item) {
+  return priceInputError(item.price) || (item.costPrice === undefined ? '' : priceInputError(item.costPrice))
+}
+
+// A line counts as changed when it adjusts the quantity, corrects the expiry or corrects a price.
 export function lineChanged(item) {
-  return parseAdjustmentQty(item.adjustmentQty) > 0 || expiryChange(item) !== null
+  return parseAdjustmentQty(item.adjustmentQty) > 0 || expiryChange(item) !== null || priceChange(item) !== null || costChange(item) !== null
 }
 
 // Today as YYYY-MM-DD in the device's time zone (an expiry is a calendar date).
@@ -81,14 +125,21 @@ export function formatExpiry(value) {
   return new Date(y, m - 1, d).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-function worksheetLine(product) {
-  return { product, currentStock: product.stock, adjustmentQty: 0, direction: '+', reason: '', expiryDate: toDateInput(product.expiry_date) }
+// withCost: the person counting may see cost prices, so the line carries the cost for correction.
+export function worksheetLine(product, { withCost = false } = {}) {
+  return {
+    product, currentStock: product.stock, adjustmentQty: 0, direction: '+', reason: '', expiryDate: toDateInput(product.expiry_date),
+    price: toPriceInput(product.price),
+    ...(withCost ? { costPrice: toPriceInput(product.cost_price) } : {}),
+  }
 }
 
 export function buildValidationItems(worksheet) {
   return worksheet.map(w => {
     const { prev, qty, next: newStock } = previewStock(w)
     const newExpiry = expiryChange(w)
+    const newPrice = priceChange(w)
+    const newCost = costChange(w)
     return {
       product_id: w.product.id,
       product_name: w.product.name,
@@ -100,12 +151,18 @@ export function buildValidationItems(worksheet) {
       reason: w.reason || null,
       unit_price: w.product.price,
       ...(newExpiry ? { new_expiry_date: newExpiry } : {}),
+      ...(newPrice !== null ? { new_price: newPrice } : {}),
+      ...(newCost !== null ? { new_cost_price: newCost } : {}),
     }
   })
 }
 
-export default function StockValidation({ brand, products, loadProducts }) {
+export default function StockValidation({ brand, products, loadProducts, perms, role }) {
   const { auth } = useAuth()
+  // Same rules as Inventory ▸ Edit: prices need "Edit prices"; the cost is shown only to roles that may see it.
+  const canEditPrice = role === 'Owner' || !!perms?.canEditPrice
+  const canSeeCost = role === 'Owner' || !!perms?.canViewCostPrice
+  const newLine = (product) => worksheetLine(product, { withCost: canSeeCost })
   const { msg: toastMsg, type: toastType, show: showToast } = useToast()
   const [worksheet, setWorksheet] = useState([])
   const [search, setSearch] = useState('')
@@ -155,7 +212,7 @@ export default function StockValidation({ brand, products, loadProducts }) {
       return rowIndex
     }
     requestKey.current = null
-    setWorksheet([...base, worksheetLine(product)])
+    setWorksheet([...base, newLine(product)])
     return base.length
   }
 
@@ -201,7 +258,7 @@ export default function StockValidation({ brand, products, loadProducts }) {
   function addAllInCategory() {
     const newItems = filteredProducts.filter(p =>
       !worksheet.some(w => w.product.id === p.id)
-    ).map(worksheetLine)
+    ).map(newLine)
     if (newItems.length === 0) {
       showToast('All products in this category are already on the worksheet', { type: 'info' })
       return
@@ -236,9 +293,16 @@ export default function StockValidation({ brand, products, loadProducts }) {
       showToast('Stock cannot go below zero. Check the adjustment quantities.', { type: 'error' })
       return
     }
+    const badPrice = worksheet.find(linePriceProblem)
+    if (badPrice) {
+      setInlineError('Check the prices: ' + badPrice.product.name + ' has an amount that is not valid.')
+      showToast('Check the prices before saving.', { type: 'error' })
+      return
+    }
     setInlineError('')
-    // Lines that change something: a quantity adjustment, an expiry correction, or both.
-    const items = buildValidationItems(worksheet).filter(it => it.adjustment_qty !== 0 || it.new_expiry_date)
+    // Lines that change something: a quantity adjustment, an expiry or a price correction, or several.
+    const items = buildValidationItems(worksheet).filter(it => it.adjustment_qty !== 0 || it.new_expiry_date || 'new_price' in it || 'new_cost_price' in it)
+    const applyPrices = items.some(it => 'new_price' in it || 'new_cost_price' in it)
     if (!requestKey.current) requestKey.current = intentKey('stock-count:' + brand.id)
 
     // No session check here: the save goes through sbFetch, which renews a token the server refuses and retries
@@ -255,7 +319,8 @@ export default function StockValidation({ brand, products, loadProducts }) {
         },
         items,
         auth.staff?.id || null,
-        requestKey.current
+        requestKey.current,
+        { applyPrices }
       )
       requestKey.current = null
       showToast('Validation saved successfully', { type: 'success' })
@@ -270,6 +335,12 @@ export default function StockValidation({ brand, products, loadProducts }) {
         console.warn('[StockValidation] count refused:', error.code, msg)
         setInlineError(msg)
         showToast(msg, { type: 'error' })
+      } else if (applyPrices && isMissingObject(error)) {
+        // The database does not have carehub_20270221 yet: nothing was saved.
+        const m = 'Changing prices in a stock count becomes available once the latest database update is applied. Nothing was saved: remove the price changes and save again, or change prices in Inventory.'
+        console.warn('[StockValidation] price changes not available yet:', msg)
+        setInlineError(m)
+        showToast(m, { type: 'error' })
       } else if (error instanceof SessionUnavailableError) {
         // The session could not be used (ended, or CareHub unreachable): nothing was saved, say why.
         showToast(error.message, { type: 'error' })
@@ -333,7 +404,10 @@ export default function StockValidation({ brand, products, loadProducts }) {
             {worksheet.map((item, index) => {
               const hasChange = parseAdjustmentQty(item.adjustmentQty) > 0
               const expiryChanged = expiryChange(item) !== null
-              const bg = hasChange ? (item.direction === '+' ? theme.successBg : theme.dangerBg) : expiryChanged ? theme.tealMist : 'white'
+              const newPrice = priceChange(item)
+              const priceChanged = newPrice !== null || costChange(item) !== null
+              const bg = hasChange ? (item.direction === '+' ? theme.successBg : theme.dangerBg) : (expiryChanged || priceChanged) ? theme.tealMist : 'white'
+              const unitPrice = newPrice !== null ? newPrice : (Number(item.product.price) || 0)
               const canEditExpiry = expiryEditable(item.product)
               const shownExpiry = toDateInput(item.expiryDate)
               const expiryId = `expiry-date-${index}`
@@ -400,6 +474,8 @@ export default function StockValidation({ brand, products, loadProducts }) {
                       </span>
                     </div>
                   )}
+                  <PriceFields item={item} index={index} canEditPrice={canEditPrice}
+                    onChange={(updates) => updateWorksheetItem(index, updates)} />
                   {isNegative && (
                     <div id={errorId} role="alert" style={{ color: theme.danger, fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>{inlineError || 'Cannot go below 0'}</div>
                   )}
@@ -407,8 +483,8 @@ export default function StockValidation({ brand, products, loadProducts }) {
                     <div id={errorId} role="alert" style={{ color: theme.danger, fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>{inlineError}</div>
                   )}
                   <div style={{ display: 'flex', gap: '20px', marginBottom: '12px', fontSize: '13px', flexWrap: 'wrap' }}>
-                    <div>Unit Price: <strong>{fmt(item.product.price)}</strong></div>
-                    <div>Subtotal: <strong>{fmt(qtyParsed * item.product.price)}</strong></div>
+                    <div>Unit Price: <strong>{fmt(unitPrice)}</strong></div>
+                    <div>Subtotal: <strong>{fmt(qtyParsed * unitPrice)}</strong></div>
                     <div aria-live="polite">New Stock: <strong style={{ color: computedNewStock < 0 ? theme.danger : theme.navy }}>{computedNewStock}</strong></div>
                   </div>
                   <select value={item.reason} onChange={e => updateWorksheetItem(index, { reason: e.target.value })}
@@ -446,9 +522,13 @@ export default function StockValidation({ brand, products, loadProducts }) {
               <div style={{ fontSize: '12px', color: theme.gray500 }}>Shortage</div>
               <div style={{ fontSize: '24px', fontWeight: '900', color: theme.danger }}>{worksheet.filter(w => w.direction === '-' && parseAdjustmentQty(w.adjustmentQty) > 0).length}</div>
             </div>
-            <div style={{ padding: '12px', borderRadius: theme.radius.md, background: theme.tealMist, gridColumn: '1 / -1' }}>
+            <div style={{ padding: '12px', borderRadius: theme.radius.md, background: theme.tealMist }}>
               <div style={{ fontSize: '12px', color: theme.gray500 }}>Expiry dates updated</div>
               <div style={{ fontSize: '24px', fontWeight: '900', color: theme.tealDeep }}>{worksheet.filter(w => expiryChange(w) !== null).length}</div>
+            </div>
+            <div style={{ padding: '12px', borderRadius: theme.radius.md, background: theme.tealMist }}>
+              <div style={{ fontSize: '12px', color: theme.gray500 }}>Prices updated</div>
+              <div style={{ fontSize: '24px', fontWeight: '900', color: theme.tealDeep }}>{worksheet.filter(w => priceChange(w) !== null || costChange(w) !== null).length}</div>
             </div>
           </div>
           {inlineError && (
@@ -462,6 +542,50 @@ export default function StockValidation({ brand, products, loadProducts }) {
       </Modal>
 
       <Toast msg={toastMsg} type={toastType} />
+    </div>
+  )
+}
+
+// The selling price and (for roles that may see it) the cost price of one counted line. Read-only, with the reason,
+// for roles without "Edit prices". A changed value shows what it was.
+function PriceFields({ item, index, canEditPrice, onChange }) {
+  const fields = [
+    { key: 'price', id: `selling-price-${index}`, label: 'Selling price (₦)', current: item.product.price, changed: priceChange(item) !== null },
+    ...(item.costPrice !== undefined
+      ? [{ key: 'costPrice', id: `cost-price-${index}`, label: 'Cost price (₦)', current: item.product.cost_price, changed: costChange(item) !== null }]
+      : []),
+  ]
+  const lockId = `price-lock-${index}`
+  return (
+    <div style={{ marginBottom: '12px' }}>
+      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+        {fields.map(f => {
+          const err = priceInputError(item[f.key])
+          const noteId = f.id + '-note'
+          return (
+            <div key={f.key} style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: '1 1 160px', minWidth: 0, maxWidth: '240px' }}>
+              <label htmlFor={f.id} style={{ fontSize: '13px', fontWeight: '700', color: theme.navy }}>{f.label}</label>
+              <input id={f.id} type="number" inputMode="decimal" min="0" step="0.01" value={item[f.key]}
+                readOnly={!canEditPrice}
+                onChange={e => onChange({ [f.key]: e.target.value })}
+                onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}
+                aria-label={`${f.label.replace(' (₦)', '')} for ${item.product.name}`}
+                aria-invalid={err ? true : undefined}
+                aria-describedby={[err || f.changed ? noteId : '', !canEditPrice ? lockId : ''].filter(Boolean).join(' ') || undefined}
+                style={{ padding: '8px', borderRadius: theme.radius.md, border: `1px solid ${err ? theme.danger : f.changed ? theme.tealDeep : theme.border}`,
+                  fontSize: '14px', minWidth: 0, background: canEditPrice ? 'white' : theme.gray50, color: theme.navy }} />
+              {(err || f.changed) && (
+                <span id={noteId} role={err ? 'alert' : undefined} style={{ fontSize: '12px', fontWeight: '600', color: err ? theme.danger : theme.tealDeep }}>
+                  {err || `Was ${fmt(Number(f.current) || 0)}`}
+                </span>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {!canEditPrice && (
+        <div id={lockId} style={{ fontSize: '12px', color: theme.gray500, marginTop: '6px' }}>Only roles allowed to edit prices can change them.</div>
+      )}
     </div>
   )
 }

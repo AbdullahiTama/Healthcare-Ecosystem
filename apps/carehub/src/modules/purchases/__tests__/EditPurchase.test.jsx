@@ -36,12 +36,12 @@ async function type(el, value) {
     el.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
-async function mount({ products = [AMOXIL, PANADOL] } = {}) {
+async function mount({ products = [AMOXIL, PANADOL], canReprice = false } = {}) {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
   await act(async () => root.render(
     <QueryClientProvider client={qc}>
       <EditPurchaseModal brand={{ id: 'B1' }} purchase={PURCHASE} inventory={products} inventoryStatus='ready' setProducts={setProducts}
-        staffName='Ada' showToast={toast} onClose={onClose} onSaved={onSaved} />
+        staffName='Ada' showToast={toast} onClose={onClose} onSaved={onSaved} canReprice={canReprice} />
     </QueryClientProvider>))
   await flush(); await flush()
 }
@@ -103,10 +103,12 @@ describe('Edit purchase', () => {
       supplier: 'MedSupply Ltd', supplyDate: '2026-10-30', dueDate: null, notes: 'INV-9', reason: 'Invoice said 12', staffName: 'Ada',
       amountPaid: null, expectedEditCount: 1, expectedAmountPaid: 5000,
     })
+    // Lines open with their product's selling prices now; an untouched price is never marked to apply.
     expect(edit.items).toEqual([
-      { id: 'l1', product_id: 'p1', name: 'Amoxil 500mg', qty: 12, cost: 800, sell: null, batch: null, expiry: null, barcode: '6001', cat: 'Medicines' },
-      { id: 'l2', product_id: 'p2', name: 'Panadol', qty: 50, cost: 120, sell: null, batch: null, expiry: null, barcode: null, cat: 'Medicines' },
+      { id: 'l1', product_id: 'p1', name: 'Amoxil 500mg', qty: 12, cost: 800, sell: 1500, wholesale: null, batch: null, expiry: null, barcode: '6001', cat: 'Medicines' },
+      { id: 'l2', product_id: 'p2', name: 'Panadol', qty: 50, cost: 120, sell: 200, wholesale: null, batch: null, expiry: null, barcode: null, cat: 'Medicines' },
     ])
+    expect(edit.applyPrices).toBe(false)
     expect(setProducts).toHaveBeenCalled()
     expect(setProducts.mock.calls[0][0]([AMOXIL, PANADOL]).find((p) => p.id === 'p1').stock).toBe(5)
     expect(toast).toHaveBeenCalledWith('Purchase updated. Stock: +2 Amoxil 500mg.', { type: 'success', duration: 7000 })
@@ -184,5 +186,64 @@ describe('Edit purchase', () => {
     expect(document.body.textContent).toContain('Discard your changes?')
     await act(async () => button('Discard changes').click())
     expect(onClose).toHaveBeenCalled()
+  })
+})
+
+// Pharmacy feedback 2026-12, item 6: selling prices can be changed when editing a purchase, by roles allowed to edit
+// prices, and are set on the product (carehub_20270223).
+describe('Edit purchase: selling and cost prices', () => {
+  it('opens with the products\' current retail and wholesale prices', async () => {
+    await mount({ canReprice: true, products: [{ ...AMOXIL, wholesale_price: 1300 }, PANADOL] })
+    expect(field(0, 'sell').value).toBe('1500')
+    expect(field(0, 'wholesale').value).toBe('1300')
+    expect(field(0, 'sell').readOnly).toBe(false)
+  })
+
+  it('a changed price marks only that line, and asks the server to apply prices', async () => {
+    repo.edit.mockResolvedValue({ unchanged: false, stock_changes: [], products: [], purchase: PURCHASE,
+      prices: [{ product_id: 'p1', name: 'Amoxil 500mg', kind: 'selling' }, { product_id: 'p2', name: 'Panadol', kind: 'cost' }] })
+    await mount({ canReprice: true })
+    await type(field(0, 'sell'), '1650')
+    await type(field(0, 'wholesale'), '1400')
+    await type(field(1, 'cost'), '110')
+    await type(document.querySelector('#edit-purchase-reason'), 'New price list')
+    await act(async () => button('Save changes').click())
+    await flush()
+    const [, edit] = repo.edit.mock.calls[0]
+    expect(edit.applyPrices).toBe(true)
+    expect(edit.items[0]).toMatchObject({ sell: 1650, wholesale: 1400, apply_price: true })
+    expect(edit.items[1]).not.toHaveProperty('apply_price')
+    expect(edit.items[1].cost).toBe(110)
+    expect(toast.mock.calls[0][0]).toContain('Selling price updated: Amoxil 500mg.')
+    expect(toast.mock.calls[0][0]).toContain('Cost price updated: Panadol.')
+  })
+
+  it('says when a cost was kept because a later purchase set it', async () => {
+    repo.edit.mockResolvedValue({ unchanged: false, stock_changes: [], products: [], purchase: PURCHASE, prices: [{ product_id: 'p2', name: 'Panadol', kind: 'cost_kept' }] })
+    await mount({ canReprice: true })
+    await type(field(1, 'cost'), '90')
+    await type(document.querySelector('#edit-purchase-reason'), 'Invoice cost')
+    await act(async () => button('Save changes').click())
+    await flush()
+    expect(toast.mock.calls[0][0]).toContain('Cost kept for Panadol: a later purchase set it.')
+  })
+
+  it('without "Edit prices" the selling prices are read-only and never sent to apply', async () => {
+    await mount({ canReprice: false })
+    expect(field(0, 'sell').readOnly).toBe(true)
+    expect(field(0, 'wholesale').readOnly).toBe(true)
+    expect(document.body.textContent).toContain('Retail and wholesale prices can only be changed by roles with price permission.')
+  })
+
+  it('before the database update: says so, and keeps the edits', async () => {
+    repo.edit.mockRejectedValue(new Error('Supabase error (404): Could not find the function public.edit_purchase(p_apply_prices, ...) in the schema cache'))
+    await mount({ canReprice: true })
+    await type(field(0, 'sell'), '1650')
+    await type(document.querySelector('#edit-purchase-reason'), 'New price list')
+    await act(async () => button('Save changes').click())
+    await flush()
+    expect(document.body.textContent).toContain('Changing selling prices here becomes available once the latest database update is applied.')
+    expect(field(0, 'sell').value).toBe('1650')
+    expect(onClose).not.toHaveBeenCalled()
   })
 })

@@ -1,5 +1,5 @@
 // Staff notification permissions (owner review 2026-12-01, item 3): the repository reads through the database's
-// my_notifications / mark_notifications_read, and falls back to the earlier direct reads until carehub_20270221 is
+// my_notifications / mark_notifications_read, and falls back to the earlier direct reads until carehub_20270225 is
 // applied, so nobody sees more (or less) than before in the meantime.
 import { describe, it, expect, vi } from 'vitest'
 import { createNotificationRepository } from './index'

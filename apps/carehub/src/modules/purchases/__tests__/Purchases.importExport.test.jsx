@@ -11,7 +11,7 @@ const repo = vi.hoisted(() => ({
   getSupplierStats: vi.fn(async () => []), getSupplierBalances: vi.fn(async () => []), getSuppliers: vi.fn(async () => ({ available: true, rows: [] })), saveSupplierPhone: vi.fn(async () => 'saved'), getProductStats: vi.fn(async () => []),
   getAllPages: vi.fn(async () => []), getAllForExport: vi.fn(), create: vi.fn(),
 }))
-const products = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), receiveStock: vi.fn() }))
+const products = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), setCostFromPurchase: vi.fn(), receiveStock: vi.fn() }))
 const debts = vi.hoisted(() => ({ recordUnderpayment: vi.fn() }))
 const audit = vi.hoisted(() => ({ recordExport: vi.fn() }))
 const exportService = vi.hoisted(() => ({ downloadBlob: vi.fn() }))
@@ -65,6 +65,7 @@ beforeEach(() => {
   repo.getPage.mockResolvedValue([{ id: 'p1', supplier_name: 'MedSupply', product_name: 'ORS', quantity: 1, total_cost: 100, amount_paid: 100, balance: 0, supply_date: '2026-10-30', status: 'paid' }])
   repo.create.mockResolvedValue([{ id: 'NEW-PURCHASE' }])
   products.update.mockImplementation(async (id, _b, u) => ({ id, ...u }))
+  products.setCostFromPurchase.mockResolvedValue(true)
   products.create.mockImplementation(async (_b, p) => [{ id: 'NEW-' + p.name, ...p }])
   products.receiveStock.mockResolvedValue({ stock: 105 })
   debts.recordUnderpayment.mockResolvedValue({})
@@ -89,7 +90,7 @@ describe('upload', () => {
     expect(repo.create).toHaveBeenCalledTimes(1)
     expect(repo.create.mock.calls[0][1]).toMatchObject({ supplier_name: 'Emzor', supply_date: '2026-11-03', due_date: '2026-11-30', total_cost: 5500, amount_paid: 1000, balance: 4500, status: 'pending', notes: 'Ref INV-1' })
     // The existing product is restocked, the new one created, each line received once with its own key.
-    expect(products.update).toHaveBeenCalledWith('P-PARA', 'B1', { cost_price: 45 })
+    expect(products.setCostFromPurchase).toHaveBeenCalledWith(expect.any(String), 'P-PARA', 45)
     expect(products.create.mock.calls[0][1]).toMatchObject({ name: 'Vitamin C', cost_price: 100, stock: 0 })
     expect(products.receiveStock.mock.calls.map((c) => [c[1], c[2], c[3].sourceId])).toEqual([['P-PARA', 100, 'NEW-PURCHASE'], ['NEW-Vitamin C', 10, 'NEW-PURCHASE']])
     expect(new Set(products.receiveStock.mock.calls.map((c) => c[3].idempotencyKey)).size).toBe(2)

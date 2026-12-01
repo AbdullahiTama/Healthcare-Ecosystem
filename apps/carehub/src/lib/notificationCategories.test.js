@@ -76,10 +76,10 @@ describe('notificationPath', () => {
   })
 })
 
-// The database decides what a staff member may read with notification_category() (carehub_20270221). If it and
+// The database decides what a staff member may read with notification_category() (carehub_20270225). If it and
 // KIND_TO_CATEGORY drift apart, the bell would file a notification under a category the staff member was not given.
 describe('the database mapping matches', () => {
-  const sql = readFileSync(resolve(__dirname, '../../../../supabase/migrations/carehub_20270221_staff_notification_access.sql'), 'utf8')
+  const sql = readFileSync(resolve(__dirname, '../../../../supabase/migrations/carehub_20270225_staff_notification_access.sql'), 'utf8')
   const fn = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.notification_category'), sql.indexOf('COMMENT ON FUNCTION public.notification_category'))
   const fromSql = {}
   for (const m of fn.matchAll(/WHEN p_kind IN \(([^)]*)\) THEN '(\w+)'/g)) {

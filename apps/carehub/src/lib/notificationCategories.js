@@ -1,6 +1,6 @@
 // Notification tab categories (issue #4). Pure mapping so the bell's tabs, the staff notification permissions
 // (owner review 2026-12-01, item 3) and the database share one source of truth for which kind lands where.
-// The database mirrors KIND_TO_CATEGORY in notification_category() (carehub_20270221); notificationCategories.test.js
+// The database mirrors KIND_TO_CATEGORY in notification_category() (carehub_20270225); notificationCategories.test.js
 // fails when the two differ.
 
 export const NOTIFICATION_CATEGORIES = ['appointments', 'inventory', 'orders', 'safety', 'social', 'general']

@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Staff notification permissions: the Owner (or a role that manages staff) decides which business notifications
--- each staff member may see (owner review 2026-12-01, item 3; CODE_AUDIT A66)
+-- each staff member may see (owner review 2026-12-01, item 3; CODE_AUDIT A67)
 -- Docs: docs/architecture/Staff-Notification-Permissions.md
 --
 -- STATUS: NOT APPLIED. Written and tested on PGlite
@@ -83,7 +83,7 @@ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
   END
 $$;
 COMMENT ON FUNCTION public.notification_category(text) IS
-  'Category of a staff_notifications kind; the same mapping as lib/notificationCategories.js. carehub_20270221.';
+  'Category of a staff_notifications kind; the same mapping as lib/notificationCategories.js. carehub_20270225.';
 
 -- ── Grants per staff member ─────────────────────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS public.staff_notification_access (
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS public.staff_notification_access (
 );
 CREATE INDEX IF NOT EXISTS staff_notification_access_business_idx ON public.staff_notification_access (business_id);
 COMMENT ON TABLE public.staff_notification_access IS
-  'Which categories of business notifications (staff_notifications.is_owner) a staff member may see. No row = none. Written only by set_staff_notification_access. carehub_20270221.';
+  'Which categories of business notifications (staff_notifications.is_owner) a staff member may see. No row = none. Written only by set_staff_notification_access. carehub_20270225.';
 
 ALTER TABLE public.staff_notification_access ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.staff_notification_access FROM PUBLIC, anon, authenticated;
@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS public.staff_notification_reads (
 );
 CREATE INDEX IF NOT EXISTS staff_notification_reads_staff_idx ON public.staff_notification_reads (staff_id);
 COMMENT ON TABLE public.staff_notification_reads IS
-  'A staff member''s own read mark on a business notification they were granted; the owner''s read_at is untouched. Written only by mark_notifications_read. carehub_20270221.';
+  'A staff member''s own read mark on a business notification they were granted; the owner''s read_at is untouched. Written only by mark_notifications_read. carehub_20270225.';
 ALTER TABLE public.staff_notification_reads ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.staff_notification_reads FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.staff_notification_reads TO authenticated;
@@ -148,7 +148,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
           AND public.notification_category(p_kind) = ANY (a.categories))
 $$;
 COMMENT ON FUNCTION public.can_view_business_notification(uuid, text) IS
-  'May the calling staff member read a business notification of this kind? Only with the category granted (staff_notification_access). carehub_20270221.';
+  'May the calling staff member read a business notification of this kind? Only with the category granted (staff_notification_access). carehub_20270225.';
 REVOKE ALL ON FUNCTION public.can_view_business_notification(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.can_view_business_notification(uuid, text) TO authenticated, service_role;
 
@@ -286,7 +286,7 @@ BEGIN
   RETURN jsonb_build_object('staff_id', s.id, 'categories', to_jsonb(v_after));
 END $$;
 COMMENT ON FUNCTION public.set_staff_notification_access(uuid, text[]) IS
-  'Set which categories of business notifications a staff member may see; the rules of staff edits; audited. carehub_20270221.';
+  'Set which categories of business notifications a staff member may see; the rules of staff edits; audited. carehub_20270225.';
 REVOKE ALL ON FUNCTION public.set_staff_notification_access(uuid, text[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.set_staff_notification_access(uuid, text[]) TO authenticated, service_role;
 
@@ -341,7 +341,7 @@ BEGIN
      LIMIT v_limit;
 END $$;
 COMMENT ON FUNCTION public.my_notifications(uuid, integer) IS
-  'The caller''s notifications for one business with their own read state: the owner''s business rows, or a staff member''s personal rows plus business rows of granted categories. carehub_20270221.';
+  'The caller''s notifications for one business with their own read state: the owner''s business rows, or a staff member''s personal rows plus business rows of granted categories. carehub_20270225.';
 REVOKE ALL ON FUNCTION public.my_notifications(uuid, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.my_notifications(uuid, integer) TO authenticated, service_role;
 
@@ -390,7 +390,7 @@ BEGIN
   RETURN v_n + v_more;
 END $$;
 COMMENT ON FUNCTION public.mark_notifications_read(uuid, uuid[]) IS
-  'Mark the caller''s notifications read (all, or the ids given): the owner''s business rows; a staff member''s personal rows, and their own mark on granted business rows. carehub_20270221.';
+  'Mark the caller''s notifications read (all, or the ids given): the owner''s business rows; a staff member''s personal rows, and their own mark on granted business rows. carehub_20270225.';
 REVOKE ALL ON FUNCTION public.mark_notifications_read(uuid, uuid[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mark_notifications_read(uuid, uuid[]) TO authenticated, service_role;
 
@@ -398,7 +398,7 @@ GRANT EXECUTE ON FUNCTION public.mark_notifications_read(uuid, uuid[]) TO authen
 DO $$
 BEGIN
   IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'staff_notifications') <> 4 THEN
-    RAISE EXCEPTION 'staff_notifications should have exactly 4 policies after carehub_20270221';
+    RAISE EXCEPTION 'staff_notifications should have exactly 4 policies after carehub_20270225';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'staff_notifications' AND cmd = 'ALL') THEN
     RAISE EXCEPTION 'staff_notifications still has a FOR ALL policy';

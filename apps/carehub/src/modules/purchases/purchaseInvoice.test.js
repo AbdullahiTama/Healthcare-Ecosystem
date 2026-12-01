@@ -53,7 +53,7 @@ describe('edit form', () => {
 
   it('editItemsFromForm sends numbers and nulls, keeping ids and products', () => {
     expect(editItemsFromForm(formFromPurchase(purchase, editItems).items)).toEqual([
-      { id: 'l1', product_id: 'p1', name: 'Amoxil', qty: 10, cost: 120, sell: null, batch: null, expiry: '2027-01-31', barcode: '6001', cat: 'Medicines' },
+      { id: 'l1', product_id: 'p1', name: 'Amoxil', qty: 10, cost: 120, sell: null, wholesale: null, batch: null, expiry: '2027-01-31', barcode: '6001', cat: 'Medicines' },
     ])
   })
 })

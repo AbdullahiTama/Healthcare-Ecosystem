@@ -108,6 +108,14 @@ previous body; 9 fail without the migration) and `apps/carehub/src/modules/stock
 updated 1" ▸ Inventory shows the new date ▸ Stock History ▸ View Details shows it with "was …". Repeat with a quantity
 change on the same line: both are saved. Enter 2027-02-30 (typed on a desktop browser that allows it): refused, nothing saved.
 
+## Prices in a stock count (2026-12-01)
+
+A count can also correct a product's selling price and (for roles allowed to see costs) its cost price, in the same
+transaction as its quantity and expiry: `carehub_20270221_stock_count_prices` adds `p_apply_prices` to
+`save_stock_validation_session`, checks "Edit prices" (`can_edit_prices`) and, for the cost, "See cost prices" in the
+database, and records `previous_price` / `new_price` and a `cost_price_changed` flag (no cost values) in the count history.
+No price change moves stock. Details, security and release order: [Pharmacy-Feedback-2026-12.md](Pharmacy-Feedback-2026-12.md) §1.
+
 ## Shop orders on the ledger (2026-10-30)
 
 `carehub_20261225_shop_order_stock_ledger` (applied live as version 20261030141913). Tests: `scripts/db-tests/shopOrderStock.pglite.mjs` (23 checks), which first places orders with the live pre-ledger code (`docs/architecture/shop-stock-pre-ledger-snapshot.sql`, md5 checked against production) and then upgrades.

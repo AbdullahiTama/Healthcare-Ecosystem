@@ -6,6 +6,7 @@ import { SALE_TYPE_LABELS, unitLabel } from '@care-ecosystem/shared-marketplace'
 import { neutraliseFormula, downloadBlob } from '../business-directory/services/exportService'
 import { isStockItem, stockStatus } from './inventoryStats'
 import { referencePrice } from '../../lib/productPricing'
+import { reorderLevelOf } from '../../lib/reorderLevel'
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const MONEY_FMT = '#,##0.00'
@@ -54,7 +55,7 @@ export function toInventoryExportRow(p) {
     wholesale_price: wholesale,
     cost_price: cost,
     stock,
-    reorder_level: stockItem ? (p.reorder_level || 5) : null,
+    reorder_level: stockItem ? reorderLevelOf(p) : null,
     barcode: p.barcode || '',
     list_on_carefind: p.list_on_carefind === false ? 'no' : 'yes',
     expiry_date: toDateCell(p.expiry_date),

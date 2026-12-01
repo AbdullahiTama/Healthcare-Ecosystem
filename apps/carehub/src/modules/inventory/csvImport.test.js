@@ -53,8 +53,10 @@ describe('toImportProduct', () => {
     expect(r.problems).toEqual(['Retail price "abc" is not a number.', 'Stock quantity cannot be negative.', 'Reorder level must be a whole number.'])
   })
 
-  it('keeps the old defaults for blank cells', () => {
-    expect(toImportProduct({ name: 'Consultation' }).product).toMatchObject({ category: 'Medicines', price: 0, cost_price: 0, stock: UNCOUNTED_STOCK, reorder_level: 5, list_on_carefind: true, expiry_date: null })
+  // Reorder level: blank is 1 since the pharmacy feedback of 2026-12 (it was 5, and a typed 0 also became 5).
+  it('keeps the defaults for blank cells', () => {
+    expect(toImportProduct({ name: 'Consultation' }).product).toMatchObject({ category: 'Medicines', price: 0, cost_price: 0, stock: UNCOUNTED_STOCK, reorder_level: 1, list_on_carefind: true, expiry_date: null })
+    expect(toImportProduct({ name: 'X', reorder_level: '0' }).product.reorder_level).toBe(0)
     expect(toImportProduct({ name: 'X', list_on_carefind: 'No' }).product.list_on_carefind).toBe(false)
   })
 

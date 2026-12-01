@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carehub_20270222_sale_costs on PGlite (owner review 2026-12-01, item 5; CODE_AUDIT A68).
+// carehub_20270226_sale_costs on PGlite (owner review 2026-12-01, item 5; CODE_AUDIT A69).
 // The cost of each product when it was sold, recorded by the database for Total Profit. Builds on the live shapes of
 // costPriceAccess.db.test.js (products, can_view_cost_price from carehub_20270202) and the live sales columns.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 vi.setConfig({ testTimeout: 60000, hookTimeout: 120000 })
 const repoFile = (rel) => readFileSync(fileURLToPath(new URL('../../../../../' + rel, import.meta.url)), 'utf8')
 const COST_ACCESS = repoFile('supabase/migrations/carehub_20270202_cost_price_access.sql')
-const MIGRATION = repoFile('supabase/migrations/carehub_20270222_sale_costs.sql')
+const MIGRATION = repoFile('supabase/migrations/carehub_20270226_sale_costs.sql')
 
 const BIZ = 'a0000000-0000-4000-8000-000000000001'
 const RIVAL = 'b0000000-0000-4000-8000-000000000001'
@@ -127,7 +127,7 @@ beforeAll(async () => {
   await db.exec(MIGRATION)
 })
 
-describe('carehub_20270222 sale costs', () => {
+describe('carehub_20270226 sale costs', () => {
   it('backfills a sale from its own line cost, else the current cost (marked estimated); no cost is left out', async () => {
     expect(await costsOf(S_OLD)).toEqual({ line_costs: { [P1]: 700, [P2]: 50 }, estimated_ids: [P2] })
   })

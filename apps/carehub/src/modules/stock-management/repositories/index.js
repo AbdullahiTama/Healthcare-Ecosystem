@@ -1,6 +1,6 @@
 import { sbFetch } from '../../../services/supabase'
 
-const COUNT_REFUSALS = ['INSUFFICIENT_STOCK', 'BATCH_REQUIRED', 'PRODUCT_NOT_FOUND', 'COUNT_INVALID']
+const COUNT_REFUSALS = ['INSUFFICIENT_STOCK', 'BATCH_REQUIRED', 'PRODUCT_NOT_FOUND', 'COUNT_INVALID', 'PRICE_FORBIDDEN']
 
 // save_stock_validation_session writes each refusal for the person counting,
 // after its code ("INSUFFICIENT_STOCK: Panadol has 2 in stock now, so 5 cannot
@@ -23,7 +23,9 @@ export function createStockValidationRepository(request = sbFetch) {
   return {
     // requestKey names this worksheet: saving it again (a lost reply, a second
     // tap) returns the first session instead of adjusting the stock twice.
-    async saveSession(businessId, session, items, userId, requestKey = null) {
+    // applyPrices: some line corrects a price (carehub_20270221). Sent only then, so a database without that
+    // migration refuses the call (function not found) instead of saving the count without its prices.
+    async saveSession(businessId, session, items, userId, requestKey = null, { applyPrices = false } = {}) {
       if (!businessId) throw new Error('Missing business — businessId is required')
       if (!Array.isArray(items)) throw new Error('p_items must be an array')
       // Ensure integer payloads — phone +/- and laptop typed+Enter must produce identical JSON
@@ -52,6 +54,14 @@ export function createStockValidationRepository(request = sbFetch) {
           if (m) copy.new_expiry_date = m[1]
           else delete copy.new_expiry_date
         }
+        // A price correction travels as a number of naira with at most 2 decimals; anything else is left off the line,
+        // so the server keeps the product's price as it is.
+        for (const key of ['new_price', 'new_cost_price']) {
+          if (!(key in copy)) continue
+          const n = Number(copy[key])
+          if (copy[key] === null || copy[key] === '' || !Number.isFinite(n) || n < 0) delete copy[key]
+          else copy[key] = Math.round(n * 100) / 100
+        }
         // Normalize direction to strict enum only if present
         if ('adjustment_direction' in copy) {
           if (copy.adjustment_direction !== '+' && copy.adjustment_direction !== '-') copy.adjustment_direction = '+'
@@ -72,6 +82,7 @@ export function createStockValidationRepository(request = sbFetch) {
             p_products_adjusted: session.products_adjusted,
             p_items: sanitized,
             p_request_key: requestKey,
+            ...(applyPrices ? { p_apply_prices: true } : {}),
           }),
         })
       } catch (e) {

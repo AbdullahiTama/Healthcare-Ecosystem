@@ -386,9 +386,85 @@ describe('Inventory — duplicate warning (brand, generic and strength)', () => 
 describe('Inventory — markup column', () => {
   it("shows (selling − cost) ÷ cost: ₦1,350 cost at ₦1,800 is 33.33%", async () => {
     await render(OWNER, [{ ...AMOXIL, price: 1800, cost_price: 1350 }])
-    const headers = [...host.querySelectorAll('th')].map((t) => t.textContent.trim())
-    expect(headers).toContain('Markup')
-    expect(headers).not.toContain('Margin')
-    expect(host.textContent).toContain('33.33%')
+    expect(host.textContent).toContain('33.33% markup')
+    expect(host.textContent).not.toMatch(/\d% margin/)
+  })
+})
+
+// Pharmacy feedback 2026-12: the reorder level is the user's (0 kept, blank is 1), and a product can be filed under a
+// category the business creates.
+describe('Inventory — reorder level and categories (pharmacy feedback 2026-12)', () => {
+  it('a reorder level of 0 is saved as 0, not changed to 5', async () => {
+    await render()
+    await click(button('Edit'))
+    expect(byLabel('Reorder Level').value).toBe('5')
+    await type(byLabel('Reorder Level'), '0')
+    await click(button('Save Changes'))
+    await flush()
+    expect(calls.find(c => c[0] === 'update')[3].reorder_level).toBe(0)
+  })
+
+  it('a new product with no reorder level gets 1', async () => {
+    await render()
+    await click(button('Add product'))
+    await type(byLabel('Product Name'), 'Ferrous tonic')
+    await type(byLabel('Stock Quantity'), '4')
+    await click(button('Add Product'))
+    await flush()
+    expect(calls.find(c => c[0] === 'create')[2].reorder_level).toBe(1)
+  })
+
+  it('a reorder level that is not a whole number is refused, nothing saved', async () => {
+    await render()
+    await click(button('Edit'))
+    await type(byLabel('Reorder Level'), '-2')
+    await click(button('Save Changes'))
+    await flush()
+    expect(calls.filter(c => c[0] === 'update')).toHaveLength(0)
+    expect(host.textContent).toContain('Enter the reorder level as a whole number, 0 or more')
+  })
+
+  it('"Create new category" files a new product under the business\'s own category', async () => {
+    await render()
+    await click(button('Add product'))
+    await type(byLabel('Product Name'), 'Ferrous tonic')
+    const select = host.querySelector('#product-category')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, '__create_category__')
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await type(host.querySelector('#product-category-new'), 'Blood tonics')
+    await click(button('Add category'))
+    await flush()
+    expect(host.querySelector('#product-category').value).toBe('Blood tonics')
+    await click(button('Add Product'))
+    await flush()
+    expect(calls.find(c => c[0] === 'create')[2].category).toBe('Blood tonics')
+  })
+})
+
+// carehub_20270224: the database refuses a price change from staff without "Edit prices". Their edit sends no prices
+// (the fields were read-only), so a page loaded before the Owner repriced cannot put the old price back.
+describe('Inventory — edits by staff without "Edit prices"', () => {
+  it('send no retail, wholesale or cost price', async () => {
+    await render({ canEditPrice: false, canEditStock: true, canViewCostPrice: true }, [{ ...AMOXIL, wholesale_price: 1200 }])
+    await click(button('Edit'))
+    await type(byLabel('Shelf Label'), 'B-02')
+    await click(button('Save Changes'))
+    await flush()
+    const update = calls.find(c => c[0] === 'update')
+    expect(update[3].shelf_label).toBe('B-02')
+    expect(update[3]).not.toHaveProperty('price')
+    expect(update[3]).not.toHaveProperty('wholesale_price')
+    expect(update[3]).not.toHaveProperty('cost_price')
+  })
+
+  it('the Owner\'s edit still sends them', async () => {
+    await render()
+    await click(button('Edit'))
+    await type(byLabel('Retail Price'), '1600')
+    await click(button('Save Changes'))
+    await flush()
+    expect(calls.find(c => c[0] === 'update')[3]).toMatchObject({ price: 1600, cost_price: 800 })
   })
 })

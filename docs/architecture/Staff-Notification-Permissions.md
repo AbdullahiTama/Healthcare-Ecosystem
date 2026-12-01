@@ -3,7 +3,7 @@
 Owner review 2026-12-01, item 3: the business owner or an administrator decides which staff members may see the
 business's notifications; staff see only what they were authorised to; changes take effect promptly.
 
-Migration `carehub_20270221_staff_notification_access` (**written and tested on PGlite, not applied**). The app is
+Migration `carehub_20270225_staff_notification_access` (**written and tested on PGlite, not applied**). The app is
 written to work before and after it, so it can be deployed first.
 
 ## 1. How notifications worked (read live 2026-12-01)
@@ -106,7 +106,7 @@ until then.
 
 1. Deploy the app. Before the migration it falls back to the earlier reads (`isMissingObject`): everyone sees exactly
    what they saw before, and the Staff page says the setting becomes available after the database update.
-2. With owner approval, apply `carehub_20270221`. Probe: as a staff member with no grant, `select count(*) from
+2. With owner approval, apply `carehub_20270225`. Probe: as a staff member with no grant, `select count(*) from
    staff_notifications where is_owner` is 0; after granting Inventory & Expiry, only those kinds; their mark leaves the
    owner's unread; TRUNCATE refused; anon refused.
 

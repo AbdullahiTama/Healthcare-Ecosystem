@@ -30,6 +30,7 @@ import { clientsById, withCurrentClientNames } from '../../lib/clientNames'
 // Bills to pay: the Expenses module's own rules and totals, so the dashboard and the Expenses page agree.
 import { expenseDate, expenseBalance, expensePaymentStatus } from '../expenses/expenseRules'
 import { expenseTotals, EXPENSE_PAYMENT_STATUSES } from '../expenses/expenseFilters'
+import { isLowStock, reorderLevelOf } from '../../lib/reorderLevel'
 
 const { tealDeep, tealMist, navy, gray500, gray400, border, success, bg } = theme
 
@@ -115,7 +116,7 @@ export default function DashboardHome({ brand, products, catalog, role, perms, s
   const heldSales = namedOpenSales.filter(s => s.is_on_hold)
   const creditSales = namedOpenSales.filter(s => s.is_credit && s.balance > 0)
   const creditTotal = creditSales.reduce((s, x) => s + (x.balance || 0), 0)
-  const lowStock = products.filter(p => (p.cat || p.category) !== 'Services' && p.stock > 0 && p.stock <= (p.reorder_level || 5))
+  const lowStock = products.filter(isLowStock)
   const outStock = products.filter(p => (p.cat || p.category) !== 'Services' && p.stock <= 0)
   const lowCount = lowStock.length
   const outCount = outStock.length
@@ -317,7 +318,7 @@ export default function DashboardHome({ brand, products, catalog, role, perms, s
                     tone: 'warning',
                     icon: <Package size={17} />,
                     title: `${p.name} running low`,
-                    meta: `${p.stock} left · reorder level ${p.reorder_level || 5}`,
+                    meta: `${p.stock} left · reorder level ${reorderLevelOf(p)}`,
                     badge: <button type="button" onClick={() => navigate('/dashboard/inventory')} style={badgeBtn}>Reorder</button>,
                   }))}
                 />

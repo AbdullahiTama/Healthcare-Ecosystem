@@ -24,7 +24,9 @@ export const NOT_SET = 'Not set'
 // States: `loading` → skeleton rows; `error` → ErrorState with retry; empty →
 // shared Empty (or the caller's `empty`). Sorting: mark columns `sortable`,
 // with optional `sortValue(row)` for computed values; nulls always sort last.
-// `actions(row)`: optional trailing column of per-row controls.
+// `actions(row)`: optional trailing column of per-row controls. On the desktop table it is pinned to the right edge
+// (position: sticky), so Edit / Delete stay in view when a wide table scrolls sideways on a laptop
+// (pharmacy feedback 2026-12: users had to scroll horizontally to reach them).
 // `onRowClick`/`rowStyle`: row interaction (rowStyle can tint rows, e.g. the
 // Inventory low-stock / Appointments "today" highlights).
 // Pagination: pass `pageSize` (the table's default rows per page) to page the
@@ -48,7 +50,9 @@ export const NOT_SET = 'Not set'
 // cannot express :hover); it replaces CareHub's app-scoped `.ch-data-row`.
 const DATA_ROW_STYLES = `
 .ds-data-row td { transition: background 0.12s ease; }
-.ds-data-row:hover td { background: ${theme.gray50}; }`
+.ds-data-row:hover td { background: ${theme.gray50}; }
+.ds-actions-cell { position: sticky; right: 0; z-index: 1; background: var(--ds-row-bg, white); box-shadow: -8px 0 8px -8px rgba(15, 23, 42, 0.18); white-space: nowrap; }
+th.ds-actions-cell { background: ${theme.gray50}; }`
 if (typeof document !== 'undefined' && !document.getElementById('ds-data-row-styles')) {
   const style = document.createElement('style')
   style.id = 'ds-data-row-styles'
@@ -233,19 +237,23 @@ export function DataTable({ rows = [], columns = [], actions, onRowClick, rowSty
                     </span>
                   </th>
                 ))}
-                {actions && <th style={{ ...thStyle, textAlign: 'left' }}>Actions</th>}
+                {actions && <th className="ds-actions-cell" style={{ ...thStyle, textAlign: 'left' }}>Actions</th>}
               </tr>
             </thead>
             <tbody>
-              {visible.map(row => (
-                <tr key={row.id} className="ds-data-row" onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  style={{ borderBottom: `1px solid ${theme.gray100}`, cursor: onRowClick ? 'pointer' : 'default', transition: 'background 0.12s ease', ...(rowStyle ? rowStyle(row) : {}) }}>
-                  {columns.map(c => (
-                    <td key={c.key} style={{ ...cellStyle, textAlign: c.align || 'left' }}>{c.render ? c.render(row) : String(row[c.key] ?? NOT_SET)}</td>
-                  ))}
-                  {actions && <td style={cellStyle}>{actions(row)}</td>}
-                </tr>
-              ))}
+              {visible.map(row => {
+                const extra = rowStyle ? rowStyle(row) : {}
+                return (
+                  <tr key={row.id} className="ds-data-row" onClick={onRowClick ? () => onRowClick(row) : undefined}
+                    style={{ borderBottom: `1px solid ${theme.gray100}`, cursor: onRowClick ? 'pointer' : 'default', transition: 'background 0.12s ease', ...extra }}>
+                    {columns.map(c => (
+                      <td key={c.key} style={{ ...cellStyle, textAlign: c.align || 'left' }}>{c.render ? c.render(row) : String(row[c.key] ?? NOT_SET)}</td>
+                    ))}
+                    {/* The pinned cell paints its own background (it covers cells scrolled under it): the row's tint. */}
+                    {actions && <td className="ds-actions-cell" style={{ ...cellStyle, '--ds-row-bg': extra.background || 'white' }}>{actions(row)}</td>}
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>

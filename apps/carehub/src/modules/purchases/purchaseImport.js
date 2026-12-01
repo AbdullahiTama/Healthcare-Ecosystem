@@ -19,6 +19,7 @@ import { isValidPhone } from '../business-directory/services/normalize'
 import { blankItem, findProductForEntry, itemProblems, findProductByBarcode } from './lineItems'
 import { purchaseFigures } from './recordPurchase'
 import { PRODUCT_CATS } from '../../config/constants'
+import { cleanCategoryName, findCategory, mergeCategories, MAX_CATEGORY_LENGTH } from '../inventory/productCategories'
 
 export const MAX_IMPORT_ROWS = 2000
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024
@@ -41,7 +42,7 @@ export const IMPORT_COLUMNS = [
   { key: 'batch', header: 'Batch No.', level: 'line', required: false, note: 'Needed for products tracked by batch.', aliases: ['batch no', 'batch', 'batch number', 'lot', 'lot number'] },
   { key: 'expiry', header: 'Expiry Date', level: 'line', required: false, note: 'YYYY-MM-DD or DD/MM/YYYY. Needed for products tracked by expiry.', aliases: ['expiry date', 'expiry', 'exp date', 'expiration date'] },
   { key: 'barcode', header: 'Barcode', level: 'line', required: false, note: 'Optional. Saved onto a product that has none.', aliases: ['barcode', 'ean', 'upc', 'gtin'] },
-  { key: 'cat', header: 'Category', level: 'line', required: false, note: 'For new products: ' + PRODUCT_CATS.join(', ') + '. Default Medicines.', aliases: ['category', 'product category'] },
+  { key: 'cat', header: 'Category', level: 'line', required: false, note: 'For new products: any category, e.g. ' + PRODUCT_CATS.join(', ') + ', or your own. Default Medicines.', aliases: ['category', 'product category'] },
   { key: 'amountPaid', header: 'Amount Paid (NGN)', level: 'purchase', required: false, note: 'What was paid for the whole purchase (blank = nothing paid). Any balance is added to Debts.', aliases: ['amount paid ngn', 'amount paid', 'paid'] },
   { key: 'dueDate', header: 'Due Date', level: 'purchase', required: false, note: 'When the balance is due.', aliases: ['due date', 'payment due', 'due'] },
   { key: 'notes', header: 'Notes', level: 'purchase', required: false, note: 'Optional.', aliases: ['notes', 'note', 'remarks', 'comment'] },
@@ -132,8 +133,11 @@ export const duplicateKey = (supplier, supplyDate, total) => supplierKey(supplie
  *     duplicate (looks already recorded), newProducts: [name] }
  * A purchase with errors cannot be recorded; `form` is what recordPurchase takes.
  */
-export function buildImportPlan(rows, { inventory = [], today, restricted = false, canReprice = false, existingKeys = new Set() } = {}) {
+export function buildImportPlan(rows, { inventory = [], today, restricted = false, canReprice = false, existingKeys = new Set(), categories = [] } = {}) {
   const groups = new Map()
+  // The standard categories, the business's own and those its products use: an uploaded category matching one of
+  // them (any capitalisation) takes its spelling.
+  const knownCategories = mergeCategories(categories, inventory.map(p => p.category || p.cat).filter(Boolean))
   const order = []
   for (const { rowNumber, cells } of rows) {
     const rowErrors = []
@@ -222,9 +226,10 @@ export function buildImportPlan(rows, { inventory = [], today, restricted = fals
       batch: String(cells.batch || '').trim(),
       expiry: expiry || '',
       barcode: String(cells.barcode || '').trim(),
-      cat: (product && (product.category || product.cat)) || PRODUCT_CATS.find(c => c.toLowerCase() === cat.toLowerCase()) || (cat ? 'Other' : 'Medicines'),
+      // A new product keeps the category in the file (pharmacy feedback 2026-12: categories are not limited to the
+      // standard list); an existing spelling of it (any capitalisation) is reused so lists do not fill with variants.
+      cat: (product && (product.category || product.cat)) || (cat ? (findCategory(knownCategories, cat) || cleanCategoryName(cat).slice(0, MAX_CATEGORY_LENGTH)) : 'Medicines'),
     }
-    if (!product && cat && !PRODUCT_CATS.some(c => c.toLowerCase() === cat.toLowerCase())) g.warnings.push(`Row ${rowNumber}: category "${cat}" is not one of ${PRODUCT_CATS.join(', ')}; Other is used.`)
     if (!name) at('Product name is missing.')
     else {
       const problems = itemProblems(line, product, { barcodeOwner: findProductByBarcode(inventory, line.barcode) })

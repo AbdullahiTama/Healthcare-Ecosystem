@@ -51,7 +51,7 @@ One implementation (`lib/productMatches.js`): `parseStrength`, `stripStrength`, 
 
 The **Master Catalogue** duplicate review (importers and manufacturers, `catalogue_pairs`) already requires the same
 numbers in the name (so different strengths are not paired), never blocks (each pair can be dismissed), and does not
-compare generic names. Bringing it onto this rule needs a database change; listed as a follow-up in CODE_AUDIT A67.
+compare generic names. Bringing it onto this rule needs a database change; listed as a follow-up in CODE_AUDIT A68.
 
 ## Security
 

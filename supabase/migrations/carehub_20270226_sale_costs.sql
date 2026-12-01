@@ -1,6 +1,6 @@
 -- ============================================================================
 -- The cost of each product at the moment it was sold, recorded by the database, for Total Profit
--- (owner review 2026-12-01, item 5; CODE_AUDIT A68)
+-- (owner review 2026-12-01, item 5; CODE_AUDIT A69)
 -- Docs: docs/architecture/Total-Profit.md
 --
 -- STATUS: NOT APPLIED. Written and tested on PGlite (apps/carefind/src/test/sale-costs/saleCosts.db.test.js) against the
@@ -33,7 +33,7 @@
 -- sale_costs is a cost record: readable only by those who may see cost prices (can_view_cost_price: the Owner, staff
 -- whose role allows it), written only by the trigger (no INSERT / UPDATE / DELETE for API roles). Nothing about
 -- sales changes for anyone. Found while doing this, not changed here: sales.items carries the line's cost_price when
--- the person who rang the sale could see costs, and every member who can read sales can read it (CODE_AUDIT A68).
+-- the person who rang the sale could see costs, and every member who can read sales can read it (CODE_AUDIT A69).
 --
 -- ROLLBACK
 -- --------
@@ -54,7 +54,7 @@ BEGIN
   END IF;
   RETURN CASE WHEN jsonb_typeof(v) = 'array' THEN v ELSE '[]'::jsonb END;
 END $$;
-COMMENT ON FUNCTION public.sale_lines(jsonb) IS 'sales.items as a jsonb array (live rows store a JSON string). carehub_20270222.';
+COMMENT ON FUNCTION public.sale_lines(jsonb) IS 'sales.items as a jsonb array (live rows store a JSON string). carehub_20270226.';
 
 CREATE TABLE IF NOT EXISTS public.sale_costs (
   sale_id uuid PRIMARY KEY REFERENCES public.sales(id) ON DELETE CASCADE,
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS public.sale_costs (
 );
 CREATE INDEX IF NOT EXISTS sale_costs_business_date_idx ON public.sale_costs (business_id, sale_created_at);
 COMMENT ON TABLE public.sale_costs IS
-  'Unit cost of each product on a sale when it was sold ({ product id: cost }), stamped by sales_stamp_costs; estimated_ids: backfilled from the current cost. Readable with can_view_cost_price only. carehub_20270222.';
+  'Unit cost of each product on a sale when it was sold ({ product id: cost }), stamped by sales_stamp_costs; estimated_ids: backfilled from the current cost. Readable with can_view_cost_price only. carehub_20270226.';
 
 ALTER TABLE public.sale_costs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.sale_costs FROM PUBLIC, anon, authenticated;
@@ -103,7 +103,7 @@ BEGIN
   RETURN NULL;
 END $$;
 COMMENT ON FUNCTION public.sales_stamp_costs() IS
-  'Records the cost of each product on a sale when it is sold or added by an edit; never blocks the sale. carehub_20270222.';
+  'Records the cost of each product on a sale when it is sold or added by an edit; never blocks the sale. carehub_20270226.';
 REVOKE ALL ON FUNCTION public.sales_stamp_costs() FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS sales_stamp_costs ON public.sales;

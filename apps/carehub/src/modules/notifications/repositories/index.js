@@ -3,13 +3,13 @@ import { isMissingObject } from '../../../lib/dbErrors'
 
 // ── Notification repository ──────────────────────────────────────────────────
 // A deep module over `staff_notifications` — the in-app alert system — and the staff notification permissions
-// (carehub_20270221; docs/architecture/Staff-Notification-Permissions.md).
+// (carehub_20270225; docs/architecture/Staff-Notification-Permissions.md).
 //
 // Two kinds of row: personal (staff_id set: for that staff member) and business (is_owner: stock and expiry alerts,
 // orders, ADR cases, appointments, CareFind leads). The owner sees the business rows; a staff member sees their
 // personal rows plus the business rows of the categories the owner granted them, with their own read state.
 //
-// The database decides who sees what (my_notifications / mark_notifications_read). Until carehub_20270221 is applied
+// The database decides who sees what (my_notifications / mark_notifications_read). Until carehub_20270225 is applied
 // those functions do not exist, and the earlier direct reads are used: the owner's business rows, a staff member's
 // personal rows — exactly what each saw before.
 //
@@ -30,7 +30,7 @@ export function createNotificationRepository(request = sbFetch) {
       }
     },
 
-    // The earlier direct read (before carehub_20270221): the owner's business rows, or a staff member's own.
+    // The earlier direct read (before carehub_20270225): the owner's business rows, or a staff member's own.
     async getAll(businessId, staffId) {
       return request('staff_notifications?business_id=eq.' + businessId + '&' + legacyWho(staffId) + '&order=created_at.desc&select=*&limit=50')
     },
@@ -86,7 +86,7 @@ export function createNotificationRepository(request = sbFetch) {
     },
 
     // ── Staff notification permissions ────────────────────────────────────────
-    // { available, byStaff: { [staffId]: categories[] } }. `available: false` until carehub_20270221 is applied.
+    // { available, byStaff: { [staffId]: categories[] } }. `available: false` until carehub_20270225 is applied.
     // Rows the caller may read: their own, or everyone's when they manage staff (the table's policy).
     async getAccess(businessId) {
       try {
