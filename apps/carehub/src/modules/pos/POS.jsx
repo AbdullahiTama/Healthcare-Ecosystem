@@ -112,8 +112,11 @@ const ProductCard = memo(function ProductCard({ p, qty, onAdd, showCost = false,
     : low ? { t: p.stock + ' left', bg: warningBg, fg: warning }
     : { t: String(p.stock), bg: gray100, fg: gray500 }
   return (
-    <div
-      style={{ background: 'white', border: `1px solid ${qty > 0 ? tealDeep : border}`, borderRadius: theme.radius.lg, padding: 12, display: 'flex', flexDirection: 'column', gap: 10, boxShadow: qty > 0 ? '0 2px 10px rgba(15,118,110,0.15)' : 'none' }}>
+    // The whole card adds the product (a larger target for mouse and touch). The Add button stays the keyboard and
+    // screen-reader control; its click stops here so one tap never adds twice. No role on the card: a button inside
+    // a role="button" would be a nested interactive control.
+    <div data-testid='pos-product-card' onClick={() => onAdd(p)}
+      style={{ background: 'white', border: `1px solid ${qty > 0 ? tealDeep : border}`, borderRadius: theme.radius.lg, padding: 12, display: 'flex', flexDirection: 'column', gap: 10, boxShadow: qty > 0 ? '0 2px 10px rgba(15,118,110,0.15)' : 'none', cursor: 'pointer' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
         <div style={{ position: 'relative', flexShrink: 0 }}>
           <div style={{ width: 34, height: 34, borderRadius: theme.radius.full, background: tealMist, color: tealDeep, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon size={17} /></div>
@@ -126,7 +129,7 @@ const ProductCard = memo(function ProductCard({ p, qty, onAdd, showCost = false,
         <ProductPrices p={p} mode={mode} />
         {showCost && !service && <CostLine price={priceFor(p, mode).price} cost={unitCost(p)} />}
       </div>
-      <button type='button' onClick={() => onAdd(p)} aria-label={`Add ${p.name}${qty > 0 ? ` (${qty} in sale)` : ''}`}
+      <button type='button' onClick={e => { e.stopPropagation(); onAdd(p) }} aria-label={`Add ${p.name}${qty > 0 ? ` (${qty} in sale)` : ''}`}
         style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, padding: '8px 0', borderRadius: theme.radius.sm, border: `1px solid ${qty > 0 ? tealDeep : border}`, background: qty > 0 ? tealMist : 'white', color: qty > 0 ? tealDeep : navy, fontWeight: 700, fontSize: 12, cursor: 'pointer', marginTop: 'auto' }}>
         <Plus size={14} /> Add
       </button>
@@ -216,7 +219,13 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
   // The sale opened from the Recent list (SaleDetailModal).
   const [detailSale, setDetailSale] = useState(null)
   const [filter, setFilter] = useState('All')
+  // `search` is the text in the box; `gridQuery` is the search the grid shows. They move together while the cashier
+  // types, and part when a product is added: the box is cleared for the next item but the results stay on screen
+  // until another search is typed (docs/architecture/POS-Barcode-Scanning.md, "Search results stay after a pick").
   const [search, setSearch] = useState('')
+  const [gridQuery, setGridQuery] = useState('')
+  const searchFor = useCallback(text => { setSearch(text); setGridQuery(text) }, [])
+  const clearSearchBox = useCallback(() => setSearch(''), [])
   const [stockFilter, setStockFilter] = useState('All')
   const [expiryFilter, setExpiryFilter] = useState('All')
   const [sortBy, setSortBy] = useState('name_asc')
@@ -325,15 +334,17 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
   // barcode scans ("Search products or scan..."), so a barcode matches too.
   const productIndex = useMemo(() => buildProductIndex(products), [products])
   const cats = productIndex.categories
-  const deferredSearch = useDeferredValue(search)
+  const deferredQuery = useDeferredValue(gridQuery)
   const { sellable, outOfStock } = useMemo(
-    () => searchProducts(productIndex, { query: deferredSearch, category: filter, stockFilter, expiryFilter, sortBy }),
-    [productIndex, deferredSearch, filter, stockFilter, expiryFilter, sortBy])
-  const gridStale = search !== deferredSearch
+    () => searchProducts(productIndex, { query: deferredQuery, category: filter, stockFilter, expiryFilter, sortBy }),
+    [productIndex, deferredQuery, filter, stockFilter, expiryFilter, sortBy])
+  const gridStale = gridQuery !== deferredQuery
+  // The box was cleared after a pick while the grid still shows that search's results.
+  const heldQuery = !search && gridQuery.trim() ? gridQuery.trim() : ''
   // At most a page of cards is drawn: a short query matching most of the
   // catalogue must not build thousands of cards on one key press.
   const [gridLimit, setGridLimit] = useState(GRID_PAGE)
-  useEffect(() => { setGridLimit(GRID_PAGE) }, [deferredSearch, filter, stockFilter, expiryFilter, sortBy])
+  useEffect(() => { setGridLimit(GRID_PAGE) }, [deferredQuery, filter, stockFilter, expiryFilter, sortBy])
   // One barcode rule for every scan entry point (camera, hardware scanner,
   // fallback prompt): trim only — a stray space from a scanner or a saved
   // label must not break the lookup.
@@ -389,18 +400,19 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
       : [...cart, newCartLine(p, priceModeRef.current)])
     return true
   }, [setCart, showToast])
-  // Picking a product from the grid: the search is done with, so it is cleared and the full list returns; the
-  // cashier no longer deletes the text by hand before the next item. Kept when the add is refused (stock limit), so
-  // the product searched for stays on screen next to the warning. With a mouse or keyboard, focus goes back to the
-  // search box for the next item; not on touch screens, where focusing would open the on-screen keyboard over the
-  // grid. Stable, like `add`, so the memoised cards are not redrawn.
+  // Picking a product from the grid: the box is cleared, so the cashier never deletes the text by hand before the
+  // next item, but the results stay exactly as they were (no refresh, no jump back to the full list): the next of
+  // several products from the same search is one tap away. A new search replaces them. Kept when the add is refused
+  // (stock limit), so the product searched for stays on screen next to the warning. With a mouse or keyboard, focus
+  // goes back to the search box for the next item; not on touch screens, where focusing would open the on-screen
+  // keyboard over the grid. Stable, like `add`, so the memoised cards are not redrawn.
   const pickProduct = useCallback((p) => {
     if (!add(p)) return
-    setSearch('')
+    clearSearchBox()
     const el = productSearchRef.current
     const finePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)')?.matches
     if (el && finePointer) el.focus({ preventScroll: true })
-  }, [add])
+  }, [add, clearSearchBox])
   const qtyInCart = useMemo(() => Object.fromEntries(cart.map(c => [c.id, c.qty])), [cart])
   // Hardware scanners type the code into the focused field and press Enter.
   // When the whole query is a registered barcode, treat it as a scan and add
@@ -415,7 +427,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
     e.preventDefault()
     if (!isService(match) && match.stock <= 0) { showToast(outOfStockMessage(match), { type: 'warning' }); return }
     if (add(match)) showToast('Added: ' + match.name, { type: 'success' })
-    setSearch('')
+    clearSearchBox()
   }
 
   // A USB scanner types into whichever field has focus. At the till that is
@@ -440,17 +452,20 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
     setFilter(snap.filter); setStockFilter(snap.stockFilter); setExpiryFilter(snap.expiryFilter); setSortBy(snap.sortBy)
     const match = findByBarcode(code)
     if (!match) {
-      setSearch(code)
+      searchFor(code)
       showToast('No product has the barcode ' + code + '.', { type: 'warning' })
       return
     }
+    // The grid goes back to what it showed before the scanner typed; the box keeps earlier text unless the scan was
+    // typed into it.
     setSearch(snap.inSearch ? '' : snap.search)
+    setGridQuery(snap.gridQuery)
     if (!isService(match) && match.stock <= 0) { showToast(outOfStockMessage(match), { type: 'warning' }); return }
     if (add(match, normalizePosDraft(snap.draft).cart)) showToast('Added: ' + match.name, { type: 'success' })
   }
   useKeyboardScanner({
     ignore: ignoreScanKey,
-    snapshot: (e) => ({ draft: rawDraft, search, filter, stockFilter, expiryFilter, sortBy, inSearch: e.target === productSearchRef.current }),
+    snapshot: (e) => ({ draft: rawDraft, search, gridQuery, filter, stockFilter, expiryFilter, sortBy, inSearch: e.target === productSearchRef.current }),
     onScan: onScannedCode,
   }, { window: true, enabled: view === 'pos' && !receipt })
 
@@ -938,9 +953,9 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
           const match = findByBarcode(code) || products.find(p => (p.name || '').toLowerCase().includes(code.toLowerCase()))
           if (match) {
             if (!isService(match) && match.stock <= 0) { showToast(outOfStockMessage(match), { type: 'warning' }); return }
-            if (add(match)) { showToast('Added: ' + match.name, { type: 'success' }); setSearch('') }
+            if (add(match)) { showToast('Added: ' + match.name, { type: 'success' }); clearSearchBox() }
           }
-          else { setSearch(code) }
+          else { searchFor(code) }
         },
       })
     } else {
@@ -949,8 +964,8 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
         const m = findByBarcode(code) || products.find(p => (p.name || '').toLowerCase().includes(code.toLowerCase()))
         if (m) {
           if (!isService(m) && m.stock <= 0) { showToast(outOfStockMessage(m), { type: 'warning' }); return }
-          if (add(m)) { showToast('Added: ' + m.name, { type: 'success' }); setSearch('') }
-        } else setSearch(code)
+          if (add(m)) { showToast('Added: ' + m.name, { type: 'success' }); clearSearchBox() }
+        } else searchFor(code)
       }
     }
   }
@@ -1152,7 +1167,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
           <div style={{ display: 'flex', gap: 8 }}>
             <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, background: 'white', border: `1px solid ${border}`, borderRadius: theme.radius.md, padding: '0 12px', minWidth: 0 }}>
               <Search size={15} color={gray400} style={{ flexShrink: 0 }} />
-              <input ref={productSearchRef} value={search} onChange={e => setSearch(e.target.value)} onKeyDown={onSearchKeyDown} placeholder='Search products or scan...' aria-label='Search products'
+              <input ref={productSearchRef} value={search} onChange={e => searchFor(e.target.value)} onKeyDown={onSearchKeyDown} placeholder='Search products or scan...' aria-label='Search products'
                 style={{ flex: 1, border: 'none', outline: 'none', padding: '12px 0', fontSize: 13, background: 'transparent', color: navy, minWidth: 0 }} />
               <span style={{ color: gray400, fontSize: 11, padding: '0 8px' }}>Ctrl+K</span>
             </div>
@@ -1231,6 +1246,17 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
               style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10, padding: '8px 14px', borderRadius: theme.radius.full, border: `1px solid ${dangerBg}`, background: dangerBg, color: danger, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
               <PackageX size={13} /> Out of Stock ({outOfStock.length})
             </button>
+          )}
+
+          {/* Results kept from the last search after a pick: say so, and offer the full list. */}
+          {heldQuery && (
+            <div role='status' aria-live='polite' style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10, fontSize: 12, color: gray600 }}>
+              <span>Showing results for <strong style={{ color: navy }}>"{heldQuery}"</strong></span>
+              <button type='button' onClick={() => searchFor('')}
+                style={{ padding: '4px 10px', borderRadius: theme.radius.full, border: `1px solid ${border}`, background: 'white', color: tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                Show all products
+              </button>
+            </div>
           )}
 
           {/* Tabs */}

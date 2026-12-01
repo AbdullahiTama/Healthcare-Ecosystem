@@ -103,13 +103,53 @@ describe('POS search clears after a product is picked', () => {
   afterEach(() => { delete window.matchMedia })
   const pointer = (fine) => { window.matchMedia = vi.fn((q) => ({ matches: q === '(pointer: fine)' ? fine : false })) }
 
-  it('clears the box and shows the full list again once the product is in the sale', async () => {
+  // Owner review 2026-12-01: the box clears, but the results stay exactly as they were until another search, so
+  // several products from one search can be added one after another.
+  it('clears the box but keeps the results on screen once the product is in the sale', async () => {
+    const host = await renderPOS()
+    await type(host, '004')
+    const before = cards(host).map((b) => b.getAttribute('aria-label'))
+    expect(before.length).toBeGreaterThan(3)
+    expect(before.length).toBeLessThan(GRID_PAGE)
+    await act(async () => { cards(host)[3].click() })
+    expect(input(host).value).toBe('')
+    const after = cards(host).map((b) => b.getAttribute('aria-label').replace(/ \(\d+ in sale\)$/, ''))
+    expect(after).toEqual(before)
+    expect(cards(host)[3].getAttribute('aria-label')).toBe(before[3] + ' (1 in sale)')
+    expect(host.textContent).toContain('Showing results for "004"')
+    expect(host.textContent).not.toContain('of 2,001 products')
+  })
+
+  it('adds the next product from the same results, and the box stays clear', async () => {
+    const host = await renderPOS()
+    await type(host, '004')
+    const before = cards(host).map((b) => b.getAttribute('aria-label'))
+    await act(async () => { cards(host)[0].click() })
+    await act(async () => { cards(host)[1].click() })
+    expect(input(host).value).toBe('')
+    expect(cards(host)[0].getAttribute('aria-label')).toBe(before[0] + ' (1 in sale)')
+    expect(cards(host)[1].getAttribute('aria-label')).toBe(before[1] + ' (1 in sale)')
+    expect(cards(host)).toHaveLength(before.length)
+  })
+
+  it('a new search replaces the kept results', async () => {
+    const host = await renderPOS()
+    await type(host, '004')
+    await act(async () => { cards(host)[0].click() })
+    await type(host, 'amox')
+    expect(cards(host).map((b) => b.getAttribute('aria-label'))).toEqual(['Add Amoxicillin 500mg'])
+    expect(host.textContent).not.toContain('Showing results for')
+  })
+
+  it('"Show all products" brings the full list back', async () => {
     const host = await renderPOS()
     await type(host, 'amoxicillin')
     await act(async () => { cards(host)[0].click() })
-    expect(input(host).value).toBe('')
+    const showAll = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show all products')
+    await act(async () => { showAll.click() })
     expect(cards(host)).toHaveLength(GRID_PAGE)
     expect(host.textContent).toContain('Showing ' + GRID_PAGE + ' of 2,001 products')
+    expect(host.textContent).not.toContain('Showing results for')
   })
 
   it('keeps the text when the add is refused (stock limit), so the product stays on screen', async () => {
@@ -141,5 +181,26 @@ describe('POS search clears after a product is picked', () => {
     await act(async () => { card.click() })
     expect(input(host).value).toBe('')
     expect(document.activeElement).not.toBe(input(host))
+  })
+})
+
+// The product card itself is clickable, not only its Add button.
+describe('POS product cards are clickable', () => {
+  const cardEls = (host) => [...host.querySelectorAll('[data-testid="pos-product-card"]')]
+
+  it('clicking the card adds the product and clears the box, keeping the results', async () => {
+    const host = await renderPOS()
+    await type(host, 'amoxicillin')
+    await act(async () => { cardEls(host)[0].click() })
+    expect(cards(host)[0].getAttribute('aria-label')).toBe('Add Amoxicillin 500mg (1 in sale)')
+    expect(input(host).value).toBe('')
+    expect(cardEls(host)).toHaveLength(1)
+  })
+
+  it('the Add button inside the card adds exactly one unit (no double add)', async () => {
+    const host = await renderPOS()
+    await type(host, 'amoxicillin')
+    await act(async () => { cards(host)[0].click() })
+    expect(cards(host)[0].getAttribute('aria-label')).toBe('Add Amoxicillin 500mg (1 in sale)')
   })
 })

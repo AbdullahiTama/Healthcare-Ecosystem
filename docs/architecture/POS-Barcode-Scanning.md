@@ -109,6 +109,39 @@ previous POS; the fourth checks what must not change.
 **Manual check:** search "para", tap a product: the box is empty and the full grid shows; on a desktop, type the next
 name straight away. Add a product until its stock is used up, search it, tap Add: the warning shows and the text stays.
 
+## Search results stay after a pick; clickable cards (2026-12-01)
+
+**Owner review (2026-12-01):** clearing the box after a pick (2026-11-19, above) also brought the full list back, so a
+cashier adding several products from one search ("para": tablets, syrup, suppository) searched again for each one.
+The box should clear, and the results should stay as they were until another search is typed. The whole product card
+should also be clickable, not only its Add button.
+
+**Fix (`POS.jsx`, app only, no database change):**
+
+- The box text (`search`) and the search the grid shows (`gridQuery`) are separate states. Typing sets both
+  (`searchFor`); a successful pick, an Enter-on-barcode add, and a camera or prompt scan clear only the box
+  (`clearSearchBox`). Nothing is refetched or re-sorted: the grid is the same memoised result for the same query.
+- A new search (typing, including deleting back to an empty box) replaces the results. An unknown scanned code goes
+  into both, as before.
+- A USB scan restores the grid to what it showed before the scanner typed (`snap.gridQuery`), so a scan never
+  leaves the grid filtered to its digits.
+- While the box is empty and the grid still shows an earlier search, a status line (`role="status"`, polite) reads
+  `Showing results for "…"` with a **Show all products** button, so the narrowed list is never unexplained.
+- The product card's whole surface adds the product. The Add button stays the keyboard and screen-reader control;
+  its click stops propagation so one tap adds one unit. The card has no `role` (a button inside a
+  `role="button"` is a nested interactive control); it is a larger pointer target, not a new control.
+- Refused adds (stock limit) keep the text, and focus returns to the box with a fine pointer only, both as before.
+
+**Tests:** `POS.search.test.jsx`: box cleared with the results unchanged and the status line shown; the next product
+added from the same results; a new search replacing them; Show all products; clicking the card body; one unit per
+Add click. The first four, and the card click, fail against the previous POS. The earlier test "clears the box and
+shows the full list again" was replaced: that behaviour is what the owner asked to change.
+
+**Manual check:** search "para", tap the second card: the box is empty, the same cards stay, the status line shows;
+tap another card: it is added without searching again. Type "amox": only amoxicillin shows. Tap Show all products:
+the full grid returns. Scan a barcode with a USB scanner while results are held: the product is added and the same
+results remain.
+
 ## If you hit this in the wild
 
 Update to a build containing the fix — no data is affected, the barcode was
