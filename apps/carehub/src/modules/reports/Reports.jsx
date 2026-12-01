@@ -14,6 +14,8 @@ import { expenseTotals, EXPENSE_PAYMENT_STATUSES } from '../expenses/expenseFilt
 import { purchaseRepository } from '../purchases/repositories'
 import { adrReportRepository } from '../adr/repositories'
 import { inPeriod, periodRange } from './periodFilter'
+import { computeProfit, productIdsOf } from './profit'
+import { profitRepository } from './repositories'
 import { businessDateOf } from '../../lib/businessDay'
 import { createSearchIndex } from '../pos/transactionSearch'
 import { isCompletedSale, saleNet, saleRefunded, paymentStatus } from '../pos/salesReport'
@@ -50,6 +52,8 @@ export default function Reports({ brand, role, perms, embedded = false }) {
   // Editing, refunding and deleting a completed sale is the Owner's alone, and
   // only from here. This only decides what is offered; the database enforces it.
   const canCorrect = role === 'Owner'
+  // Profit rests on cost prices: the Owner and roles allowed to see them (the database answers no one else).
+  const canSeeProfit = role === 'Owner' || !!perms?.canViewCostPrice
   const { data: settings } = useSettings(brand?.id)
   const clientsQuery = useClients(brand?.id)
   const catalog = useProductCatalog(canCorrect ? brand?.id : undefined)
@@ -74,6 +78,22 @@ export default function Reports({ brand, role, perms, embedded = false }) {
         saleRepository.getOpen(brand.id),
       ]).catch((e) => { console.error('[Reports] load failed:', e?.message); throw e })
       return { sales: sales || [], expenses: expenses || [], purchases: purchases || [], adrReports: adrReports || [], openSales: openSales || [] }
+    },
+  })
+  // The cost of what was sold, for Total Profit (Total-Profit.md): the database's record of each sale's costs
+  // (sale_costs), and today's costs for lines it does not cover. Read only for people who may see costs.
+  const profitQuery = useQuery({
+    queryKey: ['reports-profit', brand?.id, period, period === 'month' ? customMonth : null, reportQuery.dataUpdatedAt],
+    enabled: !!brand?.id && canSeeProfit && !!reportQuery.data,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { from, to } = periodRange({ period, month: customMonth })
+      const ids = productIdsOf(reportQuery.data?.sales || [])
+      const [recorded, currentCost] = await Promise.all([
+        profitRepository.getSaleCosts(brand.id, from, to),
+        ids.length ? profitRepository.getCurrentCosts(brand.id, ids) : {},
+      ]).catch((e) => { console.error('[Reports] profit sources failed:', e?.message); throw e })
+      return { recorded: recorded.bySale, recordedAvailable: recorded.available, currentCost }
     },
   })
   const loading = reportQuery.isLoading
@@ -111,7 +131,11 @@ export default function Reports({ brand, role, perms, embedded = false }) {
   // Like credit outstanding, the bills still to pay are every open expense, whatever its date.
   const unpaidExpenses = expenseTotals(expenses.filter(e => expensePaymentStatus(e) !== 'paid'))
   const totalPurchases = fPurchases.reduce((s, x) => s + (x.total_cost || 0), 0)
-  const netProfit = totalRevenue - totalExpenses - totalPurchases
+  // Total Profit: what the sales earned over the cost of what was sold (profit.js). Total Sales is a different figure:
+  // what the sales are worth. Net profit is Total Profit less the period's expenses. Stock bought (purchases) is not a
+  // cost until it sells, so it is shown on its own, not taken off (it used to be: revenue − expenses − purchases).
+  const profit = useMemo(() => (profitQuery.data ? computeProfit(fSales, profitQuery.data) : null), [fSales, profitQuery.data])
+  const netProfit = profit ? Math.round((profit.totalProfit - totalExpenses) * 100) / 100 : null
   const creditBalance = openSales.filter(s => s.is_credit && (s.balance || 0) > 0).reduce((s, x) => s + (x.balance || 0), 0)
 
   const byMethod = {}
@@ -132,12 +156,18 @@ export default function Reports({ brand, role, perms, embedded = false }) {
       ['Generated', new Date().toLocaleDateString('en-NG')],
       [],
       ['SUMMARY'],
-      ['Total Revenue', totalRevenue],
+      ['Total Sales', totalRevenue],
+      ...(profit ? [
+        ['Cost of Sales', profit.costOfSales],
+        ['Total Profit', profit.totalProfit],
+        ['Profit Margin (%)', profit.marginPct ?? ''],
+        ['Sales Without a Cost Price (not in profit)', profit.salesWithoutCost],
+      ] : []),
       ['Total Expenses', totalExpenses],
       ['Expenses Paid', periodExpenses.paid],
       ['Expenses Still To Pay (this period)', periodExpenses.outstanding],
-      ['Total Purchases', totalPurchases],
-      ['Net Profit', netProfit],
+      ['Stock Purchased (not a cost until sold)', totalPurchases],
+      ...(netProfit != null ? [['Net Profit (Total Profit - Expenses)', netProfit]] : []),
       ['Credit Outstanding', creditBalance],
       ['Unpaid Expenses (any date)', unpaidExpenses.outstanding],
       [],
@@ -220,20 +250,25 @@ export default function Reports({ brand, role, perms, embedded = false }) {
           {/* Summary cards */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: '14px', marginBottom: '20px' }}>
             <Card style={{ padding: '20px', borderLeft: `4px solid ${success}` }}>
-              <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>Total revenue</div>
+              <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>Total sales</div>
               <div style={{ fontSize: '28px', fontWeight: '900', color: success }}>{fmt(totalRevenue)}</div>
-              <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>{fSales.length} transactions{totalRefunded > 0 ? ` · after ${fmt(totalRefunded)} refunded` : ''}</div>
+              <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>{fSales.length} transactions · after discounts{totalRefunded > 0 ? ` and ${fmt(totalRefunded)} refunded` : ''}</div>
             </Card>
+            <ProfitCard canSee={canSeeProfit} query={profitQuery} profit={profit} />
             <Card style={{ padding: '20px', borderLeft: `4px solid ${danger}` }}>
-              <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>Total expenditure</div>
-              <div style={{ fontSize: '28px', fontWeight: '900', color: danger }}>{fmt(totalExpenses + totalPurchases)}</div>
-              <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>Expenses + purchases</div>
+              <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>Total expenses</div>
+              <div style={{ fontSize: '28px', fontWeight: '900', color: danger }}>{fmt(totalExpenses)}</div>
+              <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>Stock purchased: {fmt(totalPurchases)} (a cost only once it sells)</div>
             </Card>
-            <Card style={{ padding: '20px', borderLeft: `4px solid ${netProfit >= 0 ? tealDeep : danger}` }}>
-              <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>Net profit</div>
-              <div style={{ fontSize: '28px', fontWeight: '900', color: netProfit >= 0 ? tealDeep : danger }}>{fmt(netProfit)}</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: gray400, marginTop: '4px' }}>{netProfit >= 0 ? <><CheckCircle size={12} /> Profitable</> : <><AlertTriangle size={12} /> Loss</>}</div>
-            </Card>
+            {canSeeProfit && (
+              <Card style={{ padding: '20px', borderLeft: `4px solid ${netProfit == null || netProfit >= 0 ? tealDeep : danger}` }}>
+                <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>Net profit</div>
+                <div style={{ fontSize: '28px', fontWeight: '900', color: netProfit == null || netProfit >= 0 ? tealDeep : danger }}>{netProfit == null ? '…' : fmt(netProfit)}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: gray400, marginTop: '4px' }}>
+                  {netProfit == null ? 'Total profit − expenses' : netProfit >= 0 ? <><CheckCircle size={12} /> Total profit − expenses</> : <><AlertTriangle size={12} /> Loss: total profit − expenses</>}
+                </div>
+              </Card>
+            )}
             <Card style={{ padding: '20px', borderLeft: `4px solid ${warning}` }}>
               <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>Credit outstanding</div>
               <div style={{ fontSize: '28px', fontWeight: '900', color: warning }}>{fmt(creditBalance)}</div>
@@ -354,5 +389,57 @@ export default function Reports({ brand, role, perms, embedded = false }) {
         canCorrect={canCorrect} ledgerAvailable products={catalog.products} clients={clientsQuery.data || []} showToast={showToast} onChanged={invalidate} />
       <Toast msg={msg} type={toastType} />
     </div>
+  )
+}
+
+// Total Profit (Total-Profit.md): its value, margin and cost of sales; what it leaves out (sales without a cost price)
+// and what is estimated (no cost recorded when sold, today's cost used) are said under it, never hidden.
+function ProfitCard({ canSee, query, profit }) {
+  const head = <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>Total profit</div>
+  if (!canSee) {
+    return (
+      <Card style={{ padding: '20px', borderLeft: `4px solid ${border}` }}>
+        {head}
+        <div style={{ fontSize: '13px', color: gray500, marginTop: '6px', lineHeight: 1.5 }}>Shown to the Owner and roles allowed to see cost prices.</div>
+      </Card>
+    )
+  }
+  if (query.isError) {
+    return (
+      <Card style={{ padding: '20px', borderLeft: `4px solid ${danger}` }} role='alert'>
+        {head}
+        <div style={{ fontSize: '13px', color: gray600, margin: '6px 0 10px' }}>Profit could not be worked out.</div>
+        <TealBtn onClick={() => query.refetch()} style={{ padding: '6px 12px' }}>Try again</TealBtn>
+      </Card>
+    )
+  }
+  if (!profit) {
+    return (
+      <Card style={{ padding: '20px', borderLeft: `4px solid ${border}` }} aria-busy='true'>
+        {head}
+        <div role='status' style={{ fontSize: '13px', color: gray500, marginTop: '6px' }}>Working out profit…</div>
+      </Card>
+    )
+  }
+  const loss = profit.totalProfit < 0
+  return (
+    <Card style={{ padding: '20px', borderLeft: `4px solid ${loss ? danger : tealDeep}` }}>
+      {head}
+      <div style={{ fontSize: '28px', fontWeight: '900', color: loss ? danger : tealDeep }}>{fmt(profit.totalProfit)}</div>
+      <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>
+        Cost of sales {fmt(profit.costOfSales)}{profit.marginPct != null ? ` · ${profit.marginPct}% margin` : ''}
+      </div>
+      {profit.salesWithoutCost > 0 && (
+        <div style={{ display: 'flex', gap: 4, alignItems: 'flex-start', fontSize: '11.5px', color: warning, marginTop: '6px', lineHeight: 1.45 }}>
+          <AlertTriangle size={12} aria-hidden='true' style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>{fmt(profit.salesWithoutCost)} of sales ({profit.linesWithoutCost} item{profit.linesWithoutCost === 1 ? '' : 's'}) have no cost price and are not in this figure.</span>
+        </div>
+      )}
+      {profit.estimatedLines > 0 && (
+        <div style={{ fontSize: '11.5px', color: gray500, marginTop: '4px', lineHeight: 1.45 }}>
+          {profit.estimatedLines} item{profit.estimatedLines === 1 ? ' uses' : 's use'} today&apos;s cost price: no cost was recorded when {profit.estimatedLines === 1 ? 'it was' : 'they were'} sold.
+        </div>
+      )}
+    </Card>
   )
 }

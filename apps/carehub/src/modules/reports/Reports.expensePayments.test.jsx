@@ -18,6 +18,7 @@ vi.mock('../pos/repositories', () => ({
 }))
 vi.mock('../expenses/repositories', () => ({ expenseRepository: { getAll: vi.fn(async () => h.expenses) } }))
 vi.mock('../purchases/repositories', () => ({ purchaseRepository: { getAll: vi.fn(async () => []) } }))
+vi.mock('./repositories', () => ({ profitRepository: { getSaleCosts: vi.fn(async () => ({ available: true, bySale: {} })), getCurrentCosts: vi.fn(async () => ({})) } }))
 vi.mock('../adr/repositories', () => ({ adrReportRepository: { getReports: vi.fn(async () => []) } }))
 vi.mock('../../hooks/queries', () => ({ useSettings: vi.fn(() => ({ data: {} })), useClients: vi.fn(() => ({ data: [] })) }))
 vi.mock('../inventory/hooks/useProductCatalog', () => ({ useProductCatalog: vi.fn(() => ({ products: [] })) }))
@@ -31,7 +32,7 @@ async function mount(perms = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
   await act(async () => { root.render(<QueryClientProvider client={qc}><Reports brand={{ id: 'biz-1', name: 'Pharm' }} role='Owner' perms={perms} embedded /></QueryClientProvider>) })
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+  for (let i = 0; i < 4; i++) await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
 }
 
 beforeEach(() => {
@@ -52,7 +53,7 @@ describe('Financial Reports: expense payment status', () => {
     expect(group.textContent).toContain('Total ₦73,000')
     expect(group.textContent).toContain('Paid ₦55,000')
     expect(group.textContent).toContain('Still to pay ₦18,000 (2 expenses)')
-    expect(card('Total expenditure').textContent).toContain('₦73,000')
+    expect(card('Total expenses').textContent).toContain('₦73,000')
     expect(card('Net profit').textContent).toContain('73,000')
     expect(card('Net profit').textContent).toContain('Loss')
   })
