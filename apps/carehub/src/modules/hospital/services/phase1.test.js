@@ -5,8 +5,10 @@ import { serviceStates, unitProblem, unitTree, unitPath, parentChoices, assignab
 
 describe('hospitalAccessFrom', () => {
   it('reads the database answer, and anything malformed as no answer (the registry then decides)', () => {
-    expect(hospitalAccessFrom({ modules: ['triage', 3], can_configure: true })).toEqual({ modules: ['triage'], canConfigure: true })
-    expect(hospitalAccessFrom([{ modules: [], can_configure: 'yes' }])).toEqual({ modules: [], canConfigure: false })
+    expect(hospitalAccessFrom({ modules: ['triage', 3], can_configure: true })).toEqual({ modules: ['triage'], canConfigure: true, services: [] })
+    expect(hospitalAccessFrom([{ modules: [], can_configure: 'yes' }])).toEqual({ modules: [], canConfigure: false, services: [] })
+    // The extended services the hospital provides (carehub_20270220).
+    expect(hospitalAccessFrom({ modules: ['doctor'], can_configure: false, services: ['inpatient', 7] })).toEqual({ modules: ['doctor'], canConfigure: false, services: ['inpatient'] })
     expect(hospitalAccessFrom(null)).toBeUndefined()
     expect(hospitalAccessFrom({ can_configure: true })).toBeUndefined()
   })

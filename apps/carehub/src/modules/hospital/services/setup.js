@@ -10,6 +10,14 @@ export const SERVICES = [
   { key: 'radiology', label: 'Radiology', modules: 'Imaging' },
 ]
 
+/** The extended services' states (carehub_20270220): a service with no row is off. */
+export function extendedServiceStates(rows = [], keys = ['inpatient', 'procedures', 'referrals', 'chronic_care']) {
+  const out = {}
+  for (const k of keys) out[k] = false
+  for (const r of rows || []) if (r && r.service in out) out[r.service] = r.enabled === true
+  return out
+}
+
 /** Each service's state; a service with no row is on (hospital_service_enabled). */
 export function serviceStates(rows = []) {
   const out = {}

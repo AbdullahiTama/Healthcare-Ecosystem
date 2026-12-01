@@ -155,7 +155,7 @@ describe('useHospitalAccess', () => {
   }
   it('asks hospitals and laboratories only, and reads the answer', async () => {
     const request = { myAccess: vi.fn(async () => ({ modules: ['triage'], can_configure: false })) }
-    expect(await run({ id: 'b', business_type: 'hospital' }, request)).toEqual({ loaded: true, access: { modules: ['triage'], canConfigure: false } })
+    expect(await run({ id: 'b', business_type: 'hospital' }, request)).toEqual({ loaded: true, access: { modules: ['triage'], canConfigure: false, services: [] } })
     act(() => root.unmount()); host.remove()
     expect(await run({ id: 'p', business_type: 'pharmacy' }, request)).toEqual({ loaded: true, access: undefined })
     expect(request.myAccess).toHaveBeenCalledTimes(1)

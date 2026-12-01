@@ -323,7 +323,12 @@ export function hospitalErrorMessage(error, fallback) {
 export function hospitalAccessFrom(raw) {
   const a = Array.isArray(raw) ? raw[0] : raw
   if (!a || typeof a !== 'object' || !Array.isArray(a.modules)) return undefined
-  return { modules: a.modules.filter((m) => typeof m === 'string'), canConfigure: a.can_configure === true }
+  return {
+    modules: a.modules.filter((m) => typeof m === 'string'),
+    canConfigure: a.can_configure === true,
+    // The extended services the hospital provides (carehub_20270220); absent before that migration.
+    services: Array.isArray(a.services) ? a.services.filter((s) => typeof s === 'string') : [],
+  }
 }
 
 /** The vitals record_hospital_triage takes, from Triage's form fields. */

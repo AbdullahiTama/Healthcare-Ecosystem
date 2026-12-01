@@ -77,6 +77,12 @@ export function createHospitalRepository(request = sbFetch) {
       return rpc('hospital_clinicians', { p_business_id: businessId })
     },
 
+    /** The facility's active rooms (theatres, procedure rooms) and other units, for scheduling a procedure. */
+    procedureUnits(businessId) {
+      return request(`hospital_units?business_id=eq.${businessId}&active=is.true&kind=in.(department,unit,room,service_point,ward)` +
+        `&select=id,name,kind,parent_id&order=name.asc`)
+    },
+
     /** The facility's active departments, units, wards and service points, for choosing a visit's unit. */
     visitUnits(businessId) {
       return request(`hospital_units?business_id=eq.${businessId}&active=is.true&kind=in.(department,unit,ward,service_point)` +
@@ -513,6 +519,158 @@ export function createHospitalRepository(request = sbFetch) {
     },
     acknowledgeHandover({ handoverId, note = null }) {
       return rpc('acknowledge_handover', { p_id: handoverId, p_note: note })
+    },
+
+    // ── Extended hospital services (carehub_20270220; docs/architecture/Hospital-Extended-Services.md) ──
+    setExtendedService({ businessId, service, enabled }) {
+      return rpc('hospital_set_extended_service', { p_business_id: businessId, p_service: service, p_enabled: !!enabled })
+    },
+    bedBoard(businessId) {
+      return rpc('hospital_bed_board', { p_business_id: businessId })
+    },
+    inpatients({ businessId, wardId = null }) {
+      return rpc('hospital_inpatients', { p_business_id: businessId, p_ward_unit_id: wardId })
+    },
+    admission(admissionId) {
+      return rpc('hospital_admission', { p_admission_id: admissionId })
+    },
+    /** details: reason, urgency, requested_ward_id, requested_ward_note. */
+    requestAdmission({ patientId, details }) {
+      return rpc('hospital_request_admission', { p_encounter_id: patientId, p_details: details })
+    },
+    /** decision 'approve' (details: ward_unit_id, bed_unit_id, attending_staff_id, note) or 'decline' (details: note). */
+    decideAdmission({ admissionId, decision, details = {} }) {
+      return rpc('hospital_decide_admission', { p_admission_id: admissionId, p_decision: decision, p_details: details })
+    },
+    cancelAdmission({ admissionId, reason }) {
+      return rpc('hospital_cancel_admission', { p_admission_id: admissionId, p_reason: reason })
+    },
+    allocateBed({ admissionId, bedId }) {
+      return rpc('hospital_allocate_bed', { p_admission_id: admissionId, p_bed_unit_id: bedId })
+    },
+    releaseBed({ admissionId, reason }) {
+      return rpc('hospital_release_bed', { p_admission_id: admissionId, p_reason: reason })
+    },
+    /** details: to_ward_unit_id, to_bed_unit_id, reason, condition_summary, outstanding_actions. */
+    transferPatient({ admissionId, details }) {
+      return rpc('hospital_transfer_patient', { p_admission_id: admissionId, p_details: details })
+    },
+    setBedState({ bedId, state, note = null }) {
+      return rpc('hospital_set_bed_state', { p_bed_unit_id: bedId, p_state: state, p_note: note })
+    },
+    medicationChart(admissionId) {
+      return rpc('hospital_medication_chart', { p_admission_id: admissionId })
+    },
+    /** details: outcome, administered_at, scheduled_for, dose_given, route, reason. */
+    recordAdministration({ itemId, details }) {
+      return rpc('hospital_record_administration', { p_item_id: itemId, p_details: details })
+    },
+    voidAdministration({ administrationId, reason }) {
+      return rpc('hospital_void_administration', { p_administration_id: administrationId, p_reason: reason })
+    },
+    dischargeSummary(admissionId) {
+      return rpc('hospital_discharge_summary', { p_admission_id: admissionId })
+    },
+    startDischargeSummary(admissionId) {
+      return rpc('hospital_start_discharge_summary', { p_admission_id: admissionId })
+    },
+    /** payload: hospital_course, instructions, follow_up_plan, items[], medications[] (each list replaced whole). */
+    saveDischargeSummary({ summaryId, payload }) {
+      return rpc('hospital_save_discharge_summary', { p_summary_id: summaryId, p_payload: payload })
+    },
+    signDischargeSummary(summaryId) {
+      return rpc('hospital_sign_discharge_summary', { p_summary_id: summaryId })
+    },
+    addDischargeAddendum({ summaryId, kind, body, reason = null }) {
+      return rpc('hospital_add_discharge_addendum', { p_summary_id: summaryId, p_kind: kind, p_body: body, p_reason: reason })
+    },
+    /** details: destination (home | other_facility | against_advice | deceased), note. */
+    dischargePatient({ admissionId, details }) {
+      return rpc('hospital_discharge_patient', { p_admission_id: admissionId, p_details: details })
+    },
+    /** filter: status ('open' | a status), encounter_id, admission_id. */
+    procedures({ businessId, filter = {} }) {
+      return rpc('hospital_procedures_list', { p_business_id: businessId, p_filter: filter })
+    },
+    procedure(procedureId) {
+      return rpc('hospital_procedure', { p_procedure_id: procedureId })
+    },
+    /** details: name, code, indication, urgency, unit_id. */
+    requestProcedure({ patientId, details }) {
+      return rpc('hospital_request_procedure', { p_encounter_id: patientId, p_details: details })
+    },
+    /** details: starts_at, duration_minutes, unit_id, performer_staff_id, reason (when moving it). */
+    scheduleProcedure({ procedureId, details }) {
+      return rpc('hospital_schedule_procedure', { p_procedure_id: procedureId, p_details: details })
+    },
+    /** details: fit_to_proceed, summary, answers (the hospital's checklist). */
+    assessProcedure({ procedureId, details }) {
+      return rpc('hospital_assess_procedure', { p_procedure_id: procedureId, p_details: details })
+    },
+    /** details: given_by, given_by_name, relationship, method, risks_discussed, document_ref. */
+    recordProcedureConsent({ procedureId, details }) {
+      return rpc('hospital_record_procedure_consent', { p_procedure_id: procedureId, p_details: details })
+    },
+    withdrawProcedureConsent({ consentId, reason }) {
+      return rpc('hospital_withdraw_procedure_consent', { p_consent_id: consentId, p_reason: reason })
+    },
+    startProcedure({ procedureId, consentExceptionReason = null }) {
+      return rpc('hospital_start_procedure', { p_procedure_id: procedureId, p_details: consentExceptionReason ? { consent_exception_reason: consentExceptionReason } : {} })
+    },
+    /** details: note_title, note_body, outcome. */
+    completeProcedure({ procedureId, details }) {
+      return rpc('hospital_complete_procedure', { p_procedure_id: procedureId, p_details: details })
+    },
+    cancelProcedure({ procedureId, reason }) {
+      return rpc('hospital_cancel_procedure', { p_procedure_id: procedureId, p_reason: reason })
+    },
+    /** details: observed_at, items [{ code, label, value, unit }], note. */
+    recordProcedureObservations({ procedureId, details }) {
+      return rpc('hospital_record_procedure_observations', { p_procedure_id: procedureId, p_details: details })
+    },
+    /** filter: box ('all' | 'outgoing' | 'incoming'), status ('open' | a status), encounter_id. */
+    referrals({ businessId, filter = {} }) {
+      return rpc('hospital_referrals_list', { p_business_id: businessId, p_filter: filter })
+    },
+    /** details: destination_kind, destination_unit_id | destination_name, reason, clinical_summary, urgency. */
+    createReferral({ patientId, details }) {
+      return rpc('hospital_create_referral', { p_encounter_id: patientId, p_details: details })
+    },
+    /** action: acknowledge | accept | decline | complete | cancel. */
+    referralAction({ referralId, action, note = null }) {
+      return rpc('hospital_referral_action', { p_referral_id: referralId, p_action: action, p_note: note })
+    },
+    registers(businessId) {
+      return rpc('hospital_registers', { p_business_id: businessId })
+    },
+    registerPatient({ businessId, clientId }) {
+      return rpc('hospital_register_patient', { p_business_id: businessId, p_client_id: clientId })
+    },
+    enrolInRegister({ businessId, clientId, registerKey, details = {} }) {
+      return rpc('hospital_register_enrol', { p_business_id: businessId, p_client_id: clientId, p_register_key: registerKey, p_details: details })
+    },
+    endEnrolment({ enrolmentId, reason }) {
+      return rpc('hospital_register_end', { p_enrolment_id: enrolmentId, p_reason: reason })
+    },
+    /** details: kind, item_code, value, unit, note, performed_at, encounter_id. */
+    recordRegisterEntry({ enrolmentId, details }) {
+      return rpc('hospital_register_record', { p_enrolment_id: enrolmentId, p_details: details })
+    },
+    voidRegisterEntry({ entryId, reason }) {
+      return rpc('hospital_register_void_entry', { p_entry_id: entryId, p_reason: reason })
+    },
+    careGaps({ businessId, registerKey = null }) {
+      return rpc('hospital_register_gaps', { p_business_id: businessId, p_register_key: registerKey })
+    },
+    createRecalls({ businessId, registerKey = null }) {
+      return rpc('hospital_create_recalls', { p_business_id: businessId, p_register_key: registerKey })
+    },
+    recalls({ businessId, status = 'open' }) {
+      return rpc('hospital_recalls_list', { p_business_id: businessId, p_status: status })
+    },
+    /** action: book (details.appointment_id) | done | cancel (details.note). */
+    recallAction({ recallId, action, details = {} }) {
+      return rpc('hospital_recall_action', { p_recall_id: recallId, p_action: action, p_details: details })
     },
 
     /** Lab requests of the business, newest first, with the patient's name and number. */

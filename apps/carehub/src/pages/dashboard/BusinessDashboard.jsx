@@ -70,6 +70,10 @@ const Imaging = lazy(() => import('./hospital/Imaging'))
 const HospitalSetup = lazy(() => import('../../modules/hospital/HospitalSetup'))
 const PatientRecord = lazy(() => import('../../modules/hospital/PatientRecord'))
 const CareCoordination = lazy(() => import('../../modules/hospital/care/CareCoordination'))
+const InpatientWorkspace = lazy(() => import('../../modules/hospital/extended/InpatientWorkspace'))
+const ProceduresWorkspace = lazy(() => import('../../modules/hospital/extended/ProceduresWorkspace'))
+const ReferralsWorkspace = lazy(() => import('../../modules/hospital/extended/ReferralsWorkspace'))
+const ChronicCareWorkspace = lazy(() => import('../../modules/hospital/extended/ChronicCareWorkspace'))
 const Consultation = lazy(() => import('../../modules/consultation/Consultation'))
 const Overview = lazy(() => import('../../modules/overview/Overview'))
 const AdrReportPage = lazy(() => import('../../modules/adr/AdrReportPage'))
@@ -83,7 +87,7 @@ const PAGE_TITLES = {
   clients: 'Clients', appointments: 'Appointments', consultation: 'Consultations',
   expenses: 'Expenses', debts: 'Debts', purchases: 'Purchases', demand: 'Demand',
   staff: 'Staff', reports: 'Financial Reports', settings: 'Settings', carefind: 'CareFind Profile',
-  reception: 'Reception', triage: 'Triage', doctor: 'Doctor Consultation', rx_inbox: 'Prescription Inbox', 'hospital-setup': 'Hospital Setup', 'patient-records': 'Patient Records', care: 'Care Coordination',
+  reception: 'Reception', triage: 'Triage', doctor: 'Doctor Consultation', rx_inbox: 'Prescription Inbox', 'hospital-setup': 'Hospital Setup', 'patient-records': 'Patient Records', care: 'Care Coordination', inpatient: 'Wards & Inpatients', procedures: 'Procedures', referrals: 'Referrals', 'chronic-care': 'Chronic Care',
   overview: 'Overview', 'adr-reports': 'Pharmacovigilance (ADR)', ecommerce: 'Online Store',
   discovery: 'Facility Discovery', activity: 'Live Field Activity', representatives: 'Representatives', 'company-account': 'My company account',
 }
@@ -334,6 +338,10 @@ function BusinessDashboardContent() {
               <Route path='lab' element={guard('lab', <><TopBar title='Laboratory' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Lab {...pageProps} /></div></>)} />
               <Route path='patient-records' element={guard('patient-records', <><TopBar title='Patient Records' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><PatientRecord brand={brand} role={role} modules={hospital.access?.modules ?? (perms?.nav || [])} /></div></>)} />
               <Route path='care' element={guard('care', <><TopBar title='Care Coordination' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><CareCoordination businessId={brand?.id} modules={hospital.access?.modules ?? (perms?.nav || [])} canConfigure={!!hospital.access?.canConfigure} /></div></>)} />
+              <Route path='inpatient' element={guard('inpatient', <><TopBar title='Wards & Inpatients' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><InpatientWorkspace businessId={brand?.id} modules={hospital.access?.modules || []} isOwner={role === 'Owner'} /></div></>)} />
+              <Route path='procedures' element={guard('procedures', <><TopBar title='Procedures' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><ProceduresWorkspace businessId={brand?.id} modules={hospital.access?.modules || []} /></div></>)} />
+              <Route path='referrals' element={guard('referrals', <><TopBar title='Referrals' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><ReferralsWorkspace businessId={brand?.id} modules={hospital.access?.modules || []} /></div></>)} />
+              <Route path='chronic-care' element={guard('chronic-care', <><TopBar title='Chronic Care' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><ChronicCareWorkspace businessId={brand?.id} modules={hospital.access?.modules || []} /></div></>)} />
               <Route path='hospital-setup' element={guard('hospital-setup', <><TopBar title='Hospital Setup' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><HospitalSetup brand={brand} /></div></>)} />
               <Route path='imaging' element={guard('imaging', <><TopBar title='Imaging / Radiology' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Imaging {...pageProps} /></div></>)} />
               <Route path='*' element={<Navigate to={'/dashboard/' + landing} replace />} />

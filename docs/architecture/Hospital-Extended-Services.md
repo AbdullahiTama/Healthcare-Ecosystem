@@ -147,23 +147,58 @@ The database checks only the shape. An item with no interval is never reported a
 | `hospital_service_enabled` | New services default off. |
 | `hospital_my_access` | Adds `services`. |
 | `hospital_config_shape_problem` | Adds `form/procedure_checklist` and `template/register.*`. |
+| `hospital_job_generate` (continuity job) | A visit closed as `admitted_to_ward` gets no post-consultation message (the stay's discharge gets the post-discharge one). |
 
 The `hospital_services`, `encounters.source` and audit-event check constraints are widened. Nothing else existing changes. The trigger on `consultations` is new: AFTER INSERT, and it does nothing while the services are off.
 
-## 11. Tests
+## 11. The app
 
-`apps/carefind/src/test/hospital/hospitalExtendedServices.db.test.js` (PGlite, the real migrations and roles):
-- bed conflicts (same bed twice; two beds for one patient; an occupied bed out of service);
-- transfer (documented; the scope follows the ward);
-- discharge, incomplete discharge, and medication reconciliation (unreconciled, missing item, signed immutability);
-- MAR rules (prescribing / dispensing / administration separation);
-- referral lifecycle and procedure lifecycle;
-- service activation;
-- unauthorized access, and tenant and facility isolation.
+Four screens, each in the menu only where its service is on (`hospital_my_access.services`) and only for the roles that use it; never granted by a role (`access: 'hospital-service'` in `lib/permissions.js`):
 
-The app's screens have their own tests.
+| Screen | Path | Who | What |
+|---|---|---|---|
+| **Wards & Inpatients** | `/dashboard/inpatient` | Reception, Nurse, Doctor | **Inpatients:** requests waiting for a decision and admitted patients, flagged when waiting for a bed, with no doctor review today, or with a summary started. **Bed board:** per ward, occupancy and bed states; an out-of-service bed asks why. **A stay:** approve (ward, free bed) or decline, withdraw, allocate, transfer (reason; condition when the ward changes), release in error, the medication chart, the discharge summary, and discharge (destination). |
+| **Procedures** | `/dashboard/procedures` | Reception, Nurse, Doctor | Open, completed and cancelled lists; request; schedule; assessment (with the hospital's checklist); consent and its withdrawal; start (consent, or a written exception); complete with the procedure note; post-procedure observations; the trail. |
+| **Referrals** | `/dashboard/referrals` | Reception, Doctor | Open, received and all referrals; new referral (internal unit or another facility); acknowledge, accept, decline (reason), outcome, cancel (reason). |
+| **Chronic Care** | `/dashboard/chronic-care` | Reception, Nurse, Doctor | **Patient** (nursing, doctors): enrol, record entries, mark one entered in error, end an enrolment; gaps shown per register. **Care gaps** and **Recalls** (also Reception): create recalls, link the appointment, done, cancel. |
+| **Hospital Setup › Extended services** | `/dashboard/hospital-setup` | Configurers | Switch the four services; the pre-procedure checklist; registers (new, or a blank example), each drafted, approved and activated. |
 
-## 12. Remaining
+**Shared app code:**
+- `modules/hospital/extended/`: the screens;
+- `services/extended.js`: labels, actions per role and state, form checks;
+- `repositories/index.js` and `repositories/setup.js`: the database calls.
+
+Every part has:
+- loading, error-with-retry and empty states;
+- 44 px targets and statuses written as text;
+- tables with captions;
+- layouts that wrap at phone width.
+
+## 12. Tests
+
+| What | Where | Count |
+|---|---|---|
+| Services off by default and switched by configurers; requests (who, once, ward); the consultation trigger; decisions (reception, other nurses refused; the ward's lead nurse; ward required); the inpatient visit and the earlier visit's closure; decline back to the doctor; bed conflicts (occupied, wrong ward, second bed, cleaning, occupied out of service; a second open allocation refused by the database even for its owner; no API writes); bed board and list by role; transfer (reason, condition, bed and ward move, scope follows the ward); medication administration (pharmacist and reception refused, take-home, pending, given only when supplied, reasons, future times, duplicate scheduled dose, voids, immutable even for the owner, no change to prescription or dispensing, the nurse cannot prescribe or dispense); discharge (refused without a signed summary, reconciliation seeded from the stay, signing refused while incomplete or a medicine is missing, signed summary and lines immutable even for the owner, corrections with a reason, a procedure in progress blocks discharge, bed released and visit closed); procedure lifecycle (who, overlap, reschedule reason, assessment, checklist, consent, exception, observations, signed note, trail immutable, reception without clinical content); referral lifecycle (internal with unit restriction, external from the consultation, reception records the reply); registers (shape at approval, enrolment, gaps from intervals, recalls idempotent and closed by entries, voids reopen gaps); isolation (another hospital, a pharmacy owner, anon, the lab technician; another hospital's ward); the continuity job's exclusion | `apps/carefind/src/test/hospital/hospitalExtendedServices.db.test.js` (PGlite, real roles) | 26 |
+| Earlier hospital DB suites, unchanged | `apps/carefind/src/test/hospital/*.db.test.js` | 226 |
+| Screens: lists by role, states, request, approval with ward and bed, transfer checks, bed note; chart; discharge summary signing and addenda; procedure start; referral decline; chronic care by role and recording; setup switch and example | `modules/hospital/extended/ExtendedServices.test.jsx` | 15 |
+| Rules, requests, navigation | `services/extended.test.js`, `repositories/extended.test.js`, `lib/__tests__/permissions.hospital.test.js` | 27 |
+
+**Results (before release):**
+- Hospital DB suites: 16 files, 252 tests.
+- CareHub: 4305 tests; lint 0 errors; build OK.
+
+**Manual test plan (after the apply and deploy), on the QA hospital:**
+1. **Hospital Setup (Owner):** switch on the four services. Under Departments & wards, add Ward A with a room and two beds, and Ward B with one bed. Start the Hypertension example, give Blood pressure a 30-day interval, approve and activate it.
+2. **Admission:** as the Doctor, consult a patient with disposition **Admit**. They appear under Waiting for a decision. Approve onto Ward A, bed A1. The earlier visit is closed as admitted to ward.
+3. **Bed conflict:** request a second patient; try bed A1: refused (occupied). Allocate A2.
+4. **Transfer:** as the Nurse, transfer the first patient to Ward B without a condition: refused. Add it: the bed board shows the move.
+5. **Medication:** prescribe a ward medicine. Before the pharmacy supplies it, "Given" is refused. Dispense it, chart a dose as given, then mark it entered in error.
+6. **Discharge:** try to discharge: refused. Start the summary; signing is refused until diagnoses, instructions, follow-up and every medicine are decided. Sign it, then discharge home. The bed is free.
+7. **Procedure:** request, schedule, assess, record consent, start, complete with a note.
+8. **Referral:** refer to Cardiology; as a doctor of Cardiology, acknowledge, accept and record the outcome.
+9. **Chronic care:** enrol a patient; Care gaps lists Blood pressure; create recalls; record a reading; the recall is done.
+
+## 13. Remaining
 
 - **The patient timeline** still shows admission and referral from the consultation only; the new records are shown on their own screens.
 - **Recall messages to patients** (a fixed-wording continuity purpose) are not built; recalls are worked by Reception.

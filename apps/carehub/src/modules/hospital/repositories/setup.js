@@ -106,6 +106,18 @@ export function createHospitalSetupRepository(request = sbFetch) {
         body: json({ p_version_id: versionId, p_action: action, ...(note != null ? { p_note: note } : {}) }) })
     },
 
+    // Extended services (carehub_20270220; docs/architecture/Hospital-Extended-Services.md): switched on and off through
+    // the database function (they are off by default), and their configuration: the procedure checklist and the
+    // chronic disease registers.
+    setExtendedService(businessId, service, enabled) {
+      return request('rpc/hospital_set_extended_service', { method: 'POST', body: json({ p_business_id: businessId, p_service: service, p_enabled: !!enabled }) })
+    },
+    extendedConfigVersions(businessId) {
+      return request(`hospital_config_versions?business_id=eq.${businessId}` +
+        '&or=(and(config_type.eq.form,config_key.eq.procedure_checklist),and(config_type.eq.template,config_key.like.register.*))' +
+        '&select=id,config_type,config_key,version,status,definition,change_note,created_by_name,created_at,approved_by_name,approved_at,activated_at&order=config_key.asc,version.desc')
+    },
+
     // Report templates (carehub_20270217; docs/architecture/Hospital-Radiology-and-Reports.md): report_layout versions,
     // with the review state and whether the signed-in member is an author (four-eyes), from the database.
     reportTemplates(businessId) {

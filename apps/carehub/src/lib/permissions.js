@@ -6,7 +6,7 @@ import {
   Truck, Search, Building2, User, BarChart2, Settings, UserCheck, Activity,
   Stethoscope, Pill, Microscope, Scan, Radio, FileText, Factory, Boxes, Map as MapIcon, Mail,
   ClipboardList, LayoutDashboard, Layers, AlertTriangle, FileCheck, CalendarClock, Store,
-  MapPin, ListChecks, Sliders, ArrowLeftRight, Wallet, BookOpen, Hospital, FolderOpen,
+  MapPin, ListChecks, Sliders, ArrowLeftRight, Wallet, BookOpen, Hospital, FolderOpen, BedDouble, Syringe, Send, HeartPulse,
 } from 'lucide-react'
 
 export const ROLES = {
@@ -373,6 +373,12 @@ export const MODULES = {
   // Appointments, tasks, handover, staff messages and patient contact (carehub_20270219): any hospital clinical role;
   // each tab inside shows only what that role's modules allow.
   care: { label: 'Care Coordination', icon: CalendarClock, types: HOSPITAL_TYPES, section: 'clinical', access: 'hospital-clinical' },
+  // Extended hospital services (carehub_20270220). Each is shown only where the hospital has turned its service on
+  // (hospital_my_access.services) and to the clinical modules the database lets use it; never granted by a role.
+  inpatient: { label: 'Wards & Inpatients', icon: BedDouble, types: HOSPITAL_TYPES, section: 'clinical', access: 'hospital-service', service: 'inpatient', serviceModules: ['reception', 'triage', 'doctor'] },
+  procedures: { label: 'Procedures', icon: Syringe, types: HOSPITAL_TYPES, section: 'clinical', access: 'hospital-service', service: 'procedures', serviceModules: ['reception', 'triage', 'doctor'] },
+  referrals: { label: 'Referrals', icon: Send, types: HOSPITAL_TYPES, section: 'clinical', access: 'hospital-service', service: 'referrals', serviceModules: ['reception', 'doctor'] },
+  'chronic-care': { label: 'Chronic Care', icon: HeartPulse, types: HOSPITAL_TYPES, section: 'clinical', access: 'hospital-service', service: 'chronic_care', serviceModules: ['reception', 'triage', 'doctor'] },
   // The rep's own field tool: check in, log visits, their reports. The key stays `activity` so stored role
   // permissions keep working.
   activity: { label: 'Field', icon: Radio, types: ENTERPRISE_TYPES, section: 'field' },
@@ -431,7 +437,7 @@ const NAV_ORDER = {
    default: ['overview', 'dashboard', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'appointments', 'consultation', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'settings'],
     // Clinics lead with the appointment book and consultation notes.
     clinic: ['overview', 'dashboard', 'appointments', 'consultation', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'settings'],
-    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'patient-records', 'care', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'hospital-setup', 'settings'],
+    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'patient-records', 'care', 'inpatient', 'procedures', 'referrals', 'chronic-care', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'hospital-setup', 'settings'],
     enterprise: ['overview', 'dashboard', 'activity', 'field-reports', 'field-map', 'field-customers', 'field-checkins', 'field-approvals', 'field-places', 'field-fields', 'discovery', 'orders', 'warehouses', 'stock', 'mastercatalog', 'transfers', 'staff', 'representatives', 'company-account', 'territories', 'messages', 'wallet', 'reports', 'adr-reports', 'pv-tracker', 'carefind', 'ecommerce', 'settings'],
 }
 
@@ -498,6 +504,13 @@ function accessAllows(module, { role, perms, context = {} }) {
   if (module.access === 'owner') return role === 'Owner'
   if (module.access === 'place-reviewer') return role === 'Owner' || isManagerRole(role)
   if (module.access === 'field-manager') return canSeeAllActivity({ isOwner: role === 'Owner', role, perms })
+  // Off unless the database says the service is on and the person has a module that uses it (no fallback: the
+  // extended services are off by default, so a failed access call shows nothing rather than a screen that refuses).
+  if (module.access === 'hospital-service') {
+    const a = context.hospitalAccess
+    return !!a && Array.isArray(a.services) && a.services.includes(module.service)
+      && module.serviceModules.some((m) => Array.isArray(a.modules) && a.modules.includes(m))
+  }
   if (module.access === 'hospital-clinical') {
     if (context.hospitalAccess) return Array.isArray(context.hospitalAccess.modules) && context.hospitalAccess.modules.length > 0
     return role === 'Owner' || CLINICAL_MODULES.some((m) => perms.nav?.includes(m))
@@ -518,7 +531,7 @@ export const REP_ACCOUNT_HIDDEN = ['overview', 'locations', 'mastercatalog', 'ca
 
 // context: { isMainAccount, accountKind, isRepresentative, hospitalAccess } from the signed-in account
 // (BusinessDashboard). Omitted, it changes nothing, so callers that do not know it (role editor, eligibility checks)
-// keep today's answer. hospitalAccess = { modules, canConfigure } is the database's own answer
+// keep today's answer. hospitalAccess = { modules, canConfigure, services } is the database's own answer
 // (hospital_my_access): when present, a clinical module or Hospital Setup shows only if the database also allows it,
 // so a service switched off, or a role the database does not recognise, never shows a screen that would load nothing.
 export const HOSPITAL_SCOPED = new Set(['reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'hospital-setup'])

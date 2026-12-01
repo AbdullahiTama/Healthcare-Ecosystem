@@ -92,3 +92,25 @@ describe('Patient Records (patient and encounter foundation)', () => {
     expect(MODULES['patient-records'].access).toBe('hospital-clinical')
   })
 })
+
+describe('extended services (carehub_20270220): shown only where the service is on, to the modules that use it', () => {
+  const EXT = ['inpatient', 'procedures', 'referrals', 'chronic-care']
+  const nav = (role, access) => ids(getNavItems(role, 'hospital', {}, access ? { hospitalAccess: access } : {})).filter((id) => EXT.includes(id))
+  it('hidden without the database answer, and while the services are off (the default)', () => {
+    expect(nav('Owner')).toEqual([])
+    expect(nav('Owner', { modules: ['reception', 'triage', 'doctor'], canConfigure: true, services: [] })).toEqual([])
+  })
+  it('each follows its own service and the person\'s modules', () => {
+    const on = ['inpatient', 'procedures', 'referrals', 'chronic_care']
+    expect(nav('Doctor', { modules: ['doctor'], canConfigure: false, services: on })).toEqual(EXT)
+    expect(nav('Receptionist', { modules: ['reception'], canConfigure: false, services: on })).toEqual(EXT)
+    expect(nav('Nurse', { modules: ['triage'], canConfigure: false, services: on })).toEqual(['inpatient', 'procedures', 'chronic-care'])
+    expect(nav('Lab Technician', { modules: ['lab'], canConfigure: false, services: on })).toEqual([])
+    expect(nav('Doctor', { modules: ['doctor'], canConfigure: false, services: ['referrals'] })).toEqual(['referrals'])
+  })
+  it('never offered outside a hospital, and never granted by a role', () => {
+    for (const id of EXT) expect(MODULES[id].access).toBe('hospital-service')
+    const custom = { Everything: { nav: Object.keys(MODULES) } }
+    expect(ids(getNavItems('Everything', 'clinic', custom)).filter((id) => EXT.includes(id))).toEqual([])
+  })
+})
