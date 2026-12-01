@@ -1,7 +1,11 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- A business's own product categories; a product's reorder level defaults to 1.
 -- 2026-12-01. Docs: docs/architecture/Pharmacy-Feedback-2026-12.md (items 2 and 3).
--- Status: NOT APPLIED. Tested on PGlite (apps/carefind/src/test/inventory/businessProductCategories.db.test.js).
+-- Status: APPLIED to the live carehub project 2026-12-01 with owner approval (version 20261201201449). Probed live in a
+-- rolled-back block: anon no access; authenticated SELECT/INSERT only; products.reorder_level default 1; staff of a test
+-- business added a category and saw only it; the same name in capitals refused; inserting for another business refused
+-- by RLS; that business's owner saw 0 of it. Nothing remained afterwards.
+-- Tested first on PGlite (apps/carefind/src/test/inventory/businessProductCategories.db.test.js).
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY

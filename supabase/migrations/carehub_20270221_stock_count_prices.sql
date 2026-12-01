@@ -2,7 +2,13 @@
 -- Stock counts (Stock Management ▸ Stock Validation) can correct the selling price and the cost price.
 -- 2026-12-01. Docs: docs/architecture/Stock-Ledger.md ("Prices in a stock count"),
 -- docs/architecture/Pharmacy-Feedback-2026-12.md (item 1).
--- Status: NOT APPLIED. Tested on PGlite (apps/carefind/src/test/stock-count/stockCountPrices.db.test.js).
+-- Status: APPLIED to the live carehub project 2026-12-01 with owner approval (version 20261201200706). Live bodies match
+-- this file (md5 of prosrc: can_edit_prices 0683529e…, save_stock_validation_session 3ff54a7d…); one function of each
+-- name; EXECUTE authenticated only. Probed live as the Owner and a staff member of a test business in a rolled-back
+-- block: one count set price 700 -> 711, cost 450 -> 457 and stock 3 -> 4 with one ledger row, history 700 -> 711 and
+-- cost flag true; staff without "Edit prices" refused (PRICE_FORBIDDEN); the 7-argument call still works; an outsider
+-- refused (COUNT_FORBIDDEN). Afterwards the product read 700 / 450 / 3 and no probe session remained.
+-- Tested first on PGlite (apps/carefind/src/test/stock-count/stockCountPrices.db.test.js).
 -- Builds on carehub_20270129_stock_count_expiry, whose body matched the live function on 2026-12-01
 -- (md5 of prosrc 1b199ee63e81a4b3fb8274fe03d020bd).
 -- ─────────────────────────────────────────────────────────────────────────────

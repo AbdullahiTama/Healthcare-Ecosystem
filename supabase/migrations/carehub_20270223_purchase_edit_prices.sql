@@ -1,7 +1,13 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Edit Purchase can set the selling prices of a purchase's products; a changed unit cost reaches the product.
 -- 2026-12-01. Docs: docs/architecture/Pharmacy-Feedback-2026-12.md (item 6), Purchases-Totals-Reconciliation.md.
--- Status: NOT APPLIED. Tested on PGlite (apps/carefind/src/test/purchases/purchaseEditPrices.db.test.js).
+-- Status: APPLIED to the live carehub project 2026-12-01 with owner approval (version 20261201201732). The live body
+-- matches this file (md5 of prosrc be2b5333…); one edit_purchase; EXECUTE authenticated only. Probed live as a business
+-- Owner on a one-line purchase in a rolled-back block: apply_price set the product 200 -> 205 and wholesale none -> 999,
+-- cost unchanged, line kept wholesale, one audit row, owner received cost_price; an outsider got "Purchase not found.";
+-- bulk_edit_purchases still edited through it. Afterwards the purchase (edit_count 0, notes, audit rows 0) and the
+-- product (200, no wholesale) were as before.
+-- Tested first on PGlite (scripts/db-tests/purchaseEditPrices.pglite.mjs).
 -- Requires carehub_20270221_stock_count_prices (can_edit_prices). Builds on carehub_20270131_purchase_totals_reconcile,
 -- whose edit_purchase matched the live function on 2026-12-01 (md5 of prosrc 8ee24db2116e54ff6e5b8096cf87534d).
 -- ─────────────────────────────────────────────────────────────────────────────

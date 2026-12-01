@@ -132,6 +132,10 @@ the fields are read-only, as when recording.
 
 ## Release order
 
+**Done 2026-12-01 (owner approval):** the three migrations were applied in order (versions 20261201200706,
+20261201201449, 20261201201732), checked against the files by md5 and probed live in rolled-back blocks (evidence in
+each header), then the app was pushed to `main`.
+
 1. Apply `carehub_20270221`, then `carehub_20270222`, then `carehub_20270223` (223 needs 221's `can_edit_prices`).
    Probe each in a rolled-back block as the Owner and as a Cashier.
 2. Deploy the app (a push to `main`).
