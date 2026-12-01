@@ -4,16 +4,20 @@
 //
 // Every row submitted ends in exactly one of:
 //   ready       saved when the upload is confirmed
-//   duplicate   a product with the same name or barcode is already in
-//               Inventory, or earlier in this file (skipped, so uploading a
-//               corrected file again never adds a product twice)
+//   duplicate   a product with the same brand name, generic name and
+//               strength, or the same barcode, is already in Inventory, or
+//               earlier in this file (skipped, so uploading a corrected file
+//               again never adds a product twice)
 //   invalid     something in the row must be fixed first (the reason is shown)
 //   over_limit  beyond the plan's product limit
 //
-// Duplicates are matched on the product NAME or BARCODE only. The generic name
-// is not used: "Panadol 500mg" and "Emzor Paracetamol 500mg" share the generic
-// name Paracetamol but are different products. Matching on it skipped every
-// brand of a generic already stocked, which is why large uploads came in short.
+// Duplicates are matched on the product's identity (brand name, generic name
+// and strength together: lib/productMatches.js, owner review 2026-12-01) or its
+// BARCODE. A shared generic name alone is never a duplicate: "Panadol 500mg"
+// and "Emzor Paracetamol 500mg" share Paracetamol but are different products
+// (matching on it skipped every brand of a generic already stocked, which is
+// why large uploads came in short); nor is a shared name with a different
+// generic name or strength.
 //
 // Columns are matched by header (any order). The template's columns:
 //   Product Name · Generic Name · Category · Retail Price (NGN) ·
@@ -30,7 +34,7 @@
 //
 // Docs: docs/architecture/Bulk-Uploads-and-Debt-Linking.md
 
-import { normalize } from '../../lib/productMatches'
+import { createDuplicateIndex } from '../../lib/productMatches'
 import { parseImportDate, parseImportNumber, readTableByHeader, toCsv } from '../../lib/spreadsheetImport'
 import { parseOptionalPrice } from '../../lib/productPricing'
 
@@ -153,11 +157,10 @@ export function toImportProduct(cells) {
  *   { rowNumber, cells, product, status, reason, warnings }
  */
 export function planInventoryImport(rows, { existing = [], remaining = Infinity } = {}) {
-  const byName = new Map()
+  // Earlier products and earlier rows of this file, each with what a duplicate of it is called.
+  const known = createDuplicateIndex(existing.map((p) => ({ ...p, label: 'already in Inventory as ' + p.name + (p.generic_name ? ' (' + p.generic_name + ')' : '') })))
   const byBarcode = new Map()
   for (const p of existing) {
-    const n = normalize(p.name)
-    if (n && !byName.has(n)) byName.set(n, { label: 'already in Inventory as ' + p.name })
     const b = String(p.barcode || '').trim()
     if (b && !byBarcode.has(b)) byBarcode.set(b, { label: 'barcode ' + b + ' is already used by ' + p.name })
   }
@@ -166,10 +169,9 @@ export function planInventoryImport(rows, { existing = [], remaining = Infinity 
     const { product, problems, warnings } = toImportProduct(cells)
     const base = { rowNumber, cells, product, warnings }
     if (problems.length) return { ...base, status: 'invalid', reason: problems.join(' ') }
-    const n = normalize(product.name)
-    const dupe = byName.get(n) || (product.barcode && byBarcode.get(product.barcode))
+    const dupe = known.find(product.name, product.generic_name) || (product.barcode && byBarcode.get(product.barcode))
     if (dupe) return { ...base, status: 'duplicate', reason: 'Duplicate: ' + dupe.label + '.' }
-    byName.set(n, { label: 'same name as row ' + rowNumber })
+    known.add({ ...product, label: 'same product as row ' + rowNumber })
     if (product.barcode) byBarcode.set(product.barcode, { label: 'same barcode as row ' + rowNumber })
     if (allowed <= 0) return { ...base, status: 'over_limit', reason: "Over your plan's product limit." }
     allowed--

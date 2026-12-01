@@ -69,7 +69,7 @@ describe('InventoryImportModal', () => {
     }
     await mount({ repository, onSaved: vi.fn() })
     await upload(csv)
-    expect(text()).toContain('Duplicate: already in Inventory as Panadol 500mg.')
+    expect(text()).toContain('Duplicate: already in Inventory as Panadol 500mg')
     expect(text()).toContain('Product name is missing.')
     expect(text()).toContain('Retail price "abc" is not a number.')
 

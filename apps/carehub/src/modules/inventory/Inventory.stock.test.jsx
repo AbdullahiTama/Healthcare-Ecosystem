@@ -339,3 +339,45 @@ describe('Inventory: saving keeps a cost the editor cannot see', () => {
     expect(calls.find(c => c[0] === 'update')[3].cost_price).toBe(850)
   })
 })
+
+// Owner review 2026-12-01, item 4: a potential duplicate is the same brand name, generic name and strength, and the
+// warning never blocks a product the user knows is different.
+describe('Inventory — duplicate warning (brand, generic and strength)', () => {
+  const addProduct = async (name, generic) => {
+    await click(button('Add product'))
+    await type(byLabel('Product Name'), name)
+    if (generic) await type(byLabel('Generic / Common Name'), generic)
+    await type(byLabel('Retail Price'), '1200')
+    await click(button('Add Product'))
+    await flush()
+  }
+
+  it('the same brand at another strength is added without a warning', async () => {
+    await render()
+    await addProduct('Amoxil 250mg', 'Amoxicillin')
+    expect(host.textContent).not.toContain('Product Already Exists')
+    expect(calls.filter(c => c[0] === 'create')).toHaveLength(1)
+  })
+
+  it('another brand of the same generic and strength is added without a warning', async () => {
+    await render()
+    await addProduct('Emzor Amoxicillin 500mg', 'Amoxicillin')
+    expect(host.textContent).not.toContain('Product Already Exists')
+    expect(calls.filter(c => c[0] === 'create')).toHaveLength(1)
+  })
+
+  it('the same brand, generic and strength warns, shows the strength compared, and can still be added as a separate product', async () => {
+    await render()
+    await addProduct('AMOXIL 500 mg', 'amoxicillin')
+    const dialog = [...document.querySelectorAll('[role="dialog"]')].find(d => d.textContent.includes('Product Already Exists'))
+    expect(dialog.textContent).toContain('same brand name, generic name and strength')
+    expect(dialog.textContent).toContain('Strength: 500mg')
+    expect(calls.filter(c => c[0] === 'create')).toHaveLength(0)
+    await click(button('Add as a separate product'))
+    await flush()
+    const created = calls.filter(c => c[0] === 'create')
+    expect(created).toHaveLength(1)
+    expect(created[0][2].name).toBe('AMOXIL 500 mg')
+    expect(calls.filter(c => c[0] === 'receiveStock')).toHaveLength(0)
+  })
+})

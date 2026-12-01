@@ -144,6 +144,7 @@ and database migrations on PGlite. On 2026-11-02 CareHub had 304 test files and 
 | Supplier list: contact details, Excel/CSV import with validation, export | [architecture/Supplier-Directory.md](architecture/Supplier-Directory.md) |
 | Inventory upload accounting for every row, purchase debts reported, supplier phone in Purchases, POS out-of-stock price | [architecture/Bulk-Uploads-and-Debt-Linking.md](architecture/Bulk-Uploads-and-Debt-Linking.md) |
 | Expense budgets, including Set new budget and budget history | [architecture/Expense-Budgets.md](architecture/Expense-Budgets.md) |
+| Product duplicate detection: brand name, generic name and strength together; strength read from the name; Add as a separate product | [architecture/Product-Duplicate-Detection.md](architecture/Product-Duplicate-Detection.md) |
 | Staff notification permissions: which business notifications each staff member sees (by category), set by the Owner or a staff manager; carehub_20270221 not yet applied | [architecture/Staff-Notification-Permissions.md](architecture/Staff-Notification-Permissions.md) |
 | Rows per page on every table (25, 50, 100, 200, Custom, All): the shared Pager, Purchases server paging | [architecture/Table-Rows-Per-Page.md](architecture/Table-Rows-Per-Page.md) |
 | Cost price at the POS (who sees it, what it shows) | [architecture/POS-Cost-Visibility.md](architecture/POS-Cost-Visibility.md) |

@@ -14,7 +14,7 @@ import { fmt, todayDate } from '../../lib/utils'
 import { parseOptionalPrice, priceSummary, retailPrice, wholesalePrice, referencePrice } from '../../lib/productPricing'
 import { PRODUCT_CATS } from '../../config/constants'
 import { SALE_TYPES, SALE_TYPE_LABELS, unitLabel, unitsForSaleType, isUnitValidForSaleType, saleUnitError } from '@care-ecosystem/shared-marketplace'
-import { findAllDuplicateGroups, createDuplicateIndex } from '../../lib/productMatches'
+import { findAllDuplicateGroups, createDuplicateIndex, productIdentity } from '../../lib/productMatches'
 import { intentKey } from '../../lib/intentKey'
 import { findProductByBarcode } from '../../lib/barcodeScanner'
 import { useKeyboardScanner, useDialogKeyboardScanner as useScansInDialog } from '../../hooks/useKeyboardScanner'
@@ -209,7 +209,8 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
           showToast(`Your ${PLAN_LABELS[brand?.plan] || 'Basic'} plan allows up to ${limit.maxProducts.toLocaleString()} products. Upgrade your plan in Settings to add more.`, { type: 'warning' })
           return
         }
-        // Check for duplicate — but only if name is specific enough (more than 3 chars)
+        // Potential duplicate: the same brand name, generic name and strength (lib/productMatches.js); only when the
+        // name is specific enough (more than 3 chars). The warning offers to update that product or add this one anyway.
         const name = (productData.name || '').trim()
         const generic = (productData.generic_name || '').trim()
         if (name.length > 3) {
@@ -234,6 +235,28 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
     } catch (e) {
       console.error('saveProduct error:', e)
       showToast(e.message || 'Could not save product. Please try again.', { type: 'error' })
+    }
+  }
+
+  // "Add as a separate product" on the duplicate warning: the cashier knows it is a different product (the rule
+  // only flags a POTENTIAL duplicate), so it is created as entered. Nothing is ever blocked by the rule.
+  const [addingAnyway, setAddingAnyway] = useState(false)
+  async function addAnywayFromDuplicate() {
+    if (!duplicateWarning || addingAnyway) return
+    setAddingAnyway(true)
+    try {
+      const created = await productRepository.create(brand.id, duplicateWarning.incoming)
+      console.info('[inventory] added despite a potential duplicate', { existing: duplicateWarning.existing.id, created: created?.id })
+      applySaved(created)
+      showToast('Product added!', { type: 'success' })
+      setDuplicateWarning(null)
+      setShowAdd(false)
+      setEditItem(null)
+    } catch (e) {
+      console.error('addAnywayFromDuplicate error:', e)
+      showToast(e.message || 'Could not save product. Please try again.', { type: 'error' })
+    } finally {
+      setAddingAnyway(false)
     }
   }
 
@@ -841,7 +864,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
       <Modal show={showCleanup} onClose={() => setShowCleanup(false)} title='Clean Up Duplicate Products'>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ padding: '14px', borderRadius: '12px', background: warningBg, border: `1px solid ${warning}`, fontSize: '13px', color: theme.amberText, lineHeight: '1.7' }}>
-            Found <strong>{duplicateGroups.length}</strong> group(s) of duplicate products already in your inventory. These match on brand name or generic name. Merging keeps one product per group and adds the others' current stock to it. Their batches, orders, reviews and shop listing move to the product kept, then the rest are removed.
+            Found <strong>{duplicateGroups.length}</strong> group(s) of duplicate products already in your inventory. Products in a group have the same brand name, generic name and strength (different brands, strengths or generic names are never grouped). Merging keeps one product per group and adds the others' current stock to it. Their batches, orders, reviews and shop listing move to the product kept, then the rest are removed.
           </div>
 
           <div style={{ maxHeight: '320px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -883,7 +906,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '14px', borderRadius: '12px', background: warningBg, border: `1px solid ${warning}`, fontSize: '13px', color: theme.amberText, lineHeight: '1.7' }}>
               <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
-              <span>A product with this name or generic name is already in your inventory. You can update the existing product instead of creating a duplicate.</span>
+              <span>A product with the same brand name, generic name and strength may already be in your inventory. Update it, or add this one as a separate product if it is different.</span>
             </div>
 
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
@@ -893,6 +916,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
                 {(duplicateWarning.existing.generic_name || duplicateWarning.existing.genericName) && (
                   <div style={{ fontSize: '12px', color: gray500, marginTop: '2px' }}>{duplicateWarning.existing.generic_name || duplicateWarning.existing.genericName}</div>
                 )}
+                <div style={{ fontSize: '12px', color: gray500, marginTop: '2px' }}>Strength: {productIdentity(duplicateWarning.existing).strength || 'not stated'}</div>
                 <div style={{ fontSize: '13px', fontWeight: '700', color: tealDeep, marginTop: '6px' }}>{priceSummary(duplicateWarning.existing)}</div>
                 <div style={{ fontSize: '12px', color: gray500 }}>{duplicateWarning.existing.stock} in stock</div>
               </div>
@@ -903,6 +927,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
                 {duplicateWarning.incoming.generic_name && (
                   <div style={{ fontSize: '12px', color: theme.textFaint, marginTop: '2px' }}>{duplicateWarning.incoming.generic_name}</div>
                 )}
+                <div style={{ fontSize: '12px', color: theme.textFaint, marginTop: '2px' }}>Strength: {productIdentity(duplicateWarning.incoming).strength || 'not stated'}</div>
                 <div style={{ fontSize: '13px', fontWeight: '700', color: tealDeep, marginTop: '6px' }}>{priceSummary(duplicateWarning.incoming)}</div>
                 <div style={{ fontSize: '12px', color: theme.textFaint }}>+{duplicateWarning.incoming.stock} units</div>
               </div>
@@ -912,9 +937,10 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
               Updating will add {duplicateWarning.incoming.stock || 0} units to the existing product's stock{perms?.canEditPrice ? ' and apply the new price you entered' : '. Prices stay as they are: only roles with price permission can change them'}.
             </div>
 
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <GhostBtn onClick={() => setDuplicateWarning(null)} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn>
-              <TealBtn onClick={updateExistingFromDuplicate} style={{ flex: 1, padding: '12px' }}>Update Existing Product</TealBtn>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <GhostBtn onClick={() => setDuplicateWarning(null)} style={{ flex: '1 1 120px', padding: '12px' }}>Cancel</GhostBtn>
+              <GhostBtn onClick={addAnywayFromDuplicate} disabled={addingAnyway} style={{ flex: '1 1 160px', padding: '12px' }}>{addingAnyway ? 'Adding...' : 'Add as a separate product'}</GhostBtn>
+              <TealBtn onClick={updateExistingFromDuplicate} style={{ flex: '1 1 160px', padding: '12px' }}>Update Existing Product</TealBtn>
             </div>
           </div>
         )}

@@ -77,20 +77,31 @@ describe('planInventoryImport', () => {
   it('skips a product whose name or barcode is already in Inventory, with the reason', () => {
     const p = plan(HEADER + '\n panadol  500MG ,Paracetamol,Medicines,500,300,10,5,,yes,\nOther Name,,Medicines,1,1,1,1,6200000000001,yes,', { existing })
     expect(p.items.map(i => i.status)).toEqual(['duplicate', 'duplicate'])
-    expect(p.items[0].reason).toBe('Duplicate: already in Inventory as Panadol 500mg.')
+    expect(p.items[0].reason).toBe('Duplicate: already in Inventory as Panadol 500mg (Paracetamol).')
     expect(p.items[1].reason).toBe('Duplicate: barcode 6200000000001 is already used by Panadol 500mg.')
+  })
+
+  // Owner review 2026-12-01, item 4: brand name, generic name and strength together.
+  it('imports a different brand, strength or generic name of a product already stocked', () => {
+    const p = plan(HEADER + '\nEmzor Paracetamol 500mg,Paracetamol,Medicines,400,200,10,5,,yes,\nPanadol 1000mg,Paracetamol,Medicines,700,400,10,5,,yes,\nPanadol 500mg,Paracetamol and caffeine,Medicines,600,350,10,5,,yes,', { existing })
+    expect(p.items.map(i => i.status)).toEqual(['ready', 'ready', 'ready'])
+  })
+
+  it('a row without a generic name is still a duplicate of the product stocked with one', () => {
+    const p = plan(HEADER + '\nPanadol 500 mg,,Medicines,500,300,10,5,,yes,', { existing })
+    expect(p.items[0].status).toBe('duplicate')
   })
 
   it('skips a repeat of an earlier row in the same file', () => {
     const p = plan(HEADER + '\nZinc 20mg,Zinc,Supplements,300,150,40,5,,yes,\nzinc 20mg,Zinc,Supplements,300,150,40,5,,yes,')
-    expect(p.items[1]).toMatchObject({ status: 'duplicate', reason: 'Duplicate: same name as row 2.' })
+    expect(p.items[1]).toMatchObject({ status: 'duplicate', reason: 'Duplicate: same product as row 2.' })
   })
 
   it('accounts for every row: submitted = ready + duplicates + invalid + over limit', () => {
     const rows = [HEADER]
     for (let i = 0; i < 1000; i++) rows.push(`Product ${i},Generic ${i % 7},Medicines,${100 + i},50,10,5,,yes,`)
     rows.push(',No name,Medicines,1,1,1,1,,yes,') // invalid
-    rows.push('Product 3,,Medicines,1,1,1,1,,yes,') // duplicate of row 5
+    rows.push('Product 3,Generic 3,Medicines,1,1,1,1,,yes,') // duplicate of row 5 (same brand, generic and strength)
     const p = plan(rows.join('\n'), { existing: [], remaining: 990 })
     expect(p.summary).toEqual({ submitted: 1002, ready: 990, duplicates: 1, invalid: 1, overLimit: 10 })
     expect(p.items.find(i => i.status === 'invalid').reason).toBe('Product name is missing.')

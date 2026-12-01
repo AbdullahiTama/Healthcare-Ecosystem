@@ -1,5 +1,8 @@
 # Inventory: stock writes that no longer erase sales, and a safe duplicate merge
 
+> Which products count as duplicates changed on 2026-12-01: brand name, generic name and strength together. See
+> [Product-Duplicate-Detection.md](Product-Duplicate-Detection.md). The merge itself is unchanged.
+
 2026-10-30. Client changes plus one applied database function
 (`supabase/migrations/carehub_20261220_merge_duplicate_products.sql`).
 

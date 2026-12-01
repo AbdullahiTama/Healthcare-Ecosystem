@@ -13,7 +13,7 @@ import { purchaseRepository } from './repositories'
 import { productRepository } from '../inventory/repositories'
 import { debtRepository } from '../debts/repositories'
 import { todayDate } from '../../lib/utils'
-import { findDuplicate } from '../../lib/productMatches'
+import { findByProductName } from '../../lib/productMatches'
 import { purchaseExpirySummary } from './expirySummary'
 import { isBlankItem, findProductByBarcode, groupLinesByProduct, lineAmount } from './lineItems'
 import { purchaseItemsFromForm, isAmountOnly } from './purchaseInvoice'
@@ -27,7 +27,7 @@ const DEFAULT_REPOS = { purchaseRepository, productRepository, debtRepository }
 // The catalogue product a line restocks: the one it was linked to, else an
 // exact (normalised) name match. Never a fuzzy match.
 export function resolveExistingProduct(inventory, line) {
-  return (line.productId && (inventory || []).find(p => p.id === line.productId)) || findDuplicate(inventory || [], line.name, '', null)
+  return (line.productId && (inventory || []).find(p => p.id === line.productId)) || findByProductName(inventory || [], line.name)
 }
 
 // Totals as the purchase record stores them. Overpaying a supplier never
