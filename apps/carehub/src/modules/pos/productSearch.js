@@ -1,3 +1,4 @@
+import { isLowStock } from '../../lib/reorderLevel'
 // ── POS product search ───────────────────────────────────────────────────────
 // Pure, so what the counter finds (and how fast) is pinned by a test
 // (productSearch.test.js).
@@ -54,7 +55,7 @@ function matchesStock(p, stockFilter) {
   if (stockFilter === 'All' || !stockFilter) return true
   if (isService(p)) return false
   if (stockFilter === 'out') return p.stock <= 0
-  if (stockFilter === 'low') return p.stock > 0 && p.stock <= (p.reorder_level || 5)
+  if (stockFilter === 'low') return isLowStock(p)
   return true
 }
 

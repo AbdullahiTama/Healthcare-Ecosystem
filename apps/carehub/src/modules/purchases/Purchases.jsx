@@ -17,6 +17,7 @@ import PurchaseDetailModal from './PurchaseDetail'
 import EditPurchaseModal from './EditPurchase'
 import PurchaseHistory from './PurchaseHistory'
 import PurchaseForm, { formLineProblems } from './PurchaseForm'
+import { useProductCategories } from '../inventory/hooks/useProductCategories'
 import { useSupplierDirectory, useProductInsights } from './hooks'
 import { useSuppliers, keys as queryKeys } from '../../hooks/queries'
 import { recordPurchase, resolveExistingProduct, NEW_PRODUCT_MARKUP } from './recordPurchase'
@@ -140,6 +141,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   const hasDraft = formHasContent(form)
   // Earlier purchases of each product, fetched once while the form is open.
   const insights = useProductInsights(brand?.id, showAdd)
+  const productCategories = useProductCategories(brand?.id, inventory)
   const canReprice = !!perms?.canEditPrice
 
   const setForm = (updater) => setDraft(d => ({ ...d, form: typeof updater === 'function' ? updater(d.form) : updater }))
@@ -591,7 +593,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       {viewing && !paying && !editing && <PurchaseDetailModal brand={brand} purchase={viewing} onClose={() => setViewing(null)} onPay={(p) => { setViewing(null); setPaying(p) }}
         onEdit={canEditPurchases ? (p) => { setViewing(null); setEditing(p) } : undefined} />}
       {editing && <EditPurchaseModal brand={brand} purchase={editing} inventory={inventory} inventoryStatus={inventoryStatus} catalog={catalog} setProducts={setProducts}
-        staffName={staffName} showToast={showToast} onClose={() => setEditing(null)} onSaved={load} />}
+        staffName={staffName} showToast={showToast} onClose={() => setEditing(null)} onSaved={load} canReprice={canReprice} />}
       {paying && <PurchasePaymentModal brand={brand} purchase={paying} staffName={staffName} showToast={showToast} onPaid={load} onClose={() => setPaying(null)} />}
 
       {/* A tap outside the sheet or Escape must never cost a long entry, so the
@@ -620,7 +622,8 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
           <PurchaseForm ref={formRef} form={form} setForm={setForm} inventory={inventory} inventoryStatus={inventoryStatus} catalog={catalog}
             canReprice={canReprice} showErrors={showErrors} brandId={brand?.id} insights={insights}
             suppliers={directory.suppliers} suppliersStatus={directory.isLoading ? 'loading' : directory.isError ? 'error' : 'ready'}
-            supplierPhones={supplierPhones} />
+            supplierPhones={supplierPhones}
+            categories={productCategories.categories} onCreateCategory={productCategories.create} />
         </div>
       </Modal>
 

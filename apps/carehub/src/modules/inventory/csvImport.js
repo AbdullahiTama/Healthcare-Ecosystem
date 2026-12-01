@@ -33,6 +33,7 @@
 import { normalize } from '../../lib/productMatches'
 import { parseImportDate, parseImportNumber, readTableByHeader, toCsv } from '../../lib/spreadsheetImport'
 import { parseOptionalPrice } from '../../lib/productPricing'
+import { DEFAULT_REORDER_LEVEL } from '../../lib/reorderLevel'
 
 export const MAX_INVENTORY_IMPORT_ROWS = 20000
 export const MAX_INVENTORY_IMPORT_BYTES = 10 * 1024 * 1024
@@ -120,7 +121,7 @@ export function toImportProduct(cells) {
   if (Number.isNaN(wholesale)) problems.push(`Wholesale price "${cells.wholesale_price}" is not a price (a number, 0 or more).`)
   const cost = num('cost_price', 'Cost price', { blank: 0 })
   const stock = num('stock', 'Stock quantity', { whole: true, blank: UNCOUNTED_STOCK })
-  const reorder = num('reorder_level', 'Reorder level', { whole: true, blank: 5 })
+  const reorder = num('reorder_level', 'Reorder level', { whole: true, blank: DEFAULT_REORDER_LEVEL })
   const expiryRaw = String(cells.expiry_date || '').trim()
   const expiry = normalizeExpiryDate(expiryRaw)
   if (expiryRaw && !expiry) warnings.push(`Expiry date "${expiryRaw}" could not be read; the product is saved without one.`)

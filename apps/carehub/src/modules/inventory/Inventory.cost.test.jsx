@@ -21,13 +21,16 @@ const products = [{ id: '1', name: 'Amoxil', generic_name: 'Amoxicillin', catego
 const catalog = { status: 'ready', refreshing: false, stale: false, staleReason: null, loadedCount: 0, error: null, reload: vi.fn() }
 const text = () => host.textContent
 const button = (label) => [...host.querySelectorAll('button')].find((b) => b.textContent.trim().includes(label))
+// The stat cards sit behind "Show summary" (pharmacy feedback 2026-12: search first): open it so every figure is checked.
 async function render(role, perms) {
   await act(async () => {
     root.render(<MemoryRouter><Inventory brand={brand} perms={perms} role={role} setProducts={vi.fn()} products={products} catalog={catalog} /></MemoryRouter>)
   })
+  const show = button('Show summary')
+  if (show) await act(async () => show.click())
 }
 
-beforeEach(() => { vi.clearAllMocks(); host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host) })
+beforeEach(() => { vi.clearAllMocks(); try { localStorage.clear() } catch { /* none */ } host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host) })
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); document.body.innerHTML = '' })
 
 describe('Inventory: who sees cost', () => {

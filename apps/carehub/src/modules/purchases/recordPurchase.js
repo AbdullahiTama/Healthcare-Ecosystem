@@ -17,6 +17,7 @@ import { findDuplicate } from '../../lib/productMatches'
 import { purchaseExpirySummary } from './expirySummary'
 import { isBlankItem, findProductByBarcode, groupLinesByProduct, lineAmount } from './lineItems'
 import { purchaseItemsFromForm, isAmountOnly } from './purchaseInvoice'
+import { DEFAULT_REORDER_LEVEL } from '../../lib/reorderLevel'
 
 // Margin applied to newly created products from a purchase so they are
 // immediately sellable. Existing products keep their own selling price.
@@ -122,7 +123,7 @@ export async function recordPurchase({ businessId, form, inventory = [], canRepr
           wholesale_price: wholesale || null,
           cost_price: cost,
           stock: 0,
-          reorder_level: 5,
+          reorder_level: DEFAULT_REORDER_LEVEL,
           list_on_carefind: true,
           ...(newBarcode ? { barcode: newBarcode } : {}),
         })

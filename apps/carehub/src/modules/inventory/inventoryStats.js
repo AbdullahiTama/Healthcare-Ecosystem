@@ -9,6 +9,7 @@
 // 999 and no cost price, so counting them would make stock value meaningless.
 // This matches how the rest of the module treats them.
 import { referencePrice } from '../../lib/productPricing'
+import { reorderLevelOf } from '../../lib/reorderLevel'
 
 export const isStockItem = (p) => (p.cat || p.category) !== 'Services'
 
@@ -17,7 +18,7 @@ export function stockStatus(p) {
   if (!isStockItem(p)) return 'Service'
   const stock = p.stock || 0
   if (stock <= 0) return 'Out of stock'
-  if (stock <= (p.reorder_level || 5)) return 'Low stock'
+  if (stock <= reorderLevelOf(p)) return 'Low stock'
   return 'In stock'
 }
 
@@ -37,7 +38,7 @@ export function computeInventoryStats(products = []) {
     if (stock <= 0) {
       outOfStock.push(p)
     } else {
-      if (stock <= (p.reorder_level || 5)) lowStock.push(p)
+      if (stock <= reorderLevelOf(p)) lowStock.push(p)
       // A product held in stock with no cost price contributes its full
       // selling value to profit, which overstates it — surface the count so
       // the owner knows the figure is optimistic rather than wrong.

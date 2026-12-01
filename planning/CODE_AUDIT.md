@@ -76,6 +76,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A61 | Medium | Hospital Setup (clinical forms) | The Clinical forms tab loaded only form and consultation-template versions, so a lab test or imaging procedure added to the catalogue, and the laboratory workflow setting, never appeared once created, and "Set up" made another draft each time (`repositories/setup.js` configVersions filter). Introduced with carehub_20270216's screens; found 2026-11-30 while building radiology | **Fixed in code 2026-11-30** (app only): the query loads every type the tab shows (forms, consultation templates, the lab and imaging catalogue, the laboratory and radiology workflows), checked by `repositories/radiology.test.js` |
 | A62 | Medium | Hospital imaging (radiology) | `hospital_imaging_detail` returned every report entry, unreleased ones included, to doctors (the doctor's screens did not show them, but the API did); imaging had no scheduling, no performed step, no verification by a second person and no report document; the one-step `complete_imaging_request` released without any check. Found 2026-11-30 | **Fixed 2026-11-30** (`carehub_20270217_hospital_radiology_reports`, applied 2026-11-30 and verified by a live probe): doctors read released entries only; the examination lifecycle (requested, scheduled, performed, report draft, verification, released) with the hospital's settings; verification (a second imaging member by default) releases and issues the report document; the one-step function is withdrawn from signed-in users; see `docs/architecture/Hospital-Radiology-and-Reports.md` |
 | A63 | Medium | Messages (privacy) | `internal_messages` (the business mailbox, every business type) is readable by every member of the business: one policy `business_id IN current_business_ids()`, and its recipients table likewise. A message between two staff can be read through the API by any colleague, a cashier included. Found 2026-12-01 while building hospital staff messages | Open: unchanged; hospital messages about a patient use their own table readable by participants only (`hospital_care_messages`, carehub_20270219). Fixing the mailbox's scope (participants, plus the owner if the owner decides) is a separate change for every business type |
+| A64 | Medium | Inventory / Stock Validation / Purchases (pharmacy feedback 2026-12) | Prices could not be corrected in a stock count or a purchase edit; categories fixed to a standard list (uploads turned others into "Other"); a reorder level of 0 became 5 everywhere (`\|\| 5`); Inventory opened on cards and lists before the search box; Edit / Delete off-screen on laptops (14 columns). Found while fixing: `edit_purchase` returned every product's `cost_price` to staff not allowed to see costs | App done and tested 2026-12-01. **Migrations `carehub_20270221`–`20270223` written and PGlite-tested, not applied** (owner approval). See §A64 and Pharmacy-Feedback-2026-12.md |
 
 ## 2. Items
 
@@ -357,6 +358,7 @@ migration header.
 2. Follow-up: `edit_purchase` rebuilds line items without `wholesale`, so an edited purchase stops showing the wholesale
    price its lines were recorded with (the products keep theirs), and a product first created while editing a purchase
    gets no wholesale price.
+   **Fixed in `carehub_20270223_purchase_edit_prices` (2026-12-01, not yet applied; see §A64).**
 3. Follow-up: CareFind shows the retail price only; a wholesale-only product shows like the products already at ₦0.
    Decide what CareFind should show (it is frozen at 2026-10-21 by A48 in any case).
 4. Follow-up: the master-catalogue push carries the retail price only.
@@ -784,6 +786,34 @@ page visitor's) session when the marker was opened.
 **Closed by:** the map switch to the shared engine ([Maps.md](../docs/architecture/Maps.md)): every popup is a DOM node
 built with `textContent`. Test: `apps/carefind/src/components/maps/__tests__/maps.test.jsx` ("a station name or
 address with HTML stays text").
+
+### A64. Pharmacy feedback 2026-12: prices in counts and purchase edits, categories, reorder level, Inventory layout (Medium)
+
+**What (verified 2026-12-01 against `main` at `cf27152` and the live database):** (1) `save_stock_validation_session`
+saved quantity and expiry only; (2) the category pickers offered `PRODUCT_CATS` only and `purchaseImport.js` turned any
+other category into "Other" (live data already holds custom categories from uploads: BLOOD TONICS, ANTIMALARIA…);
+(3) 21 places (Inventory, POS, dashboard, product card, uploads, export, Record Purchase) read `reorder_level || 5` or saved `parseInt(x) || 5`, so a typed 0 became 5 (live: 0 products at 0,
+10,116 of 15,323 at 5); (4) Inventory rendered six stat cards, the full running-low list and one chip per category above
+the search box; (5) 14 columns with Actions last, so Edit / Delete were off-screen at 1280–1366 px; (6) Edit Purchase
+locked selling prices and `edit_purchase` ignored them. **Also found:** `edit_purchase` returned `to_jsonb(products)`
+including `cost_price` to anyone with "Edit purchases" (SECURITY DEFINER, so the column guard of carehub_20270203 did
+not apply); and A50 follow-up 2 (wholesale lost on edit).
+
+**Done (app, tested):** everything in [Pharmacy-Feedback-2026-12.md](../docs/architecture/Pharmacy-Feedback-2026-12.md).
+The app works before the migrations (price changes are refused with a clear message, nothing saved; categories fall
+back to the standard and in-use lists).
+
+**Migrations (PGlite-tested, not applied):** `carehub_20270221_stock_count_prices` (can_edit_prices, count prices),
+`carehub_20270222_business_product_categories` (table; reorder default 1), `carehub_20270223_purchase_edit_prices`
+(edit_purchase prices, wholesale kept, cost reaches the product, cost leak closed). Apply in that order with owner
+approval, probe, record evidence in each header.
+
+**Open:**
+1. Apply and probe the three migrations (owner).
+2. Follow-up: members can still update `products.price` / `cost_price` directly through the API (policy "products of
+   own business"); the app hides the fields, the database does not refuse. Closing it means moving Inventory's saves
+   behind a checked function (as `can_edit_prices` now does for counts and purchase edits).
+3. Existing products keep their stored reorder level (mostly 5); owners change them per product or with Bulk edit.
 
 ## 3. Open items recorded in other audits
 

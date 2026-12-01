@@ -2,6 +2,7 @@ import { X, Edit, Trash2, Package, Clipboard, AlertTriangle, ArrowRight, Search 
 import { useState } from 'react'
 import { Card, TealBtn, GhostBtn, Pill, Modal, useToast } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
+import { isLowStock as isLowStockProduct, reorderLevelOf } from '../../../lib/reorderLevel'
 
 const productIcon = (p) => ((p.cat || p.category) === 'Services' ? Clipboard : Package)
 
@@ -10,7 +11,7 @@ export function ProductCard({ product, onEdit, onDelete, onRestock, onToggleCare
   const [showDelete, setShowDelete] = useState(false)
 
   const isService = (product.cat || product.category) === 'Services'
-  const isLowStock = !isService && product.stock > 0 && product.stock <= (product.reorder_level || 5)
+  const isLowStock = isLowStockProduct(product)
   const isOutOfStock = !isService && product.stock <= 0
 
   const statusBadge = isService ? (
@@ -47,7 +48,7 @@ export function ProductCard({ product, onEdit, onDelete, onRestock, onToggleCare
             <p style={{ margin: '0 0 4px', fontSize: 12, color: theme.gray600 }}>Brand: {product.brand}</p>
           )}
           <div style={{ display: 'flex', gap: 12, fontSize: 12, color: theme.gray600, flexWrap: 'wrap' }}>
-            {!isService && <span>Stock: <strong style={{ color: isOutOfStock ? theme.danger : isLowStock ? theme.warning : theme.navy }}>{product.stock || 0}</strong>{product.reorder_level && ` (Reorder: ${product.reorder_level})`}</span>}
+            {!isService && <span>Stock: <strong style={{ color: isOutOfStock ? theme.danger : isLowStock ? theme.warning : theme.navy }}>{product.stock || 0}</strong>{` (Reorder: ${reorderLevelOf(product)})`}</span>}
             {product.cost_price && <span>Cost: <strong>₦{Number(product.cost_price).toLocaleString()}</strong></span>}
             {product.selling_price && <span>Sell: <strong>₦{Number(product.selling_price).toLocaleString()}</strong></span>}
             {product.cat && <span>Cat: <strong>{product.cat}</strong></span>}

@@ -88,7 +88,10 @@ export function createPurchaseRepository(request = sbFetch) {
     // the current figure, payments recorded meanwhile included).
     // `expectedEditCount` / `expectedAmountPaid` are what the screen loaded: if
     // either moved since, the server refuses instead of overwriting.
-    async edit(purchaseId, { supplier, supplyDate, dueDate = null, notes = '', items, amountPaid = null, reason, staffName = null, expectedEditCount = null, expectedAmountPaid = null }) {
+    // `applyPrices`: some line is marked apply_price (its product's selling prices change; carehub_20270223). Sent only
+    // then, so a database without that migration refuses the edit (function not found) instead of saving it without
+    // the prices.
+    async edit(purchaseId, { supplier, supplyDate, dueDate = null, notes = '', items, amountPaid = null, reason, staffName = null, expectedEditCount = null, expectedAmountPaid = null, applyPrices = false }) {
       return request('rpc/edit_purchase', {
         method: 'POST',
         body: JSON.stringify({
@@ -103,6 +106,7 @@ export function createPurchaseRepository(request = sbFetch) {
           p_staff_name: staffName || null,
           p_expected_edit_count: expectedEditCount,
           p_expected_amount_paid: expectedAmountPaid,
+          ...(applyPrices ? { p_apply_prices: true } : {}),
         }),
       })
     },

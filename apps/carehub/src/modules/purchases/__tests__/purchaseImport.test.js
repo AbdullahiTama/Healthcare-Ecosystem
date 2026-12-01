@@ -136,10 +136,15 @@ describe('row checks (the same rules as the Record Purchase form)', () => {
     expect(p.warnings).toEqual(['Row 2: Vitamin C expired on 2026-01-01.', 'Due date 2026-11-01 is before the supply date.'])
   })
 
-  it('an unknown category becomes Other, with a warning', () => {
-    const p = one({ Category: 'Snacks' })
-    expect(p.form.items[0].cat).toBe('Other')
-    expect(p.warnings[0]).toMatch(/category "Snacks" is not one of/)
+  // Pharmacy feedback 2026-12: categories are not limited to the standard list (it used to become Other).
+  it('a category of the business\'s own is kept for a new product, with no warning', () => {
+    const p = one({ Category: 'Blood  tonics ' })
+    expect(p.form.items[0].cat).toBe('Blood tonics')
+    expect(p.warnings).toEqual([])
+  })
+
+  it('a category matching an existing one in another capitalisation takes its spelling', () => {
+    expect(one({ Category: 'cosmetics' }).form.items[0].cat).toBe('Cosmetics')
   })
 
   it('an expired plan cannot create products: those purchases need fixing, restocks do not', () => {

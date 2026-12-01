@@ -2,6 +2,7 @@ import { sbFetch } from '../../../services/supabase'
 import { pagedQuery } from '../../../lib/pagedQuery'
 import { translateBulkDeleteError, groupDeletions } from '../../../lib/bulkDelete'
 import { PRODUCT_COLUMNS, fetchProductCosts, withCosts, withSentCost } from '../productColumns'
+import { isLowStock } from '../../../lib/reorderLevel'
 
 // ── Product repository ────────────────────────────────────────────────────────
 // A deep module over the `products` / `stock_batches` tables. Its interface is
@@ -79,7 +80,7 @@ export function createProductRepository(request = sbFetch) {
     // data than getAll for a large catalog.
     async getStockSummary(businessId) {
       const rows = await pagedQuery(request, `products?business_id=eq.${businessId}&order=id.asc&select=id,stock,reorder_level,category`)
-      const lowStock = rows.filter(p => p.category !== 'Services' && p.stock > 0 && p.stock <= (p.reorder_level || 5)).length
+      const lowStock = rows.filter(isLowStock).length
       return { productCount: rows.length, lowStock }
     },
 

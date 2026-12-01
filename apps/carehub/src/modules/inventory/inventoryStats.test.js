@@ -59,14 +59,16 @@ describe('computeInventoryStats', () => {
   it('splits low stock from out of stock and counts CareFind listings', () => {
     const stats = computeInventoryStats([
       product({ name: 'Low', stock: 3, reorder_level: 5 }),
-      product({ name: 'Low default', stock: 4 }), // no reorder_level → default 5
+      product({ name: 'Low default', stock: 1 }), // no reorder_level → default 1
+      product({ name: 'Above default', stock: 4 }), // was "low" under the old default of 5
+      product({ name: 'Zero level', stock: 2, reorder_level: 0 }), // 0 turns the alert off
       product({ name: 'Fine', stock: 50, reorder_level: 5 }),
       product({ name: 'Out', stock: 0 }),
       product({ name: 'Hidden', stock: 10, list_on_carefind: false }),
     ])
     expect(stats.lowStock.map(p => p.name)).toEqual(['Low', 'Low default'])
     expect(stats.outOfStock.map(p => p.name)).toEqual(['Out'])
-    expect(stats.onCareFind).toBe(3) // Low, Low default, Fine — not Out, not Hidden
+    expect(stats.onCareFind).toBe(5) // Low, Low default, Above default, Zero level, Fine — not Out, not Hidden
   })
 
   it('handles an empty list', () => {

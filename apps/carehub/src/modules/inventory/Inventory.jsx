@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  Download, Upload, AlertTriangle, Package, DollarSign, Search, Camera,
+  Download, Upload, AlertTriangle, Package, DollarSign, Search,
   ArrowRight, Clipboard, Plus, Loader2, TrendingUp, Percent, Trash2, RotateCcw, Pencil,
 } from 'lucide-react'
 import { productRepository } from './repositories'
@@ -12,7 +12,11 @@ import { exportInventoryXlsx } from './inventoryExport'
 import { auditRepository } from '../audit/repositories'
 import { fmt, todayDate } from '../../lib/utils'
 import { parseOptionalPrice, priceSummary, retailPrice, wholesalePrice, referencePrice } from '../../lib/productPricing'
-import { PRODUCT_CATS } from '../../config/constants'
+import CategoryField from './components/CategoryField'
+import InventorySearchBar from './components/InventorySearchBar'
+import InventorySummary from './components/InventorySummary'
+import { isLowStock, parseReorderLevel, reorderLevelOf } from '../../lib/reorderLevel'
+import { useProductCategories } from './hooks/useProductCategories'
 import { SALE_TYPES, SALE_TYPE_LABELS, unitLabel, unitsForSaleType, isUnitValidForSaleType, saleUnitError } from '@care-ecosystem/shared-marketplace'
 import { findAllDuplicateGroups, createDuplicateIndex } from '../../lib/productMatches'
 import { intentKey } from '../../lib/intentKey'
@@ -31,7 +35,7 @@ import { Card, StatCard, SectionHead, Modal, ConfirmDialog, Pill, Inp, Sel, Text
 import { planLimitsFor, PLAN_LABELS } from '../../lib/planLimits'
 import { usePlanGate } from '../../hooks/usePlanGate'
 
-const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray300, border, danger, dangerBg, warning, warningBg, success, successBg, bg } = theme
+const { tealDeep, tealMist, navy, gray500, gray400, gray300, border, danger, dangerBg, warning, warningBg, success, successBg, bg } = theme
 
 // One lucide icon per product row/tile — Clipboard for services, Package for
 // stock goods — replacing the per-product emoji.
@@ -69,6 +73,8 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
   const [showDeleted, setShowDeleted] = useState(false)
   const { msg: toastMsg, type: toastType, actionLabel: toastActionLabel, onAction: toastOnAction, show: showToast } = useToast()
   const plan = usePlanGate(showToast)
+  // Standard, created and in-use categories, and "Create new category" (carehub_20270222).
+  const productCategories = useProductCategories(brand?.id, products)
 
   // Both walk the whole catalog, so they are recomputed only when it changes,
   // not on every keystroke in the search box.
@@ -102,7 +108,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
     const q = search.toLowerCase()
     if (!(p.name.toLowerCase().includes(q) || pGeneric.toLowerCase().includes(q) || (q.trim() && String(p.barcode || '').toLowerCase().includes(q.trim())))) return false
     const isService = pCat === 'Services'
-    if (stockFilter === 'low' && (isService || !(p.stock > 0 && p.stock <= (p.reorder_level || 5)))) return false
+    if (stockFilter === 'low' && !isLowStock(p)) return false
     if (stockFilter === 'out' && (isService || p.stock > 0)) return false
     const t = expiryFilter ? daysToExpiry(p) : null
     if (expiryFilter === 'expiring' && !(t !== null && t >= 0 && t <= 60)) return false
@@ -190,7 +196,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
         // Optional, like the retail price: null when not entered (lib/productPricing.js).
         wholesale_price: Number(data.wholesale_price) > 0 ? Number(data.wholesale_price) : null,
         cost_price: parseFloat(data.cost_price) || 0,
-        reorder_level: parseInt(data.reorder_level) || 5,
+        reorder_level: reorderLevelOf(data),
         shelf_label: data.shelf_label || null,
       }
       // Someone who cannot see costs never sends one: they never had it to send back, so an edit would otherwise
@@ -572,63 +578,40 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
         <Card><ErrorState message={catalogState.error || "We couldn't load your products."} onRetry={catalogState.reload} /></Card>
       ) : (<>
 
-      {/* 6 tiles: auto-fit at a 180px minimum so a 7-figure naira value never
-          gets squeezed — wraps to 3/2/1 columns down to mobile. */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '12px', marginBottom: '20px' }}>
-        <StatCard icon={<Package />} label='Total Products' value={products.length} />
-        <StatCard icon={<AlertTriangle />} label='Low Stock' value={lowStock.length} alert={lowStock.length > 0} sub={outOfStock.length + ' out of stock'} />
-        <StatCard icon={<DollarSign />} label='Stock Value' value={fmt(stockValue)} sub={canSeeCost ? 'Cost: ' + fmt(costValue) : 'At selling price'} />
-        {canSeeCost && (
-          <StatCard
-            icon={<TrendingUp />} label='Total Profit' value={(profit < 0 ? '-' : '') + fmt(Math.abs(profit))}
-            tone={profit < 0 ? 'danger' : undefined}
-            sub={missingCost > 0 ? missingCost + ' item(s) have no cost price' : 'Stock value at cost'}
-          />
-        )}
-        {canSeeCost && (
-          <StatCard
-            icon={<Percent />} label='Profit Margin' value={margin === null ? 'Not set' : Math.round(margin) + '%'}
-            tone={margin !== null && margin < 0 ? 'danger' : undefined}
-            sub={margin === null ? 'No stock on hand' : 'Of stock value'}
-          />
-        )}
-        <StatCard icon={<Search />} label='On CareFind' value={onCareFind} sub='Visible to public' />
-      </div>
+      {/* Search first (pharmacy feedback 2026-12, item 4): the search box comes straight after the title; the figures
+          and the low-stock names sit behind "Show summary", and category / stock / expiry filters behind "Filters". */}
+      <InventorySearchBar
+        search={search} onSearch={setSearch} onScan={startScan}
+        categories={cats} category={catFilter} onCategory={setCatFilter}
+        stockFilter={stockFilter} onStockFilter={setStockFilter}
+        expiryFilter={expiryFilter} onExpiryFilter={setExpiryFilter}
+        onClear={clearFilters} />
 
-      {lowStock.length > 0 && (
-        <div style={{ marginBottom: '16px', padding: '14px 18px', borderRadius: theme.radius.lg, background: warningBg, border: `1px solid ${warning}`, display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-          <AlertTriangle size={20} color={warning} style={{ flexShrink: 0 }} />
-          <div><div style={{ fontWeight: '700', color: warning, fontSize: '14px' }}>{lowStock.length} item(s) running low</div><div style={{ fontSize: '12px', color: gray500, marginTop: '4px' }}>{lowStock.map(p => p.name).join(' · ')}</div></div>
-        </div>
-      )}
-
-      <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: '200px', display: 'flex', alignItems: 'center', gap: 8, background: 'white', border: `1px solid ${border}`, borderRadius: theme.radius.md, padding: '0 14px' }}>
-          <Search size={15} color={gray400} style={{ flexShrink: 0 }} />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder='Search name, generic name or barcode...' aria-label='Search products'
-            style={{ flex: 1, padding: '10px 0', border: 'none', fontSize: '13px', outline: 'none', background: 'transparent', color: navy, minWidth: 0 }} />
-        </div>
-        <button onClick={startScan} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: gray600, fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}><Camera size={15} /> Scan</button>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {cats.map(c => { const on = catFilter === c; return <button key={c} onClick={() => setCatFilter(c)} style={{ padding: '8px 14px', borderRadius: theme.radius.full, border: `1px solid ${on ? tealDeep : border}`, cursor: 'pointer', fontSize: '12px', fontWeight: '700', background: on ? tealDeep : 'white', color: on ? 'white' : gray600 }}>{c}</button> })}
-        </div>
-      </div>
-
-      {(stockFilter || expiryFilter) && (
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: '12px', color: gray500, fontWeight: '700' }}>Filtered by:</span>
-          {stockFilter && (
-            <button onClick={() => setStockFilter('')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: theme.radius.full, border: `1px solid ${warning}`, background: warningBg, color: warning, fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>
-              {stockFilter === 'low' ? 'Low stock only' : 'Out of stock only'} ✕
-            </button>
+      <InventorySummary productCount={products.length} lowStock={lowStock} outCount={outOfStock.length}
+        onShowLow={() => setStockFilter('low')} onShowOut={() => setStockFilter('out')}>
+        {/* 6 tiles: auto-fit at a 180px minimum so a 7-figure naira value never
+            gets squeezed — wraps to 3/2/1 columns down to mobile. */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '12px', marginBottom: '20px' }}>
+          <StatCard icon={<Package />} label='Total Products' value={products.length} />
+          <StatCard icon={<AlertTriangle />} label='Low Stock' value={lowStock.length} alert={lowStock.length > 0} sub={outOfStock.length + ' out of stock'} />
+          <StatCard icon={<DollarSign />} label='Stock Value' value={fmt(stockValue)} sub={canSeeCost ? 'Cost: ' + fmt(costValue) : 'At selling price'} />
+          {canSeeCost && (
+            <StatCard
+              icon={<TrendingUp />} label='Total Profit' value={(profit < 0 ? '-' : '') + fmt(Math.abs(profit))}
+              tone={profit < 0 ? 'danger' : undefined}
+              sub={missingCost > 0 ? missingCost + ' item(s) have no cost price' : 'Stock value at cost'}
+            />
           )}
-          {expiryFilter && (
-            <button onClick={() => setExpiryFilter('')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: theme.radius.full, border: `1px solid ${danger}`, background: dangerBg, color: danger, fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>
-              {expiryFilter === 'expiring' ? 'Expiring within 60 days' : 'Expired'} ✕
-            </button>
+          {canSeeCost && (
+            <StatCard
+              icon={<Percent />} label='Profit Margin' value={margin === null ? 'Not set' : Math.round(margin) + '%'}
+              tone={margin !== null && margin < 0 ? 'danger' : undefined}
+              sub={margin === null ? 'No stock on hand' : 'Of stock value'}
+            />
           )}
+          <StatCard icon={<Search />} label='On CareFind' value={onCareFind} sub='Visible to public' />
         </div>
-      )}
+      </InventorySummary>
 
       {scanning && (
         <div style={{ marginBottom: '16px', borderRadius: theme.radius.lg, overflow: 'hidden', border: `2px solid ${tealDeep}`, position: 'relative', background: 'black' }}>
@@ -666,93 +649,86 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
                   aria-label={'Select ' + p.name} style={{ width: 18, height: 18, cursor: 'pointer', accentColor: tealDeep }} />
               ),
             }] : []),
+            // Desktop fit (pharmacy feedback 2026-12, item 5): related values share a column (generic name and shelf under
+            // the product, wholesale under retail, margin under cost, status with stock), so the table fits a laptop
+            // and Edit / Delete stay in view (the Actions column is also pinned to the right edge by DataTable).
             {
               key: 'name', label: 'Product', sortable: true,
               render: p => {
                 const Icon = productIcon(p)
+                const generic = p.generic_name || p.genericName
                 return (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ width: 30, height: 30, borderRadius: theme.radius.full, background: tealMist, color: tealDeep, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon size={15} /></div>
-                    <span style={{ fontWeight: '700', fontSize: '13px', color: navy, textTransform: 'uppercase' }}>{p.name}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 180 }}>
+                    <div style={{ width: 30, height: 30, borderRadius: theme.radius.full, background: tealMist, color: tealDeep, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon size={15} aria-hidden='true' /></div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: '700', fontSize: '13px', color: navy, textTransform: 'uppercase', overflowWrap: 'anywhere' }}>{p.name}</div>
+                      {(generic || p.shelf_label) && (
+                        <div style={{ fontSize: '11.5px', color: gray500, marginTop: 2 }}>
+                          {[generic, p.shelf_label ? 'Shelf ' + p.shelf_label : null].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )
               },
             },
             {
-              key: 'shelf_label', label: 'Shelf', sortable: true,
-              render: p => <span style={{ fontSize: '12px', color: gray500 }}>{p.shelf_label || 'Not set'}</span>
-            },
-            {
-              key: 'generic_name', label: 'Generic Name', sortable: true,
-              render: p => <span style={{ fontSize: '12px', color: gray500 }}>{p.generic_name || p.genericName || 'Not set'}</span>,
-            },
-            {
-              key: 'cat', label: 'Cat', sortable: true,
+              key: 'cat', label: 'Category', sortable: true,
               sortValue: p => p.cat || p.category || '',
               render: p => <Pill label={p.cat || p.category || ''} type='teal' />,
             },
             {
-              key: 'price', label: 'Retail Price', sortable: true, align: 'right',
-              sortValue: p => retailPrice(p),
-              render: p => retailPrice(p) != null
-                ? <span style={{ fontSize: '13px', fontWeight: '700', color: navy }}>{fmt(p.price)}</span>
-                : <span style={{ fontSize: '12px', color: gray400 }}>Not set</span>,
-            },
-            {
-              key: 'wholesale_price', label: 'Wholesale Price', sortable: true, align: 'right',
-              sortValue: p => wholesalePrice(p),
-              render: p => wholesalePrice(p) != null
-                ? <span style={{ fontSize: '13px', fontWeight: '700', color: navy }}>{fmt(p.wholesale_price)}</span>
-                : <span style={{ fontSize: '12px', color: gray400 }}>Not set</span>,
+              key: 'price', label: 'Price', sortable: true, align: 'right',
+              sortValue: p => retailPrice(p) ?? wholesalePrice(p),
+              render: p => (
+                <div style={{ whiteSpace: 'nowrap' }}>
+                  {retailPrice(p) != null
+                    ? <div style={{ fontSize: '13px', fontWeight: '700', color: navy }}>{fmt(p.price)}</div>
+                    : <div style={{ fontSize: '12px', color: gray400 }}>Retail not set</div>}
+                  {wholesalePrice(p) != null && <div style={{ fontSize: '11.5px', color: gray500, marginTop: 2 }}>Wholesale {fmt(p.wholesale_price)}</div>}
+                </div>
+              ),
             },
             ...(canSeeCost ? [{
               key: 'cost_price', label: 'Cost Price', sortable: true, align: 'right',
-              render: p => <span style={{ fontSize: '13px', color: gray500 }}>{p.cost_price ? fmt(p.cost_price) : 'Not set'}</span>,
-            },
-            {
-              key: 'margin', label: 'Margin', sortable: true, align: 'right',
-              // On the retail price, or the wholesale price when that is the only one.
-              sortValue: p => { const sp = referencePrice(p); return sp && p.cost_price ? ((sp - p.cost_price) / sp) : -1 },
               render: p => {
+                // Margin on the retail price, or the wholesale price when that is the only one.
                 const sp = referencePrice(p)
                 const margin = sp && p.cost_price ? Math.round(((sp - p.cost_price) / sp) * 100) : null
-                return <span style={{ fontSize: '12px', fontWeight: '700', color: margin !== null ? (margin > 30 ? success : warning) : gray400 }}>
-                  {margin !== null ? margin + '%' : 'Not set'}
-                </span>
+                return (
+                  <div style={{ whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: '13px', color: gray500 }}>{p.cost_price ? fmt(p.cost_price) : 'Not set'}</div>
+                    {margin !== null && <div style={{ fontSize: '11.5px', fontWeight: '700', marginTop: 2, color: margin > 30 ? success : warning }}>{margin}% margin</div>}
+                  </div>
+                )
               },
             }] : []),
             {
               key: 'stock', label: 'Stock', sortable: true, align: 'right',
               render: p => {
                 const cat = p.cat || p.category || ''
-                const low = cat !== 'Services' && p.stock > 0 && p.stock <= (p.reorder_level || 5)
-                const out = cat !== 'Services' && p.stock <= 0
-                return <span style={{ fontSize: '14px', fontWeight: '900', color: out ? danger : low ? warning : navy }}>
-                  {cat === 'Services' ? '∞' : p.stock}
-                </span>
+                const service = cat === 'Services'
+                const low = isLowStock(p)
+                const out = !service && p.stock <= 0
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                    <span style={{ fontSize: '14px', fontWeight: '900', color: out ? danger : low ? warning : navy }}>{service ? '∞' : p.stock}</span>
+                    {service ? <Pill label='Service' type='blue' /> : out ? <Pill label='Out of Stock' type='red' /> : low ? <Pill label='Low Stock' type='amber' /> : <Pill label='In Stock' type='green' />}
+                  </div>
+                )
               },
             },
             {
               key: 'carefind', label: 'CareFind', align: 'center',
               render: p => (
-                <button onClick={() => toggleCareFind(p)} aria-label='Toggle CareFind listing'
+                <button onClick={() => toggleCareFind(p)} aria-label='Toggle CareFind listing' aria-pressed={p.list_on_carefind !== false}
                   style={{ width: '36px', height: '20px', borderRadius: '10px', border: 'none', cursor: 'pointer', position: 'relative', background: p.list_on_carefind !== false ? tealDeep : theme.gray200 }}>
                   <div style={{ position: 'absolute', top: '2px', left: p.list_on_carefind !== false ? '18px' : '2px', width: '16px', height: '16px', borderRadius: '50%', background: 'white', transition: 'left 0.2s' }} />
                 </button>
               ),
             },
             {
-              key: 'status', label: 'Status', sortable: true,
-              sortValue: p => (p.cat || p.category || '') === 'Services' ? 'service' : p.stock > 0 && p.stock <= (p.reorder_level || 5) ? 'low' : p.stock <= 0 ? 'out' : 'in',
-              render: p => {
-                const cat = p.cat || p.category || ''
-                const low = cat !== 'Services' && p.stock > 0 && p.stock <= (p.reorder_level || 5)
-                const out = cat !== 'Services' && p.stock <= 0
-                return cat === 'Services' ? <Pill label='Service' type='blue' /> : out ? <Pill label='Out of Stock' type='red' /> : low ? <Pill label='Low Stock' type='amber' /> : <Pill label='In Stock' type='green' />
-              },
-            },
-            {
-              key: 'expiry_date', label: 'Expiry Date', sortable: true,
+              key: 'expiry_date', label: 'Expiry', sortable: true,
               sortValue: p => p.expiry_date || '',
               render: p => {
                 const days = (() => {
@@ -770,15 +746,15 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
           ]}
           rowStyle={p => {
             const cat = p.cat || p.category || ''
-            const low = cat !== 'Services' && p.stock > 0 && p.stock <= (p.reorder_level || 5)
+            const low = isLowStock(p)
             const out = cat !== 'Services' && p.stock <= 0
             return { background: out ? dangerBg : low ? warningBg : 'white' }
           }}
           actions={p => (
-            <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '5px', flexWrap: 'nowrap' }}>
               {perms?.canEditStock && (p.cat || p.category || '') !== 'Services' && <button onClick={() => setShowRestock(p)} style={{ padding: '5px 10px', borderRadius: theme.radius.sm, border: 'none', background: tealDeep, color: 'white', fontWeight: '700', fontSize: '11px', cursor: 'pointer' }}>+ Stock</button>}
               <GhostBtn onClick={() => setEditItem(p)}>Edit</GhostBtn>
-              {perms?.canDelete && <RedBtn onClick={() => askDelete(p)}>Del</RedBtn>}
+              {perms?.canDelete && <RedBtn onClick={() => askDelete(p)} aria-label={'Delete ' + p.name}>Delete</RedBtn>}
             </div>
           )}
         />
@@ -787,7 +763,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
       </>)}
 
       {showBulkEdit && (
-        <BulkEditModal products={selectedProducts} perms={perms} categories={[...new Set([...PRODUCT_CATS, ...cats.filter(c => c && c !== 'All')])]}
+        <BulkEditModal products={selectedProducts} perms={perms} categories={productCategories.categories}
           runUpdates={runUpdates} onClose={() => setShowBulkEdit(false)} />
       )}
       {deleteMode && (
@@ -810,6 +786,8 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
           products={products}
           perms={perms}
           showToast={showToast}
+          categories={productCategories.categories}
+          onCreateCategory={productCategories.create}
           onSave={async (data) => { await saveProduct(data, !!editItem); setShowAdd(false); setEditItem(null) }}
           onClose={() => { setShowAdd(false); setEditItem(null) }}
         />
@@ -943,7 +921,7 @@ function keeperOf(group) {
   })[0]
 }
 
-function ProductModal({ product, products = [], perms, onSave, onClose, showToast }) {
+function ProductModal({ product, products = [], perms, onSave, onClose, showToast, categories = [], onCreateCategory }) {
   const [form, setForm] = useState(product ? { ...product, cat: product.cat || product.category, expiry_date: product.expiry_date } : { emoji: '💊', cat: 'Medicines', list_on_carefind: true, show_price: true, sale_type: 'retail', price_unit: 'piece', min_purchase: '', expiry_date: '' })
   const [saving, setSaving] = useState(false)
   const f = (k, v) => setForm(p => ({ ...p, [k]: v }))
@@ -987,6 +965,9 @@ function ProductModal({ product, products = [], perms, onSave, onClose, showToas
       showToast(saleUnitError(form.price_unit, form.sale_type || 'retail'), { type: 'error' })
       return
     }
+    // The reorder level is the user's: 0 stays 0, blank is 1 (lib/reorderLevel.js).
+    const reorderLevel = parseReorderLevel(form.reorder_level)
+    if (reorderLevel === null) { showToast('Enter the reorder level as a whole number, 0 or more, or leave it blank for 1.', { type: 'warning' }); return }
     setSaving(true)
     const { sale_type: _st, price_unit: _pu, min_purchase: _mp, show_price: _sp, expiry_date: _ed, ...restForm } = form
     const saleData = hasSaleFields
@@ -1007,7 +988,7 @@ function ProductModal({ product, products = [], perms, onSave, onClose, showToas
     const { stock: _stock, ...withoutStock } = restForm
     const stockTouched = !isEdit || String(form.stock ?? '') !== String(product.stock ?? '')
     const stockData = isService ? { stock: 999 } : stockTouched ? { stock: parseInt(form.stock) || 0 } : {}
-    await onSave({ ...withoutStock, ...saleData, ...stockData, price: parseOptionalPrice(form.price) || 0, wholesale_price: parseOptionalPrice(form.wholesale_price) || null, cost_price: parseFloat(form.cost_price) || 0, reorder_level: parseInt(form.reorder_level) || 5, category: form.cat || form.category || 'Medicines', expiry_date: form.expiry_date || null })
+    await onSave({ ...withoutStock, ...saleData, ...stockData, price: parseOptionalPrice(form.price) || 0, wholesale_price: parseOptionalPrice(form.wholesale_price) || null, cost_price: parseFloat(form.cost_price) || 0, reorder_level: reorderLevel, category: form.cat || form.category || 'Medicines', expiry_date: form.expiry_date || null })
     setSaving(false)
   }
 
@@ -1017,7 +998,7 @@ function ProductModal({ product, products = [], perms, onSave, onClose, showToas
       <div ref={scanArea} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <Inp label='Product Name *' value={form.name} onChange={v => f('name', v)} placeholder='e.g. Amoxicillin 500mg' required />
         <Inp label='Generic / Common Name' value={form.generic_name} onChange={v => f('generic_name', v)} placeholder='e.g. Amoxicillin' />
-        <Sel label='Category' value={form.cat} onChange={v => f('cat', v)} options={PRODUCT_CATS} />
+        <CategoryField id='product-category' label='Category' value={form.cat} onChange={v => f('cat', v)} categories={categories} onCreate={onCreateCategory} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px' }}>
           <Inp label='Retail Price (₦)' value={form.price || ''} onChange={v => f('price', v)} type='number' placeholder='Optional' readOnly={!canEditPrice} />
           <Inp label='Wholesale Price (₦)' value={form.wholesale_price ?? ''} onChange={v => f('wholesale_price', v)} type='number' placeholder='Optional' readOnly={!canEditPrice} />
@@ -1044,7 +1025,7 @@ function ProductModal({ product, products = [], perms, onSave, onClose, showToas
         {form.cat !== 'Services' && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <Inp label='Stock Quantity' value={form.stock} onChange={v => f('stock', v)} type='number' placeholder='0' readOnly={!perms?.canEditStock} />
-            <Inp label='Reorder Level' value={form.reorder_level} onChange={v => f('reorder_level', v)} type='number' placeholder='5' />
+            <Inp label='Reorder Level' value={form.reorder_level ?? ''} onChange={v => f('reorder_level', v)} type='number' min='0' step='1' placeholder='1' helperText='Low-stock alert at this quantity. 0 turns it off; blank uses 1.' />
             <Inp label='Expiry Date' value={form.expiry_date} onChange={v => f('expiry_date', v)} type='date' />
           </div>
         )}
