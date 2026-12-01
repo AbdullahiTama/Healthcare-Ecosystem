@@ -1,6 +1,6 @@
 # Product Catalogue: Review and Design
 
-Status: approved 2026-10-27. **Phases 1–5 are built and live** (sections 6–10). Phase 6, added 2026-11-24, is built (section 11).
+Status: approved 2026-10-27. **Phases 1–5 are built and live** (sections 6–10). Phase 6, added 2026-11-24, is built and its database change is live (applied 2026-12-01; section 11). Its screen ships with the next merge to main.
 
 ## 1. Review (live data, 2026-10-27)
 
@@ -734,7 +734,23 @@ Where a price can come from:
     - refusal, error, empty and not-installed states;
   - `MasterCatalog.health.test.jsx`: the panel button, and that it is hidden when nothing needs it;
   - `catalogueRules.test.js` and `repositories/index.test.js`.
-- **Manual, after applying the migration:**
+- **Live, on applying (2026-12-01, version 20261201073755).** Checked first that nothing applied since phase 5
+  touches these objects (the hospital migrations, the wholesale price column and the CareFind search all leave
+  `master_products`, `category_aliases` and `products.price` as this migration expects). Then, as the real owners,
+  inside transactions that were rolled back:
+
+  | Check | Result |
+  |---|---|
+  | anon can run any of the four functions | no |
+  | authenticated can run them; all four SECURITY DEFINER | yes |
+  | `category_keywords` readable by anon or authenticated | no (303 words, service_role only) |
+  | Largest catalogue (4,551 items, 4,341 without a specific category): category suggestions, first 100 | 0.23 s; 3,007 items have a suggestion |
+  | Same catalogue: price suggestions | 2 (1 from its locations, 1 from other businesses) |
+  | Second-largest catalogue (3,280 items): category / price suggestions | 1,329 / 7; price suggestions in 0.04 s |
+  | Another business's owner calls `apply_catalogue_fixes` on the largest catalogue | refused (42501) |
+  | Rows written by the checks | none (0 dismissals, no fixes applied) |
+
+- **Manual, once the screen is merged:**
   1. Master Catalog → Suggested fixes. Check the reasons on a few category suggestions, change one, untick one, and
      apply. Check that the "Other medicines" count drops.
   2. Prices tab: apply one item that is hidden at a location, and check that the product shows on CareFind.

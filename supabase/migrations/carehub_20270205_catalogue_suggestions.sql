@@ -1,5 +1,6 @@
 -- Product catalogue, phase 6: smart clean-up. Suggested categories and prices that the owner reviews and accepts in bulk.
 -- Design: docs/architecture/Product-Catalogue-Design.md §11 (owner's decision, 2026-11-24).
+-- APPLIED to live 2026-12-01 with owner approval (version 20261201073755). Checks run as real owners are in §11.
 --
 -- Written against the LIVE data read on 2026-11-24:
 --   * 13,611 current master items have no specific category (none, or "Other medicines"); 1,283 have no price, and
