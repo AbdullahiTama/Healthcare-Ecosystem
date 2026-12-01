@@ -38,6 +38,7 @@ export const MIGRATIONS = {
   pharmacyTighten: read('carehub_20270215_hospital_pharmacy_retire_one_step.sql'),
   orders: read('carehub_20270216_hospital_orders_results.sql'),
   radiology: read('carehub_20270217_hospital_radiology_reports.sql'),
+  reportDefaults: read('carehub_20270218_hospital_default_report_templates.sql'),
 }
 
 // What delete_clients reads (live foreign keys to clients, 2026-11-10, as clientBulkDelete.db.test.js), then the
@@ -142,7 +143,7 @@ export const SEED_SQL = `
 
 /**
  * A fresh database at the requested step: 'baseline' (live today), 'access' (+ carehub_20270124),
- * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1), 'encounters' (+ carehub_20270209, Phase 2, with the compatibility view), 'final' (+ carehub_20270210, view dropped), 'record' (+ carehub_20270211), 'patient' (+ carehub_20270212), 'nursing' (+ carehub_20270213), 'pharmacy' (+ the live stock ledger and carehub_20270214), 'pharmacyTightened' (+ carehub_20270215, the one-step dispense withdrawn), 'orders' (+ carehub_20270216, catalogues, orders and results), 'radiology' (+ carehub_20270217, radiology workflow, report templates, issued reports). `seed` adds the live-like patients and clinical rows before the migrations run,
+ * 'identity' (+ carehub_20270125), 'foundation' (+ carehub_20270208, Phase 1), 'encounters' (+ carehub_20270209, Phase 2, with the compatibility view), 'final' (+ carehub_20270210, view dropped), 'record' (+ carehub_20270211), 'patient' (+ carehub_20270212), 'nursing' (+ carehub_20270213), 'pharmacy' (+ the live stock ledger and carehub_20270214), 'pharmacyTightened' (+ carehub_20270215, the one-step dispense withdrawn), 'orders' (+ carehub_20270216, catalogues, orders and results), 'radiology' (+ carehub_20270217, radiology workflow, report templates, issued reports), 'reportDefaults' (+ carehub_20270218, default report templates in review). `seed` adds the live-like patients and clinical rows before the migrations run,
  * and `beforeIdentity` is SQL run (as the database owner) just before carehub_20270125.
  */
 export async function createHospitalDb({ upTo = 'access', seed = true, beforeIdentity = '' } = {}) {
@@ -180,6 +181,8 @@ export async function createHospitalDb({ upTo = 'access', seed = true, beforeIde
   await db.exec(MIGRATIONS.orders)
   if (upTo === 'orders') return db
   await db.exec(MIGRATIONS.radiology)
+  if (upTo === 'radiology') return db
+  await db.exec(MIGRATIONS.reportDefaults)
   return db
 }
 

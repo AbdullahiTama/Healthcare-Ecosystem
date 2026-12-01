@@ -215,6 +215,30 @@ Configuration versions gain a review step. A report template goes **Draft → In
 - Other configuration types keep draft → approved, with no four-eyes rule, so the clinical forms setup is unchanged.
 - `hospital_config_transition` gains an optional note, used when returning a draft.
 
+### Default templates (carehub_20270218)
+
+Owner decision 2026-12-01: every hospital gets CareHub's default laboratory and radiology templates, **waiting in
+review**, never active.
+
+- **Who gets one:** each hospital, for each type (`report.laboratory`, `report.radiology`) that has no version at all.
+  The version is 1, in review.
+- **Definition:** the designer's starting layout, `defaultTemplate(type)` in `services/reportTemplates.js`. A test in
+  `reportTemplates.test.js` checks that the migration holds exactly that layout.
+- **Authorship:** CareHub wrote it, so no member of the hospital is an author. `created_by` and `submitted_by` are
+  null, `authors` is empty, and both names read "CareHub (default)".
+- **Approval:** the four-eyes rule is unchanged. It is satisfied because the content is CareHub's, reviewed in this
+  repository. So the Owner, or any Hospital Administrator, may approve it after previewing it, and then activate it.
+  No second administrator is needed for the default. Any edit goes through a new draft, and then four-eyes applies in
+  full.
+- **Audit:** one *submit* event per version, with no actor and `seeded: true`.
+- **Checks and repeats:** the insert passes the shape check trigger, so an invalid default would fail the migration.
+  Running the seed again adds nothing. Other business types get nothing.
+- **Until a version is activated:** released results issue no document, as before.
+- **Rollback before approval:** delete the in-review rows named "CareHub (default)".
+- **Production:** applied 2026-12-01 as version 20261201001012. All four hospitals now have both defaults in review,
+  and a live probe has been run; see the migration header. To use one: Hospital Setup › Report templates, preview,
+  **Approve**, then **Activate**.
+
 ## 7. Issued reports (immutable)
 
 `issued_reports` rows are never updated or deleted (immutability trigger; no client write grants). Each row keeps:
@@ -324,6 +348,7 @@ member wrote, changed or submitted the version, so the screen can explain four-e
 | Services: lifecycle, worklist views, actions offered and why not, inputs; template keys, standard layout, blocks, logo, groups, uploads | `services/radiology.test.js`, `services/reportTemplates.test.js` | 12 |
 | Repositories: every new call; the Clinical forms query (A61); the transition note only when given | `repositories/radiology.test.js` | 3 |
 | Screens: radiology workspace (views, booking, performed, report rules, second-person rule shown, return, verify, amendment reason, documents in a sandbox, print recorded, issue, study link); report templates (standard layout per department, upload checks, editing and preview, problems shown, four-eyes, return note, activation, load failure); radiology workflow setup | `results/ImagingWorkspace.test.jsx`, `ReportTemplatesSetup.test.jsx`, `ClinicalFormsSetup.test.jsx` | 16 |
+| Default templates (carehub_20270218): seeded in review for each hospital and missing type only; another business type gets none; system authorship and audit; idempotent; the owner approves and activates, a radiographer cannot; a verified scan then issues a document from the default | `apps/carefind/src/test/hospital/hospitalReportDefaults.db.test.js` | 5 |
 | **End to end:** template created, submitted, approved by a second administrator and activated in the Report templates screen; a scan ordered; performed, reported and submitted in the Radiology workspace (no verification for the reporter); verified by a second radiographer, issuing the document, viewed and printed; a second template version activated; the document reprinted byte for byte; the doctor sees report and document; audit trails | `results/radiology.e2e.test.jsx` (shared harness `results/e2eHarness.js`, also used by `laboratory.e2e.test.jsx`, now on the full migration chain) | 1 |
 
 Suites at commit: hospital database tests 13 files / 189 tests; CareHub 4233; CareFind 3690 passed, 72 skipped;

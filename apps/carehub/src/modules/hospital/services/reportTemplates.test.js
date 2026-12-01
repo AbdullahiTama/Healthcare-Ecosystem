@@ -1,6 +1,8 @@
 // Report template services (carehub_20270217): scope keys, the starting layout, block editing, the logo rule, version
 // groups and the four-eyes rule, and uploads. docs/architecture/Hospital-Radiology-and-Reports.md
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { templateKey, parseTemplateKey, defaultTemplate, newBlock, moveItem, logoProblem, templateGroups, isAuthor, parseTemplateFile, templateFileName, fieldOptions } from './reportTemplates'
 
 const U = '0f0f0f0f-0000-4000-8000-000000000001'
@@ -65,5 +67,16 @@ describe('report template services', () => {
     expect(() => parseTemplateFile('[1]', 'radiology')).toThrow(/not a report template/)
     expect(() => parseTemplateFile(JSON.stringify(defaultTemplate('laboratory')), 'radiology')).toThrow(/laboratory template, not a radiology/)
     expect(templateFileName(`report.radiology.unit.${U}`, 3)).toBe(`report.radiology.unit.${U}-v3.json`)
+  })
+})
+
+// carehub_20270218 seeds every hospital's default templates from a copy of defaultTemplate(); the copy must not drift.
+describe('the seeded default templates (carehub_20270218)', () => {
+  it('hold exactly the starting layout the designer offers', () => {
+    const sql = readFileSync(resolve(__dirname, '../../../../../../supabase/migrations/carehub_20270218_hospital_default_report_templates.sql'), 'utf8')
+    const seeded = Object.fromEntries([...sql.matchAll(/\('report\.(laboratory|radiology)', '(\{.*\})'::jsonb\)/g)].map((m) => [m[1], JSON.parse(m[2])]))
+    expect(Object.keys(seeded).sort()).toEqual(['laboratory', 'radiology'])
+    expect(seeded.laboratory).toEqual(defaultTemplate('laboratory'))
+    expect(seeded.radiology).toEqual(defaultTemplate('radiology'))
   })
 })
