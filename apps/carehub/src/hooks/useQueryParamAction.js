@@ -13,6 +13,9 @@ const NO_PARAMS = [new URLSearchParams(), () => {}]
 // hook order is stable.
 export function useQueryParamAction(name, action, ready = true) {
   const routed = useInRouterContext()
+  // The one deliberate conditional hook (react-hooks/rules-of-hooks, CODE_AUDIT A5): useSearchParams throws outside a
+  // router, and a component is inside a router for its whole life or never, so the order of hooks never changes.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   const [params, setParams] = routed ? useSearchParams() : NO_PARAMS
   const value = params.get(name)
   useEffect(() => {

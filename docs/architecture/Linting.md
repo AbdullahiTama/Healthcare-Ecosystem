@@ -67,3 +67,18 @@ Regression tests: `PublicProfile.subscribe.test.jsx`, `Clients.import.test.jsx`,
 
 Options for CI, to be decided by the owner (none is done here, because they change what the pipeline enforces): (1) fix the findings (`npm audit fix` clears three at no cost; `xlsx` and the vitest/vite majors need real work); (2) move the audit to the end of the job or to its own job, so tests and the build always run and the audit is still reported; (3) audit production dependencies only (`--omit=dev`), which still fails on `xlsx` until that is fixed.
 
+## 7. React hook rules (2026-12-02, CODE_AUDIT A5)
+
+`eslint-plugin-react-hooks` **5.2.0** is installed in both apps (5.x supports ESLint 8 and the classic config this repo
+uses; 6 and 7 target flat config and add React Compiler rules) and enabled in the shared `.eslintrc.json`:
+
+| Rule | Level | Found when enabled |
+|---|---|---|
+| `react-hooks/rules-of-hooks` | **error** (fails CI) | 1, in CareHub `hooks/useQueryParamAction.js`: `useSearchParams` behind `useInRouterContext()`. Deliberate and safe (a component is inside a router for its whole life or never, so the order of hooks never changes; `useSearchParams` throws outside one, and page tests render without a router). Kept, with a line-level disable that says why. Any new violation fails CI |
+| `react-hooks/exhaustive-deps` | warn | 104 in CareHub, 75 in CareFind |
+
+The `exhaustive-deps` warnings are not fixed in bulk: many effects deliberately run on a subset of their inputs (the
+plain "dependency list is deliberately limited" comments from §5 mark several), and adding every dependency
+mechanically can cause render loops or refetches. Triage them module by module, fixing real stale closures and marking
+deliberate ones with `// eslint-disable-next-line react-hooks/exhaustive-deps` and a reason (the directive now works).
+

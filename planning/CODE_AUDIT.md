@@ -19,7 +19,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A2 | Medium | Governance | `export_logs` is not append-only: platform admins can edit or delete export records | **Closed 2026-11-02**: append-only, applied live |
 | A3 | Medium | Process | 27 migrations say "not applied", "draft" or "review only" but are all live; a live migration also sits in `pending-migrations/` | Open |
 | A4 | Medium | Security | Supabase security advisor: 2 errors and several actionable warnings | **Reviewed 2026-11-23**: `carehub_20270204_security_advisor_a4` fixes grant drift (anyone could inflate purchase patterns, write views under another customer, read others' browsing history; any user could read marketplace revenue), 3 search_paths, 1 trigger grant; applied and probed live 2026-11-23. Rest accepted with reasons; owner step: leaked-password protection; follow-up: `adr_icsr_missing`. See Security-Advisor-Baseline.md |
-| A5 | Medium | Quality | React hook rules are not linted | Open |
+| A5 | Medium | Quality | React hook rules are not linted | **Closed 2026-12-02** for hook order: `eslint-plugin-react-hooks` 5.2.0 in both apps, `rules-of-hooks` an error (one deliberate, explained exception in `useQueryParamAction`), `exhaustive-deps` a warning (104 CareHub, 75 CareFind) to triage module by module. See Linting.md §7 |
 | A6 | Medium | Data model | `plan_catalog` and `business_subscriptions` are unused mirrors; the Plan Catalog screen edits prices checkout ignores | Open: owner decision |
 | A7 | Low | Admin | Hard delete of a business is selectable again | Open: owner decision |
 | A8 | Low | Tooling | CodeRabbit reviews never run on PRs to `main` | Open |

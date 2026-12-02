@@ -49,6 +49,7 @@
     "cross-env": "^7.0.3",
     "eslint": "^8.57.0",
     "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
     "jsdom": "^24.1.0",
     "pg": "^8.23.1",
     "vite": "^7.3.7",

@@ -9,7 +9,8 @@
     "eslint:recommended"
   ],
   "plugins": [
-    "react"
+    "react",
+    "react-hooks"
   ],
   "parserOptions": {
     "ecmaVersion": 2022,
@@ -21,20 +22,37 @@
   "rules": {
     "react/jsx-uses-vars": "error",
     "react/jsx-uses-react": "error",
-    "no-unused-vars": ["warn", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "warn",
+    "no-unused-vars": [
+      "warn",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_"
+      }
+    ],
     "no-undef": "error",
     "no-console": "off",
     "no-debugger": "warn",
     "prefer-const": "error",
     "no-var": "error",
-    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
     "no-implicit-globals": "error",
     "no-empty": "warn",
     "no-duplicate-imports": "error"
   },
   "overrides": [
     {
-      "files": ["**/src/test/**/*.js", "**/src/test/**/*.jsx"],
+      "files": [
+        "**/src/test/**/*.js",
+        "**/src/test/**/*.jsx"
+      ],
       "globals": {
         "vi": "readonly",
         "describe": "readonly",
