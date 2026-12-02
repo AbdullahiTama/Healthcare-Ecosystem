@@ -3,11 +3,12 @@
 -- (CODE_AUDIT A69, found 2026-12-01 while building Total Profit)
 -- Docs: docs/architecture/Total-Profit.md §4, docs/architecture/Cost-Price-Access.md
 --
--- STATUS: NOT APPLIED (awaiting the owner's go-ahead: it rewrites stored sales). Tested on PGlite
---   (apps/carefind/src/test/sale-costs/saleLinesWithoutCost.db.test.js) against the live shapes read 2026-12-02. Dry run
---   on live data 2026-12-02 (whole migration in a rolled-back block): 5,110 of 5,790 sales carried costs, none after;
---   sales, lines (11,205), sum of price x qty, totals and held sales (21) identical; sale_costs byte-identical
---   (checksum); a new sale audit record written without cost_price.
+-- STATUS: APPLIED 2026-12-02 as version 20261202103901, with the owner's go-ahead. Tested on PGlite
+--   (apps/carefind/src/test/sale-costs/saleLinesWithoutCost.db.test.js). Dry runs on live data (rolled back) before the
+--   go-ahead and again just before applying: 5,118 of 5,799 sales carried costs, none after; sales, lines (11,220),
+--   sum of price x qty, totals and held sales (20) identical; sale_costs byte-identical (checksum). Probed after
+--   applying (rolled back): no sale carries a cost; a sale sent with cost_price is stored without it, as a JSON string,
+--   costed in sale_costs and posted to the payments ledger; a new sale audit record is written without cost_price.
 --
 -- PROBLEM (read live 2026-12-02)
 -- -------

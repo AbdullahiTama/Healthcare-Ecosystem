@@ -55,8 +55,10 @@ but never read the `generic_name` and `strength` columns. `carehub_20270228_cata
 (**written and tested on PGlite, awaiting the owner's go-ahead**) adds the owner's rule there: a name or similar-name
 pair is not suggested when both items have a generic name and they differ, or both have a strength and they differ
 (case, spaces and punctuation ignored); a blank one does not decide; a shared barcode is still always suggested.
-Checked on live data 2026-12-02: none of today's 10 same-name suggestions (7 businesses) has conflicting generic names
-or strengths, so the change is preventive. Strength units are not converted there (`0.5 g` and `500 mg` read as
+Checked on live data 2026-12-02 (every business's suggestions before and after, rolled back): 143 suggestions become
+141. One dropped pair is correctly not a duplicate (Ciprotab eye/ear drops, ciprofloxacin, vs Ciprotab-D, ciprofloxacin
+with dexamethasone); the other is likely a real duplicate whose generic names are worded differently ("IV INFUSION
+SET" vs "IV Administration Set"), which the owner's rule would hide from the review. Held for the owner's decision. Strength units are not converted there (`0.5 g` and `500 mg` read as
 different, so such a pair is not suggested).
 
 ## Security

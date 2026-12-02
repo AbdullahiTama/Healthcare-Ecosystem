@@ -61,8 +61,8 @@ Rules:
 - **Cost on sale lines (CODE_AUDIT A69):** `sales.items` carried a line's `cost_price` when the person who rang the
   sale could see costs, and every member who can read sales (a cashier included) could read it; the Owner's sale edits
   copied it into `audit_log`, which every member also reads. Fixed by `carehub_20270227_sale_lines_without_cost`
-  (written, tested, dry-run on live data; **awaiting the owner's go-ahead**, it rewrites stored sales): lines and new
-  sale audit records are stored without `cost_price` whoever writes them, and the 5,110 stored sales are cleaned
+  (**applied 2026-12-02**, version 20261202103901, with the owner's go-ahead, after live dry runs): lines and new
+  sale audit records are stored without `cost_price` whoever writes them, and the 5,118 stored sales were cleaned
   (`sale_costs` keeps the cost when sold). The app no longer sends it (`pos/saleLines.js`, in the sales repository).
   The 5 existing `sale.edited` audit rows with costs stay: `audit_log` is append-only.
 
