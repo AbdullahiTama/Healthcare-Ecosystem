@@ -81,3 +81,18 @@ Both app workflows now run `scripts/audit-gate.mjs` instead (tests: `node --test
 Current exception: GHSA-fc5q-39xc-vjpf, until **2026-12-18**. When picomatch ships a fix, update the lockfiles and delete the entry. If it has not shipped by then, check again and renew the date on purpose.
 
 Security implications: the bar for production code is unchanged and now explicit. For build and test tools, one named advisory is waived for a limited time instead of the whole gate being red, which had hidden the tests and the build behind it. Shared packages keep `npm audit --omit=dev --audit-level=high`.
+
+## December 2026: new advisories (CI's security audit failing since 2026-12-01)
+
+New advisories made the security audit fail in CareHub, CareFind and `shared-email` CI on every commit (not caused by
+any change in the repository).
+
+| Package | Severity | Where | Fix |
+|---|---|---|---|
+| react-router 7.0–7.18.4 (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj) | high | both apps, production | `react-router-dom` **7.18.6** (fixed in 7.18.5; 7.18.6 chosen as released two weeks before, not the newest) |
+| cross-spawn ≤7.0.6 (GHSA-ghv9-86vm-4v8m) | critical, Windows only | `shared-email` **production**, through the `resend` SDK → @react-email/render → pretty → js-beautify → glob → foreground-child | **`resend` removed** from `shared-email`, CareHub and CareFind: the SDK was never imported (the provider and CareFind's API call `https://api.resend.com/emails` with `fetch`). The moderate glob / minimatch / editorconfig findings on that chain go with it |
+| cross-spawn (same advisory) | critical, Windows only | both apps, **development only** (eslint, cross-env) | **dated exception, approved by the owner 2026-12-02, expires 2027-01-02** (`.github/audit-exceptions.json`): no 7.x fix exists (the advisory's 7.1.0 was never published); 8.0.0 (2026-11-29) is ESM-only, needs Node ≥ 22.13 and every dependent requires ^7, so forcing it would likely break eslint. Recheck when eslint / cross-env accept cross-spawn 8 |
+| ws 8.0–8.22 (GHSA-37g9-w4hg-h9qr) | high | CareFind, development (jsdom, the test environment) | lockfile-only update to ws 8.23.1 (within jsdom's range) |
+
+Still reported, not blocking (moderate, production): glob and minimatch through `@sentry/vite-plugin` (build time) and
+exceljs's archiver (directory globbing exceljs does not use for workbooks).
