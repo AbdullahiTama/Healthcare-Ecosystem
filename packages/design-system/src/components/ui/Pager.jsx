@@ -13,22 +13,28 @@ import { PAGE_SIZE_OPTIONS, ALL_ROWS, isAllRows, parsePageSize, pageWindow, page
 //   onSizeChange(size, page)  a new size, and the page that keeps the first row on screen (pageAfterResize)
 //   inside           drawn inside a Card (a top border), not under a card list
 //   busy             a page is loading: the buttons wait
+//   Open-ended lists (the server gives no count): pass total={null}, `shownCount` (rows on this page) and `hasMore`
+//   (the server has rows after this page). The range reads "51 to 100" and Next is offered while `hasMore`.
 //
 // Shown while there is more than one page, or more rows than the smallest size (so a size that now fits everything
 // can still be changed back); Previous / Next only while there is more than one page.
-export function Pager({ total, page, size, onPageChange, onSizeChange, inside = false, busy = false }) {
+export function Pager({ total, page, size, onPageChange, onSizeChange, inside = false, busy = false, shownCount = 0, hasMore = false }) {
   const id = useId()
   // The custom size being typed (null while the field is closed) and why it was refused.
   const [customText, setCustomText] = useState(null)
   const [customError, setCustomError] = useState('')
 
-  const win = pageWindow(total, page, size)
-  if (!(win.pageCount > 1 || total > PAGE_SIZE_OPTIONS[0])) return null
+  const openEnded = total == null
+  const win = openEnded
+    ? { page, start: isAllRows(size) ? 0 : page * size, end: (isAllRows(size) ? 0 : page * size) + shownCount, pageCount: hasMore ? page + 2 : page + 1 }
+    : pageWindow(total, page, size)
+  const known = openEnded ? win.end : total
+  if (!(win.pageCount > 1 || known > PAGE_SIZE_OPTIONS[0])) return null
 
   const apply = (next) => {
     setCustomText(null)
     setCustomError('')
-    onSizeChange(next, pageAfterResize(win.page, size, next, total))
+    onSizeChange(next, pageAfterResize(win.page, size, next, known))
   }
   const onSelect = (value) => {
     if (value === 'custom') {
@@ -47,8 +53,8 @@ export function Pager({ total, page, size, onPageChange, onSizeChange, inside = 
 
   const button = (disabled) => ({ minHeight: 40, minWidth: 44, padding: '6px 12px', borderRadius: theme.radius.sm, border: `1px solid ${theme.border}`, background: disabled ? theme.gray100 : 'white', color: disabled ? theme.gray400 : theme.navy, fontWeight: 700, fontSize: 12, cursor: disabled ? 'not-allowed' : 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 })
   const range = isAllRows(size)
-    ? `All ${total.toLocaleString()} shown${total > 2000 ? '. A list this long can take a moment to draw.' : ''}`
-    : `${(win.start + 1).toLocaleString()} to ${win.end.toLocaleString()} of ${total.toLocaleString()}`
+    ? `All ${known.toLocaleString()} shown${known > 2000 ? '. A list this long can take a moment to draw.' : ''}`
+    : `${(win.start + 1).toLocaleString()} to ${win.end.toLocaleString()}${openEnded ? '' : ` of ${total.toLocaleString()}`}`
   const choice = pageSizeChoice(size)
   const atFirst = win.page === 0 || busy
   const atLast = win.page >= win.pageCount - 1 || busy

@@ -1,4 +1,4 @@
-import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { saleRepository, paymentRepository } from '../modules/pos/repositories'
 import { appointmentRepository } from '../modules/appointments/repositories'
 import { clientRepository } from '../modules/clients/repositories'
@@ -7,6 +7,7 @@ import { purchaseRepository } from '../modules/purchases/repositories'
 import { debtRepository } from '../modules/debts/repositories'
 import { expenseRepository } from '../modules/expenses/repositories'
 import { runBulkUpdates } from '../lib/bulkUpdates'
+import { fetchServerPage } from '../lib/serverPaging'
 
 // ── Query Keys ───────────────────────────────────────────────────────────────
 export const keys = {
@@ -595,15 +596,25 @@ export function usePurchaseProductStats(brandId, filters, opts = {}, enabled = t
   })
 }
 
-// Every purchase line for the filters, newest first, a page at a time
-// ("Load more" fetches the next page).
-export function usePurchaseHistory(brandId, filters, { pageSize = 50 } = {}, enabled = true) {
-  return useInfiniteQuery({
-    queryKey: keys.purchaseHistory(brandId, filters, { pageSize }),
-    queryFn: ({ pageParam }) => purchaseRepository.getHistory(brandId, filters, { offset: pageParam, limit: pageSize }),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => ((last || []).length === pageSize ? pages.length * pageSize : undefined),
+// Purchase History › every purchase line for the filters, newest first: one page at the rows per page chosen (Pager;
+// Table-Rows-Per-Page.md), read in chunks so a large page or All is never cut at the server's row cap.
+export function usePurchaseHistoryPage(brandId, filters, { page = 0, size = 50 } = {}, enabled = true) {
+  return useQuery({
+    queryKey: [...keys.purchaseHistory(brandId, filters, { size }), page],
+    queryFn: async () => (await fetchServerPage(({ offset, limit }) => purchaseRepository.getHistory(brandId, filters, { offset, limit }), { page, size })).rows,
     enabled: !!brandId && enabled,
     staleTime: 30_000,
+    placeholderData: (prev) => prev,
+  })
+}
+
+// Purchase History › products bought: one page at the rows per page chosen; each row carries total_count.
+export function usePurchaseProductStatsPage(brandId, filters, { sort = 'spend', page = 0, size = 50 } = {}, enabled = true) {
+  return useQuery({
+    queryKey: [...keys.purchaseProductStats(brandId, filters, { sort, size }), page],
+    queryFn: async () => (await fetchServerPage(({ offset, limit }) => purchaseRepository.getProductStats(brandId, filters, { sort, offset, limit }), { page, size })).rows,
+    enabled: !!brandId && enabled,
+    staleTime: 30_000,
+    placeholderData: (prev) => prev,
   })
 }

@@ -59,13 +59,25 @@ held in the table; `onPageSizeChange(size)` reports it.
   before it is shown. **Marks are cleared when the page changes**: bulk edit and delete act only on purchases the
   user can see. Before, "Load more" let marks build up across batches; with All, every purchase can be marked at once.
 
-## Not changed (follow-up)
+### Lists read from the server (2026-12-02)
 
-These load more rows from the server in their own way and keep "Show more" / "Load more" for now:
-Purchases › History & analytics (product table capped at 500 by its function, history as an infinite query), the
-importer Transaction Register and My Company Account. The Business Directory pages on the server ("more on the next
-page") and is a platform directory, not a business record table. Each can move onto `Pager` with the Purchases
-pattern (`listPaging.js`).
+`lib/serverPaging.js` (`fetchServerPage`, `serverListTotal`) is the shared reader: the page asked for, at the size
+chosen, in chunks under the server's cap; a short chunk ends the list. Purchases uses it (`purchases/listPaging.js`
+re-exports it under its earlier names), and so do:
+
+- **Purchases › History & analytics:** the products table (`get_purchase_product_stats`, its rows carry
+  `total_count`) and the purchase lines (`get_purchase_history`, counted by the period summary's `line_count`) each
+  have their own Pager (`usePurchaseProductStatsPage`, `usePurchaseHistoryPage`). A new selection or order goes back
+  to page 1. The product table was capped at 500 rows by "Show more"; every product can now be reached.
+- **Representatives › Transaction Register:** pages of `rep_ledger_register` (at most 500 per call; counted by its
+  `totals.count`). **Print / PDF and Spreadsheet now cover every entry that matches the filters**; before, they covered
+  only the rows loaded by "Show more".
+- **My Company Account › Company catalogue:** `rep_company_catalog` returns no count (at most 100 per call), so the
+  Pager runs **open-ended**: `total={null}`, `shownCount`, `hasMore`; the range reads "51 to 100" and Next is offered
+  while a one-row look-ahead finds more. All reads everything.
+
+The Business Directory pages on the server ("more on the next page") and is a platform directory, not a business
+record table; it is unchanged.
 
 The chosen size is not remembered across visits. If owners want that, a per-table key in `localStorage`
 (per-viewer convenience) is the right place.
@@ -83,6 +95,10 @@ no more than the earlier "Load more" could reach by pressing it repeatedly.
 | `components/__tests__/sharedDataTable.test.jsx` › rows per page | The six choices with a label, each preset's rows and pages, All with no Next, Custom with Apply / Enter / Change, a refused custom size with the alert linked, first row kept, uncontrolled paging resetting on new rows, no pager for short lists, phone card list |
 | `purchases/listPaging.test.js` | Offset per page, chunked large pages, All, short last page, totals |
 | `purchases/__tests__/Purchases.paging.test.jsx` | 50 by default with the counted range, Next reads the next page, 25 then 100 keeps the first row, All, a filter goes back to page 1, marks cleared on a page change |
+| `components/__tests__/sharedDataTable.test.jsx` › Pager without a total | Open-ended range, Next follows hasMore, no pager for a short page |
+| `purchases/__tests__/PurchaseHistory.test.jsx` › Purchase History pages | History 50 of 120 with Next from the server; products 50 of 70 and All |
+| `representatives/__tests__/TransactionRegister.paging.test.jsx` | 200 of 450, Next, All in chunks of 500, Print and Spreadsheet with every entry, a filter back to page 1 |
+| `representatives/__tests__/CompanyCatalogue.paging.test.jsx` | Open-ended: 1 to 50 with Next, last page, All in chunks of 100, a search back to page 1 |
 | `expenses/Expenses.page.test.jsx` › Expenses list pages | 50 by default, the six options, Next, All, 25 |
 | `pos/SalesReport.test.jsx` › transactions page | 100 by default, Next, 25 keeps the first row, All |
 

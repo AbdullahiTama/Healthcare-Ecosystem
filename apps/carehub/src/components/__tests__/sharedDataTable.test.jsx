@@ -2,7 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react-dom/test-utils'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { DataTable } from '@care-ecosystem/design-system/components/ui'
+import { DataTable, Pager } from '@care-ecosystem/design-system/components/ui'
 
 const COLUMNS = [
   { key: 'name', label: 'Name', sortable: true },
@@ -261,5 +261,32 @@ describe('design-system DataTable', () => {
         expect(host.textContent).toContain('1 to 100 of 260')
       } finally { window.innerWidth = width }
     })
+  })
+})
+
+// Open-ended lists (no count from the server): the range has no "of N" and Next follows hasMore.
+describe('Pager without a total', () => {
+  let host, root
+  beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host) })
+  afterEach(async () => { await act(async () => { root.unmount() }); host.remove() })
+  const draw = async (props) => { await act(async () => { root.render(<Pager total={null} page={0} size={50} onPageChange={() => {}} onSizeChange={() => {}} {...props} />) }) }
+
+  it('reads "1 to 50" and offers Next while the server has more', async () => {
+    await draw({ shownCount: 50, hasMore: true })
+    expect(host.textContent).toContain('1 to 50')
+    expect(host.textContent).not.toContain(' of ')
+    expect(host.querySelector('button[aria-label="Next page"]').disabled).toBe(false)
+  })
+
+  it('on the last page Next is not offered; Previous is', async () => {
+    await draw({ page: 2, shownCount: 7, hasMore: false })
+    expect(host.textContent).toContain('101 to 107')
+    expect(host.querySelector('button[aria-label="Next page"]').disabled).toBe(true)
+    expect(host.querySelector('button[aria-label="Previous page"]').disabled).toBe(false)
+  })
+
+  it('a short single page shows no pager', async () => {
+    await draw({ shownCount: 10, hasMore: false })
+    expect(host.querySelector('nav')).toBeNull()
   })
 })

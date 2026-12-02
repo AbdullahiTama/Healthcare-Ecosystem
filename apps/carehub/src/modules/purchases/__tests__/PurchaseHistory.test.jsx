@@ -72,7 +72,8 @@ describe('Purchase history and analytics', () => {
     const productTable = host.querySelector('section[aria-label="Products bought"] table')
     expect(productTable.textContent).toContain('+20%')
     expect(host.textContent).toContain('Products bought (9)')
-    expect(button('Show more products (8 more)')).toBeTruthy()
+    // The table pages with the shared Pager (Table-Rows-Per-Page.md) instead of "Show more products".
+    expect(host.textContent).not.toContain('Show more')
   })
 
   it('picking a supplier narrows every figure to it', async () => {
@@ -132,5 +133,39 @@ describe('Purchase history and analytics', () => {
     await act(async () => button('Try again')?.click() ?? button('Retry')?.click())
     await flush()
     expect(host.textContent).toContain('₦154,000')
+  })
+})
+
+// Both tables page with the shared Pager (Table-Rows-Per-Page.md): history lines read page by page with the range
+// counted by the summary's line_count; products read page by page with their total_count.
+describe('Purchase History pages', () => {
+  const MANY_LINES = Array.from({ length: 120 }, (_, i) => ({ purchase_id: 'p' + i, line_no: 1, purchase_date: '2026-10-01', supplier_name: 'Emzor',
+    item_name: 'Item ' + String(i).padStart(3, '0'), itemised: true, qty: 1, unit_cost: 10, line_total: 10, purchase_total: 10, purchase_paid: 10, purchase_balance: 0 }))
+  const MANY_PRODUCTS = Array.from({ length: 70 }, (_, i) => ({ product_key: 'k' + i, product_name: 'Product ' + i, total_count: 70, total_spent: 100, units: 1, purchase_count: 1, line_count: 1 }))
+  const historyNav = () => host.querySelector('section[aria-label="Purchase history"] nav[aria-label="Pagination"]')
+  const productsNav = () => host.querySelector('section[aria-label="Products bought"] nav[aria-label="Pagination"]')
+
+  beforeEach(() => {
+    repo.getSummary.mockResolvedValue({ ...SUMMARY, line_count: 120 })
+    repo.getHistory.mockImplementation(async (_b, _f, { offset, limit }) => MANY_LINES.slice(offset, offset + limit))
+    repo.getProductStats.mockImplementation(async (_b, _f, { offset, limit }) => MANY_PRODUCTS.slice(offset, offset + limit))
+  })
+
+  it('history: 50 lines of 120, Next reads the next 50 from the server', async () => {
+    await mount()
+    expect(historyNav().textContent).toContain('1 to 50 of 120')
+    await act(async () => historyNav().querySelector('button[aria-label="Next page"]').click())
+    await flush(); await flush()
+    expect(repo.getHistory).toHaveBeenLastCalledWith('B1', expect.anything(), { offset: 50, limit: 50 })
+    expect(historyNav().textContent).toContain('51 to 100 of 120')
+  })
+
+  it('products: 50 of 70 with their total, and All shows every one', async () => {
+    await mount()
+    expect(productsNav().textContent).toContain('1 to 50 of 70')
+    const sel = productsNav().querySelector('select')
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, 'all'); sel.dispatchEvent(new Event('change', { bubbles: true })) })
+    await flush(); await flush()
+    expect(productsNav().textContent).toContain('All 70 shown')
   })
 })

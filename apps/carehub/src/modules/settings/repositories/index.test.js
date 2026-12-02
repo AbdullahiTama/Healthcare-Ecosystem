@@ -168,6 +168,8 @@ describe('settingsRepository', () => {
     })
 
   describe('services', () => {
+    // Always in the future: fixed dates here broke once the calendar passed them (2026-12-02).
+    const FUTURE = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
     function serviceSeeded() {
       const client = createInMemoryClient({
         business_services: [
@@ -176,8 +178,8 @@ describe('settingsRepository', () => {
           { id: 'svc9', business_id: B, name: 'Other tenant svc', price_kobo: 30000, is_active: true },
         ],
         service_availability: [
-          { id: 'av1', business_id: A, service_id: 'svc1', date: '2026-12-01', time: '09:00', is_booked: false, status: 'available' },
-          { id: 'av2', business_id: A, service_id: 'svc1', date: '2026-12-01', time: '10:00', is_booked: true, status: 'booked', appointment_id: 'apt1' },
+          { id: 'av1', business_id: A, service_id: 'svc1', date: FUTURE, time: '09:00', is_booked: false, status: 'available' },
+          { id: 'av2', business_id: A, service_id: 'svc1', date: FUTURE, time: '10:00', is_booked: true, status: 'booked', appointment_id: 'apt1' },
         ],
       })
       return { client, repo: createSettingsRepository(client) }
@@ -235,13 +237,13 @@ describe('settingsRepository', () => {
 
     it('saveAvailability rejects end before start', async () => {
       const { repo } = serviceSeeded()
-      const future = '2026-12-10'
+      const future = FUTURE
       await expect(repo.saveAvailability(A, [{ service_id: 'svc1', date: future, start_time: '10:00', end_time: '09:00', time: '10:00' }])).rejects.toThrow('End time must be after start time')
     })
 
     it('saveAvailability rejects duplicate in payload', async () => {
       const { repo } = serviceSeeded()
-      const future = '2026-12-10'
+      const future = FUTURE
       await expect(repo.saveAvailability(A, [
         { service_id: 'svc1', date: future, time: '09:00' },
         { service_id: 'svc1', date: future, time: '09:00' },
@@ -252,7 +254,6 @@ describe('settingsRepository', () => {
       const { repo } = serviceSeeded()
       const rows = await repo.getAvailableSlots(A, 'svc1')
       // av1 is available, av2 is booked; only av1 should return (if date >= today)
-      // 2026-12-01 is future relative to today in test, so av1 passes
       expect(rows.map(r => r.id)).toEqual(['av1'])
     })
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileSpreadsheet, Printer, Search, X } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Card, Loading, Empty, ErrorState, Inp, Sel, GhostBtn, Pill } from '../../components/ui'
@@ -6,10 +6,15 @@ import { representativesRepository } from './repositories'
 import { useProductSearch } from './useProductSearch'
 import { defaultPeriod, validPeriod, money, registerRows, REGISTER_TYPES, repLedgerError } from './services/ledger'
 import { exportRegisterXlsx, printRegister } from './services/statementExport'
+import { fetchServerPage, serverListTotal } from '../../lib/serverPaging'
+import { Pager } from '@care-ecosystem/design-system/components/ui'
 
 const { navy, gray500, gray600, border, danger } = theme
 const log = (what, e) => console.error(`[representatives] register ${what}:`, e)
+// Default rows per page; the Pager offers 25, 50, 100, 200, a custom number and All. The database answers at most 500
+// entries per call (rep_ledger_register), so larger pages are read in chunks.
 const PAGE = 200
+const CHUNK = 500
 
 // The company's transaction register (spec 7 and 8): every supply, payment, return, transfer, adjustment and reversal
 // across its representatives, filtered by representative, type, product, territory and date, with who recorded,
@@ -18,35 +23,68 @@ const PAGE = 200
 export default function TransactionRegister({ companyId, companyName, representatives = [], territories = [] }) {
   const [filters, setFilters] = useState(() => ({ ...defaultPeriod(), representativeId: '', entryType: '', territoryId: '', product: null }))
   const [state, setState] = useState({ status: 'loading', register: null, error: '' })
-  const [loadingMore, setLoadingMore] = useState(false)
+  // The page shown and its rows per page; a page being read keeps the current rows on screen. `exporting`: print or
+  // spreadsheet reading every matching entry.
+  const [listPage, setListPage] = useState(0)
+  const [listSize, setListSize] = useState(PAGE)
+  const [pageLoading, setPageLoading] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const loadSeq = useRef(0)
   const [productSearch, setProductSearch] = useState('')
   const [pickingProduct, setPickingProduct] = useState(false)
   const { results, searching } = useProductSearch(companyId, productSearch, pickingProduct)
   const set = (k, v) => setFilters((f) => ({ ...f, [k]: v }))
 
-  const query = useCallback((offset) => representativesRepository.register(companyId, {
+  const query = useCallback((offset, limit) => representativesRepository.register(companyId, {
     from: filters.from, to: filters.to, representativeId: filters.representativeId, entryType: filters.entryType,
-    territoryId: filters.territoryId, productId: filters.product?.id, limit: PAGE, offset,
+    territoryId: filters.territoryId, productId: filters.product?.id, limit, offset,
   }), [companyId, filters])
+
+  // The register for one page (or every entry, size 'all'): the totals and the rest of the answer from the first
+  // call, the entries of every chunk joined.
+  const readRegister = useCallback(async (page, size) => {
+    let first = null
+    const { rows, start } = await fetchServerPage(async ({ offset, limit }) => {
+      const r = await query(offset, limit)
+      if (!first) first = r
+      return r?.entries || []
+    }, { page, size, chunk: CHUNK })
+    const register = { ...(first || {}), entries: rows, has_more: false }
+    return { register, total: serverListTotal({ rows, start, size, counted: first?.totals?.count }) }
+  }, [query])
+
+  // A new filter goes back to the first page.
+  useEffect(() => { setListPage(0) }, [filters])
 
   const load = useCallback(async () => {
     const problem = validPeriod(filters)
     if (problem) { setState({ status: 'invalid', register: null, error: problem }); return }
-    setState((s) => ({ ...s, status: 'loading' }))
-    try { setState({ status: 'ready', register: await query(0), error: '' }) } catch (e) {
+    const seq = ++loadSeq.current
+    setState((s) => (s.status === 'ready' ? s : { ...s, status: 'loading' }))
+    setPageLoading(true)
+    try {
+      const { register, total } = await readRegister(listPage, listSize)
+      if (seq !== loadSeq.current) return
+      // The page asked for no longer exists (fewer entries now): show the first.
+      if (register.entries.length === 0 && listPage > 0) { setListPage(0); return }
+      setState({ status: 'ready', register: { ...register, listTotal: total }, error: '' })
+    } catch (e) {
+      if (seq !== loadSeq.current) return
       log('load', e); setState({ status: 'error', register: null, error: repLedgerError(e, "We couldn't load the transactions.") })
+    } finally {
+      if (seq === loadSeq.current) setPageLoading(false)
     }
-  }, [filters, query])
+  }, [filters, readRegister, listPage, listSize])
   useEffect(() => { load() }, [load])
 
-  async function loadMore() {
-    const reg = state.register
-    setLoadingMore(true)
+  // Print and the spreadsheet cover every entry that matches the filters, not just the page on screen.
+  async function withEveryEntry(action) {
+    if (exporting) return
+    setExporting(true)
     try {
-      const next = await query(reg.entries.length)
-      setState((s) => ({ ...s, register: { ...next, entries: [...s.register.entries, ...next.entries] } }))
-    } catch (e) { log('more', e) }
-    setLoadingMore(false)
+      const { register } = await readRegister(0, 'all')
+      await action(register)
+    } catch (e) { log('export', e) } finally { setExporting(false) }
   }
 
   const reg = state.register
@@ -94,8 +132,8 @@ export default function TransactionRegister({ companyId, companyName, representa
           </div>
         )}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-          <GhostBtn onClick={() => { try { printRegister(reg, companyName) } catch (e) { log('print', e) } }} disabled={!reg}><Printer size={14} aria-hidden='true' /> Print / PDF</GhostBtn>
-          <GhostBtn onClick={() => exportRegisterXlsx(reg, companyName).catch((e) => log('export', e))} disabled={!reg}><FileSpreadsheet size={14} aria-hidden='true' /> Spreadsheet</GhostBtn>
+          <GhostBtn onClick={() => withEveryEntry((r) => printRegister(r, companyName))} disabled={!reg || exporting}><Printer size={14} aria-hidden='true' /> {exporting ? 'Preparing…' : 'Print / PDF'}</GhostBtn>
+          <GhostBtn onClick={() => withEveryEntry((r) => exportRegisterXlsx(r, companyName))} disabled={!reg || exporting}><FileSpreadsheet size={14} aria-hidden='true' /> Spreadsheet</GhostBtn>
         </div>
       </Card>
 
@@ -139,11 +177,8 @@ export default function TransactionRegister({ companyId, companyName, representa
                 </tbody>
               </table>
             </Card>
-            {reg.has_more && (
-              <div style={{ marginTop: 12, textAlign: 'center' }}>
-                <GhostBtn onClick={loadMore} disabled={loadingMore}>{loadingMore ? 'Loading…' : `Show more (${rows.length} of ${t.count})`}</GhostBtn>
-              </div>
-            )}
+            <Pager total={reg.listTotal ?? rows.length} page={listPage} size={listSize} busy={pageLoading}
+              onPageChange={setListPage} onSizeChange={(size, next) => { setListSize(size); setListPage(next) }} />
           </>
         ))}
     </div>

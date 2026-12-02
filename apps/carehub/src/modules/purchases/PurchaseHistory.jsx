@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Search, X, Wallet, Receipt, CreditCard, Hourglass, CalendarClock, Truck, Package, ChevronDown, TrendingUp, TrendingDown } from 'lucide-react'
+import { Search, X, Wallet, Receipt, CreditCard, Hourglass, CalendarClock, Truck, Package, TrendingUp, TrendingDown } from 'lucide-react'
 import { Card, StatCard, Loading, Empty, ErrorState, Pill } from '../../components/ui'
 import PeriodFilter from '../../components/PeriodFilter'
-import { usePurchaseSummary, usePurchaseSupplierStats, usePurchaseProductStats, usePurchaseHistory } from '../../hooks/queries'
+import { usePurchaseSummary, usePurchaseSupplierStats, usePurchaseProductStatsPage, usePurchaseHistoryPage } from '../../hooks/queries'
+import { Pager } from '@care-ecosystem/design-system/components/ui'
 import { isMissingObject } from '../../lib/dbErrors'
 import { periodBounds, presetPeriod } from '../../lib/datePeriods'
 import { fmt, fmtDate, todayDate } from '../../lib/utils'
@@ -45,17 +46,23 @@ export default function PurchaseHistory({ brand, suppliers = [], onOpenPurchase,
   const [searchText, setSearchText] = useState('')
   const [product, setProduct] = useState(null)        // { key, id, name } of the product picked
   const [sort, setSort] = useState('spend')
-  const [productLimit, setProductLimit] = useState(PRODUCT_PAGE)
+  // Both tables page with the Pager (25, 50, 100, 200, a custom number or All; Table-Rows-Per-Page.md).
+  const [productPage, setProductPage] = useState(0)
+  const [productSize, setProductSize] = useState(PRODUCT_PAGE)
+  const [historyPage, setHistoryPage] = useState(0)
+  const [historySize, setHistorySize] = useState(PRODUCT_PAGE)
   const search = useDebounced(searchText.trim())
   const { from, to, label } = periodBounds(period)
 
   const filters = useMemo(() => ({ from, to, search, supplierKey, productKey: product?.key || '', productId: product?.id || null }), [from, to, search, supplierKey, product])
-  useEffect(() => { setProductLimit(PRODUCT_PAGE) }, [filters, sort])
+  // A new selection or order goes back to the first page.
+  useEffect(() => { setProductPage(0) }, [filters, sort])
+  useEffect(() => { setHistoryPage(0) }, [filters])
 
   const summary = usePurchaseSummary(brand?.id, filters)
   const supplierStats = usePurchaseSupplierStats(brand?.id, filters)
-  const productStats = usePurchaseProductStats(brand?.id, filters, { sort, limit: productLimit })
-  const history = usePurchaseHistory(brand?.id, filters)
+  const productStats = usePurchaseProductStatsPage(brand?.id, filters, { sort, page: productPage, size: productSize })
+  const history = usePurchaseHistoryPage(brand?.id, filters, { page: historyPage, size: historySize })
 
   const supplierName = supplierKey ? (suppliers.find(s => s.key === supplierKey)?.name || supplierKey) : ''
   const narrowed = !!(supplierKey || product || search)
@@ -65,7 +72,9 @@ export default function PurchaseHistory({ brand, suppliers = [], onOpenPurchase,
   }
 
   const s = summary.data
-  const lines = (history.data?.pages || []).flat()
+  const lines = history.data || []
+  // Lines in the selection (the summary counts them), else what the page shows when the summary is not in yet.
+  const lineTotal = Math.max(Number(s?.line_count) || 0, historyPage * (historySize === 'all' ? 0 : historySize) + lines.length)
   const productRows = productStats.data || []
   const productTotal = Number(productRows[0]?.total_count) || 0
   const supplierRows = supplierStats.data || []
@@ -252,11 +261,8 @@ export default function PurchaseHistory({ brand, suppliers = [], onOpenPurchase,
                   </tbody>
                 </table>
               </div>
-              {productTotal > productRows.length && productLimit < 500 && (
-                <div style={{ padding: 12, textAlign: 'center' }}>
-                  <MoreButton busy={productStats.isFetching} onClick={() => setProductLimit(l => Math.min(l + PRODUCT_PAGE, 500))} label={'Show more products (' + (productTotal - productRows.length) + ' more)'} />
-                </div>
-              )}
+              <Pager total={Math.max(productTotal, productRows.length)} page={productPage} size={productSize} inside busy={productStats.isFetching}
+                onPageChange={setProductPage} onSizeChange={(size, next) => { setProductSize(size); setProductPage(next) }} />
             </Card>
           )}
         </section>
@@ -305,11 +311,8 @@ export default function PurchaseHistory({ brand, suppliers = [], onOpenPurchase,
                 </tbody>
               </table>
             </div>
-            {history.hasNextPage && (
-              <div style={{ padding: 12, textAlign: 'center' }}>
-                <MoreButton busy={history.isFetchingNextPage} onClick={() => history.fetchNextPage()} label='Load more' />
-              </div>
-            )}
+            <Pager total={lineTotal} page={historyPage} size={historySize} inside busy={history.isFetching}
+              onPageChange={setHistoryPage} onSizeChange={(size, next) => { setHistorySize(size); setHistoryPage(next) }} />
           </Card>
         )}
       </section>
@@ -326,14 +329,5 @@ function Chip({ label, onClear }) {
         <X size={13} />
       </button>
     </span>
-  )
-}
-
-function MoreButton({ busy, onClick, label }) {
-  return (
-    <button type='button' onClick={onClick} disabled={busy} aria-busy={busy}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 20px', minHeight: 40, borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: 700, fontSize: 13, cursor: busy ? 'wait' : 'pointer' }}>
-      {busy ? 'Loading…' : <><ChevronDown size={14} aria-hidden='true' /> {label}</>}
-    </button>
   )
 }

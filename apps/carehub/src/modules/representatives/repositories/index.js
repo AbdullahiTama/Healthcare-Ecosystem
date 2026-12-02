@@ -124,8 +124,9 @@ export function createRepresentativesRepository(request = sbFetch) {
         p_territory: territoryId || null, p_limit: limit, p_offset: offset })
     },
 
-    async companyCatalog(search = '', offset = 0) {
-      return rpc('rep_company_catalog', { p_search: search || null, p_limit: 50, p_offset: offset })
+    // One slice of the company's catalogue (the database answers at most 100 products per call).
+    async companyCatalog(search = '', offset = 0, limit = 50) {
+      return rpc('rep_company_catalog', { p_search: search || null, p_limit: limit, p_offset: offset })
     },
 
     async preview(companyId, target) { return rpc('operating_model_preview', { p_company: companyId, p_target: target }) },

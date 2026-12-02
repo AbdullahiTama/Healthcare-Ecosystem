@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { theme } from '../../styles/theme'
-import { SectionHead, Card, Loading, Empty, ErrorState, GhostBtn, useToast, Toast } from '../../components/ui'
+import { SectionHead, Card, Loading, Empty, ErrorState, useToast, Toast } from '../../components/ui'
 import { representativesRepository } from './repositories'
 import { MODELS, money, positionText, repLedgerError } from './services/ledger'
 import RepStatement from './RepStatement'
+import { fetchServerPage } from '../../lib/serverPaging'
+import { Pager } from '@care-ecosystem/design-system/components/ui'
 
 const { navy, gray500, gray600, border, tealDeep } = theme
 
@@ -44,27 +46,38 @@ export default function MyCompanyAccount({ repProfile }) {
   )
 }
 
-function CompanyCatalogue({ companyName }) {
+export function CompanyCatalogue({ companyName }) {
   const [search, setSearch] = useState('')
+  // A page of the catalogue at the rows per page chosen (Pager; Table-Rows-Per-Page.md). The database gives no count,
+  // so the pager is open-ended: "51 to 100", Next while a look-ahead finds more.
   const [state, setState] = useState({ status: 'loading', products: [], error: '', more: false })
-  const [offset, setOffset] = useState(0)
+  const [listPage, setListPage] = useState(0)
+  const [listSize, setListSize] = useState(50)
+  const [query, setQuery] = useState('')
+  const loadSeq = useRef(0)
 
-  const load = useCallback(async (q, from) => {
+  const load = useCallback(async (q, page, size) => {
+    const seq = ++loadSeq.current
     setState((s) => ({ ...s, status: 'loading' }))
     try {
-      const r = await representativesRepository.companyCatalog(q, from)
-      const rows = r?.products || []
-      setState((s) => ({ status: 'ready', products: from ? [...s.products, ...rows] : rows, error: '', more: rows.length === 50 }))
+      const read = async ({ offset, limit }) => (await representativesRepository.companyCatalog(q, offset, limit))?.products || []
+      const { rows, start } = await fetchServerPage(read, { page, size, chunk: 100 })
+      const more = size !== 'all' && rows.length === size && (await read({ offset: start + rows.length, limit: 1 })).length > 0
+      if (seq !== loadSeq.current) return
+      setState({ status: 'ready', products: rows, error: '', more })
     } catch (e) {
+      if (seq !== loadSeq.current) return
       console.error('[representatives] catalogue:', e)
       setState({ status: 'error', products: [], error: repLedgerError(e, "We couldn't load the company catalogue."), more: false })
     }
   }, [])
 
+  // Typing waits a moment, then searches from the first page.
   useEffect(() => {
-    const t = setTimeout(() => { setOffset(0); load(search, 0) }, 250)
+    const t = setTimeout(() => { setListPage(0); setQuery(search) }, 250)
     return () => clearTimeout(t)
-  }, [search, load])
+  }, [search])
+  useEffect(() => { load(query, listPage, listSize) }, [query, listPage, listSize, load])
 
   return (
     <div>
@@ -75,7 +88,7 @@ function CompanyCatalogue({ companyName }) {
         <input id='catalogue-search' type='search' value={search} onChange={(e) => setSearch(e.target.value)} placeholder='Search by name or generic name'
           style={{ width: '100%', boxSizing: 'border-box', padding: '11px 12px 11px 34px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: '14px' }} />
       </div>
-      {state.status === 'error' && <ErrorState message={state.error} onRetry={() => load(search, 0)} />}
+      {state.status === 'error' && <ErrorState message={state.error} onRetry={() => load(query, listPage, listSize)} />}
       {state.status !== 'error' && state.products.length === 0 && state.status === 'ready' && (
         <Empty title={search ? 'No products match your search' : 'The company has no products listed yet'} />
       )}
@@ -101,8 +114,9 @@ function CompanyCatalogue({ companyName }) {
         </Card>
       )}
       {state.status === 'loading' && <Loading text='Loading catalogue…' />}
-      {state.status === 'ready' && state.more && (
-        <div style={{ marginTop: 12 }}><GhostBtn onClick={() => { const next = offset + 50; setOffset(next); load(search, next) }}>Show more</GhostBtn></div>
+      {state.products.length > 0 && (
+        <Pager total={null} shownCount={state.products.length} hasMore={state.more} page={listPage} size={listSize} busy={state.status === 'loading'}
+          onPageChange={setListPage} onSizeChange={(size, next) => { setListSize(size); setListPage(next) }} />
       )}
     </div>
   )
