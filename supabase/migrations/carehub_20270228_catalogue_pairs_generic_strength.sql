@@ -3,7 +3,12 @@
 -- (owner review 2026-12-01, item 4, for the Master Catalog; CODE_AUDIT A68)
 -- Docs: docs/architecture/Product-Duplicate-Detection.md
 --
--- STATUS: NOT APPLIED (awaiting the owner's go-ahead). Tested on PGlite (apps/carefind/src/test/catalogue/catalogueHealth.db.test.js).
+-- STATUS: APPLIED 2026-12-02 as version 20261202104329, with the owner's go-ahead (given knowing the effect below).
+--   Tested on PGlite (apps/carefind/src/test/catalogue/cataloguePairsGenericStrength.db.test.js). Live dry run (rolled
+--   back, each business's suggestions as its owner): 143 suggestions became 141 in 18 businesses; dropped: Ciprotab
+--   eye/ear drops vs Ciprotab-D (different products) and two IV giving sets whose generic names are worded differently
+--   (likely one product; hidden by the owner's rule, can still be merged by hand). Probed after: 141 suggestions, an
+--   outsider sees none, anon cannot execute.
 --
 -- PROBLEM
 -- -------

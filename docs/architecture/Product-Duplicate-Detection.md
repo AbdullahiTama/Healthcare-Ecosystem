@@ -52,13 +52,14 @@ One implementation (`lib/productMatches.js`): `parseStrength`, `stripStrength`, 
 The Master Catalog's duplicate review (importers and manufacturers) pairs items by barcode, the same letters and digits
 in the name, or a near-identical name with the same numbers. It already kept different strengths in the name apart,
 but never read the `generic_name` and `strength` columns. `carehub_20270228_catalogue_pairs_generic_strength`
-(**written and tested on PGlite, awaiting the owner's go-ahead**) adds the owner's rule there: a name or similar-name
+(**applied 2026-12-02**, version 20261202104329, with the owner's go-ahead) adds the owner's rule there: a name or similar-name
 pair is not suggested when both items have a generic name and they differ, or both have a strength and they differ
 (case, spaces and punctuation ignored); a blank one does not decide; a shared barcode is still always suggested.
 Checked on live data 2026-12-02 (every business's suggestions before and after, rolled back): 143 suggestions become
 141. One dropped pair is correctly not a duplicate (Ciprotab eye/ear drops, ciprofloxacin, vs Ciprotab-D, ciprofloxacin
 with dexamethasone); the other is likely a real duplicate whose generic names are worded differently ("IV INFUSION
-SET" vs "IV Administration Set"), which the owner's rule would hide from the review. Held for the owner's decision. Strength units are not converted there (`0.5 g` and `500 mg` read as
+SET" vs "IV Administration Set"), which the owner's rule hides from the review (the owner chose to apply the rule as written; the pair can still be merged
+by hand). Strength units are not converted there (`0.5 g` and `500 mg` read as
 different, so such a pair is not suggested).
 
 ## Security
