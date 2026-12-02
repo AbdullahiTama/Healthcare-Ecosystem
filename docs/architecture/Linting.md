@@ -82,3 +82,8 @@ plain "dependency list is deliberately limited" comments from §5 mark several),
 mechanically can cause render loops or refetches. Triage them module by module, fixing real stale closures and marking
 deliberate ones with `// eslint-disable-next-line react-hooks/exhaustive-deps` and a reason (the directive now works).
 
+
+The `lint:undef` check (`eslint.no-undef.json`, run with `--no-eslintrc`) also loads the `react-hooks` plugin, with
+none of its rules on, so that a `react-hooks/...` disable comment resolves there. Without it, that check fails with
+"Definition for rule 'react-hooks/rules-of-hooks' was not found". This broke CareHub CI on `5c27e12` and was fixed in
+the next commit. Any plugin named in a disable comment must be loaded by both configs.
