@@ -47,11 +47,17 @@ One implementation (`lib/productMatches.js`): `parseStrength`, `stripStrength`, 
 `findDuplicate`, `findAllDuplicateGroups`, `createDuplicateIndex` (O(1) per query; `add()` for the upload's own rows),
 `findByProductName`.
 
-## Reviewed, not changed
+## Master Catalog (`catalogue_pairs`)
 
-The **Master Catalogue** duplicate review (importers and manufacturers, `catalogue_pairs`) already requires the same
-numbers in the name (so different strengths are not paired), never blocks (each pair can be dismissed), and does not
-compare generic names. Bringing it onto this rule needs a database change; listed as a follow-up in CODE_AUDIT A68.
+The Master Catalog's duplicate review (importers and manufacturers) pairs items by barcode, the same letters and digits
+in the name, or a near-identical name with the same numbers. It already kept different strengths in the name apart,
+but never read the `generic_name` and `strength` columns. `carehub_20270228_catalogue_pairs_generic_strength`
+(**written and tested on PGlite, awaiting the owner's go-ahead**) adds the owner's rule there: a name or similar-name
+pair is not suggested when both items have a generic name and they differ, or both have a strength and they differ
+(case, spaces and punctuation ignored); a blank one does not decide; a shared barcode is still always suggested.
+Checked on live data 2026-12-02: none of today's 10 same-name suggestions (7 businesses) has conflicting generic names
+or strengths, so the change is preventive. Strength units are not converted there (`0.5 g` and `500 mg` read as
+different, so such a pair is not suggested).
 
 ## Security
 
@@ -65,6 +71,7 @@ None: matching only. No data access changes.
 | `inventory/csvImport.test.js` | A different brand, strength or generic of a stocked product imports; a row without a generic is still a duplicate; repeats in the file; reasons |
 | `inventory/Inventory.stock.test.jsx` › duplicate warning | Another strength and another brand added without a warning; a true match warns with the rule and the strength and can be added as a separate product (no stock moved) |
 | `inventory/components/InventoryImportModal.test.jsx` | The duplicate reason shown |
+| `apps/carefind/src/test/catalogue/cataloguePairsGenericStrength.db.test.js` (PGlite) | Master Catalog: pairs with different generic names or strengths suggested before, not after; a blank generic still pairs; a shared barcode always pairs; near-identical names with equal generic and strength still pair; other businesses refused; re-runnable |
 
 ## Manual check
 
