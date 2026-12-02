@@ -13,6 +13,9 @@ on:
       - '.github/workflows/carehub-ci.yml'
       - 'scripts/audit-gate*.mjs'
       - '.github/audit-exceptions.json'
+      # The hospital end-to-end tests run the migrations on CareFind's PGlite fixture.
+      - 'supabase/migrations/**'
+      - 'apps/carefind/src/test/hospital/**'
   pull_request:
     paths:
       - 'apps/carehub/**'
@@ -20,6 +23,9 @@ on:
       - '.github/workflows/carehub-ci.yml'
       - 'scripts/audit-gate*.mjs'
       - '.github/audit-exceptions.json'
+      # The hospital end-to-end tests run the migrations on CareFind's PGlite fixture.
+      - 'supabase/migrations/**'
+      - 'apps/carefind/src/test/hospital/**'
 
 concurrency:
   group: carehub-ci-${{ github.ref }}
@@ -36,10 +42,19 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: apps/carehub/package-lock.json
+          cache-dependency-path: |
+            apps/carehub/package-lock.json
+            apps/carefind/package-lock.json
 
       - name: Install dependencies
         working-directory: apps/carehub
+        run: npm ci
+
+      # The hospital end-to-end tests (src/modules/hospital/results/*.e2e.test.jsx) run the real migrations on CareFind's
+      # PGlite fixture (apps/carefind/src/test/hospital), which imports @electric-sql/pglite from CareFind's packages.
+      # Without this they cannot load and the test step fails.
+      - name: Install CareFind dependencies (PGlite for the hospital end-to-end tests)
+        working-directory: apps/carefind
         run: npm ci
 
       - name: Lint

@@ -19,6 +19,7 @@ vi.mock('../../lib/authClient', () => ({ authClient: { auth: { getSession: vi.fn
 
 import Clients from './Clients.jsx'
 import { clientRepository } from './repositories'
+import { atScannerPace } from '../../test/scannerPace'
 
 const ADA = { id: 'c1', full_name: 'Ada Okafor', first_name: 'Ada', last_name: 'Okafor', phone: '08012345678', created_at: '2026-10-01', total_spend: 0 }
 const UPC = '615110000123'
@@ -39,13 +40,13 @@ const setValue = (el, value) => {
 }
 const keydown = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 async function scan(el, code, suffix = 'Enter') {
-  await act(async () => {
+  await atScannerPace(() => act(async () => {
     for (const ch of code) {
       keydown(el, ch)
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') setValue(el, el.value + ch)
     }
     if (suffix) keydown(el, suffix)
-  })
+  }))
   await flush()
 }
 const countEnter = (el) => { const n = { v: 0 }; el.addEventListener('keydown', (e) => { if (e.key === 'Enter') n.v++ }); return n }

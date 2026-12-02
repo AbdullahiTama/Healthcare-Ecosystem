@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { act } from 'react-dom/test-utils'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { atScannerPace } from '../../../test/scannerPace'
 
 // Every write the screen makes, in order, so tests can assert what was sent.
 const calls = []
@@ -469,14 +470,14 @@ describe('Purchases — suppliers, barcodes and purchase insight', () => {
 // fired back to back here are well inside the scan pace.
 const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
 const scanWithScanner = async (input, code, suffix = 'Enter') => {
-  await act(async () => {
+  await atScannerPace(() => act(async () => {
     for (const ch of code) {
       key(input, ch)
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, input.value + ch)
       input.dispatchEvent(new Event('input', { bubbles: true }))
     }
     if (suffix) key(input, suffix)
-  })
+  }))
 }
 
 describe('Purchases — USB barcode scanner goes to the Barcode field', () => {

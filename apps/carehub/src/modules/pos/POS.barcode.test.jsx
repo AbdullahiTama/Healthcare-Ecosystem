@@ -24,6 +24,7 @@ vi.mock('../../hooks/queries', () => ({
 }))
 
 import POS from './POS.jsx'
+import { atScannerPace } from '../../test/scannerPace'
 
 // The sale in progress is kept in localStorage (posDraft.js); each test starts with an empty till.
 beforeEach(() => { localStorage.clear() })
@@ -168,13 +169,13 @@ describe('POS barcode lookup', () => {
 // every character, back to back (well inside the scan pace), then Enter.
 const keydown = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 async function scanWithScanner(el, code, suffix = 'Enter') {
-  await act(async () => {
+  await atScannerPace(() => act(async () => {
     for (const ch of code) {
       const default_ = keydown(el, ch)
       if (default_ && 'value' in el && el.tagName !== 'BUTTON') setNativeValue(el, el.value + ch)
     }
     if (suffix) keydown(el, suffix)
-  })
+  }))
 }
 const qtyOf = (host, name) => host.querySelector(`input[aria-label="Quantity of ${name}"]`)
 

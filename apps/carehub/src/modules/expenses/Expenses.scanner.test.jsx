@@ -20,6 +20,7 @@ vi.mock('../../lib/utils', async (orig) => ({ ...(await orig()), currentMonth: (
 
 import Expenses from './Expenses.jsx'
 import { expenseRepository as repo } from './repositories'
+import { atScannerPace } from '../../test/scannerPace'
 
 const UPC = '615110000123' // 12 digits: 615,110,000,123 is under the ₦1 trillion expense cap
 let host, root
@@ -42,13 +43,13 @@ const setValue = (el, value) => {
 }
 const keydown = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 async function scan(el, code, suffix = 'Enter') {
-  await act(async () => {
+  await atScannerPace(() => act(async () => {
     for (const ch of code) {
       keydown(el, ch)
       if (el.tagName === 'INPUT') setValue(el, el.value + ch)
     }
     if (suffix) keydown(el, suffix)
-  })
+  }))
   await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
 }
 const countEnter = (el) => { const n = { v: 0 }; el.addEventListener('keydown', (e) => { if (e.key === 'Enter') n.v++ }); return n }
