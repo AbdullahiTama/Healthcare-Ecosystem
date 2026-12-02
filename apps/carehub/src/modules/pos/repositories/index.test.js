@@ -611,3 +611,32 @@ describe('saleRepository: held, deleted and resumed rows are not sales', () => {
     expect(calls[2][0]).toBe(`audit_log?branch_id=eq.${A}&target_type=eq.sale&target_id=eq.s1&order=created_at.desc&select=id,action,actor_type,metadata,created_at`)
   })
 })
+
+// CODE_AUDIT A69: every member reads sales, so lines are saved without cost prices (the database strips them too).
+describe('sale lines are sent without cost prices', () => {
+  const lines = [{ id: 'p1', name: 'Amoxil', qty: 1, price: 1500, cost_price: 800 }]
+  const recorder = () => {
+    const calls = []
+    const request = async (path, opts) => { calls.push({ path, body: opts?.body ? JSON.parse(opts.body) : null }); return [{ id: 's1' }] }
+    return { calls, repo: createSaleRepository({ request, offline: createMemoryOfflineQueue(), isOnline: () => true }) }
+  }
+
+  it('a new sale (lines as a JSON string, as the POS writes them)', async () => {
+    const { calls, repo } = recorder()
+    await repo.create('B1', { txn_no: 'T1', items: JSON.stringify(lines), total: 1500 })
+    expect(JSON.parse(calls[0].body.items)).toEqual([{ id: 'p1', name: 'Amoxil', qty: 1, price: 1500 }])
+  })
+
+  it('a held sale saved again', async () => {
+    const { calls, repo } = recorder()
+    await repo.updateHeld('s1', 'B1', { items: lines, subtotal: 1500, discount: 0, total: 1500, clientName: 'Walk-in', notes: '' })
+    expect(JSON.parse(calls[0].body.items)[0]).not.toHaveProperty('cost_price')
+  })
+
+  it("the Owner's correction", async () => {
+    const { calls, repo } = recorder()
+    await repo.correct('s1', { items: lines, discount: 0, clientName: 'Walk-in', reason: 'fix' })
+    expect(calls[0].body.p_items[0]).not.toHaveProperty('cost_price')
+    expect(calls[0].body.p_items[0].price).toBe(1500)
+  })
+})

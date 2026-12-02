@@ -3,6 +3,7 @@ import { isDuplicateError, isMissingObject } from '../../../lib/dbErrors'
 import { pagedQuery } from '../../../lib/pagedQuery'
 import { businessPeriod } from '../../../lib/businessDay'
 import { newUuid } from '../../../lib/uuid'
+import { withoutLineCosts } from '../saleLines'
 
 // The held sale being saved is no longer on hold: it was charged (on this or
 // another till) since it was opened, so there is nothing left to save onto.
@@ -257,7 +258,8 @@ export function createSaleRepository({
     // the sale — or the held sale — a second time. See replayQueue.
     async create(businessId, sale, options = {}) {
       const queueOffline = options.queueOffline !== false
-      const row = { id: newUuid(), ...sale, business_id: businessId }
+      // Lines are saved without cost prices (saleLines.js, CODE_AUDIT A69).
+      const row = { id: newUuid(), ...sale, ...('items' in sale ? { items: withoutLineCosts(sale.items) } : {}), business_id: businessId }
       if (!isOnline()) {
         if (!queueOffline) throw new Error(NO_QUEUE_OFFLINE_MSG)
         offline.push(row)
@@ -312,7 +314,7 @@ export function createSaleRepository({
       const rows = await request(`sales?id=eq.${saleId}&business_id=eq.${businessId}&is_on_hold=eq.true&select=id`, {
         method: 'PATCH',
         body: JSON.stringify({
-          items: JSON.stringify(items), subtotal, discount, total, balance: total,
+          items: JSON.stringify(withoutLineCosts(items)), subtotal, discount, total, balance: total,
           ...(clientId !== undefined ? { client_id: clientId } : {}),
           client_name: clientName, notes,
         }),
@@ -329,7 +331,7 @@ export function createSaleRepository({
     // PATCH a completed sale — the database refuses that for signed-in clients.
     async correct(saleId, { items, discount, clientId, clientName, reason }) {
       return rpc(request, 'edit_sale', {
-        p_sale_id: saleId, p_items: items, p_discount: discount,
+        p_sale_id: saleId, p_items: withoutLineCosts(items), p_discount: discount,
         p_client_id: clientId || null, p_client_name: clientName, p_reason: reason,
       })
     },

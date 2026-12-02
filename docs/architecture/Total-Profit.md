@@ -58,10 +58,13 @@ Rules:
   Others see Total sales and expenses, and "Shown to the Owner and roles allowed to see cost prices" in place of profit;
   the page does not read costs for them. Before, Net profit (from purchases) was shown to anyone with Reports.
 - `sale_costs` is readable only through `can_view_cost_price` (RLS), written only by the trigger; anon has nothing.
-- **Found, not changed here (CODE_AUDIT A69):** `sales.items` carries a line's `cost_price` when the person who rang the
-  sale could see costs, and every member who can read sales (a cashier included) can read it through the API. Closing it
-  means removing `cost_price` from lines as they are saved (and from stored rows) once this record exists, a change to
-  the sales write path to be done on its own.
+- **Cost on sale lines (CODE_AUDIT A69):** `sales.items` carried a line's `cost_price` when the person who rang the
+  sale could see costs, and every member who can read sales (a cashier included) could read it; the Owner's sale edits
+  copied it into `audit_log`, which every member also reads. Fixed by `carehub_20270227_sale_lines_without_cost`
+  (written, tested, dry-run on live data; **awaiting the owner's go-ahead**, it rewrites stored sales): lines and new
+  sale audit records are stored without `cost_price` whoever writes them, and the 5,110 stored sales are cleaned
+  (`sale_costs` keeps the cost when sold). The app no longer sends it (`pos/saleLines.js`, in the sales repository).
+  The 5 existing `sale.edited` audit rows with costs stay: `audit_log` is append-only.
 
 ## 5. Release order
 
