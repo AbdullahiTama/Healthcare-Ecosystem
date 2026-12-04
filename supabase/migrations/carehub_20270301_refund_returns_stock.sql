@@ -2,9 +2,10 @@
 -- Refunds put returned items back into stock.
 -- Docs: docs/architecture/Refund-Stock-Returns.md
 -- Tests: scripts/db-tests/refundReturns.pglite.mjs
--- DRAFTED, NOT APPLIED. Live bodies of refund_sale and sale_apply_stock_delta
--- were read on 2026-12-04 and match carehub_20261216 / carehub_20261224, which
--- this file replaces.
+-- APPLIED 2026-12-04 (version 20261204212758) with the owner's go-ahead, then
+-- probed live (rolled back). Live bodies of refund_sale and sale_apply_stock_delta
+-- were read first and matched carehub_20261216 / carehub_20261224, which this
+-- file replaces.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY

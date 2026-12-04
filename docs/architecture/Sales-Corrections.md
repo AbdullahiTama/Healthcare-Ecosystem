@@ -103,7 +103,7 @@ the multi-branch overview. Deleted sales are not transactions in any of them.
   `supabase/migrations/carehub_20270101_held_sale_edit_grants.sql` (grants the
   held-content columns including `client_id`, drops `status`/`is_on_hold`),
   applied 2026-11-02 (version `20261102135828`). See [POS-Drafts-and-Held-Sale-Reliability.md](POS-Drafts-and-Held-Sale-Reliability.md).
-* ~~Refund stays money-only~~: since `carehub_20270301_refund_returns_stock` (drafted)
+* ~~Refund stays money-only~~: since `carehub_20270301_refund_returns_stock` (applied 2026-12-04)
   a refund can return items to stock in the same transaction, and an edit cannot keep
   fewer of a product than were returned. See [Refund-Stock-Returns.md](Refund-Stock-Returns.md).
 * Lines added in an edit have no batch attribution (product stock only).
