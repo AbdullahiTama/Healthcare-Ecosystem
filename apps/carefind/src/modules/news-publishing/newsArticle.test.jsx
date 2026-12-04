@@ -93,7 +93,7 @@ vi.mock('../../components/layout/SidebarSection.jsx', () => ({
   SidebarSection: () => null,
 }))
 vi.mock('../../components/BottomNav.jsx', () => ({ default: () => null }))
-vi.mock('./ArticleEditor.jsx', () => ({ default: ({ value }) => <div data-testid="article-body">{value}</div> }))
+vi.mock('./ArticleBody.jsx', () => ({ default: ({ value }) => <div data-testid="article-body">{value}</div> }))
 vi.mock('../subscriptions-monetization/GiftPanel.jsx', () => ({ default: () => null }))
 vi.mock('../../components/SupportPrompt.jsx', () => ({ default: () => null }))
 

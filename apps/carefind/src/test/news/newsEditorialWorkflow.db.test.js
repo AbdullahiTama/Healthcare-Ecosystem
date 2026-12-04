@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carefind_20270302_news_baseline and carefind_20270303_news_editorial_workflow on PGlite (CODE_AUDIT A75, A76, A77;
+// carefind_20270302_news_baseline and carefind_20270303_news_editorial_workflow on PGlite (CODE_AUDIT A75, A76, A79;
 // plan §5.2 Phase 2). The neighbouring tables (profiles, businesses, admin_users, admin_role_permissions,
 // notifications, admin_audit_log) and get_admin_permissions carry the live shapes and definition read 2026-12-04;
 // the live grants on `news` (every privilege for anon and authenticated) are set up before the baseline, which
@@ -9,6 +9,7 @@ import { describe, it, expect, beforeAll, vi } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { validateArticle } from '../../modules/news-publishing/articleBlocks.js'
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 120000 })
 const read = (name) => readFileSync(fileURLToPath(new URL(`../../../../../supabase/migrations/${name}`, import.meta.url)), 'utf8')
@@ -121,7 +122,7 @@ beforeAll(async () => {
 })
 
 describe('before the workflow migration (the live state)', () => {
-  it('anyone can read the contact details of an approved story (A77)', async () => {
+  it('anyone can read the contact details of an approved story (A79)', async () => {
     const { rows } = await as('anon', `select contact_phone, contact_email from news where id = '${APPROVED}'`)
     expect(rows).toEqual([{ contact_phone: '0800000001', contact_email: 'alice@example.com' }])
   })
@@ -415,6 +416,39 @@ describe('after carefind_20270303_news_editorial_workflow', () => {
       await db.query(`insert into profiles (id, full_name) values ('c0000000-0000-4000-8000-00000000000c', 'Gone')`)
       await db.query(`insert into news (headline, body, author_id, status, contact_phone, contact_email) values ('Gone story', 'x', 'c0000000-0000-4000-8000-00000000000c', 'pending', '1', 'g@x.y')`)
       await expect(db.query(`delete from profiles where id = 'c0000000-0000-4000-8000-00000000000c'`)).resolves.toBeDefined()
+    })
+  })
+
+  describe('the browser check says exactly what the database says', () => {
+    const cases = [
+      ['ok', {}],
+      ['blank headline', { headline: '  ' }],
+      ['long headline', { headline: 'x'.repeat(201) }],
+      ['long summary', { subtitle: 'x'.repeat(301) }],
+      ['empty body', { body: '' }],
+      ['empty array', { body: '[]' }],
+      ['broken JSON', { body: '[{"type":' }],
+      ['legacy text', { body: 'plain words' }],
+      ['image ok', { body: body(img(ALICE, { caption: 'c', width: 10, height: 10 })) }],
+      ['foreign image', { body: body(img(BOB)) }],
+      ['bad path', { body: body(img(ALICE, { path: 'x.jpg' })) }],
+      ['no alt', { body: body(img(ALICE, { alt: '' })) }],
+      ['long alt', { body: body(img(ALICE, { alt: 'x'.repeat(251) })) }],
+      ['long caption', { body: body(img(ALICE, { caption: 'x'.repeat(301) })) }],
+      ['bad size', { body: body(img(ALICE, { height: -1 })) }],
+      ['unknown block', { body: body({ type: 'embed' }) }],
+      ['object content', { body: body({ type: 'text', content: [1] }) }],
+      ['long drawing caption', { body: body({ type: 'drawing', caption: 'x'.repeat(301) }) }],
+      ['21 images', { body: body(...Array.from({ length: 21 }, () => img(ALICE))) }],
+      ['hero ok', { hero: `${HOST}${ALICE}/1733330000000-ab12cd.jpg` }],
+      ['hero flat', { hero: `${HOST}news-${ALICE}-1751500000000.jpg` }],
+      ['hero foreign host', { hero: 'https://evil.example/storage/v1/object/public/news-images/x.jpg' }],
+      ['hero other folder', { hero: `${HOST}${BOB}/1733330000000-ab12cd.jpg` }],
+    ]
+    it.each(cases)('%s', async (_, c) => {
+      const f = { headline: 'Headline', subtitle: null, body: body(), hero: null, ...c }
+      const dbSays = (await db.query('select news_content_problem($1, $2, $3, $4, $5) as p', [ALICE, f.headline, f.subtitle, f.body, f.hero])).rows[0].p
+      expect(validateArticle({ authorId: ALICE, headline: f.headline, subtitle: f.subtitle, body: f.body, heroUrl: f.hero })).toBe(dbSays)
     })
   })
 

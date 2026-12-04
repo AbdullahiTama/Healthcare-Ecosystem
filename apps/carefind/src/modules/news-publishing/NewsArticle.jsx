@@ -13,7 +13,7 @@ import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
 import AppShell from '../../components/layout/AppShell.jsx'
 import { StickySidebar, SidebarSection } from '../../components/layout/SidebarSection.jsx'
 import BottomNav from '../../components/BottomNav.jsx'
-import ArticleEditor from './ArticleEditor.jsx'
+import ArticleBody from './ArticleBody.jsx'
 import GiftPanel from '../subscriptions-monetization/GiftPanel.jsx'
 import SupportPrompt from '../../components/SupportPrompt.jsx'
 import { Loading, Toast, useToast } from '../../components/ui'
@@ -380,7 +380,7 @@ function NewsArticle() {
       <div style={{ padding: '0 18px' }}>
         <div style={{ fontSize: 17, lineHeight: 1.7, color: '#1f2937' }}>
           {article.body ? (
-            <ArticleEditor value={article.body} readOnly />
+            <ArticleBody value={article.body} />
           ) : (
             <p style={{ color: theme.textLight, fontStyle: 'italic' }}>No article content is available yet.</p>
           )}

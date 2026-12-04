@@ -1,6 +1,6 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- CareFind News editorial workflow: checked submissions, author edits, admin review with reasons, revision history.
--- CODE_AUDIT A75 (write integrity), A77 (contact details readable by anyone), A73/B5 (queue position).
+-- CODE_AUDIT A75 (write integrity), A79 (contact details readable by anyone), A73/B5 (queue position).
 -- Plan: docs/carefind/CAREFIND_IMPLEMENTATION_PLAN.md §5.2 Phase 2 (owner approved 2026-12-04).
 -- Decisions: docs/carefind/CAREFIND_TECHNICAL_DECISIONS.md D2, D4, D9, D10.
 -- Status: NOT APPLIED.
@@ -11,7 +11,7 @@
 -- PROBLEM (live catalogue, read 2026-12-04)
 --   1. anon and authenticated hold every privilege on `news`. The select policy shows approved rows to everyone, so
 --      `contact_phone` and `contact_email`, which the composer promises are "not shown publicly", can be read by
---      anyone with the public key for every approved article (1 of the 2 approved articles has both). (A77)
+--      anyone with the public key for every approved article (1 of the 2 approved articles has both). (A79)
 --   2. The insert policy checks only author and status: an author can set view_count, repost_count, published_at,
 --      posting_as_business_id (credited on crawler pages once approved) and any hero_image_url. (A75)
 --   3. `approve_news` in admin-auth spreads the browser's `edits` into the update: any column, any active admin role,

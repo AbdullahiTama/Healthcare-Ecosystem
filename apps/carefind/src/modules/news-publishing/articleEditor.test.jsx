@@ -104,14 +104,14 @@ describe('ArticleEditor WYSIWYG contentEditable', () => {
 
   it('bold button calls execCommand', () => {
     render(<ArticleEditor value='[{"id":"a","type":"text","content":"hello"}]' onChange={() => {}} />)
-    const boldBtn = screen.getByRole('button', { name: 'B' })
+    const boldBtn = screen.getByRole('button', { name: 'Bold' })
     fireEvent.click(boldBtn)
     expect(document.execCommand).toHaveBeenCalledWith('bold', false, null)
   })
 
   it('italic button calls execCommand', () => {
     render(<ArticleEditor value='[{"id":"a","type":"text","content":"hello"}]' onChange={() => {}} />)
-    const italicBtn = screen.getByRole('button', { name: 'I' })
+    const italicBtn = screen.getByRole('button', { name: 'Italic' })
     fireEvent.click(italicBtn)
     expect(document.execCommand).toHaveBeenCalledWith('italic', false, null)
   })

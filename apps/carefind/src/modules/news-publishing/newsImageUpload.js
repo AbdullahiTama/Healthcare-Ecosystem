@@ -1,4 +1,4 @@
-// Uploads an image for a News article: the hero image now, inline images from Phase 2.
+// Uploads an image for a News article: the hero image (public URL) and inline images (storage path, size).
 //
 // The rules match the news-images bucket (supabase/migrations/carefind_20270301_news_images_upload_guard.sql,
 // CODE_AUDIT A72): signed-in writers only, into their own `<uid>/` folder, JPEG / PNG / WebP, 5 MB at most. The
@@ -34,9 +34,25 @@ function objectPath(userId, type) {
   return `${userId}/${Date.now()}-${rand}.${EXT[type]}`
 }
 
-// Resizes, checks and uploads. Returns the public URL. Throws NewsImageError for a file the writer can replace,
-// and the storage error otherwise (network, refusal).
-export async function uploadNewsImage(file, userId, { client = supabase, resize = resizeImage } = {}) {
+// Width and height of the prepared image, for the image block (lets the page reserve space while it loads).
+// Null when the browser cannot tell; the block is valid without them.
+async function measureImage(blob) {
+  try {
+    if (typeof createImageBitmap === 'function') {
+      const bitmap = await createImageBitmap(blob)
+      const size = { width: bitmap.width, height: bitmap.height }
+      bitmap.close?.()
+      return size.width > 0 && size.height > 0 ? size : null
+    }
+  } catch {
+    // unknown size is fine
+  }
+  return null
+}
+
+// Resizes, checks and uploads. Returns { path, url, width, height }. Throws NewsImageError for a file the writer can
+// replace, and the storage error otherwise (network, refusal).
+export async function uploadNewsImageFile(file, userId, { client = supabase, resize = resizeImage, measure = measureImage } = {}) {
   if (!userId) throw new NewsImageError('Please sign in to add images.')
   const picked = checkPickedNewsImage(file)
   if (picked) throw new NewsImageError(picked)
@@ -55,5 +71,11 @@ export async function uploadNewsImage(file, userId, { client = supabase, resize 
   const { error } = await bucket.upload(path, prepared, { contentType: type, upsert: false })
   if (error) throw error
   const { data } = bucket.getPublicUrl(path)
-  return data.publicUrl
+  const size = await measure(prepared)
+  return { path, url: data.publicUrl, ...(size ? { width: size.width, height: size.height } : {}) }
+}
+
+// The hero image: the public URL only.
+export async function uploadNewsImage(file, userId, options) {
+  return (await uploadNewsImageFile(file, userId, options)).url
 }

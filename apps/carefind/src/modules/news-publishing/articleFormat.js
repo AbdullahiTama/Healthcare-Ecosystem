@@ -1,5 +1,7 @@
 // Lightweight formatting helpers for Article posts.
-// Supports **bold**, *italic*, and ==color|highlight== markup via toolbar buttons.
+// Supports **bold**, *italic*, ==color|highlight==, # headings, - and 1. lists, and [text](https://…) links.
+// Rendering escapes the text first and only then turns markers into a fixed set of tags, so stored text can never
+// become markup. Links accept http, https and mailto only and open with rel="noopener noreferrer nofollow ugc".
 
 export function wrapSelection(textareaRef, text, setText, before, after) {
   const el = textareaRef.current
@@ -110,6 +112,30 @@ function extractHexFromValue(val) {
   return null
 }
 
+// [text](url) after escaping. The URL may not contain whitespace, quotes, angle brackets or parentheses, so it can
+// never leave the href attribute; javascript:, data: and every other scheme stay plain text.
+const LINK_RE = /\[([^\]\n]{1,300})\]\(((?:https?:\/\/|mailto:)[^\s()<>"']{1,2000})\)/g
+
+// Inline markers on already-escaped text. Links are cut out first and formatted separately, so a `*` or `==` inside
+// a URL cannot be turned into a tag inside the href.
+function formatInline(safe) {
+  const links = []
+  const withHoles = safe.replace(/\u0000/g, '').replace(LINK_RE, (_, text, href) => {
+    links.push({ text, href })
+    return `\u0000${links.length - 1}\u0000`
+  })
+  const formatted = applyInlineFormatting(withHoles)
+  if (!links.length) return formatted
+  return formatted.replace(/\u0000(\d+)\u0000/g, (_, i) => {
+    const { text, href } = links[Number(i)]
+    return `<a href="${href}" target="_blank" rel="noopener noreferrer nofollow ugc">${applyInlineFormatting(text)}</a>`
+  })
+}
+
+const UL_ITEM = /^[-•]\s+(.*)$/
+const OL_ITEM = /^(\d{1,3})[.)]\s+(.*)$/
+const listKind = (trimmed) => (UL_ITEM.test(trimmed) ? 'ul' : OL_ITEM.test(trimmed) ? 'ol' : null)
+
 function applyInlineFormatting(safe) {
   // Legacy bracket markers (kept for parity with renderMarkdown so the
   // same body renders the same way as a text post). Applied before the
@@ -149,25 +175,40 @@ export function renderArticleHtml(content) {
     const h = trimmed.match(/^(#{1,6})\s+(.+)$/)
     if (h) {
       const level = h[1].length
-      let inner = escapeHtml(h[2])
-      inner = applyInlineFormatting(inner)
+      const inner = formatInline(escapeHtml(h[2]))
       const size = HEADING_SIZES[level - 1]
       out.push(`<h${level} style="font-size:${size}px;font-weight:800;color:#0f172a;margin:6px 0 4px;">${inner}</h${level}>`)
       i++
       continue
     }
-    // Collect paragraph lines (consecutive non-blank, non-heading lines)
+    // A run of consecutive list lines of one kind becomes one list.
+    const kind = listKind(trimmed)
+    if (kind) {
+      const items = []
+      let start = null
+      while (i < lines.length && listKind(lines[i].trim()) === kind) {
+        const m = lines[i].trim().match(kind === 'ul' ? UL_ITEM : OL_ITEM)
+        if (kind === 'ol' && start === null) start = Number(m[1])
+        items.push(`<li>${formatInline(escapeHtml(kind === 'ul' ? m[1] : m[2]))}</li>`)
+        i++
+      }
+      const startAttr = kind === 'ol' && start !== null && start !== 1 ? ` start="${start}"` : ''
+      out.push(`<${kind}${startAttr} style="margin:4px 0 10px;padding-left:22px;">${items.join('')}</${kind}>`)
+      continue
+    }
+    // Collect paragraph lines (consecutive non-blank lines that are not a heading or a list item)
     const paraLines = []
     while (i < lines.length) {
       const t = lines[i].trim()
       if (t === '') break
       if (/^(#{1,6})\s+/.test(t)) break
+      if (paraLines.length && listKind(t)) break
       paraLines.push(lines[i])
       i++
     }
     const paraText = paraLines.join('\n')
     let safe = escapeHtml(paraText.trim())
-    safe = applyInlineFormatting(safe)
+    safe = formatInline(safe)
     safe = safe.replace(/\n/g, '<br/>')
     out.push(`<p>${safe}</p>`)
   }
@@ -236,16 +277,35 @@ export function htmlToArticleMarkers(html) {
     }
     if (tag === 'BR') return '\n'
     if (tag === 'A') {
-      // For now flatten links to inner text; could preserve as [text](href) but article posts don't use links
+      // Kept as [text](url) for http, https and mailto links; anything else is flattened to its text.
+      const href = (node.getAttribute('href') || '').trim()
+      const text = inner.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim()
+      if (text && /^(https?:\/\/|mailto:)[^\s()<>"']+$/i.test(href)) return `[${text}](${href})`
       return inner
     }
-    // Headings handled at block level, but if they appear inline, treat as heading marker
+    if (tag === 'UL' || tag === 'OL') return `\n${listToMarkers(node)}\n`
+    if (tag === 'LI') return inner
+    // Headings handled at block level, but if they appear inline, treat as heading marker on its own line
     if (/^H[1-6]$/.test(tag)) {
       const level = parseInt(tag[1], 10)
-      return `${'#'.repeat(level)} ${inner}`
+      return `\n${'#'.repeat(level)} ${inner.trim()}\n`
     }
     // <span> and other inline tags: flatten to inner text
     return inner
+  }
+
+  // <ul>/<ol> → one "- item" / "1. item" line per <li> (nested lists flattened into their item).
+  function listToMarkers(list) {
+    const ordered = list.tagName === 'OL'
+    const first = ordered ? parseInt(list.getAttribute('start') || '1', 10) || 1 : 1
+    return Array.from(list.children)
+      .filter((li) => li.tagName === 'LI')
+      .map((li, idx) => {
+        const text = Array.from(li.childNodes).map(processInline).join('').replace(/\s*\n\s*/g, ' ').trim()
+        return text ? `${ordered ? `${first + idx}. ` : '- '}${text}` : ''
+      })
+      .filter(Boolean)
+      .join('\n')
   }
 
   const blocks = []
@@ -268,6 +328,10 @@ export function htmlToArticleMarkers(html) {
         const level = parseInt(tag[1], 10)
         const content = Array.from(child.childNodes).map(processInline).join('')
         if (content.trim()) blocks.push(`${'#'.repeat(level)} ${content.trim()}`)
+      } else if (tag === 'UL' || tag === 'OL') {
+        flushInline()
+        const list = listToMarkers(child)
+        if (list) blocks.push(list)
       } else if (tag === 'P' || tag === 'DIV') {
         flushInline()
         // Div may be a heading rendered as div (legacy) — detect heading style
@@ -286,7 +350,9 @@ export function htmlToArticleMarkers(html) {
           if (content.trim()) blocks.push(`${'#'.repeat(level)} ${content.trim()}`)
         } else {
           const content = Array.from(child.childNodes).map(processInline).join('')
-          if (content.trim()) blocks.push(content)
+          // Lists and headings inside a <div> come back on their own lines; drop the blank edges they leave.
+          const tidy = content.replace(/^\n+|\n+$/g, '')
+          if (tidy.trim()) blocks.push(tidy)
         }
       } else if (tag === 'BR') {
         inlineBuffer += '\n'

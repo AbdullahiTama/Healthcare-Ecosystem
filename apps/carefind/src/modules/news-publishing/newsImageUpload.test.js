@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { uploadNewsImage, checkPickedNewsImage, NewsImageError, NEWS_IMAGE_MAX_BYTES } from './newsImageUpload.js'
+import { uploadNewsImage, uploadNewsImageFile, checkPickedNewsImage, NewsImageError, NEWS_IMAGE_MAX_BYTES } from './newsImageUpload.js'
 
 vi.mock('../../config/supabaseClient', () => ({ supabase: {} }))
 
@@ -82,5 +82,21 @@ describe('uploadNewsImage', () => {
     const err = await uploadNewsImage(blob('image/jpeg'), USER, { client, resize: resizeTo(blob('image/jpeg')) }).catch((e) => e)
     expect(err).toBe(refusal)
     expect(err).not.toBeInstanceOf(NewsImageError)
+  })
+})
+
+describe('uploadNewsImageFile (inline images)', () => {
+  it('returns the storage path in the writer’s folder, the public URL and the measured size', async () => {
+    const { client, calls } = recordingClient()
+    const out = await uploadNewsImageFile(blob('image/png'), USER, { client, resize: resizeTo(blob('image/jpeg')), measure: async () => ({ width: 1600, height: 900 }) })
+    expect(out.path).toMatch(new RegExp(`^${USER}/\\d{13}-[a-z0-9]+\\.jpg$`))
+    expect(out).toMatchObject({ url: `https://cdn.test/news-images/${out.path}`, width: 1600, height: 900 })
+    expect(calls[0].path).toBe(out.path)
+  })
+
+  it('leaves the size out when it cannot be measured', async () => {
+    const { client } = recordingClient()
+    const out = await uploadNewsImageFile(blob('image/jpeg'), USER, { client, resize: resizeTo(blob('image/jpeg')), measure: async () => null })
+    expect(out).not.toHaveProperty('width')
   })
 })
