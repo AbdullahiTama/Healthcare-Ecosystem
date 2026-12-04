@@ -1,0 +1,376 @@
+// The News composer: writing a new story, or editing one of your own that is waiting for review or was not
+// approved (it then goes back to the queue). Full screen, with a preview that shows the story as readers will see it.
+//
+// Every check here is repeated by the database (news_guard_write / update_my_news, carefind_20270303); these are for
+// the writer, so a problem is explained before anything is sent and nothing they wrote is lost.
+import { useEffect, useId, useRef, useState } from 'react'
+import { Eye, Image as ImageIcon, Pencil, Phone, X, Heart, MessageCircle, Share2, Repeat2, Bookmark, AlertTriangle } from 'lucide-react'
+import { theme } from '../../styles/theme'
+import { CardSkeleton, ErrorState } from '../../components/ui'
+import { newsRepository } from './repositories'
+import ArticleEditor from './ArticleEditor.jsx'
+import { validateArticleForPublish, articleStats } from './articleContent.js'
+import { validateArticle, LIMITS } from './articleBlocks.js'
+import { uploadNewsImage, uploadNewsImageFile, checkPickedNewsImage, NewsImageError } from './newsImageUpload.js'
+
+const draftKey = (userId) => `carefind:news-draft:${userId}`
+
+function readDraft(userId) {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(draftKey(userId)) : null
+    const d = raw ? JSON.parse(raw) : null
+    return d && typeof d === 'object' ? d : null
+  } catch {
+    return null
+  }
+}
+
+function writeDraft(userId, draft) {
+  try {
+    localStorage.setItem(draftKey(userId), JSON.stringify(draft))
+  } catch {
+    // storage full or blocked: the draft is simply not kept
+  }
+}
+
+function clearDraft(userId) {
+  try {
+    localStorage.removeItem(draftKey(userId))
+  } catch {
+    // nothing to clear
+  }
+}
+
+const hasWriting = ({ headline, subtitle, body }) => !!(String(headline || '').trim() || String(subtitle || '').trim() || articleStats(body).chars)
+
+const label = { fontSize: 12, fontWeight: 700, color: theme.navy, display: 'block', marginBottom: 5 }
+const input = { width: '100%', padding: 12, fontSize: 14, border: `1px solid ${theme.border}`, borderRadius: 10, boxSizing: 'border-box' }
+
+// Props: user, editingId (null for a new story), authorName, authorAvatar, onClose(), onSaved(), showToast(msg, opts)
+export default function NewsComposer({ user, editingId = null, authorName, authorAvatar, onClose, onSaved, showToast }) {
+  const isEdit = !!editingId
+  const saved = !isEdit && user?.id ? readDraft(user.id) : null
+  const ids = { headline: useId(), subtitle: useId(), phone: useId(), email: useId(), hero: useId() }
+
+  const [headline, setHeadline] = useState(saved?.headline || '')
+  const [subtitle, setSubtitle] = useState(saved?.subtitle || '')
+  const [body, setBody] = useState(saved?.body || '')
+  const [editorKey, setEditorKey] = useState(0)
+  const [heroFile, setHeroFile] = useState(null)
+  const [heroPreview, setHeroPreview] = useState(null)
+  const [heroUrl, setHeroUrl] = useState(null) // existing hero of a story being edited
+  const [contactPhone, setContactPhone] = useState('')
+  const [contactEmail, setContactEmail] = useState('')
+  const [previewing, setPreviewing] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitMsg, setSubmitMsg] = useState('')
+  const [submitOk, setSubmitOk] = useState(false)
+  const [uploading, setUploading] = useState(0)
+  const [restored, setRestored] = useState(!!(saved && hasWriting(saved)))
+  const [draft, setDraft] = useState(null) // the story being edited, as loaded
+  const [loading, setLoading] = useState(isEdit)
+  const [loadError, setLoadError] = useState(null)
+  const closeTimer = useRef(null)
+
+  // Load the story being edited (own story, contact details included).
+  async function loadDraft() {
+    setLoading(true)
+    setLoadError(null)
+    try {
+      const d = await newsRepository.getMyDraft(editingId)
+      setDraft(d)
+      setHeadline(d.headline || '')
+      setSubtitle(d.subtitle || '')
+      setBody(d.body || '')
+      setHeroUrl(d.hero_image_url || null)
+      setHeroPreview(d.hero_image_url || null)
+      setContactPhone(d.contact_phone || '')
+      setContactEmail(d.contact_email || '')
+      setEditorKey((k) => k + 1)
+    } catch (err) {
+      console.error('[news] could not load the story to edit:', err)
+      setLoadError(err?.message || 'Could not open this story.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (isEdit) loadDraft()
+    return () => clearTimeout(closeTimer.current)
+  }, [editingId])
+
+  // Keep an unsent new story in this browser (not the contact details or the image), so closing the composer or
+  // losing the connection does not lose the writing.
+  useEffect(() => {
+    if (isEdit || !user?.id || submitOk) return undefined
+    const t = setTimeout(() => {
+      if (hasWriting({ headline, subtitle, body })) writeDraft(user.id, { headline, subtitle, body, savedAt: new Date().toISOString() })
+    }, 600)
+    return () => clearTimeout(t)
+  }, [headline, subtitle, body, isEdit, user?.id, submitOk])
+
+  function discardDraft() {
+    clearDraft(user.id)
+    setHeadline(''); setSubtitle(''); setBody('')
+    setEditorKey((k) => k + 1)
+    setRestored(false)
+  }
+
+  function handleHeroSelect(e) {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    const problem = checkPickedNewsImage(file)
+    if (problem) { setSubmitOk(false); setSubmitMsg(problem); return }
+    setSubmitMsg('')
+    setHeroFile(file)
+    setHeroPreview(URL.createObjectURL(file))
+  }
+
+  function removeHero() {
+    setHeroFile(null)
+    setHeroPreview(null)
+    setHeroUrl(null)
+  }
+
+  const uploadInline = async (file) => {
+    const { path, width, height } = await uploadNewsImageFile(file, user.id)
+    return { path, width, height }
+  }
+
+  function fail(message, { toast = false } = {}) {
+    setSubmitOk(false)
+    setSubmitMsg(message)
+    if (toast) showToast?.(message, { type: 'error' })
+  }
+
+  async function submitNews() {
+    if (submitting) return
+    if (!headline.trim()) return fail('Please add a headline.')
+    if (!body.trim()) return fail('Please write the article body.')
+    if (!contactPhone.trim()) return fail('Please add a contact phone number.')
+    if (!contactEmail.trim()) return fail('Please add a contact email.')
+    if (!user?.id) return fail('Please sign in to submit news.', { toast: true })
+    if (uploading > 0) return fail('Wait for the images to finish uploading, then submit.')
+
+    // Issue #4: validate and repair the block body before the hero upload and
+    // the insert, so a body that would lose a section is refused with a clear
+    // message instead of being published short.
+    const check = validateArticleForPublish(body)
+    if (!check.ok) return fail(check.error)
+    const articleBody = check.content
+    const problem = validateArticle({ authorId: user.id, headline, subtitle: subtitle.trim() || null, body: articleBody })
+    if (problem) return fail(problem)
+
+    setSubmitting(true)
+    setSubmitMsg('')
+    try {
+      let hero = heroUrl
+      if (heroFile) {
+        try {
+          hero = await uploadNewsImage(heroFile, user.id)
+        } catch (err) {
+          // A file the writer can replace (wrong type, too large): stop and say why, keeping everything they wrote.
+          if (err instanceof NewsImageError) return fail(err.message)
+          // Network or storage refusal: as before, the story goes in without its image and the writer is told.
+          console.error('[news] hero image upload failed:', err)
+          showToast?.('Hero image upload failed, submitting without image.', { type: 'warning' })
+          hero = isEdit ? heroUrl : null
+        }
+      }
+
+      // The repository returns nothing (insert) or the new state (edit) and throws on failure; the database
+      // explains a refusal in words meant for the writer.
+      try {
+        if (isEdit) {
+          await newsRepository.updateMyArticle({
+            id: editingId,
+            expectedVersion: draft?.content_version,
+            headline: headline.trim(),
+            subtitle: subtitle.trim() || null,
+            body: articleBody,
+            heroImageUrl: hero,
+            contactPhone: contactPhone.trim(),
+            contactEmail: contactEmail.trim(),
+          })
+        } else {
+          await newsRepository.insertArticle({
+            headline: headline.trim(),
+            subtitle: subtitle.trim() || null,
+            body: articleBody,
+            hero_image_url: hero,
+            author_id: user.id,
+            contact_phone: contactPhone.trim(),
+            contact_email: contactEmail.trim(),
+            status: 'pending',
+          })
+        }
+      } catch (error) {
+        console.error('[news] submission failed:', error)
+        return fail((isEdit ? 'Could not save: ' : 'Could not submit: ') + (error?.message || 'please try again.'), { toast: true })
+      }
+
+      if (!isEdit) clearDraft(user.id)
+      setSubmitOk(true)
+      setSubmitMsg(isEdit
+        ? (draft?.status === 'rejected' ? 'Resubmitted. Your story is back in the review queue.' : 'Saved. Your story is waiting for review.')
+        : 'Submitted! Your news is under review and will publish once approved.')
+      if (!isEdit) {
+        setHeadline(''); setSubtitle(''); setBody(''); setHeroFile(null); setHeroPreview(null)
+        setContactPhone(''); setContactEmail(''); setPreviewing(false)
+      }
+      closeTimer.current = setTimeout(() => { onSaved?.() }, 1800)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const submitLabel = submitting
+    ? (isEdit ? 'Saving…' : 'Submitting…')
+    : (isEdit ? (draft?.status === 'rejected' ? 'Resubmit for review' : 'Save changes') : 'Submit')
+  const title = previewing ? 'Preview' : (isEdit ? 'Edit your story' : 'Submit News')
+  const busy = submitting || uploading > 0
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={title} style={{ position: 'fixed', inset: 0, zIndex: 1100, background: '#fff', overflowY: 'auto', fontFamily: theme.fontFamily }}>
+      <div style={{ maxWidth: 640, margin: '0 auto', padding: 16, paddingBottom: 40 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900, color: theme.navy }}>{title}</h2>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {!loading && !loadError && (
+              <button onClick={() => setPreviewing(!previewing)} style={{ padding: '6px 12px', background: previewing ? theme.navy : theme.tealMist, color: previewing ? '#fff' : theme.tealDeep, border: 'none', borderRadius: 16, fontWeight: 800, fontSize: 12 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  {previewing ? <><Pencil size={13} aria-hidden="true" /> Back to editing</> : <><Eye size={13} aria-hidden="true" /> Preview</>}
+                </span>
+              </button>
+            )}
+            <button onClick={onClose} aria-label="Close" style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', color: theme.gray400, cursor: 'pointer' }}><X size={20} aria-hidden="true" /></button>
+          </div>
+        </div>
+
+        {loading && <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}><CardSkeleton /><CardSkeleton /></div>}
+        {!loading && loadError && <ErrorState message={loadError} onRetry={loadDraft} />}
+
+        {!loading && !loadError && (
+          <>
+            {submitMsg && (
+              <p role="status" aria-live="polite" style={{ fontSize: 13, margin: '0 0 12px 0', padding: '10px 12px', borderRadius: 10, background: submitOk ? theme.successBg : theme.dangerBg, color: submitOk ? theme.success : theme.danger, fontWeight: 600 }}>{submitMsg}</p>
+            )}
+
+            {isEdit && draft?.status === 'rejected' && draft.rejection_reason && (
+              <div role="note" style={{ display: 'flex', gap: 8, margin: '0 0 12px', padding: '10px 12px', borderRadius: 10, background: theme.amberBg, color: theme.amberText, fontSize: 13 }}>
+                <AlertTriangle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
+                <div>
+                  <strong>Not approved yet.</strong> The editor said: “{draft.rejection_reason}”
+                  <div style={{ marginTop: 4, fontSize: 12 }}>Make the changes, then resubmit. Your story goes back into the review queue.</div>
+                </div>
+              </div>
+            )}
+
+            {restored && !previewing && (
+              <div role="note" style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px', padding: '8px 12px', borderRadius: 10, background: theme.tealMist, color: theme.tealDeep, fontSize: 12.5 }}>
+                <span style={{ flex: 1 }}>We kept the story you had not sent yet.</span>
+                <button type="button" onClick={discardDraft} style={{ background: 'none', border: 'none', color: theme.tealDeep, fontWeight: 800, fontSize: 12.5, textDecoration: 'underline', cursor: 'pointer' }}>Start over</button>
+              </div>
+            )}
+
+            {previewing ? (
+              /* ---------- PREVIEW (public article look) ---------- */
+              <div style={{ fontFamily: theme.fontDisplay }}>
+                <p style={{ margin: '0 0 10px 0', fontFamily: theme.fontFamily, fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: theme.tealDeep, textTransform: 'uppercase' }}>Health</p>
+                <h1 style={{ margin: '0 0 12px 0', fontSize: 27, fontWeight: 900, color: theme.navy, lineHeight: 1.13 }}>{headline || 'Your headline appears here'}</h1>
+                {subtitle && <p style={{ margin: '0 0 16px 0', fontSize: 16, color: theme.textMid, lineHeight: 1.45, fontStyle: 'italic' }}>{subtitle}</p>}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0', borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}`, marginBottom: 18, fontFamily: theme.fontFamily }}>
+                  {authorAvatar
+                    ? <img src={authorAvatar} alt="" style={{ width: 36, height: 36, borderRadius: '50%', objectFit: 'cover' }} />
+                    : <div aria-hidden="true" style={{ width: 36, height: 36, borderRadius: '50%', background: theme.tealDeep, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 900, fontSize: 14 }}>{(authorName || 'Y').charAt(0).toUpperCase()}</div>}
+                  <div>
+                    <p style={{ margin: 0, fontSize: 13, fontWeight: 800, color: theme.navy }}>By {authorName || 'You'}</p>
+                    <p style={{ margin: 0, fontSize: 12, color: theme.textLight }}>Draft preview</p>
+                  </div>
+                </div>
+                {heroPreview && <img src={heroPreview} alt="Main image" style={{ width: '100%', display: 'block', marginBottom: 18, borderRadius: 4 }} />}
+                <div style={{ fontSize: 17, lineHeight: 1.7, color: '#1f2937' }}>
+                  <ArticleEditor key={`preview-${editorKey}`} value={body} readOnly />
+                </div>
+                <div className="cf-eng-row" style={{ padding: '4px 18px', borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}`, margin: '8px 0' }}>
+                  <div className="cf-eng-group">
+                    <button className="cf-eng-item" disabled title="Publish to enable engagement" aria-label="Like this article" aria-pressed="false" style={{ color: theme.gray500, opacity: 0.6 }}>
+                      <Heart size={18} aria-hidden="true" /><span>Like</span>
+                    </button>
+                    <button className="cf-eng-item" disabled title="Publish to enable engagement" aria-label="Comments on this article" style={{ color: theme.gray500, opacity: 0.6 }}>
+                      <MessageCircle size={18} aria-hidden="true" /><span>Comment</span>
+                    </button>
+                    <button className="cf-eng-item" disabled title="Publish to enable engagement" aria-label="Share this article" style={{ color: theme.gray500, opacity: 0.6 }}>
+                      <Share2 size={18} aria-hidden="true" /><span>Share</span>
+                    </button>
+                    <button className="cf-eng-item" disabled title="Publish to enable engagement" aria-label="Repost this article" aria-pressed="false" style={{ color: theme.gray500, opacity: 0.6 }}>
+                      <Repeat2 size={18} aria-hidden="true" /><span>Repost</span>
+                    </button>
+                  </div>
+                  <div className="cf-eng-group">
+                    <button className="cf-eng-item" disabled title="Publish to enable engagement" aria-label="Save this article" aria-pressed="false" style={{ color: theme.gray500, opacity: 0.6 }}>
+                      <Bookmark size={18} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                <button onClick={submitNews} disabled={busy} style={{ width: '100%', marginTop: 16, padding: 13, background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 14, fontFamily: theme.fontFamily, opacity: busy ? 0.7 : 1 }}>
+                  {submitting ? submitLabel : (isEdit ? submitLabel : 'Looks good. Submit for review')}
+                </button>
+              </div>
+            ) : (
+              /* ---------- EDIT FORM ---------- */
+              <div>
+                <label htmlFor={ids.headline} style={label}>Headline</label>
+                <input id={ids.headline} value={headline} maxLength={LIMITS.headline} onChange={(e) => setHeadline(e.target.value)} placeholder="A clear, strong headline" style={{ ...input, fontSize: 15, fontWeight: 700, marginBottom: 12 }} />
+
+                <label htmlFor={ids.subtitle} style={label}>Subtitle / summary</label>
+                <input id={ids.subtitle} value={subtitle} maxLength={LIMITS.subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder="One line that summarizes the story" style={{ ...input, marginBottom: 12 }} />
+
+                <span style={label}>Main image</span>
+                {heroPreview ? (
+                  <div style={{ position: 'relative', marginBottom: 12 }}>
+                    <img src={heroPreview} alt="Main image" style={{ width: '100%', borderRadius: 10, maxHeight: 220, objectFit: 'cover' }} />
+                    <button onClick={removeHero} aria-label="Remove main image" style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(15,23,42,0.75)', color: '#fff', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><X size={15} aria-hidden="true" /></button>
+                  </div>
+                ) : (
+                  <label htmlFor={ids.hero} style={{ display: 'block', padding: 14, border: `1.5px dashed ${theme.border}`, borderRadius: 10, textAlign: 'center', color: theme.tealDeep, fontWeight: 700, fontSize: 13, marginBottom: 12, cursor: 'pointer' }}>
+                    <ImageIcon size={16} aria-hidden="true" style={{ verticalAlign: '-3px', marginRight: 7 }} />Add a main image
+                    <input id={ids.hero} type="file" accept="image/*" onChange={handleHeroSelect} style={{ display: 'none' }} />
+                  </label>
+                )}
+
+                <span style={label}>Article body</span>
+                <div style={{ marginBottom: 16 }}>
+                  <ArticleEditor key={`edit-${editorKey}`} value={body} onChange={(val) => setBody(val)} onUploadImage={user?.id ? uploadInline : undefined} onUploadingChange={setUploading} />
+                </div>
+
+                {/* Contact details (required) */}
+                <div style={{ background: theme.bg, borderRadius: 12, padding: 12, marginBottom: 16 }}>
+                  <p style={{ margin: '0 0 8px 0', display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 800, color: theme.navy }}><Phone size={14} aria-hidden="true" /> Your contact details</p>
+                  <p style={{ margin: '0 0 10px 0', fontSize: 11, color: theme.textLight }}>Required. Our team may contact you to verify the story before publishing. It is not shown publicly.</p>
+                  <label htmlFor={ids.phone} style={label}>Phone number *</label>
+                  <input id={ids.phone} value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} type="tel" autoComplete="tel" maxLength={40} placeholder="e.g. 08012345678" style={{ ...input, marginBottom: 10 }} />
+                  <label htmlFor={ids.email} style={label}>Email address *</label>
+                  <input id={ids.email} value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} type="email" autoComplete="email" maxLength={254} placeholder="you@example.com" style={input} />
+                </div>
+
+                {uploading > 0 && <p role="status" style={{ margin: '0 0 8px', fontSize: 12, color: theme.tealDeep }}>Uploading {uploading} image{uploading === 1 ? '' : 's'}…</p>}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button onClick={() => setPreviewing(true)} style={{ flex: 1, padding: 13, background: theme.tealMist, color: theme.tealDeep, border: `1px solid ${theme.tealDeep}`, borderRadius: 12, fontWeight: 800, fontSize: 14 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}><Eye size={15} aria-hidden="true" /> Preview</span>
+                  </button>
+                  <button onClick={submitNews} disabled={busy} style={{ flex: 1, padding: 13, background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 14, opacity: busy ? 0.7 : 1 }}>
+                    {submitLabel}
+                  </button>
+                </div>
+                <p style={{ margin: '8px 0 0 0', fontSize: 11, color: theme.textLight, textAlign: 'center' }}>Your story will be reviewed by our team before publishing.</p>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

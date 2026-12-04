@@ -21,15 +21,48 @@ export function createNewsRepository({ client = supabase } = {}) {
       return data || []
     },
 
+    // The author's stories that are not published: pending (with their place in the queue elsewhere) and rejected
+    // (with the editor's reason). RLS returns only the caller's own unpublished rows.
     async getPendingNewsByAuthor(authorId) {
       const { data, error } = await client
         .from('news')
-        .select('id, headline, status, created_at')
+        .select('id, headline, status, created_at, submitted_at, rejection_reason, content_version')
         .eq('author_id', authorId)
         .neq('status', 'approved')
-        .order('created_at', { ascending: false })
+        .order('submitted_at', { ascending: false })
       if (error) throw error
       return data || []
+    },
+
+    // One of the caller's own stories with its contact details, for editing (get_my_news_draft).
+    async getMyDraft(id) {
+      const { data, error } = await client.rpc('get_my_news_draft', { p_id: id })
+      if (error) throw error
+      return data
+    },
+
+    // Saves the author's edit of a pending or rejected story; a rejected one goes back to the queue. Refused when
+    // the story changed since it was opened (expectedVersion), or once it is published (update_my_news).
+    async updateMyArticle({ id, expectedVersion, headline, subtitle, body, heroImageUrl, contactPhone, contactEmail }) {
+      const { data, error } = await client.rpc('update_my_news', {
+        p_id: id,
+        p_expected_version: expectedVersion,
+        p_headline: headline,
+        p_subtitle: subtitle,
+        p_body: body,
+        p_hero_image_url: heroImageUrl,
+        p_contact_phone: contactPhone,
+        p_contact_email: contactEmail,
+      })
+      if (error) throw error
+      return data
+    },
+
+    // { total_pending, mine: [{ id, position }] }: everyone's pending stories counted, only the caller's listed.
+    async getQueueInfo() {
+      const { data, error } = await client.rpc('news_queue_info')
+      if (error) throw error
+      return data || { total_pending: 0, mine: [] }
     },
 
     async getArticleById(id) {
@@ -175,15 +208,6 @@ export function createNewsRepository({ client = supabase } = {}) {
       if (error) throw error
     },
 
-    async getPendingNews() {
-      const { data, error } = await client
-        .from('news')
-        .select('id, created_at, author_id')
-        .eq('status', 'pending')
-        .order('created_at', { ascending: true })
-      if (error) throw error
-      return data || []
-    },
   }
 }
 

@@ -60,6 +60,9 @@ vi.mock('./repositories', () => {
       getSavedNewsForUser: () => shift(),
       addSavedNews: () => shift(),
       removeSavedNews: () => shift(),
+      getQueueInfo: () => Promise.resolve({ total_pending: 0, mine: [] }),
+      getMyDraft: () => shift(),
+      updateMyArticle: () => shift(),
     },
   }
 })
@@ -73,13 +76,18 @@ vi.mock('../../components/ui', () => ({
   useToast: () => ({ msg: '', type: 'info', actionLabel: null, onAction: null, show: toastShow }),
 }))
 vi.mock('../../hooks/useBreakpoint', () => ({ useBreakpoint: () => ({ isMobile: true }) }))
-vi.mock('../../hooks/useHeaderIdentity', () => ({ useHeaderIdentity: () => ({ myUsername: '', myAvatar: null, unreadNotifs: 0 }) }))
+vi.mock('../../hooks/useHeaderIdentity', () => ({ useHeaderIdentity: () => ({ myUsername: 'Amina Yusuf', myAvatar: null, unreadNotifs: 0 }) }))
 vi.mock('../../components/layout/AppShell.jsx', () => ({ default: ({ children }) => <div>{children}</div> }))
 vi.mock('../../components/BottomNav.jsx', () => ({ default: () => null }))
 vi.mock('./ArticleEditor.jsx', () => ({
-  default: ({ value, readOnly, onChange }) => (readOnly
+  default: ({ value, readOnly, onChange, onUploadingChange }) => (readOnly
     ? <div data-testid="article-preview">{`read:${value}`}</div>
-    : <textarea data-testid="article-editor" aria-label="Article body" value={value} onChange={(e) => onChange(e.target.value)} />),
+    : (
+      <div>
+        <textarea data-testid="article-editor" aria-label="Article body" value={value} onChange={(e) => onChange(e.target.value)} />
+        <button type="button" onClick={() => onUploadingChange?.(1)}>simulate upload start</button>
+      </div>
+    )),
 }))
 const upload = vi.hoisted(() => ({ fn: null }))
 vi.mock('./newsImageUpload.js', async (importOriginal) => {
@@ -95,6 +103,7 @@ const renderNews = () =>
   )
 
 beforeEach(() => {
+  localStorage.clear()
   h.ctrl.queue.length = 0
   h.ctrl.from.mockClear()
   h.ctrl.rpc.mockClear()
@@ -234,7 +243,7 @@ describe('News submission', () => {
     const { container } = await openComposer()
     pickHero(container, new File(['<html>'], 'page.html', { type: 'text/html' }))
     expect(screen.getByRole('status')).toHaveTextContent(/Choose an image file/)
-    expect(screen.queryByAltText('hero')).not.toBeInTheDocument()
+    expect(screen.queryByAltText('Main image')).not.toBeInTheDocument()
   })
 
   it('stops before saving when the hero image cannot be used, so the writer can replace it', async () => {
@@ -260,5 +269,114 @@ describe('News submission', () => {
     await screen.findByText(/Submitted!/)
     expect(toastShow).toHaveBeenCalledWith('Hero image upload failed, submitting without image.', { type: 'warning' })
     expect(insert.mock.calls[0][0].hero_image_url).toBeNull()
+  })
+})
+
+const ALICE = '10000000-0000-4000-8000-000000000001'
+const draftOf = (extra = {}) => ({ id: 'n1', headline: 'Kano measles story', subtitle: null, body: 'Original body text', hero_image_url: null,
+  status: 'rejected', content_version: 3, contact_phone: '0801', contact_email: 'a@example.com', rejection_reason: 'Please name your source.', ...extra })
+
+describe('News composer: editing, checks and drafts (Phase 2)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    globalThis.URL.createObjectURL = vi.fn(() => 'blob:preview')
+  })
+
+  async function openWithSubmissions(submissions) {
+    auth.user = { id: ALICE }
+    h.ctrl.push({ data: [], error: null }, { data: submissions, error: null })
+    renderNews()
+    await waitFor(() => expect(screen.queryByText('CardSkeleton')).not.toBeInTheDocument())
+  }
+
+  it('shows the editor’s reason on a rejected submission and reopens it for editing with its contact details', async () => {
+    vi.spyOn(newsRepository, 'getMyDraft').mockResolvedValue(draftOf())
+    await openWithSubmissions([{ id: 'n1', headline: 'Kano measles story', status: 'rejected', rejection_reason: 'Please name your source.', content_version: 3 }])
+    expect(screen.getByText(/Please name your source\./)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Edit and resubmit “Kano measles story”/ }))
+    expect(await screen.findByDisplayValue('Kano measles story')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('0801')).toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent(/The editor said: “Please name your source\.”/)
+    expect(newsRepository.getMyDraft).toHaveBeenCalledWith('n1')
+  })
+
+  it('resubmits through update_my_news with the version it opened, and confirms', async () => {
+    vi.spyOn(newsRepository, 'getMyDraft').mockResolvedValue(draftOf())
+    const save = vi.spyOn(newsRepository, 'updateMyArticle').mockResolvedValue({ status: 'pending', content_version: 4 })
+    await openWithSubmissions([{ id: 'n1', headline: 'Kano measles story', status: 'rejected', content_version: 3 }])
+    fireEvent.click(screen.getByRole('button', { name: /Edit and resubmit/ }))
+    await screen.findByDisplayValue('Kano measles story')
+    fireEvent.change(screen.getByTestId('article-editor'), { target: { value: 'Source: NCDC weekly report.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Resubmit for review' }))
+    expect(await screen.findByText(/Resubmitted\. Your story is back in the review queue\./)).toBeInTheDocument()
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', expectedVersion: 3, body: 'Source: NCDC weekly report.', contactPhone: '0801' }))
+  })
+
+  it('explains a conflict when an editor changed the story meanwhile, keeping the writing', async () => {
+    vi.spyOn(newsRepository, 'getMyDraft').mockResolvedValue(draftOf({ status: 'pending', rejection_reason: null }))
+    vi.spyOn(newsRepository, 'updateMyArticle').mockRejectedValue(new Error('This story was changed since you opened it, possibly by an editor. Reopen it to see the latest version.'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await openWithSubmissions([{ id: 'n1', headline: 'Kano measles story', status: 'pending', content_version: 3 }])
+    fireEvent.click(screen.getByRole('button', { name: /^Edit “Kano measles story”/ }))
+    await screen.findByDisplayValue('Kano measles story')
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText(/Could not save: This story was changed since you opened it/)).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Kano measles story')).toBeInTheDocument()
+  })
+
+  it('shows an error with retry when the story cannot be opened', async () => {
+    vi.spyOn(newsRepository, 'getMyDraft').mockRejectedValueOnce(new Error('This story could not be found.')).mockResolvedValueOnce(draftOf())
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await openWithSubmissions([{ id: 'n1', headline: 'Kano measles story', status: 'rejected', content_version: 3 }])
+    fireEvent.click(screen.getByRole('button', { name: /Edit and resubmit/ }))
+    expect(await screen.findByText('This story could not be found.')).toBeInTheDocument()
+  })
+
+  it('refuses an image without alt text before sending anything (same rule as the database)', async () => {
+    const insert = vi.spyOn(newsRepository, 'insertArticle').mockResolvedValue(undefined)
+    await openWithSubmissions([])
+    fireEvent.click(screen.getByRole('button', { name: /submit a news story/i }))
+    fireEvent.change(screen.getByPlaceholderText('A clear, strong headline'), { target: { value: 'Story with a photo' } })
+    fireEvent.change(screen.getByTestId('article-editor'), { target: { value: JSON.stringify([{ id: 't', type: 'text', content: 'Words here' }, { id: 'i', type: 'image', path: `${ALICE}/1733330000000-ab12cd.jpg`, alt: '' }]) } })
+    fireEvent.change(screen.getByPlaceholderText('e.g. 08012345678'), { target: { value: '0801' } })
+    fireEvent.change(screen.getByPlaceholderText('you@example.com'), { target: { value: 'a@example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: /^submit$/i }))
+    expect(await screen.findByText(/Describe every image for readers who cannot see it/)).toBeInTheDocument()
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it('does not submit while an image is still uploading', async () => {
+    await openWithSubmissions([])
+    fireEvent.click(screen.getByRole('button', { name: /submit a news story/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'simulate upload start' }))
+    expect(screen.getByRole('button', { name: /^submit$/i })).toBeDisabled()
+    expect(screen.getByText('Uploading 1 image…')).toBeInTheDocument()
+  })
+
+  it('keeps an unsent story in this browser and offers to start over', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await openWithSubmissions([])
+      fireEvent.click(screen.getByRole('button', { name: /submit a news story/i }))
+      fireEvent.change(screen.getByPlaceholderText('A clear, strong headline'), { target: { value: 'Half-written story' } })
+      vi.advanceTimersByTime(700)
+      expect(JSON.parse(localStorage.getItem(`carefind:news-draft:${ALICE}`))).toMatchObject({ headline: 'Half-written story' })
+      expect(localStorage.getItem(`carefind:news-draft:${ALICE}`)).not.toMatch(/0801|@/)
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+      fireEvent.click(screen.getByRole('button', { name: /submit a news story/i }))
+      expect(screen.getByDisplayValue('Half-written story')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+      expect(screen.getByPlaceholderText('A clear, strong headline')).toHaveValue('')
+      expect(localStorage.getItem(`carefind:news-draft:${ALICE}`)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('previews with the writer’s own name', async () => {
+    await openWithSubmissions([])
+    fireEvent.click(screen.getByRole('button', { name: /submit a news story/i }))
+    fireEvent.click(screen.getAllByRole('button', { name: /preview/i })[0])
+    expect(screen.getByText('By Amina Yusuf')).toBeInTheDocument()
   })
 })

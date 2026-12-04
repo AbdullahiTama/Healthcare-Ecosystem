@@ -3,6 +3,7 @@ import { supabase } from '../config/supabaseClient'
 import { healthcareRepository } from '../modules/healthcare-discovery/repositories'
 import { attachOwnerProfiles } from '../modules/utils/sellerLookup'
 import { fetchViewedStoryIds } from '../modules/social-feed/storyViews'
+import { newsRepository } from '../modules/news-publishing/repositories'
 
 // ── Query Keys ───────────────────────────────────────────────────────────────
 export const keys = {
@@ -638,16 +639,7 @@ export function usePostReview(subjectId) {
 export function useNewsArticles() {
   return useQuery({
     queryKey: keys.newsArticles,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('news')
-        .select('id, headline, subtitle, hero_image_url, published_at, created_at, status, author_id, profiles!news_author_id_fkey(full_name, display_name)')
-        .eq('status', 'approved')
-        .order('published_at', { ascending: false })
-        .limit(40)
-      if (error) throw error
-      return data || []
-    },
+    queryFn: () => newsRepository.getApprovedNews(),
     staleTime: 2 * 60_000,
   })
 }
@@ -655,16 +647,7 @@ export function useNewsArticles() {
 export function useMyPendingNews(userId) {
   return useQuery({
     queryKey: keys.myPendingNews(userId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('news')
-        .select('id, headline, status, created_at')
-        .eq('author_id', userId)
-        .neq('status', 'approved')
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      return data || []
-    },
+    queryFn: () => newsRepository.getPendingNewsByAuthor(userId),
     enabled: !!userId,
     staleTime: 60_000,
   })
@@ -681,26 +664,18 @@ function formatEstimatedTime(minutes) {
   return `~${days} day${days > 1 ? 's' : ''}`
 }
 
+// Queue positions come from news_queue_info, which counts every pending story (RLS would show the writer only their
+// own, so counting them here gave each writer position 1 of their own submissions: CODE_AUDIT A73, B5).
 export function useNewsQueueInfo(userId) {
   return useQuery({
     queryKey: keys.newsQueueInfo(userId),
     queryFn: async () => {
-      const { data: pendingItems, error } = await supabase
-        .from('news')
-        .select('id, created_at, author_id')
-        .eq('status', 'pending')
-        .order('created_at', { ascending: true })
-      if (error) throw error
-      const userSubmissions = []
-      const totalPending = pendingItems?.length || 0
-      pendingItems?.forEach((item, index) => {
-        if (item.author_id === userId) {
-          const position = index + 1
-          const estimatedMinutes = BASE_REVIEW_TIME_MIN + (position * REVIEW_TIME_PER_ITEM_MIN)
-          userSubmissions.push({ id: item.id, position, estimatedMinutes, estimatedHours: Math.ceil(estimatedMinutes / 60), estimatedText: formatEstimatedTime(estimatedMinutes) })
-        }
+      const info = await newsRepository.getQueueInfo()
+      const userSubmissions = (info?.mine || []).map(({ id, position }) => {
+        const estimatedMinutes = BASE_REVIEW_TIME_MIN + (position * REVIEW_TIME_PER_ITEM_MIN)
+        return { id, position, estimatedMinutes, estimatedHours: Math.ceil(estimatedMinutes / 60), estimatedText: formatEstimatedTime(estimatedMinutes) }
       })
-      return { totalPending, userSubmissions }
+      return { totalPending: info?.total_pending || 0, userSubmissions }
     },
     enabled: !!userId,
     staleTime: 60_000,
