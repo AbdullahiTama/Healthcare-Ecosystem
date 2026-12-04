@@ -52,6 +52,8 @@ describe('Owner sale edit arithmetic (mirrors edit_sale)', () => {
     expect(describeCorrection({ action: 'sale.edited', metadata: { before: { total: 750 }, after: { total: 500 }, reason: 'typo' } }))
       .toEqual({ label: 'Edited', detail: 'Total 750 → 500', reason: 'typo' })
     expect(describeCorrection({ action: 'sale.refunded', metadata: { amount: 100, method: 'Cash', reason: 'damaged' } }).detail).toBe('100 by Cash')
+    expect(describeCorrection({ action: 'sale.refunded', metadata: { amount: 100, method: 'Cash', returned: [{ name: 'Amoxil', qty: 2 }] } }).detail)
+      .toBe('100 by Cash · returned to stock: 2 × Amoxil')
     expect(describeCorrection({ action: 'sale.deleted', metadata: { reversed_payments: 750, reason: 'dup' } }).detail).toMatch(/750/)
   })
 })
