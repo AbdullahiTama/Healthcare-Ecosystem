@@ -4,8 +4,9 @@ What has actually been done, phase by phase. Plan: [CAREFIND_IMPLEMENTATION_PLAN
 
 | Phase | Scope | Status | Date |
 |---|---|---|---|
-| 0 | Codebase audit and plan | **Done: awaiting owner approval** | 2026-12-04 |
-| 1 | MED Market simplification | Not started (waits for approval) | |
+| 0 | Codebase audit and plan | **Done, approved** | 2026-12-04 |
+| Hotfix | A72 `news-images` open uploads (+ B1 submit crash, same function) | **Done**: migration applied and probed; app on `main` (live after A48) | 2026-12-04 |
+| 1 | MED Market simplification | In progress | 2026-12-04 |
 | 2 | News editor, submission, admin approval | Not started | |
 | 3 | Multiple authors | Not started | |
 | 4 | Engagement | Not started | |
@@ -31,4 +32,31 @@ deployment `7fc4ffb`, 2026-11-26).
 **Changed:** documentation only (`docs/carefind/*`, `planning/CODE_AUDIT.md`, `docs/PROJECT_OVERVIEW.md` index).
 No application code, no database change.
 
-**Outstanding:** owner approval of the findings and answers to Q1–Q8 (plan §9).
+**Approved** by the owner 2026-12-04, with the instruction to fix A72 first, then start Phase 1. Q1 and Q3–Q8 remain
+open (Q2 answered: hotfix now).
+
+## Hotfix: A72 `news-images` uploads (2026-12-04)
+
+**Done**
+
+- `supabase/migrations/carefind_20270301_news_images_upload_guard.sql`: bucket limited to 5 MB and JPEG/PNG/WebP;
+  uploads for signed-in writers into their own `<uid>/` folder only (plus, transitionally, the flat
+  `news-<own uid>-<ms>.<ext>` name the deployed app writes, because of A48); listing for owners only. **Applied** with
+  owner approval (version 20261204214432) and probed live in a rolled-back block.
+- `src/modules/news-publishing/newsImageUpload.js` (new): one upload helper for News images (hero now, inline images in
+  Phase 2): checks the file, resizes to JPEG (1600 px), refuses other types and files over 5 MB with a message the
+  writer can act on, uploads into the writer's folder with an explicit content type.
+- `News.jsx`: the hero image goes through the helper; a non-image is refused when picked; an unusable image stops the
+  submission (the writing is kept); a network or storage failure still submits without the image and says so, as before.
+- B1 fixed in the same function: the insert is awaited in `try/catch` (the repository throws on failure), and the
+  button is released in `finally`, so a saved story is confirmed and a refused one explains why.
+
+**Database changes:** storage bucket settings and two storage policies (above). **API changes:** none.
+
+**Known limitations**
+
+- Until A48 is fixed, production runs the old composer: it uploads the original file, so a photo over 5 MB or in
+  another format is refused by the bucket and that app submits the story without its image (it shows a warning).
+- The transitional flat-name branch must be removed once the new composer is live (recorded in A72).
+- The Storage API's type and size enforcement and public URL serving were not checked over HTTP from this session
+  (the network policy blocks the project host).

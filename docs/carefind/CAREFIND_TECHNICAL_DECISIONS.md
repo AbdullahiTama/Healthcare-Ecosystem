@@ -25,10 +25,23 @@ the brief (fragile string manipulation, stored-XSS surface).
 **Consequences:** the 6 live articles and feed posts keep working unchanged; the editor stays `contentEditable` with
 `execCommand` (deprecated but universally supported, already in use).
 
-## D3. Images: `news-images` bucket hardened like `post-images` (proposed, Phase 2 or hotfix)
+## D3. Images: `news-images` bucket hardened like `post-images` (decided and applied 2026-12-04, hotfix)
 
 Authenticated uploads into the uploader's own folder, 5 MB, JPEG/PNG/WebP, resized in the browser (the feed's
-`resizeImage`). The validator accepts only URLs from this bucket under the author's folder. Fixes S1.
+`resizeImage`) by one helper, `newsImageUpload.js`. Phase 2's validator will accept only URLs from this bucket under
+the author's folder. Fixes S1 (A72).
+
+Three choices made while applying it:
+
+- **A transitional branch for the deployed app's flat name** (`news-<own uid>-<digits>.<ext>`). CareFind production
+  does not deploy from `main` (A48), so without it every hero upload from the live app would fail. The name must carry
+  the writer's own id, so it does not reopen the hole; remove it once the folder upload is live.
+- **Listing restricted to owners** (replacing the public SELECT policy). An upload is `INSERT … RETURNING`, which needs
+  a SELECT policy; making it owner-only also stops anyone listing the hero images of pending and rejected submissions.
+  Published images are served by public URL, which does not read these policies.
+- **An unusable image stops the submission** (type or size, known before saving), while a network or storage failure
+  keeps the earlier behaviour (submit without the image, with a warning). The first is the writer's to fix; the second
+  is not, and losing the whole submission to it would be worse.
 
 ## D4. Revisions as an append-only table (proposed, Phase 2)
 

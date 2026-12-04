@@ -3,6 +3,8 @@ import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithQueryClient as render } from '../../test/renderWithQueryClient.jsx'
 import { MemoryRouter } from 'react-router-dom'
 import News from './News.jsx'
+import { newsRepository } from './repositories'
+import { NewsImageError } from './newsImageUpload.js'
 
 // Hoisted supabase mock with queue, similar to newsArticle.test.jsx
 const h = vi.hoisted(() => {
@@ -74,7 +76,16 @@ vi.mock('../../hooks/useBreakpoint', () => ({ useBreakpoint: () => ({ isMobile: 
 vi.mock('../../hooks/useHeaderIdentity', () => ({ useHeaderIdentity: () => ({ myUsername: '', myAvatar: null, unreadNotifs: 0 }) }))
 vi.mock('../../components/layout/AppShell.jsx', () => ({ default: ({ children }) => <div>{children}</div> }))
 vi.mock('../../components/BottomNav.jsx', () => ({ default: () => null }))
-vi.mock('./ArticleEditor.jsx', () => ({ default: ({ value, readOnly }) => <div data-testid="article-editor">{readOnly ? `read:${value}` : `edit:${value}`}</div> }))
+vi.mock('./ArticleEditor.jsx', () => ({
+  default: ({ value, readOnly, onChange }) => (readOnly
+    ? <div data-testid="article-preview">{`read:${value}`}</div>
+    : <textarea data-testid="article-editor" aria-label="Article body" value={value} onChange={(e) => onChange(e.target.value)} />),
+}))
+const upload = vi.hoisted(() => ({ fn: null }))
+vi.mock('./newsImageUpload.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, uploadNewsImage: (...args) => upload.fn(...args) }
+})
 
 const renderNews = () =>
   render(
@@ -156,5 +167,98 @@ describe('News preview engagement', () => {
     const style = row.getAttribute('style') || ''
     expect(style).toContain('4px 18px')
     expect(style).toContain('8px 0')
+  })
+})
+
+// The real repository contract: insertArticle resolves with nothing and throws on failure (newsRepository.js).
+// News.jsx used to read `{ error }` from it, which threw after a successful insert (CODE_AUDIT A73).
+describe('News submission', () => {
+  async function openComposer() {
+    auth.user = { id: 'u1' }
+    h.ctrl.push({ data: [], error: null }, { data: [], error: null }, { data: null, error: null })
+    const view = renderNews()
+    await waitFor(() => expect(screen.queryByText('CardSkeleton')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /submit a news story/i }))
+    return view
+  }
+  function fillRequired() {
+    fireEvent.change(screen.getByPlaceholderText('A clear, strong headline'), { target: { value: 'Measles cases rise in Kano' } })
+    fireEvent.change(screen.getByTestId('article-editor'), { target: { value: 'Clinics report more cases this month than last.' } })
+    fireEvent.change(screen.getByPlaceholderText('e.g. 08012345678'), { target: { value: '08012345678' } })
+    fireEvent.change(screen.getByPlaceholderText('you@example.com'), { target: { value: 'writer@example.com' } })
+  }
+  const submitButton = () => screen.getByRole('button', { name: /^(submit|submitting…)$/i })
+  const pickHero = (container, file) => fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [file] } })
+
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    upload.fn = vi.fn(async () => 'https://cdn.test/news-images/u1/1-a.jpg')
+    globalThis.URL.createObjectURL = vi.fn(() => 'blob:preview')
+  })
+
+  it('confirms a saved submission and releases the button when the repository resolves with nothing', async () => {
+    const insert = vi.spyOn(newsRepository, 'insertArticle').mockResolvedValue(undefined)
+    await openComposer()
+    fillRequired()
+    fireEvent.click(submitButton())
+    expect(await screen.findByText(/Submitted! Your news is under review/)).toBeInTheDocument()
+    expect(insert).toHaveBeenCalledTimes(1)
+    expect(insert.mock.calls[0][0]).toMatchObject({ headline: 'Measles cases rise in Kano', author_id: 'u1', status: 'pending', hero_image_url: null })
+    await waitFor(() => expect(submitButton()).toHaveTextContent(/^Submit$/))
+    expect(submitButton()).not.toBeDisabled()
+  })
+
+  it('shows the reason and keeps the writing when the insert is refused', async () => {
+    vi.spyOn(newsRepository, 'insertArticle').mockRejectedValue(new Error('new row violates row-level security policy'))
+    await openComposer()
+    fillRequired()
+    fireEvent.click(submitButton())
+    expect(await screen.findByText(/Could not submit: new row violates row-level security policy/)).toBeInTheDocument()
+    await waitFor(() => expect(submitButton()).not.toBeDisabled())
+    expect(screen.getByPlaceholderText('A clear, strong headline')).toHaveValue('Measles cases rise in Kano')
+  })
+
+  it('uploads the hero image through the guarded helper and stores its URL', async () => {
+    const insert = vi.spyOn(newsRepository, 'insertArticle').mockResolvedValue(undefined)
+    const { container } = await openComposer()
+    fillRequired()
+    const photo = new File(['x'], 'photo.png', { type: 'image/png' })
+    pickHero(container, photo)
+    fireEvent.click(submitButton())
+    await screen.findByText(/Submitted!/)
+    expect(upload.fn).toHaveBeenCalledWith(photo, 'u1')
+    expect(insert.mock.calls[0][0].hero_image_url).toBe('https://cdn.test/news-images/u1/1-a.jpg')
+  })
+
+  it('refuses a non-image at once, without a preview', async () => {
+    const { container } = await openComposer()
+    pickHero(container, new File(['<html>'], 'page.html', { type: 'text/html' }))
+    expect(screen.getByRole('status')).toHaveTextContent(/Choose an image file/)
+    expect(screen.queryByAltText('hero')).not.toBeInTheDocument()
+  })
+
+  it('stops before saving when the hero image cannot be used, so the writer can replace it', async () => {
+    const insert = vi.spyOn(newsRepository, 'insertArticle').mockResolvedValue(undefined)
+    upload.fn = vi.fn(async () => { throw new NewsImageError('This image is larger than 5 MB. Choose a smaller image.') })
+    const { container } = await openComposer()
+    fillRequired()
+    pickHero(container, new File(['x'], 'huge.jpg', { type: 'image/jpeg' }))
+    fireEvent.click(submitButton())
+    expect(await screen.findByText(/larger than 5 MB/)).toBeInTheDocument()
+    expect(insert).not.toHaveBeenCalled()
+    await waitFor(() => expect(submitButton()).not.toBeDisabled())
+  })
+
+  it('still submits without the image when storage refuses it, and says so', async () => {
+    const insert = vi.spyOn(newsRepository, 'insertArticle').mockResolvedValue(undefined)
+    upload.fn = vi.fn(async () => { throw new Error('network down') })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { container } = await openComposer()
+    fillRequired()
+    pickHero(container, new File(['x'], 'photo.jpg', { type: 'image/jpeg' }))
+    fireEvent.click(submitButton())
+    await screen.findByText(/Submitted!/)
+    expect(toastShow).toHaveBeenCalledWith('Hero image upload failed, submitting without image.', { type: 'warning' })
+    expect(insert.mock.calls[0][0].hero_image_url).toBeNull()
   })
 })

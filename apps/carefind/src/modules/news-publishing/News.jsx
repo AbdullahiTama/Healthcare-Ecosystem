@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { newsRepository } from './repositories'
 import { useAuth } from '../../providers/AuthContext'
-import { supabase } from '../../config/supabaseClient'
 import { ArrowLeft, Bookmark, Eye, Heart, Image as ImageIcon, MessageCircle, Newspaper, Pencil, Phone, Repeat2, Share2, X, Clock } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
@@ -12,6 +11,7 @@ import BottomNav from '../../components/BottomNav.jsx'
 import ArticleEditor from './ArticleEditor.jsx'
 import NewsEngagementBar from './NewsEngagementBar.jsx'
 import { validateArticleForPublish } from './articleContent.js'
+import { uploadNewsImage, checkPickedNewsImage, NewsImageError } from './newsImageUpload.js'
 import { ErrorState, CardSkeleton, Toast, useToast } from '../../components/ui'
 import { useNewsArticles, useMyPendingNews, useNewsQueueInfo, keys } from '../../hooks/queries'
 import { useQueryClient } from '@tanstack/react-query'
@@ -44,7 +44,11 @@ function News() {
 
   function handleHeroSelect(e) {
     const file = e.target.files[0]
+    e.target.value = ''
     if (!file) return
+    const problem = checkPickedNewsImage(file)
+    if (problem) { setSubmitOk(false); setSubmitMsg(problem); return }
+    setSubmitMsg('')
     setHeroFile(file)
     setHeroPreview(URL.createObjectURL(file))
   }
@@ -63,39 +67,45 @@ function News() {
     if (!check.ok) { setSubmitOk(false); setSubmitMsg(check.error); return }
     const articleBody = check.content
 
+    if (submitting) return
     setSubmitting(true)
     setSubmitMsg('')
-
-    let heroUrl = null
-    if (heroFile) {
-      const ext = heroFile.name.split('.').pop()
-      const path = `news-${user.id}-${Date.now()}.${ext}`
-      const { error: upErr } = await supabase.storage.from('news-images').upload(path, heroFile)
-      if (!upErr) {
-        const { data: urlData } = supabase.storage.from('news-images').getPublicUrl(path)
-        heroUrl = urlData.publicUrl
-      } else {
-        showToast('Hero image upload failed, submitting without image.', { type: 'warning' })
+    try {
+      let heroUrl = null
+      if (heroFile) {
+        try {
+          heroUrl = await uploadNewsImage(heroFile, user.id)
+        } catch (err) {
+          // A file the writer can replace (wrong type, too large): stop and say why, keeping everything they wrote.
+          if (err instanceof NewsImageError) { setSubmitOk(false); setSubmitMsg(err.message); return }
+          // Network or storage refusal: as before, the story goes in without its image and the writer is told.
+          console.error('[news] hero image upload failed:', err)
+          showToast('Hero image upload failed, submitting without image.', { type: 'warning' })
+        }
       }
-    }
 
-    const { error } = await newsRepository.insertArticle({
-      headline: headline.trim(),
-      subtitle: subtitle.trim() || null,
-      body: articleBody,
-      hero_image_url: heroUrl,
-      author_id: user.id,
-      contact_phone: contactPhone.trim(),
-      contact_email: contactEmail.trim(),
-      status: 'pending',
-    })
+      // The repository returns nothing and throws on failure (it did not always: News.jsx used to read `{ error }`
+      // from it, which threw after a successful insert and left the composer stuck on "Submitting…", CODE_AUDIT A73).
+      try {
+        await newsRepository.insertArticle({
+          headline: headline.trim(),
+          subtitle: subtitle.trim() || null,
+          body: articleBody,
+          hero_image_url: heroUrl,
+          author_id: user.id,
+          contact_phone: contactPhone.trim(),
+          contact_email: contactEmail.trim(),
+          status: 'pending',
+        })
+      } catch (error) {
+        console.error('[news] submission failed:', error)
+        setSubmitOk(false)
+        const msg = 'Could not submit: ' + (error?.message || 'please try again.')
+        setSubmitMsg(msg)
+        showToast(msg, { type: 'error' })
+        return
+      }
 
-    if (error) {
-      setSubmitOk(false)
-      const msg = 'Could not submit: ' + error.message
-      setSubmitMsg(msg)
-      showToast(msg, { type: 'error' })
-    } else {
       setSubmitOk(true)
       setSubmitMsg('Submitted! Your news is under review and will publish once approved.')
       setHeadline(''); setSubtitle(''); setBody(''); setHeroFile(null); setHeroPreview(null)
@@ -106,8 +116,9 @@ function News() {
         qc.invalidateQueries({ queryKey: keys.myPendingNews(user.id) })
         qc.invalidateQueries({ queryKey: keys.newsQueueInfo(user.id) })
       }, 1800)
+    } finally {
+      setSubmitting(false)
     }
-    setSubmitting(false)
   }
 
   function timeAgo(dateStr) {
