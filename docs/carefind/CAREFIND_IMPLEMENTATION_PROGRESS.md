@@ -6,7 +6,7 @@ What has actually been done, phase by phase. Plan: [CAREFIND_IMPLEMENTATION_PLAN
 |---|---|---|---|
 | 0 | Codebase audit and plan | **Done, approved** | 2026-12-04 |
 | Hotfix | A72 `news-images` open uploads (+ B1 submit crash, same function) | **Done**: migration applied and probed; app on `main` (live after A48) | 2026-12-04 |
-| 1 | MED Market simplification | In progress | 2026-12-04 |
+| 1 | MED Market simplification | **Done: awaiting owner approval** (app only; live after A48) | 2026-12-04 |
 | 2 | News editor, submission, admin approval | Not started | |
 | 3 | Multiple authors | Not started | |
 | 4 | Engagement | Not started | |
@@ -60,3 +60,27 @@ open (Q2 answered: hotfix now).
 - The transitional flat-name branch must be removed once the new composer is live (recorded in A72).
 - The Storage API's type and size enforcement and public URL serving were not checked over HTTP from this session
   (the network policy blocks the project host).
+
+## Phase 1: MED Market simplification (2026-12-04)
+
+**Done**
+
+- Removed the promotional banner from the Shop tab of MED Market (`/search`): the "Healthcare marketplace" kicker, the
+  "Find trusted health products near you" heading, its description, the trust badges and the pharmacist photo.
+- Deleted `src/modules/shop/ShopHero.jsx`, its test, and its CSS (`.cf-shop-hero*` in `src/styles/global.css`).
+- Kept what other screens use: `src/modules/marketplace/trustPoints.js` and `/images/login-pharmacist*.jpg` (Login page).
+- Order on the Shop tab is now: tabs → search card (product search, city/state, Search, Filters) → filter chips →
+  wishlist and cart → Featured products → listings. On a phone the search card moved up 235 px and the first row of
+  products is now above the fold (before: no product visible); on desktop it moved up 232 px.
+
+**Not changed (on purpose)**
+
+- The Products tab's "Featured promotions" rail with "Promo" badges (Q1, unanswered): kept, as recommended, since it is
+  not the banner and shows admin-managed promotions. Removing it is a small follow-up if wanted.
+- The tabs stay above the search card: they set what the search looks for (shop, products, facilities, professionals).
+- No change to search, location filtering, filters, wishlist, cart, featured products or listings.
+
+**Files:** modified `src/modules/healthcare-discovery/Search.jsx`, `Search.test.jsx`, `src/styles/global.css`; deleted
+`src/modules/shop/ShopHero.jsx`, `ShopHero.test.jsx`. **Database / API changes:** none.
+
+**Known limitations:** reaches users only after A48. The screenshots used fixture data, not live listings.

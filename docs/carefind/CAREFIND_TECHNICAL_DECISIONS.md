@@ -67,3 +67,12 @@ counts cannot be inflated from the browser.
 
 `gifts.news_id` and an article target for `send_gift`, still moving coins through `_post_coin_transfer` and writing
 `transactions`. No parallel gifting or payment path. Fixes B3.
+
+## D8. MED Market: remove the banner, keep the order and the Products-tab rail (decided 2026-12-04, Phase 1)
+
+**Choice:** remove `ShopHero` entirely (component, test, CSS) rather than hide it, so no dead code remains; keep
+`trustPoints.js` and the photo, which the Login page uses. Keep the tabs above the search card, because the tab decides
+what the search covers; with the banner gone the search card is the first thing after them. Keep the Products tab's
+"Featured promotions" rail (owner question Q1 unanswered; recommendation applied).
+**Alternative:** moving the search card above the tabs: the search placeholder and results depend on the tab, so the
+tab would then change a search the user had already typed. Rejected.

@@ -2,7 +2,6 @@
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../config/supabaseClient'
 import Shop from '../shop/Shop'
-import ShopHero from '../shop/ShopHero.jsx'
 import { useAuth } from '../../providers/AuthContext'
 import {
   BadgeCheck, ChevronRight, MapPin, Pill as PillIcon, Search as SearchIcon, SearchX, ShoppingBag,
@@ -287,9 +286,6 @@ function Search() {
       <div style={{ padding: '12px 0 8px' }}>
         <MarketplaceTabs activeTab={tab} onChange={setTab} />
       </div>
-
-      {/* 2b — Shop banner (Shop tab only) */}
-      {tab === 'shop' && <ShopHero />}
 
       {/* 3 — Search card: query + Search, then location + Filters (one row on desktop — see .cf-search-card) */}
       <div className="cf-search-card-wrap" style={{ padding: '0 0 12px', position: 'relative' }}>

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithQueryClient as render } from '../../test/renderWithQueryClient.jsx'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 
@@ -366,32 +366,54 @@ describe('Search tab <-> URL sync under keyed Routes', () => {
   })
 })
 
-// The Shop tab opens with the marketplace banner and a single search card (query, location, Search, Filters).
-describe('Search — shop banner and search card', () => {
+// Phase 1 (docs/carefind/CAREFIND_IMPLEMENTATION_PLAN.md §6): the Shop tab no longer opens with a promotional
+// banner. The search card (query, location, Search, Filters) comes straight after the tabs; wishlist, cart and the
+// featured products stay.
+describe('Search — shop tab layout and search card', () => {
   beforeEach(() => {
     mockSupabase.data.tables.businesses = []
     mockSupabase.data.tables.products = []
     if (typeof sessionStorage !== 'undefined') sessionStorage.clear()
   })
 
-  it('shows the marketplace banner on the Shop tab', async () => {
-    render(
+  it('opens the Shop tab without the promotional banner, its copy, trust badges or photo', async () => {
+    const { container } = render(
       <MemoryRouter initialEntries={['/search?tab=shop']}>
-        <Search />
-      </MemoryRouter>
-    )
-    expect(await screen.findByRole('heading', { name: 'Find trusted health products near you' })).toBeInTheDocument()
-    expect(screen.getByText('Verified sellers')).toBeInTheDocument()
-  })
-
-  it('does not show the banner on the other tabs', async () => {
-    render(
-      <MemoryRouter initialEntries={['/search?tab=businesses']}>
         <Search />
       </MemoryRouter>
     )
     await screen.findByLabelText('Search medication, facility, professional')
     expect(screen.queryByRole('heading', { name: 'Find trusted health products near you' })).toBeNull()
+    expect(screen.queryByText('Healthcare marketplace')).toBeNull()
+    expect(screen.queryByText(/Compare prices, check availability/)).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Why shop on CareFind' })).toBeNull()
+    expect(screen.queryByText('Verified sellers')).toBeNull()
+    expect(container.querySelector('img[src*="login-pharmacist"]')).toBeNull()
+  })
+
+  it.each(['shop', 'products', 'businesses', 'professionals'])('puts the search card straight after the tabs on the %s tab', async (tab) => {
+    render(
+      <MemoryRouter initialEntries={[`/search?tab=${tab}`]}>
+        <Search />
+      </MemoryRouter>
+    )
+    const form = await screen.findByRole('search', { name: 'Marketplace search' })
+    const tablist = screen.getByRole('tablist')
+    expect(form.closest('.cf-search-card-wrap').previousElementSibling.contains(tablist)).toBe(true)
+    expect(within(form).getByLabelText('Filter by city or state')).toBeInTheDocument()
+  })
+
+  // Shop is a stub here; its wishlist, cart and featured products are covered by the shop module's own tests
+  // (Shop.featured, Shop.interaction, Wishlist*, MiniCart, Cart).
+  it('shows the storefront (featured products and listings) below the search card on the Shop tab', async () => {
+    render(
+      <MemoryRouter initialEntries={['/search?tab=shop']}>
+        <Search />
+      </MemoryRouter>
+    )
+    const storefront = await screen.findByText('shop storefront')
+    const form = screen.getByRole('search', { name: 'Marketplace search' })
+    expect(form.compareDocumentPosition(storefront) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('keeps query, location, Search and Filters in one search form', async () => {

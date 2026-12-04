@@ -57,3 +57,24 @@ No live writes, no probes that change data.
 | Rolled-back probe as a signed-in user | own folder: ALLOWED; `news-<own id>-<ms>.jpg`: ALLOWED; another user's folder, root `page.html`, `news-<other id>-…`: REFUSED |
 | Objects after probing | 3 (unchanged) |
 | HTTP through the Storage API (declared `text/html`, size limit, public URL) | **Not run**: this session's network policy refuses the project host (proxy 403) |
+
+## Phase 1: MED Market simplification (2026-12-04)
+
+| Test | Result |
+|---|---|
+| `Search.test.jsx`, new "shop tab layout and search card" block (replaces the two banner tests) | 6/6 passed: no banner, copy, trust badges or photo on the Shop tab; on every tab the search card (with city/state) directly follows the tabs; the storefront comes after the search card. The two Shop-tab tests **fail on the previous `Search.jsx`** (checked against `HEAD`) |
+| Market, shop, marketplace and account (Login uses `trustPoints.js`) suites | 38 files, 380 tests passed |
+| Full CareFind suite | 307 files passed, 10 skipped; 3,858 tests passed, 72 skipped (one file fewer: `ShopHero.test.jsx` removed) |
+| Lint (changed folders), `lint:undef` | no errors; warnings 14 → 12 (none added) |
+| `npm run build` | built |
+
+**In the browser** (Vite dev server; every Supabase request answered by Playwright from fixtures, no real data):
+
+| Check | Before | After |
+|---|---|---|
+| Search card top, phone 390 px (iPhone 13) | 371 px | 136 px |
+| Search card top, desktop 1280 px | 392 px | 160 px |
+| "Featured products" heading, phone / desktop | 536 / 505 px | 301 / 273 px |
+| Products visible without scrolling on a phone | none | first row |
+| Horizontal overflow at 390, 768, 1280 px | none | none |
+| Search with query and city submits (`?q=` in the URL), Cart opens the mini cart, Wishlist links to `/wishlist` (390 and 768 px) | | all work; no page errors |
