@@ -1,8 +1,8 @@
-import { useState, useEffect, Component } from 'react'
+import { useState, useEffect, useRef, Component } from 'react'
 import {
   Pause, Clock, CreditCard, Camera, ShoppingCart,
   Minus, Plus, Printer, Trash2, Play, CheckCircle,
-  DollarSign, Repeat, Divide, Search, Package, PackageX, Clipboard,
+  DollarSign, Repeat, Divide, Search, Package, PackageX, Clipboard, X,
 } from 'lucide-react'
 import { saleRepository } from './repositories'
 // Credit sales raise and settle debts. That aggregate belongs to the debts
@@ -17,6 +17,7 @@ import { settingsRepository } from '../settings/repositories'
 import { getClients, getLatestConsultation } from '../../services/supabase'
 import { fmt, genId, todayDate, nowStr } from '../../lib/utils'
 import { buildReceiptHtml } from './receiptPrint'
+import { isService, filterProducts, pickQuickAddMatch } from './productSearch'
 import { theme } from '../../styles/theme'
 import { Card, Modal, ConfirmDialog, Pill, GhostBtn, TealBtn, DarkBtn, Inp, Sel, Avatar, Toast, useToast, Empty, Loading } from '../../components/ui'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
@@ -110,14 +111,62 @@ function POSInner({ brand, products, setProducts, role, perms }) {
   const { msg: toastMsg, type: toastType, actionLabel: toastActionLabel, onAction: toastOnAction, show: showToast } = useToast()
   const { isMobile } = useBreakpoint()
 
+  // ── Always-ready product search ─────────────────────────────────────────
+  // The search box must be usable at any point in a sale without scrolling or
+  // hunting for it: it is pinned (see searchBar below), focused when the Sell
+  // view opens, re-focused after each add, and reachable with "/" or F2.
+  const searchRef = useRef(null)
+  // Puts the cursor back in the search box. `clear` empties it for the next
+  // product; otherwise the current text is selected so typing replaces it.
+  // Focus is skipped on mobile — it would pop the on-screen keyboard over the
+  // cart after every tap; the pinned bar keeps search one tap away instead.
+  function focusSearch({ clear = false } = {}) {
+    if (clear) setSearch('')
+    if (isMobile) return
+    const el = searchRef.current
+    if (!el) return
+    el.focus({ preventScroll: true })
+    if (!clear) el.select()
+  }
+  const searchReady = view === 'pos' && !receipt && !showHoldModal && !showOutOfStock && !deleteHeldTarget
+  useEffect(() => {
+    if (!searchReady) return
+    focusSearch()
+    const onKey = e => {
+      const t = e.target
+      const editing = t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
+      if (e.key === 'F2' || (e.key === '/' && !editing && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+        e.preventDefault()
+        const el = searchRef.current
+        if (el) { el.focus({ preventScroll: true }); el.select() }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [searchReady, isMobile])
+
+  // Enter adds the best match (exact barcode/name first, else the first
+  // sellable product in the grid) and clears the box for the next item;
+  // Escape clears the box.
+  function onSearchKeyDown(e) {
+    if (e.key === 'Escape') {
+      if (search) { e.preventDefault(); setSearch('') }
+      return
+    }
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    const query = search.trim()
+    if (!query) return
+    const { product, outOfStock: unavailable } = pickQuickAddMatch(products, { category: filter, query })
+    if (product) { add(product); focusSearch({ clear: true }) }
+    else if (unavailable) showToast(unavailable.name + ' is out of stock.', { type: 'warning' })
+    else showToast('No product matches "' + query + '".', { type: 'warning' })
+  }
+
   const cats = ['All', ...Array.from(new Set(products.map(p => p.cat)))]
-  const visible = products.filter(p =>
-    (filter === 'All' || p.cat === filter) &&
-    ((p.name || '').toLowerCase().includes(search.toLowerCase()) || (p.generic_name || p.genericName || '').toLowerCase().includes(search.toLowerCase()))
-  )
+  const visible = filterProducts(products, { category: filter, query: search })
   // Services are always sellable; stock goods only when stock > 0. Anything
   // else is collected for the Out-of-Stock sheet instead of the grid.
-  const isService = p => (p.cat || p.category) === 'Services'
   const sellable = visible.filter(p => isService(p) || p.stock > 0)
   const outOfStock = visible.filter(p => !isService(p) && p.stock <= 0)
 
@@ -485,7 +534,7 @@ function POSInner({ brand, products, setProducts, role, perms }) {
 
   // ── RECEIPT VIEW ────────────────────────────────────────────────────────────
   if (receipt) return (
-    <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: bg, padding: '20px' }}>
+    <div style={{ height: '100%', minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: bg, padding: '20px', boxSizing: 'border-box' }}>
       <Card style={{ width: '100%', maxWidth: '380px', overflow: 'hidden' }}>
         <div style={{ padding: '24px', textAlign: 'center', borderBottom: `1px solid ${border}` }}>
           <div style={{ fontSize: 44, marginBottom: 8, color: tealDeep, display: 'flex', justifyContent: 'center' }}><CheckCircle /></div>
@@ -535,7 +584,7 @@ function POSInner({ brand, products, setProducts, role, perms }) {
 
   // ── HELD SALES VIEW ──────────────────────────────────────────────────────────
   if (view === 'held') return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: bg }}>
+    <div style={{ height: '100%', minHeight: '100%', display: 'flex', flexDirection: 'column', background: bg }}>
       <div style={{ background: 'white', padding: isMobile ? '6px 16px 0' : '8px 24px 0', flexShrink: 0 }}>{tabBar('held')}</div>
       <div style={{ flex: 1, overflowY: 'auto', padding: '20px' }}>
         {loadingSales ? (
@@ -580,7 +629,7 @@ function POSInner({ brand, products, setProducts, role, perms }) {
 
   // ── RECENT SALES VIEW ────────────────────────────────────────────────────────
   if (view === 'recent') return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: bg }}>
+    <div style={{ height: '100%', minHeight: '100%', display: 'flex', flexDirection: 'column', background: bg }}>
       <div style={{ background: 'white', padding: isMobile ? '6px 16px 0' : '8px 24px 0', flexShrink: 0 }}>{tabBar('recent')}</div>
       <div style={{ flex: 1, overflowY: 'auto', padding: '20px' }}>
         {allSales.filter(s => !s.is_on_hold).slice(0, 50).map(s => {
@@ -631,7 +680,7 @@ function POSInner({ brand, products, setProducts, role, perms }) {
 
   // ── CREDIT SALES VIEW ────────────────────────────────────────────────────────
   if (view === 'credit') return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: bg }}>
+    <div style={{ height: '100%', minHeight: '100%', display: 'flex', flexDirection: 'column', background: bg }}>
       <div style={{ background: 'white', padding: isMobile ? '6px 16px 0' : '8px 24px 0', flexShrink: 0 }}>{tabBar('credit')}</div>
       <div style={{ flex: 1, overflowY: 'auto', padding: '20px' }}>
         {creditSales.length === 0 ? (
@@ -658,24 +707,51 @@ function POSInner({ brand, products, setProducts, role, perms }) {
   // ── MAIN POS VIEW (Sell tab) ──────────────────────────────────────────────
   const chargeLabel = !cart.length ? 'Add products' : method === 'Credit' ? 'Record credit sale' : 'Charge ' + fmt(total)
 
+  // Search + scan row. Desktop: it heads the products panel, which never
+  // scrolls (only the grid below it does), so it is always on screen. Mobile:
+  // the whole page scrolls (products, then the cart), so the row is hoisted to
+  // the top level and made sticky — it stays pinned while the cashier scrolls
+  // down to the cart and back. The left inset clears the dashboard shell's
+  // floating menu button, which sits over this corner on mobile.
+  const searchBar = (
+    <div role='search' style={isMobile
+      ? { position: 'sticky', top: 0, zIndex: 15, background: bg, padding: '10px 16px 10px 56px', borderBottom: `1px solid ${border}`, flexShrink: 0 }
+      : undefined}>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, background: 'white', border: `1px solid ${border}`, borderRadius: theme.radius.md, padding: '0 12px', minWidth: 0 }}>
+          <Search size={15} color={gray400} style={{ flexShrink: 0 }} aria-hidden='true' />
+          <input ref={searchRef} type='text' value={search} onChange={e => setSearch(e.target.value)} onKeyDown={onSearchKeyDown}
+            placeholder={isMobile ? 'Search products or scan...' : 'Search products or scan…  ( / or F2 )'}
+            aria-label='Search products' aria-keyshortcuts='/ F2' enterKeyHint='go' autoComplete='off' spellCheck={false}
+            style={{ flex: 1, border: 'none', outline: 'none', padding: '12px 0', fontSize: isMobile ? 16 : 13, background: 'transparent', color: navy, minWidth: 0 }} />
+          {search && (
+            <button onClick={() => focusSearch({ clear: true })} aria-label='Clear search'
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, borderRadius: 12, border: 'none', background: gray100, color: gray600, cursor: 'pointer', flexShrink: 0 }}>
+              <X size={13} />
+            </button>
+          )}
+        </div>
+        <button onClick={startScan} title='Scan barcode' aria-label='Scan barcode'
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 42, borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: gray600, cursor: 'pointer', flexShrink: 0 }}>
+          <Camera size={17} />
+        </button>
+      </div>
+    </div>
+  )
+
+  // height: 100% (not 100vh) — POS renders inside the dashboard shell's
+  // scroll area, which already loses height to the offline / plan-expiry
+  // banners. 100vh overflowed that area by the banner height, so the whole
+  // counter scrolled and the search bar slid out of view.
   return (
-    <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', height: isMobile ? 'auto' : '100vh', minHeight: '100vh', overflow: isMobile ? 'visible' : 'hidden', background: bg }}>
+    <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', height: isMobile ? 'auto' : '100%', minHeight: '100%', overflow: isMobile ? 'visible' : 'hidden', background: bg }}>
+
+      {isMobile && searchBar}
 
       {/* Products panel */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: isMobile ? 'visible' : 'hidden' }}>
-        {/* Search + scan */}
         <div style={{ padding: isMobile ? '12px 16px 0' : '14px 20px 0', flexShrink: 0 }}>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, background: 'white', border: `1px solid ${border}`, borderRadius: theme.radius.md, padding: '0 12px', minWidth: 0 }}>
-              <Search size={15} color={gray400} style={{ flexShrink: 0 }} />
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder='Search products or scan...'
-                style={{ flex: 1, border: 'none', outline: 'none', padding: '12px 0', fontSize: 13, background: 'transparent', color: navy, minWidth: 0 }} />
-            </div>
-            <button onClick={startScan} title='Scan barcode' aria-label='Scan barcode'
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 42, borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: gray600, cursor: 'pointer', flexShrink: 0 }}>
-              <Camera size={17} />
-            </button>
-          </div>
+          {!isMobile && searchBar}
 
           {/* Category pills */}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
@@ -726,7 +802,7 @@ function POSInner({ brand, products, setProducts, role, perms }) {
               : low ? { t: p.stock + ' left', bg: warningBg, fg: warning }
               : { t: String(p.stock), bg: gray100, fg: gray500 }
             return (
-              <button key={p.id} onClick={() => add(p)}
+              <button key={p.id} onClick={() => { add(p); focusSearch() }}
                 style={{ background: 'white', border: `1px solid ${qty > 0 ? tealDeep : border}`, borderRadius: theme.radius.lg, padding: 12, cursor: 'pointer', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 10, boxShadow: qty > 0 ? '0 2px 10px rgba(15,118,110,0.15)' : 'none' }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
                   <div style={{ position: 'relative', flexShrink: 0 }}>
@@ -746,7 +822,7 @@ function POSInner({ brand, products, setProducts, role, perms }) {
       </div>
 
       {/* Cart panel — "Current sale" */}
-      <div style={{ width: isMobile ? 'auto' : 340, flexShrink: 0, background: 'white', borderLeft: isMobile ? 'none' : `1px solid ${border}`, borderTop: isMobile ? `1px solid ${border}` : 'none', display: 'flex', flexDirection: 'column', ...(isMobile ? {} : { height: '100vh' }) }}>
+      <div style={{ width: isMobile ? 'auto' : 340, flexShrink: 0, background: 'white', borderLeft: isMobile ? 'none' : `1px solid ${border}`, borderTop: isMobile ? `1px solid ${border}` : 'none', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         {/* Header + client */}
         <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexShrink: 0 }}>
           <div style={{ fontSize: 15, fontWeight: 800, color: navy }}>Current sale</div>

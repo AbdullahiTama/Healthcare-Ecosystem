@@ -331,3 +331,58 @@ narrow the admin). Build clean.
 includes `pos`. Staff roles unchanged -- a staff member only sees modules
 their assigned role grants; the Owner (business admin) always sees everything
 their business type supports.
+
+---
+
+## 2026-12-04 — CareHub review item 1: POS product search always visible
+
+**Issue:** The cashier sometimes had to scroll or hunt for the product search
+field before entering the next product.
+
+**Root causes:**
+1. `POS.jsx` sized every view with `height: 100vh`, but POS renders inside the
+   dashboard shell's scroll area (`BusinessDashboard.jsx`), which already loses
+   height to the offline banner and `PlanExpiryBanner`. Whenever a banner was
+   showing, the counter overflowed by the banner height, the whole page
+   scrolled, and the search bar slid off-screen.
+2. On mobile the page scrolls as one column (products, then cart). The search
+   row lived inside the products panel and was not sticky, so it scrolled away
+   as soon as the cashier moved down to the cart.
+3. Nothing returned the cursor to search after a product was added, so each
+   new item needed a click on the field first.
+
+**Changes** (`apps/carehub/src/modules/pos/`):
+- `POS.jsx` — all POS views now use `height: 100%` of the shell's scroll area
+  (not `100vh`), so the counter fits exactly with or without banners.
+- Search + scan row extracted to one `searchBar` element. Desktop: it heads the
+  products panel, which never scrolls (only the grid does). Mobile: it is
+  hoisted to the top level of the counter and `position: sticky; top: 0`, so it
+  stays pinned over both the product grid and the cart; a 56px left inset
+  clears the shell's floating menu button. Mobile input uses 16px text so iOS
+  does not zoom on focus.
+- Keyboard flow: search is focused when the Sell view opens (desktop);
+  **Enter** adds the best match and clears the box for the next item;
+  **Escape** clears; **/** or **F2** jump back to search from anywhere outside
+  a text field; tapping a product tile returns focus to search with its text
+  selected. A clear (×) button appears when text is present. Auto-focus is
+  skipped on mobile so the on-screen keyboard does not cover the cart.
+- New `productSearch.js` (pure): `filterProducts`, `matchesQuery`,
+  `isSellable`, `pickQuickAddMatch`. Search now also matches barcodes, and
+  Enter resolves an exact barcode or exact name across all categories first —
+  so USB/keyboard-wedge barcode scanners (type code + Enter) add the product
+  directly. Out-of-stock matches are never added; the cashier gets a warning.
+
+**Security:** UI-only change. No data access, permissions, or server calls
+changed; sales still go through `saleRepository` unchanged.
+
+**Tests:** 543/543 pass (+18). New `__tests__/productSearch.test.js` (matching
+rules) and `__tests__/pos.search.test.jsx` (renders the real POS: desktop
+autofocus, Enter-to-add + clear + refocus, barcode add, out-of-stock refusal,
+refocus after tile tap, `/` and F2 shortcuts, Escape/clear button, mobile
+sticky placement above products and cart). Build clean.
+
+**Verification:** Rendered POS in a replica of the dashboard shell with both
+banners showing (Playwright, 1280×720 and 390×780). Desktop: shell scroll
+stays at 0 and search stays at the top after adding 6 items by keyboard and
+scrolling the grid. Mobile: after scrolling to the bottom of the cart, the
+search bar is still pinned at the top, clear of the menu button.

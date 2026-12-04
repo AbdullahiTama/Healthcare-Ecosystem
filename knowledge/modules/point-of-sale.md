@@ -4,10 +4,13 @@
 The checkout/sales-transaction domain for every CareHub business type — cart building, discount application, split/credit payment handling, receipt generation, held sales, and same-day sales history. The primary revenue-recording surface of the product.
 
 ## Files
-`apps/carehub/src/pages/dashboard/POS.jsx` (the module), `pages/dashboard/BusinessDashboard.jsx` (owns the shared `products` state POS reads from), `pages/dashboard/DashboardHome.jsx`/`Locations.jsx`/`Reports.jsx` (read-only consumers of sales totals).
+`apps/carehub/src/modules/pos/POS.jsx` (the module), `modules/pos/productSearch.js` (search/quick-add rules), `pages/dashboard/BusinessDashboard.jsx` (owns the shared `products` state POS reads from), `pages/dashboard/DashboardHome.jsx`/`Locations.jsx`/`Reports.jsx` (read-only consumers of sales totals).
 
 ## Components
 Single large default-exported `POS` component with internal `view` state switching between `pos`/`held`/`recent`/`credit` sub-views, all in one file — no sub-component extraction. Shared primitives: `Card`, `Modal`, `Pill`, `GhostBtn`, `TealBtn`, `DarkBtn`, `Inp`, `Sel`, `Avatar`, `Toast`.
+
+## Product search (counter UX contract)
+The search box must be usable at any moment of a sale without scrolling. Desktop: it heads the non-scrolling products panel and is focused when the Sell view opens and after every add. Mobile: it is a top-level sticky bar pinned over both the grid and the cart (no auto-focus, to keep the keyboard off the cart). Keys: Enter adds the best match (exact barcode → exact name → first sellable in grid) and clears; Escape clears; `/` or F2 refocus. Matching rules live in `modules/pos/productSearch.js` (tested in `modules/pos/__tests__/`). POS views size to `100%` of the shell's scroll area, never `100vh`, so dashboard banners cannot push the counter into a scroll.
 
 ## Services
 `lib/supabase.js`: `addSale`, `updateSale`, `getSales`, `getTodaySales`, `getSettings` (read-only), plus `queueOfflineSale`/`getOfflineQueue` (the offline-cache domain) and `addDebt`/`updateDebt` (cross-call into the Debts domain for auto-created credit-sale debts).
