@@ -7,7 +7,8 @@ inventory linked, no duplicate restoration, partial refunds restore only what wa
 returned."*
 
 Migration: `supabase/migrations/carehub_20270301_refund_returns_stock.sql`
-(**drafted, NOT applied**). Tests: `scripts/db-tests/refundReturns.pglite.mjs`
+(**applied 2026-12-04**, version `20261204212758`, owner's go-ahead; probed live, see
+*Live verification*). Tests: `scripts/db-tests/refundReturns.pglite.mjs`
 (64 real-Postgres checks) and the vitest suites listed at the end.
 
 Builds on [Sales-Corrections.md](Sales-Corrections.md) (Owner-only edit / refund /
@@ -102,6 +103,29 @@ follow-up; the data is already there and readable by business members under RLS.
 * The screen reads earlier returns from `stock_movements`, which members could
   already read; no new read access was added.
 
+## Live verification (2026-12-04)
+
+Before applying: the last migration was 2026-12-02, `refund_sale` was still the
+4-argument version, `sale_payments` had no `request_key`, and `return_restock` was
+an allowed movement type. After applying: `refund_sale(uuid,numeric,text,text,jsonb,text)`
+executable by `authenticated` only (not `anon`); the four helpers by neither; the
+old signature gone; the trigger in place. The security advisor lists only
+`refund_sale` among the new objects (callable by signed-in users, as intended and as
+before).
+
+A probe as a business's signed-in Owner on a real sale (4 sold of one product),
+inside one transaction that was then rolled back (stock, payments, ledger and
+audit confirmed unchanged afterwards):
+
+| Step | Result |
+|---|---|
+| Refund ₦500 returning 2 | stock 665 → 667; one `return_restock` row linked to the refund payment; `returned` names the product |
+| Same request key again | `replayed: true`, same payment, stock still 667 |
+| Return 3 more | refused: "at most 2 can still be returned on this sale (4 sold, 2 already returned)" |
+| Old 4-argument named call (current app) | works, money only (`returned: []`) |
+| Edit keeping 1 of the product | refused: "2 … were returned on a refund, so this sale must keep at least 2 of it" |
+| Delete the sale | stock 669 = 665 + 4 sold, of which 2 came back on the refund and 2 on the delete |
+
 ## Compatibility and rollout
 
 * The 4-argument `refund_sale` is replaced by a 6-argument one whose new
@@ -111,8 +135,8 @@ follow-up; the data is already there and readable by business members under RLS.
   something to send**. Against the old database a money-only refund still works;
   a refund with returns fails with PostgREST's "function not found" and nothing
   is recorded.
-* **Deploy order: migration first, then the app.** After applying, re-read
-  `proacl` for the new functions (Supabase re-grants `anon`).
+* **Deploy order: migration first (done 2026-12-04), then the app.** `proacl` was
+  re-read after applying: `anon` has no EXECUTE on any of the new functions.
 * Existing refunds are not changed: their goods were (or were not) re-entered by
   hand, and guessing would double-count stock.
 * Rollback steps are in the migration header. Stock already returned stays
