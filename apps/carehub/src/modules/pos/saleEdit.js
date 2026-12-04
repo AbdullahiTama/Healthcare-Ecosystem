@@ -6,6 +6,7 @@
 // first line of validation.
 import { parseItems, saleReceived } from './salesReport'
 import { priceFor } from '../../lib/productPricing'
+import { describeReturned } from './refundReturns'
 
 const num = (v) => {
   const n = Number(v)
@@ -73,7 +74,10 @@ export function describeCorrection(row) {
   const label = ACTIONS[row?.action] || row?.action || 'Changed'
   let detail = ''
   if (row?.action === 'sale.edited') detail = `Total ${m.before?.total ?? '?'} → ${m.after?.total ?? '?'}`
-  else if (row?.action === 'sale.refunded') detail = `${m.amount ?? '?'} by ${m.method || 'unspecified'}`
+  else if (row?.action === 'sale.refunded') {
+    const back = describeReturned(m.returned)
+    detail = `${m.amount ?? '?'} by ${m.method || 'unspecified'}` + (back ? ` · returned to stock: ${back}` : '')
+  }
   else if (row?.action === 'sale.deleted') detail = m.reversed_payments ? `${m.reversed_payments} of payments reversed` : ''
   return { label, detail, reason: m.reason || '' }
 }

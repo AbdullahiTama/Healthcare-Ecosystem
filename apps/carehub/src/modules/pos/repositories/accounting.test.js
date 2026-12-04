@@ -108,6 +108,18 @@ describe('paymentRepository', () => {
     await createPaymentRepository({ request }).refund('s1', 100, 'Cash', 'Damaged')
     expect(calls[0].body).toEqual({ p_sale_id: 's1', p_amount: 100, p_method: 'Cash', p_reason: 'Damaged' })
   })
+
+  it('refund sends the returned items and the request key when given', async () => {
+    const { request, calls } = rpcStub({ 'rpc/refund_sale': { refunded: 100, returned: [] } })
+    await createPaymentRepository({ request }).refund('s1', 100, 'Cash', 'Damaged', { returns: [{ product_id: 'p1', qty: 2 }], requestKey: 'key-12345678' })
+    expect(calls[0].body).toEqual({ p_sale_id: 's1', p_amount: 100, p_method: 'Cash', p_reason: 'Damaged', p_returns: [{ product_id: 'p1', qty: 2 }], p_request_key: 'key-12345678' })
+  })
+
+  it('getReturned reads only this sale\'s refund returns from the stock ledger, scoped to the business', async () => {
+    const { request, calls } = rpcStub()
+    await createPaymentRepository({ request }).getReturned('biz-A', 'sale-1')
+    expect(calls[0].path).toBe('stock_movements?business_id=eq.biz-A&source_type=eq.sale_refund&source_id=eq.sale-1&movement_type=eq.return_restock&select=product_id,quantity,source_line_id,created_at&order=created_at.asc')
+  })
 })
 
 describe('shiftRepository', () => {
