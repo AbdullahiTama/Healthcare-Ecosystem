@@ -480,10 +480,24 @@ export function createPaymentRepository({ request = sbFetch } = {}) {
       return rpc(request, 'record_sale_payment', { p_sale_id: saleId, p_amount: amount, p_method: method })
     },
 
-    // Owner or manager only, enforced by the database. Money only: stock is
-    // returned through Inventory.
-    async refund(saleId, amount, method, reason) {
-      return rpc(request, 'refund_sale', { p_sale_id: saleId, p_amount: amount, p_method: method, p_reason: reason })
+    // Owner only, enforced by the database. `returns` ([{ product_id, qty }])
+    // puts those items back into stock in the same transaction as the money
+    // (carehub_20270301_refund_returns_stock); without it the refund is money
+    // only. `requestKey` (one per refund attempt) makes a retry or a double tap
+    // return the first refund instead of recording a second. Returns
+    // { payment_id, refunded, refunded_total, returned: [{ product_id, name, qty }], replayed }.
+    async refund(saleId, amount, method, reason, { returns = [], requestKey = null } = {}) {
+      const body = { p_sale_id: saleId, p_amount: amount, p_method: method, p_reason: reason }
+      if (returns.length) body.p_returns = returns
+      if (requestKey) body.p_request_key = requestKey
+      return rpc(request, 'refund_sale', body)
+    },
+
+    // Units earlier refunds put back into stock for one sale: the stock ledger
+    // rows refund_sale wrote (return_restock, source sale_refund). The refund
+    // form subtracts them so an item can never be returned twice.
+    async getReturned(businessId, saleId) {
+      return request(`stock_movements?business_id=eq.${businessId}&source_type=eq.sale_refund&source_id=eq.${saleId}&movement_type=eq.return_restock&select=product_id,quantity,source_line_id,created_at&order=created_at.asc`)
     },
   }
 }
