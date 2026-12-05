@@ -1,0 +1,240 @@
+// The admin News review screen: queue, filters, search, paging, and the review actions on one story.
+// The server side is covered by api/_handlers/admin-auth.news.test.js and the database by
+// src/test/news/newsEditorialWorkflow.db.test.js; this file checks what the editor sees and what the screen sends.
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { renderWithQueryClient as render } from '../../../test/renderWithQueryClient.jsx'
+
+const repo = vi.hoisted(() => ({
+  listNews: vi.fn(),
+  getNewsDetail: vi.fn(),
+  saveNews: vi.fn(),
+  approveNews: vi.fn(),
+  rejectNews: vi.fn(),
+  deleteNews: vi.fn(),
+}))
+vi.mock('../repositories/contentRepository', () => ({ contentRepository: repo }))
+vi.mock('../../../config/supabaseClient', () => ({
+  supabase: { auth: { getSession: vi.fn(async () => ({ data: { session: { user: { id: 'e0000000-0000-4000-8000-00000000000e' } } } })) } },
+}))
+vi.mock('../../news-publishing/newsImageUpload.js', () => ({
+  NewsImageError: class NewsImageError extends Error {},
+  uploadNewsImageFile: vi.fn(),
+}))
+vi.mock('../../news-publishing/ArticleEditor.jsx', () => ({
+  default: ({ value, onChange }) => <textarea aria-label="Article" value={value} onChange={(e) => onChange(e.target.value)} />,
+}))
+
+import NewsTab from './NewsTab.jsx'
+
+const AUTHOR = '10000000-0000-4000-8000-000000000001'
+const ID = '30000000-0000-4000-8000-000000000003'
+const BODY = JSON.stringify([{ id: 't', type: 'text', content: 'Clinic opens on Monday in Kano.' }])
+const now = new Date().toISOString()
+const listItem = (extra = {}) => ({ id: ID, headline: 'Clinic opens in Kano', subtitle: 'A new primary care centre', author_id: AUTHOR, status: 'pending', submitted_at: now, content_version: 1, profiles: { full_name: 'Amina Yusuf' }, ...extra })
+const detail = (extra = {}) => ({
+  story: { id: ID, headline: 'Clinic opens in Kano', subtitle: 'A new primary care centre', body: BODY, author_id: AUTHOR, status: 'pending', submitted_at: now, content_version: 2, contact_phone: '0803 000 0000', contact_email: 'amina@example.com', hero_image_url: null, ...extra },
+  author: { id: AUTHOR, full_name: 'Amina Yusuf' },
+  verifiedPhone: null,
+  revisions: [
+    { id: 2, version: 2, kind: 'author_edit', actor_user_id: AUTHOR, created_at: now },
+    { id: 1, version: 1, kind: 'submitted', actor_user_id: AUTHOR, created_at: now },
+  ],
+})
+
+let toast
+let askConfirm
+function renderTab() {
+  toast = vi.fn()
+  askConfirm = vi.fn(({ action }) => action())
+  return render(<NewsTab showToast={toast} askConfirm={askConfirm} />)
+}
+async function openStory() {
+  renderTab()
+  fireEvent.click(await screen.findByRole('button', { name: /Open “Clinic opens in Kano”/ }))
+  return screen.findByRole('heading', { name: 'Clinic opens in Kano' })
+}
+
+beforeEach(() => {
+  Object.values(repo).forEach((fn) => fn.mockReset())
+  repo.listNews.mockResolvedValue({ items: [listItem()], total: 1, counts: { pending: 1, approved: 4, rejected: 2 } })
+  repo.getNewsDetail.mockResolvedValue(detail())
+  repo.saveNews.mockResolvedValue({ id: ID })
+  repo.approveNews.mockResolvedValue({ id: ID, status: 'approved' })
+  repo.rejectNews.mockResolvedValue({ id: ID, status: 'rejected' })
+  repo.deleteNews.mockResolvedValue({ success: true })
+})
+
+describe('News review list', () => {
+  it('opens on the pending queue with the count in every status', async () => {
+    renderTab()
+    expect(await screen.findByText('Clinic opens in Kano')).toBeInTheDocument()
+    expect(repo.listNews).toHaveBeenCalledWith({ status: 'pending', search: '', page: 1, pageSize: 25 })
+    expect(screen.getByRole('button', { name: 'Pending (1)' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Published (4)' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Not approved (2)' })).toBeInTheDocument()
+    expect(screen.getByText('1 story is waiting for review')).toBeInTheDocument()
+  })
+
+  it('shows another status when its filter is chosen', async () => {
+    renderTab()
+    await screen.findByText('Clinic opens in Kano')
+    fireEvent.click(screen.getByRole('button', { name: 'Published (4)' }))
+    await waitFor(() => expect(repo.listNews).toHaveBeenLastCalledWith({ status: 'approved', search: '', page: 1, pageSize: 25 }))
+  })
+
+  it('searches after typing stops', async () => {
+    renderTab()
+    await screen.findByText('Clinic opens in Kano')
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search headlines and summaries' }), { target: { value: ' malaria ' } })
+    await waitFor(() => expect(repo.listNews).toHaveBeenLastCalledWith({ status: 'pending', search: 'malaria', page: 1, pageSize: 25 }))
+  })
+
+  it('says the queue is clear, and says when a search finds nothing', async () => {
+    repo.listNews.mockResolvedValue({ items: [], total: 0, counts: { pending: 0, approved: 0, rejected: 0 } })
+    renderTab()
+    expect(await screen.findByText('Nothing waiting for review')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } })
+    expect(await screen.findByText('No stories match your search')).toBeInTheDocument()
+  })
+
+  it('pages through a long list', async () => {
+    repo.listNews.mockResolvedValue({ items: [listItem()], total: 60, counts: { pending: 60, approved: 0, rejected: 0 } })
+    renderTab()
+    expect(await screen.findByText('Page 1 of 3')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(repo.listNews).toHaveBeenLastCalledWith({ status: 'pending', search: '', page: 2, pageSize: 25 }))
+  })
+
+  it('shows a load failure with a retry, never an empty queue', async () => {
+    repo.listNews.mockRejectedValueOnce(new Error('Could not load news. Try again.'))
+    renderTab()
+    expect(await screen.findByText(/Could not load news/)).toBeInTheDocument()
+    expect(screen.queryByText('Nothing waiting for review')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /try again|retry/i }))
+    expect(await screen.findByText('Clinic opens in Kano')).toBeInTheDocument()
+  })
+
+  it('tells an admin without the News permission why, and asks for a new sign-in on an expired session', async () => {
+    repo.listNews.mockRejectedValueOnce(new Error('Your admin role does not include News.'))
+    renderTab()
+    expect(await screen.findByText('Your admin role does not include News.')).toBeInTheDocument()
+
+    repo.listNews.mockReset()
+    repo.listNews.mockRejectedValue(new Error('Invalid or expired session'))
+    renderTab()
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Session expired, re-login', expect.any(Object)))
+  })
+})
+
+describe('Reviewing one story', () => {
+  it('shows the story as readers will, with contact details for the editors and the edit history', async () => {
+    await openStory()
+    expect(repo.getNewsDetail).toHaveBeenCalledWith(ID)
+    expect(screen.getByText('Clinic opens on Monday in Kano.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Call Amina Yusuf' })).toHaveAttribute('href', 'tel:08030000000')
+    expect(screen.getByRole('link', { name: 'Email Amina Yusuf' })).toHaveAttribute('href', 'mailto:amina%40example.com')
+    expect(screen.getByText('Edit history (2)')).toBeInTheDocument()
+    expect(screen.getByText('Edited by the author · version 2')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }))
+    expect(await screen.findByRole('button', { name: /Open “Clinic opens in Kano”/ })).toBeInTheDocument()
+  })
+
+  it('approves with the version the editor opened, once, however many times it is tapped', async () => {
+    let finish
+    repo.approveNews.mockImplementation(() => new Promise((r) => { finish = r }))
+    await openStory()
+    const approve = screen.getByRole('button', { name: 'Approve and publish' })
+    fireEvent.click(approve)
+    fireEvent.click(approve)
+    finish({ id: ID, status: 'approved' })
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Published. The author has been told.', { type: 'success' }))
+    expect(repo.approveNews).toHaveBeenCalledTimes(1)
+    expect(repo.approveNews).toHaveBeenCalledWith(ID, { fields: {}, expectedVersion: 2 })
+  })
+
+  it('needs a reason to reject, and sends it to the author', async () => {
+    await openStory()
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reject and tell the author' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Tell the author what to change')
+    expect(repo.rejectNews).not.toHaveBeenCalled()
+
+    fireEvent.change(within(dialog).getByLabelText(/Reason for the author/), { target: { value: '  Please add a source for the figures.  ' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reject and tell the author' }))
+    await waitFor(() => expect(repo.rejectNews).toHaveBeenCalledWith(ID, { reason: 'Please add a source for the figures.', expectedVersion: 2 }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('offers Take down rather than Approve on a published story', async () => {
+    repo.getNewsDetail.mockResolvedValue(detail({ status: 'approved', published_at: now }))
+    await openStory()
+    expect(screen.queryByRole('button', { name: 'Approve and publish' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Take down' }))
+    expect(await screen.findByRole('button', { name: 'Take down and tell the author' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Open on CareFind/ })).toHaveAttribute('href', `/news/${ID}`)
+  })
+
+  it('shows the reason given when a story was not approved', async () => {
+    repo.getNewsDetail.mockResolvedValue(detail({ status: 'rejected', rejection_reason: 'Needs a source.' }))
+    await openStory()
+    expect(screen.getByText(/Reason given to the author:/).parentElement).toHaveTextContent('Needs a source.')
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument()
+  })
+
+  it('saves only the fields the editor changed', async () => {
+    await openStory()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(await screen.findByLabelText(/Headline/), { target: { value: 'New clinic opens in Kano' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(repo.saveNews).toHaveBeenCalledWith(ID, { fields: { headline: 'New clinic opens in Kano' }, expectedVersion: 2 }))
+  })
+
+  it('checks the edit before sending it', async () => {
+    await openStory()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(await screen.findByLabelText(/Headline/), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Add a headline.')
+    expect(repo.saveNews).not.toHaveBeenCalled()
+  })
+
+  it('reloads instead of overwriting when the author changed the story meanwhile', async () => {
+    repo.saveNews.mockRejectedValue(new Error('This story was changed since you opened it (the author may have edited it). Reload it before saving.'))
+    await openStory()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(await screen.findByLabelText('Article'), { target: { value: BODY.replace('Monday', 'Tuesday') } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText(/The author changed this story while you had it open/)).toBeInTheDocument()
+    await waitFor(() => expect(repo.getNewsDetail).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+  })
+
+  it('asks before throwing away unsaved edits', async () => {
+    await openStory()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(await screen.findByLabelText(/Headline/), { target: { value: 'Changed' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(askConfirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Discard your changes?' }))
+  })
+
+  it('deletes only after a confirmation that names the gentler alternative, then returns to the list', async () => {
+    await openStory()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(askConfirm).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Permanently delete this story?',
+      consequence: expect.stringContaining('use Reject instead'),
+    }))
+    await waitFor(() => expect(repo.deleteNews).toHaveBeenCalledWith(ID))
+    expect(await screen.findByRole('button', { name: /Open “Clinic opens in Kano”/ })).toBeInTheDocument()
+  })
+
+  it('shows the server’s reason when an action is refused', async () => {
+    repo.approveNews.mockRejectedValue(new Error('Describe every image for readers who cannot see it (alt text).'))
+    await openStory()
+    fireEvent.click(screen.getByRole('button', { name: 'Approve and publish' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('alt text')
+  })
+})

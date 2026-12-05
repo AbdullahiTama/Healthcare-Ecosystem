@@ -117,16 +117,19 @@ function extractHexFromValue(val) {
 const LINK_RE = /\[([^\]\n]{1,300})\]\(((?:https?:\/\/|mailto:)[^\s()<>"']{1,2000})\)/g
 
 // Inline markers on already-escaped text. Links are cut out first and formatted separately, so a `*` or `==` inside
-// a URL cannot be turned into a tag inside the href.
+// a URL cannot be turned into a tag inside the href. The placeholder uses a private-use character, removed from the
+// writer's text first, so a body cannot forge a placeholder.
+const HOLE = '\uE000'
+const HOLE_RE = /\uE000(\d+)\uE000/g
 function formatInline(safe) {
   const links = []
-  const withHoles = safe.replace(/\u0000/g, '').replace(LINK_RE, (_, text, href) => {
+  const withHoles = safe.replace(/\uE000/g, '').replace(LINK_RE, (_, text, href) => {
     links.push({ text, href })
-    return `\u0000${links.length - 1}\u0000`
+    return `${HOLE}${links.length - 1}${HOLE}`
   })
   const formatted = applyInlineFormatting(withHoles)
   if (!links.length) return formatted
-  return formatted.replace(/\u0000(\d+)\u0000/g, (_, i) => {
+  return formatted.replace(HOLE_RE, (_, i) => {
     const { text, href } = links[Number(i)]
     return `<a href="${href}" target="_blank" rel="noopener noreferrer nofollow ugc">${applyInlineFormatting(text)}</a>`
   })

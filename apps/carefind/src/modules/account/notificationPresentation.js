@@ -41,6 +41,11 @@ const SYSTEM = {
   // A hospital's message to its patient (CareHub carehub_20270219): fixed wording with the hospital's name and, where
   // it applies, the appointment's date and time. Never clinical content.
   hospital_message:     { iconKey: 'stethoscope', tone: 'brand', headline: () => 'Message from your hospital' },
+  // The editors' decision on a story the member submitted (public.news_admin_review). A rejection carries the
+  // editor's reason in the stored sentence; the link opens the story (approved) or the News page (rejected), where
+  // the writer can edit and resubmit.
+  news_approved:        { iconKey: 'news', tone: 'success', headline: () => 'Your story is published' },
+  news_rejected:        { iconKey: 'news', tone: 'warning', headline: () => 'Your story was not approved' },
 }
 
 // Icon and tint for rows another member wrote.

@@ -884,7 +884,7 @@ export function useAdminData(enabled = true) {
         callAdminAuth('list_withdrawal_requests', { token }).then(r => ({ data: r.data })).catch(() => ({ data: [] })),
         callAdminAuth('list_task_submissions', { token }).then(r => ({ data: r.data })).catch(() => ({ data: [] })),
         dashboardRepository.getProfessionalConsultations().then(data => ({ data })).catch((err) => { console.error('[useAdminData] getProfessionalConsultations failed:', err); return { data: [] } }),
-        callAdminAuth('list_news', { token }).then(r => ({ data: r.data })).catch(() => ({ data: [] })),
+        callAdminAuth('list_news', { token, status: 'pending', pageSize: 50 }).then(r => ({ data: r.data, pendingCount: r.counts?.pending })).catch(() => ({ data: [] })),
       ])
 
       const vData = verifRes.data || []
@@ -921,7 +921,8 @@ export function useAdminData(enabled = true) {
       const pendingWithdrawals = wData.filter(w => w.status === 'pending').length
       const pendingTaskSubs = tsData.filter(s => s.status === 'pending').length
       const newConsults = consultData.length
-      const pendingNews = newsData.filter(n => n.status === 'pending').length
+      // The list is one page of the queue; the server's count is the whole queue.
+      const pendingNews = Number.isFinite(newsRes.pendingCount) ? newsRes.pendingCount : newsData.filter(n => n.status === 'pending').length
       const totalNotifs = pendingVerifs + pendingClaims + openReports + pendingWithdrawals + pendingTaskSubs + pendingNews
 
       const role = adminRole()
@@ -979,22 +980,31 @@ export function useAdminStories(enabled = true) {
   })
 }
 
-export function useAdminNews(enabled = true) {
+// One page of the News review list: stories in one status (pending by default), a headline/summary search, and the
+// count in every status. Session errors are rethrown so the panel can ask the admin to sign in again.
+export function useAdminNews({ enabled = true, status = 'pending', search = '', page = 1, pageSize = 25 } = {}) {
   return useQuery({
-    queryKey: keys.adminNews,
+    queryKey: [...keys.adminNews, 'list', { status, search, page, pageSize }],
     queryFn: async () => {
-      const { callAdminAuth } = await import('../modules/admin/adminApi')
-      const token = adminToken()
-      try {
-        const { data, phones } = await callAdminAuth('list_news', { token })
-        return { items: data || [], phones: phones || {} }
-      } catch (error) {
-        if (/invalid|expired|unauthori[sz]ed|session/i.test(error?.message || '')) throw error
-        return { items: [], phones: {} }
-      }
+      const { contentRepository } = await import('../modules/admin/repositories/contentRepository')
+      return contentRepository.listNews({ status, search, page, pageSize })
     },
     enabled,
-    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+    staleTime: 15_000,
+  })
+}
+
+// One story with its contact details, author, verified phone and revision history.
+export function useAdminNewsDetail(id, enabled = true) {
+  return useQuery({
+    queryKey: [...keys.adminNews, 'detail', id],
+    queryFn: async () => {
+      const { contentRepository } = await import('../modules/admin/repositories/contentRepository')
+      return contentRepository.getNewsDetail(id)
+    },
+    enabled: enabled && Boolean(id),
+    staleTime: 0,
   })
 }
 
