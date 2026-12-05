@@ -30,6 +30,7 @@ import { contributorIds, pickerItem, safeAvatarUrl } from '../../../../lib/newsA
 import { professionalPath } from '../../../../lib/seo/slugs.js'
 import { timeAgo } from '../../ui'
 import RejectNewsDialog from './RejectNewsDialog.jsx'
+import NewsCommentModeration from './NewsCommentModeration.jsx'
 import { NEWS_STATUS, REVISION_KIND, authorName, contributorChange, formatDateTime } from './newsReviewLabels.js'
 
 const EDIT_FIELDS = ['headline', 'subtitle', 'body', 'hero_image_url']
@@ -440,6 +441,19 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
               )}
             </div>
           </Card>
+
+          {story.status === 'approved' && (
+            <Card style={{ padding: 16 }}>
+              <details>
+                <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700, color: theme.navy, minHeight: 32, display: 'flex', alignItems: 'center' }}>
+                  Readers’ comments
+                </summary>
+                <div style={{ marginTop: 10 }}>
+                  <NewsCommentModeration newsId={id} showToast={showToast} />
+                </div>
+              </details>
+            </Card>
+          )}
 
           <Card style={{ padding: 16 }}>
             <details>

@@ -10,6 +10,7 @@ import { theme } from '../../../styles/theme'
 import { useAdminNews } from '../../../hooks/queries'
 import { AdminPageHeader, FilterPills, timeAgo } from '../ui'
 import NewsReviewDetail from './news/NewsReviewDetail.jsx'
+import NewsCommentModeration from './news/NewsCommentModeration.jsx'
 import { NEWS_STATUS, authorName, formatDateTime } from './news/newsReviewLabels.js'
 import { bylineText } from '../../../lib/newsAuthors.js'
 
@@ -36,13 +37,15 @@ export default function NewsTab({ showToast, askConfirm }) {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [page, setPage] = useState(1)
   const [openId, setOpenId] = useState(null)
+  // Stories (the review queue) or Comments (moderation across stories, Phase 4).
+  const [view, setView] = useState('stories')
 
   useEffect(() => {
     const t = setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1) }, 300)
     return () => clearTimeout(t)
   }, [search])
 
-  const { data, isLoading, isFetching, error, refetch } = useAdminNews({ status, search: debouncedSearch, page, pageSize: PAGE_SIZE })
+  const { data, isLoading, isFetching, error, refetch } = useAdminNews({ status, search: debouncedSearch, page, pageSize: PAGE_SIZE, enabled: view === 'stories' })
   const items = data?.items || []
   const total = data?.total || 0
   const counts = data?.counts || { pending: 0, approved: 0, rejected: 0 }
@@ -65,6 +68,22 @@ export default function NewsTab({ showToast, askConfirm }) {
     )
   }
 
+  const viewSwitch = (
+    <div role="group" aria-label="News section" style={{ marginBottom: 14 }}>
+      <FilterPills options={[{ value: 'stories', label: 'Stories' }, { value: 'comments', label: 'Comments' }]} value={view} onChange={setView} />
+    </div>
+  )
+
+  if (view === 'comments') {
+    return (
+      <div>
+        <AdminPageHeader title="News" subtitle="Readers’ comments: hide what breaks the rules, restore what was hidden by mistake" />
+        {viewSwitch}
+        <NewsCommentModeration showToast={showToast} onOpenStory={setOpenId} />
+      </div>
+    )
+  }
+
   const options = [
     { value: 'pending', label: `Pending (${counts.pending})` },
     { value: 'approved', label: `Published (${counts.approved})` },
@@ -83,6 +102,7 @@ export default function NewsTab({ showToast, askConfirm }) {
         </button>
       </AdminPageHeader>
 
+      {viewSwitch}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
         <div role="group" aria-label="Show stories">
           <FilterPills options={options} value={status} onChange={(v) => { setStatus(v); setPage(1) }} />

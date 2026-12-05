@@ -296,3 +296,82 @@ describe('co-authors (Phase 3)', () => {
     expect(ops('admin_audit_log', 'insert')[0][0].before.contributors).toEqual([{ user_id: DANIEL, name: 'Daniel Okafor' }])
   })
 })
+
+// Phase 4: comment moderation. The database side (news_admin_comment: permission, thread, notice, audit) is covered
+// by src/test/news/newsEngagement.db.test.js.
+describe('News comment moderation (Phase 4)', () => {
+  const C = '40000000-0000-4000-8000-000000000004'
+  const modCalls = () => h.rpcCalls.filter(([n]) => n === 'news_admin_comment').map(([, a]) => a)
+
+  it.each(['list_news_comments', 'moderate_news_comment'])('%s needs a valid session and the News permission', async (action) => {
+    h.tokenOk = false
+    expect((await call(action, { id: C, decision: 'hide', reason: 'Spam link' })).statusCode).toBe(401)
+    h.tokenOk = true
+    h.perms = { posts: true }
+    expect((await call(action, { id: C, decision: 'hide', reason: 'Spam link' })).statusCode).toBe(403)
+    expect(modCalls()).toHaveLength(0)
+  })
+
+  it('lists visible comments newest first, 50 a page, with author, story and who hid it', async () => {
+    h.results.news_comments = { data: [{ id: C, news_id: ID, user_id: AUTHOR, content: 'Hi', hidden_by: null }], count: 1, error: null }
+    h.results.profiles = { data: [{ id: AUTHOR, full_name: 'Amina Yusuf' }], error: null }
+    h.results.news = { data: [{ id: ID, headline: 'Measles', status: 'approved' }], error: null }
+    const r = await call('list_news_comments', { newsId: ID })
+    expect(r.statusCode).toBe(200)
+    expect(ops('news_comments', 'order')[0]).toEqual(['created_at', { ascending: false }])
+    expect(ops('news_comments', 'range')).toContainEqual([0, 49])
+    expect(ops('news_comments', 'eq')).toContainEqual(['news_id', ID])
+    expect(ops('news_comments', 'is')).toContainEqual(['hidden_at', null])
+    expect(r.body.comments[0]).toMatchObject({ author_name: 'Amina Yusuf', story: { id: ID, headline: 'Measles' }, hidden_by_name: null })
+    // the author is looked up separately: an embedded profiles(...) is ambiguous on news_comments
+    expect(ops('news_comments', 'select')[0][0]).not.toMatch(/profiles/)
+  })
+
+  it('lists hidden comments with the hidden filter; refuses an unknown filter or story id', async () => {
+    h.results.news_comments = { data: [], count: 0, error: null }
+    expect((await call('list_news_comments', { filter: 'hidden' })).statusCode).toBe(200)
+    expect(ops('news_comments', 'not')).toContainEqual(['hidden_at', 'is', null])
+    expect((await call('list_news_comments', { filter: 'deleted' })).statusCode).toBe(400)
+    expect((await call('list_news_comments', { newsId: 'x' })).statusCode).toBe(400)
+  })
+
+  it('a failed list is a 500 with plain words', async () => {
+    h.results.news_comments = { data: null, error: { message: 'boom' } }
+    const r = await call('list_news_comments')
+    expect(r.statusCode).toBe(500)
+    expect(r.body.error).toBe('Could not load comments. Try again.')
+  })
+
+  it('hides through news_admin_comment with the acting admin and the trimmed reason', async () => {
+    h.rpcResult.news_admin_comment = { data: { id: C, hidden: true, replies: 2 }, error: null }
+    const r = await call('moderate_news_comment', { id: C, decision: 'hide', reason: '  Spam link  ' })
+    expect(r.statusCode).toBe(200)
+    expect(modCalls()).toEqual([{ p_admin_id: 'a-1', p_comment: C, p_action: 'hide', p_reason: 'Spam link' }])
+    expect(ops('news_comments', 'update')).toHaveLength(0)
+  })
+
+  it('restores without a reason', async () => {
+    await call('moderate_news_comment', { id: C, decision: 'restore' })
+    expect(modCalls()).toEqual([{ p_admin_id: 'a-1', p_comment: C, p_action: 'restore', p_reason: null }])
+  })
+
+  it('refuses a missing reason, an unknown decision or a bad id before calling the database', async () => {
+    expect((await call('moderate_news_comment', { id: C, decision: 'hide', reason: ' x ' })).statusCode).toBe(400)
+    expect((await call('moderate_news_comment', { id: C, decision: 'delete' })).statusCode).toBe(400)
+    expect((await call('moderate_news_comment', { id: 'nope', decision: 'restore' })).statusCode).toBe(400)
+    expect(modCalls()).toHaveLength(0)
+  })
+
+  it('maps database refusals: missing comment 404, already hidden 400, anything else a plain 500', async () => {
+    h.rpcResult.news_admin_comment = { data: null, error: { code: 'P0002', message: 'This comment could not be found.' } }
+    expect((await call('moderate_news_comment', { id: C, decision: 'restore' })).statusCode).toBe(404)
+    h.rpcResult.news_admin_comment = { data: null, error: { code: 'P0001', message: 'This comment is already hidden.' } }
+    const r = await call('moderate_news_comment', { id: C, decision: 'hide', reason: 'Spam link' })
+    expect(r.statusCode).toBe(400)
+    expect(r.body.error).toBe('This comment is already hidden.')
+    h.rpcResult.news_admin_comment = { data: null, error: { code: 'XX000', message: 'internal detail' } }
+    const r2 = await call('moderate_news_comment', { id: C, decision: 'hide', reason: 'Spam link' })
+    expect(r2.statusCode).toBe(500)
+    expect(r2.body.error).not.toMatch(/internal/)
+  })
+})

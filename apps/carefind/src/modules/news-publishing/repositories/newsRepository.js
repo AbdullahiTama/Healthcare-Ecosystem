@@ -127,6 +127,42 @@ export function createNewsRepository({ client = supabase } = {}) {
       return data || []
     },
 
+    // Published stories by id, for the cards that point at them (a news repost in the community feed or on a
+    // profile, the Saved Articles list). Unpublished or deleted stories are simply absent: callers show nothing.
+    async getStoriesByIds(ids) {
+      const wanted = [...new Set((ids || []).filter(Boolean))].slice(0, 100)
+      if (wanted.length === 0) return {}
+      const { data, error } = await client
+        .from('news')
+        .select(`id, headline, subtitle, hero_image_url, published_at, created_at, author_id, profiles!news_author_id_fkey(full_name, display_name), ${CREDITS}`)
+        .in('id', wanted)
+        .eq('status', 'approved')
+      if (error) throw error
+      return Object.fromEntries((data || []).map((n) => [n.id, n]))
+    },
+
+    // The story each news-repost feed row points at ({ postId: newsId }). Used where a posts query did not select
+    // repost_of_news (profile grids); only rows already known to be news reposts are asked about, and those exist
+    // only once carefind_20270305 is applied, so the column is always there when this runs.
+    async getNewsRepostTargets(postIds) {
+      const ids = [...new Set((postIds || []).filter(Boolean))].slice(0, 100)
+      if (ids.length === 0) return {}
+      const { data, error } = await client.from('posts').select('id, repost_of_news').in('id', ids)
+      if (error) throw error
+      return Object.fromEntries((data || []).filter((r) => r.repost_of_news).map((r) => [r.id, r.repost_of_news]))
+    },
+
+    // The reader's saved articles, newest save first (saved_news: own rows only, carefind_20270305 S2).
+    async getSavedStories() {
+      const { data, error } = await client
+        .from('saved_news')
+        .select(`id, created_at, news!inner(id, headline, subtitle, hero_image_url, published_at, created_at, status, author_id, ${ENGAGEMENT_COLS}, profiles!news_author_id_fkey(full_name, display_name), ${CREDITS})`)
+        .order('created_at', { ascending: false })
+        .limit(200)
+      if (error) throw error
+      return (data || []).map((r) => r.news).filter((n) => n && n.status === 'approved')
+    },
+
     // ── Engagement (carefind_20270305_news_engagement.sql) ─────────────────────────────────────────────────────
     // Every change goes through a database function that checks the story is published, applies the throttles and
     // returns the authoritative counts, so the screen shows what the database holds rather than a local guess.

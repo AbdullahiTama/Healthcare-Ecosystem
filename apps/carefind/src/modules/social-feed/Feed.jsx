@@ -48,7 +48,9 @@ import { useBreakpoint } from '../../hooks/useBreakpoint'
 import AppShell from '../../components/layout/AppShell.jsx'
 import RightSidebar from '../../components/layout/RightSidebar.jsx'
 import { validateVideoFile, probeVideoDuration, MAX_POST_IMAGES } from './mediaLimits.js'
-import { useFeedProfile, useLatestNews, useUnreadNotifs, useLiveSessions, useSeriesList, usePlatformLive } from '../../hooks/queries'
+import { useFeedProfile, useLatestNews, useUnreadNotifs, useLiveSessions, useSeriesList, usePlatformLive, useNewsStories } from '../../hooks/queries'
+import NewsRepostCard from '../news-publishing/NewsRepostCard.jsx'
+import { isNewsRepost, newsRepostIds } from '../news-publishing/newsReposts.js'
 
 // #7 Feed search. Prefers the tsvector index; if the migration hasn't been
 // applied yet (search_vector missing), it falls back to a substring scan so
@@ -56,13 +58,15 @@ import { useFeedProfile, useLatestNews, useUnreadNotifs, useLiveSessions, useSer
 async function searchPosts(query, { limit = 30 } = {}) {
   const q = (query || '').trim()
   if (!q) return []
-  const { data, error } = await supabase
-    .from('posts')
-    .select(POST_FEED_COLS)
-    .textSearch('search_vector', q, { type: 'plain', config: 'english' })
-    .order('created_at', { ascending: false })
-    .limit(limit)
-  if (!error && data) return data
+  for (const cols of [POST_FEED_COLS, POST_FEED_COLS_PRE_NEWS]) {
+    const { data, error } = await supabase
+      .from('posts')
+      .select(cols)
+      .textSearch('search_vector', q, { type: 'plain', config: 'english' })
+      .order('created_at', { ascending: false })
+      .limit(limit)
+    if (!error && data) return data
+  }
   // Fallback for pre-migration databases (no search_vector and/or no repost
   // columns yet): substring scan over the older column set.
   const { data: fb } = await supabase
@@ -78,7 +82,10 @@ async function searchPosts(query, { limit = 30 } = {}) {
 // reposts migration; until it's applied they don't exist, so loadFeed and
 // searchPosts fall back to the older set (same graceful-degradation pattern
 // as the search_vector fallback above) instead of breaking the feed.
-const POST_FEED_COLS = 'id, content, created_at, user_id, post_type, theme, image_url, image_urls, rating, view_count, subscriber_only, audio_url, video_url, posted_as_type, posted_as_id, posted_as_name, posted_as_title, repost_of, repost_count'
+// repost_of_news (a News story reposted into the feed) needs carefind_20270305_news_engagement; before it, the set
+// without it is used, so the feed works either side of that migration.
+const POST_FEED_COLS_PRE_NEWS = 'id, content, created_at, user_id, post_type, theme, image_url, image_urls, rating, view_count, subscriber_only, audio_url, video_url, posted_as_type, posted_as_id, posted_as_name, posted_as_title, repost_of, repost_count'
+const POST_FEED_COLS = `${POST_FEED_COLS_PRE_NEWS}, repost_of_news`
 const POST_FEED_COLS_FALLBACK = 'id, content, created_at, user_id, post_type, theme, image_url, image_urls, rating, view_count, subscriber_only, audio_url, video_url, posted_as_type, posted_as_id, posted_as_name, posted_as_title'
 
 // Explicit view-event mechanism (engagement spec §7): each qualifying view
@@ -391,42 +398,31 @@ function Feed() {
     // authors only), NOT slices of the shared latest-50 feed — a tab that
     // depends on a sparse column or an author-class filter could otherwise
     // look empty by chance, and Medical must never mix general content.
-    let query = supabase
-      .from('posts')
-      .select(POST_FEED_COLS)
-      .order('created_at', { ascending: false })
-      .limit(50)
-    if (feedTab === 'video') query = query.not('video_url', 'is', null)
-    if (feedTab === 'medical') {
-      const { verifiedIds, medicalBizIds } = medicalContext
-      const ors = []
-      if (verifiedIds.length) ors.push(`user_id.in.(${verifiedIds.join(',')})`)
-      if (medicalBizIds.length) ors.push(`posted_as_id.in.(${medicalBizIds.join(',')})`)
-      if (ors.length) query = query.or(ors.join(','))
-      else query = query.eq('id', '00000000-0000-0000-0000-000000000000') // empty set
-    }
-    let { data: postData, error } = await query
-
-    // Pre-20260813-reposts migration: the repost columns don't exist, so retry
-    // with the older column set rather than breaking the whole feed.
-    if (error) {
-      let fbq = supabase
+    // One query, tried with the newest column set first, then each older one (see the column sets above).
+    const feedQuery = (cols) => {
+      let query = supabase
         .from('posts')
-        .select(POST_FEED_COLS_FALLBACK)
+        .select(cols)
         .order('created_at', { ascending: false })
         .limit(50)
-      if (feedTab === 'video') fbq = fbq.not('video_url', 'is', null)
+      if (feedTab === 'video') query = query.not('video_url', 'is', null)
       if (feedTab === 'medical') {
         const { verifiedIds, medicalBizIds } = medicalContext
         const ors = []
         if (verifiedIds.length) ors.push(`user_id.in.(${verifiedIds.join(',')})`)
         if (medicalBizIds.length) ors.push(`posted_as_id.in.(${medicalBizIds.join(',')})`)
-        if (ors.length) fbq = fbq.or(ors.join(','))
-        else fbq = fbq.eq('id', '00000000-0000-0000-0000-000000000000')
+        if (ors.length) query = query.or(ors.join(','))
+        else query = query.eq('id', '00000000-0000-0000-0000-000000000000') // empty set
       }
-      const fb = await fbq
-      postData = fb.data
-      error = fb.error
+      return query
+    }
+    let postData = null
+    let error = null
+    for (const cols of [POST_FEED_COLS, POST_FEED_COLS_PRE_NEWS, POST_FEED_COLS_FALLBACK]) {
+      const result = await feedQuery(cols)
+      postData = result.data
+      error = result.error
+      if (!error) break
     }
 
     if (error) {
@@ -952,6 +948,9 @@ function Feed() {
   // When searching, ignore the tab filter and show the raw search hits.
   const isSearching = feedResults !== null
   const displayPosts = isSearching ? engagement.state.posts : visiblePosts
+  // News stories reposted into the feed (NewsRepostCard): one lookup for the page.
+  const { data: newsStories = {}, isSuccess: newsStoriesFetched, isError: newsStoriesFailed } = useNewsStories(newsRepostIds(displayPosts))
+  const newsStoriesLoaded = newsStoriesFetched || newsStoriesFailed
 
   async function submitReport(reason) {
     const postId = reportPostId
@@ -1940,9 +1939,18 @@ style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
             </div>
           )}
           {feedTab !== 'series' ? (
-            displayPosts.map((post) => (
+            displayPosts.map((post) => (isNewsRepost(post) ? (
+              <NewsRepostCard
+                key={post.id}
+                post={post}
+                story={newsStoriesLoaded ? (newsStories[post.repost_of_news] || null) : undefined}
+                reposterName={authorName(post)}
+                user={user}
+                onUndone={(p) => engagement.state.setPosts((list) => list.filter((x) => x.id !== p.id))}
+              />
+            ) : (
               <PostCard key={post.id} {...cardProps} post={post} />
-            ))
+            )))
           ) : null}
         </div>
       )}

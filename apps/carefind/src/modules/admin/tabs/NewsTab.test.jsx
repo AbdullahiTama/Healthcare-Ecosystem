@@ -12,6 +12,8 @@ const repo = vi.hoisted(() => ({
   approveNews: vi.fn(),
   rejectNews: vi.fn(),
   deleteNews: vi.fn(),
+  listNewsComments: vi.fn(),
+  moderateNewsComment: vi.fn(),
 }))
 vi.mock('../repositories/contentRepository', () => ({ contentRepository: repo }))
 vi.mock('../../../config/supabaseClient', () => ({
@@ -67,6 +69,7 @@ beforeEach(() => {
   repo.approveNews.mockResolvedValue({ id: ID, status: 'approved' })
   repo.rejectNews.mockResolvedValue({ id: ID, status: 'rejected' })
   repo.deleteNews.mockResolvedValue({ success: true })
+  repo.listNewsComments.mockResolvedValue({ items: [], total: 0, pageSize: 50 })
 })
 
 describe('News review list', () => {
@@ -339,5 +342,92 @@ describe('contributorChange', () => {
     expect(contributorChange({ contributors: null }, { contributors: [d] })).toBeNull()
     expect(contributorChange({ contributors: [m] }, { contributors: [d] })).toBe('Co-authors added: Mary. Co-authors removed: Daniel')
     expect(contributorChange({ contributors: [d] }, { contributors: null })).toBe('Co-authors: Daniel')
+  })
+})
+
+
+// Phase 4: comment moderation, across stories (the Comments view) and on one published story.
+describe('News comment moderation', () => {
+  const C = '40000000-0000-4000-8000-000000000004'
+  const comment = (extra = {}) => ({ id: C, news_id: ID, user_id: AUTHOR, parent_id: null, content: 'Buy cheap pills at <b>spam.example</b>', created_at: now, deleted_at: null, hidden_at: null, hidden_by: null, hidden_reason: null, author_name: 'Musa Ali', hidden_by_name: null, story: { id: ID, headline: 'Clinic opens in Kano', status: 'approved' }, ...extra })
+  async function openComments() {
+    renderTab()
+    fireEvent.click(await screen.findByRole('button', { name: 'Comments' }))
+  }
+
+  it('lists the newest visible comments across stories, as plain text, with the story they are on', async () => {
+    repo.listNewsComments.mockResolvedValue({ items: [comment()], total: 1, pageSize: 50 })
+    await openComments()
+    const list = await screen.findByRole('list', { name: 'Comments' })
+    expect(repo.listNewsComments).toHaveBeenCalledWith({ newsId: null, filter: 'visible', page: 1 })
+    expect(list).toHaveTextContent('Musa Ali')
+    expect(within(list).getByText('Buy cheap pills at <b>spam.example</b>')).toBeInTheDocument()
+    expect(list.querySelector('b')).toBeNull()
+    expect(within(list).getByRole('button', { name: '“Clinic opens in Kano”' })).toBeInTheDocument()
+  })
+
+  it('hiding needs a reason, which is sent; the list is read again', async () => {
+    repo.listNewsComments.mockResolvedValue({ items: [comment()], total: 1, pageSize: 50 })
+    repo.moderateNewsComment.mockResolvedValue({ id: C, hidden: true, replies: 2 })
+    await openComments()
+    fireEvent.click(await screen.findByRole('button', { name: 'Hide the comment by Musa Ali' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hide and tell the commenter' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('at least 3 characters')
+    expect(repo.moderateNewsComment).not.toHaveBeenCalled()
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Reason/ }), { target: { value: '  Advertising  ' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hide and tell the commenter' }))
+    await waitFor(() => expect(repo.moderateNewsComment).toHaveBeenCalledWith(C, 'hide', 'Advertising'))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Comment hidden, with 2 replies. The commenter was told why.', { type: 'success' }))
+    await waitFor(() => expect(repo.listNewsComments.mock.calls.length).toBeGreaterThan(1))
+  })
+
+  it('shows hidden comments with who hid them and why, and restores them; replies of a hidden thread point to their comment', async () => {
+    repo.listNewsComments.mockResolvedValue({ items: [
+      comment({ hidden_at: now, hidden_by: 'a1', hidden_by_name: 'Editor Joy', hidden_reason: 'Advertising' }),
+      comment({ id: '50000000-0000-4000-8000-000000000005', parent_id: C, content: 'Me too', hidden_at: now, hidden_reason: 'Part of a hidden thread', hidden_by_name: 'Editor Joy' }),
+    ], total: 2, pageSize: 50 })
+    repo.moderateNewsComment.mockResolvedValue({ id: C, hidden: false, replies: 1 })
+    await openComments()
+    fireEvent.click(await screen.findByRole('button', { name: 'Hidden' }))
+    await waitFor(() => expect(repo.listNewsComments).toHaveBeenLastCalledWith({ newsId: null, filter: 'hidden', page: 1 }))
+    expect(await screen.findByText(/Hidden by Editor Joy .*“Advertising”/)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Restore' })).toHaveLength(1)
+    expect(screen.getByText(/Restore the comment it replies to/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    await waitFor(() => expect(repo.moderateNewsComment).toHaveBeenCalledWith(C, 'restore', undefined))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Comment restored, with 1 reply.', { type: 'success' }))
+  })
+
+  it('a refused action shows the server’s reason', async () => {
+    repo.listNewsComments.mockResolvedValue({ items: [comment({ hidden_at: now, hidden_reason: 'Spam' })], total: 1, pageSize: 50 })
+    repo.moderateNewsComment.mockRejectedValue(new Error('This comment is not hidden.'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await openComments()
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('This comment is not hidden.', { type: 'error' }))
+  })
+
+  it('an empty and a failed list each say so', async () => {
+    await openComments()
+    expect(await screen.findByText('No comments yet.')).toBeInTheDocument()
+    repo.listNewsComments.mockRejectedValue(new Error('down'))
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden' }))
+    expect(await screen.findByText('Could not load comments.')).toBeInTheDocument()
+  })
+
+  it('a published story’s review screen has its own comments, for that story only', async () => {
+    repo.listNews.mockResolvedValue({ items: [listItem({ status: 'approved' })], total: 1, counts: { pending: 0, approved: 1, rejected: 0 } })
+    repo.getNewsDetail.mockResolvedValue(detail({ status: 'approved' }))
+    repo.listNewsComments.mockResolvedValue({ items: [comment()], total: 1, pageSize: 50 })
+    await openStory()
+    fireEvent.click(screen.getByText('Readers’ comments'))
+    await waitFor(() => expect(repo.listNewsComments).toHaveBeenCalledWith({ newsId: ID, filter: 'visible', page: 1 }))
+    expect(await screen.findByText('Buy cheap pills at <b>spam.example</b>')).toBeInTheDocument()
+  })
+
+  it('a story still under review has no comments section', async () => {
+    await openStory()
+    expect(screen.queryByText('Readers’ comments')).toBeNull()
   })
 })

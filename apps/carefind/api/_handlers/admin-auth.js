@@ -781,6 +781,79 @@ async function handleRequest(req, res) {
     return res.status(200).json({ success: true })
   }
 
+  // list_news_comments: comments for moderation, newest first, 50 a page. `newsId` narrows to one story; `filter` is
+  // visible (default), hidden or all. Editors see hidden comments and why they were hidden; readers never do (the
+  // read policy and column grants of carefind_20270305 keep them from clients). Authors are looked up separately
+  // (news_comments has two foreign keys to profiles).
+  if (action === 'list_news_comments') {
+    const gate = await requireNewsEditor()
+    if (gate.status) return res.status(gate.status).json({ error: gate.error })
+    const { newsId, filter = 'visible', page = 1 } = req.body
+    if (newsId != null && !NEWS_UUID_RE.test(String(newsId))) return res.status(400).json({ error: 'A valid story id is required' })
+    if (!['visible', 'hidden', 'all'].includes(filter)) return res.status(400).json({ error: 'Unknown filter' })
+    const pageNo = Math.max(1, Math.min(1000, parseInt(page, 10) || 1))
+    const from = (pageNo - 1) * 50
+    let query = supabase.from('news_comments')
+      .select('id, news_id, user_id, parent_id, content, created_at, deleted_at, hidden_at, hidden_by, hidden_reason', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(from, from + 49)
+    if (newsId) query = query.eq('news_id', newsId)
+    if (filter === 'visible') query = query.is('hidden_at', null)
+    if (filter === 'hidden') query = query.not('hidden_at', 'is', null)
+    const { data, error, count } = await query
+    if (error) {
+      console.error('[admin-auth] list_news_comments failed:', error.message)
+      return res.status(500).json({ error: 'Could not load comments. Try again.' })
+    }
+    const rows = data || []
+    const [profiles, hiders, storiesRes] = await Promise.all([
+      authorProfiles(rows.map((c) => c.user_id)),
+      adminNames(rows.map((c) => c.hidden_by)),
+      rows.length
+        ? supabase.from('news').select('id, headline, status').in('id', [...new Set(rows.map((c) => c.news_id))])
+        : Promise.resolve({ data: [] }),
+    ])
+    if (storiesRes.error) console.error('[admin-auth] list_news_comments story lookup failed:', storiesRes.error.message)
+    const stories = Object.fromEntries((storiesRes.data || []).map((n) => [n.id, n]))
+    return res.status(200).json({
+      comments: rows.map((c) => ({
+        ...c,
+        author_name: memberName(profiles[c.user_id]) || 'CareFind member',
+        hidden_by_name: c.hidden_by ? hiders[c.hidden_by] || 'Admin' : null,
+        story: stories[c.news_id] ? { id: c.news_id, headline: stories[c.news_id].headline, status: stories[c.news_id].status } : null,
+      })),
+      total: count || 0,
+      page: pageNo,
+      pageSize: 50,
+    })
+  }
+
+  // moderate_news_comment: hide (with a reason the commenter is told) or restore a comment. public.news_admin_comment
+  // re-checks the News permission, hides or restores the thread's replies with it, notifies, and writes the audit row.
+  if (action === 'moderate_news_comment') {
+    const gate = await requireNewsEditor()
+    if (gate.status) return res.status(gate.status).json({ error: gate.error })
+    const { id, decision, reason } = req.body
+    if (!NEWS_UUID_RE.test(String(id || ''))) return res.status(400).json({ error: 'A valid comment id is required' })
+    if (decision !== 'hide' && decision !== 'restore') return res.status(400).json({ error: 'Choose hide or restore' })
+    if (decision === 'hide') {
+      const r = typeof reason === 'string' ? reason.trim() : ''
+      if (r.length < 3 || r.length > 500) return res.status(400).json({ error: 'Give a reason (3 to 500 characters).' })
+    }
+    const { data, error } = await supabase.rpc('news_admin_comment', {
+      p_admin_id: gate.payload.adminId,
+      p_comment: id,
+      p_action: decision,
+      p_reason: decision === 'hide' ? String(reason).trim() : null,
+    })
+    if (error) {
+      if (error.code === 'P0002') return res.status(404).json({ error: 'This comment could not be found. It may have been deleted.' })
+      const mapped = newsReviewError(error)
+      return res.status(mapped.status).json({ error: mapped.status === 500 ? 'The comment could not be updated. Try again.' : mapped.error })
+    }
+    return res.status(200).json({ success: true, result: data })
+  }
+
   // --- Stories ---
 
   if (action === 'create_story') {

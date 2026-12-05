@@ -4,6 +4,7 @@ import { healthcareRepository } from '../modules/healthcare-discovery/repositori
 import { attachOwnerProfiles } from '../modules/utils/sellerLookup'
 import { fetchViewedStoryIds } from '../modules/social-feed/storyViews'
 import { newsRepository } from '../modules/news-publishing/repositories'
+import { withNewsStories } from '../modules/news-publishing/newsReposts.js'
 
 // ── Query Keys ───────────────────────────────────────────────────────────────
 export const keys = {
@@ -85,7 +86,7 @@ export function useProfilePosts(userId) {
         .order('created_at', { ascending: false })
         .limit(60)
 
-      const posts = ownPosts || []
+      const posts = await withNewsStories(ownPosts || [], newsRepository)
       const sourceIds = [...new Set(posts.filter(p => p.repost_of).map(p => p.repost_of))]
       if (sourceIds.length) {
         const { data: sources } = await supabase
@@ -271,7 +272,7 @@ export function useMyPosts(userId) {
         .order('created_at', { ascending: false })
         .limit(60)
 
-      const posts = data || []
+      const posts = await withNewsStories(data || [], newsRepository)
       const sourceIds = [...new Set(posts.filter(p => p.repost_of).map(p => p.repost_of))]
       const sourceAuthors = {}
       if (sourceIds.length) {
@@ -645,6 +646,28 @@ export function useNewsArticles() {
   })
 }
 
+// Published stories by id ({ [id]: story }), for news reposts in the feed and on profiles.
+export function useNewsStories(ids) {
+  const wanted = [...new Set((ids || []).filter(Boolean))].sort()
+  return useQuery({
+    queryKey: ['news', 'byIds', wanted.join(',')],
+    queryFn: () => newsRepository.getStoriesByIds(wanted),
+    enabled: wanted.length > 0,
+    staleTime: 5 * 60_000,
+  })
+}
+
+// The reader's saved articles (Saved page, Articles tab).
+export function useSavedStories(userId) {
+  return useQuery({
+    queryKey: ['news', 'saved', userId],
+    queryFn: () => newsRepository.getSavedStories(),
+    enabled: !!userId,
+    // Bookmarks change on other screens (the News list and article page): read again each time the list opens.
+    staleTime: 0,
+  })
+}
+
 // The reader's likes, bookmarks and reposts on the stories of the list, in one call ({ [newsId]: { liked, ... } }).
 export function useMyNewsEngagement(userId, newsIds) {
   const ids = (newsIds || []).filter(Boolean)
@@ -1008,6 +1031,20 @@ export function useAdminNews({ enabled = true, status = 'pending', search = '', 
 }
 
 // One story with its contact details, author, verified phone and revision history.
+// Comments for moderation: one story's (newsId) or the newest across stories; visible, hidden or all.
+export function useAdminNewsComments({ newsId = null, filter = 'visible', page = 1, enabled = true } = {}) {
+  return useQuery({
+    queryKey: [...keys.adminNews, 'comments', { newsId, filter, page }],
+    queryFn: async () => {
+      const { contentRepository } = await import('../modules/admin/repositories/contentRepository')
+      return contentRepository.listNewsComments({ newsId, filter, page })
+    },
+    enabled,
+    placeholderData: (prev) => prev,
+    staleTime: 15_000,
+  })
+}
+
 export function useAdminNewsDetail(id, enabled = true) {
   return useQuery({
     queryKey: [...keys.adminNews, 'detail', id],

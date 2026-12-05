@@ -58,6 +58,17 @@ export function createContentRepository(transport = adminTransport) {
     async deleteNews(id) {
       return transport.api('delete_news', { id })
     },
+
+    // Comment moderation (Phase 4). Hiding needs a reason, which the commenter is told; the server records who did it.
+    async listNewsComments({ newsId, filter = 'visible', page = 1 } = {}) {
+      const { comments, total, pageSize } = await transport.api('list_news_comments', { newsId: newsId || undefined, filter, page })
+      return { items: comments || [], total: total || 0, pageSize: pageSize || 50 }
+    },
+
+    async moderateNewsComment(id, decision, reason) {
+      const { result } = await transport.api('moderate_news_comment', { id, decision, reason: decision === 'hide' ? reason : undefined })
+      return result
+    },
   }
 }
 
