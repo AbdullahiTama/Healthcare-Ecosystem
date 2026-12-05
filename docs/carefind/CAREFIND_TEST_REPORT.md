@@ -156,7 +156,7 @@ writer only; an editor's save would have removed every co-author). Fixed and cov
 | `newsReposts.test.jsx`, `Feed.test.jsx`, `postDisplay.test.jsx`, `SavedPosts.test.jsx`, `SavedArticles.test.jsx` | 6, 10, 15, 2, 4: repost cards (loading, unpublished hidden, undo, failure), feed and profile grids, Saved tabs, saved list with remove, states |
 | `admin-auth.news.test.js`, `NewsTab.test.jsx` | 52, 33: comment list (filters, paging, names, permission), moderation (reason rules, 404, generic 500); Comments view, hide with reason, restore, thread replies, paging, errors |
 | Frontend mutation checks (4e, scripted, each file restored and verified with `cmp`) | 14/14 caught: database messages for any error code, X not mapped to `x`, copy not counted, removed comments without replies kept, removed replies shown, browser key sent when signed in, `p_news_id` always / never sent, second tap not ignored, reposts of unpublished stories kept, **bar order** (survived at first: the old order test covered the composer preview only; new test added), unpublished repost card advertised, Restore offered on thread replies, saved-article removal not sent |
-| Full CareFind suite | 324 files passed, 10 skipped; 4,244 tests passed, 72 skipped (run before the bar-order test was added; rerun pending) |
+| Full CareFind suite | 324 files passed, 10 skipped; 4,245 tests passed, 72 skipped, 0 failed |
 | `npm run lint` | 0 errors (413 warnings, none in the new files) |
 | `npm run build` | built |
 
