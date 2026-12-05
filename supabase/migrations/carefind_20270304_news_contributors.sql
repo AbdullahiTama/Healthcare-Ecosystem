@@ -2,7 +2,9 @@
 -- CareFind News: several authors on one story (co-authors), with checked writes and attribution history.
 -- Plan: docs/carefind/CAREFIND_IMPLEMENTATION_PLAN.md §5.2 and §6 Phase 3. Decisions:
 -- docs/carefind/CAREFIND_TECHNICAL_DECISIONS.md D11, D12, D13 (and D4, D9, which this extends).
--- Status: NOT APPLIED.
+-- Status: APPLIED to the live project 2026-12-05 (same approval), recorded as 20261205213324. Live probes (rolled
+--   back): submit_news stored a pending story with one co-author; update_my_news with an empty list removed the
+--   co-author and raised the version; search_news_contributors returned nothing for a one-character query.
 -- Requires: carefind_20270302_news_baseline and carefind_20270303_news_editorial_workflow (applied first; this file
 -- replaces functions and triggers that 20270303 creates).
 -- Tested on PGlite: apps/carefind/src/test/news/newsContributors.db.test.js (runs 20270302, 20270303, then this file).

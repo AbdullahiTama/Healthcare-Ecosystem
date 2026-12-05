@@ -3,7 +3,12 @@
 -- CODE_AUDIT A75 (write integrity), A79 (contact details readable by anyone), A73/B5 (queue position).
 -- Plan: docs/carefind/CAREFIND_IMPLEMENTATION_PLAN.md §5.2 Phase 2 (owner approved 2026-12-04).
 -- Decisions: docs/carefind/CAREFIND_TECHNICAL_DECISIONS.md D2, D4, D9, D10.
--- Status: NOT APPLIED.
+-- Status: APPLIED to the live project 2026-12-05 (owner approval: "apply all the migrations you haven't before"),
+--   recorded as 20261205213204. Readiness re-checked just before (6 rows, statuses pending/approved, longest headline
+--   86, subtitle 300, body 9,178 bytes). Live probes (rolled back): a direct client insert asking for 'approved' was
+--   stored as pending; inserting view_count refused (42501); contact_phone unreadable to clients (42501); a duplicate
+--   pending headline refused; an image outside the author's folder refused; author edit raised the version; a stale
+--   version refused; news_queue_info answered with counts; news_revisions unreadable to clients (42501).
 -- Readiness, checked read-only on the live project 2026-12-05: all 6 rows satisfy the new checks (status set and
 -- valid, headlines 1-200, summaries <= 300, bodies < 500 kB); every query in the deployed build (7fc4ffb) names its
 -- columns and none reads contact_phone/contact_email, so the column grants do not break it. Apply after the

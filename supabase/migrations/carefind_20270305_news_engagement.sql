@@ -3,7 +3,15 @@
 -- authors, bookmarks. Counts kept on the story by the database; every write checked and rate-limited there.
 -- Plan: docs/carefind/CAREFIND_IMPLEMENTATION_PLAN.md §6 Phase 4. Decisions: D14-D18. Audit: B2, B3, B4, B6, B9, S2,
 -- S5, S7 (plan §4).
--- Status: NOT APPLIED.
+-- Status: APPLIED to the live project 2026-12-05 (same approval), recorded as 20261205213547. Checked just before:
+--   live send_gift body identical to this file's minus the news branch; unique keys used by ON CONFLICT present; no
+--   posts CHECK on post_type. Counts filled: 10 likes, 24 comments, 1 repost (match the rows). Live probes (rolled
+--   back), as a signed-in member: like on/again/off 8->9->9->8; repost on/off 1->2->1 with the feed card created and
+--   removed; comment trimmed and counted; deleting a comment with a reply blanked it; a 2,001-character comment
+--   refused; view and share counted once per day; gifts refused for a non-author (not_an_author), two targets
+--   (invalid_target), self, 0 coins, unknown story; the old 6-argument named call still resolves; liking a pending
+--   story refused (P0002); updating news counters refused (42501). As anon: view counted with a browser key;
+--   saved_news and hidden_reason unreadable (42501); only approved stories visible; news_engage refused.
 -- Tested on PGlite: apps/carefind/src/test/news/newsEngagement.db.test.js (and newsGifts.db.test.js for the coin ledger).
 -- Requires: carefind_20270302_news_baseline, carefind_20270303_news_editorial_workflow,
 --           carefind_20270304_news_contributors, carefind_20260816_news_reposts (all on the live project first).
