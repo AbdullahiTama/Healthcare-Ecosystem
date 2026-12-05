@@ -141,3 +141,51 @@ The check found that the admin repository dropped `contributors` from the story 
 writer only; an editor's save would have removed every co-author). Fixed and covered by the repository test.
 
 **Not run:** live probes (migration not applied); HTTP against the live API (network policy).
+
+## Phase 4: Engagement (2026-12-05)
+
+| Test | Result |
+|---|---|
+| `src/test/news/newsEngagement.db.test.js` (new; PGlite, baseline + workflow + contributors + engagement, roles anon/authenticated/service_role, several members) | 34/34: counts exact after likes by several members, unlike, repeats and direct inserts; unpublished stories refused on every path; comment length, trimming, one-level replies (a reply to a reply joins the thread), no reply to a removed comment; blanking keeps replies and the blank goes with the last reply; hidden comments unreadable and uncounted; moderation hide/restore with the thread, reason rules, permission, audit and notification; views once a day per member or browser key, writers excluded; shares once per channel and day, unknown channel refused; reposts create and remove the feed row together (either side); throttles; `saved_news` own rows; grants; idempotent re-run |
+| `src/test/news/newsGifts.db.test.js` (new) | 4/4: a gift on a story to the lead writer or a co-author through the real coin ledger (books balance, chain intact); non-author, unpublished, two targets refused with nothing moved |
+| Migration mutation checks (Phase 4a) | all caught: published-story guard (1 test), like counter (4), keep replies (1), view deduplication (2), gift author check (1), saved-news read (1), throttle (1), hidden comments readable (1) |
+| `newsEngagement.test.js`, `readerKey.test.js`, `newsRepository.engagement.test.js` (new) | 7, 3, 12: error messages shown only for reader-facing codes, share channel mapping, threading, optimistic toggles and merge; reader key stored, validated, memory fallback; every repository call and its arguments |
+| `News.test.jsx` | 27/27 (5 new): counts beside each card's link, Comments and Gifts open the article, one request for the reader's own state, a tap updates the list cache, **the seven-item order on the live bar** (added in 4e after the order mutation survived) |
+| `newsArticle.test.jsx` | 39/39 (rewritten): view recorded with a browser key only when signed out, engagement after load, like/bookmark/repost with rollback, share counting per outcome, comments (post, reply, delete with confirmation, blanked, errors, empty, retry), gift panel recipients and refresh, unpublished stories show no engagement |
+| `ShareSheet.test.jsx`, `GiftPanel.test.jsx` | 14, 14: channel URLs, outcome reporting, copy failure, focus; recipients, lead preselected, reader excluded, `p_news_id` only for stories, refusal messages |
+| `newsReposts.test.jsx`, `Feed.test.jsx`, `postDisplay.test.jsx`, `SavedPosts.test.jsx`, `SavedArticles.test.jsx` | 6, 10, 15, 2, 4: repost cards (loading, unpublished hidden, undo, failure), feed and profile grids, Saved tabs, saved list with remove, states |
+| `admin-auth.news.test.js`, `NewsTab.test.jsx` | 52, 33: comment list (filters, paging, names, permission), moderation (reason rules, 404, generic 500); Comments view, hide with reason, restore, thread replies, paging, errors |
+| Frontend mutation checks (4e, scripted, each file restored and verified with `cmp`) | 14/14 caught: database messages for any error code, X not mapped to `x`, copy not counted, removed comments without replies kept, removed replies shown, browser key sent when signed in, `p_news_id` always / never sent, second tap not ignored, reposts of unpublished stories kept, **bar order** (survived at first: the old order test covered the composer preview only; new test added), unpublished repost card advertised, Restore offered on thread replies, saved-article removal not sent |
+| Full CareFind suite | 324 files passed, 10 skipped; 4,244 tests passed, 72 skipped (run before the bar-order test was added; rerun pending) |
+| `npm run lint` | 0 errors (413 warnings, none in the new files) |
+| `npm run build` | built |
+
+**Live probes, after applying `20270303`, `20270304` and `20270305`** (as a member and as anon, inside rolled-back
+transactions; full results in each migration header): like on/again/off 8→9→9→8; repost 1→2→1 with the feed card
+created and removed; comment trimmed and counted; delete with a reply blanked it; 2,001 characters refused; view and
+share counted once; gifts refused for non-author, two targets, self, 0 coins, unknown story; the old six-argument gift
+call resolves; pending story refused; client counter update and contact read refused (42501); anon: view counted with a
+browser key, `saved_news` and `hidden_reason` refused, only approved stories visible, engage refused. Workflow and
+co-authors: direct insert forced to pending, counters not insertable, duplicate headline and foreign image refused,
+author edit and stale version, queue counts, `news_revisions` closed to clients. No probe row remained afterwards.
+Counts after the migration match the rows (10 likes, 24 comments, 1 repost).
+
+**In the browser** (Vite dev server, Chromium; Supabase and `/api/admin-auth` answered from fixtures; no real data),
+at iPhone 13 (390 px) and 1280 px:
+
+| Check | Phone | Desktop |
+|---|---|---|
+| Bar order and labels: "Like this article, 12 likes", "Comments, 3 comments", "Share this article, 4 shares", "Repost…, 2 reposts", 1.5k views, "Send a gift…, 1 gift", "Save this article" (on a phone the second group wraps to its own line) | yes | yes |
+| Signed out: view sent with a browser key; Like goes to /login | yes | yes |
+| Share sheet: WhatsApp, X, Facebook, LinkedIn, Telegram, Email, Copy link, system share; focus on WhatsApp; WhatsApp opens `wa.me` with the headline and the share is recorded as `whatsapp` only then | yes | yes |
+| Signed in: view sent without a key; Like → "Unlike this article, 13 likes" | yes | yes |
+| Comments: replies under their comment, "This comment was removed." with its reply kept, reply sent trimmed with the parent id | yes | yes |
+| Gift panel: "Send to" Joseph Bello (Lead writer, selected) and Daniel Okafor (Co-author) | yes | yes |
+| Saved › Articles tab selected from `?tab=articles`, story listed | yes | yes |
+| Admin Comments: Visible/Hidden/All, hidden reason and moderator, Restore, thread reply hint; Hide refuses an empty reason, then sends `hide` with the reason | yes | yes |
+| Horizontal overflow | none | none |
+| Page errors | none (only the realtime socket failing to reach the fake host) | same |
+
+**Not run:** HTTP against the live API (the session's network policy blocks the project host; the probes ran in SQL
+with the same roles and grants); the concurrency suites that need a real Postgres server (skipped as in every run).
+

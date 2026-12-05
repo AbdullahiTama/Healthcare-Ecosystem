@@ -224,6 +224,8 @@ Each phase ends with tests, documentation and a stop for approval. Migrations: P
 | Views | One per signed-in user, or per browser key, per article per day; the author's own views excluded; no IP stored |
 | Tests | Multiple users on PGlite (counts exact after concurrent likes, unlike, duplicate attempts refused, throttles), component tests for every action, loading/error/empty states |
 | Risks | Reposts appearing in the community feed touches the feed query (Q5); gift split between authors (Q4); the screenshot reference was not supplied (Q3) |
+| As built (2026-12-05) | Migration `carefind_20270305_news_engagement` (applied and probed live 2026-12-05, after `20270303` and `20270304`): counts on `news` kept by triggers (D14), guards and rate limits on every write path (D15), `news_engage` / `news_engagement` / `my_news_engagement`, `record_news_view` and `record_news_share` (D6, D16), `add_news_comment` / `delete_news_comment` with blanking and `news_admin_comment` moderation (D18), reposts as feed rows (D17), `send_gift` with `p_news_id` (D7), `saved_news` own rows. App: one `NewsEngagementBar` (list and article, the seven items in the agreed order) on `useNewsEngagement` (optimistic, reconciled with the database), `ShareSheet` channels, `NewsComments` (replies, removed placeholders), `GiftPanel` recipient choice, `NewsRepostCard` in the feed and profiles, Saved › Articles, admin Comments view. The old `utils/share.js` path and client-side like/comment notifications are gone (the database notifies) |
+| Follow-up | A84 drop the duplicate `news_comments` → `profiles` key (owner); A85 anonymous count inflation (accepted); A86 live-show gifts (separate fix); A87 comment paging. Deploy the app (A48) now that all three migrations are applied, then revoke the client INSERT on `news` (Phase 3 follow-up) |
 
 ### Phase 5: Article pages, SEO, AI discoverability
 
@@ -263,9 +265,9 @@ Phase 2 renderer + Phase 3 authors ───────────────
 |---|---|---|
 | Q1 | The Products tab has a "Featured promotions" rail with "Promo" badges (not on the default Shop tab). Remove it in Phase 1 too? | Keep; it is not the banner and it carries admin-managed promotions |
 | Q2 | Fix S1 (open uploads to `news-images`) as a hotfix now rather than at the start of Phase 2? | Now: it is exploitable today and small |
-| Q3 | The engagement-bar screenshot reference was not attached. Please supply it before Phase 4 | |
-| Q4 | Who receives a gift on a multi-author article? | The writer picks the author (default: primary); no automatic split |
-| Q5 | Should a repost put a card in the reposter's followers' feed? | Yes, as a link card to the article (Phase 4) |
+| Q3 | The engagement-bar screenshot reference was not attached. Please supply it before Phase 4 | Not supplied; built in the brief's order (Likes, Comments, Shares, Reposts, Views, Gifts, Bookmarks) |
+| Q4 | Who receives a gift on a multi-author article? | The writer picks the author (default: primary); no automatic split. **Decided and built** (the reader picks; lead writer preselected) |
+| Q5 | Should a repost put a card in the reposter's followers' feed? | Yes, as a link card to the article (Phase 4). **Decided and built** (D17) |
 | Q6 | Must a contributor accept being named before publication? | No acceptance step; notify them and let them remove themselves |
 | Q7 | URL format: keep `/news/<slug>-<uuid>` or move to bare slugs? | Keep (D5) |
 | Q8 | The 4 submissions pending since July–September: review them now in the current tool, or after Phase 2? | Owner's call |

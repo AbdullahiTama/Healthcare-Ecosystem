@@ -205,6 +205,18 @@ describe('News list engagement (Phase 4)', () => {
     expect(newsRepository.getMyEngagement).not.toHaveBeenCalled()
   })
 
+  it('keeps the agreed order: Likes, Comments, Shares, Reposts, Views, Gifts, Bookmarks', async () => {
+    await openList(null)
+    const row = document.querySelectorAll('.cf-eng-row')[0]
+    const order = [...row.querySelectorAll('.cf-eng-item, .cf-eng-meta')].map((el) => {
+      const name = el.getAttribute('aria-label') || el.textContent
+      return [['Like', /like this article/i], ['Comments', /^comments/i], ['Share', /share this article/i],
+        ['Repost', /repost/i], ['Views', /views?$/i], ['Gift', /gift/i], ['Bookmark', /save this article|saved articles/i]]
+        .find(([, re]) => re.test(name))?.[0] || name
+    })
+    expect(order).toEqual(['Like', 'Comments', 'Share', 'Repost', 'Views', 'Gift', 'Bookmark'])
+  })
+
   it('asks once for the reader’s own likes, bookmarks and reposts on the whole page', async () => {
     newsRepository.getMyEngagement.mockResolvedValue({ n2: { liked: true, bookmarked: true, reposted: false } })
     await openList({ id: 'u1' })

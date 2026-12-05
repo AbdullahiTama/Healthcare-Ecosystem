@@ -58,17 +58,25 @@ construction, is in the sitemap, and survives title changes because the id is re
 **Alternative:** bare slugs: needs a unique slug column, collision suffixes and a slug-history table for redirects, and
 changes URLs that are already shared.
 
-## D6. Share and view counting rules (proposed, Phase 4)
+## D6. Share and view counting rules (decided and built, Phase 4)
 
 A share counts only on a known outcome (Web Share resolved, link copied, channel link opened), deduplicated per person
 or browser, channel, article and day. A view counts once per signed-in user or browser key per article per day,
 excluding the author, without storing IP addresses. Both recorded by definer functions with unique constraints, so
 counts cannot be inflated from the browser.
+**As built:** `record_news_view` and `record_news_share` (`carefind_20270305`); the lead writer and co-authors are
+excluded from views; `news_views` keeps only today and yesterday per story. The browser maps outcomes to channels in
+`newsEngagement.js` (`shareChannel`): a completed system share is `native`, a copied link `copy`, an opened channel
+its own key (X as `x`). Signed-out readers are keyed by D16.
 
-## D7. Gifts on articles use the existing ledger (proposed, Phase 4)
+## D7. Gifts on articles use the existing ledger (decided and built, Phase 4)
 
 `gifts.news_id` and an article target for `send_gift`, still moving coins through `_post_coin_transfer` and writing
 `transactions`. No parallel gifting or payment path. Fixes B3.
+**As built:** `send_gift` gains `p_news_id` (default null, so every existing caller's call is unchanged). With it,
+the recipient must be the lead writer or a credited co-author of a published story, and no post or live session may be
+named at the same time (`not_an_author`, `news_not_found`, `invalid_target`). The reader picks the recipient (Q4: lead
+writer preselected). The coin-ledger tests run against the new definition.
 
 ## D8. MED Market: remove the banner, keep the order and the Products-tab rail (decided 2026-12-04, Phase 1)
 
@@ -140,3 +148,56 @@ the history shows who added or removed whom and the author/editor version check 
 also audited with the list before and after.
 **Alternatives:** an invitation that must be accepted before publication (slower, more states, not asked for).
 **Consequences:** a member can be named without being asked; editors review attribution before anything is published.
+
+## D14. Engagement counts live on the story, kept by the database (decided and built, Phase 4)
+
+**Choice:** `like_count`, `comment_count`, `share_count`, `gift_count`, `gift_coins` on `news` (with the existing
+`view_count`, `repost_count`), changed only by SECURITY DEFINER triggers on the rows they count, in the same
+transaction. Clients may read them and cannot write them (no UPDATE on `news`). `comment_count` counts what readers see
+(not hidden, not blanked). Existing rows were counted once by the migration.
+**Alternatives:** counting rows on every read (the old article page; a list of 20 stories would need 20 × 6 counts);
+a periodic job (counts lag and drift).
+**Consequences:** the list shows counts at no extra cost; a count can only move with its row. A row written outside a
+trigger (none exists) would drift; the probes compare counts with rows.
+
+## D15. Every write path is guarded and rate-limited in the database (decided and built, Phase 4)
+
+**Choice:** BEFORE INSERT triggers on `news_reactions`, `saved_news`, `news_reposts` and `news_comments` refuse
+unpublished stories and apply per-user limits through `news_action_log` (30 likes/bookmarks/reposts a minute; 5
+comments a minute and 100 a day; serialised per user with an advisory lock). Comments are trimmed, 1–2,000 characters,
+replies one level deep. The functions the app calls (`news_engage`, `add_news_comment`, …) go through the same
+triggers.
+**Why:** the deployed build (A48) still writes these tables directly, and any client can call PostgREST; a check only
+in the functions or the browser would be bypassed. Same principle as D9.
+**Consequences:** limits apply whatever the client; messages reach the reader through `engagementErrorMessage`, which
+shows database text only for P0001, P0002 and 22023.
+
+## D16. Signed-out readers are counted by a random browser key (decided and built, Phase 4)
+
+**Choice:** `readerKey()` keeps a random UUID in localStorage (in memory when storage is blocked). It is sent only for
+signed-out readers; signed-in readers are keyed by their account in the database, which ignores any key they send.
+**Alternatives:** IP address (personal data under NDPA, shared by whole networks on mobile carriers); no anonymous
+counting (most readers are signed out).
+**Consequences:** refreshes and repeat visits count once a day. A script inventing keys can inflate views and shares
+(A85, accepted while counts carry no reward).
+
+## D17. A repost is a row in the community feed (decided and built, Phase 4; Q5)
+
+**Choice:** reposting adds a `news_reposts` row and a `posts` row (`post_type 'news_repost'`, `repost_of_news`,
+unique per member and story) written only by `news_engage`. Deleting either removes the other (triggers). The feed,
+profile grids and search render it as a link card to the story; a repost of a story that is no longer published is
+not shown.
+**Alternatives:** a separate feed source merged in the browser (two paginations to reconcile).
+**Consequences:** reposts follow the feed's existing ordering, paging and visibility. Feed queries fall back to the
+older column set when `repost_of_news` is missing, so the app works before and after the migration.
+
+## D18. Comments: blank instead of delete, and moderated by editors (decided and built, Phase 4)
+
+**Choice:** a comment with replies is blanked (`deleted_at`, empty text) instead of deleted, whoever deletes it, so the
+replies survive; the blank goes when its last reply goes. Editors hide and restore comments through
+`news_admin_comment` (service role, `news` permission, reason 3–500 characters, audited, the commenter notified).
+Hiding a comment hides its replies; restoring brings back the ones hidden with it. Hidden comments and moderation
+fields are not readable by clients.
+**Alternatives:** cascade delete (the old behaviour: one delete erased everyone's replies); hard delete by editors (no
+undo, no record).
+**Consequences:** "This comment was removed." placeholders in threads; editors can undo a mistaken hide.

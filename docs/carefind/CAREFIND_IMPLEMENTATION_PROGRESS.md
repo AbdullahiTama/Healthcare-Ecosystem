@@ -7,9 +7,9 @@ What has actually been done, phase by phase. Plan: [CAREFIND_IMPLEMENTATION_PLAN
 | 0 | Codebase audit and plan | **Done, approved** | 2026-12-04 |
 | Hotfix | A72 `news-images` open uploads (+ B1 submit crash, same function) | **Done**: migration applied and probed; app on `main` (live after A48) | 2026-12-04 |
 | 1 | MED Market simplification | **Done, approved** (app only; live after A48) | 2026-12-04 |
-| 2 | News editor, submission, admin approval | **Done in code, approved.** Baseline migration applied (records the live state); workflow migration **not applied** (the apply confirmation timed out three times; nothing reached the database) | 2026-12-05 |
-| 3 | Multiple authors | **Done in code: awaiting owner approval**, including its migration (not applied; it needs the workflow migration first) | 2026-12-05 |
-| 4 | Engagement | Not started | |
+| 2 | News editor, submission, admin approval | **Done, approved.** Baseline and workflow migrations **applied** and probed live (workflow 2026-12-05, after earlier attempts timed out) | 2026-12-05 |
+| 3 | Multiple authors | **Done, approved.** Migration `20270304` **applied** and probed live 2026-12-05 | 2026-12-05 |
+| 4 | Engagement | **Done: awaiting owner approval.** Migration `20270305` **applied** and probed live 2026-12-05 (owner: "apply all the migrations you haven't before") | 2026-12-05 |
 | 5 | Article pages, SEO, AI discoverability | Not started | |
 
 Blocking every phase from reaching users: **A48**, CareFind production does not deploy from `main` (last Production
@@ -131,7 +131,8 @@ Commits on `main`: `9a3ff40` (migrations and database tests), `d3bb7dc` (content
 - **Update 2026-12-05:** the baseline (`carefind_20270302`) is applied; it records the live state, so nothing
   changed live (`8014ea2`). The workflow migration is still not applied: the apply call timed out three times
   waiting for the owner's confirmation, and a read-only check showed none of it reached the database.
-- **Both migrations are not applied** (as written at the end of Phase 2). The plan requires the owner's approval for each migration
+- **Update 2026-12-05: both migrations are now applied** (baseline 20261205113328, workflow 20261205213204) and probed
+  live; the original note follows. Both migrations were not applied at the end of Phase 2. The plan requires the owner's approval for each migration
   (`carefind_20270302_news_baseline`, `carefind_20270303_news_editorial_workflow`). Checked read-only on
   2026-12-05: the live catalogue matches the baseline (no drift); all 6 live stories satisfy the new constraints;
   every query of the deployed build names its columns, so the column grants do not break it. Until they are applied
@@ -213,8 +214,8 @@ co-author**. Fixed; a repository test now covers that boundary (mutation-checked
 
 **Not done / not applied**
 
-- **The migration is not applied.** Order when approved: workflow (`20270303`) → contributors (`20270304`) → live
-  probes → deploy the app (A48). The app reads `news_contributors` in the News list and article queries, so it must not
+- ~~The migration is not applied.~~ **Applied 2026-12-05** with `20270303` and `20270305`, in that order, and probed
+  live (see the migration headers). Remaining: deploy the app (A48). The app reads `news_contributors` in the News list and article queries, so it must not
   be deployed before the migration. The crawler pages and the admin API read it tolerantly (a missing table credits the
   lead writer only).
 - After the app is deployed, revoke the direct client insert on `news` (only `submit_news` will be needed). Kept while
@@ -250,3 +251,87 @@ again by the database); the `delete_news` audit keeps the co-authors. Supabase R
 - The lead writer cannot be changed by anyone (out of scope).
 - Composer: the lead writer's name is the header identity (e.g. the username) when the profile has no full name,
   as before.
+
+## Phase 4: Engagement (2026-12-05)
+
+Commits on `main`: `d252af1` (migration and database tests), `108d251` (bar, shares, comments, gifts, views),
+`1128cda` (feed reposts, saved articles, comment moderation), the commit recording the applied migrations, and this
+commit (bar-order test, documentation).
+
+**Done**
+
+- *Counts* (D14). Likes, comments, shares, reposts, views and gifts are stored on the story and moved only by database
+  triggers, so the list shows them without counting rows (B6). Existing rows were counted once (10 likes, 24 comments,
+  1 repost at apply time).
+- *One engagement bar* for the News list and the article: Likes | Comments | Shares | Reposts, then Views | Gifts |
+  Bookmarks, as the brief orders them. Each control states its count to screen readers ("Like this article, 3 likes"),
+  shows the tap at once and settles on the database's answer; a second tap while one is in flight is ignored; failures
+  roll back with a message. Signed-out readers are sent to sign in. On a list card, Comments and Gifts open the article
+  at the comments or the gift panel (B2 fixed: the old bar froze after one tap).
+- *Likes, bookmarks, reposts* through one function (`news_engage`): repeating an action changes nothing; the story's
+  writer is notified at most once a day per person and kind.
+- *Shares* (D6). WhatsApp, X, Facebook, LinkedIn, Telegram, email, copy link and the system share sheet. A share counts
+  only once it happened (sheet completed, link copied, channel opened), once per person or browser, channel, story and
+  day. Opening the menu counts nothing.
+- *Views* (D6, D16). One per signed-in member or browser per story per day; the story's own writers are not counted
+  (B4 fixed: views had stopped counting).
+- *Comments* (D18). Replies one level deep (a reply to a reply joins the thread), 2,000 characters with a counter,
+  Ctrl/Cmd+Enter to post, delete with confirmation; a comment with replies is blanked ("This comment was removed.") so
+  the replies stay (B9). Writers are notified of comments, commenters of replies. Loading, error with retry and empty
+  states.
+- *Gifts to authors* (D7, Q4). The gift panel on an article lists the lead writer and co-authors (lead writer
+  preselected, the reader excluded); the gift goes through the existing coin ledger with `p_news_id` (B3 fixed: gifts on
+  articles always failed). The article's gift count refreshes after sending.
+- *Reposts in the community feed* (D17, Q5). A repost appears in the feed, profile grids and search as a link card to
+  the story; the reposter can undo it from the card; a repost of an unpublished story is not shown.
+- *Saved articles* (B8). Saved now has Posts and Articles tabs (`/saved?tab=articles`, also linked from the profile
+  menu), newest first, with remove, loading, error and empty states.
+- *Moderation* (D18). Admin News has a Stories/Comments switch: comments across stories (or one story's, inside the
+  review screen), Visible/Hidden/All, Hide with a required reason (the commenter is told), Restore; replies hidden with
+  a thread point to the comment to restore. Audited; `news` permission required.
+- *Protection on every path* (D15): unpublished stories cannot be engaged with; rate limits on likes, bookmarks,
+  reposts and comments; `saved_news` readable by its owner only (A74); client privileges cut to what each role uses.
+
+**Migrations applied 2026-12-05** (owner: "apply all the migrations you haven't before"): `20270303` → `20270304` →
+`20270305`, each after a read-only readiness check (row data against the new constraints; for `20270305` the live
+`send_gift` body compared with the file's, the unique keys `ON CONFLICT` needs, no `post_type` CHECK on `posts`). Live
+probes ran as a member and as anon inside transactions that were rolled back; afterwards no probe row remained. Results
+are in each migration's header. One probe of mine first ended without its closing `raise`; it was rolled back anyway by
+the block's exception handler (the gift call's text result failed the JSON cast), and the follow-up check confirmed
+nothing was written.
+
+**Compatibility with production (A48, still `7fc4ffb`).** Checked every query in that build against the new grants:
+all name their columns or use explicit foreign-key hints, except the comment list, whose `profiles(...)` embed was
+already ambiguous before these migrations (A84, pre-existing; fixed on `main`). Its direct inserts of likes, bookmarks,
+reposts and comments go through the new guards and counters. Its gift call (six named arguments) still resolves.
+
+**Not done / limitations**
+
+- The app reaches users only after A48 (production deploys from `main`). Now that all three migrations are applied,
+  `main` can be deployed; deploying it before them would have broken the News list.
+- Anonymous view and share counts can be inflated with invented browser keys (A85, accepted for now).
+- Comments load all at once (A87); live-show gifts fail, as articles' did (A86, outside this phase).
+- Q3 (the screenshot reference) was never supplied; the brief's order is used.
+
+**Files** (app paths under `apps/carefind/`): created `src/utils/readerKey.js`, `news-publishing/newsEngagement.js`,
+`useNewsEngagement.js`, `NewsComments.jsx`, `newsReposts.js`, `NewsRepostCard.jsx`, `SavedArticles.jsx`,
+`admin/tabs/news/NewsCommentModeration.jsx`, the migration, and tests `newsEngagement.db.test.js`,
+`newsGifts.db.test.js`, `newsEngagement.test.js`, `readerKey.test.js`, `newsRepository.engagement.test.js`,
+`newsReposts.test.jsx`, `SavedArticles.test.jsx`, `SavedPosts.test.jsx`; modified `NewsEngagementBar.jsx`,
+`NewsArticle.jsx`, `News.jsx`, `NewsComposer.jsx` (preview row), `repositories/newsRepository.js`,
+`components/ShareSheet.jsx`, `subscriptions-monetization/GiftPanel.jsx`, `social-feed/Feed.jsx`, `postDisplay.jsx`,
+`SavedPosts.jsx`, `account/Profile.jsx`, `hooks/queries.js`, `api/_handlers/admin-auth.js`,
+`admin/repositories/contentRepository.js`, `admin/tabs/NewsTab.jsx`, `admin/tabs/news/NewsReviewDetail.jsx`, and their
+tests; the headers of `20270303` and `20270304` (applied status).
+
+**Database changes (applied):** columns `news.like_count`, `comment_count`, `share_count`, `gift_count`,
+`gift_coins`; `news_comments.deleted_at`, `hidden_at`, `hidden_by`, `hidden_reason` (length checks); `gifts.news_id`;
+`posts.repost_of_news` (unique per member and story); tables `news_views`, `news_shares`, `news_action_log`; triggers
+for guards, counts, comment blanking/tidying and repost/feed pairing; functions `news_engage`, `news_engagement`,
+`my_news_engagement`, `add_news_comment`, `delete_news_comment`, `news_admin_comment`, `record_news_view`,
+`record_news_share`, `_news_throttle`; `send_gift` with `p_news_id`; policies and grants (S2, S5). Notification types
+`news_like`, `news_repost`, `news_comment`, `news_reply`, `news_comment_hidden`.
+
+**API changes:** `/api/admin-auth` `list_news_comments` (`newsId?`, `filter` visible/hidden/all, `page`; 50 a page,
+with author, story and moderator names) and `moderate_news_comment` (`id`, `decision` hide/restore, `reason` 3–500;
+`news` permission). Supabase RPCs above for members and readers.
