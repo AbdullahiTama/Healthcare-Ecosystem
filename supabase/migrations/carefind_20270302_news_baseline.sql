@@ -2,7 +2,8 @@
 -- CareFind News baseline: the live news tables, policies and functions, written down as they are.
 -- CODE_AUDIT A76. Plan: docs/carefind/CAREFIND_IMPLEMENTATION_PLAN.md §1 "Schema drift", §5.2 (Phase 2, owner approved
 -- 2026-12-04).
--- Status: NOT APPLIED. Written from the live catalogue read 2026-12-04 (columns, constraints, indexes, policies,
+-- Status: APPLIED 2026-12-05 with owner approval (version 20261205113328); idempotent, no live change expected.
+-- Written from the live catalogue read 2026-12-04 (columns, constraints, indexes, policies,
 -- triggers, function bodies). Every statement is idempotent; on the live database it changes nothing.
 -- Drift check 2026-12-05 (read-only): the live policies, triggers and News functions still match this file.
 -- Tested on PGlite: apps/carefind/src/test/news/newsEditorialWorkflow.db.test.js (baseline runs twice, unchanged).
