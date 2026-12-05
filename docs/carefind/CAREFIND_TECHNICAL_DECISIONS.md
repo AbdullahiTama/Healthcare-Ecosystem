@@ -12,12 +12,12 @@ with the owner's approval.
 **Alternatives:** an Express/Mongo service for News: rejected (a second data store and auth path, duplicated users,
 contrary to "respect existing architecture").
 
-## D2. Extend the JSON block body instead of adopting a new editor format (proposed, Phase 2)
+## D2. Extend the JSON block body instead of adopting a new editor format (decided and built, Phase 2)
 
 **Context:** inline images must stay where they were inserted through edit, preview, review, admin edit and
 publication. `news.body` already stores an ordered JSON array of blocks (text, drawing), read by the editor, the
 article page, the publish guard and the crawler page model.
-**Choice:** add an `image` block (path, URL, alt, caption, dimensions) and additive markers for lists and links; one
+**Choice:** add an `image` block (path, alt, caption, dimensions; no URL, see D10) and additive markers for lists and links; one
 parser/validator and one renderer shared by every view and by the crawler.
 **Alternatives:** TipTap/ProseMirror JSON: a robust editor, but a new dependency, a migration of stored bodies, a second
 format beside feed article posts, and a new server-side renderer for crawlers. Raw HTML with a sanitiser: rejected by
@@ -43,10 +43,12 @@ Three choices made while applying it:
   keeps the earlier behaviour (submit without the image, with a warning). The first is the writer's to fix; the second
   is not, and losing the whole submission to it would be worse.
 
-## D4. Revisions as an append-only table (proposed, Phase 2)
+## D4. Revisions as an append-only table (decided and built, Phase 2)
 
 `news_revisions` stores a full snapshot per submission, author edit, admin edit and decision (with contributors from
 Phase 3). Simpler to read and prove than diffs; volume is small (6 articles in 5 months).
+Written by an AFTER trigger (`news_record_revision`), so no write path can skip it; the acting editor is passed by
+`news_admin_review` in a transaction-local setting (`carefind.actor_admin_id`). Readable by the service role only.
 
 ## D5. Keep `/news/<headline-slug>-<uuid>` URLs (proposed, Phase 5)
 
@@ -76,3 +78,28 @@ what the search covers; with the banner gone the search card is the first thing 
 "Featured promotions" rail (owner question Q1 unanswered; recommendation applied).
 **Alternative:** moving the search card above the tabs: the search placeholder and results depend on the tab, so the
 tab would then change a search the user had already typed. Rejected.
+
+## D9. Enforce the News workflow in the database, for every write path (decided, Phase 2)
+
+**Context:** the deployed app (A48) inserts into `news` directly and will keep doing so until production deploys from
+`main`; the admin API used the service role and spread whatever the browser sent. Rules held only in the new app
+would not hold for the live one.
+**Choice:** table triggers (`news_guard_write` before insert/update, `news_record_revision` after) carry the
+invariants for every path: new stories forced to pending with clean counters, content validated, throttles, version
+bumped on content change. Client roles get column-level INSERT and SELECT only (no UPDATE, DELETE or TRUNCATE).
+Authors change a story only through `update_my_news`; editors only through `news_admin_review` (service role only,
+re-checks the `news` permission, writes the audit row and the author's notification in the same transaction). The
+admin API checks the `news` permission too and never writes `news` columns itself.
+**Alternatives:** validation in the Vercel API only (the deployed app bypasses it, and authors write through
+PostgREST); RLS policies with column checks (cannot express "no counters on insert" or a content validator cleanly).
+**Consequences:** the browser checks are a courtesy (same messages); the database is the authority. Tested on PGlite
+with the live table shapes, including the deployed app's insert, and mutation-checked.
+
+## D10. Image blocks store a path, never a URL (decided, Phase 2)
+
+An image block holds `<uploader uid>/<ms>-<random>.<jpg|jpeg|png|webp>` in `news-images`. The URL is built from the
+configured project (`VITE_SUPABASE_URL` / `SUPABASE_URL`) when rendering, so a body can never point readers at another
+site, and a path of the wrong shape renders nothing. The database accepts an image in the author's own folder or an
+active admin's (an editor's upload while editing). The hero keeps its stored public URL for compatibility with the
+deployed app and existing rows, limited by the database to this bucket and the author's or an admin's folder (plus the
+transitional flat name, D3).

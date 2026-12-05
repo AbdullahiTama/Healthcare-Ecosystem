@@ -4,6 +4,7 @@
 -- 2026-12-04).
 -- Status: NOT APPLIED. Written from the live catalogue read 2026-12-04 (columns, constraints, indexes, policies,
 -- triggers, function bodies). Every statement is idempotent; on the live database it changes nothing.
+-- Drift check 2026-12-05 (read-only): the live policies, triggers and News functions still match this file.
 -- Tested on PGlite: apps/carefind/src/test/news/newsEditorialWorkflow.db.test.js (baseline runs twice, unchanged).
 -- ─────────────────────────────────────────────────────────────────────────────
 --

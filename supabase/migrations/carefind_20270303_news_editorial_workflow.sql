@@ -4,6 +4,10 @@
 -- Plan: docs/carefind/CAREFIND_IMPLEMENTATION_PLAN.md §5.2 Phase 2 (owner approved 2026-12-04).
 -- Decisions: docs/carefind/CAREFIND_TECHNICAL_DECISIONS.md D2, D4, D9, D10.
 -- Status: NOT APPLIED.
+-- Readiness, checked read-only on the live project 2026-12-05: all 6 rows satisfy the new checks (status set and
+-- valid, headlines 1-200, summaries <= 300, bodies < 500 kB); every query in the deployed build (7fc4ffb) names its
+-- columns and none reads contact_phone/contact_email, so the column grants do not break it. Apply after the
+-- baseline, with the owner's approval; then probe (rolled back) and record the evidence here.
 -- Tested on PGlite: apps/carefind/src/test/news/newsEditorialWorkflow.db.test.js
 -- Requires: carefind_20270302_news_baseline (the live state this file changes).
 -- ─────────────────────────────────────────────────────────────────────────────

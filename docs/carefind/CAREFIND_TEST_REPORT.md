@@ -78,3 +78,34 @@ No live writes, no probes that change data.
 | Products visible without scrolling on a phone | none | first row |
 | Horizontal overflow at 390, 768, 1280 px | none | none |
 | Search with query and city submits (`?q=` in the URL), Cart opens the mini cart, Wishlist links to `/wishlist` (390 and 768 px) | | all work; no page errors |
+
+## Phase 2: News editor, submission and admin approval (2026-12-05)
+
+| Test | Result |
+|---|---|
+| `src/test/news/newsEditorialWorkflow.db.test.js` (PGlite, live table shapes, roles anon/authenticated/service_role) | 71/71 passed: before-state (contact details readable, author can set counters, baseline idempotent); reading, submitting, refusal table, hero cases, the deployed app's insert, no direct update/delete/truncate, author edit and resubmit, published refusal, throttles, admin review (save with an editor-folder image, allow-list, permission, inactive admin, reject reason and notification, approve and notification, take down, old admin path still recorded), queue info, counters, profile delete; browser/database validator parity over 23 cases; idempotent re-run. Mutation check: breaking the grants, the pending guard or the folder check fails 8 tests |
+| `api/_handlers/admin-auth.news.test.js` (new) | 33/33: permission gate on all six actions (401 and 403, nothing written); list defaults, filters, paging, page-size cap, search with PostgREST syntax stripped, load failure reported; detail; review calls go through `news_admin_review` with the acting admin and expected version, never `news` directly; allow-list; error mapping (409 conflict, 400, 403, 404, generic 500 without internals); audited delete, kept when the audit fails. Mutation: removing the permission check fails 6 |
+| `src/modules/admin/tabs/NewsTab.test.jsx` (new) | 18/18: queue and counts, filters, debounced search, empty and filtered-empty, paging, load failure with retry, permission and expired-session messages; detail (contact links, history, back), approve once with the version, reject requires a reason and sends it, take down on published, reason shown on rejected, save sends only changed fields, local validation, edit conflict reloads, discard confirmation, delete confirmation. Mutation: removing the local check fails 1; removing the in-flight guard fails none (the button is inert while busy, which the test also covers) |
+| `AdminPanel.news.test.jsx` (rewritten) | 4/4: the panel asks for the pending queue; the bell counts pending stories; it uses the server's count of the whole queue (73 + 1 = 74); the panel survives a News permission error. The replaced cases asserted values they had just set on their own mocks |
+| `articleBlocks.test.js`, `articleFormat.test.js`, `articleEditor.test.jsx`, `News.test.jsx`, notification presentation | passed (news-publishing 168 tests; notifications 27) |
+| Full CareFind suite | 311 files passed, 10 skipped; 4,039 tests passed, 72 skipped |
+| Full CareHub suite (shared `Modal` changed) | 447 files, 4,567 tests passed |
+| `npm run lint` | 0 errors (2 before, in `articleFormat.js`); warnings 420 → 418 |
+| `lint:undef`, `npm run build` | clean; built |
+
+**In the browser** (Vite dev server, Chromium; Supabase and `/api/admin-auth` answered from fixtures, a fake signed-in
+session; no real data), admin News at iPhone 13 (390 px) and 1280 px:
+
+| Check | Phone | Desktop |
+|---|---|---|
+| Horizontal overflow: list, story, editor | none | none |
+| Focus moves to the story heading when opened | yes | yes |
+| Inline image renders with its alt text; list and link (`rel="noopener noreferrer nofollow ugc"`) render | yes | yes |
+| Reject dialog: focus in the reason field; empty reason refused with a message; reason and version sent | yes | yes |
+| Page errors | none (only the realtime socket failing to reach the fake host) | same |
+
+The check found that the shared dialog card was announced as a button (fixed) and that the phone menu button has no
+name (A81, open).
+
+**Not run:** live probes of the migrations (not applied, owner approval pending); HTTP against the live API (network
+policy); the author-side composer in the browser was covered by component tests only.
