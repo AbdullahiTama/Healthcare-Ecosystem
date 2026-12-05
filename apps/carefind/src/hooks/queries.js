@@ -32,6 +32,7 @@ export const keys = {
   newsArticles: ['news', 'articles'],
   myPendingNews: (userId) => ['news', 'pending', userId],
   newsQueueInfo: (userId) => ['news', 'queue', userId],
+  myNewsEngagement: (userId) => ['news', 'mine', userId],
   featured: ['featured'],
   searchResults: (params) => ['search', params],
   feedProfile: (userId) => ['feed', 'profile', userId],
@@ -640,6 +641,17 @@ export function useNewsArticles() {
   return useQuery({
     queryKey: keys.newsArticles,
     queryFn: () => newsRepository.getApprovedNews(),
+    staleTime: 2 * 60_000,
+  })
+}
+
+// The reader's likes, bookmarks and reposts on the stories of the list, in one call ({ [newsId]: { liked, ... } }).
+export function useMyNewsEngagement(userId, newsIds) {
+  const ids = (newsIds || []).filter(Boolean)
+  return useQuery({
+    queryKey: [...keys.myNewsEngagement(userId), ids.join(',')],
+    queryFn: () => newsRepository.getMyEngagement(ids),
+    enabled: !!userId && ids.length > 0,
     staleTime: 2 * 60_000,
   })
 }

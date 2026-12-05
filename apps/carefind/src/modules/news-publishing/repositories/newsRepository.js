@@ -5,6 +5,9 @@ import { pickerItem } from '../../../lib/newsAuthors.js'
 // the caller's own). One foreign key to profiles, so the embed is unambiguous.
 const CREDITS = 'news_contributors(user_id, position, display_name, profiles(id, full_name, display_name, avatar_url, is_verified, verification_label, specialty))'
 
+// The engagement counts on a story, kept by database triggers (carefind_20270305_news_engagement.sql).
+const ENGAGEMENT_COLS = 'like_count, comment_count, share_count, repost_count, view_count, gift_count'
+
 export function createNewsRepository({ client = supabase } = {}) {
   return {
     async markNewsSeen(userId) {
@@ -18,7 +21,7 @@ export function createNewsRepository({ client = supabase } = {}) {
     async getApprovedNews() {
       const { data, error } = await client
         .from('news')
-        .select(`id, headline, subtitle, hero_image_url, published_at, created_at, status, author_id, profiles!news_author_id_fkey(full_name, display_name), ${CREDITS}`)
+        .select(`id, headline, subtitle, hero_image_url, published_at, created_at, status, author_id, ${ENGAGEMENT_COLS}, profiles!news_author_id_fkey(full_name, display_name), ${CREDITS}`)
         .eq('status', 'approved')
         .order('published_at', { ascending: false })
         .limit(40)
@@ -105,7 +108,7 @@ export function createNewsRepository({ client = supabase } = {}) {
     async getArticleById(id) {
       const { data, error } = await client
         .from('news')
-        .select(`id, headline, subtitle, body, hero_image_url, published_at, created_at, updated_at, status, author_id, view_count, profiles!news_author_id_fkey(id, full_name, display_name, avatar_url, verification_label, specialty, is_verified), ${CREDITS}`)
+        .select(`id, headline, subtitle, body, hero_image_url, published_at, created_at, updated_at, status, author_id, ${ENGAGEMENT_COLS}, profiles!news_author_id_fkey(id, full_name, display_name, avatar_url, verification_label, specialty, is_verified), ${CREDITS}`)
         .eq('id', id)
         .maybeSingle()
       if (error) throw error
@@ -124,120 +127,72 @@ export function createNewsRepository({ client = supabase } = {}) {
       return data || []
     },
 
-    async getReactionsByNewsId(newsId) {
-      const { data, error } = await client
-        .from('news_reactions')
-        .select('id, user_id')
-        .eq('news_id', newsId)
+    // ── Engagement (carefind_20270305_news_engagement.sql) ─────────────────────────────────────────────────────
+    // Every change goes through a database function that checks the story is published, applies the throttles and
+    // returns the authoritative counts, so the screen shows what the database holds rather than a local guess.
+
+    // Like, bookmark or repost (on = true) or undo it. Returns { like_count, ..., liked, bookmarked, reposted }.
+    async engage(newsId, action, on) {
+      const { data, error } = await client.rpc('news_engage', { p_news: newsId, p_action: action, p_on: on })
       if (error) throw error
-      return data || []
+      return data
     },
 
-    async getReactionForUser(newsId, userId) {
-      const { data, error } = await client
-        .from('news_reactions')
-        .select('id')
-        .eq('news_id', newsId)
-        .eq('user_id', userId)
-        .maybeSingle()
+    // Counts and the caller's own state for one story; null when the story is not visible to the caller.
+    async getEngagement(newsId) {
+      const { data, error } = await client.rpc('news_engagement', { p_news: newsId })
       if (error) throw error
       return data || null
     },
 
-    async addReaction(newsId, userId) {
-      const { error } = await client
-        .from('news_reactions')
-        .insert({ news_id: newsId, user_id: userId })
+    // The caller's likes, bookmarks and reposts among a list of stories, keyed by story id (one call per list).
+    async getMyEngagement(newsIds) {
+      const ids = [...new Set(newsIds || [])].slice(0, 100)
+      if (ids.length === 0) return {}
+      const { data, error } = await client.rpc('my_news_engagement', { p_ids: ids })
       if (error) throw error
+      return Object.fromEntries((data || []).map((r) => [r.news_id, { liked: !!r.liked, bookmarked: !!r.bookmarked, reposted: !!r.reposted }]))
     },
 
-    async removeReaction(newsId, userId) {
-      const { error } = await client
-        .from('news_reactions')
-        .delete()
-        .eq('news_id', newsId)
-        .eq('user_id', userId)
+    // Counts a reader's view once a day (signed in: by account; signed out: by the browser key). Returns { counted, view_count }.
+    async recordView(newsId, browserKey = null) {
+      const { data, error } = await client.rpc('record_news_view', { p_news: newsId, p_browser_key: browserKey })
       if (error) throw error
+      return data
     },
 
-    async getCommentsByNewsId(newsId) {
+    // Call only after a share happened. channel: native | copy | whatsapp | x | facebook | linkedin | telegram | email.
+    async recordShare(newsId, channel, browserKey = null) {
+      const { data, error } = await client.rpc('record_news_share', { p_news: newsId, p_channel: channel, p_browser_key: browserKey })
+      if (error) throw error
+      return data
+    },
+
+    // Visible comments of a story, oldest first; the screen nests replies under their comment. The profile embed names
+    // its foreign key: news_comments has two to profiles, and an unnamed embed is ambiguous (CODE_AUDIT A84).
+    async getComments(newsId) {
       const { data, error } = await client
         .from('news_comments')
-        .select('id, content, created_at, user_id, profiles(full_name, display_name, is_verified, specialty, verification_label)')
+        .select('id, news_id, content, created_at, user_id, parent_id, deleted_at, profiles!news_comments_user_id_fkey(full_name, display_name, avatar_url, is_verified, specialty, verification_label)')
         .eq('news_id', newsId)
         .order('created_at', { ascending: true })
       if (error) throw error
       return data || []
     },
 
-    async addComment(newsId, userId, content) {
-      const { error } = await client
-        .from('news_comments')
-        .insert({ news_id: newsId, user_id: userId, content })
+    // Posts a comment, or a reply when parentId is given. The database trims and checks it and notifies the writer
+    // (and the person replied to). Returns the new comment with its author's profile.
+    async addComment(newsId, content, parentId = null) {
+      const { data, error } = await client.rpc('add_news_comment', { p_news: newsId, p_content: content, p_parent: parentId })
       if (error) throw error
+      return data
     },
 
-    async deleteComment(commentId, userId) {
-      const { error } = await client
-        .from('news_comments')
-        .delete()
-        .eq('id', commentId)
-        .eq('user_id', userId)
+    // Deletes the caller's own comment. One with replies is blanked so the replies stay. Returns { id, removed, comment_count }.
+    async deleteComment(commentId) {
+      const { data, error } = await client.rpc('delete_news_comment', { p_id: commentId })
       if (error) throw error
-    },
-
-    async getRepostsByNewsId(newsId) {
-      const { data, error } = await client
-        .from('news_reposts')
-        .select('id, user_id')
-        .eq('news_id', newsId)
-      if (error) throw error
-      return data || []
-    },
-
-    async addRepost(newsId, userId) {
-      const { data, error } = await client
-        .from('news_reposts')
-        .insert({ news_id: newsId, user_id: userId })
-        .select()
-        .maybeSingle()
-      if (error) throw error
-      return data || null
-    },
-
-    async removeRepost(repostId) {
-      const { error } = await client
-        .from('news_reposts')
-        .delete()
-        .eq('id', repostId)
-      if (error) throw error
-    },
-
-    async getSavedNewsForUser(newsId, userId) {
-      const { data, error } = await client
-        .from('saved_news')
-        .select('id')
-        .eq('news_id', newsId)
-        .eq('user_id', userId)
-        .maybeSingle()
-      if (error) throw error
-      return data || null
-    },
-
-    async addSavedNews(newsId, userId) {
-      const { error } = await client
-        .from('saved_news')
-        .insert({ news_id: newsId, user_id: userId })
-      if (error) throw error
-    },
-
-    async removeSavedNews(newsId, userId) {
-      const { error } = await client
-        .from('saved_news')
-        .delete()
-        .eq('news_id', newsId)
-        .eq('user_id', userId)
-      if (error) throw error
+      return data
     },
 
   }

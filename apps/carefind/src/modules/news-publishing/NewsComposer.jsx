@@ -4,7 +4,7 @@
 // Every check here is repeated by the database (news_guard_write / update_my_news, carefind_20270303); these are for
 // the writer, so a problem is explained before anything is sent and nothing they wrote is lost.
 import { useEffect, useId, useRef, useState } from 'react'
-import { Eye, Image as ImageIcon, Pencil, Phone, X, Heart, MessageCircle, Share2, Repeat2, Bookmark, AlertTriangle } from 'lucide-react'
+import { Eye, Image as ImageIcon, Pencil, Phone, X, Heart, MessageCircle, Share2, Repeat2, Bookmark, Gift, AlertTriangle } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { CardSkeleton, ErrorState } from '../../components/ui'
 import { newsRepository } from './repositories'
@@ -305,25 +305,22 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
                 <div style={{ fontSize: 17, lineHeight: 1.7, color: '#1f2937' }}>
                   <ArticleEditor key={`preview-${editorKey}`} value={body} readOnly />
                 </div>
+                {/* The engagement row readers will see (NewsEngagementBar), same order, disabled until published. */}
                 <div className="cf-eng-row" style={{ padding: '4px 18px', borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}`, margin: '8px 0' }}>
                   <div className="cf-eng-group">
-                    <button className="cf-eng-item" disabled title="Publish to enable engagement" aria-label="Like this article" aria-pressed="false" style={{ color: theme.gray500, opacity: 0.6 }}>
-                      <Heart size={18} aria-hidden="true" /><span>Like</span>
-                    </button>
-                    <button className="cf-eng-item" disabled title="Publish to enable engagement" aria-label="Comments on this article" style={{ color: theme.gray500, opacity: 0.6 }}>
-                      <MessageCircle size={18} aria-hidden="true" /><span>Comment</span>
-                    </button>
-                    <button className="cf-eng-item" disabled title="Publish to enable engagement" aria-label="Share this article" style={{ color: theme.gray500, opacity: 0.6 }}>
-                      <Share2 size={18} aria-hidden="true" /><span>Share</span>
-                    </button>
-                    <button className="cf-eng-item" disabled title="Publish to enable engagement" aria-label="Repost this article" aria-pressed="false" style={{ color: theme.gray500, opacity: 0.6 }}>
-                      <Repeat2 size={18} aria-hidden="true" /><span>Repost</span>
-                    </button>
+                    {[[Heart, 'Like this article'], [MessageCircle, 'Comments'], [Share2, 'Share this article'], [Repeat2, 'Repost to the community feed']].map(([Icon, name]) => (
+                      <button key={name} type="button" className="cf-eng-item" disabled title="Publish to enable engagement" aria-label={name} style={{ color: theme.gray500, opacity: 0.6 }}>
+                        <Icon size={18} aria-hidden="true" />
+                      </button>
+                    ))}
                   </div>
                   <div className="cf-eng-group">
-                    <button className="cf-eng-item" disabled title="Publish to enable engagement" aria-label="Save this article" aria-pressed="false" style={{ color: theme.gray500, opacity: 0.6 }}>
-                      <Bookmark size={18} aria-hidden="true" />
-                    </button>
+                    <span className="cf-eng-meta" style={{ color: theme.gray400, opacity: 0.6 }}><Eye size={15} aria-hidden="true" /> 0</span>
+                    {[[Gift, 'Send a gift to the author'], [Bookmark, 'Save this article']].map(([Icon, name]) => (
+                      <button key={name} type="button" className="cf-eng-item" disabled title="Publish to enable engagement" aria-label={name} style={{ color: theme.gray500, opacity: 0.6 }}>
+                        <Icon size={18} aria-hidden="true" />
+                      </button>
+                    ))}
                   </div>
                 </div>
                 <button onClick={submitNews} disabled={busy} style={{ width: '100%', marginTop: 16, padding: 13, background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 14, fontFamily: theme.fontFamily, opacity: busy ? 0.7 : 1 }}>

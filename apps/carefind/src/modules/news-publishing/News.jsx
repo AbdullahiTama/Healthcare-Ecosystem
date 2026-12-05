@@ -10,9 +10,10 @@ import BottomNav from '../../components/BottomNav.jsx'
 import NewsEngagementBar from './NewsEngagementBar.jsx'
 import NewsComposer from './NewsComposer.jsx'
 import { ErrorState, CardSkeleton, Toast, useToast } from '../../components/ui'
-import { useNewsArticles, useMyPendingNews, useNewsQueueInfo, keys } from '../../hooks/queries'
+import { useNewsArticles, useMyNewsEngagement, useMyPendingNews, useNewsQueueInfo, keys } from '../../hooks/queries'
 import { useQueryClient } from '@tanstack/react-query'
 import { articleAuthors, bylineText } from '../../lib/newsAuthors.js'
+import { countsOf, flagsOf } from './newsEngagement.js'
 
 function News() {
   const { user } = useAuth()
@@ -23,6 +24,18 @@ function News() {
   const { data: articles = [], isLoading, error: loadError, refetch } = useNewsArticles()
   const { data: myPending = [] } = useMyPendingNews(user?.id)
   const { data: queueInfo = { totalPending: 0, userSubmissions: [] } } = useNewsQueueInfo(user?.id)
+  const { data: mine = {} } = useMyNewsEngagement(user?.id, articles.map((a) => a.id))
+
+  // Every answer from the database lands in the cached list, so a card shows the same counts after the reader leaves
+  // the list and comes back.
+  function engagementChanged(id, answer) {
+    const counts = countsOf(answer)
+    const flags = flagsOf(answer)
+    qc.setQueryData(keys.newsArticles, (list) => (list ? list.map((a) => (a.id === id ? { ...a, ...counts } : a)) : list))
+    if (user?.id && Object.keys(flags).length) {
+      qc.setQueriesData({ queryKey: keys.myNewsEngagement(user.id) }, (m) => (m ? { ...m, [id]: { ...m[id], ...flags } } : m))
+    }
+  }
 
   // Composer: closed, a new story (editingId null) or one of the writer's own stories (editingId set)
   const [composer, setComposer] = useState(null)
@@ -142,20 +155,23 @@ function News() {
         </div>
       )}
 
-      {/* Lead story */}
+      {/* Lead story. The engagement row sits beside the link, not inside it: buttons inside a link are not allowed
+          and a tap on them used to need stopPropagation to avoid opening the story. */}
       {lead && (
-        <Link to={`/news/${lead.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block', padding: '16px 16px 20px' }}>
-          {lead.hero_image_url && (
-            <div style={{ width: '100%', height: 200, borderRadius: 6, background: `url(${lead.hero_image_url})`, backgroundSize: 'cover', backgroundPosition: 'center', marginBottom: 12 }} />
-          )}
-          <p style={{ margin: '0 0 6px 0', fontFamily: theme.fontFamily, fontSize: 10.5, fontWeight: 800, letterSpacing: '0.1em', color: theme.tealDeep, textTransform: 'uppercase' }}>Lead Story</p>
-          <h2 style={{ margin: '0 0 8px 0', fontSize: 25, fontWeight: 900, color: theme.navy, lineHeight: 1.15, letterSpacing: '-0.01em' }}>{lead.headline}</h2>
-          {lead.subtitle && <p style={{ margin: '0 0 10px 0', fontSize: 15.5, color: theme.textMid, lineHeight: 1.4, fontStyle: 'italic' }}>{lead.subtitle}</p>}
-          <p style={{ margin: 0, fontFamily: theme.fontFamily, fontSize: 12, color: theme.textLight }}>
-            By <strong style={{ color: theme.navy }}>{byline(lead)}</strong> · {timeAgo(lead.published_at || lead.created_at)}
-          </p>
-          <NewsEngagementBar article={lead} user={user} compact={false} />
-        </Link>
+        <article style={{ padding: '16px 16px 20px' }}>
+          <Link to={`/news/${lead.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
+            {lead.hero_image_url && (
+              <div style={{ width: '100%', height: 200, borderRadius: 6, background: `url(${lead.hero_image_url})`, backgroundSize: 'cover', backgroundPosition: 'center', marginBottom: 12 }} />
+            )}
+            <p style={{ margin: '0 0 6px 0', fontFamily: theme.fontFamily, fontSize: 10.5, fontWeight: 800, letterSpacing: '0.1em', color: theme.tealDeep, textTransform: 'uppercase' }}>Lead Story</p>
+            <h2 style={{ margin: '0 0 8px 0', fontSize: 25, fontWeight: 900, color: theme.navy, lineHeight: 1.15, letterSpacing: '-0.01em' }}>{lead.headline}</h2>
+            {lead.subtitle && <p style={{ margin: '0 0 10px 0', fontSize: 15.5, color: theme.textMid, lineHeight: 1.4, fontStyle: 'italic' }}>{lead.subtitle}</p>}
+            <p style={{ margin: 0, fontFamily: theme.fontFamily, fontSize: 12, color: theme.textLight }}>
+              By <strong style={{ color: theme.navy }}>{byline(lead)}</strong> · {timeAgo(lead.published_at || lead.created_at)}
+            </p>
+          </Link>
+          <NewsEngagementBar article={lead} user={user} mine={mine[lead.id]} onChange={(answer) => engagementChanged(lead.id, answer)} />
+        </article>
       )}
 
       {/* Divider */}
@@ -165,19 +181,21 @@ function News() {
           the width for it (GRID_SYSTEM.md), each still its own row-style card */}
       <div style={isMobile ? {} : { display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 24 }}>
         {rest.map((a) => (
-          <Link key={a.id} to={`/news/${a.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'flex', gap: 12, padding: '14px 16px', borderBottom: `1px solid ${theme.border}`, alignItems: 'flex-start' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <h3 style={{ margin: '0 0 5px 0', fontSize: 16.5, fontWeight: 800, color: theme.navy, lineHeight: 1.25 }}>{a.headline}</h3>
-              {a.subtitle && <p style={{ margin: '0 0 6px 0', fontSize: 13, color: theme.textMid, lineHeight: 1.4 }}>{a.subtitle.slice(0, 90)}{a.subtitle.length > 90 ? '…' : ''}</p>}
-              <p style={{ margin: 0, fontFamily: theme.fontFamily, fontSize: 11, color: theme.textLight }}>
-                By {byline(a)} · {timeAgo(a.published_at || a.created_at)}
-              </p>
-              <NewsEngagementBar article={a} user={user} compact />
-            </div>
-            {a.hero_image_url && (
-              <div style={{ width: 92, height: 92, borderRadius: 6, flexShrink: 0, background: `url(${a.hero_image_url})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
-            )}
-          </Link>
+          <article key={a.id} style={{ padding: '14px 16px', borderBottom: `1px solid ${theme.border}` }}>
+            <Link to={`/news/${a.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h3 style={{ margin: '0 0 5px 0', fontSize: 16.5, fontWeight: 800, color: theme.navy, lineHeight: 1.25 }}>{a.headline}</h3>
+                {a.subtitle && <p style={{ margin: '0 0 6px 0', fontSize: 13, color: theme.textMid, lineHeight: 1.4 }}>{a.subtitle.slice(0, 90)}{a.subtitle.length > 90 ? '…' : ''}</p>}
+                <p style={{ margin: 0, fontFamily: theme.fontFamily, fontSize: 11, color: theme.textLight }}>
+                  By {byline(a)} · {timeAgo(a.published_at || a.created_at)}
+                </p>
+              </div>
+              {a.hero_image_url && (
+                <div style={{ width: 92, height: 92, borderRadius: 6, flexShrink: 0, background: `url(${a.hero_image_url})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
+              )}
+            </Link>
+            <NewsEngagementBar article={a} user={user} mine={mine[a.id]} compact onChange={(answer) => engagementChanged(a.id, answer)} />
+          </article>
         ))}
       </div>
 

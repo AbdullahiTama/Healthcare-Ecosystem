@@ -49,19 +49,10 @@ vi.mock('./repositories', () => {
       getMoreApprovedNews: () => shift(),
       submitArticle: () => shift(),
       searchContributors: () => Promise.resolve([]),
-      getReactionsByNewsId: () => shift(),
-      getReactionForUser: () => shift(),
-      addReaction: () => shift(),
-      removeReaction: () => shift(),
-      getCommentsByNewsId: () => shift(),
-      addComment: () => shift(),
-      deleteComment: () => shift(),
-      getRepostsByNewsId: () => shift(),
-      addRepost: () => shift(),
-      removeRepost: () => shift(),
-      getSavedNewsForUser: () => shift(),
-      addSavedNews: () => shift(),
-      removeSavedNews: () => shift(),
+      // Engagement (NewsEngagementBar): set per test.
+      getMyEngagement: vi.fn(() => Promise.resolve({})),
+      engage: vi.fn(),
+      recordShare: vi.fn(() => Promise.resolve({ counted: true, share_count: 1 })),
       getQueueInfo: () => Promise.resolve({ total_pending: 0, mine: [] }),
       getMyDraft: () => shift(),
       updateMyArticle: () => shift(),
@@ -131,17 +122,16 @@ describe('News preview engagement', () => {
     fireEvent.click(previewBtn)
     const engRow = document.querySelector('.cf-eng-row')
     expect(engRow).toBeInTheDocument()
-    // Check that Like/Comment/Share/Repost are present
-    expect(screen.getByRole('button', { name: /like this article/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /comments on this article/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /share this article/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /repost this article/i })).toBeInTheDocument()
+    // The same seven items, in the same order, as the published story's row
+    const names = [...engRow.querySelectorAll('.cf-eng-item')].map((b) => b.getAttribute('aria-label'))
+    expect(names).toEqual(['Like this article', 'Comments', 'Share this article', 'Repost to the community feed', 'Send a gift to the author', 'Save this article'])
+    expect(engRow.querySelector('.cf-eng-meta')).toBeInTheDocument()
     // Style check: padding 4px 18px, margin 8px 0, borderTop/Bottom
     expect(engRow.getAttribute('style')).toMatch(/padding/)
     // Check disabled with tooltip
     expect(screen.getByRole('button', { name: /like this article/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /like this article/i }).getAttribute('title')).toBe('Publish to enable engagement')
-    expect(screen.getByRole('button', { name: /repost this article/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /repost to the community feed/i })).toBeDisabled()
   })
 
   it('preview engagement buttons are disabled with Publish to enable tooltip (draft news_id null case)', async () => {
@@ -153,9 +143,9 @@ describe('News preview engagement', () => {
     await waitFor(() => expect(screen.queryByText('CardSkeleton')).not.toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /submit a news story/i }))
     fireEvent.click(screen.getAllByRole('button', { name: /preview/i })[0])
-    const buttons = ['Like this article', 'Comments on this article', 'Share this article', 'Repost this article']
+    const buttons = ['Like this article', 'Comments', 'Share this article', 'Repost to the community feed', 'Send a gift to the author', 'Save this article']
     for (const name of buttons) {
-      const btn = screen.getByRole('button', { name: new RegExp(name, 'i') })
+      const btn = screen.getByRole('button', { name })
       expect(btn).toBeDisabled()
       expect(btn.getAttribute('title')).toBe('Publish to enable engagement')
     }
@@ -173,11 +163,70 @@ describe('News preview engagement', () => {
     const row = document.querySelector('.cf-eng-row')
     expect(row).toBeInTheDocument()
     expect(row.querySelectorAll('.cf-eng-group').length).toBeGreaterThanOrEqual(1)
-    expect(row.querySelectorAll('.cf-eng-item').length).toBeGreaterThanOrEqual(4)
+    expect(row.querySelectorAll('.cf-eng-item').length).toBe(6)
     // Check expected inline style values per spec
     const style = row.getAttribute('style') || ''
     expect(style).toContain('4px 18px')
     expect(style).toContain('8px 0')
+  })
+})
+
+// The list's engagement rows (NewsEngagementBar, compact on the smaller cards). Counts come with the list
+// (news.like_count ... kept by triggers); the reader's own flags come from one my_news_engagement call for the page.
+describe('News list engagement (Phase 4)', () => {
+  const story = (id, over = {}) => ({
+    id, headline: `Story ${id}`, subtitle: null, hero_image_url: null, status: 'approved', author_id: 'w1',
+    published_at: '2026-08-01T00:00:00Z', created_at: '2026-08-01T00:00:00Z', profiles: { full_name: 'Dr Ada' },
+    like_count: 0, comment_count: 0, share_count: 0, repost_count: 0, view_count: 0, gift_count: 0, ...over,
+  })
+  const list = [story('n1', { like_count: 4, comment_count: 2, view_count: 1500 }), story('n2', { gift_count: 1 })]
+  beforeEach(() => {
+    newsRepository.getMyEngagement.mockReset().mockResolvedValue({})
+    newsRepository.engage.mockReset()
+  })
+  async function openList(user) {
+    auth.user = user
+    h.ctrl.push({ data: list, error: null })
+    if (user) h.ctrl.push({ data: [], error: null }) // my pending stories
+    const view = renderNews()
+    await screen.findByText('Story n1')
+    return view
+  }
+
+  it('shows each story’s counts beside its link, never inside it, with comments and gifts opening the article', async () => {
+    await openList(null)
+    const rows = document.querySelectorAll('.cf-eng-row')
+    expect(rows).toHaveLength(2)
+    for (const a of document.querySelectorAll('a')) expect(a.querySelector('button')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Like this article, 4 likes' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Comments, 2 comments' })).toHaveAttribute('href', '/news/story-n1-n1?comments=1')
+    expect(screen.getByText('1.5k views')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Send a gift to the author, 1 gift' })).toHaveAttribute('href', '/news/story-n2-n2?gift=1')
+    expect(newsRepository.getMyEngagement).not.toHaveBeenCalled()
+  })
+
+  it('asks once for the reader’s own likes, bookmarks and reposts on the whole page', async () => {
+    newsRepository.getMyEngagement.mockResolvedValue({ n2: { liked: true, bookmarked: true, reposted: false } })
+    await openList({ id: 'u1' })
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /unlike this article/i })).toHaveLength(1))
+    expect(newsRepository.getMyEngagement).toHaveBeenCalledTimes(1)
+    expect(newsRepository.getMyEngagement).toHaveBeenCalledWith(['n1', 'n2'])
+    expect(screen.getByRole('button', { name: 'Remove from saved articles' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('a like on a card is saved through the database and kept in the cached list', async () => {
+    newsRepository.engage.mockResolvedValue({ like_count: 5, liked: true, comment_count: 2, share_count: 0, repost_count: 0, view_count: 1500, gift_count: 0 })
+    const { queryClient } = await openList({ id: 'u1' })
+    fireEvent.click(screen.getByRole('button', { name: 'Like this article, 4 likes' }))
+    expect(await screen.findByRole('button', { name: 'Unlike this article, 5 likes' })).toBeInTheDocument()
+    expect(newsRepository.engage).toHaveBeenCalledWith('n1', 'like', true)
+    expect(queryClient.getQueryData(['news', 'articles']).find((a) => a.id === 'n1').like_count).toBe(5)
+  })
+
+  it('signed-out readers who tap like are sent to log in, and nothing is saved', async () => {
+    await openList(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Like this article, 4 likes' }))
+    expect(newsRepository.engage).not.toHaveBeenCalled()
   })
 })
 

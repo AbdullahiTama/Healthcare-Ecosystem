@@ -1,13 +1,10 @@
-import { useMemo, useEffect, useState } from 'react'
-import { useParams, Link, useNavigate } from 'react-router-dom'
-import { supabase } from '../../config/supabaseClient'
+import { useCallback, useMemo, useEffect, useState } from 'react'
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { newsRepository } from './repositories'
 import { useAuth } from '../../providers/AuthContext'
-import { notify } from '../../services/notify.js'
-import { ArrowLeft, Bookmark, Eye, Gift, Heart, MessageCircle, Newspaper, Repeat2, Share2, X } from 'lucide-react'
+import { ArrowLeft, Newspaper, Share2 } from 'lucide-react'
 import { theme } from '../../styles/theme'
-import { shareOrCopy, newsShareUrl } from '../../utils/share.js'
-import { toShareText } from '../../utils/formatShare.js'
+import { readerKey } from '../../utils/readerKey.js'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
 import AppShell from '../../components/layout/AppShell.jsx'
@@ -17,8 +14,9 @@ import ArticleBody from './ArticleBody.jsx'
 import GiftPanel from '../subscriptions-monetization/GiftPanel.jsx'
 import SupportPrompt from '../../components/SupportPrompt.jsx'
 import { ConfirmDialog, Loading, Toast, useToast } from '../../components/ui'
-import { renderMarkdown } from '../social-feed/markdown.jsx'
-import VerifiedBadge from '../../components/VerifiedBadge.jsx'
+import NewsEngagementBar from './NewsEngagementBar.jsx'
+import NewsComments from './NewsComments.jsx'
+import { countsOf, flagsOf } from './newsEngagement.js'
 import { idFromParam } from '../../lib/seo/slugs.js'
 import { articleAuthors } from '../../lib/newsAuthors.js'
 import Byline from './Byline.jsx'
@@ -31,6 +29,7 @@ function NewsArticle() {
   const id = idFromParam(idParam) || idParam
   const { user } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { isMobile } = useBreakpoint()
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
   const toast = useToast()
@@ -39,19 +38,29 @@ function NewsArticle() {
   const seoPage = useMemo(() => (article ? newsPage(appSiteUrl(), article) : null), [article])
   useSeoPage(seoPage, !loading)
   const [more, setMore] = useState([])
-  const [likes, setLikes] = useState([])
-  const [saved, setSaved] = useState(false)
-  const [reposts, setReposts] = useState([])
-  const [comments, setComments] = useState([])
-  const [commentsOpen, setCommentsOpen] = useState(false)
-  const [commentDraft, setCommentDraft] = useState('')
-  const [postingComment, setPostingComment] = useState(false)
-  const [gifting, setGifting] = useState(false)
-  const [shareMsg, setShareMsg] = useState('')
+  // The reader's own like/bookmark/repost (news_engagement); the counts live on `article`.
+  const [mine, setMine] = useState(null)
+  // ?comments=1 and ?gift=1 come from the News list's engagement row.
+  const [commentsOpen, setCommentsOpen] = useState(searchParams.get('comments') === '1' || searchParams.get('comments') === 'true')
+  const [gifting, setGifting] = useState(searchParams.get('gift') === '1')
+  const [shareOpen, setShareOpen] = useState(false)
   const [error, setError] = useState(false)
   const [retryKey, setRetryKey] = useState(0)
   const [leaveOpen, setLeaveOpen] = useState(false)
   const [leaving, setLeaving] = useState(false)
+
+  // An answer from the database (news_engage, news_engagement, record_news_share) updates the story's counts and the
+  // reader's flags, which the engagement row then shows.
+  const applyEngagement = useCallback((newsId, answer) => {
+    const counts = countsOf(answer)
+    const flags = flagsOf(answer)
+    setArticle((a) => (a && a.id === newsId ? { ...a, ...counts } : a))
+    if (Object.keys(flags).length) setMine((m) => ({ ...(m || {}), ...flags }))
+  }, [])
+
+  const commentCountChanged = useCallback((update) => {
+    setArticle((a) => (a ? { ...a, comment_count: Math.max(0, update(a.comment_count || 0)) } : a))
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -62,17 +71,24 @@ function NewsArticle() {
         const data = await newsRepository.getArticleById(id)
         if (cancelled) return
         setArticle(data || null)
-        // Fire-and-forget view counter — never let it block or blank the page.
-        if (data) supabase.rpc('increment_news_view', { news_id: data.id }).then(() => {}).catch(() => {})
+        setMine(null)
+        if (data?.status === 'approved') {
+          // One view per reader and day, counted by the database (record_news_view); never blocks or blanks the page.
+          newsRepository.recordView(data.id, user ? null : readerKey())
+            .then((r) => { if (!cancelled && r && typeof r.view_count === 'number') setArticle((a) => (a && a.id === data.id ? { ...a, view_count: r.view_count } : a)) })
+            .catch((err) => console.error('[news] could not record the view:', err))
+          if (user) {
+            newsRepository.getEngagement(data.id)
+              .then((e) => { if (!cancelled && e) applyEngagement(data.id, e) })
+              .catch((err) => console.error('[news] could not load your likes and bookmarks:', err))
+          }
+        }
 
         // A few more approved stories to show at the bottom
         const moreData = await newsRepository.getMoreApprovedNews(id)
         if (!cancelled) setMore(moreData || [])
         setLoading(false)
         window.scrollTo(0, 0)
-
-        // Engagement data
-        loadEngagement()
       } catch (e) {
         console.error('News article load failed:', e)
         if (!cancelled) { setError(true); setLoading(false) }
@@ -80,161 +96,19 @@ function NewsArticle() {
     }
     load()
     return () => { cancelled = true }
-  }, [id, retryKey])
+    // `user` is read through its id: a new object for the same reader must not reload the story.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, retryKey, user?.id, applyEngagement])
 
-  async function loadEngagement() {
-    const [likeRes, commentRes, repostRes] = await Promise.all([
-      newsRepository.getReactionsByNewsId(id),
-      newsRepository.getCommentsByNewsId(id),
-      newsRepository.getRepostsByNewsId(id),
-    ])
-    setLikes(likeRes || [])
-    setComments(commentRes || [])
-    setReposts(repostRes || [])
-    if (user) {
-      const sv = await newsRepository.getSavedNewsForUser(id, user.id)
-      setSaved(!!sv)
-    }
+  function giftSent() {
+    newsRepository.getEngagement(article.id)
+      .then((e) => { if (e) applyEngagement(article.id, e) })
+      .catch((err) => console.error('[news] could not refresh the gift count:', err))
   }
 
-  const likeCount = likes.length
-  const userLiked = user && likes.some(l => l.user_id === user.id)
-  const repostCount = reposts.length
-  const userReposted = user && reposts.some(r => r.user_id === user.id)
-
-  // Same fallback as the feed's share (utils/share.js): Web Share where it
-  // exists, clipboard everywhere else, and the user is told which happened.
-  // The article's link, never its hero image file: the link's preview card shows the image (api/_handlers/og.js).
-  async function shareArticle() {
-    const text = article.subtitle ? `${article.headline}: ${toShareText(article.subtitle)}` : article.headline
-    const result = await shareOrCopy({ title: article.headline, text, url: newsShareUrl(article) })
-    if (result === 'copied') setShareMsg('Link copied. Paste it anywhere to share.')
-    if (result === 'failed') setShareMsg("This browser won't let us share or copy from here.")
-    if (result === 'copied' || result === 'failed') setTimeout(() => setShareMsg(''), 4000)
-  }
-
-  async function toggleLike() {
-    if (!user) { window.location.href = '/login'; return }
-    if (userLiked) {
-      const prev = likes
-      setLikes(prev => prev.filter(l => l.user_id !== user.id))
-      try {
-        await newsRepository.removeReaction(id, user.id)
-      } catch (err) {
-        setLikes(prev)
-        toast.show(err.message || 'Could not update like.', { type: 'error' })
-      }
-    } else {
-      const temp = { id: `t${Date.now()}`, user_id: user.id }
-      setLikes(prev => [...prev, temp])
-      try {
-        await newsRepository.addReaction(id, user.id)
-      } catch (err) {
-        setLikes(prev => prev.filter(l => l.id !== temp.id))
-        toast.show(err.message || 'Could not like.', { type: 'error' })
-        return
-      }
-      notify({ recipientId: article.author_id, actorId: user.id, type: 'news_like', message: 'liked your article', link: `/news/${article.id}`, postId: article.id })
-    }
-  }
-
-  async function toggleSave() {
-    if (!user) { window.location.href = '/login'; return }
-    if (saved) {
-      setSaved(false)
-      try {
-        await newsRepository.removeSavedNews(id, user.id)
-      } catch (err) {
-        setSaved(true)
-        toast.show(err.message || 'Could not unsave.', { type: 'error' })
-      }
-    } else {
-      setSaved(true)
-      try {
-        await newsRepository.addSavedNews(id, user.id)
-      } catch (err) {
-        setSaved(false)
-        toast.show(err.message || 'Could not save.', { type: 'error' })
-      }
-    }
-  }
-
-  // Self-contained news repost (20260816_news_reposts.sql). Unlike the feed's
-  // classic repost there is no 🔁 feed-post half — news lives in its own table
-  // and UI, so the reference row + count are the whole feature. Optimistic
-  // like the like/save toggles; the insert returns the real row so undo has a
-  // valid id to delete. The unique constraint news_reposts_news_user_uniq
-  // makes a double-tap idempotent at the DB level.
-  async function toggleRepost() {
+  function openGift() {
     if (!user) { navigate('/login'); return }
-    const existing = reposts.find(r => r.user_id === user.id)
-    if (existing) {
-      setReposts(prev => prev.filter(r => r.user_id !== user.id))
-      try {
-        await newsRepository.removeRepost(existing.id)
-      } catch (err) {
-        setReposts(prev => [...prev, existing])
-        toast.show('Could not undo repost right now.', { type: 'error' })
-        return
-      }
-      toast.show('Repost removed', { type: 'info' })
-    } else {
-      const temp = { id: `temp_${Date.now()}`, user_id: user.id }
-      setReposts(prev => [...prev, temp])
-      try {
-        const data = await newsRepository.addRepost(id, user.id)
-        setReposts(prev => prev.map(r => (r.id === temp.id ? data : r)))
-        toast.show('Reposted', { type: 'success' })
-      } catch (err) {
-        setReposts(prev => prev.filter(r => r.id !== temp.id))
-        toast.show('Could not repost right now.', { type: 'error' })
-      }
-    }
-  }
-
-  async function addComment() {
-    const text = commentDraft.trim()
-    if (!text) return
-    if (!user) { window.location.href = '/login'; return }
-    if (postingComment) return
-    setPostingComment(true)
-    try {
-      await newsRepository.addComment(id, user.id, text)
-      const data = await newsRepository.getCommentsByNewsId(id)
-      setComments(data || [])
-      setCommentDraft('')
-    } catch (err) {
-      toast.show(err.message || 'Could not post comment.', { type: 'error' })
-    } finally {
-      setPostingComment(false)
-    }
-    notify({ recipientId: article.author_id, actorId: user.id, type: 'news_comment', message: 'commented on your article', link: `/news/${article.id}`, postId: article.id })
-  }
-
-  async function deleteComment(cid) {
-    const prev = comments
-    setComments(prev => prev.filter(c => c.id !== cid))
-    try {
-      await newsRepository.deleteComment(cid, user.id)
-    } catch (err) {
-      setComments(prev)
-      toast.show(err.message || 'Could not delete comment.', { type: 'error' })
-    }
-  }
-
-  function timeAgoShort(dateStr) {
-    const diff = Math.floor((Date.now() - new Date(dateStr)) / 1000)
-    if (diff < 60) return 'now'
-    if (diff < 3600) return `${Math.floor(diff / 60)}m`
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h`
-    return `${Math.floor(diff / 86400)}d`
-  }
-
-  function formatCount(n) {
-    n = n || 0
-    if (n < 1000) return `${n}`
-    if (n < 1000000) return `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`.replace('.0k', 'k')
-    return `${(n / 1000000).toFixed(1)}M`.replace('.0M', 'M')
+    setGifting(true)
   }
 
   function formatDate(dateStr) {
@@ -340,13 +214,17 @@ function NewsArticle() {
           )
           : <span />}
         <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.12em', color: theme.tealDeep, textTransform: 'uppercase' }}>CareFind Health News</span>
+        {article.status === 'approved' ? (
         <button
-          onClick={shareArticle}
+          type="button"
+          onClick={() => setShareOpen(true)}
+          aria-haspopup="dialog"
           aria-label="Share this article"
           style={{ width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', color: theme.gray500, cursor: 'pointer' }}
         >
           <Share2 size={17} aria-hidden="true" />
         </button>
+        ) : <span />}
       </div>
 
       <div style={{ padding: '20px 18px 0' }}>
@@ -408,128 +286,41 @@ function NewsArticle() {
         <span style={{ fontSize: 18, color: theme.tealDeep, fontWeight: 900 }}>■</span>
       </div>
 
-      {/* Engagement bar — same shape, order and classes as the feed's post
-          card (SCREEN_PATTERNS.md 36): reading actions left, keeping and
-          supporting right. The icons used to be hand-drawn SVG copies of
-          lucide glyphs with hardcoded colours and no labels. */}
-      <div className="cf-eng-row" style={{ padding: '4px 18px', borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}`, margin: '8px 0' }}>
-        <div className="cf-eng-group">
-          <button
-            className="cf-eng-item"
-            onClick={toggleLike}
-            aria-pressed={userLiked}
-            aria-label={userLiked ? 'Unlike this article' : 'Like this article'}
-            style={{ color: userLiked ? theme.danger : theme.gray500 }}
-          >
-            <Heart size={18} aria-hidden="true" fill={userLiked ? theme.danger : 'none'} />
-            {likeCount > 0 && <span>{formatCount(likeCount)} {likeCount === 1 ? 'like' : 'likes'}</span>}
-          </button>
-
-          <button
-            className="cf-eng-item"
-            onClick={() => setCommentsOpen(!commentsOpen)}
-            aria-expanded={commentsOpen}
-            aria-label="Comments on this article"
-            style={{ color: theme.gray500 }}
-          >
-            <MessageCircle size={18} aria-hidden="true" />
-            <span>{comments.length ? formatCount(comments.length) : 'Comment'}</span>
-          </button>
-
-          <button className="cf-eng-item" onClick={shareArticle} aria-label="Share this article" style={{ color: theme.gray500 }}>
-            <Share2 size={18} aria-hidden="true" />
-            <span>Share</span>
-          </button>
-
-          <button
-            className="cf-eng-item"
-            onClick={() => (user ? toggleRepost() : navigate('/login'))}
-            aria-pressed={userReposted}
-            aria-label={userReposted ? 'Undo repost' : 'Repost this article'}
-            style={{ color: userReposted ? theme.tealDeep : theme.gray500 }}
-          >
-            <Repeat2 size={18} aria-hidden="true" />
-            {repostCount > 0 && (
-              <span>{formatCount(repostCount)} {repostCount === 1 ? 'repost' : 'reposts'}</span>
-            )}
-          </button>
+      {/* Engagement row: the same component, order and shape as on the News list (NewsEngagementBar). Only a
+          published story can be liked, shared, commented on or gifted; a writer previewing their own pending story
+          sees none of it. */}
+      {article.status === 'approved' && (
+        <div style={{ padding: '0 18px', borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}`, margin: '8px 0' }}>
+          <NewsEngagementBar
+            article={article}
+            user={user}
+            mine={mine}
+            commentsOpen={commentsOpen}
+            onComments={() => setCommentsOpen((o) => !o)}
+            onGift={openGift}
+            onChange={(answer) => applyEngagement(article.id, answer)}
+            shareOpen={shareOpen}
+            onShareOpenChange={setShareOpen}
+          />
         </div>
-
-        <div className="cf-eng-group">
-          {article.view_count > 0 && (
-            <span className="cf-eng-meta" style={{ color: theme.gray400 }}>
-              <Eye size={15} aria-hidden="true" /> {formatCount(article.view_count)}
-            </span>
-          )}
-
-          <button
-            className="cf-eng-item"
-            onClick={() => (user ? setGifting(true) : navigate('/login'))}
-            aria-label="Send a gift to the author"
-            style={{ color: theme.tealDeep }}
-          >
-            <Gift size={18} aria-hidden="true" />
-          </button>
-
-          <button
-            className="cf-eng-item"
-            onClick={toggleSave}
-            aria-pressed={saved}
-            aria-label={saved ? 'Remove from saved' : 'Save this article'}
-            style={{ color: saved ? theme.tealDeep : theme.gray500 }}
-          >
-            <Bookmark size={18} aria-hidden="true" fill={saved ? theme.tealDeep : 'none'} />
-          </button>
-        </div>
-      </div>
-
-      {shareMsg && (
-        <p role="status" aria-live="polite" style={{ margin: '0 18px 8px', fontSize: 12.5, color: theme.gray500, fontFamily: theme.fontFamily }}>
-          {shareMsg}
-        </p>
       )}
 
       <Toast msg={toast.msg} type={toast.type} />
 
-      {/* Comments section */}
-      {commentsOpen && (
-        <div style={{ padding: '4px 18px 8px', fontFamily: theme.fontFamily }}>
-          <p style={{ margin: '0 0 12px 0', fontSize: 13, fontWeight: 800, color: theme.navy }}>Comments ({comments.length})</p>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 14, alignItems: 'center' }}>
-            {!user ? (
-              <Link to="/login" style={{ flex: 1, padding: 10, fontSize: 13, border: `1px solid ${theme.border}`, borderRadius: 20, boxSizing: 'border-box', textAlign: 'center', background: theme.bg, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none', display: 'block' }}>Log in to comment</Link>
-            ) : (
-              <>
-                <input value={commentDraft} onChange={(e) => setCommentDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addComment() }} placeholder="Add a comment…" style={{ flex: 1, padding: 10, fontSize: 13, border: `1px solid ${theme.border}`, borderRadius: 20, boxSizing: 'border-box' }} />
-                <button onClick={addComment} disabled={postingComment || !commentDraft.trim()} style={{ padding: '0 16px', background: postingComment || !commentDraft.trim() ? theme.gray300 : theme.tealDeep, color: '#fff', border: 'none', borderRadius: 20, fontWeight: 800, fontSize: 13, opacity: postingComment ? 0.7 : 1, cursor: postingComment ? 'not-allowed' : 'pointer', minHeight: 38 }}>{postingComment ? 'Posting…' : 'Post'}</button>
-              </>
-            )}
-          </div>
-          {comments.length === 0 && <p style={{ fontSize: 12.5, color: theme.textLight }}>Be the first to comment.</p>}
-          {comments.map((c) => (
-            <div key={c.id} style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
-              <div style={{ width: 34, height: 34, borderRadius: '50%', background: theme.tealDeep, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: 13, flexShrink: 0 }}>
-                {(c.profiles?.full_name?.[0] || c.profiles?.display_name?.[0] || '?').toUpperCase()}
-              </div>
-              <div style={{ flex: 1 }}>
-                <p style={{ margin: '0 0 2px 0', fontSize: 12.5 }}>
-                  <strong style={{ color: theme.navy }}>{c.profiles?.full_name || c.profiles?.display_name || 'User'}</strong>
-                  {<VerifiedBadge profile={c.profiles} size={12} style={{ marginLeft: 3 }} />}
-                  <span style={{ color: theme.textLight, marginLeft: 6, fontWeight: 500 }}>{timeAgoShort(c.created_at)}</span>
-                </p>
-                <div style={{ margin: 0, fontSize: 13.5, color: theme.textMid, lineHeight: 1.4 }}>{renderMarkdown(c.content)}</div>
-              </div>
-              {user && c.user_id === user.id && (
-                <button onClick={() => deleteComment(c.id)} aria-label="Delete comment" style={{ background: 'none', border: 'none', color: theme.gray400, display: 'flex', alignItems: 'center', padding: 4, cursor: 'pointer' }}><X size={14} aria-hidden="true" /></button>
-              )}
-            </div>
-          ))}
-        </div>
+      {article.status === 'approved' && commentsOpen && (
+        <NewsComments
+          newsId={article.id}
+          user={user}
+          toast={toast}
+          onCountChange={commentCountChanged}
+          autoFocus={searchParams.get('comments') === '1' && !!user}
+        />
       )}
 
       {/* Gift panel */}
-      {gifting && (
-        <GiftPanel postId={article.id} recipientId={article.author_id} onClose={() => setGifting(false)} />
+      {/* Gifts go to a writer the reader picks (the lead writer by default), through the coin ledger (send_gift). */}
+      {gifting && article.status === 'approved' && (
+        <GiftPanel newsId={article.id} recipients={authors.filter((a) => a.id)} onClose={() => setGifting(false)} onSent={giftSent} />
       )}
 
       <ConfirmDialog
@@ -541,7 +332,7 @@ function NewsArticle() {
         confirmLabel={leaving ? 'Removing…' : 'Remove my name'}
       />
 
-      {article.author_id && <SupportPrompt onGift={() => user ? setGifting(true) : (window.location.href = '/login')} creatorName="this article" />}
+      {article.author_id && article.status === 'approved' && <SupportPrompt onGift={openGift} creatorName="this article" />}
 
       {/* More news (mobile inline; desktop shows this in the sidebar instead) */}
       {isMobile && more.length > 0 && (

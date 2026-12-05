@@ -14,6 +14,10 @@ const GIFT_REFUSALS = {
   invalid_coins: 'Choose a gift of at least one CareCoin.',
   recipient_not_found: 'This person can no longer receive gifts.',
   unauthorized: 'Please log in again to send a gift.',
+  // A gift on a News story (send_gift p_news_id, carefind_20270305_news_engagement.sql).
+  not_an_author: 'Gifts on a story go to its writers. Choose one of them.',
+  news_not_found: 'This story is no longer published, so it cannot receive gifts.',
+  invalid_target: 'This gift could not be linked to the story. Please try again.',
 }
 function giftFailureMessage(result, error) {
   return GIFT_REFUSALS[result] || 'Could not send gift: ' + (error?.message || result)
@@ -77,13 +81,26 @@ function GiftAnimation({ gift, onDone }) {
   )
 }
 
-function GiftPanel({ postId, recipientId, onClose }) {
+// Feed posts, people and live shows pass `postId` and `recipientId`. A News story passes `newsId` and `recipients`
+// (its lead writer first, then its co-authors: [{ id, name, role }]); the reader picks who receives the gift, the lead
+// writer by default, and the database checks that the person is credited on that published story. `onSent` is told
+// after a gift went through.
+function GiftPanel({ postId, recipientId, newsId, recipients, onClose, onSent }) {
   const { user } = useAuth()
+  const choices = newsId ? (recipients || []).filter((r) => r?.id && r.id !== user?.id) : []
+  const [chosenId, setChosenId] = useState(choices[0]?.id || null)
+  const target = newsId ? chosenId : recipientId
   const [wallet, setWallet] = useState(null)
   const [selected, setSelected] = useState(GIFTS[0])
   const [sending, setSending] = useState(false)
   const [animation, setAnimation] = useState(null)
   const { msg: toastMsg, type: toastType, actionLabel: toastActionLabel, onAction: toastOnAction, show: showToast } = useToast()
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose?.() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   useEffect(() => {
     async function loadWallet() {
@@ -104,15 +121,22 @@ function GiftPanel({ postId, recipientId, onClose }) {
       showToast('Not enough CareCoins. Top up your wallet first.', { type: 'warning' })
       return
     }
+    if (!target) {
+      showToast(newsId ? 'There is no one on this story who can receive a gift.' : 'This person can no longer receive gifts.', { type: 'warning' })
+      return
+    }
     setSending(true)
 
-    const { data: result, error } = await supabase.rpc('send_gift', {
-      p_recipient: recipientId,
+    // p_news_id is sent only for a story, so other callers keep the exact call they made before it existed.
+    const args = {
+      p_recipient: target,
       p_coins: selected.coins,
       p_gift_type: selected.name,
       p_gift_emoji: selected.emoji,
-      p_post_id: postId,
-    })
+      p_post_id: newsId ? null : postId,
+    }
+    if (newsId) args.p_news_id = newsId
+    const { data: result, error } = await supabase.rpc('send_gift', args)
 
     if (error || result !== 'ok') {
       showToast(giftFailureMessage(result, error), { type: result === 'insufficient' ? 'warning' : 'error' })
@@ -125,13 +149,14 @@ function GiftPanel({ postId, recipientId, onClose }) {
     // notification must never look like a failed gift (the RPC already
     // moved the coins).
     notify({
-      recipientId,
+      recipientId: target,
       actorId: user.id,
       type: 'gift',
-      message: `sent you a ${selected.emoji} ${selected.name} gift`,
-      link: postId ? `/feed` : `/u/${recipientId}`,
-      postId,
+      message: newsId ? `sent you a ${selected.emoji} ${selected.name} gift for your story` : `sent you a ${selected.emoji} ${selected.name} gift`,
+      link: newsId ? `/news/${newsId}` : postId ? `/feed` : `/u/${recipientId}`,
+      postId: newsId ? undefined : postId,
     })
+    onSent?.({ recipientId: target, coins: selected.coins })
     setAnimation(selected)
     setSending(false)
   }
@@ -152,12 +177,44 @@ function GiftPanel({ postId, recipientId, onClose }) {
       {animation && <GiftAnimation gift={animation} onDone={() => { setAnimation(null); onClose() }} />}
 
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Send a gift"
         style={{ position: 'fixed', bottom: 0, left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: 480, background: '#1e293b', borderRadius: '24px 24px 0 0', padding: '20px 16px 40px 16px', zIndex: 500 }}
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ width: 36, height: 4, background: '#475569', borderRadius: 2, margin: '0 auto 16px auto' }} />
         <p style={{ color: '#fff', fontWeight: 800, fontSize: 15, textAlign: 'center', margin: '0 0 4px 0' }}>Send a Gift 🎁</p>
         <p style={{ color: '#64748b', fontSize: 12, textAlign: 'center', margin: '0 0 16px 0' }}>Gifts convert to real naira earnings</p>
+
+        {newsId && (
+          <div role="group" aria-label="Send the gift to" style={{ marginBottom: 14 }}>
+            <p style={{ margin: '0 0 6px 0', fontSize: 11, color: theme.slateMuted, fontWeight: 700 }}>Send to</p>
+            {choices.length === 0 ? (
+              <p style={{ margin: 0, fontSize: 12.5, color: '#cbd5e1' }}>You are the only writer on this story.</p>
+            ) : (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {choices.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setChosenId(r.id)}
+                    aria-pressed={chosenId === r.id}
+                    style={{
+                      minHeight: 36, padding: '0 12px', borderRadius: 18, cursor: 'pointer',
+                      background: chosenId === r.id ? '#0f2a2a' : theme.slate,
+                      border: `2px solid ${chosenId === r.id ? theme.tealBright : 'transparent'}`,
+                      color: '#fff', fontSize: 12.5, fontWeight: 700,
+                    }}
+                  >
+                    {r.name}
+                    <span style={{ color: theme.slateMuted, fontWeight: 600, marginLeft: 6 }}>{r.role === 'lead' ? 'Lead writer' : 'Co-author'}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: theme.slate, borderRadius: 12, padding: '10px 14px', marginBottom: 16 }}>
           <div>
@@ -173,7 +230,10 @@ function GiftPanel({ postId, recipientId, onClose }) {
           {GIFTS.map((g) => (
             <button
               key={g.name}
+              type="button"
               onClick={() => setSelected(g)}
+              aria-pressed={selected.name === g.name}
+              aria-label={`${g.name}, ${g.coins} CareCoin${g.coins === 1 ? '' : 's'}`}
               style={{
                 background: selected.name === g.name ? '#0f2a2a' : theme.slate,
                 border: `2px solid ${selected.name === g.name ? theme.tealBright : 'transparent'}`,
@@ -190,7 +250,7 @@ function GiftPanel({ postId, recipientId, onClose }) {
 
         <button
           onClick={sendGift}
-          disabled={sending || (wallet?.balance || 0) < selected.coins}
+          disabled={sending || !target || (wallet?.balance || 0) < selected.coins}
           style={{
             width: '100%', padding: 14,
             background: (wallet?.balance || 0) < selected.coins ? '#334155' : 'linear-gradient(135deg, #f97316, #db2777)',
