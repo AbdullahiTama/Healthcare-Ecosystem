@@ -16,10 +16,12 @@ import BottomNav from '../../components/BottomNav.jsx'
 import ArticleBody from './ArticleBody.jsx'
 import GiftPanel from '../subscriptions-monetization/GiftPanel.jsx'
 import SupportPrompt from '../../components/SupportPrompt.jsx'
-import { Loading, Toast, useToast } from '../../components/ui'
+import { ConfirmDialog, Loading, Toast, useToast } from '../../components/ui'
 import { renderMarkdown } from '../social-feed/markdown.jsx'
 import VerifiedBadge from '../../components/VerifiedBadge.jsx'
 import { idFromParam } from '../../lib/seo/slugs.js'
+import { articleAuthors } from '../../lib/newsAuthors.js'
+import Byline from './Byline.jsx'
 import { newsPage } from '../../lib/seo/pages.js'
 import { useSeoPage, appSiteUrl } from '../../lib/seo/useSeo.js'
 
@@ -48,6 +50,8 @@ function NewsArticle() {
   const [shareMsg, setShareMsg] = useState('')
   const [error, setError] = useState(false)
   const [retryKey, setRetryKey] = useState(0)
+  const [leaveOpen, setLeaveOpen] = useState(false)
+  const [leaving, setLeaving] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -239,8 +243,22 @@ function NewsArticle() {
     return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
   }
 
-  function authorName(a) {
-    return a?.profiles?.full_name || a?.profiles?.display_name || 'CareFind Contributor'
+  // A credited co-author can take their name off the story (leave_news_byline); the lead writer is told.
+  async function leaveByline() {
+    if (leaving) return
+    setLeaving(true)
+    try {
+      const result = await newsRepository.leaveByline(article.id)
+      const remaining = new Set((result?.contributors || []).map((c) => c.user_id))
+      setArticle((a) => ({ ...a, news_contributors: (a.news_contributors || []).filter((c) => remaining.has(c.user_id)) }))
+      setLeaveOpen(false)
+      toast.show('Your name was removed from this story.', { type: 'success' })
+    } catch (err) {
+      console.error('[news] could not remove the co-author credit:', err)
+      toast.show(err?.message || 'Could not remove your name. Try again.', { type: 'error' })
+    } finally {
+      setLeaving(false)
+    }
   }
 
   if (loading) return <Loading />
@@ -263,6 +281,8 @@ function NewsArticle() {
 
   // Allow article author to view their own pending/rejected submissions
   const isAuthor = user && article && article.author_id === user.id
+  const authors = articleAuthors(article)
+  const isCoauthor = !!user && authors.some((a) => a.role === 'coauthor' && a.id === user.id)
   if (!article || (article.status !== 'approved' && !isAuthor)) {
     const notFoundContent = (
       <div style={isMobile ? { fontFamily: theme.fontFamily, maxWidth: 480, margin: '0 auto', paddingBottom: 'calc(90px + env(safe-area-inset-bottom))' } : { fontFamily: theme.fontFamily }}>
@@ -352,21 +372,17 @@ function NewsArticle() {
           </p>
         )}
 
-        {/* Byline */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0', borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}`, marginBottom: 18, fontFamily: theme.fontFamily }}>
-          <div style={{ width: 38, height: 38, borderRadius: '50%', background: theme.tealDeep, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 900, fontSize: 15 }}>
-            {(authorName(article)[0] || 'C').toUpperCase()}
+        {/* Byline: the lead writer and every co-author, linked to their profiles */}
+        <Byline authors={authors} date={formatDate(article.published_at || article.created_at)} />
+
+        {isCoauthor && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '-8px 0 18px', padding: '8px 12px', borderRadius: 10, background: theme.tealMist, fontFamily: theme.fontFamily, fontSize: 12.5, color: theme.tealDeep }}>
+            <span style={{ flex: 1, minWidth: 180 }}>You are credited as a co-author of this story.</span>
+            <button type="button" onClick={() => setLeaveOpen(true)} style={{ minHeight: 36, padding: '0 12px', borderRadius: 8, border: `1px solid ${theme.tealDeep}`, background: '#fff', color: theme.tealDeep, fontSize: 12, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
+              Remove my name
+            </button>
           </div>
-          <div>
-            <p style={{ margin: 0, fontSize: 13, fontWeight: 800, color: theme.navy }}>
-              By {authorName(article)}
-              {<VerifiedBadge profile={article.profiles} size={14} style={{ marginLeft: 4 }} />}
-            </p>
-            <p style={{ margin: 0, fontSize: 12, color: theme.textLight }}>
-              {formatDate(article.published_at || article.created_at)}
-            </p>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Hero image */}
@@ -515,6 +531,15 @@ function NewsArticle() {
       {gifting && (
         <GiftPanel postId={article.id} recipientId={article.author_id} onClose={() => setGifting(false)} />
       )}
+
+      <ConfirmDialog
+        show={leaveOpen}
+        onClose={() => !leaving && setLeaveOpen(false)}
+        onConfirm={leaveByline}
+        title="Remove your name from this story?"
+        consequence="Your name and photo are taken off this story's byline for everyone, and the lead writer is told. Only a CareFind editor can credit you again."
+        confirmLabel={leaving ? 'Removing…' : 'Remove my name'}
+      />
 
       {article.author_id && <SupportPrompt onGift={() => user ? setGifting(true) : (window.location.href = '/login')} creatorName="this article" />}
 

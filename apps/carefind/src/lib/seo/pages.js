@@ -10,6 +10,7 @@ import { SITE_NAME, COUNTRY, CURRENCY, absolute } from './site.js'
 import { businessPath, professionalPath, newsPath, postPath, medicinePath, medicineName } from './slugs.js'
 import { canShowPrice, isRxRestricted } from '../priceVisibility.js'
 import { plainTextFromContent, titleFromContent, truncate } from '../openGraph.js'
+import { articleAuthors, bylineText } from '../newsAuthors.js'
 
 export const INDEX = 'index, follow, max-image-preview:large, max-snippet:-1'
 export const NOINDEX = 'noindex, follow'
@@ -231,8 +232,13 @@ export function professionalPage(siteUrl, profile) {
 export const isPublicNews = (n) => !!n && n.status === 'approved'
 export const isPublicArticlePost = (p) => !!p && p.post_type === 'article' && !p.repost_of && !p.subscriber_only && !p.is_premium
 
-function articleModel(siteUrl, { path, headline, subtitle, body, image, published, modified, authorName, type }) {
+// authors: [{ name, path? }] in byline order (lead writer first). A crawler page names everyone; the app's header
+// shortens long lists, its "All authors" list does not.
+function articleModel(siteUrl, { path, headline, subtitle, body, image, published, modified, authors = [], type }) {
   const url = absolute(siteUrl, path)
+  const people = authors.filter((a) => a && a.name)
+  const authorName = bylineText(people.map((a) => a.name), { max: Infinity }) || null
+  const personLd = people.map((a) => ({ '@type': 'Person', name: a.name, ...(a.path ? { url: absolute(siteUrl, a.path) } : {}) }))
   const text = plainTextFromContent(body)
   const description = truncate(subtitle || text, DESC)
   const paragraphs = (subtitle ? [subtitle] : []).concat(splitParagraphs(body))
@@ -244,7 +250,7 @@ function articleModel(siteUrl, { path, headline, subtitle, body, image, publishe
     jsonLd: [{ '@context': 'https://schema.org', '@type': type, '@id': url + '#article', headline: truncate(headline, 110), description,
       mainEntityOfPage: url, url, ...(image ? { image: [image] } : {}),
       ...(published ? { datePublished: published } : {}), ...(modified || published ? { dateModified: modified || published } : {}),
-      ...(authorName ? { author: { '@type': 'Person', name: authorName } } : {}), publisher: publisherLd(siteUrl),
+      ...(personLd.length ? { author: personLd.length === 1 ? personLd[0] : personLd } : {}), publisher: publisherLd(siteUrl),
       inLanguage: 'en-NG' }, breadcrumbLd(siteUrl, crumbs)],
   }
 }
@@ -257,17 +263,29 @@ function splitParagraphs(body) {
   return parts.length ? parts : [flat]
 }
 
-export function newsPage(siteUrl, article, { authorName } = {}) {
+// authors: [{ name, path? }] (the crawler passes them: a story posted as a business is credited to the business).
+// Without it, the authors come from the article row as the app reads it (profiles + news_contributors).
+export function newsPage(siteUrl, article, { authors } = {}) {
   if (!isPublicNews(article)) return unavailablePage(siteUrl, article?.id ? `/news/${article.id}` : '/news', 'article')
+  const credited = authors || (article.profiles || article.news_contributors ? articleAuthors(article).map(personRef) : [])
   return articleModel(siteUrl, { path: newsPath(article), headline: article.headline || 'CareFind news', subtitle: article.subtitle, body: article.body,
-    image: httpUrl(article.hero_image_url), published: article.published_at || article.created_at, modified: article.updated_at, authorName, type: 'NewsArticle' })
+    image: httpUrl(article.hero_image_url), published: article.published_at || article.created_at, modified: article.updated_at, authors: credited, type: 'NewsArticle' })
+}
+
+// A byline entry for a page model: the member's name, and their profile page when that page is public to crawlers
+// (verified professionals only, professionalPage), so structured data never points at a noindex page.
+export function personRef(author) {
+  if (!author?.name) return null
+  const linkable = author.id && author.profile?.is_verified
+  return { name: author.name, path: linkable ? professionalPath({ id: author.id, full_name: author.name, specialty: author.profile.specialty, verification_label: author.profile.verification_label }) : null }
 }
 
 export function articlePostPage(siteUrl, post, { authorName } = {}) {
   if (!isPublicArticlePost(post)) return null   // not an article: the caller falls back to the post's preview card
   const headline = titleFromContent(post.content, 'Article on CareFind')
   return articleModel(siteUrl, { path: postPath(post, headline), headline, body: post.content,
-    image: httpUrl(Array.isArray(post.image_urls) && post.image_urls[0]) || httpUrl(post.image_url), published: post.created_at, modified: post.updated_at, authorName, type: 'Article' })
+    image: httpUrl(Array.isArray(post.image_urls) && post.image_urls[0]) || httpUrl(post.image_url), published: post.created_at, modified: post.updated_at,
+    authors: authorName ? [{ name: authorName }] : [], type: 'Article' })
 }
 
 // ── Hubs: home, directory, news index (crawl paths to every page) ────────────────────────────────────────────────

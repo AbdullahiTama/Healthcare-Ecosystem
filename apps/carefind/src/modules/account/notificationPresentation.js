@@ -46,6 +46,10 @@ const SYSTEM = {
   // the writer can edit and resubmit.
   news_approved:        { iconKey: 'news', tone: 'success', headline: () => 'Your story is published' },
   news_rejected:        { iconKey: 'news', tone: 'warning', headline: () => 'Your story was not approved' },
+  // Co-authors (carefind_20270304): a member credited on a story is told when it is published; the lead writer is
+  // told when a co-author removes their name. The stored sentence names the story (and the co-author).
+  news_coauthor_published: { iconKey: 'news', tone: 'success', headline: () => 'You are credited on a published story' },
+  news_coauthor_left:   { iconKey: 'news', tone: 'info',    headline: () => 'A co-author removed their name' },
 }
 
 // Icon and tint for rows another member wrote.

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import NewsArticle from './NewsArticle.jsx'
+import { accessibleText } from '../../test/accessibleText.js'
 
 // Queue-based supabase mock. Each awaited query resolves with the next queued
 // result, in the order NewsArticle makes them: [article, more-news,
@@ -55,7 +56,7 @@ vi.mock('./repositories', () => {
       getPendingNewsByAuthor: () => shift(),
       getArticleById: () => shift(),
       getMoreApprovedNews: () => shift(),
-      insertArticle: (article) => fromTable('news').insert(article),
+      leaveByline: (id) => shift(),
       getReactionsByNewsId: () => shift(),
       getReactionForUser: () => shift(),
       addReaction: (newsId, userId) => mutate(fromTable('news_reactions').insert({ news_id: newsId, user_id: userId })),
@@ -79,6 +80,9 @@ const notifyMock = vi.hoisted(() => vi.fn())
 vi.mock('../../services/notify.js', () => ({ notify: notifyMock }))
 const toastShow = vi.hoisted(() => vi.fn())
 vi.mock('../../components/ui', () => ({
+  ConfirmDialog: ({ show, title, consequence, confirmLabel, onConfirm, onClose }) => (show ? (
+    <div role="alertdialog" aria-label={title}><p>{consequence}</p><button onClick={onClose}>Cancel</button><button onClick={onConfirm}>{confirmLabel}</button></div>
+  ) : null),
   Loading: () => <div>Loading article…</div>,
   Toast: () => null,
   useToast: () => ({ msg: null, type: 'info', actionLabel: null, onAction: null, show: toastShow }),
@@ -159,7 +163,8 @@ describe('NewsArticle route /news/:id', () => {
     expect(screen.getByText('Loading article…')).toBeInTheDocument()
     expect(await screen.findByText('Test headline on malaria')).toBeInTheDocument()
     expect(screen.getByText('A short subtitle')).toBeInTheDocument()
-    expect(screen.getByText('By Dr Ada')).toBeInTheDocument()
+    expect(accessibleText(screen.getByText(/^By/))).toBe('By Dr AdaVerified Doctor')
+    expect(screen.getByRole('link', { name: 'Dr Ada' })).toHaveAttribute('href', '/u/dr-ada-verified-doctor-u1')
     expect(screen.getByTestId('article-body').textContent).toContain('malaria')
     // Share buttons present (header + engagement bar), not a blank page.
     expect(screen.getAllByRole('button', { name: /share this article/i }).length).toBeGreaterThan(0)
@@ -554,5 +559,64 @@ describe('NewsArticle route /news/:id', () => {
     await waitFor(() => expect(toastShow).toHaveBeenCalledWith('delete failed', { type: 'error' }))
     // comment restored
     expect(screen.getByText('To delete')).toBeInTheDocument()
+  })
+})
+
+describe('NewsArticle: several authors (Phase 3)', () => {
+  const DANIEL = '20000000-0000-4000-8000-000000000002'
+  const MARY = '30000000-0000-4000-8000-000000000003'
+  const withCoauthors = {
+    ...article,
+    news_contributors: [
+      { user_id: MARY, position: 2, display_name: 'Mary Eze', profiles: { id: MARY, full_name: 'Mary Eze' } },
+      { user_id: DANIEL, position: 1, display_name: 'Daniel Okafor', profiles: { id: DANIEL, full_name: 'Daniel Okafor', is_verified: true, specialty: 'Paediatrics' } },
+    ],
+  }
+  async function open(story = withCoauthors) {
+    h.ctrl.push({ data: story, error: null })
+    h.ctrl.push({ data: [], error: null })
+    h.ctrl.push(...emptyEngagement())
+    if (auth.user) h.ctrl.push({ data: null, error: null }) // saved check, signed-in readers only
+    renderArticle('art-1')
+    await screen.findByText('Test headline on malaria')
+  }
+
+  it('names the lead writer and the co-authors in order, each linked, with roles in the author list', async () => {
+    await open()
+    expect(accessibleText(screen.getByText(/^By/))).toBe('By Dr Ada, Daniel Okafor and Mary Eze')
+    expect(screen.getByRole('link', { name: 'Daniel Okafor' })).toHaveAttribute('href', `/u/daniel-okafor-paediatrics-${DANIEL}`)
+    fireEvent.click(screen.getByRole('button', { name: 'All authors (3)' }))
+    const roles = screen.getByRole('list', { name: 'Authors of this story' }).textContent
+    expect(roles).toMatch(/Dr Ada.*Lead writer.*Daniel Okafor.*Co-author.*Mary Eze.*Co-author/)
+  })
+
+  it('offers nothing to readers who are not credited', async () => {
+    auth.user = { id: 'reader-9' }
+    await open()
+    expect(screen.queryByRole('button', { name: 'Remove my name' })).toBeNull()
+  })
+
+  it('a credited co-author can remove their name, after confirming', async () => {
+    auth.user = { id: DANIEL }
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove my name' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Remove your name from this story?' })
+    expect(dialog).toHaveTextContent(/the lead writer is told/)
+    h.ctrl.push({ data: { id: 'art-1', contributors: [{ user_id: MARY, name: 'Mary Eze' }] }, error: null })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove my name' }))
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('Your name was removed from this story.', { type: 'success' }))
+    expect(accessibleText(screen.getByText(/^By/))).toBe('By Dr Ada and Mary Eze')
+    expect(screen.queryByRole('button', { name: 'Remove my name' })).toBeNull()
+  })
+
+  it('keeps the credit and says why when removing it fails', async () => {
+    auth.user = { id: DANIEL }
+    await open()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Remove my name' }))
+    h.ctrl.push({ error: new Error('You are not credited on this story.') })
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove my name' }))
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('You are not credited on this story.', { type: 'error' }))
+    expect(accessibleText(screen.getByText(/^By/))).toBe('By Dr Ada, Daniel Okafor and Mary Eze')
   })
 })

@@ -553,7 +553,7 @@ async function handleRequest(req, res) {
   async function authorProfiles(ids) {
     const unique = [...new Set(ids.filter(Boolean))]
     if (!unique.length) return {}
-    const { data, error } = await supabase.from('profiles').select('id, full_name, display_name, avatar_url').in('id', unique)
+    const { data, error } = await supabase.from('profiles').select('id, full_name, display_name, avatar_url, is_verified, verification_label, specialty').in('id', unique)
     if (error) console.error('[admin-auth] news author lookup failed:', error.message)
     return Object.fromEntries((data || []).map((p) => [p.id, p]))
   }
@@ -564,6 +564,34 @@ async function handleRequest(req, res) {
     const { data, error } = await supabase.from('admin_users').select('id, full_name, email').in('id', unique)
     if (error) console.error('[admin-auth] news reviewer lookup failed:', error.message)
     return Object.fromEntries((data || []).map((a) => [a.id, a.full_name || a.email || 'Admin']))
+  }
+
+  // Co-authors of the given stories (news_contributors, carefind_20270304), in byline order, keyed by story. A failed
+  // read is logged and gives none, so the review queue still opens (e.g. before that migration is applied).
+  async function newsCredits(newsIds) {
+    const unique = [...new Set(newsIds.filter(Boolean))]
+    if (!unique.length) return {}
+    const { data, error } = await supabase.from('news_contributors')
+      .select('news_id, user_id, position, display_name, added_by_user, added_by_admin, created_at')
+      .in('news_id', unique).order('position', { ascending: true })
+    if (error) {
+      console.error('[admin-auth] news co-author lookup failed:', error.message)
+      return {}
+    }
+    const byStory = {}
+    for (const c of data || []) (byStory[c.news_id] ||= []).push(c)
+    return byStory
+  }
+  const memberName = (p) => p?.full_name || p?.display_name || null
+
+  // Co-author ids from the panel: a list of distinct member ids, 10 at most. The database checks them again
+  // (existing members, not the lead writer) and records the change.
+  function parseContributors(value) {
+    if (!Array.isArray(value)) return { error: 'Co-authors must be a list of members.' }
+    if (value.length > 10) return { error: 'A story can have 10 co-authors at most.' }
+    if (!value.every((v) => typeof v === 'string' && NEWS_UUID_RE.test(v))) return { error: 'A co-author could not be found.' }
+    if (new Set(value.map((v) => v.toLowerCase())).size !== value.length) return { error: 'Each co-author can be added once.' }
+    return { ids: value }
   }
 
   // list_news: one page of stories in one status, with a headline/summary search and the count in every status.
@@ -596,8 +624,16 @@ async function handleRequest(req, res) {
       return n || 0
     }
     const [pending, approved, rejected] = await Promise.all(NEWS_STATUSES.map(countOf))
-    const profiles = await authorProfiles((data || []).map((n) => n.author_id))
-    const items = (data || []).map((n) => ({ ...n, profiles: profiles[n.author_id] || null }))
+    const credits = await newsCredits((data || []).map((n) => n.id))
+    const profiles = await authorProfiles([
+      ...(data || []).map((n) => n.author_id),
+      ...Object.values(credits).flat().map((c) => c.user_id),
+    ])
+    const items = (data || []).map((n) => ({
+      ...n,
+      profiles: profiles[n.author_id] || null,
+      contributors: (credits[n.id] || []).map((c) => ({ user_id: c.user_id, name: memberName(profiles[c.user_id]) || c.display_name })),
+    }))
     return res.status(200).json({
       data: items,
       total: count || 0,
@@ -608,7 +644,8 @@ async function handleRequest(req, res) {
   }
 
   // get_news: everything an editor needs to review one story — the full row (including the contact details authors
-  // give for the team only), the author, the verified phone on file, and the revision history.
+  // give for the team only), the author, the co-authors (with the name recorded when each was credited and who added
+  // them), the verified phone on file, and the revision history with the co-author list at each version.
   if (action === 'get_news') {
     const gate = await requireNewsEditor()
     if (gate.status) return res.status(gate.status).json({ error: gate.error })
@@ -621,27 +658,49 @@ async function handleRequest(req, res) {
     }
     if (!story) return res.status(404).json({ error: 'This story could not be found. It may have been deleted.' })
 
-    const [{ data: revisions, error: revError }, profiles, verification] = await Promise.all([
+    const [{ data: revisions, error: revError }, credits, verification] = await Promise.all([
       supabase.from('news_revisions')
-        .select('id, version, kind, actor_user_id, actor_admin_id, status, headline, note, created_at')
+        .select('id, version, kind, actor_user_id, actor_admin_id, status, headline, note, contributors, created_at')
         .eq('news_id', id).order('id', { ascending: false }).limit(50),
-      authorProfiles([story.author_id]),
+      newsCredits([id]),
       story.author_id
         ? supabase.from('verification_requests').select('phone').eq('user_id', story.author_id).not('phone', 'is', null).limit(1)
         : Promise.resolve({ data: [] }),
     ])
     if (revError) console.error('[admin-auth] get_news revisions failed:', revError.message)
-    const names = await adminNames([story.reviewed_by, ...(revisions || []).map((r) => r.actor_admin_id)])
+    const storyCredits = credits[id] || []
+    const profiles = await authorProfiles([story.author_id, ...storyCredits.map((c) => c.user_id), ...(revisions || []).map((r) => r.actor_user_id)])
+    const names = await adminNames([story.reviewed_by, ...(revisions || []).map((r) => r.actor_admin_id), ...storyCredits.map((c) => c.added_by_admin)])
     return res.status(200).json({
       story: { ...story, reviewed_by_name: story.reviewed_by ? names[story.reviewed_by] || 'Admin' : null },
       author: profiles[story.author_id] || null,
+      contributors: storyCredits.map((c) => {
+        const p = profiles[c.user_id]
+        return {
+          user_id: c.user_id,
+          position: c.position,
+          name: memberName(p) || c.display_name,
+          recorded_name: c.display_name,
+          avatar_url: p?.avatar_url || null,
+          is_verified: !!p?.is_verified,
+          verification_label: p?.verification_label || null,
+          specialty: p?.specialty || null,
+          added_by: c.added_by_admin ? `${names[c.added_by_admin] || 'Admin'} (editor)` : (c.added_by_user && c.added_by_user === story.author_id ? 'the lead writer' : null),
+          created_at: c.created_at,
+        }
+      }),
       verifiedPhone: verification?.data?.[0]?.phone || null,
-      revisions: (revisions || []).map((r) => ({ ...r, actor_admin_name: r.actor_admin_id ? names[r.actor_admin_id] || 'Admin' : null })),
+      revisions: (revisions || []).map((r) => ({
+        ...r,
+        actor_admin_name: r.actor_admin_id ? names[r.actor_admin_id] || 'Admin' : null,
+        actor_user_name: r.actor_user_id ? memberName(profiles[r.actor_user_id]) || 'A member' : null,
+      })),
     })
   }
 
-  // update_news / approve_news / reject_news: one review step. `fields` may hold headline, subtitle, body and
-  // hero_image_url only; `expectedVersion` refuses the write if the author changed the story in the meantime.
+  // update_news / approve_news / reject_news: one review step. `fields` may hold headline, subtitle, body,
+  // hero_image_url and contributors (co-author ids in byline order) only; `expectedVersion` refuses the write if the
+  // author changed the story (or its co-authors) in the meantime.
   if (action === 'update_news' || action === 'approve_news' || action === 'reject_news') {
     const gate = await requireNewsEditor()
     if (gate.status) return res.status(gate.status).json({ error: gate.error })
@@ -649,9 +708,14 @@ async function handleRequest(req, res) {
     if (!NEWS_UUID_RE.test(String(id || ''))) return res.status(400).json({ error: 'A valid story id is required' })
     const allowed = ['headline', 'subtitle', 'body', 'hero_image_url']
     const given = fields && typeof fields === 'object' && !Array.isArray(fields) ? fields : {}
-    const extra = Object.keys(given).filter((k) => !allowed.includes(k))
+    const extra = Object.keys(given).filter((k) => !allowed.includes(k) && k !== 'contributors')
     if (extra.length) return res.status(400).json({ error: `This field cannot be changed here: ${extra[0]}` })
     const p_fields = {}
+    if ('contributors' in given) {
+      const parsed = parseContributors(given.contributors)
+      if (parsed.error) return res.status(400).json({ error: parsed.error })
+      p_fields.contributors = parsed.ids
+    }
     for (const k of allowed) {
       if (k in given) {
         if (given[k] !== null && typeof given[k] !== 'string') return res.status(400).json({ error: `${k} must be text` })
@@ -685,8 +749,10 @@ async function handleRequest(req, res) {
     if (gate.status) return res.status(gate.status).json({ error: gate.error })
     const { id } = req.body
     if (!NEWS_UUID_RE.test(String(id || ''))) return res.status(400).json({ error: 'A valid story id is required' })
-    const { data: story, error: readError } = await supabase.from('news')
-      .select('id, headline, status, author_id, content_version, published_at').eq('id', id).maybeSingle()
+    const [{ data: story, error: readError }, credits] = await Promise.all([
+      supabase.from('news').select('id, headline, status, author_id, content_version, published_at').eq('id', id).maybeSingle(),
+      newsCredits([id]),
+    ])
     if (readError) {
       console.error('[admin-auth] delete_news read failed:', readError.message)
       return res.status(500).json({ error: 'Could not delete this story. Try again.' })
@@ -697,7 +763,10 @@ async function handleRequest(req, res) {
       action: 'news.delete',
       target_table: 'news',
       target_id: String(id),
-      before: { headline: story.headline, status: story.status, author_id: story.author_id, content_version: story.content_version, published_at: story.published_at },
+      before: {
+        headline: story.headline, status: story.status, author_id: story.author_id, content_version: story.content_version, published_at: story.published_at,
+        contributors: (credits[id] || []).map((c) => ({ user_id: c.user_id, name: c.display_name })),
+      },
       after: null,
     })
     if (auditError) {

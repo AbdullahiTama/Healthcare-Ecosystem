@@ -14,12 +14,15 @@ const PRO_ID = '1c6f2c4e-1111-4222-8333-944455556666'
 const MEMBER_ID = '2d6f2c4e-1111-4222-8333-944455556666'
 const POST_ID = '3e6f2c4e-1111-4222-8333-944455556666'
 const NOTE_ID = '4f6f2c4e-1111-4222-8333-944455556666'
+const NEWS_ID = '5a6f2c4e-1111-4222-8333-944455556666'
+const COAUTHOR_ID = '6b6f2c4e-1111-4222-8333-944455556666'
+const STORY = { id: NEWS_ID, headline: 'Measles cases rise in Kano', subtitle: null, body: 'Clinics ask parents to vaccinate.', hero_image_url: null, author_id: PRO_ID, status: 'approved', created_at: '2026-11-05T00:00:00Z', published_at: '2026-11-05T00:00:00Z', posting_as_business_id: null }
 const BUSINESS = { id: BIZ_ID, name: 'MedPlus Pharmacy', business_type: 'pharmacy', status: 'active', visible_on_carefind: true, city: 'Ikeja', state: 'Lagos', address: '12 Allen Avenue', phone: '08030000000', created_at: '2026-10-01T00:00:00Z', show_prices: true }
 const LISTING = { id: 'l1', name: 'Paracetamol 500mg', generic_name: 'Paracetamol', price: 300, show_price: true, stock: 10, created_at: '2026-11-01T00:00:00Z', business_id: BIZ_ID, businesses: { ...BUSINESS } }
 
 // A small PostgREST stand-in: answers by table and the filters the handlers use; `updated_at` is refused (400)
 // unless `hasUpdatedAt`, like the database before the carehub migration.
-let calls, hasUpdatedAt
+let calls, hasUpdatedAt, hasCredits
 const COLUMNS = Object.fromEntries(Object.entries({
   businesses: 'id,name,address,city,state,business_type,whatsapp,phone,website,hours,maps_link,cover_url,logo_url,description,status,visible_on_carefind,latitude,longitude,lat,lng,show_prices,created_at',
   carefind_products: 'id,business_id,owner_id,name,generic_name,category,emoji,image_url,description,whatsapp,sale_type,price_unit,min_purchase,seller_location,latitude,longitude,stock,list_on_carefind,created_at,rx_status,rx_restricted,price,show_price',
@@ -28,6 +31,7 @@ const COLUMNS = Object.fromEntries(Object.entries({
   posts: 'id,content,post_type,image_url,image_urls,subscriber_only,is_premium,repost_of,user_id,created_at',
   business_services: 'id,name,price_kobo,duration_minutes,is_active,business_id',
   reviews: 'id,rating,comment,created_at,user_id,business_id',
+  news_contributors: 'news_id,user_id,position,display_name',
 }).map(([t, cols]) => [t, new Set(cols.split(','))]))
 function fakeFetch(url) {
   const u = new URL(url)
@@ -49,7 +53,13 @@ function fakeFetch(url) {
       { id: PRO_ID, full_name: 'Ada Obi', specialty: 'Pharmacist', is_verified: true, bio: 'Community pharmacist.', created_at: '2026-09-01T00:00:00Z' },
       { id: MEMBER_ID, full_name: 'Private Member', is_verified: false, bio: 'My personal bio' },
     ]).filter((p) => !q.is_verified || p.is_verified))
-    case 'news': return json([])
+    case 'news': return json(q.id ? byId([STORY]) : [])
+    case 'news_contributors':
+      if (!hasCredits) return json({ message: 'relation "public.news_contributors" does not exist' }, 404)
+      return json(q.news_id === `eq.${NEWS_ID}` ? [
+        { user_id: MEMBER_ID, position: 1, display_name: 'Private Member', profiles: { full_name: 'Private Member', is_verified: false } },
+        { user_id: COAUTHOR_ID, position: 2, display_name: 'Chidi Nwosu', profiles: null },
+      ] : [])
     case 'posts': return json(byId([
       { id: POST_ID, post_type: 'article', content: '**Five Facts About Malaria Prevention**\n\nSleep under a net.', created_at: '2026-11-03T00:00:00Z', user_id: PRO_ID },
       { id: NOTE_ID, post_type: 'text', content: 'Good morning everyone', created_at: '2026-11-04T00:00:00Z' },
@@ -73,6 +83,7 @@ const jsonLd = (html) => [...html.matchAll(/<script type="application\/ld\+json"
 beforeEach(() => {
   calls = []
   hasUpdatedAt = false
+  hasCredits = true
   vi.stubEnv('SUPABASE_URL', 'https://db.test')
   vi.stubEnv('SUPABASE_ANON_KEY', 'anon-key')
   vi.stubEnv('SITE_URL', '')
@@ -132,6 +143,25 @@ describe('pages for search engines and AI crawlers', () => {
     const note = await call('/post/' + NOTE_ID)
     expect(note.body).toContain('og:title')
     expect(note.body).not.toContain('application/ld+json')
+  })
+
+  it('a published story names the lead writer and every co-author; only crawlable profiles are linked', async () => {
+    const res = await call('/news/' + NEWS_ID)
+    expect(res.statusCode).toBe(200)
+    expect(res.body).toContain('By Ada Obi, Private Member and Chidi Nwosu')
+    expect(jsonLd(res.body).find((x) => x['@type'] === 'NewsArticle').author).toEqual([
+      { '@type': 'Person', name: 'Ada Obi', url: `https://carefind.app/u/ada-obi-pharmacist-${PRO_ID}` },
+      { '@type': 'Person', name: 'Private Member' },
+      { '@type': 'Person', name: 'Chidi Nwosu' },
+    ])
+    expect(calls.find((c) => c.table === 'news_contributors').q).toMatchObject({ news_id: `eq.${NEWS_ID}`, order: 'position.asc' })
+  })
+
+  it('before the co-authors table exists, a story still credits its lead writer', async () => {
+    hasCredits = false
+    const res = await call('/news/' + NEWS_ID)
+    expect(res.statusCode).toBe(200)
+    expect(jsonLd(res.body).find((x) => x['@type'] === 'NewsArticle').author).toEqual({ '@type': 'Person', name: 'Ada Obi', url: `https://carefind.app/u/ada-obi-pharmacist-${PRO_ID}` })
   })
 
   it('home and directory link to every business; /search lists medicines A to Z', async () => {

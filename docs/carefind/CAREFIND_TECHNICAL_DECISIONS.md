@@ -103,3 +103,40 @@ site, and a path of the wrong shape renders nothing. The database accepts an ima
 active admin's (an editor's upload while editing). The hero keeps its stored public URL for compatibility with the
 deployed app and existing rows, limited by the database to this bucket and the author's or an admin's folder (plus the
 transitional flat name, D3).
+
+## D11. Co-authors: a credits table beside the lead writer (decided, Phase 3)
+
+**Context:** the brief asks for a primary author and co-authors chosen from existing members, preserved through
+review, and only the approved list published.
+**Choice:** the lead writer stays `news.author_id` (every existing query, policy and notification keeps working);
+co-authors are rows in `news_contributors` (story, member, position, name at the time of credit, added by the lead
+writer or an editor), foreign keys to `news` and `profiles` with cascade. The byline shows the member's current name
+and falls back to the recorded name; the admin screen shows both when they differ. Readers read the credits of
+published stories only, and only four columns. Names link to the member's profile in the app; structured data (JSON-LD)
+links a person only when their profile is verified, because only verified profiles have crawlable pages.
+**Alternatives:** a `uuid[]` column on `news` (no foreign keys, so deleted accounts stay credited and nothing stops a
+made-up id); a JSON list of names (attribution to text, not to members).
+**Consequences:** the list cannot point at a missing member; credits leave with a deleted account while the history
+keeps the name.
+
+## D12. A story and its co-authors are saved in one call (decided, Phase 3)
+
+**Context:** saving the story and then its credits as two requests can leave a story without its co-authors, and the
+"submitted" revision would not record them.
+**Choice:** `submit_news` (security definer, authenticated only) checks and writes the credits and the story in one
+transaction. The credits are written first, with the credits' foreign key deferred for that transaction, so the
+revision written by the insert trigger already holds them. A transaction-local flag (`carefind.client_submission`)
+makes `news_guard_write` apply exactly the rules it applies to a member's direct insert (pending, clean counters,
+validation, throttles, duplicate headline), so the definer function cannot be used to skip them.
+**Alternatives:** two client calls (not atomic); an after-insert step for credits (the first revision would miss them).
+**Consequences:** the direct client insert stays only for the deployed app (A48) and should be revoked after deploy.
+
+## D13. Consent and attribution history (decided, Phase 3; Q6)
+
+**Choice:** as recommended for Q6, no acceptance step. A credited member is told when the story is published and can
+remove their own name at any time (`leave_news_byline`, confirmed in the UI); the lead writer is told. Only an editor
+can credit them again. Every revision snapshots the co-author list, and a change to the list alone is a new version, so
+the history shows who added or removed whom and the author/editor version check covers attribution. Editor changes are
+also audited with the list before and after.
+**Alternatives:** an invitation that must be accepted before publication (slower, more states, not asked for).
+**Consequences:** a member can be named without being asked; editors review attribution before anything is published.

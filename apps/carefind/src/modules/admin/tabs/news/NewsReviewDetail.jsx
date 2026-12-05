@@ -5,12 +5,16 @@
 // public.news_admin_review: the database validates the content with the same rules authors face, records the
 // revision and the audit row, and notifies the author. The checks here are for the editor's benefit only.
 //
-// Concurrency: every write carries the content_version the editor opened. If the author changed the story in the
-// meantime the server refuses (409) and the screen reloads the latest version instead of overwriting it.
+// Concurrency: every write carries the content_version the editor opened. If the author changed the story (or its
+// co-authors) in the meantime the server refuses (409) and the screen reloads the latest version instead of
+// overwriting it.
+//
+// Co-authors (Phase 3): shown with the lead writer, editable like any other field (sent only when the list changed),
+// and every change is in the edit history with who made it.
 import { useEffect, useId, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Edit, ExternalLink, Image as ImageIcon, Mail, Phone, Trash2, X } from 'lucide-react'
-import { Avatar, Button, Card, CardSkeleton, ErrorState, Input, Pill, Textarea } from '@care-ecosystem/design-system/components/ui'
+import { Button, Card, CardSkeleton, ErrorState, Input, Pill, Textarea } from '@care-ecosystem/design-system/components/ui'
 import { theme } from '../../../../styles/theme'
 import { supabase } from '../../../../config/supabaseClient'
 import { keys, useAdminNewsDetail } from '../../../../hooks/queries'
@@ -19,9 +23,14 @@ import ArticleBody from '../../../news-publishing/ArticleBody.jsx'
 import ArticleEditor from '../../../news-publishing/ArticleEditor.jsx'
 import { LIMITS, validateArticle } from '../../../news-publishing/articleBlocks.js'
 import { NewsImageError, uploadNewsImageFile } from '../../../news-publishing/newsImageUpload.js'
+import ContributorPicker from '../../../news-publishing/ContributorPicker.jsx'
+import { AuthorAvatar } from '../../../news-publishing/Byline.jsx'
+import { newsRepository } from '../../../news-publishing/repositories'
+import { contributorIds, pickerItem, safeAvatarUrl } from '../../../../lib/newsAuthors.js'
+import { professionalPath } from '../../../../lib/seo/slugs.js'
 import { timeAgo } from '../../ui'
 import RejectNewsDialog from './RejectNewsDialog.jsx'
-import { NEWS_STATUS, REVISION_KIND, authorName, formatDateTime } from './newsReviewLabels.js'
+import { NEWS_STATUS, REVISION_KIND, authorName, contributorChange, formatDateTime } from './newsReviewLabels.js'
 
 const EDIT_FIELDS = ['headline', 'subtitle', 'body', 'hero_image_url']
 const CONFLICT_RE = /changed since you opened it/i
@@ -32,18 +41,26 @@ const linkButton = {
   background: theme.tealDeep, color: '#fff', fontSize: 12, fontWeight: 700, textDecoration: 'none',
 }
 
-function draftFrom(story) {
-  return { headline: story.headline || '', subtitle: story.subtitle || '', body: story.body || '', hero_image_url: story.hero_image_url || '' }
+function draftFrom(story, credits) {
+  return {
+    headline: story.headline || '', subtitle: story.subtitle || '', body: story.body || '', hero_image_url: story.hero_image_url || '',
+    contributors: (credits || []).map(pickerItem),
+  }
 }
 
-// Only the fields the editor actually changed are sent.
-function changedFields(draft, story) {
+// Only the fields the editor actually changed are sent; the co-authors only when the list (or its order) changed.
+function changedFields(draft, story, credits) {
   const out = {}
   for (const k of EDIT_FIELDS) {
     if ((draft[k] || '') !== (story[k] || '')) out[k] = draft[k] || ''
   }
+  const before = (credits || []).map((c) => c.user_id)
+  const after = contributorIds(draft.contributors)
+  if (before.join(',') !== after.join(',')) out.contributors = after
   return out
 }
+
+const profileHref = (id, p) => professionalPath({ id, full_name: p?.name || p?.full_name, specialty: p?.specialty, verification_label: p?.verification_label })
 
 async function signedInUserId() {
   const { data } = await supabase.auth.getSession()
@@ -54,6 +71,7 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
   const qc = useQueryClient()
   const { data, isLoading, error, refetch } = useAdminNewsDetail(id)
   const story = data?.story
+  const credits = data?.contributors
   const [draft, setDraft] = useState(null)
   const [busy, setBusy] = useState('')
   const busyRef = useRef(false)
@@ -70,7 +88,7 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
   useEffect(() => { if (story) headingRef.current?.focus() }, [story?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const editing = draft !== null
-  const dirty = editing && story && Object.keys(changedFields(draft, story)).length > 0
+  const dirty = editing && story && Object.keys(changedFields(draft, story, credits)).length > 0
   const status = NEWS_STATUS[story?.status] || { label: story?.status || 'Unknown', type: 'gray' }
 
   function refreshLists() {
@@ -109,7 +127,7 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
   async function startEditing() {
     setFormError('')
     setEditorUid(await signedInUserId())
-    setDraft(draftFrom(story))
+    setDraft(draftFrom(story, credits))
   }
 
   function cancelEditing() {
@@ -136,7 +154,7 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
   }
 
   async function save() {
-    const fields = changedFields(draft, story)
+    const fields = changedFields(draft, story, credits)
     if (!Object.keys(fields).length) { setDraft(null); return }
     const problem = checkDraft()
     if (problem) { setFormError(problem); return }
@@ -145,7 +163,7 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
   }
 
   async function approve() {
-    const fields = editing ? changedFields(draft, story) : {}
+    const fields = editing ? changedFields(draft, story, credits) : {}
     if (editing) {
       const problem = checkDraft()
       if (problem) { setFormError(problem); return }
@@ -289,6 +307,14 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
                   onUploadingChange={setUploads}
                 />
               </div>
+              <ContributorPicker
+                value={draft.contributors}
+                onChange={(v) => setDraft((d) => ({ ...d, contributors: v }))}
+                lead={{ id: story.author_id, name: authorName(author), avatarUrl: safeAvatarUrl(author?.avatar_url) }}
+                search={newsRepository.searchContributors}
+                hint="The lead writer cannot be changed. A change here is recorded in the edit history; once the story is published, readers see it straight away."
+                disabled={!!busy}
+              />
             </div>
           ) : (
             <article aria-labelledby={`news-title-${id}`}>
@@ -350,16 +376,37 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: '1 1 280px', minWidth: 0 }}>
           <Card style={{ padding: 16 }}>
-            <div style={sectionLabel}>Sent by</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Avatar src={author?.avatar_url} name={authorName(author)} size={36} />
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: theme.textDark }}>{authorName(author)}</div>
-                <div style={{ fontSize: 12, color: theme.textLight }} title={formatDateTime(story.submitted_at)}>
-                  {story.status === 'pending' ? 'Waiting' : 'Sent'} since {timeAgo(story.submitted_at)}
+            <div style={sectionLabel}>Authors</div>
+            <ul aria-label="Authors" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <li style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <AuthorAvatar author={{ name: authorName(author), avatarUrl: safeAvatarUrl(author?.avatar_url) }} size={36} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: theme.textDark }}>
+                    {story.author_id
+                      ? <a href={profileHref(story.author_id, author)} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{authorName(author)}</a>
+                      : authorName(author)}
+                  </div>
+                  <div style={{ fontSize: 12, color: theme.textLight }}>
+                    <strong style={{ color: theme.tealDeep }}>Lead writer</strong> · <span title={formatDateTime(story.submitted_at)}>{story.status === 'pending' ? 'waiting' : 'sent'} since {timeAgo(story.submitted_at)}</span>
+                  </div>
                 </div>
-              </div>
-            </div>
+              </li>
+              {(credits || []).map((c) => (
+                <li key={c.user_id} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <AuthorAvatar author={{ name: c.name, avatarUrl: safeAvatarUrl(c.avatar_url) }} size={32} />
+                  <div style={{ minWidth: 0, fontSize: 12, color: theme.textLight }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: theme.textDark }}>
+                      <a href={profileHref(c.user_id, c)} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{c.name}</a>
+                    </div>
+                    <div>
+                      Co-author{c.added_by ? ` · added by ${c.added_by}` : ''}
+                      {c.recorded_name && c.recorded_name !== c.name ? ` · credited as “${c.recorded_name}”` : ''}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {!(credits || []).length && <p style={{ margin: '8px 0 0', fontSize: 12, color: theme.textLight }}>No co-authors.</p>}
             <dl style={{ margin: '12px 0 0', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 10px', fontSize: 12, color: theme.textMid }}>
               <dt style={{ fontWeight: 700 }}>Submitted</dt><dd style={{ margin: 0 }}>{formatDateTime(story.submitted_at)}</dd>
               {story.published_at && (<><dt style={{ fontWeight: 700 }}>Published</dt><dd style={{ margin: 0 }}>{formatDateTime(story.published_at)}</dd></>)}
@@ -403,13 +450,17 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
                 <p style={{ margin: '8px 0 0', fontSize: 12, color: theme.textLight }}>No history recorded yet.</p>
               ) : (
                 <ol style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {revisions.map((r) => (
-                    <li key={r.id} style={{ fontSize: 12, color: theme.textMid, borderLeft: `2px solid ${theme.border}`, paddingLeft: 10 }}>
-                      <div style={{ fontWeight: 700, color: theme.textDark }}>{REVISION_KIND[r.kind] || r.kind} · version {r.version}</div>
-                      <div>{r.actor_admin_name || (r.actor_user_id ? authorName(author) : 'CareFind')} · {formatDateTime(r.created_at)}</div>
-                      {r.note && <div style={{ marginTop: 2, color: theme.textDark }}>“{r.note}”</div>}
-                    </li>
-                  ))}
+                  {revisions.map((r, i) => {
+                    const credit = contributorChange(r, revisions[i + 1])
+                    return (
+                      <li key={r.id} style={{ fontSize: 12, color: theme.textMid, borderLeft: `2px solid ${theme.border}`, paddingLeft: 10 }}>
+                        <div style={{ fontWeight: 700, color: theme.textDark }}>{REVISION_KIND[r.kind] || r.kind} · version {r.version}</div>
+                        <div>{r.actor_admin_name || r.actor_user_name || (r.actor_user_id ? authorName(author) : 'CareFind')} · {formatDateTime(r.created_at)}</div>
+                        {credit && <div style={{ marginTop: 2, color: theme.textDark }}>{credit}</div>}
+                        {r.note && <div style={{ marginTop: 2, color: theme.textDark }}>“{r.note}”</div>}
+                      </li>
+                    )
+                  })}
                 </ol>
               )}
             </details>

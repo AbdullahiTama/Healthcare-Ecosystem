@@ -109,3 +109,35 @@ name (A81, open).
 
 **Not run:** live probes of the migrations (not applied, owner approval pending); HTTP against the live API (network
 policy); the author-side composer in the browser was covered by component tests only.
+
+## Phase 3: Multiple authors (2026-12-05)
+
+| Test | Result |
+|---|---|
+| `src/test/news/newsContributors.db.test.js` (new; PGlite, baseline + workflow + contributors, live-shaped `profiles`) | 33/33: no direct writes or internal functions for clients; who can read credits; `submit_news` single author, several in order with the snapshot in the first revision, bad lists save nothing (11+, duplicate, lead writer, unknown member, null), exactly 10, Phase 2 rules and the 5-a-day limit still apply, anon refused, the deployed app's direct insert; `update_my_news` list-only change is a new version, content + list bump once, removal, unchanged list and the old 8-argument call change nothing, stale version / outsider / published refused, resubmitting a rejected story with its list; editor replace with audit, other edits keep the list, invalid input, conflict after an author change, approval notifies the lead writer and each co-author, correcting a published story; `leave_news_byline` with renumbering and notification, refusals; account deletion (history keeps the name); search; idempotent re-run. Mutation check: removing the version bump fails the list-only tests; the lead-writer refusal fails 3; the published refusal fails 1; opening the RLS policy alone fails none, because the policy's subquery is itself limited by `news` RLS (a second layer, noted in the test) |
+| `api/_handlers/admin-auth.news.test.js` | 43/43 (10 new): co-authors in the list and the detail (who added them, recorded name), revisions with snapshots and actor names, `fields.contributors` checked (not a list, over 10, unknown id, duplicate) and passed to `news_admin_review`, missing table tolerated, delete audit keeps the list |
+| `src/modules/admin/tabs/NewsTab.test.jsx` | 26/26 (8 new): list byline, Authors card, single-author state, history changes and actors, other edits do not send the list, removing and adding a co-author (search) sends ids in order, publish in the same step; `contributorChange` |
+| `admin/repositories/__tests__/contentRepository.news.test.js` (new) | 3/3: the detail keeps `contributors`; a response without them reads as none; save and approve send them. Mutation: dropping `contributors` (the bug found in the browser) fails 2 |
+| `newsAuthors.test.js`, `Byline.test.jsx`, `ContributorPicker.test.jsx` (new) | 9, 4, 7: byline wording (1, 2, 3, 3+N), order and deduplication, https-only photos, profile links, the "All authors" list and roles; picker search threshold, keyboard, stale responses ignored, empty, error with retry, limit, removal focus |
+| `News.test.jsx`, `newsArticle.test.jsx` | 22, 26: composer sends co-authors through `submit_news`, keeps them in the draft and on edit, preview byline; article byline and links, "Remove my name" confirmed, double tap guarded, failure shown |
+| `seo.test.js`, `seoPages.test.js`, notification presentation | 16, 16, 28: several authors in the crawler page and JSON-LD (URLs for verified profiles only), missing table credits the lead writer, new notification types |
+| Full CareFind suite | 316 files passed, 10 skipped; 4,126 tests passed, 72 skipped |
+| Full CareHub suite | not run: no shared code changed (only `apps/carefind` and the migration) |
+| `npm run lint` | 0 errors (418 warnings, unchanged) |
+| `lint:undef`, `npm run build` | clean; built |
+
+**In the browser** (Vite dev server, Chromium; Supabase and `/api/admin-auth` answered from fixtures; no real data),
+at iPhone 13 (390 px) and 1280 px:
+
+| Check | Phone | Desktop |
+|---|---|---|
+| Article with 5 authors: "By Joseph Bello, Daniel Okafor, Mary Eze and 2 others", three profile links, "All authors (5)" lists the lead writer and four co-authors | yes | yes |
+| Composer: search finds members, keyboard and click add, lead writer marked "(you)" | yes | yes |
+| Admin: list row names all authors; Authors card with who added each and the earlier name; history shows co-author changes and who made them; edit shows the picker with the current co-authors | yes (after the fix below) | yes |
+| Horizontal overflow | none | none |
+| Page errors | none (only the realtime socket failing to reach the fake host) | same |
+
+The check found that the admin repository dropped `contributors` from the story detail (Authors card showed the lead
+writer only; an editor's save would have removed every co-author). Fixed and covered by the repository test.
+
+**Not run:** live probes (migration not applied); HTTP against the live API (network policy).

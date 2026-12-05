@@ -11,6 +11,10 @@ import { useAdminNews } from '../../../hooks/queries'
 import { AdminPageHeader, FilterPills, timeAgo } from '../ui'
 import NewsReviewDetail from './news/NewsReviewDetail.jsx'
 import { NEWS_STATUS, authorName, formatDateTime } from './news/newsReviewLabels.js'
+import { bylineText } from '../../../lib/newsAuthors.js'
+
+// The lead writer first, then the co-authors (list_news gives them in byline order).
+const storyByline = (n) => bylineText([authorName(n.profiles), ...(n.contributors || []).map((c) => c.name)])
 
 const PAGE_SIZE = 25
 const EMPTY_COPY = {
@@ -117,7 +121,7 @@ export default function NewsTab({ showToast, askConfirm }) {
                 <button
                   type="button"
                   onClick={() => setOpenId(n.id)}
-                  aria-label={`Open “${n.headline}” by ${authorName(n.profiles)}, ${s.short}`}
+                  aria-label={`Open “${n.headline}” by ${storyByline(n)}, ${s.short}`}
                   style={{
                     width: '100%', textAlign: 'left', display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px',
                     borderRadius: 10, background: '#fff', cursor: 'pointer', fontFamily: 'inherit',
@@ -136,7 +140,7 @@ export default function NewsTab({ showToast, askConfirm }) {
                     {n.subtitle && <div style={{ fontSize: 12, color: theme.textMid, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>{n.subtitle}</div>}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4, fontSize: 11, color: theme.textLight }}>
                       <Pill label={s.short} type={s.type} />
-                      <span>{authorName(n.profiles)}</span>
+                      <span>{storyByline(n)}</span>
                       <span aria-hidden="true">·</span>
                       <span title={formatDateTime(n.submitted_at)}>sent {timeAgo(n.submitted_at)}</span>
                       {n.content_version > 1 && (<><span aria-hidden="true">·</span><span>version {n.content_version}</span></>)}

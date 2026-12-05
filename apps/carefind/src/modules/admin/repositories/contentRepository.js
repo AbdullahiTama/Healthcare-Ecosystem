@@ -35,11 +35,11 @@ export function createContentRepository(transport = adminTransport) {
     },
 
     async getNewsDetail(id) {
-      const { story, author, verifiedPhone, revisions } = await transport.api('get_news', { id })
-      return { story, author: author || null, verifiedPhone: verifiedPhone || null, revisions: revisions || [] }
+      const { story, author, verifiedPhone, revisions, contributors } = await transport.api('get_news', { id })
+      return { story, author: author || null, verifiedPhone: verifiedPhone || null, revisions: revisions || [], contributors: contributors || [] }
     },
 
-    // fields: any of headline, subtitle, body, hero_image_url. expectedVersion: the content_version the editor opened.
+    // fields: any of headline, subtitle, body, hero_image_url, contributors (member ids in byline order). expectedVersion: the content_version the editor opened.
     async saveNews(id, { fields, expectedVersion } = {}) {
       const { story } = await transport.api('update_news', { id, fields, expectedVersion })
       return story

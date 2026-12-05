@@ -211,6 +211,8 @@ Each phase ends with tests, documentation and a stop for approval. Migrations: P
 | New | `ContributorPicker.jsx`, `Byline.jsx` ("By Joseph, Daniel and Mary"; avatars; "+N more" past three; primary author marked), migration and tests |
 | Tests | single author, several, remove, admin edit with history, only approved list published, profile links, an outsider cannot change contributors (PGlite) |
 | Risks | Consent and privacy of being named (Q6); stale names (snapshots kept, live profile linked) |
+| As built (2026-12-05) | Co-authors in `news_contributors` (lead writer stays `news.author_id`); one call `submit_news` saves a story and its co-authors; `update_my_news` and `news_admin_review` take the list; every revision snapshots it; a list change bumps the version; `leave_news_byline` lets a co-author remove their name (Q6 as recommended); `search_news_contributors` for the picker. Decisions D11–D13. Migration `carefind_20270304_news_contributors` (after `20270303`, before the app deploy) |
+| Follow-up | After the app is deployed (A48), revoke the client INSERT grant on `news`: only `submit_news` will write new stories. Kept until then for the deployed app's direct insert |
 
 ### Phase 4: Engagement
 

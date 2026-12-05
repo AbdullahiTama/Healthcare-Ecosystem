@@ -116,10 +116,32 @@ describe('professionals and articles', () => {
     expect(JSON.stringify(member)).not.toMatch(/Ada Obi|Community pharmacist/)
   })
   it('approved news is a NewsArticle; a pending one is not described', () => {
-    const page = newsPage(SITE, { id: BIZ.id, headline: 'Malaria season', subtitle: 'Protect your family', body: 'First paragraph.\n\nSecond.', status: 'approved', published_at: '2026-11-01T09:00:00Z' }, { authorName: 'Ada Obi' })
-    expect(ld(page, 'NewsArticle')).toMatchObject({ headline: 'Malaria season', datePublished: '2026-11-01T09:00:00Z', author: { name: 'Ada Obi' } })
+    const page = newsPage(SITE, { id: BIZ.id, headline: 'Malaria season', subtitle: 'Protect your family', body: 'First paragraph.\n\nSecond.', status: 'approved', published_at: '2026-11-01T09:00:00Z' }, { authors: [{ name: 'Ada Obi' }] })
+    expect(ld(page, 'NewsArticle')).toMatchObject({ headline: 'Malaria season', datePublished: '2026-11-01T09:00:00Z', author: { '@type': 'Person', name: 'Ada Obi' } })
+    expect(page.intro).toMatch(/^By Ada Obi · Published 2026-11-01$/)
     expect(page.sections[0].paragraphs).toEqual(['Protect your family', 'First paragraph.', 'Second.'])
     expect(newsPage(SITE, { id: BIZ.id, headline: 'Draft', status: 'pending' }).robots).toBe(NOINDEX)
+  })
+  it('a story with co-authors names everyone, and links only profiles crawlers can open', () => {
+    const story = {
+      id: BIZ.id, headline: 'Malaria season', body: 'Text.', status: 'approved', published_at: '2026-11-01T09:00:00Z',
+      author_id: pro.id, profiles: { full_name: 'Ada Obi', specialty: 'Pharmacist', is_verified: true },
+      news_contributors: [
+        { user_id: 'b1111111-1111-4111-8111-111111111111', position: 2, display_name: 'Mary Eze', profiles: { full_name: 'Mary Eze', is_verified: false } },
+        { user_id: 'c2222222-2222-4222-8222-222222222222', position: 1, display_name: 'Dan', profiles: { full_name: 'Daniel Okafor', verification_label: 'Doctor', is_verified: true } },
+        { user_id: 'd3333333-3333-4333-8333-333333333333', position: 3, display_name: 'Chidi Nwosu', profiles: null },
+        { user_id: 'e4444444-4444-4444-8444-444444444444', position: 4, display_name: 'Hauwa Bello', profiles: null },
+      ],
+    }
+    const page = newsPage(SITE, story)
+    expect(page.intro).toMatch(/^By Ada Obi, Daniel Okafor, Mary Eze, Chidi Nwosu and Hauwa Bello · /)
+    expect(ld(page, 'NewsArticle').author).toEqual([
+      { '@type': 'Person', name: 'Ada Obi', url: `${SITE}/u/ada-obi-pharmacist-${pro.id}` },
+      { '@type': 'Person', name: 'Daniel Okafor', url: `${SITE}/u/daniel-okafor-doctor-c2222222-2222-4222-8222-222222222222` },
+      { '@type': 'Person', name: 'Mary Eze' },
+      { '@type': 'Person', name: 'Chidi Nwosu' },
+      { '@type': 'Person', name: 'Hauwa Bello' },
+    ])
   })
   it('a public article post is an Article; paid posts and other post types are not', () => {
     const post = { id: BIZ.id, post_type: 'article', content: '**Movement Is Medicine at Every Age**\n\nWalk daily.', created_at: '2026-11-02T10:00:00Z' }

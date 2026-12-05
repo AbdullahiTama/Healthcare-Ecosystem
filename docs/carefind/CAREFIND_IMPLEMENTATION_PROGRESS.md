@@ -7,8 +7,8 @@ What has actually been done, phase by phase. Plan: [CAREFIND_IMPLEMENTATION_PLAN
 | 0 | Codebase audit and plan | **Done, approved** | 2026-12-04 |
 | Hotfix | A72 `news-images` open uploads (+ B1 submit crash, same function) | **Done**: migration applied and probed; app on `main` (live after A48) | 2026-12-04 |
 | 1 | MED Market simplification | **Done, approved** (app only; live after A48) | 2026-12-04 |
-| 2 | News editor, submission, admin approval | **Done in code: awaiting owner approval**, including approval to apply its two migrations (not applied) | 2026-12-05 |
-| 3 | Multiple authors | Not started | |
+| 2 | News editor, submission, admin approval | **Done in code, approved.** Baseline migration applied (records the live state); workflow migration **not applied** (the apply confirmation timed out three times; nothing reached the database) | 2026-12-05 |
+| 3 | Multiple authors | **Done in code: awaiting owner approval**, including its migration (not applied; it needs the workflow migration first) | 2026-12-05 |
 | 4 | Engagement | Not started | |
 | 5 | Article pages, SEO, AI discoverability | Not started | |
 
@@ -128,7 +128,10 @@ Commits on `main`: `9a3ff40` (migrations and database tests), `d3bb7dc` (content
 
 **Not done / not applied**
 
-- **Both migrations are not applied.** The plan requires the owner's approval for each migration
+- **Update 2026-12-05:** the baseline (`carefind_20270302`) is applied; it records the live state, so nothing
+  changed live (`8014ea2`). The workflow migration is still not applied: the apply call timed out three times
+  waiting for the owner's confirmation, and a read-only check showed none of it reached the database.
+- **Both migrations are not applied** (as written at the end of Phase 2). The plan requires the owner's approval for each migration
   (`carefind_20270302_news_baseline`, `carefind_20270303_news_editorial_workflow`). Checked read-only on
   2026-12-05: the live catalogue matches the baseline (no drift); all 6 live stories satisfy the new constraints;
   every query of the deployed build names its columns, so the column grants do not break it. Until they are applied
@@ -168,3 +171,82 @@ required), `delete_news` (audited); all need the `news` permission. Supabase RPC
 - Pre-existing, noted only: `recommendations.js` selects `news` columns that do not exist (`title`, `category`);
   `increment_news_view` still does not count (B4, Phase 4); duplicate author foreign keys (owner); broad client
   grants on `admin_audit_log` and `notifications` (outside News).
+
+## Phase 3: Multiple authors (2026-12-05)
+
+Commit on `main`: this commit (migration, database tests, app, admin, crawler pages, documentation).
+
+**Done**
+
+- *Model (database, `carefind_20270304_news_contributors`).* The lead writer stays `news.author_id`; co-authors are
+  rows in `news_contributors` (story, member, position 1–10, the name at the time they were credited, who added
+  them: the lead writer or an editor). Only existing profiles can be credited (foreign key and a check in
+  `_news_apply_contributors`): no duplicates, never the lead writer, 10 at most. Deleting a member's account removes
+  their credit; the edit history keeps their name. Readers see the credits of a published story only; the lead
+  writer sees their own; nobody else can read or write the table directly (D11).
+- *Submission.* A new story and its co-authors are saved in one call (`submit_news`), with every Phase 2 rule still
+  applied by the table trigger (D12). The deployed app's direct insert still works and makes a single-author story.
+- *Editing.* The lead writer changes the list with `update_my_news` while the story is pending or not approved, never
+  once published. An editor changes it through `news_admin_review` (save, save and publish). A change to the list
+  alone is a new version, so the author/editor conflict check covers it.
+- *History.* Every revision keeps a snapshot of the co-authors; the admin history shows who added or removed whom
+  (D13). Editor changes are also in `admin_audit_log` with the list before and after.
+- *Consent (Q6, as recommended).* No acceptance step. Co-authors are told when the story is published, and a credited
+  member can remove their own name from the article page ("Remove my name", confirmed first); the lead writer is told.
+  Only an editor can credit them again.
+- *Composer.* "Authors" section: the lead writer marked "(you)", co-authors with photo, name and a remove button; a
+  member search (2+ letters, debounced, keyboard combobox, loading/empty/error/limit states announced). The list is
+  kept in the unsent-draft copy, restored on edit, and shown in the preview byline.
+- *Published display.* "By Joseph Bello, Daniel Okafor and Mary Eze": up to three stacked photos and names in the
+  header, each name linked to the profile; past three, "and N others" plus an "All authors (n)" list that marks the
+  lead writer and co-authors. News list cards show the same names as text. A single-author story looks as before.
+- *Crawler pages and structured data.* The crawler article page credits every author; JSON-LD `author` is an array
+  when there are several, and links a person only when their profile is verified (only verified profiles have
+  crawlable pages). A story posted as a business is still credited to the business.
+- *Admin.* The review screen has an "Authors" card (lead writer and co-authors, profile links, who added each, and the
+  name they were credited under when it has since changed), co-author editing with the same picker, and co-author
+  changes in the edit history. The list shows every author's name.
+
+**Found and fixed in the browser check:** the admin repository dropped `contributors` from the story detail, so the
+Authors card showed the lead writer only, and an editor's save would have sent an empty list and **removed every
+co-author**. Fixed; a repository test now covers that boundary (mutation-checked).
+
+**Not done / not applied**
+
+- **The migration is not applied.** Order when approved: workflow (`20270303`) → contributors (`20270304`) → live
+  probes → deploy the app (A48). The app reads `news_contributors` in the News list and article queries, so it must not
+  be deployed before the migration. The crawler pages and the admin API read it tolerantly (a missing table credits the
+  lead writer only).
+- After the app is deployed, revoke the direct client insert on `news` (only `submit_news` will be needed). Kept while
+  the deployed app (A48) still inserts directly.
+
+**Files** (app paths under `apps/carefind/`): created `src/lib/newsAuthors.js`, `news-publishing/Byline.jsx`,
+`news-publishing/ContributorPicker.jsx`, `src/test/accessibleText.js`, tests `newsAuthors.test.js`, `Byline.test.jsx`,
+`ContributorPicker.test.jsx`, `src/test/news/newsContributors.db.test.js`,
+`admin/repositories/__tests__/contentRepository.news.test.js`, and the migration; modified `NewsComposer.jsx`,
+`News.jsx`, `NewsArticle.jsx`, `repositories/newsRepository.js`, `src/lib/seo/pages.js`, `api/_handlers/seo.js`,
+`api/_handlers/admin-auth.js`, `admin/repositories/contentRepository.js`, `admin/tabs/NewsTab.jsx`,
+`admin/tabs/news/NewsReviewDetail.jsx`, `admin/tabs/news/newsReviewLabels.js`,
+`account/notificationPresentation.js`, and their tests.
+
+**Database changes (not applied):** table `news_contributors` (RLS, column grants), column `news_revisions.contributors`
+and revision kind `contributor_left`; functions `submit_news`, `leave_news_byline`, `search_news_contributors`,
+`news_contributor_list`, `_news_apply_contributors`; `update_my_news` (new `p_contributors`, the 8-argument version
+dropped), `get_my_news_draft`, `news_admin_review`, `news_guard_write`, `news_record_revision` redefined. Notification
+types `news_coauthor_published`, `news_coauthor_left`.
+
+**API changes:** `/api/admin-auth` `list_news` items carry `contributors`; `get_news` returns `contributors` (with
+profile, who added them, recorded name) and revisions with their co-author snapshot and `actor_user_name`;
+`update_news` / `approve_news` accept `fields.contributors` (member ids in byline order, checked by the handler and
+again by the database); the `delete_news` audit keeps the co-authors. Supabase RPCs above for members.
+
+**Known limitations**
+
+- A member can be credited without asking them first (Q6); the safeguards are editor review before publication, the
+  notification, and "Remove my name". There is no way to block a member from crediting you (no blocking feature
+  exists).
+- Member search is by name only, ten results, over profiles that are already publicly readable; it is limited by the
+  database's 2–80 character rule, not by a rate limit of its own.
+- The lead writer cannot be changed by anyone (out of scope).
+- Composer: the lead writer's name is the header identity (e.g. the username) when the profile has no full name,
+  as before.

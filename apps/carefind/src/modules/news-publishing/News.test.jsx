@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import News from './News.jsx'
 import { newsRepository } from './repositories'
 import { NewsImageError } from './newsImageUpload.js'
+import { accessibleText } from '../../test/accessibleText.js'
 
 // Hoisted supabase mock with queue, similar to newsArticle.test.jsx
 const h = vi.hoisted(() => {
@@ -46,7 +47,8 @@ vi.mock('./repositories', () => {
       getPendingNewsByAuthor: () => shift(),
       getArticleById: () => shift(),
       getMoreApprovedNews: () => shift(),
-      insertArticle: () => shift(),
+      submitArticle: () => shift(),
+      searchContributors: () => Promise.resolve([]),
       getReactionsByNewsId: () => shift(),
       getReactionForUser: () => shift(),
       addReaction: () => shift(),
@@ -179,8 +181,9 @@ describe('News preview engagement', () => {
   })
 })
 
-// The real repository contract: insertArticle resolves with nothing and throws on failure (newsRepository.js).
-// News.jsx used to read `{ error }` from it, which threw after a successful insert (CODE_AUDIT A73).
+// The real repository contract: submitArticle resolves with the new story's state and throws on failure
+// (newsRepository.js → submit_news). News.jsx once read `{ error }` from the old insert, which threw after a
+// successful save (CODE_AUDIT A73); these tests keep that from coming back.
 describe('News submission', () => {
   async function openComposer() {
     auth.user = { id: 'u1' }
@@ -205,20 +208,20 @@ describe('News submission', () => {
     globalThis.URL.createObjectURL = vi.fn(() => 'blob:preview')
   })
 
-  it('confirms a saved submission and releases the button when the repository resolves with nothing', async () => {
-    const insert = vi.spyOn(newsRepository, 'insertArticle').mockResolvedValue(undefined)
+  it('confirms a saved submission and releases the button', async () => {
+    const insert = vi.spyOn(newsRepository, 'submitArticle').mockResolvedValue({ id: 'n-new', status: 'pending', content_version: 1, contributors: [] })
     await openComposer()
     fillRequired()
     fireEvent.click(submitButton())
     expect(await screen.findByText(/Submitted! Your news is under review/)).toBeInTheDocument()
     expect(insert).toHaveBeenCalledTimes(1)
-    expect(insert.mock.calls[0][0]).toMatchObject({ headline: 'Measles cases rise in Kano', author_id: 'u1', status: 'pending', hero_image_url: null })
+    expect(insert.mock.calls[0][0]).toMatchObject({ headline: 'Measles cases rise in Kano', heroImageUrl: null, contributors: [], contactPhone: '08012345678' })
     await waitFor(() => expect(submitButton()).toHaveTextContent(/^Submit$/))
     expect(submitButton()).not.toBeDisabled()
   })
 
   it('shows the reason and keeps the writing when the insert is refused', async () => {
-    vi.spyOn(newsRepository, 'insertArticle').mockRejectedValue(new Error('new row violates row-level security policy'))
+    vi.spyOn(newsRepository, 'submitArticle').mockRejectedValue(new Error('new row violates row-level security policy'))
     await openComposer()
     fillRequired()
     fireEvent.click(submitButton())
@@ -228,7 +231,7 @@ describe('News submission', () => {
   })
 
   it('uploads the hero image through the guarded helper and stores its URL', async () => {
-    const insert = vi.spyOn(newsRepository, 'insertArticle').mockResolvedValue(undefined)
+    const insert = vi.spyOn(newsRepository, 'submitArticle').mockResolvedValue({ id: 'n-new', status: 'pending', content_version: 1, contributors: [] })
     const { container } = await openComposer()
     fillRequired()
     const photo = new File(['x'], 'photo.png', { type: 'image/png' })
@@ -236,18 +239,18 @@ describe('News submission', () => {
     fireEvent.click(submitButton())
     await screen.findByText(/Submitted!/)
     expect(upload.fn).toHaveBeenCalledWith(photo, 'u1')
-    expect(insert.mock.calls[0][0].hero_image_url).toBe('https://cdn.test/news-images/u1/1-a.jpg')
+    expect(insert.mock.calls[0][0].heroImageUrl).toBe('https://cdn.test/news-images/u1/1-a.jpg')
   })
 
   it('refuses a non-image at once, without a preview', async () => {
     const { container } = await openComposer()
     pickHero(container, new File(['<html>'], 'page.html', { type: 'text/html' }))
-    expect(screen.getByRole('status')).toHaveTextContent(/Choose an image file/)
+    expect(screen.getByText(/Choose an image file/)).toHaveAttribute('role', 'status')
     expect(screen.queryByAltText('Main image')).not.toBeInTheDocument()
   })
 
   it('stops before saving when the hero image cannot be used, so the writer can replace it', async () => {
-    const insert = vi.spyOn(newsRepository, 'insertArticle').mockResolvedValue(undefined)
+    const insert = vi.spyOn(newsRepository, 'submitArticle').mockResolvedValue({ id: 'n-new', status: 'pending', content_version: 1, contributors: [] })
     upload.fn = vi.fn(async () => { throw new NewsImageError('This image is larger than 5 MB. Choose a smaller image.') })
     const { container } = await openComposer()
     fillRequired()
@@ -259,7 +262,7 @@ describe('News submission', () => {
   })
 
   it('still submits without the image when storage refuses it, and says so', async () => {
-    const insert = vi.spyOn(newsRepository, 'insertArticle').mockResolvedValue(undefined)
+    const insert = vi.spyOn(newsRepository, 'submitArticle').mockResolvedValue({ id: 'n-new', status: 'pending', content_version: 1, contributors: [] })
     upload.fn = vi.fn(async () => { throw new Error('network down') })
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { container } = await openComposer()
@@ -268,7 +271,7 @@ describe('News submission', () => {
     fireEvent.click(submitButton())
     await screen.findByText(/Submitted!/)
     expect(toastShow).toHaveBeenCalledWith('Hero image upload failed, submitting without image.', { type: 'warning' })
-    expect(insert.mock.calls[0][0].hero_image_url).toBeNull()
+    expect(insert.mock.calls[0][0].heroImageUrl).toBeNull()
   })
 })
 
@@ -333,7 +336,7 @@ describe('News composer: editing, checks and drafts (Phase 2)', () => {
   })
 
   it('refuses an image without alt text before sending anything (same rule as the database)', async () => {
-    const insert = vi.spyOn(newsRepository, 'insertArticle').mockResolvedValue(undefined)
+    const insert = vi.spyOn(newsRepository, 'submitArticle').mockResolvedValue({ id: 'n-new', status: 'pending', content_version: 1, contributors: [] })
     await openWithSubmissions([])
     fireEvent.click(screen.getByRole('button', { name: /submit a news story/i }))
     fireEvent.change(screen.getByPlaceholderText('A clear, strong headline'), { target: { value: 'Story with a photo' } })
@@ -377,6 +380,106 @@ describe('News composer: editing, checks and drafts (Phase 2)', () => {
     await openWithSubmissions([])
     fireEvent.click(screen.getByRole('button', { name: /submit a news story/i }))
     fireEvent.click(screen.getAllByRole('button', { name: /preview/i })[0])
-    expect(screen.getByText('By Amina Yusuf')).toBeInTheDocument()
+    expect(accessibleText(screen.getByText(/^By/))).toBe('By Amina Yusuf')
   })
 })
+
+const DANIEL = { id: '20000000-0000-4000-8000-000000000002', name: 'Daniel Okafor', avatarUrl: null, isVerified: true, label: 'Doctor' }
+const MARY = { id: '30000000-0000-4000-8000-000000000003', name: 'Mary Eze', avatarUrl: null, isVerified: false, label: '' }
+
+describe('News composer: co-authors (Phase 3)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    localStorage.clear()
+    globalThis.URL.createObjectURL = vi.fn(() => 'blob:preview')
+  })
+
+  async function openNew() {
+    auth.user = { id: ALICE }
+    h.ctrl.push({ data: [], error: null }, { data: [], error: null })
+    renderNews()
+    await waitFor(() => expect(screen.queryByText('CardSkeleton')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /submit a news story/i }))
+  }
+  async function addCoauthor(query, name) {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Add a co-author' }), { target: { value: query } })
+    fireEvent.click(await screen.findByRole('option', { name: new RegExp(name) }))
+  }
+  function fillRequired() {
+    fireEvent.change(screen.getByPlaceholderText('A clear, strong headline'), { target: { value: 'Measles cases rise in Kano' } })
+    fireEvent.change(screen.getByTestId('article-editor'), { target: { value: 'Clinics report more cases.' } })
+    fireEvent.change(screen.getByPlaceholderText('e.g. 08012345678'), { target: { value: '0801' } })
+    fireEvent.change(screen.getByPlaceholderText('you@example.com'), { target: { value: 'a@example.com' } })
+  }
+
+  it('a single-author story is submitted with no co-authors and the writer as lead', async () => {
+    const submit = vi.spyOn(newsRepository, 'submitArticle').mockResolvedValue({ id: 'n', status: 'pending', content_version: 1 })
+    await openNew()
+    expect(screen.getByRole('list', { name: 'Credited on this story' })).toHaveTextContent('Amina Yusuf (you)Lead writer')
+    fillRequired()
+    fireEvent.click(screen.getByRole('button', { name: /^submit$/i }))
+    await screen.findByText(/Submitted!/)
+    expect(submit.mock.calls[0][0].contributors).toEqual([])
+  })
+
+  it('searches real members, credits two, removes one, previews the byline and submits the ids in order', async () => {
+    const search = vi.spyOn(newsRepository, 'searchContributors').mockImplementation(async (q) => (q.startsWith('da') ? [DANIEL] : [MARY]))
+    const submit = vi.spyOn(newsRepository, 'submitArticle').mockResolvedValue({ id: 'n', status: 'pending', content_version: 1 })
+    await openNew()
+    await addCoauthor('dan', 'Daniel Okafor')
+    await addCoauthor('mar', 'Mary Eze')
+    expect(search).toHaveBeenCalledWith('dan')
+    fireEvent.click(screen.getAllByRole('button', { name: /preview/i })[0])
+    expect(accessibleText(screen.getByText(/^By/))).toBe('By Amina Yusuf, Daniel Okafor and Mary Eze')
+    fireEvent.click(screen.getByRole('button', { name: /back to editing/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Daniel Okafor' }))
+    fillRequired()
+    fireEvent.click(screen.getByRole('button', { name: /^submit$/i }))
+    await screen.findByText(/Submitted!/)
+    expect(submit.mock.calls[0][0].contributors).toEqual([MARY.id])
+  })
+
+  it('keeps the chosen co-authors with an unsent story in this browser', async () => {
+    vi.spyOn(newsRepository, 'searchContributors').mockResolvedValue([DANIEL])
+    await openNew()
+    fireEvent.change(screen.getByPlaceholderText('A clear, strong headline'), { target: { value: 'Half-written story' } })
+    await addCoauthor('dan', 'Daniel Okafor')
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(`carefind:news-draft:${ALICE}`) || '{}').contributors).toEqual([DANIEL]))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    fireEvent.click(screen.getByRole('button', { name: /submit a news story/i }))
+    expect(screen.getByRole('list', { name: 'Credited on this story' })).toHaveTextContent('Daniel OkaforCo-author')
+  })
+
+  it('an edit opens with the saved co-authors and sends the changed list', async () => {
+    vi.spyOn(newsRepository, 'getMyDraft').mockResolvedValue(draftOf({ status: 'pending', rejection_reason: null, contributors: [{ user_id: DANIEL.id, name: 'Daniel Okafor', avatar_url: null, is_verified: true }] }))
+    const save = vi.spyOn(newsRepository, 'updateMyArticle').mockResolvedValue({ status: 'pending', content_version: 4 })
+    vi.spyOn(newsRepository, 'searchContributors').mockResolvedValue([MARY])
+    await openWithSubmissionsFor([{ id: 'n1', headline: 'Kano measles story', status: 'pending', content_version: 3 }])
+    fireEvent.click(screen.getByRole('button', { name: /^Edit “Kano measles story”/ }))
+    await screen.findByDisplayValue('Kano measles story')
+    expect(screen.getByRole('list', { name: 'Credited on this story' })).toHaveTextContent('Daniel OkaforCo-author')
+    await addCoauthor('mar', 'Mary Eze')
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await screen.findByText(/Saved\. Your story is waiting for review\./)
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', expectedVersion: 3, contributors: [DANIEL.id, MARY.id] }))
+  })
+
+  it('shows the database’s reason when the list is refused, keeping everything', async () => {
+    vi.spyOn(newsRepository, 'searchContributors').mockResolvedValue([DANIEL])
+    vi.spyOn(newsRepository, 'submitArticle').mockRejectedValue(new Error('A co-author could not be found. They may have closed their account.'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await openNew()
+    await addCoauthor('dan', 'Daniel Okafor')
+    fillRequired()
+    fireEvent.click(screen.getByRole('button', { name: /^submit$/i }))
+    expect(await screen.findByText(/Could not submit: A co-author could not be found/)).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Credited on this story' })).toHaveTextContent('Daniel Okafor')
+  })
+})
+
+async function openWithSubmissionsFor(submissions) {
+  auth.user = { id: ALICE }
+  h.ctrl.push({ data: [], error: null }, { data: submissions, error: null })
+  renderNews()
+  await waitFor(() => expect(screen.queryByText('CardSkeleton')).not.toBeInTheDocument())
+}

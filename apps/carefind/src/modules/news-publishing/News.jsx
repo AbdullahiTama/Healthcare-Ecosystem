@@ -12,6 +12,7 @@ import NewsComposer from './NewsComposer.jsx'
 import { ErrorState, CardSkeleton, Toast, useToast } from '../../components/ui'
 import { useNewsArticles, useMyPendingNews, useNewsQueueInfo, keys } from '../../hooks/queries'
 import { useQueryClient } from '@tanstack/react-query'
+import { articleAuthors, bylineText } from '../../lib/newsAuthors.js'
 
 function News() {
   const { user } = useAuth()
@@ -43,8 +44,10 @@ function News() {
     return `${Math.floor(diff / 86400)}d ago`
   }
 
-  function authorName(a) {
-    return a.profiles?.full_name || a.profiles?.display_name || 'CareFind Contributor'
+  // "Joseph", "Joseph and Daniel", "Joseph, Daniel and Mary", "Joseph, Daniel, Mary and 2 others" (lib/newsAuthors.js).
+  // Plain text here: each card is a link to the story, where the names link to the authors' profiles.
+  function byline(a) {
+    return bylineText(articleAuthors(a).map((p) => p.name))
   }
 
   const lead = articles[0]
@@ -149,7 +152,7 @@ function News() {
           <h2 style={{ margin: '0 0 8px 0', fontSize: 25, fontWeight: 900, color: theme.navy, lineHeight: 1.15, letterSpacing: '-0.01em' }}>{lead.headline}</h2>
           {lead.subtitle && <p style={{ margin: '0 0 10px 0', fontSize: 15.5, color: theme.textMid, lineHeight: 1.4, fontStyle: 'italic' }}>{lead.subtitle}</p>}
           <p style={{ margin: 0, fontFamily: theme.fontFamily, fontSize: 12, color: theme.textLight }}>
-            By <strong style={{ color: theme.navy }}>{authorName(lead)}</strong> · {timeAgo(lead.published_at || lead.created_at)}
+            By <strong style={{ color: theme.navy }}>{byline(lead)}</strong> · {timeAgo(lead.published_at || lead.created_at)}
           </p>
           <NewsEngagementBar article={lead} user={user} compact={false} />
         </Link>
@@ -167,7 +170,7 @@ function News() {
               <h3 style={{ margin: '0 0 5px 0', fontSize: 16.5, fontWeight: 800, color: theme.navy, lineHeight: 1.25 }}>{a.headline}</h3>
               {a.subtitle && <p style={{ margin: '0 0 6px 0', fontSize: 13, color: theme.textMid, lineHeight: 1.4 }}>{a.subtitle.slice(0, 90)}{a.subtitle.length > 90 ? '…' : ''}</p>}
               <p style={{ margin: 0, fontFamily: theme.fontFamily, fontSize: 11, color: theme.textLight }}>
-                By {authorName(a)} · {timeAgo(a.published_at || a.created_at)}
+                By {byline(a)} · {timeAgo(a.published_at || a.created_at)}
               </p>
               <NewsEngagementBar article={a} user={user} compact />
             </div>

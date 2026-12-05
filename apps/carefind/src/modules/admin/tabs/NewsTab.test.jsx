@@ -21,11 +21,15 @@ vi.mock('../../news-publishing/newsImageUpload.js', () => ({
   NewsImageError: class NewsImageError extends Error {},
   uploadNewsImageFile: vi.fn(),
 }))
+const members = vi.hoisted(() => ({ searchContributors: vi.fn() }))
+vi.mock('../../news-publishing/repositories', () => ({ newsRepository: members }))
 vi.mock('../../news-publishing/ArticleEditor.jsx', () => ({
   default: ({ value, onChange }) => <textarea aria-label="Article" value={value} onChange={(e) => onChange(e.target.value)} />,
 }))
 
 import NewsTab from './NewsTab.jsx'
+import { contributorChange } from './news/newsReviewLabels.js'
+import { accessibleText } from '../../../test/accessibleText.js'
 
 const AUTHOR = '10000000-0000-4000-8000-000000000001'
 const ID = '30000000-0000-4000-8000-000000000003'
@@ -236,5 +240,104 @@ describe('Reviewing one story', () => {
     await openStory()
     fireEvent.click(screen.getByRole('button', { name: 'Approve and publish' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('alt text')
+  })
+})
+
+const DANIEL = '20000000-0000-4000-8000-000000000002'
+const MARY = '20000000-0000-4000-8000-000000000003'
+const credit = (user_id, name, extra = {}) => ({ user_id, position: 1, name, recorded_name: name, avatar_url: null, is_verified: false, verification_label: null, specialty: null, added_by: 'the lead writer', created_at: now, ...extra })
+const withCredits = (extra = {}) => ({
+  ...detail(),
+  contributors: [
+    credit(DANIEL, 'Daniel Okafor', { is_verified: true, specialty: 'Paediatrics', recorded_name: 'Dan Okafor' }),
+    credit(MARY, 'Mary Eze', { position: 2, added_by: 'Ngozi (editor)' }),
+  ],
+  revisions: [
+    { id: 3, version: 3, kind: 'admin_edit', actor_admin_id: 'a1', actor_admin_name: 'Ngozi', created_at: now, contributors: [{ user_id: DANIEL, name: 'Daniel Okafor' }, { user_id: MARY, name: 'Mary Eze' }] },
+    { id: 2, version: 2, kind: 'contributor_left', actor_user_id: 'x', actor_user_name: 'Chidi Nwosu', created_at: now, contributors: [{ user_id: DANIEL, name: 'Daniel Okafor' }] },
+    { id: 1, version: 1, kind: 'submitted', actor_user_id: AUTHOR, created_at: now, contributors: [{ user_id: DANIEL, name: 'Daniel Okafor' }, { user_id: 'x', name: 'Chidi Nwosu' }] },
+  ],
+  ...extra,
+})
+
+describe('Co-authors (Phase 3)', () => {
+  it('the list names everyone credited, lead writer first', async () => {
+    repo.listNews.mockResolvedValue({ items: [listItem({ contributors: [{ user_id: DANIEL, name: 'Daniel Okafor' }, { user_id: MARY, name: 'Mary Eze' }] })], total: 1, counts: { pending: 1, approved: 0, rejected: 0 } })
+    renderTab()
+    expect(await screen.findByRole('button', { name: 'Open “Clinic opens in Kano” by Amina Yusuf, Daniel Okafor and Mary Eze, Pending' })).toBeInTheDocument()
+    expect(screen.getByText('Amina Yusuf, Daniel Okafor and Mary Eze')).toBeInTheDocument()
+  })
+
+  it('shows the lead writer and every co-author, with who added them and the name they were credited under', async () => {
+    repo.getNewsDetail.mockResolvedValue(withCredits())
+    await openStory()
+    const rows = within(screen.getByRole('list', { name: 'Authors' })).getAllByRole('listitem').map(accessibleText)
+    expect(rows[0]).toMatch(/^Amina YusufLead writer/)
+    expect(rows.slice(1)).toEqual([
+      'Daniel OkaforCo-author · added by the lead writer · credited as “Dan Okafor”',
+      'Mary EzeCo-author · added by Ngozi (editor)',
+    ])
+    expect(screen.getByRole('link', { name: 'Daniel Okafor' })).toHaveAttribute('href', `/u/daniel-okafor-paediatrics-${DANIEL}`)
+    expect(screen.getByRole('link', { name: 'Daniel Okafor' })).toHaveAttribute('target', '_blank')
+  })
+
+  it('a single-author story says so', async () => {
+    await openStory()
+    expect(within(screen.getByRole('list', { name: 'Authors' })).getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.getByText('No co-authors.')).toBeInTheDocument()
+  })
+
+  it('the edit history shows who changed the co-authors and how', async () => {
+    repo.getNewsDetail.mockResolvedValue(withCredits())
+    await openStory()
+    expect(screen.getByText('Co-author removed their name · version 2')).toBeInTheDocument()
+    expect(screen.getByText(/^Chidi Nwosu ·/)).toBeInTheDocument()
+    expect(screen.getByText('Co-authors removed: Chidi Nwosu')).toBeInTheDocument()
+    expect(screen.getByText('Co-authors added: Mary Eze')).toBeInTheDocument()
+    expect(screen.getByText('Co-authors: Daniel Okafor, Chidi Nwosu')).toBeInTheDocument()
+  })
+
+  it('keeps the co-authors when other fields are edited (they are not sent)', async () => {
+    repo.getNewsDetail.mockResolvedValue(withCredits())
+    await openStory()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(await screen.findByLabelText(/Headline/), { target: { value: 'New clinic opens in Kano' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(repo.saveNews).toHaveBeenCalledWith(ID, { fields: { headline: 'New clinic opens in Kano' }, expectedVersion: 2 }))
+  })
+
+  it('an editor can remove a co-author; the new list is sent in order', async () => {
+    repo.getNewsDetail.mockResolvedValue(withCredits())
+    await openStory()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    const picker = await screen.findByRole('list', { name: 'Credited on this story' })
+    expect(within(picker).getAllByRole('listitem').map(accessibleText)[0]).toMatch(/^Amina YusufLead writer/)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Daniel Okafor' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(repo.saveNews).toHaveBeenCalledWith(ID, { fields: { contributors: [MARY] }, expectedVersion: 2 }))
+  })
+
+  it('an editor can add a co-author found by search, and publish in the same step', async () => {
+    members.searchContributors.mockResolvedValue([{ id: MARY, name: 'Mary Eze', avatarUrl: null, isVerified: false, label: '' }])
+    await openStory()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Add a co-author' }), { target: { value: 'ma' } })
+    fireEvent.click(await screen.findByRole('option', { name: /Mary Eze/ }, { timeout: 2000 }))
+    expect(members.searchContributors).toHaveBeenCalledWith('ma')
+    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }))
+    await waitFor(() => expect(repo.approveNews).toHaveBeenCalledWith(ID, { fields: { contributors: [MARY] }, expectedVersion: 2 }))
+  })
+})
+
+describe('contributorChange', () => {
+  const d = { user_id: 'd', name: 'Daniel' }
+  const m = { user_id: 'm', name: 'Mary' }
+  it('describes additions, removals and reordering; nothing for old revisions without a snapshot', () => {
+    expect(contributorChange({ contributors: [d, m] }, { contributors: [m, d] })).toBe('Co-author order changed')
+    expect(contributorChange({ contributors: [d] }, { contributors: [d] })).toBeNull()
+    expect(contributorChange({ contributors: [] }, undefined)).toBeNull()
+    expect(contributorChange({ contributors: null }, { contributors: [d] })).toBeNull()
+    expect(contributorChange({ contributors: [m] }, { contributors: [d] })).toBe('Co-authors added: Mary. Co-authors removed: Daniel')
+    expect(contributorChange({ contributors: [d] }, { contributors: null })).toBe('Co-authors: Daniel')
   })
 })

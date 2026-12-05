@@ -12,6 +12,9 @@ import ArticleEditor from './ArticleEditor.jsx'
 import { validateArticleForPublish, articleStats } from './articleContent.js'
 import { validateArticle, LIMITS } from './articleBlocks.js'
 import { uploadNewsImage, uploadNewsImageFile, checkPickedNewsImage, NewsImageError } from './newsImageUpload.js'
+import ContributorPicker from './ContributorPicker.jsx'
+import Byline from './Byline.jsx'
+import { contributorIds, pickerItem, safeAvatarUrl, MAX_CONTRIBUTORS } from '../../lib/newsAuthors.js'
 
 const draftKey = (userId) => `carefind:news-draft:${userId}`
 
@@ -43,6 +46,17 @@ function clearDraft(userId) {
 
 const hasWriting = ({ headline, subtitle, body }) => !!(String(headline || '').trim() || String(subtitle || '').trim() || articleStats(body).chars)
 
+// Co-authors kept in a browser draft: only well-formed entries, at most the limit (the database checks them again).
+function savedContributors(list) {
+  if (!Array.isArray(list)) return []
+  return list
+    .filter((c) => c && typeof c.id === 'string' && typeof c.name === 'string')
+    .slice(0, MAX_CONTRIBUTORS)
+    .map((c) => ({ id: c.id, name: c.name, avatarUrl: safeAvatarUrl(c.avatarUrl), isVerified: !!c.isVerified, label: typeof c.label === 'string' ? c.label : '' }))
+}
+
+const CONTRIBUTOR_HINT = 'Optional. Credit other CareFind members who wrote this story with you. They are named on the story once it is published, and told when it is.'
+
 const label = { fontSize: 12, fontWeight: 700, color: theme.navy, display: 'block', marginBottom: 5 }
 const input = { width: '100%', padding: 12, fontSize: 14, border: `1px solid ${theme.border}`, borderRadius: 10, boxSizing: 'border-box' }
 
@@ -55,6 +69,7 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
   const [headline, setHeadline] = useState(saved?.headline || '')
   const [subtitle, setSubtitle] = useState(saved?.subtitle || '')
   const [body, setBody] = useState(saved?.body || '')
+  const [contributors, setContributors] = useState(() => savedContributors(saved?.contributors))
   const [editorKey, setEditorKey] = useState(0)
   const [heroFile, setHeroFile] = useState(null)
   const [heroPreview, setHeroPreview] = useState(null)
@@ -86,6 +101,7 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
       setHeroPreview(d.hero_image_url || null)
       setContactPhone(d.contact_phone || '')
       setContactEmail(d.contact_email || '')
+      setContributors((d.contributors || []).map(pickerItem))
       setEditorKey((k) => k + 1)
     } catch (err) {
       console.error('[news] could not load the story to edit:', err)
@@ -101,18 +117,18 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
   }, [editingId])
 
   // Keep an unsent new story in this browser (not the contact details or the image), so closing the composer or
-  // losing the connection does not lose the writing.
+  // losing the connection does not lose the writing or the co-authors chosen.
   useEffect(() => {
     if (isEdit || !user?.id || submitOk) return undefined
     const t = setTimeout(() => {
-      if (hasWriting({ headline, subtitle, body })) writeDraft(user.id, { headline, subtitle, body, savedAt: new Date().toISOString() })
+      if (hasWriting({ headline, subtitle, body })) writeDraft(user.id, { headline, subtitle, body, contributors, savedAt: new Date().toISOString() })
     }, 600)
     return () => clearTimeout(t)
-  }, [headline, subtitle, body, isEdit, user?.id, submitOk])
+  }, [headline, subtitle, body, contributors, isEdit, user?.id, submitOk])
 
   function discardDraft() {
     clearDraft(user.id)
-    setHeadline(''); setSubtitle(''); setBody('')
+    setHeadline(''); setSubtitle(''); setBody(''); setContributors([])
     setEditorKey((k) => k + 1)
     setRestored(false)
   }
@@ -193,17 +209,18 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
             heroImageUrl: hero,
             contactPhone: contactPhone.trim(),
             contactEmail: contactEmail.trim(),
+            contributors: contributorIds(contributors),
           })
         } else {
-          await newsRepository.insertArticle({
+          // The story and its co-authors are saved together or not at all (submit_news).
+          await newsRepository.submitArticle({
             headline: headline.trim(),
             subtitle: subtitle.trim() || null,
             body: articleBody,
-            hero_image_url: hero,
-            author_id: user.id,
-            contact_phone: contactPhone.trim(),
-            contact_email: contactEmail.trim(),
-            status: 'pending',
+            heroImageUrl: hero,
+            contactPhone: contactPhone.trim(),
+            contactEmail: contactEmail.trim(),
+            contributors: contributorIds(contributors),
           })
         }
       } catch (error) {
@@ -217,7 +234,7 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
         ? (draft?.status === 'rejected' ? 'Resubmitted. Your story is back in the review queue.' : 'Saved. Your story is waiting for review.')
         : 'Submitted! Your news is under review and will publish once approved.')
       if (!isEdit) {
-        setHeadline(''); setSubtitle(''); setBody(''); setHeroFile(null); setHeroPreview(null)
+        setHeadline(''); setSubtitle(''); setBody(''); setHeroFile(null); setHeroPreview(null); setContributors([])
         setContactPhone(''); setContactEmail(''); setPreviewing(false)
       }
       closeTimer.current = setTimeout(() => { onSaved?.() }, 1800)
@@ -231,6 +248,8 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
     : (isEdit ? (draft?.status === 'rejected' ? 'Resubmit for review' : 'Save changes') : 'Submit')
   const title = previewing ? 'Preview' : (isEdit ? 'Edit your story' : 'Submit News')
   const busy = submitting || uploading > 0
+  const lead = { id: user?.id || null, name: authorName || 'You', avatarUrl: safeAvatarUrl(authorAvatar), role: 'lead' }
+  const previewAuthors = [lead, ...contributors.map((c) => ({ ...c, role: 'coauthor', profile: { is_verified: c.isVerified, verification_label: c.label } }))]
 
   return (
     <div role="dialog" aria-modal="true" aria-label={title} style={{ position: 'fixed', inset: 0, zIndex: 1100, background: '#fff', overflowY: 'auto', fontFamily: theme.fontFamily }}>
@@ -281,15 +300,7 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
                 <p style={{ margin: '0 0 10px 0', fontFamily: theme.fontFamily, fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: theme.tealDeep, textTransform: 'uppercase' }}>Health</p>
                 <h1 style={{ margin: '0 0 12px 0', fontSize: 27, fontWeight: 900, color: theme.navy, lineHeight: 1.13 }}>{headline || 'Your headline appears here'}</h1>
                 {subtitle && <p style={{ margin: '0 0 16px 0', fontSize: 16, color: theme.textMid, lineHeight: 1.45, fontStyle: 'italic' }}>{subtitle}</p>}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0', borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}`, marginBottom: 18, fontFamily: theme.fontFamily }}>
-                  {authorAvatar
-                    ? <img src={authorAvatar} alt="" style={{ width: 36, height: 36, borderRadius: '50%', objectFit: 'cover' }} />
-                    : <div aria-hidden="true" style={{ width: 36, height: 36, borderRadius: '50%', background: theme.tealDeep, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 900, fontSize: 14 }}>{(authorName || 'Y').charAt(0).toUpperCase()}</div>}
-                  <div>
-                    <p style={{ margin: 0, fontSize: 13, fontWeight: 800, color: theme.navy }}>By {authorName || 'You'}</p>
-                    <p style={{ margin: 0, fontSize: 12, color: theme.textLight }}>Draft preview</p>
-                  </div>
-                </div>
+                <Byline authors={previewAuthors} date="Draft preview" linkProfiles={false} />
                 {heroPreview && <img src={heroPreview} alt="Main image" style={{ width: '100%', display: 'block', marginBottom: 18, borderRadius: 4 }} />}
                 <div style={{ fontSize: 17, lineHeight: 1.7, color: '#1f2937' }}>
                   <ArticleEditor key={`preview-${editorKey}`} value={body} readOnly />
@@ -344,6 +355,18 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
                 <span style={label}>Article body</span>
                 <div style={{ marginBottom: 16 }}>
                   <ArticleEditor key={`edit-${editorKey}`} value={body} onChange={(val) => setBody(val)} onUploadImage={user?.id ? uploadInline : undefined} onUploadingChange={setUploading} />
+                </div>
+
+                <div style={{ marginBottom: 16 }}>
+                  <ContributorPicker
+                    value={contributors}
+                    onChange={setContributors}
+                    lead={lead}
+                    leadLabel="(you)"
+                    search={newsRepository.searchContributors}
+                    hint={CONTRIBUTOR_HINT}
+                    disabled={submitting}
+                  />
                 </div>
 
                 {/* Contact details (required) */}

@@ -213,3 +213,86 @@ describe('delete_news', () => {
     expect((await call('delete_news', { id: ID })).statusCode).toBe(404)
   })
 })
+
+describe('co-authors (Phase 3)', () => {
+  const DANIEL = '20000000-0000-4000-8000-000000000002'
+  const MARY = '30000000-0000-4000-8000-000000000033'
+
+  it('list_news adds each story’s co-authors in order, with their current names', async () => {
+    h.results.news = (built) => (built.some(([t, o, a]) => t === 'news' && o === 'select' && a === 'id')
+      ? { count: 1, error: null }
+      : { data: [{ id: ID, author_id: AUTHOR, headline: 'H', status: 'pending' }], count: 1, error: null })
+    h.results.news_contributors = { data: [{ news_id: ID, user_id: DANIEL, position: 1, display_name: 'Dan (old)' }, { news_id: ID, user_id: MARY, position: 2, display_name: 'Mary Eze' }], error: null }
+    h.results.profiles = { data: [{ id: AUTHOR, full_name: 'Amina Yusuf' }, { id: DANIEL, full_name: 'Daniel Okafor' }], error: null }
+    const r = await call('list_news')
+    expect(r.body.data[0].contributors).toEqual([{ user_id: DANIEL, name: 'Daniel Okafor' }, { user_id: MARY, name: 'Mary Eze' }])
+    expect(ops('news_contributors', 'in')).toContainEqual(['news_id', [ID]])
+    expect(ops('news_contributors', 'order')).toContainEqual(['position', { ascending: true }])
+  })
+
+  it('list_news still opens when the co-author read fails (logged)', async () => {
+    h.results.news = (built) => (built.some(([t, o, a]) => t === 'news' && o === 'select' && a === 'id')
+      ? { count: 1, error: null }
+      : { data: [{ id: ID, author_id: AUTHOR, headline: 'H', status: 'pending' }], count: 1, error: null })
+    h.results.news_contributors = { data: null, error: { message: 'relation "news_contributors" does not exist' } }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const r = await call('list_news')
+    expect(r.statusCode).toBe(200)
+    expect(r.body.data[0].contributors).toEqual([])
+    expect(log).toHaveBeenCalledWith('[admin-auth] news co-author lookup failed:', expect.any(String))
+    log.mockRestore()
+  })
+
+  it('get_news returns the co-authors with the name recorded at credit and who added them, and history with lists', async () => {
+    h.results.news = { data: { id: ID, author_id: AUTHOR, headline: 'H', reviewed_by: null }, error: null }
+    h.results.news_contributors = { data: [
+      { news_id: ID, user_id: DANIEL, position: 1, display_name: 'Dan (old)', added_by_user: AUTHOR, added_by_admin: null, created_at: 't1' },
+      { news_id: ID, user_id: MARY, position: 2, display_name: 'Mary Eze', added_by_user: null, added_by_admin: 'a-1', created_at: 't2' },
+    ], error: null }
+    h.results.profiles = { data: [{ id: AUTHOR, full_name: 'Amina Yusuf' }, { id: DANIEL, full_name: 'Daniel Okafor', is_verified: true, specialty: 'Paediatrics' }], error: null }
+    h.results.admin_users = { data: [{ id: 'a-1', full_name: 'Editor One' }], error: null }
+    h.results.news_revisions = { data: [{ id: 3, version: 3, kind: 'contributor_left', actor_user_id: DANIEL, contributors: [] }, { id: 1, version: 1, kind: 'submitted', actor_user_id: AUTHOR, contributors: [{ user_id: DANIEL, name: 'Dan (old)' }] }], error: null }
+    const r = await call('get_news', { id: ID })
+    expect(r.body.contributors).toEqual([
+      expect.objectContaining({ user_id: DANIEL, name: 'Daniel Okafor', recorded_name: 'Dan (old)', is_verified: true, specialty: 'Paediatrics', added_by: 'the lead writer' }),
+      expect.objectContaining({ user_id: MARY, name: 'Mary Eze', recorded_name: 'Mary Eze', added_by: 'Editor One (editor)' }),
+    ])
+    expect(r.body.revisions.map((v) => v.actor_user_name)).toEqual(['Daniel Okafor', 'Amina Yusuf'])
+    expect(ops('news_revisions', 'select')[0][0]).toMatch(/contributors/)
+  })
+
+  it('passes a co-author list to news_admin_review; a list alone is something to save', async () => {
+    h.rpcResult.news_admin_review = { data: { id: ID, content_version: 4 }, error: null }
+    const r = await call('update_news', { id: ID, fields: { contributors: [MARY, DANIEL] }, expectedVersion: 3 })
+    expect(r.statusCode).toBe(200)
+    expect(reviewCalls()[0]).toMatchObject({ p_action: 'save', p_fields: { contributors: [MARY, DANIEL] }, p_expected_version: 3 })
+    await call('approve_news', { id: ID, fields: { contributors: [] } })
+    expect(reviewCalls()[1]).toMatchObject({ p_action: 'approve', p_fields: { contributors: [] } })
+  })
+
+  it.each([
+    ['not a list', 'everyone', /list of members/],
+    ['more than 10', Array.from({ length: 11 }, (_, i) => `2000000${i % 10}-0000-4000-8000-0000000000${String(i).padStart(2, '0')}`), /10 co-authors/],
+    ['not member ids', ['not-a-uuid'], /could not be found/],
+    ['the same member twice', [DANIEL, DANIEL.toUpperCase()], /added once/],
+  ])('refuses a co-author list that is %s, before calling the database', async (_label, contributors, message) => {
+    const r = await call('update_news', { id: ID, fields: { contributors } })
+    expect(r.statusCode).toBe(400)
+    expect(r.body.error).toMatch(message)
+    expect(reviewCalls()).toHaveLength(0)
+  })
+
+  it('shows the database’s refusal of a co-author (e.g. the lead writer) as a 400', async () => {
+    h.rpcResult.news_admin_review = { data: null, error: { code: 'P0001', message: 'The lead writer is already credited. Add other people as co-authors.' } }
+    const r = await call('update_news', { id: ID, fields: { contributors: [AUTHOR] } })
+    expect(r.statusCode).toBe(400)
+    expect(r.body.error).toMatch(/lead writer is already credited/)
+  })
+
+  it('delete_news records the co-authors in the audit row', async () => {
+    h.results.news = { data: { id: ID, headline: 'Gone', status: 'approved', author_id: AUTHOR, content_version: 2 }, error: null }
+    h.results.news_contributors = { data: [{ news_id: ID, user_id: DANIEL, position: 1, display_name: 'Daniel Okafor' }], error: null }
+    await call('delete_news', { id: ID })
+    expect(ops('admin_audit_log', 'insert')[0][0].before.contributors).toEqual([{ user_id: DANIEL, name: 'Daniel Okafor' }])
+  })
+})

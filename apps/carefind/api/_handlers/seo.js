@@ -13,7 +13,7 @@ import { serverSiteUrl } from '../../src/lib/seo/site.js'
 import { idFromParam, medicineName, newsPath, postPath } from '../../src/lib/seo/slugs.js'
 import {
   businessPage, medicinePage, professionalPage, newsPage, articlePostPage, homePage, directoryPage,
-  articlesIndexPage, medicinesIndexPage, aboutPage, unavailablePage, medicineListings,
+  articlesIndexPage, medicinesIndexPage, aboutPage, unavailablePage, medicineListings, personRef,
 } from '../../src/lib/seo/pages.js'
 import { renderPage } from '../../src/lib/seo/render.js'
 import { titleFromContent } from '../../src/lib/openGraph.js'
@@ -53,15 +53,32 @@ export async function popularMedicines(limit = 100) {
   return [...counts.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, limit).map((e) => e.name)
 }
 
-async function authorName(profileId, businessId) {
-  if (businessId) {
-    const b = await one('businesses', { select: 'name', id: `eq.${businessId}` })
-    if (b?.name) return b.name
-  }
+async function authorName(profileId) {
   if (!profileId) return null
   const p = await one('profiles', { select: 'full_name,display_name', id: `eq.${profileId}` })
   return p?.full_name || p?.display_name || null
 }
+
+// Everyone credited on a published story, lead writer first (CAREFIND_TECHNICAL_DECISIONS.md D11). A story posted
+// as a business is credited to the business, as before. Co-authors are read like everything here (anon key; RLS
+// shows the credits of published stories only); before carefind_20270304 is applied the read gives none. A person
+// is linked only when their profile page is public to crawlers (verified professionals, professionalPage).
+async function newsAuthors(article) {
+  const [business, lead, credits] = await Promise.all([
+    article.posting_as_business_id ? one('businesses', { select: 'name', id: `eq.${article.posting_as_business_id}` }) : null,
+    article.author_id ? one('profiles', { select: 'full_name,display_name,specialty,verification_label,is_verified', id: `eq.${article.author_id}` }) : null,
+    rows('news_contributors', {
+      select: 'user_id,position,display_name,profiles(full_name,display_name,specialty,verification_label,is_verified)',
+      news_id: `eq.${article.id}`,
+      order: 'position.asc',
+    }),
+  ])
+  return [
+    business?.name ? { name: business.name } : personRef(memberAuthor(article.author_id, lead)),
+    ...credits.filter((c) => c.user_id !== article.author_id).map((c) => personRef(memberAuthor(c.user_id, c.profiles, c.display_name))),
+  ].filter(Boolean)
+}
+const memberAuthor = (id, profile, recorded) => ({ id, name: profile?.full_name || profile?.display_name || recorded || null, profile })
 
 export async function pageFor(siteUrl, url) {
   const [rawPath, rawQuery = ''] = String(url || '/').split('?')
@@ -105,7 +122,7 @@ export async function pageFor(siteUrl, url) {
     const id = idFromParam(param)
     const article = id && await one('news', { select: 'id,headline,subtitle,body,hero_image_url,status,published_at,created_at,author_id,posting_as_business_id', id: `eq.${id}` }, { optional: 'updated_at' })
     if (!article) return unavailablePage(siteUrl, rawPath, 'article')
-    return newsPage(siteUrl, article, { authorName: await authorName(article.author_id, article.posting_as_business_id) })
+    return newsPage(siteUrl, article, { authors: await newsAuthors(article) })
   }
   if (head === 'news') return articlesIndexPage(siteUrl, await latestArticles(200))
   if (head === 'post' && param) {

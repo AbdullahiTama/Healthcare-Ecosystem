@@ -1,4 +1,9 @@
 import { supabase } from '../../../config/supabaseClient'
+import { pickerItem } from '../../../lib/newsAuthors.js'
+
+// Co-authors in byline order, with the profile fields a byline shows (news_contributors, RLS: published stories, or
+// the caller's own). One foreign key to profiles, so the embed is unambiguous.
+const CREDITS = 'news_contributors(user_id, position, display_name, profiles(id, full_name, display_name, avatar_url, is_verified, verification_label, specialty))'
 
 export function createNewsRepository({ client = supabase } = {}) {
   return {
@@ -13,7 +18,7 @@ export function createNewsRepository({ client = supabase } = {}) {
     async getApprovedNews() {
       const { data, error } = await client
         .from('news')
-        .select('id, headline, subtitle, hero_image_url, published_at, created_at, status, author_id, profiles!news_author_id_fkey(full_name, display_name)')
+        .select(`id, headline, subtitle, hero_image_url, published_at, created_at, status, author_id, profiles!news_author_id_fkey(full_name, display_name), ${CREDITS}`)
         .eq('status', 'approved')
         .order('published_at', { ascending: false })
         .limit(40)
@@ -43,7 +48,8 @@ export function createNewsRepository({ client = supabase } = {}) {
 
     // Saves the author's edit of a pending or rejected story; a rejected one goes back to the queue. Refused when
     // the story changed since it was opened (expectedVersion), or once it is published (update_my_news).
-    async updateMyArticle({ id, expectedVersion, headline, subtitle, body, heroImageUrl, contactPhone, contactEmail }) {
+    // contributors: co-author ids in byline order; undefined leaves the list as it is.
+    async updateMyArticle({ id, expectedVersion, headline, subtitle, body, heroImageUrl, contactPhone, contactEmail, contributors }) {
       const { data, error } = await client.rpc('update_my_news', {
         p_id: id,
         p_expected_version: expectedVersion,
@@ -53,7 +59,38 @@ export function createNewsRepository({ client = supabase } = {}) {
         p_hero_image_url: heroImageUrl,
         p_contact_phone: contactPhone,
         p_contact_email: contactEmail,
+        p_contributors: contributors === undefined ? null : contributors,
       })
+      if (error) throw error
+      return data
+    },
+
+    // A new story and its co-authors, saved together or not at all (submit_news). Every rule of a submission is
+    // applied by the database; a refusal explains itself in words meant for the writer.
+    async submitArticle({ headline, subtitle, body, heroImageUrl, contactPhone, contactEmail, contributors = [] }) {
+      const { data, error } = await client.rpc('submit_news', {
+        p_headline: headline,
+        p_subtitle: subtitle,
+        p_body: body,
+        p_hero_image_url: heroImageUrl,
+        p_contact_phone: contactPhone,
+        p_contact_email: contactEmail,
+        p_contributors: contributors,
+      })
+      if (error) throw error
+      return data
+    },
+
+    // Members a writer can credit, found by name (search_news_contributors: signed-in callers, 10 at most).
+    async searchContributors(query) {
+      const { data, error } = await client.rpc('search_news_contributors', { p_query: query })
+      if (error) throw error
+      return (data || []).map(pickerItem)
+    },
+
+    // A credited member removes their own name from a story (leave_news_byline).
+    async leaveByline(id) {
+      const { data, error } = await client.rpc('leave_news_byline', { p_id: id })
       if (error) throw error
       return data
     },
@@ -68,7 +105,7 @@ export function createNewsRepository({ client = supabase } = {}) {
     async getArticleById(id) {
       const { data, error } = await client
         .from('news')
-        .select('id, headline, subtitle, body, hero_image_url, published_at, created_at, status, author_id, view_count, profiles!news_author_id_fkey(full_name, display_name, verification_label, is_verified)')
+        .select(`id, headline, subtitle, body, hero_image_url, published_at, created_at, updated_at, status, author_id, view_count, profiles!news_author_id_fkey(id, full_name, display_name, avatar_url, verification_label, specialty, is_verified), ${CREDITS}`)
         .eq('id', id)
         .maybeSingle()
       if (error) throw error
@@ -85,11 +122,6 @@ export function createNewsRepository({ client = supabase } = {}) {
         .limit(4)
       if (error) throw error
       return data || []
-    },
-
-    async insertArticle(article) {
-      const { error } = await client.from('news').insert(article)
-      if (error) throw error
     },
 
     async getReactionsByNewsId(newsId) {
