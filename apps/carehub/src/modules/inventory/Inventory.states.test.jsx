@@ -50,6 +50,13 @@ describe('Inventory catalog states', () => {
     expect(button('Export Excel').disabled).toBe(true)
   })
 
+  it('without "Edit stock" there is no Add product and no Upload CSV (both set opening stock; the database refuses it)', async () => {
+    await render({ catalog: catalog(), products, perms: { canEditStock: false, canDelete: false } })
+    expect(button('Add product')).toBeUndefined()
+    expect(button('Upload CSV')).toBeUndefined()
+    expect(button('Template')).toBeDefined()
+  })
+
   it('error with nothing to show: an alert with Retry that calls reload', async () => {
     const c = catalog({ status: 'error', error: "We couldn't load your products. Check your connection and try again." })
     await render({ catalog: c })

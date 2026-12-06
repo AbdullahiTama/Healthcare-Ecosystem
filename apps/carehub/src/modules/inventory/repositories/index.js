@@ -55,6 +55,19 @@ export function translateReceiveError(error) {
   return friendly
 }
 
+// The database's guards on a product write (carehub_20270224 prices, carehub_20270303 stock) refuse with a code and a
+// sentence written for the person: the sentence is shown without the transport prefix, with `.code` kept. Anything
+// else is rethrown untouched.
+const PRODUCT_WRITE_REFUSALS = ['STOCK_FORBIDDEN', 'PRICE_FORBIDDEN']
+export function translateProductWriteError(error) {
+  const message = error?.message || ''
+  const code = PRODUCT_WRITE_REFUSALS.find((c) => message.includes(c + ':'))
+  if (!code) return error
+  const friendly = new Error(message.slice(message.indexOf(code + ':') + code.length + 1).trim())
+  friendly.code = code
+  return friendly
+}
+
 // Refusal sentences are shared with Clients (lib/bulkDelete.js).
 export function translateDeleteError(error) {
   return translateBulkDeleteError(error, 'product')
@@ -119,7 +132,7 @@ export function createProductRepository(request = sbFetch) {
         method: 'POST',
         body: JSON.stringify(body),
         prefer: 'return=representation',
-      })
+      }).catch((e) => { throw translateProductWriteError(e) })
       return Array.isArray(rows) ? withSentCost(rows, body) : rows
     },
 
@@ -132,7 +145,7 @@ export function createProductRepository(request = sbFetch) {
         method: 'POST',
         body: JSON.stringify(body),
         prefer: 'return=representation',
-      })
+      }).catch((e) => { throw translateProductWriteError(e) })
       return Array.isArray(rows) ? withSentCost(rows, body) : rows
     },
 
@@ -154,7 +167,7 @@ export function createProductRepository(request = sbFetch) {
         method: 'PATCH',
         body: JSON.stringify(updates),
         prefer: 'return=representation',
-      })
+      }).catch((e) => { throw translateProductWriteError(e) })
       return Array.isArray(rows) ? withSentCost(rows, updates)[0] || null : rows || null
     },
 

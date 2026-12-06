@@ -1,6 +1,6 @@
 # Products disappearing from Inventory and POS: investigation (2026-12-06)
 
-Status: **investigation complete; fix implemented in code 2026-12-06 (migration `carehub_20270302_merge_keeps_products` written, tested and applied 2026-12-06 as version 20261206171452); no product data changed; data recovery awaits the owner and the pharmacy.** CODE_AUDIT item A93.
+Status: **investigation complete; fix implemented in code 2026-12-06 (migration `carehub_20270302_merge_keeps_products` written, tested and applied 2026-12-06 as version 20261206171452); 17 wrongly merged products restored 2026-12-06 on the owner's instruction (see CODE_AUDIT A93, "Recovery"); direct stock writes restricted by carehub_20270303.** CODE_AUDIT item A93.
 
 ## 1. Report
 

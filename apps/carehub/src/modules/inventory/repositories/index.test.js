@@ -1,6 +1,6 @@
 import { createProductRepository as createProductRepositoryForBulk, translateDeleteError } from './index.js'
 import { describe, it, expect, vi } from 'vitest'
-import { createProductRepository, productRepository } from './index.js'
+import { createProductRepository, productRepository, translateProductWriteError } from './index.js'
 import { createInMemoryClient } from '../../../test/inMemoryClient.js'
 
 const A = 'biz-A'
@@ -410,3 +410,24 @@ describe('productRepository: cost prices', () => {
   })
 })
 
+
+describe('productRepository: the database guards on a product write', () => {
+  const refused = (msg) => vi.fn(async () => { throw new Error('Supabase error (403): ' + msg) })
+
+  it('a stock refusal is shown as its sentence, with the code kept (create, bulk create and update)', async () => {
+    const msg = 'STOCK_FORBIDDEN: You are not allowed to set the stock of Panadol. Stock changes go through Purchases, Stock Validation or + Stock; ask the Owner for the "Edit stock" permission.'
+    const repo = createProductRepository(refused(msg))
+    for (const call of [() => repo.create('b1', { name: 'Panadol', stock: 5 }), () => repo.createMany('b1', [{ name: 'Panadol', stock: 5 }]), () => repo.update('p1', 'b1', { stock: 5 })]) {
+      const e = await call().catch((x) => x)
+      expect(e.code).toBe('STOCK_FORBIDDEN')
+      expect(e.message).toBe(msg.slice('STOCK_FORBIDDEN: '.length))
+    }
+  })
+
+  it('a price refusal too; any other error is passed on untouched', async () => {
+    expect(translateProductWriteError(new Error('Supabase error (403): PRICE_FORBIDDEN: You are not allowed to change the prices of X.')))
+      .toMatchObject({ code: 'PRICE_FORBIDDEN', message: 'You are not allowed to change the prices of X.' })
+    const other = new Error('Supabase error (500): boom')
+    expect(translateProductWriteError(other)).toBe(other)
+  })
+})

@@ -950,7 +950,22 @@ products can only come back from a backup. Details: [docs/audits/2026-12-06-prod
 (`MERGE_NOT_SAME`, `MERGE_BARCODE_CONFLICT`, `merged_products`, `restore_merged_products`, DELETE and TRUNCATE revoked
 from the API roles, and `deleted_products.product` closed because it exposed cost prices), the Clean up dialog and
 Recently merged with Undo. 57 PGlite tests and the CareHub tests pass; mutation checked. Migration applied 2026-12-06 as version 20261206171452
-with the owner's go-ahead; live probe (rolled back) and advisors recorded in its header. (3) and (4) remain. Merges made before the migration have no copy and are not undoable from the
+with the owner's go-ahead; live probe (rolled back) and advisors recorded in its header.
+
+**Recovery (2026-12-06, owner's instruction):** the 2026-11-30 merge was rebuilt into `merged_products` from the
+ledger and sale records (18 copies, 14 merges) and 17 products were restored under their original ids by platform
+staff (sales history joins again; barcodes, prices, generic names and expiry from the last sale; 115 units moved back
+through the ledger; 13 platform audit rows). The one likely true duplicate (water for injection) stays merged and can
+be undone from Recently merged. 7 never-sold products came back with name only, price 0, stock 0 and unlisted from
+CareFind (their 20 units stay on the kept products). The pharmacy must count the restored products and their kept
+products in Stock Validation, price the 7, and decide on its 5 re-registered copies. Product-level details are kept
+out of the repository.
+
+**Permissions (2026-12-06):** `carehub_20270303_product_stock_guard` applied: direct stock writes and opening stock
+need Edit stock in the database, and CareFind's own-listing policies no longer reach into a business's catalogue
+(any signed-in person could add a product to any pharmacy). See docs/architecture/Product-Stock-Guard.md.
+
+Remaining: (4) the two other businesses that merged; the 18 products removed by plain DELETE (backup only). Merges made before the migration have no copy and are not undoable from the
 app. Design: [docs/architecture/Inventory-Duplicate-Merge.md](../docs/architecture/Inventory-Duplicate-Merge.md).
 
 ## 3. Open items recorded in other audits

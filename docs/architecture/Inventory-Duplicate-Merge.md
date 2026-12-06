@@ -98,9 +98,9 @@ lines), `search_path = public, pg_temp`, authorise the caller first, act on one 
 
 ### Not covered
 
-- Merges made **before** this migration have no copy, so Undo does not list them. The affected pharmacy's products
-  are re-created by hand from the ledger and sale records once it confirms which groups were true duplicates (audit
-  §3.3). `restore_merged_products` already accepts a partial copy, so a later backfill can reuse it.
+- Merges made **before** this migration had no copy. For the affected pharmacy the 2026-11-30 merge was rebuilt into
+  `merged_products` from the ledger and sale records and 17 products were restored on 2026-12-06 (CODE_AUDIT A93,
+  "Recovery"); it now shows in its Recently merged. Other businesses' earlier merges are not rebuilt.
 - Products re-registered under a slightly different name ("Curefenac 50" vs "Curefenac 50mg") are refused by
   `MERGE_NOT_SAME` until one is renamed: the rule reads strength from the name.
 - Products removed by plain DELETE before this change can only come back from a database backup.
