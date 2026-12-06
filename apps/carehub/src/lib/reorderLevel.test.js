@@ -2,7 +2,8 @@
 // and every screen read `p.reorder_level || 5`, so products still on the shelf showed as running low.
 import { describe, it, expect } from 'vitest'
 import { DEFAULT_REORDER_LEVEL, reorderLevelOf, parseReorderLevel, isLowStock } from './reorderLevel'
-import { computeInventoryStats, stockStatus } from '../modules/inventory/inventoryStats'
+import { stockStatus } from '../modules/inventory/inventoryStats'
+import { filterByAlerts } from '../modules/inventory/inventoryFilters'
 import { toImportProduct } from '../modules/inventory/csvImport'
 import { toInventoryExportRow } from '../modules/inventory/inventoryExport'
 
@@ -42,7 +43,8 @@ describe('reorder level', () => {
 
   it('Inventory figures follow the same rule', () => {
     const products = [{ id: 'a', stock: 3, reorder_level: 0 }, { id: 'b', stock: 2, reorder_level: 5 }, { id: 'c', stock: 4 }]
-    expect(computeInventoryStats(products).lowStock.map(p => p.id)).toEqual(['b'])
+    // The Running low alert in Inventory's Filters (inventoryFilters.js).
+    expect(filterByAlerts(products, ['low']).map(p => p.id)).toEqual(['b'])
     expect(stockStatus({ stock: 3, reorder_level: 0 })).toBe('In stock')
   })
 

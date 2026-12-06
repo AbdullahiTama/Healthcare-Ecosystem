@@ -234,3 +234,59 @@ describe('htmlToArticleMarkers', () => {
     expect(markers).toBe(original)
   })
 })
+
+describe('lists and links (Phase 2)', () => {
+  it('renders "- " lines as a bulleted list and "1. " lines as a numbered list', () => {
+    expect(renderArticleHtml('- one\n- **two**')).toBe('<ul style="margin:4px 0 10px;padding-left:22px;"><li>one</li><li><strong>two</strong></li></ul>')
+    expect(renderArticleHtml('3. three\n4. four')).toMatch(/^<ol start="3"[^>]*><li>three<\/li><li>four<\/li><\/ol>$/)
+  })
+
+  it('ends a paragraph where a list starts', () => {
+    expect(renderArticleHtml('Intro line\n- item')).toBe('<p>Intro line</p><ul style="margin:4px 0 10px;padding-left:22px;"><li>item</li></ul>')
+  })
+
+  it('renders http, https and mailto links with safe attributes', () => {
+    expect(renderArticleHtml('See [the WHO](https://www.who.int/news?a=1&b=2).'))
+      .toBe('<p>See <a href="https://www.who.int/news?a=1&amp;b=2" target="_blank" rel="noopener noreferrer nofollow ugc">the WHO</a>.</p>')
+    expect(renderArticleHtml('[mail us](mailto:news@carefind.ng)')).toContain('href="mailto:news@carefind.ng"')
+  })
+
+  it.each([
+    ['[click](javascript:alert(1))'],
+    ['[click](data:text/html,<script>alert(1)</script>)'],
+    ['[click](https://x.com" onmouseover="alert(1))'],
+    ['[click](vbscript:msgbox)'],
+  ])('leaves %s as text: no link, no attribute, no tag', (input) => {
+    const div = document.createElement('div')
+    div.innerHTML = renderArticleHtml(input)
+    expect(div.querySelector('a, script')).toBeNull()
+    const attrs = [...div.querySelectorAll('*')].flatMap((el) => [...el.attributes].map((a) => a.name))
+    expect(attrs.filter((n) => n.startsWith('on'))).toEqual([])
+    expect(div.textContent).toContain('[click](')
+  })
+
+  it('escapes raw HTML in text, list items, headings and link text', () => {
+    const html = renderArticleHtml('<img src=x onerror=alert(1)>\n\n- <script>x</script>\n\n## <b>h</b>\n\n[<i>t</i>](https://a.b)')
+    expect(html).not.toMatch(/<img|<script|<b>|<i>/)
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
+  })
+
+  it('does not turn markers inside a URL into tags inside the href', () => {
+    const html = renderArticleHtml('[a](https://x.com/**b**/==c==) and **bold**')
+    expect(html).toContain('href="https://x.com/**b**/==c=="')
+    expect(html).toContain('<strong>bold</strong>')
+  })
+
+  it('round-trips lists and links through the editor conversion', () => {
+    const markers = '## Why it matters\n\n- first\n- second\n\n1. one\n2. two\n\nRead [the report](https://ncdc.gov.ng/report).'
+    expect(htmlToArticleMarkers(renderArticleHtml(markers))).toBe(markers)
+  })
+
+  it('converts editor list and link markup back to markers, dropping unsafe links', () => {
+    expect(htmlToArticleMarkers('<ul><li>a</li><li><b>b</b></li></ul>')).toBe('- a\n- **b**')
+    expect(htmlToArticleMarkers('<ol start="2"><li>x</li><li>y</li></ol>')).toBe('2. x\n3. y')
+    expect(htmlToArticleMarkers('<p>go <a href="https://who.int">here</a></p>')).toBe('go [here](https://who.int)')
+    expect(htmlToArticleMarkers('<p><a href="javascript:alert(1)">bad</a></p>')).toBe('bad')
+    expect(htmlToArticleMarkers('<div>text<ul><li>i</li></ul></div>')).toBe('text\n- i')
+  })
+})

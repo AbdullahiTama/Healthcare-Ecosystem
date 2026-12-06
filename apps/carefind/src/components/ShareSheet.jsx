@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import { X, Link2, MessageSquare, Share2 } from 'lucide-react'
+import { X, Link2, Mail, MessageSquare, Share2 } from 'lucide-react'
 import { theme } from '../styles/theme'
 import { shareOrCopy } from '../utils/share'
 import { composeShareText } from '../utils/shareWithNote'
 
+// Share targets. `buildUrl(url, text)` gets the bare link and the message without the link; a target whose share page
+// takes the link as its own parameter must not repeat it in the text. onShareComplete(result, key) reports the key,
+// so callers can count shares by channel (twitter is reported as itself; callers map it, e.g. to 'x').
+const withLink = (url, text) => (text ? `${text}\n\n${url}` : url)
 const TARGETS = [
-  { key: 'whatsapp', label: 'WhatsApp', color: '#25D366', buildUrl: (url) => `https://wa.me/?text=${encodeURIComponent(url)}` },
-  { key: 'twitter', label: 'X', color: '#1DA1F2', buildUrl: (url, text) => `https://twitter.com/intent/tweet?text=${encodeURIComponent(text || url)}&url=${encodeURIComponent(url)}` },
+  { key: 'whatsapp', label: 'WhatsApp', color: '#25D366', buildUrl: (url, text) => `https://wa.me/?text=${encodeURIComponent(withLink(url, text))}` },
+  { key: 'twitter', label: 'X', color: '#111827', buildUrl: (url, text) => `https://twitter.com/intent/tweet?text=${encodeURIComponent(text || '')}&url=${encodeURIComponent(url)}` },
+  { key: 'facebook', label: 'Facebook', color: '#1877F2', buildUrl: (url) => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}` },
+  { key: 'linkedin', label: 'LinkedIn', color: '#0A66C2', buildUrl: (url) => `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}` },
   { key: 'telegram', label: 'Telegram', color: '#0088cc', buildUrl: (url, text) => `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text || '')}` },
+  { key: 'email', label: 'Email', color: '#475569', sameWindow: true, buildUrl: (url, text, title) => `mailto:?subject=${encodeURIComponent(title || '')}&body=${encodeURIComponent(withLink(url, text))}` },
 ]
 
 export default function ShareSheet({
@@ -20,14 +27,16 @@ export default function ShareSheet({
 }) {
   const [note, setNote] = useState('')
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
   const [sharing, setSharing] = useState(false)
   const overlayRef = useRef(null)
-  const inputRef = useRef(null)
+  const firstTargetRef = useRef(null)
 
   useEffect(() => {
     if (!open) return
     setNote('')
     setCopied(false)
+    setCopyFailed(false)
     setSharing(false)
     const handleKey = (e) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', handleKey)
@@ -38,9 +47,11 @@ export default function ShareSheet({
     }
   }, [open, onClose])
 
+  // Focus moves into the dialog, onto the first target: focusing the note would open the phone keyboard over the
+  // targets before the reader has chosen one.
   useEffect(() => {
-    if (open && inputRef.current) {
-      inputRef.current.focus()
+    if (open && firstTargetRef.current) {
+      firstTargetRef.current.focus()
     }
   }, [open])
 
@@ -52,24 +63,29 @@ export default function ShareSheet({
     setSharing(true)
     const result = await shareOrCopy({ title, text: shareText, url })
     setSharing(false)
-    if (onShareComplete) onShareComplete(result)
+    if (onShareComplete) onShareComplete(result, result === 'shared' ? 'native' : result === 'copied' ? 'copy' : null)
     if (result === 'shared' || result === 'copied') onClose()
   }
 
   async function handleCopyLink() {
     try {
       await navigator.clipboard.writeText(url)
+      setCopyFailed(false)
       setCopied(true)
-      if (onShareComplete) onShareComplete('copied')
+      if (onShareComplete) onShareComplete('copied', 'copy')
       setTimeout(() => setCopied(false), 2000)
-    } catch {}
+    } catch {
+      setCopyFailed(true)
+    }
   }
 
+  // Opening the target's share page is the last step CareFind can see; it is reported as a share.
   function handleTargetClick(target) {
-    const composed = composeShareText({ note, url, defaultText: text || title })
-    const targetUrl = target.buildUrl(url, composed)
-    window.open(targetUrl, '_blank', 'noopener,noreferrer')
-    if (onShareComplete) onShareComplete('shared')
+    const message = (note && note.trim()) || (text && text.trim()) || (title && title.trim()) || ''
+    const targetUrl = target.buildUrl(url, message, title)
+    if (target.sameWindow) window.location.href = targetUrl
+    else window.open(targetUrl, '_blank', 'noopener,noreferrer')
+    if (onShareComplete) onShareComplete('shared', target.key)
     onClose()
   }
 
@@ -128,10 +144,11 @@ export default function ShareSheet({
         </div>
 
         <div style={{ padding: '0 20px 16px', display: 'flex', flexDirection: 'column', gap: 16, overflowY: 'auto' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 16 }}>
-            {TARGETS.map((target) => (
+          <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 12 }}>
+            {TARGETS.map((target, i) => (
               <button
                 key={target.key}
+                ref={i === 0 ? firstTargetRef : undefined}
                 onClick={() => handleTargetClick(target)}
                 aria-label={`Share on ${target.label}`}
                 style={{
@@ -156,16 +173,13 @@ export default function ShareSheet({
             </button>
           </div>
 
-          {copied && (
-            <p style={{ margin: 0, textAlign: 'center', fontSize: theme.type.bodySm.size, fontWeight: theme.type.bodySm.weight, color: theme.success }}>
-              Link copied!
-            </p>
-          )}
+          <p role="status" aria-live="polite" style={{ margin: 0, textAlign: 'center', fontSize: theme.type.bodySm.size, fontWeight: theme.type.bodySm.weight, color: copyFailed ? theme.danger : theme.success }}>
+            {copied ? 'Link copied!' : copyFailed ? "This browser won't let us copy. Select the link in the address bar instead." : ''}
+          </p>
 
           <div style={{ position: 'relative' }}>
             <MessageSquare size={16} color={theme.textMuted} style={{ position: 'absolute', left: 12, top: 12 }} />
             <textarea
-              ref={inputRef}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Add a thought..."
@@ -218,6 +232,21 @@ function TargetIcon({ targetKey }) {
       </svg>
     )
   }
+  if (targetKey === 'facebook') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="#fff" aria-hidden="true">
+        <path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z" />
+      </svg>
+    )
+  }
+  if (targetKey === 'linkedin') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="#fff" aria-hidden="true">
+        <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
+      </svg>
+    )
+  }
+  if (targetKey === 'email') return <Mail size={size} color="#fff" aria-hidden="true" />
   if (targetKey === 'telegram') {
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="#fff" aria-hidden="true">

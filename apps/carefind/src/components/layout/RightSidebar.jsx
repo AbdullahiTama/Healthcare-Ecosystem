@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { theme } from '../../styles/theme'
 import { StickySidebar, SidebarSection } from './SidebarSection.jsx'
 import { plainTextFromContent } from '../../lib/openGraph.js'
+import { newsPath } from '../../lib/seo/slugs.js'
 
 // Contextual desktop sidebar. Deliberately "dumb": every section is fed by
 // data the page already fetches (posts/news/live sessions) — nothing here
@@ -65,7 +66,7 @@ export default function RightSidebar({ trending = [], news = [], live = [], plat
         <SidebarSection title="📰 Suggested articles">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {news.slice(0, 4).map((n) => (
-              <Link key={n.id} to={`/news/${n.id}`} style={{ display: 'flex', gap: 10, textDecoration: 'none', alignItems: 'center' }}>
+              <Link key={n.id} to={newsPath(n)} style={{ display: 'flex', gap: 10, textDecoration: 'none', alignItems: 'center' }}>
                 <div style={{
                   width: 44, height: 44, borderRadius: theme.radius.sm, flexShrink: 0,
                   background: n.hero_image_url ? `url(${n.hero_image_url}) center/cover` : theme.heroGradient,

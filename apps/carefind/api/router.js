@@ -161,6 +161,9 @@ export default async function handler(req, res) {
       if (pathOnly === '/sitemap.xml' || pathOnly.startsWith('/sitemaps/')) return sitemapHandler(req, res)
       // Search engines and AI crawlers: the server-rendered page for this URL (api/_handlers/seo.js).
       if (isSearchOrAiCrawler(req.headers['user-agent'])) return seoHandler(req, res)
+      // Link-preview bots on a news story (or the news index): the same page model, so the card's title, description,
+      // image and canonical URL are the story's own (src/lib/seo/newsSeo.js), and an old link is redirected.
+      if (isCrawlerUserAgent(req.headers['user-agent']) && /^\/news(\/|$)/.test(pathOnly)) return seoHandler(req, res)
       // Link-preview bots: the item's preview card.
       if (isCrawlerUserAgent(req.headers['user-agent'])) return ogHandler(req, res)
     }

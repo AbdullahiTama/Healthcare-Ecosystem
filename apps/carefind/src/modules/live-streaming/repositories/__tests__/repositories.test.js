@@ -101,7 +101,7 @@ describe('showRepository', () => {
       { id: 'v1', show_id: 's1', user_id: 'u2', created_at: '2026-01-01', profiles: { full_name: 'User' } },
     ],
     gifts: [
-      { id: 'g1', post_id: 's1', sender_id: 'u2', coins: 10, created_at: '2026-01-01', profiles: { full_name: 'Gifter' } },
+      { id: 'g1', live_show_id: 's1', sender_id: 'u2', coins: 10, created_at: '2026-01-01', profiles: { full_name: 'Gifter' } },
     ],
     live_items: [
       { id: 'i1', show_id: 's1', kind: 'text', content: 'hello', created_at: '2026-01-01', sender_id: 'u2', profiles: { full_name: 'User' } },
@@ -187,6 +187,26 @@ describe('showRepository', () => {
   it('getWhoGifts returns gift data with profiles', async () => {
     const g = await repo.getWhoGifts('s1')
     expect(g).toHaveLength(1)
+  })
+})
+
+describe('showRepository: show gifts before and after carefind_20270307 (A86)', () => {
+  const failing = (error) => ({
+    from() {
+      const q = { select: () => q, eq: () => q, order: () => q, limit: () => q, then: (resolve) => resolve({ data: null, error }) }
+      return q
+    },
+  })
+  it('the gift column not there yet: no gifts (none could reach a show before it), so the show\'s other figures still load', async () => {
+    const repo = createShowRepository({ client: failing({ code: '42703', message: 'column gifts.live_show_id does not exist' }) })
+    expect(await repo.getGiftStats('s1')).toEqual([])
+    expect(await repo.getWhoGifts('s1')).toEqual([])
+  })
+  it('any other error is thrown', async () => {
+    const denied = { code: '42501', message: 'permission denied' }
+    const repo = createShowRepository({ client: failing(denied) })
+    await expect(repo.getGiftStats('s1')).rejects.toBe(denied)
+    await expect(repo.getWhoGifts('s1')).rejects.toBe(denied)
   })
 })
 

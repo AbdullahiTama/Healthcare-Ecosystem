@@ -388,7 +388,8 @@ export default function Reports({ brand, role, perms, embedded = false }) {
       )}
 
       <SaleDetailModal show={!!openSale} sale={openSale} onClose={() => setOpenSaleId(null)} brand={brand} settings={settings}
-        canCorrect={canCorrect} ledgerAvailable products={catalog.products} clients={clientsQuery.data || []} showToast={showToast} onChanged={invalidate} />
+        canCorrect={canCorrect} ledgerAvailable products={catalog.products} clients={clientsQuery.data || []} showToast={showToast} onChanged={invalidate}
+        onStockChanged={() => catalog.reload?.()} />
       <Toast msg={msg} type={toastType} />
     </div>
   )

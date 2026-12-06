@@ -1,4 +1,4 @@
-import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithQueryClient as render } from '../../test/renderWithQueryClient.jsx'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { describe, it, expect, vi } from 'vitest'
@@ -35,7 +35,8 @@ const mockSupabase = vi.hoisted(() => {
       textSearch: vi.fn(() => b),
       ilike: vi.fn(() => b),
       eq: vi.fn((col, v) => { (cons[col] = cons[col] || []).push(v); return b }),
-      in: vi.fn((col, vs) => { (cons[col] = cons[col] || []).push(vs); return b }),
+      // .in(col, list) matches any value of the list (it used to push the list as one value, matching nothing).
+      in: vi.fn((col, vs) => { (cons[col] = cons[col] || []).push(...vs); return b }),
       maybeSingle: vi.fn(() => Promise.resolve({ data: rows(table).find((r) => matches(r, cons)) || null, error: null })),
       single: vi.fn(() => Promise.resolve({ data: rows(table).find((r) => matches(r, cons)) || null, error: null })),
       insert: vi.fn(() => Promise.resolve({ data: null, error: null })),
@@ -322,5 +323,37 @@ describe('feed engine config degrades step by step', () => {
     // The failure is still reported, labelled with the step that failed.
     expect(errorSpy.mock.calls.some((args) => String(args[0]).includes('medical context'))).toBe(true)
     errorSpy.mockRestore()
+  })
+})
+
+// Phase 4: a News story reposted into the community feed is a posts row (post_type 'news_repost', repost_of_news)
+// with no words of its own; the feed shows it as a link card to the story, never as an empty repost.
+describe('news reposts in the feed', () => {
+  const story = { id: 'n1', headline: 'Measles cases rise in Kano', subtitle: 'Clinics report more cases', hero_image_url: null, status: 'approved', author_id: 'w1', published_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', profiles: { full_name: 'Dr Ada' }, news_contributors: [] }
+  const repostRow = (over = {}) => makePost({ id: 'rp1', user_id: 'u2', content: '🔁', post_type: 'news_repost', repost_of_news: 'n1', ...over })
+
+  it('shows who reposted and links to the story', async () => {
+    mockSupabase.data.tables.posts = [repostRow(), makePost()]
+    mockSupabase.data.tables.profiles = [{ id: 'u2', full_name: 'Grace Bello' }]
+    mockSupabase.data.tables.news = [story]
+    renderFeed()
+    const card = await screen.findByRole('article', { name: 'Grace Bello reposted a news story' })
+    const link = await within(card).findByRole('link', { name: /Measles cases rise in Kano/ })
+    expect(link).toHaveAttribute('href', '/news/measles-cases-rise-in-kano-n1')
+    expect(card).toHaveTextContent('By Dr Ada')
+    expect(within(card).queryByRole('button', { name: 'Undo repost' })).toBeNull()
+    expect(await screen.findByText(/A shareable post body/)).toBeInTheDocument()
+    mockSupabase.data.tables.news = []
+    mockSupabase.data.tables.profiles = []
+  })
+
+  it('shows nothing for a repost of a story that is no longer published', async () => {
+    mockSupabase.data.tables.posts = [repostRow(), makePost()]
+    mockSupabase.data.tables.news = [{ ...story, status: 'pending' }]
+    renderFeed()
+    expect(await screen.findByText(/A shareable post body/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('article', { name: /reposted a news story/ })).toBeNull())
+    expect(screen.queryByText('🔁')).toBeNull()
+    mockSupabase.data.tables.news = []
   })
 })

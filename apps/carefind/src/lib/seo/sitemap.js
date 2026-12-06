@@ -18,17 +18,25 @@ export function sitemapIndexXml(siteUrl, entries) {
     '\n</sitemapindex>\n'
 }
 
-// urls: [{ path, lastmod?, changefreq?, priority? }]
+const IMAGE_NS = 'http://www.google.com/schemas/sitemap-image/1.1'
+const httpsUrl = (u) => (/^https:\/\//i.test(String(u || '')) ? String(u) : null)
+
+// urls: [{ path, lastmod?, changefreq?, priority?, images?: [absolute https URL] }]. Images use Google's image
+// extension (at most 1,000 per page); the namespace is declared only when a URL has one.
 export function urlsetXml(siteUrl, urls) {
   const seen = new Set()
   const rows = []
+  let withImages = false
   for (const u of urls) {
     const loc = absolute(siteUrl, u.path)
     if (seen.has(loc)) continue
     seen.add(loc)
-    rows.push(`  <url><loc>${xmlEsc(loc)}</loc>${day(u.lastmod) ? `<lastmod>${day(u.lastmod)}</lastmod>` : ''}${u.changefreq ? `<changefreq>${u.changefreq}</changefreq>` : ''}${u.priority != null ? `<priority>${u.priority}</priority>` : ''}</url>`)
+    const images = [...new Set((u.images || []).map(httpsUrl).filter(Boolean))].slice(0, 1000)
+    if (images.length) withImages = true
+    rows.push(`  <url><loc>${xmlEsc(loc)}</loc>${day(u.lastmod) ? `<lastmod>${day(u.lastmod)}</lastmod>` : ''}${u.changefreq ? `<changefreq>${u.changefreq}</changefreq>` : ''}${u.priority != null ? `<priority>${u.priority}</priority>` : ''}` +
+      images.map((i) => `<image:image><image:loc>${xmlEsc(i)}</image:loc></image:image>`).join('') + '</url>')
   }
-  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + rows.join('\n') + '\n</urlset>\n'
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${withImages ? ` xmlns:image="${IMAGE_NS}"` : ''}>\n` + rows.join('\n') + '\n</urlset>\n'
 }
 
 export const STATIC_PAGES = [

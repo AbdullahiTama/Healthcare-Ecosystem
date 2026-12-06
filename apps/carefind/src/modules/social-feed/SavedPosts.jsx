@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Bookmark } from 'lucide-react'
 import { supabase } from '../../config/supabaseClient'
 import { postRepository } from './repositories/postRepository'
@@ -17,6 +17,7 @@ import StoryAvatar from '../../components/StoryAvatar.jsx'
 import StoryViewer from './components/StoryViewer.jsx'
 import { fetchViewedStoryIds, markStoriesViewed } from './storyViews.js'
 import VerifiedBadge from '../../components/VerifiedBadge.jsx'
+import SavedArticles from '../news-publishing/SavedArticles.jsx'
 
 function SavedPosts() {
   const { user, loading: authLoading } = useAuth()
@@ -28,6 +29,10 @@ function SavedPosts() {
   const [loading, setLoading] = useState(true)
   const [storyMeta, setStoryMeta] = useState({ stories: [], viewedIds: new Set() })
   const [viewer, setViewer] = useState(null)
+  // Two lists: feed posts (saved_posts) and News articles (saved_news). ?tab=articles opens the second.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = searchParams.get('tab') === 'articles' ? 'articles' : 'posts'
+  const chooseTab = (next) => setSearchParams(next === 'articles' ? { tab: 'articles' } : {}, { replace: true })
 
   const visualThemes = {
     teal: 'linear-gradient(135deg, #0E6F5A, #0B4A3E)',
@@ -166,14 +171,39 @@ function SavedPosts() {
           </Link>
         )}
         <h1 style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 22, fontWeight: 900, margin: isMobile ? '14px 0 4px 0' : '0 0 4px 0' }}>
-          <Bookmark size={21} aria-hidden="true" /> Saved posts
+          <Bookmark size={21} aria-hidden="true" /> Saved
         </h1>
         <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', margin: 0 }}>
-          {posts.length} post{posts.length !== 1 ? 's' : ''} saved
+          {tab === 'posts' ? `${posts.length} post${posts.length !== 1 ? 's' : ''} saved` : 'News stories you bookmarked'}
         </p>
       </div>
 
       <div style={isMobile ? { padding: '20px 16px 0' } : {}}>
+        <div role="tablist" aria-label="Saved" style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
+          {[['posts', 'Posts'], ['articles', 'Articles']].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              id={`saved-tab-${key}`}
+              aria-selected={tab === key}
+              aria-controls={`saved-panel-${key}`}
+              onClick={() => chooseTab(key)}
+              style={{ minHeight: 38, padding: '0 16px', borderRadius: 19, border: `1px solid ${tab === key ? theme.navy : theme.border}`, background: tab === key ? theme.navy : '#fff', color: tab === key ? '#fff' : theme.textMid, fontWeight: 800, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'articles' && (
+          <div role="tabpanel" id="saved-panel-articles" aria-labelledby="saved-tab-articles">
+            <SavedArticles user={user} />
+          </div>
+        )}
+
+        {tab === 'posts' && (
+        <div role="tabpanel" id="saved-panel-posts" aria-labelledby="saved-tab-posts">
         {posts.length === 0 && (
           <Empty
             icon={<Bookmark size={44} color={theme.gray300} strokeWidth={1.5} />}
@@ -231,6 +261,8 @@ function SavedPosts() {
             </Card>
           ))}
         </div>
+        </div>
+        )}
       </div>
 
       {isMobile && <BottomNav />}

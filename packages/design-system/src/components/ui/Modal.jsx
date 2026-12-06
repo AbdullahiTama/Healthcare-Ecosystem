@@ -102,7 +102,9 @@ export function Modal({ show, onClose, title, children, footer, wide, sheet, pre
       role="dialog"
       aria-modal="true"
       aria-labelledby="ds-modal-title"
-      onClick={() => { if (!blocking) onClose?.() }}
+      // Only a click on the backdrop itself closes. The card carries no click handler: a Card with onClick becomes
+      // role="button" and a tab stop, which announced every dialog as one big button.
+      onClick={(e) => { if (e.target === e.currentTarget && !blocking) onClose?.() }}
       className="ds-modal-overlay"
       style={{
         position: 'fixed', inset: 0, zIndex: 999, background: theme.overlay,
@@ -111,7 +113,7 @@ export function Modal({ show, onClose, title, children, footer, wide, sheet, pre
         animation: 'ds-fade-in 200ms ease-out',
       }}
     >
-      <Card ref={cardRef} onClick={(e) => e.stopPropagation()} className="ds-modal-card" style={{
+      <Card ref={cardRef} className="ds-modal-card" style={{
         width: '100%', maxWidth: maxW,
         maxHeight: v === 'sheet' ? '88vh' : v === 'drawer' ? '100%' : undefined,
         height: v === 'drawer' ? '100%' : undefined,

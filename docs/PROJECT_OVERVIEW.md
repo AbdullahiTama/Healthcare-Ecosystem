@@ -137,6 +137,7 @@ and database migrations on PGlite. On 2026-11-02 CareHub had 304 test files and 
 | Debts, Clients and Expenses filters; adding customers at the POS; held sales shown at once | [architecture/Record-Filters-POS-Customers-and-Held-Sales.md](architecture/Record-Filters-POS-Customers-and-Held-Sales.md) |
 | Purchases bulk upload and Excel/CSV export | [architecture/Purchases-Import-Export.md](architecture/Purchases-Import-Export.md) |
 | Purchases totals and Purchase Summary reconciling; uploaded rows without a quantity | [architecture/Purchases-Totals-Reconciliation.md](architecture/Purchases-Totals-Reconciliation.md) |
+| Inventory stock position: six indicators (products, quantity, stock value at cost, potential sales, expected gross profit and margin) from available stock, following the filters; running low / out of stock / expired / expiring under Filters | [architecture/Inventory-Stock-Position.md](architecture/Inventory-Stock-Position.md) |
 | Stock alerts (sales velocity, expiry) opening their breakdown in Stock Management | [architecture/Stock-Alert-Breakdowns.md](architecture/Stock-Alert-Breakdowns.md) |
 | Client Account: financial summary, ledger, summary and detailed statements (Excel / PDF) | [architecture/Client-Account.md](architecture/Client-Account.md) |
 | Client Owes Us / We Owe Client; opening balances on the client upload | [architecture/Client-Position-and-Opening-Balances.md](architecture/Client-Position-and-Opening-Balances.md) |
@@ -173,6 +174,7 @@ and database migrations on PGlite. On 2026-11-02 CareHub had 304 test files and 
 | Security advisor baseline: what was fixed, what is accepted and why | [architecture/Security-Advisor-Baseline.md](architecture/Security-Advisor-Baseline.md) |
 | Cost price as a data-level permission: who may read products.cost_price, product_costs() | [architecture/Cost-Price-Access.md](architecture/Cost-Price-Access.md) |
 | CareFind for guests (MED Market without an account), nearby-first medicine search, sharing links instead of files | [architecture/CareFind-Guest-Access-Nearby-Search-and-Link-Sharing.md](architecture/CareFind-Guest-Access-Nearby-Search-and-Link-Sharing.md) |
+| CareFind News and MED Market programme (2026-12): Phase 0 audit, six-phase plan, progress, decisions, test report | [carefind/CAREFIND_IMPLEMENTATION_PLAN.md](carefind/CAREFIND_IMPLEMENTATION_PLAN.md), [progress](carefind/CAREFIND_IMPLEMENTATION_PROGRESS.md), [decisions](carefind/CAREFIND_TECHNICAL_DECISIONS.md), [tests](carefind/CAREFIND_TEST_REPORT.md) |
 | CareFind SEO and AI search visibility: crawler pages, structured data, slug URLs, sitemaps, IndexNow | [architecture/SEO-and-AI-Search-Visibility.md](architecture/SEO-and-AI-Search-Visibility.md) |
 | Production readiness, performance | [architecture/Production-Readiness.md](architecture/Production-Readiness.md), [architecture/Performance-and-Resilience.md](architecture/Performance-and-Resilience.md) |
 | Linting | [architecture/Linting.md](architecture/Linting.md) |

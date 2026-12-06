@@ -25,9 +25,15 @@ async function request(table, params, { range } = {}) {
   return res.json()
 }
 
-// `optional`: a column a later migration adds (e.g. 'updated_at'); asked for, and when the database does not have it
-// yet (HTTP 400), the read is made again without it.
-const withOptional = (params, optional) => (optional ? { ...params, select: `${params.select},${optional}` } : params)
+// `optional`: columns later migrations add (e.g. 'updated_at'), asked for; when the database does not have them yet
+// (HTTP 400), the read is made again without them. A list adds them in steps, oldest migration first
+// (['updated_at,seo_title', 'hero_image_alt']): on a 400 the last step is dropped and the read made again, so a
+// database with the first migration but not the second still returns the first one's columns.
+const optionalSteps = (optional) => [].concat(optional || []).filter(Boolean)
+const withOptional = (params, optional) => {
+  const steps = optionalSteps(optional)
+  return steps.length ? { ...params, select: [params.select, ...steps].join(',') } : params
+}
 
 // Rows of `table`. `params` are PostgREST query params (select, filters, order, limit).
 export async function rows(table, params, { optional } = {}) {
@@ -36,7 +42,8 @@ export async function rows(table, params, { optional } = {}) {
     const out = await request(table, withOptional(params, optional))
     return Array.isArray(out) ? out : []
   } catch (e) {
-    if (optional && e.status === 400) return rows(table, params)
+    const steps = optionalSteps(optional)
+    if (steps.length && e.status === 400) return rows(table, params, { optional: steps.slice(0, -1) })
     console.error('[public-data] read failed', e.message)
     return []
   }
@@ -50,14 +57,15 @@ export async function one(table, params, opts) {
 export async function allRows(table, params, { max = 60000, optional } = {}) {
   if (!publicDataAvailable()) return []
   const out = []
-  let p = withOptional(params, optional)
+  let steps = optionalSteps(optional)
+  let p = withOptional(params, steps)
   try {
     for (let from = 0; from < max; from += PAGE_SIZE) {
       let page
       try {
         page = await request(table, p, { range: `${from}-${from + PAGE_SIZE - 1}` })
       } catch (e) {
-        if (optional && e.status === 400 && p !== params) { p = params; from -= PAGE_SIZE; continue }
+        if (steps.length && e.status === 400) { steps = steps.slice(0, -1); p = withOptional(params, steps); from -= PAGE_SIZE; continue }
         throw e
       }
       if (!Array.isArray(page) || page.length === 0) break

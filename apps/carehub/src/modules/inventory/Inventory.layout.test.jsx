@@ -1,7 +1,8 @@
 // Pharmacy feedback 2026-12, items 4 and 5.
 // 4. Inventory opened on stat cards, a long "running low" list and every category as a chip before the search box:
-//    users scrolled to reach search. Now the search box comes first, the figures and low-stock names sit behind
-//    "Show summary", and filters behind "Filters".
+//    users scrolled to reach search. Now the search box comes first and filters sit behind "Filters". Since
+//    2026-12-06 (Inventory-Stock-Position.md) the six stock-position figures sit straight under the search box, always
+//    visible, and the four stock alerts (running low, out of stock, expired, expiring soon) are chosen under Filters.
 // 5. On laptops Edit / Delete were off the right edge (14 columns). Now related values share columns and the Actions
 //    column is pinned to the right edge of the table.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -14,9 +15,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 vi.mock('../../services/supabase', () => ({ sbFetch: vi.fn(async () => []), cacheData: vi.fn(), getCached: vi.fn(() => null) }))
 
 import Inventory from './Inventory.jsx'
-import { LOW_STOCK_PREVIEW } from './components/InventorySummary.jsx'
 
-const lows = Array.from({ length: LOW_STOCK_PREVIEW + 3 }, (_, i) => ({ id: 'l' + i, name: 'Low item ' + i, category: 'Medicines', price: 100, stock: 1, reorder_level: 5 }))
+const lows = Array.from({ length: 11 }, (_, i) => ({ id: 'l' + i, name: 'Low item ' + i, category: 'Medicines', price: 100, stock: 1, reorder_level: 5 }))
 const PRODUCTS = [
   { id: 'a', name: 'Amoxil 500', generic_name: 'Amoxicillin', shelf_label: 'A-03', category: 'Antibiotics', price: 1500, wholesale_price: 1200, cost_price: 800, stock: 40, reorder_level: 5 },
   { id: 'b', name: 'Ferrous tonic', category: 'Blood tonics', price: 900, stock: 0, reorder_level: 2 },
@@ -47,21 +47,20 @@ const choose = (el, value) => act(async () => {
 })
 
 describe('Inventory opens on search (item 4)', () => {
-  it('the search box comes before the summary and the list; summary figures and low-stock names start hidden', async () => {
+  it('the search box comes first, then the six figures (no "Show summary" to open), then the list', async () => {
     await render()
     const box = search()
-    const summaryToggle = button('Show summary')
+    const heading = [...host.querySelectorAll('h2')].find(h => h.textContent === 'Stock position')
     const table = host.querySelector('table')
-    expect(box.compareDocumentPosition(summaryToggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(box.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(host.textContent).not.toContain('Profit on Stock')
-    expect(host.textContent).not.toContain('item(s) running low')
-    // One compact line instead.
-    expect(host.textContent).toContain(`${PRODUCTS.length} products`)
-    expect(host.textContent).toContain(`${lows.length} running low`)
-    expect(host.textContent).toContain('1 out of stock')
-    // No category chips crowding the list: categories are in Filters.
+    expect(box.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(heading.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(button('Show summary')).toBeUndefined()
+    for (const label of ['Total Products', 'Total Stock Quantity', 'Total Stock Value (Cost Price)', 'Potential Sales Value', 'Expected Gross Profit', 'Expected Profit Margin (%)']) {
+      expect(host.textContent).toContain(label)
+    }
+    // No category chips crowding the list, and no alert line outside Filters.
     expect(button('Blood tonics')).toBeUndefined()
+    expect(host.textContent).not.toContain('running low')
   })
 
   it('puts the cursor in the search box on a computer, not on a phone', async () => {
@@ -72,48 +71,52 @@ describe('Inventory opens on search (item 4)', () => {
     expect(document.activeElement).not.toBe(search())
   })
 
-  it('Show summary opens the figures and a short low-stock list with View more', async () => {
-    await render()
-    const toggle = button('Show summary')
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    await click(toggle)
-    const hide = button('Hide summary')
-    expect(hide.getAttribute('aria-expanded')).toBe('true')
-    const panel = () => document.getElementById(hide.getAttribute('aria-controls')).textContent
-    expect(panel()).toContain('Profit on Stock')
-    expect(panel()).toContain(`${lows.length} item(s) running low`)
-    expect(panel()).toContain('Low item 0')
-    expect(panel()).not.toContain(`Low item ${LOW_STOCK_PREVIEW + 2}`)
-    await click(button('View 3 more'))
-    expect(panel()).toContain(`Low item ${LOW_STOCK_PREVIEW + 2}`)
-  })
-
-  it('"N running low" filters the list to those products, shown as a removable filter', async () => {
-    await render()
-    await click(button(`${lows.length} running low`))
-    expect(rowNames()).not.toContain('Amoxil 500')
-    expect(rowNames()).toContain('Low item 0')
-    await click(host.querySelector('button[aria-label="Remove stock filter"]'))
-    expect(rowNames()).toContain('Amoxil 500')
-  })
-
-  it('Filters: closed by default; category, stock and expiry inside; applied filters show as chips', async () => {
+  it('Filters: closed by default; category and the four stock alerts inside, each with its count', async () => {
     await render()
     const toggle = button('Filters')
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(host.querySelector('[aria-pressed][aria-label^="Running low"]')).toBeNull()
     await click(toggle)
     const panel = document.getElementById(toggle.getAttribute('aria-controls'))
-    const [cat, stock, expiry] = panel.querySelectorAll('select')
+    const [cat] = panel.querySelectorAll('select')
     expect([...cat.options].map(o => o.textContent)).toEqual(expect.arrayContaining(['All categories', 'Antibiotics', 'Blood tonics']))
     expect(panel.querySelector(`label[for="${cat.id}"]`).textContent).toBe('Category')
-    expect(expiry).toBeTruthy()
-    await choose(cat, 'Blood tonics')
-    expect(rowNames()).toEqual(['Ferrous tonic'])
+    const alerts = [...panel.querySelectorAll('[role="group"] button[aria-pressed]')]
+    expect(alerts.map(b => b.getAttribute('aria-label'))).toEqual([
+      `Running low: ${lows.length} products`, 'Out of stock: 1 product', 'Expired: 0 products', 'Expiring within 60 days: 0 products',
+    ])
+    expect(alerts.every(b => b.getAttribute('aria-pressed') === 'false')).toBe(true)
+  })
+
+  it('selecting an alert filters the list, shows a removable chip, and counts in the Filters button', async () => {
+    await render()
+    await click(button('Filters'))
+    const alert = (name) => host.querySelector(`button[aria-pressed][aria-label^="${name}:"]`)
+    await click(alert('Running low'))
+    expect(alert('Running low').getAttribute('aria-pressed')).toBe('true')
+    expect(rowNames()).not.toContain('Amoxil 500')
+    expect(rowNames()).toContain('Low item 0')
     expect(button('Filters (1)')).toBeTruthy()
-    await choose(stock, 'out')
+    // A second alert widens the list: running low OR out of stock.
+    await click(alert('Out of stock'))
+    expect(rowNames()).toContain('Ferrous tonic')
+    expect(rowNames()).toContain('Low item 0')
     expect(button('Filters (2)')).toBeTruthy()
+    await click(host.querySelector('button[aria-label="Remove filter: Running low"]'))
+    expect(rowNames()).toEqual(['Ferrous tonic'])
     await click(button('Clear filters'))
     expect(rowNames()).toContain('Amoxil 500')
+  })
+
+  it('category and an alert together: the alert counts follow the category', async () => {
+    await render()
+    const toggle = button('Filters')
+    await click(toggle)
+    const [cat] = document.getElementById(toggle.getAttribute('aria-controls')).querySelectorAll('select')
+    await choose(cat, 'Blood tonics')
+    expect(rowNames()).toEqual(['Ferrous tonic'])
+    expect(host.querySelector('button[aria-pressed][aria-label^="Running low:"]').getAttribute('aria-label')).toBe('Running low: 0 products')
+    expect(host.querySelector('button[aria-pressed][aria-label^="Out of stock:"]').getAttribute('aria-label')).toBe('Out of stock: 1 product')
   })
 
   it('the search still finds by name, generic name and barcode', async () => {

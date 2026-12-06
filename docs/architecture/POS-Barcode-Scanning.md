@@ -142,6 +142,13 @@ tap another card: it is added without searching again. Type "amox": only amoxici
 the full grid returns. Scan a barcode with a USB scanner while results are held: the product is added and the same
 results remain.
 
+## The search bar stays on screen (2026-12-04)
+
+Owner review: the search bar must stay visible while products are added and the sale is charged. On a desktop the
+Sell view now fits the shell's visible content area (only the grid and the cart scroll); on a phone the search row is
+sticky and clear of the menu button; search is focused when Sell appears (mouse or keyboard only). See
+[POS-Search-Always-Visible.md](POS-Search-Always-Visible.md).
+
 ## If you hit this in the wild
 
 Update to a build containing the fix — no data is affected, the barcode was

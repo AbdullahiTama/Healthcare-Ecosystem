@@ -3,6 +3,8 @@ import { supabase } from '../config/supabaseClient'
 import { healthcareRepository } from '../modules/healthcare-discovery/repositories'
 import { attachOwnerProfiles } from '../modules/utils/sellerLookup'
 import { fetchViewedStoryIds } from '../modules/social-feed/storyViews'
+import { newsRepository } from '../modules/news-publishing/repositories'
+import { withNewsStories } from '../modules/news-publishing/newsReposts.js'
 
 // ── Query Keys ───────────────────────────────────────────────────────────────
 export const keys = {
@@ -31,6 +33,7 @@ export const keys = {
   newsArticles: ['news', 'articles'],
   myPendingNews: (userId) => ['news', 'pending', userId],
   newsQueueInfo: (userId) => ['news', 'queue', userId],
+  myNewsEngagement: (userId) => ['news', 'mine', userId],
   featured: ['featured'],
   searchResults: (params) => ['search', params],
   feedProfile: (userId) => ['feed', 'profile', userId],
@@ -83,7 +86,7 @@ export function useProfilePosts(userId) {
         .order('created_at', { ascending: false })
         .limit(60)
 
-      const posts = ownPosts || []
+      const posts = await withNewsStories(ownPosts || [], newsRepository)
       const sourceIds = [...new Set(posts.filter(p => p.repost_of).map(p => p.repost_of))]
       if (sourceIds.length) {
         const { data: sources } = await supabase
@@ -269,7 +272,7 @@ export function useMyPosts(userId) {
         .order('created_at', { ascending: false })
         .limit(60)
 
-      const posts = data || []
+      const posts = await withNewsStories(data || [], newsRepository)
       const sourceIds = [...new Set(posts.filter(p => p.repost_of).map(p => p.repost_of))]
       const sourceAuthors = {}
       if (sourceIds.length) {
@@ -638,16 +641,40 @@ export function usePostReview(subjectId) {
 export function useNewsArticles() {
   return useQuery({
     queryKey: keys.newsArticles,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('news')
-        .select('id, headline, subtitle, hero_image_url, published_at, created_at, status, author_id, profiles!news_author_id_fkey(full_name, display_name)')
-        .eq('status', 'approved')
-        .order('published_at', { ascending: false })
-        .limit(40)
-      if (error) throw error
-      return data || []
-    },
+    queryFn: () => newsRepository.getApprovedNews(),
+    staleTime: 2 * 60_000,
+  })
+}
+
+// Published stories by id ({ [id]: story }), for news reposts in the feed and on profiles.
+export function useNewsStories(ids) {
+  const wanted = [...new Set((ids || []).filter(Boolean))].sort()
+  return useQuery({
+    queryKey: ['news', 'byIds', wanted.join(',')],
+    queryFn: () => newsRepository.getStoriesByIds(wanted),
+    enabled: wanted.length > 0,
+    staleTime: 5 * 60_000,
+  })
+}
+
+// The reader's saved articles (Saved page, Articles tab).
+export function useSavedStories(userId) {
+  return useQuery({
+    queryKey: ['news', 'saved', userId],
+    queryFn: () => newsRepository.getSavedStories(),
+    enabled: !!userId,
+    // Bookmarks change on other screens (the News list and article page): read again each time the list opens.
+    staleTime: 0,
+  })
+}
+
+// The reader's likes, bookmarks and reposts on the stories of the list, in one call ({ [newsId]: { liked, ... } }).
+export function useMyNewsEngagement(userId, newsIds) {
+  const ids = (newsIds || []).filter(Boolean)
+  return useQuery({
+    queryKey: [...keys.myNewsEngagement(userId), ids.join(',')],
+    queryFn: () => newsRepository.getMyEngagement(ids),
+    enabled: !!userId && ids.length > 0,
     staleTime: 2 * 60_000,
   })
 }
@@ -655,16 +682,7 @@ export function useNewsArticles() {
 export function useMyPendingNews(userId) {
   return useQuery({
     queryKey: keys.myPendingNews(userId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('news')
-        .select('id, headline, status, created_at')
-        .eq('author_id', userId)
-        .neq('status', 'approved')
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      return data || []
-    },
+    queryFn: () => newsRepository.getPendingNewsByAuthor(userId),
     enabled: !!userId,
     staleTime: 60_000,
   })
@@ -681,26 +699,18 @@ function formatEstimatedTime(minutes) {
   return `~${days} day${days > 1 ? 's' : ''}`
 }
 
+// Queue positions come from news_queue_info, which counts every pending story (RLS would show the writer only their
+// own, so counting them here gave each writer position 1 of their own submissions: CODE_AUDIT A73, B5).
 export function useNewsQueueInfo(userId) {
   return useQuery({
     queryKey: keys.newsQueueInfo(userId),
     queryFn: async () => {
-      const { data: pendingItems, error } = await supabase
-        .from('news')
-        .select('id, created_at, author_id')
-        .eq('status', 'pending')
-        .order('created_at', { ascending: true })
-      if (error) throw error
-      const userSubmissions = []
-      const totalPending = pendingItems?.length || 0
-      pendingItems?.forEach((item, index) => {
-        if (item.author_id === userId) {
-          const position = index + 1
-          const estimatedMinutes = BASE_REVIEW_TIME_MIN + (position * REVIEW_TIME_PER_ITEM_MIN)
-          userSubmissions.push({ id: item.id, position, estimatedMinutes, estimatedHours: Math.ceil(estimatedMinutes / 60), estimatedText: formatEstimatedTime(estimatedMinutes) })
-        }
+      const info = await newsRepository.getQueueInfo()
+      const userSubmissions = (info?.mine || []).map(({ id, position }) => {
+        const estimatedMinutes = BASE_REVIEW_TIME_MIN + (position * REVIEW_TIME_PER_ITEM_MIN)
+        return { id, position, estimatedMinutes, estimatedHours: Math.ceil(estimatedMinutes / 60), estimatedText: formatEstimatedTime(estimatedMinutes) }
       })
-      return { totalPending, userSubmissions }
+      return { totalPending: info?.total_pending || 0, userSubmissions }
     },
     enabled: !!userId,
     staleTime: 60_000,
@@ -909,7 +919,7 @@ export function useAdminData(enabled = true) {
         callAdminAuth('list_withdrawal_requests', { token }).then(r => ({ data: r.data })).catch(() => ({ data: [] })),
         callAdminAuth('list_task_submissions', { token }).then(r => ({ data: r.data })).catch(() => ({ data: [] })),
         dashboardRepository.getProfessionalConsultations().then(data => ({ data })).catch((err) => { console.error('[useAdminData] getProfessionalConsultations failed:', err); return { data: [] } }),
-        callAdminAuth('list_news', { token }).then(r => ({ data: r.data })).catch(() => ({ data: [] })),
+        callAdminAuth('list_news', { token, status: 'pending', pageSize: 50 }).then(r => ({ data: r.data, pendingCount: r.counts?.pending })).catch(() => ({ data: [] })),
       ])
 
       const vData = verifRes.data || []
@@ -946,7 +956,8 @@ export function useAdminData(enabled = true) {
       const pendingWithdrawals = wData.filter(w => w.status === 'pending').length
       const pendingTaskSubs = tsData.filter(s => s.status === 'pending').length
       const newConsults = consultData.length
-      const pendingNews = newsData.filter(n => n.status === 'pending').length
+      // The list is one page of the queue; the server's count is the whole queue.
+      const pendingNews = Number.isFinite(newsRes.pendingCount) ? newsRes.pendingCount : newsData.filter(n => n.status === 'pending').length
       const totalNotifs = pendingVerifs + pendingClaims + openReports + pendingWithdrawals + pendingTaskSubs + pendingNews
 
       const role = adminRole()
@@ -1004,22 +1015,45 @@ export function useAdminStories(enabled = true) {
   })
 }
 
-export function useAdminNews(enabled = true) {
+// One page of the News review list: stories in one status (pending by default), a headline/summary search, and the
+// count in every status. Session errors are rethrown so the panel can ask the admin to sign in again.
+export function useAdminNews({ enabled = true, status = 'pending', search = '', page = 1, pageSize = 25 } = {}) {
   return useQuery({
-    queryKey: keys.adminNews,
+    queryKey: [...keys.adminNews, 'list', { status, search, page, pageSize }],
     queryFn: async () => {
-      const { callAdminAuth } = await import('../modules/admin/adminApi')
-      const token = adminToken()
-      try {
-        const { data, phones } = await callAdminAuth('list_news', { token })
-        return { items: data || [], phones: phones || {} }
-      } catch (error) {
-        if (/invalid|expired|unauthori[sz]ed|session/i.test(error?.message || '')) throw error
-        return { items: [], phones: {} }
-      }
+      const { contentRepository } = await import('../modules/admin/repositories/contentRepository')
+      return contentRepository.listNews({ status, search, page, pageSize })
     },
     enabled,
-    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+    staleTime: 15_000,
+  })
+}
+
+// One story with its contact details, author, verified phone and revision history.
+// Comments for moderation: one story's (newsId) or the newest across stories; visible, hidden or all.
+export function useAdminNewsComments({ newsId = null, filter = 'visible', page = 1, enabled = true } = {}) {
+  return useQuery({
+    queryKey: [...keys.adminNews, 'comments', { newsId, filter, page }],
+    queryFn: async () => {
+      const { contentRepository } = await import('../modules/admin/repositories/contentRepository')
+      return contentRepository.listNewsComments({ newsId, filter, page })
+    },
+    enabled,
+    placeholderData: (prev) => prev,
+    staleTime: 15_000,
+  })
+}
+
+export function useAdminNewsDetail(id, enabled = true) {
+  return useQuery({
+    queryKey: [...keys.adminNews, 'detail', id],
+    queryFn: async () => {
+      const { contentRepository } = await import('../modules/admin/repositories/contentRepository')
+      return contentRepository.getNewsDetail(id)
+    },
+    enabled: enabled && Boolean(id),
+    staleTime: 0,
   })
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, AtSign, Bell, CreditCard, Gift, Heart, MessageCircle, Package, Pill, Radio, Repeat2, Reply,
-  RotateCcw, ShoppingBag, Star, Stethoscope, Truck, UserPlus, XCircle,
+  Newspaper, RotateCcw, ShoppingBag, Star, Stethoscope, Truck, UserPlus, XCircle,
 } from 'lucide-react'
 import { supabase } from '../../config/supabaseClient'
 import { profileRepository } from './repositories/profileRepository'
@@ -23,7 +23,7 @@ import { notificationHref, orderIdOf, presentNotification, wantsOrderDetail } fr
 const ICONS = {
   heart: Heart, message: MessageCircle, reply: Reply, mention: AtSign, gift: Gift, follow: UserPlus, repost: Repeat2,
   star: Star, stethoscope: Stethoscope, live: Radio, pill: Pill, bag: ShoppingBag, card: CreditCard, package: Package,
-  truck: Truck, cancel: XCircle, refund: RotateCcw, bell: Bell,
+  truck: Truck, cancel: XCircle, refund: RotateCcw, bell: Bell, news: Newspaper,
 }
 
 const TONES = {

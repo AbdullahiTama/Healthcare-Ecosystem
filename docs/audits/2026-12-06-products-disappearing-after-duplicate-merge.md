@@ -1,6 +1,6 @@
 # Products disappearing from Inventory and POS: investigation (2026-12-06)
 
-Status: **investigation complete; fix proposed, not implemented; no production data changed.** CODE_AUDIT item A72.
+Status: **investigation complete; fix proposed, not implemented; no production data changed.** CODE_AUDIT item A93.
 
 ## 1. Report
 

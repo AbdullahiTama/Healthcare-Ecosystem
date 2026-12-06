@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   Award, BadgeCheck, BookOpen, Bookmark, Building2, CalendarClock, Camera,
   Check, ChevronDown, ChevronRight, ChevronUp, Coins, Film, Flag, Link2, Lock, MapPin, Menu,
-  MessageSquare, Package, Repeat2,
+  MessageSquare, Newspaper, Package, Repeat2,
   Pencil, Plus, Radio, ShoppingCart, Star, Stethoscope, Trash2, Wallet as WalletIcon, X,
 } from 'lucide-react'
 import { theme } from '../../styles/theme'
@@ -1037,6 +1037,12 @@ function Profile() {
           <Link to="/saved" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 4px', textDecoration: 'none', color: theme.navy, borderBottom: `1px solid ${theme.border}` }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600 }}>
               <Bookmark size={17} color={theme.gray500} aria-hidden="true" /> Saved posts
+            </span>
+            <ChevronRight size={17} color={theme.gray400} aria-hidden="true" />
+          </Link>
+          <Link to="/saved?tab=articles" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 4px', textDecoration: 'none', color: theme.navy, borderBottom: `1px solid ${theme.border}` }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600 }}>
+              <Newspaper size={17} color={theme.gray500} aria-hidden="true" /> Saved articles
             </span>
             <ChevronRight size={17} color={theme.gray400} aria-hidden="true" />
           </Link>

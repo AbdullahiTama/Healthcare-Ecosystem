@@ -115,4 +115,48 @@ describe('ShareSheet', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
   })
+
+  // Phase 4: callers count shares by channel, only once one happened.
+  it('reports the channel of a finished share: each target, the copy button and the system share', async () => {
+    const onShareComplete = vi.fn()
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+    renderSheet({ onShareComplete })
+    for (const [label, key] of [['WhatsApp', 'whatsapp'], ['X', 'twitter'], ['Facebook', 'facebook'], ['LinkedIn', 'linkedin'], ['Telegram', 'telegram']]) {
+      fireEvent.click(screen.getByRole('button', { name: `Share on ${label}` }))
+      expect(onShareComplete).toHaveBeenLastCalledWith('shared', key)
+    }
+    expect(opened.mock.calls.map((c) => new URL(c[0]).hostname)).toEqual(['wa.me', 'twitter.com', 'www.facebook.com', 'www.linkedin.com', 't.me'])
+    // the X and Telegram pages take the link as their own parameter: it is not repeated in the text
+    const tweet = new URL(opened.mock.calls[1][0])
+    expect(tweet.searchParams.get('url')).toBe('https://carefind.app/post/abc-123')
+    expect(tweet.searchParams.get('text')).not.toContain('https://carefind.app')
+    opened.mockRestore()
+
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, writable: true, configurable: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
+    await waitFor(() => expect(onShareComplete).toHaveBeenLastCalledWith('copied', 'copy'))
+  })
+
+  it('says so when the link cannot be copied, and reports nothing', async () => {
+    const onShareComplete = vi.fn()
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }, writable: true, configurable: true })
+    renderSheet({ onShareComplete })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
+    expect(await screen.findByText(/won't let us copy/)).toBeInTheDocument()
+    expect(onShareComplete).not.toHaveBeenCalled()
+  })
+
+  it('a dismissed system share is reported with no channel', async () => {
+    const onShareComplete = vi.fn()
+    Object.defineProperty(navigator, 'share', { value: vi.fn().mockRejectedValue(Object.assign(new Error('x'), { name: 'AbortError' })), writable: true, configurable: true })
+    renderSheet({ onShareComplete })
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+    await waitFor(() => expect(onShareComplete).toHaveBeenCalledWith('dismissed', null))
+    delete navigator.share
+  })
+
+  it('moves focus to the first share target, not the note (no phone keyboard over the targets)', () => {
+    renderSheet()
+    expect(screen.getByRole('button', { name: 'Share on WhatsApp' })).toHaveFocus()
+  })
 })

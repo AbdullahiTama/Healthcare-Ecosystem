@@ -1,4 +1,5 @@
 import { supabase } from '../../../config/supabaseClient'
+import { isMissingColumn } from '../../../lib/dbErrors.js'
 
 export function createShowRepository({ client }) {
   return {
@@ -177,12 +178,15 @@ export function createShowRepository({ client }) {
       if (error) throw error
     },
 
+    // A show's gifts are linked by gifts.live_show_id (carefind_20270307_live_show_gifts, A86). Until that migration is
+    // applied the column does not exist; no gift could reach a show before it, so "none" is the true answer then, and
+    // the show's other figures still load.
     async getGiftStats(showId) {
       const { data, error } = await client
         .from('gifts')
         .select('coins, sender_id, created_at, profiles:sender_id(full_name, display_name)')
-        .eq('post_id', showId)
-      if (error) throw error
+        .eq('live_show_id', showId)
+      if (error) { if (isMissingColumn(error)) return []; throw error }
       return data || []
     },
 
@@ -190,10 +194,10 @@ export function createShowRepository({ client }) {
       const { data, error } = await client
         .from('gifts')
         .select('sender_id, coins, created_at, profiles:sender_id(id, full_name, display_name, is_verified, specialty, verification_label)')
-        .eq('post_id', showId)
+        .eq('live_show_id', showId)
         .order('created_at', { ascending: false })
         .limit(100)
-      if (error) throw error
+      if (error) { if (isMissingColumn(error)) return []; throw error }
       return data || []
     },
 

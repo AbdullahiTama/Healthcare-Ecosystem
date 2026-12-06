@@ -19,7 +19,7 @@ import { ConfirmDialog, Loading, Toast, useToast } from '../../components/ui'
 import { NAV_GROUPS } from './AdminSidebar.jsx'
 import { Sparkles } from 'lucide-react'
 import { timeAgo } from './ui'
-import { useAdminData, useAdminStories, useAdminNews, useAdminPromotions, useAdminSearchLogs, useAdminLiveShows, useAdminShopData, useAdminRoles } from '../../hooks/queries'
+import { useAdminData, useAdminStories, useAdminPromotions, useAdminSearchLogs, useAdminLiveShows, useAdminShopData, useAdminRoles } from '../../hooks/queries'
 import { useQueryClient } from '@tanstack/react-query'
 
 import OverviewTab from './tabs/OverviewTab.jsx'
@@ -116,8 +116,6 @@ export default function AdminPanel() {
   const [storyBg, setStoryBg] = useState('var(--color-primary)')
   const [storyImageFile, setStoryImageFile] = useState(null)
   const [savingStory, setSavingStory] = useState(false)
-  const [editingNews, setEditingNews] = useState(null)
-  const [savingNews, setSavingNews] = useState(false)
   const [promoTitle, setPromoTitle] = useState('')
   const [promoLink, setPromoLink] = useState('')
   const [promoDays, setPromoDays] = useState('7')
@@ -152,7 +150,6 @@ export default function AdminPanel() {
 
   const { data: adminData } = useAdminData(!!adminUser)
   const { data: stories = [] } = useAdminStories(!!adminUser)
-  const { data: newsData, error: newsError } = useAdminNews(!!adminUser)
   const { data: promotions = [] } = useAdminPromotions(!!adminUser)
   const { data: searchLogs = [] } = useAdminSearchLogs(!!adminUser)
   const { data: liveShowsData } = useAdminLiveShows(!!adminUser)
@@ -160,18 +157,11 @@ export default function AdminPanel() {
   const { data: adminRoles = [] } = useAdminRoles(!!adminUser)
 
   const { posts = [], users = [], verifications = [], claims = [], reports = [], transactions = [], tasks = [], teams = [], staff = [], businesses = [], withdrawals = [], notifications = [], phoneMap = {}, notifCount = 0, roleNotifCount = 0, stats = {} } = adminData || {}
-  const newsItems = newsData?.items || []
-  const newsPhones = newsData?.phones || {}
   const activeShows = liveShowsData?.active || []
   const scheduledShows = liveShowsData?.scheduled || []
   const ecomApps = shopData?.apps || []
   const ecomProductsAdmin = shopData?.products || []
 
-  useEffect(() => {
-    if (newsError && /invalid|expired|unauthori[sz]ed|session/i.test(newsError.message || '')) {
-      showToast('Session expired, re-login', { type: 'error' })
-    }
-  }, [newsError, showToast])
 
   async function logAuditAction(auditAction, targetType, targetId, metadata = {}) {
     try {
@@ -496,63 +486,6 @@ export default function AdminPanel() {
     setUserPosts(data || [])
   }
 
-  async function approveNews(item) {
-    setSavingNews(true)
-    const edits = editingNews && editingNews.id === item.id
-      ? { headline: editingNews.headline, subtitle: editingNews.subtitle, body: editingNews.body }
-      : {}
-    try {
-      await callAdminAuth('approve_news', {  id: item.id, edits })
-      logAuditAction('approve', 'news', item.id, { headline: item.headline })
-      setAdminActionHistory(prev => [...prev.slice(-49), { action: 'approve', target: 'news', id: item.id, timestamp: new Date().toISOString() }])
-      showToast('News item approved', { type: 'success' })
-      // Optimistic update so UI reflects immediately even before reload
-      qc.setQueryData(['admin', 'news'], prev => ({ ...prev, items: (prev?.items || []).map(n => n.id === item.id ? { ...n, ...edits, status: 'approved', published_at: new Date().toISOString() } : n) }))
-    } catch (err) {
-      showToast(`Couldn't approve the news item: ${err.message}`, { type: 'error' })
-    }
-    setEditingNews(null)
-    setSavingNews(false)
-    invalidateAdmin()
-    invalidateAdmin()
-  }
-
-  async function rejectNews(id) {
-    try {
-      await callAdminAuth('reject_news', {  id })
-      logAuditAction('reject', 'news', id, {})
-      setAdminActionHistory(prev => [...prev.slice(-49), { action: 'reject', target: 'news', id, timestamp: new Date().toISOString() }])
-      showToast('News item rejected', { type: 'success' })
-      qc.setQueryData(['admin', 'news'], prev => ({ ...prev, items: (prev?.items || []).map(n => n.id === id ? { ...n, status: 'rejected' } : n) }))
-    } catch (err) {
-      showToast(`Couldn't reject the news item: ${err.message}`, { type: 'error' })
-    }
-    setEditingNews(null)
-    invalidateAdmin()
-    invalidateAdmin()
-  }
-
-  function deleteNews(id) {
-    askConfirm({
-      title: 'Permanently delete this news item?',
-      consequence: 'This permanently removes the news item from the app. This cannot be undone.',
-      confirmLabel: 'Delete',
-      action: () => reallyDeleteNews(id),
-    })
-  }
-  async function reallyDeleteNews(id) {
-    try {
-      await callAdminAuth('delete_news', {  id })
-      logAuditAction('delete', 'news', id, {})
-      qc.setQueryData(['admin', 'news'], prev => ({ ...prev, items: (prev?.items || []).filter(n => n.id !== id) }))
-      showToast('News item deleted', { type: 'success' })
-      invalidateAdmin()
-      invalidateAdmin()
-    } catch (err) {
-      showToast(`Couldn't delete the news item: ${err.message}`, { type: 'error' })
-    }
-  }
-
   async function createStory() {
     if (!storyTitle.trim() && !storyBody.trim() && !storyImageFile) return
     setSavingStory(true)
@@ -864,7 +797,7 @@ let adminLoggingOut = false
         {tab === 'withdrawals' && <WithdrawalsTab withdrawals={withdrawals} onReject={async (id) => { try { await callAdminAuth('reject_withdrawal', {  id }); invalidateAdmin(); showToast('Withdrawal rejected', { type: 'success' }) } catch (err) { showToast(`Couldn't reject the withdrawal: ${err.message}`, { type: 'error' }) } }} />}
         {tab === 'businesses' && <BusinessesTab businesses={businesses} bizSearch={bizSearch} setBizSearch={setBizSearch} bizTypeFilter={bizTypeFilter} setBizTypeFilter={setBizTypeFilter} bizStateFilter={bizStateFilter} setBizStateFilter={setBizStateFilter} bizStatusFilter={bizStatusFilter} setBizStatusFilter={setBizStatusFilter} selectedBiz={selectedBiz} setSelectedBiz={setSelectedBiz} bizReviews={bizReviews} setBizReviews={setBizReviews} bizProducts={bizProducts} setBizProducts={setBizProducts} supabase={supabase} />}
         {tab === 'stories' && <StoriesTab stories={stories} storyTitle={storyTitle} setStoryTitle={setStoryTitle} storyBody={storyBody} setStoryBody={setStoryBody} storyBg={storyBg} setStoryBg={setStoryBg} storyImageFile={storyImageFile} setStoryImageFile={setStoryImageFile} savingStory={savingStory} createStory={createStory} deleteStory={deleteStory} />}
-        {tab === 'news' && <NewsTab newsItems={newsItems} editingNews={editingNews} setEditingNews={setEditingNews} newsPhones={newsPhones} savingNews={savingNews} approveNews={approveNews} rejectNews={rejectNews} deleteNews={deleteNews} />}
+        {tab === 'news' && <NewsTab showToast={showToast} askConfirm={askConfirm} />}
         {tab === 'promotions' && <PromotionsTab promotions={promotions} promoTitle={promoTitle} setPromoTitle={setPromoTitle} promoLink={promoLink} setPromoLink={setPromoLink} promoDays={promoDays} setPromoDays={setPromoDays} promoImage={promoImage} setPromoImage={setPromoImage} savingPromo={savingPromo} createPromotion={createPromotion} deletePromotion={deletePromotion} />}
         {tab === 'searches' && <SearchesTab searchLogs={searchLogs} />}
         {tab === 'golive' && <GoLiveTab activeShows={activeShows} scheduledShows={scheduledShows} liveTitle={liveTitle} setLiveTitle={setLiveTitle} scheduledAt={scheduledAt} setScheduledAt={setScheduledAt} trailerFile={trailerFile} setTrailerFile={setTrailerFile} creatingShow={creatingShow} liveGuests={liveGuests} setLiveGuests={setLiveGuests} guestSearch={guestSearch} setGuestSearch={setGuestSearch} users={users} startLiveShow={startLiveShow} scheduleShow={scheduleShow} endLiveShow={endLiveShow} startScheduledShow={startScheduledShow} cancelScheduledShow={cancelScheduledShow} liveDraft={liveDraft} setLiveDraft={setLiveDraft} liveImage={liveImage} setLiveImage={setLiveImage} postingLive={postingLive} postLiveItem={postLiveItem} liveItems={liveItems} liveStats={liveStats} liveComments={liveComments} hideLiveComment={hideLiveComment} loadLiveControl={loadLiveControl} toggleGuest={toggleGuest} showToast={showToast} postLiveVoice={postLiveVoice} postLiveSlide={postLiveSlide} postLiveVideo={postLiveVideo} />}
