@@ -1,77 +1,26 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import NewsArticle from './NewsArticle.jsx'
+import { accessibleText } from '../../test/accessibleText.js'
 
-// Queue-based supabase mock. Each awaited query resolves with the next queued
-// result, in the order NewsArticle makes them: [article, more-news,
-// reactions, comments, news_reposts] (saved_news only fires when a user is
-// present). Every chain step is a vi.fn so a specific query object can be
-// inspected afterwards (see queryFor below).
-const h = vi.hoisted(() => {
-  const ctrl = { queue: [] }
-  ctrl.push = (...results) => { ctrl.queue.push(...results); return ctrl }
-  const query = () => {
-    const q = {}
-    q.select = vi.fn(() => q)
-    q.eq = vi.fn(() => q)
-    q.neq = vi.fn(() => q)
-    q.order = vi.fn(() => q)
-    q.limit = vi.fn(() => q)
-    q.maybeSingle = vi.fn(() => q)
-    q.single = vi.fn(() => q)
-    q.insert = vi.fn(() => q)
-    q.delete = vi.fn(() => q)
-    q.then = (resolve) => resolve(ctrl.queue.shift() || { data: null, error: null })
-    return q
-  }
-  ctrl.from = vi.fn(() => query())
-  ctrl.rpc = vi.fn(() => Promise.resolve({ data: null, error: null }))
-  return { ctrl }
-})
-
-vi.mock('../../config/supabaseClient', () => ({ supabase: h.ctrl }))
-
-// Mock repositories: reads dequeue from the queue, mutations route through
-// h.ctrl.from() so that queryFor() assertions in the tests still work.
-// Mutations throw on error to match the real repository contract.
-vi.mock('./repositories', () => {
-  const shift = () => {
-    const r = h.ctrl.queue.shift()
-    if (!r) return Promise.resolve(null)
-    if (r.error) return Promise.reject(r.error)
-    return Promise.resolve(r.data)
-  }
-  const fromTable = (table) => h.ctrl.from(table)
-  const mutate = async (chain) => {
-    const result = await chain
-    if (result && result.error) throw result.error
-    return result && result.data !== undefined ? result.data : result
-  }
-  return {
-    newsRepository: {
-      markNewsSeen: (userId) => mutate(fromTable('profiles').update({ news_last_seen: new Date().toISOString() }).eq('id', userId)),
-      getApprovedNews: () => shift(),
-      getPendingNewsByAuthor: () => shift(),
-      getArticleById: () => shift(),
-      getMoreApprovedNews: () => shift(),
-      insertArticle: (article) => fromTable('news').insert(article),
-      getReactionsByNewsId: () => shift(),
-      getReactionForUser: () => shift(),
-      addReaction: (newsId, userId) => mutate(fromTable('news_reactions').insert({ news_id: newsId, user_id: userId })),
-      removeReaction: (newsId, userId) => mutate(fromTable('news_reactions').delete().eq('news_id', newsId).eq('user_id', userId)),
-      getCommentsByNewsId: () => shift(),
-      addComment: (newsId, userId, content) => mutate(fromTable('news_comments').insert({ news_id: newsId, user_id: userId, content })),
-      deleteComment: (commentId, userId) => mutate(fromTable('news_comments').delete().eq('id', commentId).eq('user_id', userId)),
-      getRepostsByNewsId: () => shift(),
-      addRepost: (newsId, userId) => mutate(fromTable('news_reposts').insert({ news_id: newsId, user_id: userId }).select().maybeSingle()),
-      removeRepost: (repostId) => mutate(fromTable('news_reposts').delete().eq('id', repostId)),
-      getSavedNewsForUser: () => shift(),
-      addSavedNews: (newsId, userId) => mutate(fromTable('saved_news').insert({ news_id: newsId, user_id: userId })),
-      removeSavedNews: (newsId, userId) => mutate(fromTable('saved_news').delete().eq('news_id', newsId).eq('user_id', userId)),
-    },
-  }
-})
+// The article page against a mocked repository. Every engagement change goes through the database functions of
+// carefind_20270305_news_engagement.sql (news_engage, add_news_comment, ...), whose rules are tested on PGlite in
+// src/test/news/newsEngagement.db.test.js; here the page must call them, show their answers and recover from refusals.
+const repo = vi.hoisted(() => ({
+  getArticleById: vi.fn(),
+  getMoreApprovedNews: vi.fn(),
+  leaveByline: vi.fn(),
+  recordView: vi.fn(),
+  getEngagement: vi.fn(),
+  engage: vi.fn(),
+  recordShare: vi.fn(),
+  getComments: vi.fn(),
+  addComment: vi.fn(),
+  deleteComment: vi.fn(),
+}))
+vi.mock('./repositories', () => ({ newsRepository: repo }))
+vi.mock('../../config/supabaseClient', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }))
 
 const auth = vi.hoisted(() => ({ user: null }))
 vi.mock('../../providers/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }))
@@ -79,6 +28,9 @@ const notifyMock = vi.hoisted(() => vi.fn())
 vi.mock('../../services/notify.js', () => ({ notify: notifyMock }))
 const toastShow = vi.hoisted(() => vi.fn())
 vi.mock('../../components/ui', () => ({
+  ConfirmDialog: ({ show, title, consequence, confirmLabel, onConfirm, onClose }) => (show ? (
+    <div role="alertdialog" aria-label={title}><p>{consequence}</p><button onClick={onClose}>Cancel</button><button onClick={onConfirm}>{confirmLabel}</button></div>
+  ) : null),
   Loading: () => <div>Loading article…</div>,
   Toast: () => null,
   useToast: () => ({ msg: null, type: 'info', actionLabel: null, onAction: null, show: toastShow }),
@@ -93,28 +45,24 @@ vi.mock('../../components/layout/SidebarSection.jsx', () => ({
   SidebarSection: () => null,
 }))
 vi.mock('../../components/BottomNav.jsx', () => ({ default: () => null }))
-vi.mock('./ArticleEditor.jsx', () => ({ default: ({ value }) => <div data-testid="article-body">{value}</div> }))
-vi.mock('../subscriptions-monetization/GiftPanel.jsx', () => ({ default: () => null }))
+vi.mock('./ArticleBody.jsx', () => ({ default: ({ value }) => <div data-testid="article-body">{value}</div> }))
+const gift = vi.hoisted(() => ({ props: null }))
+vi.mock('../subscriptions-monetization/GiftPanel.jsx', () => ({
+  default: (props) => { gift.props = props; return <div role="dialog" aria-label="Send a gift" /> },
+}))
 vi.mock('../../components/SupportPrompt.jsx', () => ({ default: () => null }))
 
-const renderArticle = (id) =>
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+const renderArticle = (path = '/news/art-1') =>
   render(
-    <MemoryRouter initialEntries={[`/news/${id}`]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/news/:id" element={<NewsArticle />} />
+        <Route path="/login" element={<p>Login page</p>} />
       </Routes>
     </MemoryRouter>
   )
-
-// The last query object created for a table — i.e. the one from the action
-// under test, not the initial load's read.
-function queryFor(table) {
-  const calls = h.ctrl.from.mock.calls
-  for (let i = calls.length - 1; i >= 0; i--) {
-    if (calls[i][0] === table) return h.ctrl.from.mock.results[i].value
-  }
-  return null
-}
 
 const article = {
   id: 'art-1',
@@ -127,432 +75,694 @@ const article = {
   status: 'approved',
   author_id: 'u1',
   view_count: 5,
+  like_count: 2,
+  comment_count: 0,
+  share_count: 1,
+  repost_count: 0,
+  gift_count: 0,
   profiles: { full_name: 'Dr Ada', display_name: 'ada', is_verified: true, verification_label: 'Verified Doctor' },
 }
 
-const emptyEngagement = () => [
-  { data: [], error: null }, // reactions
-  { data: [], error: null }, // comments
-  { data: [], error: null }, // news_reposts
-]
+const state = (over = {}) => ({
+  like_count: 2, comment_count: 0, share_count: 1, repost_count: 0, view_count: 6, gift_count: 0,
+  liked: false, bookmarked: false, reposted: false, ...over,
+})
+const dbError = (message, code = 'P0001') => Object.assign(new Error(message), { code })
+// One page of comments as newsRepository.getComments returns it (A87).
+const commentPage = (rows, hasMore = false, cursor = null) => ({ rows, hasMore, cursor })
+const comment = (over) => ({
+  news_id: 'art-1', parent_id: null, deleted_at: null, created_at: '2026-08-02T10:00:00Z', user_id: 'u9',
+  profiles: { full_name: 'Grace Bello' }, ...over,
+})
+
+async function open(path, story = article) {
+  repo.getArticleById.mockResolvedValue(story)
+  renderArticle(path)
+  await screen.findByText('Test headline on malaria')
+}
 
 beforeEach(() => {
-  h.ctrl.queue.length = 0
-  h.ctrl.rpc.mockClear()
-  h.ctrl.from.mockClear()
-  notifyMock.mockClear()
-  toastShow.mockClear()
-  shareMocks.shareOrCopy.mockReset()
+  vi.clearAllMocks()
+  repo.getMoreApprovedNews.mockResolvedValue([])
+  repo.recordView.mockResolvedValue({ counted: true, view_count: 6 })
+  repo.getEngagement.mockResolvedValue(state())
+  repo.getComments.mockResolvedValue(commentPage([]))
+  repo.recordShare.mockResolvedValue({ counted: true, share_count: 2 })
   shareMocks.shareOrCopy.mockResolvedValue('copied')
   auth.user = null
+  gift.props = null
   window.scrollTo = vi.fn()
+  window.localStorage.clear()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
 describe('NewsArticle route /news/:id', () => {
   it('shows a loading state, then renders a valid published article', async () => {
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-
-    renderArticle('art-1')
+    repo.getArticleById.mockResolvedValue(article)
+    renderArticle()
 
     expect(screen.getByText('Loading article…')).toBeInTheDocument()
     expect(await screen.findByText('Test headline on malaria')).toBeInTheDocument()
     expect(screen.getByText('A short subtitle')).toBeInTheDocument()
-    expect(screen.getByText('By Dr Ada')).toBeInTheDocument()
+    expect(accessibleText(screen.getByText(/^By/))).toBe('By Dr AdaVerified Doctor')
+    expect(screen.getByRole('link', { name: 'Dr Ada' })).toHaveAttribute('href', '/u/dr-ada-verified-doctor-u1')
     expect(screen.getByTestId('article-body').textContent).toContain('malaria')
-    // Share buttons present (header + engagement bar), not a blank page.
-    expect(screen.getAllByRole('button', { name: /share this article/i }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('button', { name: /share this article/i })).toHaveLength(2)
   })
 
   it('renders a proper not-found state for an unknown or unpublished article id', async () => {
-    h.ctrl.push({ data: null, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-
-    renderArticle('no-such-id')
+    repo.getArticleById.mockResolvedValue(null)
+    renderArticle('/news/no-such-id')
 
     expect(await screen.findByText('Article not available')).toBeInTheDocument()
     expect(screen.getByText(/may have been removed or is still under review/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /back to news/i })).toBeInTheDocument()
+    expect(repo.recordView).not.toHaveBeenCalled()
   })
 
   it('renders a meaningful error state with a retry button when the fetch fails', async () => {
-    h.ctrl.push({ data: null, error: { message: 'network down' } })
-
-    renderArticle('art-1')
+    repo.getArticleById.mockRejectedValueOnce(new Error('network down')).mockResolvedValueOnce(article)
+    renderArticle()
 
     expect(await screen.findByText("Couldn't open this article")).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
-    expect(screen.queryByText('Test headline on malaria')).not.toBeInTheDocument()
-  })
-
-  it('records a view for a successfully loaded article', async () => {
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-
-    expect(h.ctrl.rpc).toHaveBeenCalledWith('increment_news_view', { news_id: 'art-1' })
-  })
-
-  it('does not crash when optional fields (subtitle, hero image) are missing', async () => {
-    const sparse = { ...article, subtitle: null, hero_image_url: null, view_count: 0 }
-    h.ctrl.push({ data: sparse, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-
-    renderArticle('art-1')
-
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }))
     expect(await screen.findByText('Test headline on malaria')).toBeInTheDocument()
   })
 
-  it('notifies the author when a logged-in reader likes the article', async () => {
-    auth.user = { id: 'reader-1' }
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-    h.ctrl.push({ data: null, error: null }) // saved_news
-
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-
-    fireEvent.click(screen.getByRole('button', { name: /like this article/i }))
-
-    await waitFor(() => expect(notifyMock).toHaveBeenCalledWith({
-      recipientId: 'u1',
-      actorId: 'reader-1',
-      type: 'news_like',
-      message: 'liked your article',
-      link: '/news/art-1',
-      postId: 'art-1',
-    }))
+  it('does not crash when optional fields (subtitle, hero image, counts) are missing', async () => {
+    const { like_count, comment_count, share_count, repost_count, gift_count, ...bare } = article
+    void like_count; void comment_count; void share_count; void repost_count; void gift_count
+    await open(undefined, { ...bare, subtitle: null, hero_image_url: null, view_count: null })
+    expect(screen.getByRole('button', { name: 'Like this article' })).toBeInTheDocument()
   })
 
-  it('notifies the author when a logged-in reader comments on the article', async () => {
-    auth.user = { id: 'reader-2' }
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-    h.ctrl.push({ data: null, error: null }) // saved_news
-
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-
-    // Open the comments panel first — it is collapsed by default.
-    fireEvent.click(screen.getByRole('button', { name: /comments on this article/i }))
-
-    fireEvent.change(screen.getByPlaceholderText('Add a comment…'), { target: { value: 'Great read!' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Post' }))
-
-    await waitFor(() => expect(notifyMock).toHaveBeenCalledWith({
-      recipientId: 'u1',
-      actorId: 'reader-2',
-      type: 'news_comment',
-      message: 'commented on your article',
-      link: '/news/art-1',
-      postId: 'art-1',
-    }))
+  it('a signed-out reader is not shown a pending story', async () => {
+    repo.getArticleById.mockResolvedValue({ ...article, status: 'pending' })
+    renderArticle()
+    expect(await screen.findByText('Article not available')).toBeInTheDocument()
+    expect(screen.getByText(/still under review/i)).toBeInTheDocument()
   })
 
-  it('reposts an article: inserts a news_reposts row, bumps the count and toasts', async () => {
-    auth.user = { id: 'reader-1' }
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-    h.ctrl.push({ data: null, error: null }) // saved_news
-
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-
-    const repostBtn = screen.getByRole('button', { name: /repost this article/i })
-    expect(repostBtn).toBeInTheDocument()
-    expect(repostBtn.getAttribute('aria-pressed')).toBe('false')
-
-    h.ctrl.push({ data: { id: 'rep-1', news_id: 'art-1', user_id: 'reader-1' }, error: null })
-    fireEvent.click(repostBtn)
-
-    await waitFor(() => {
-      const q = queryFor('news_reposts')
-      expect(q.insert).toHaveBeenCalledWith({ news_id: 'art-1', user_id: 'reader-1' })
-    })
-    expect(toastShow).toHaveBeenCalledWith('Reposted', { type: 'success' })
-    expect(await screen.findByText('1 repost')).toBeInTheDocument()
-  })
-
-  it('undoes a repost: deletes the caller’s row and toasts', async () => {
-    auth.user = { id: 'reader-1' }
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push({ data: [], error: null }) // reactions
-    h.ctrl.push({ data: [], error: null }) // comments
-    h.ctrl.push({ data: [{ id: 'rep-1', news_id: 'art-1', user_id: 'reader-1' }], error: null }) // news_reposts
-    h.ctrl.push({ data: null, error: null }) // saved_news
-
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-
-    const undoBtn = screen.getByRole('button', { name: /undo repost/i })
-    expect(undoBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('1 repost')).toBeInTheDocument()
-
-    h.ctrl.push({ data: null, error: null })
-    fireEvent.click(undoBtn)
-
-    await waitFor(() => {
-      const q = queryFor('news_reposts')
-      expect(q.delete).toHaveBeenCalled()
-      expect(q.delete().eq).toHaveBeenCalledWith('id', 'rep-1')
-    })
-    expect(toastShow).toHaveBeenCalledWith('Repost removed', { type: 'info' })
-  })
-
-  it('rolls back the optimistic repost and toasts an error when the insert fails', async () => {
-    auth.user = { id: 'reader-1' }
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-    h.ctrl.push({ data: null, error: null }) // saved_news
-
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-
-    h.ctrl.push({ data: null, error: { message: 'RLS rejected' } })
-    fireEvent.click(screen.getByRole('button', { name: /repost this article/i }))
-
-    await waitFor(() => {
-      expect(toastShow).toHaveBeenCalledWith('Could not repost right now.', { type: 'error' })
-    })
-    expect(screen.queryByText(/repost/)).not.toBeInTheDocument()
-  })
-
-  it('shares the article\'s link, never its hero image file (the link preview shows the image)', async () => {
-    const withHero = { ...article, hero_image_url: 'https://cdn.test/hero.jpg' }
-    h.ctrl.push({ data: withHero, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-
-    fireEvent.click(screen.getAllByRole('button', { name: /share this article/i })[0])
-
-    await waitFor(() => expect(shareMocks.shareOrCopy).toHaveBeenCalled())
-    const args = shareMocks.shareOrCopy.mock.calls[0][0]
-    expect(args).not.toHaveProperty('files')
-    expect(args).not.toHaveProperty('mediaUrl')
-    expect(new URL(args.url).pathname).toBe('/news/test-headline-on-malaria-art-1')
+  it('the writer previewing their own pending story sees no engagement row, share or gift', async () => {
+    auth.user = { id: 'u1' }
+    await open(undefined, { ...article, status: 'pending' })
+    expect(screen.getByText('Under review')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /like this article/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /share this article/i })).toBeNull()
+    expect(repo.recordView).not.toHaveBeenCalled()
+    expect(repo.getEngagement).not.toHaveBeenCalled()
   })
 
   it('renders comment bodies through markdown instead of raw content', async () => {
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push({ data: [], error: null }) // reactions
-    h.ctrl.push({
-      data: [{
-        id: 'c1',
-        content: '**bold text** and [link](https://x.test)',
-        created_at: '2026-08-01T00:00:00Z',
-        user_id: 'u9',
-        profiles: { full_name: 'Dr Q', display_name: 'q', is_verified: false, verification_label: null, specialty: null },
-      }],
-      error: null,
-    }) // comments
-    h.ctrl.push({ data: [], error: null }) // news_reposts
-
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-
-    fireEvent.click(screen.getByRole('button', { name: /comments on this article/i }))
-
+    repo.getComments.mockResolvedValue(commentPage([comment({ id: 'c1', content: 'Some **bold text** and a [link](https://x.test)' })]))
+    await open('/news/art-1?comments=1')
     const bold = await screen.findByText('bold text')
     expect(bold.tagName).toBe('STRONG')
     expect(screen.getByRole('link', { name: /link/i })).toHaveAttribute('href', 'https://x.test')
     expect(screen.queryByText('**bold text**')).not.toBeInTheDocument()
   })
+})
 
-  it('shows Under review for pending article accessed by non-public route (author view)', async () => {
-    // NewsArticle shows "Article not available / still under review" for pending
-    const pending = { ...article, status: 'pending' }
-    h.ctrl.push({ data: pending, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-    renderArticle('art-1')
-    expect(await screen.findByText('Article not available')).toBeInTheDocument()
-    expect(screen.getByText(/still under review/i)).toBeInTheDocument()
+describe('NewsArticle: views', () => {
+  it('a signed-out reader is counted by a browser key that stays the same across visits', async () => {
+    await open()
+    await waitFor(() => expect(repo.recordView).toHaveBeenCalledTimes(1))
+    const [id, key] = repo.recordView.mock.calls[0]
+    expect(id).toBe('art-1')
+    expect(key).toMatch(UUID)
+    expect(window.localStorage.getItem('cf_reader_key')).toBe(key)
+    expect(repo.getEngagement).not.toHaveBeenCalled()
+    // the database's answer is what the row shows
+    expect(await screen.findByText('6 views')).toBeInTheDocument()
   })
 
-  it('shows approved article immediately after admin approval (public feed)', async () => {
-    const approved = { ...article, status: 'approved', published_at: new Date().toISOString() }
-    h.ctrl.push({ data: approved, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-    renderArticle('art-1')
-    expect(await screen.findByText('Test headline on malaria')).toBeInTheDocument()
-    expect(screen.queryByText('Article not available')).not.toBeInTheDocument()
-  })
-
-  it('maps pending to Under review and rejected to Not approved (News strip)', () => {
-    const pendingLabel = 'pending' === 'rejected' ? 'Not approved' : 'Under review'
-    const rejectedLabel = 'rejected' === 'rejected' ? 'Not approved' : 'Under review'
-    expect(pendingLabel).toBe('Under review')
-    expect(rejectedLabel).toBe('Not approved')
-  })
-
-  it('Like increments count and aria-pressed toggles; on fail rolls back with toast', async () => {
+  it('a signed-in reader is counted by their account: no browser key is sent', async () => {
     auth.user = { id: 'reader-1' }
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-    h.ctrl.push({ data: null, error: null }) // saved_news
-
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-
-    const likeBtn = screen.getByRole('button', { name: /like this article/i })
-    expect(likeBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(screen.queryByText(/like/)).not.toBeInTheDocument()
-
-    // success path
-    h.ctrl.push({ data: null, error: null })
-    fireEvent.click(likeBtn)
-    await waitFor(() => expect(likeBtn.getAttribute('aria-pressed')).toBe('true'))
-    expect(await screen.findByText('1 like')).toBeInTheDocument()
-
-    // failure path: unlike should rollback
-    h.ctrl.push({ data: null, error: { message: 'network down' } })
-    fireEvent.click(likeBtn)
-    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('network down', { type: 'error' }))
-    // still liked after rollback
-    expect(likeBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('1 like')).toBeInTheDocument()
+    await open()
+    await waitFor(() => expect(repo.recordView).toHaveBeenCalledWith('art-1', null))
   })
 
-  it('Comment Post appears immediately and count updates, survives reload', async () => {
-    auth.user = { id: 'reader-2' }
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-    h.ctrl.push({ data: null, error: null }) // saved_news
+  it('a failed view count never blanks the page', async () => {
+    repo.recordView.mockRejectedValue(new Error('offline'))
+    await open()
+    await waitFor(() => expect(console.error).toHaveBeenCalledWith('[news] could not record the view:', expect.any(Error)))
+    expect(screen.getByText('Test headline on malaria')).toBeInTheDocument()
+    expect(screen.getByText('5 views')).toBeInTheDocument()
+  })
+})
 
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-    fireEvent.click(screen.getByRole('button', { name: /comments on this article/i }))
-    const input = screen.getByPlaceholderText('Add a comment…')
-    fireEvent.change(input, { target: { value: 'Great read!' } })
-    // insert success
-    h.ctrl.push({ data: null, error: null })
-    // re-select returns new comment list
-    const newComment = { id: 'c1', content: 'Great read!', created_at: new Date().toISOString(), user_id: 'reader-2', profiles: { full_name: 'Reader', display_name: 'reader', is_verified: false, verification_label: null, specialty: null } }
-    h.ctrl.push({ data: [newComment], error: null })
+describe('NewsArticle: the engagement row', () => {
+  it('has seven items in the agreed order, each with a name that carries its count', async () => {
+    repo.getEngagement.mockResolvedValue(state({ like_count: 3, comment_count: 1, share_count: 1200, repost_count: 1, gift_count: 2 }))
+    auth.user = { id: 'reader-1' }
+    await open()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Like this article, 3 likes' })).toBeInTheDocument())
+    const row = document.querySelector('.cf-eng-row')
+    const names = [...row.querySelectorAll('.cf-eng-item, .cf-eng-meta')].map((el) => el.getAttribute('aria-label') || accessibleText(el))
+    expect(names).toEqual([
+      'Like this article, 3 likes',
+      'Comments, 1 comment',
+      'Share this article, 1.2k shares',
+      'Repost to the community feed, 1 repost',
+      '6 views',
+      'Send a gift to the author, 2 gifts',
+      'Save this article',
+    ])
+  })
+
+  it('a like shows at once, then the database answer; no notification is sent from the browser', async () => {
+    auth.user = { id: 'reader-1' }
+    let answer
+    repo.engage.mockReturnValue(new Promise((r) => { answer = r }))
+    await open()
+    await waitFor(() => expect(repo.getEngagement).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Like this article, 2 likes' }))
+    const pressed = screen.getByRole('button', { name: 'Unlike this article, 3 likes' })
+    expect(pressed).toHaveAttribute('aria-pressed', 'true')
+    expect(repo.engage).toHaveBeenCalledWith('art-1', 'like', true)
+    answer(state({ like_count: 9, liked: true }))
+    expect(await screen.findByRole('button', { name: 'Unlike this article, 9 likes' })).toBeInTheDocument()
+    expect(notifyMock).not.toHaveBeenCalled()
+  })
+
+  it('a refused like is undone and the database message shown (throttle); other errors get plain words', async () => {
+    auth.user = { id: 'reader-1' }
+    await open()
+    await waitFor(() => expect(repo.getEngagement).toHaveBeenCalled())
+    repo.engage.mockRejectedValueOnce(dbError('You are doing that very often. Please wait a minute.'))
+    fireEvent.click(screen.getByRole('button', { name: 'Like this article, 2 likes' }))
+    expect(await screen.findByText('You are doing that very often. Please wait a minute.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Like this article, 2 likes' })).toHaveAttribute('aria-pressed', 'false')
+
+    repo.engage.mockRejectedValueOnce(dbError('permission denied for table news_reactions', '42501'))
+    fireEvent.click(screen.getByRole('button', { name: 'Like this article, 2 likes' }))
+    expect(await screen.findByText('Could not update your like. Please try again.')).toBeInTheDocument()
+    expect(screen.queryByText(/permission denied/)).toBeNull()
+  })
+
+  it('a second tap while the first is in flight is ignored', async () => {
+    auth.user = { id: 'reader-1' }
+    let answer
+    repo.engage.mockReturnValue(new Promise((r) => { answer = r }))
+    await open()
+    await waitFor(() => expect(repo.getEngagement).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: /like this article/i }))
+    fireEvent.click(screen.getByRole('button', { name: /unlike this article/i }))
+    expect(repo.engage).toHaveBeenCalledTimes(1)
+    answer(state({ like_count: 3, liked: true }))
+    await screen.findByRole('button', { name: 'Unlike this article, 3 likes' })
+  })
+
+  it('signed-out readers are sent to log in when they like, repost or save', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: /repost to the community feed/i }))
+    expect(await screen.findByText('Login page')).toBeInTheDocument()
+    expect(repo.engage).not.toHaveBeenCalled()
+  })
+
+  it('reposts to the community feed and undoes it', async () => {
+    auth.user = { id: 'reader-1' }
+    await open()
+    await waitFor(() => expect(repo.getEngagement).toHaveBeenCalled())
+    repo.engage.mockResolvedValueOnce(state({ repost_count: 1, reposted: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Repost to the community feed' }))
+    expect(await screen.findByText('Reposted to the community feed')).toBeInTheDocument()
+    expect(repo.engage).toHaveBeenCalledWith('art-1', 'repost', true)
+    repo.engage.mockResolvedValueOnce(state({ repost_count: 0, reposted: false }))
+    fireEvent.click(screen.getByRole('button', { name: 'Undo repost, 1 repost' }))
+    expect(await screen.findByText('Repost removed')).toBeInTheDocument()
+    expect(repo.engage).toHaveBeenLastCalledWith('art-1', 'repost', false)
+  })
+
+  it('shows the reader’s saved state and removes the bookmark', async () => {
+    auth.user = { id: 'reader-1' }
+    repo.getEngagement.mockResolvedValue(state({ bookmarked: true }))
+    await open()
+    const saved = await screen.findByRole('button', { name: 'Remove from saved articles' })
+    expect(saved).toHaveAttribute('aria-pressed', 'true')
+    repo.engage.mockResolvedValueOnce(state({ bookmarked: false }))
+    fireEvent.click(saved)
+    expect(await screen.findByText('Removed from your saved articles')).toBeInTheDocument()
+    expect(repo.engage).toHaveBeenCalledWith('art-1', 'bookmark', false)
+  })
+})
+
+describe('NewsArticle: shares', () => {
+  it('opens the share sheet; WhatsApp gets the article link and the share is counted once it happened', async () => {
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+    auth.user = { id: 'reader-1' }
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Share this article, 1 share' }))
+    const sheet = screen.getByRole('dialog', { name: 'Share' })
+    expect(repo.recordShare).not.toHaveBeenCalled()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Share on WhatsApp' }))
+    const url = decodeURIComponent(opened.mock.calls[0][0])
+    expect(url).toMatch(/^https:\/\/wa\.me\/\?text=/)
+    expect(url).toContain('/news/test-headline-on-malaria-art-1')
+    await waitFor(() => expect(repo.recordShare).toHaveBeenCalledWith('art-1', 'whatsapp', null))
+    expect(await screen.findByRole('button', { name: 'Share this article, 2 shares' })).toBeInTheDocument()
+    opened.mockRestore()
+  })
+
+  it('the top bar opens the same sheet; X is recorded as x, and a signed-out share sends the browser key', async () => {
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+    await open()
+    fireEvent.click(screen.getAllByRole('button', { name: /share this article/i })[0])
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Share' })).getByRole('button', { name: 'Share on X' }))
+    await waitFor(() => expect(repo.recordShare).toHaveBeenCalledWith('art-1', 'x', expect.stringMatching(UUID)))
+    opened.mockRestore()
+  })
+
+  it('a share sheet closed without sharing records nothing', async () => {
+    shareMocks.shareOrCopy.mockResolvedValue('dismissed')
+    await open()
+    fireEvent.click(screen.getAllByRole('button', { name: /share this article/i })[1])
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Share' })).getByRole('button', { name: 'Share' }))
+    await waitFor(() => expect(shareMocks.shareOrCopy).toHaveBeenCalled())
+    expect(shareMocks.shareOrCopy.mock.calls[0][0].url).toContain('/news/test-headline-on-malaria-art-1')
+    expect(shareMocks.shareOrCopy.mock.calls[0][0]).not.toHaveProperty('files')
+    expect(repo.recordShare).not.toHaveBeenCalled()
+  })
+
+  it('a copied link is recorded as a copy and confirmed to the reader', async () => {
+    await open()
+    fireEvent.click(screen.getAllByRole('button', { name: /share this article/i })[1])
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Share' })).getByRole('button', { name: 'Share' }))
+    expect(await screen.findByText('Link copied. Paste it anywhere to share.')).toBeInTheDocument()
+    await waitFor(() => expect(repo.recordShare).toHaveBeenCalledWith('art-1', 'copy', expect.stringMatching(UUID)))
+  })
+})
+
+describe('NewsArticle: comment paging (A87)', () => {
+  const threadsIn = (top) => within(top).getAllByRole('listitem').filter((li) => li.parentElement === top)
+  const CURSOR = { created_at: '2026-08-02T10:01:00Z', id: 'c2' }
+
+  it('shows the first page with "Show more comments"; the next page continues after the cursor, without repeats', async () => {
+    repo.getComments
+      .mockResolvedValueOnce(commentPage([
+        comment({ id: 'c1', content: 'One', created_at: '2026-08-02T10:00:00Z' }),
+        comment({ id: 'c2', content: 'Two', created_at: '2026-08-02T10:01:00Z' }),
+        comment({ id: 'r1', parent_id: 'c1', content: 'Reply to one', created_at: '2026-08-02T10:05:00Z' }),
+      ], true, CURSOR))
+      .mockResolvedValueOnce(commentPage([
+        comment({ id: 'c2', content: 'Two', created_at: '2026-08-02T10:01:00Z' }),   // already shown: not repeated
+        comment({ id: 'c3', content: 'Three', created_at: '2026-08-02T10:02:00Z' }),
+      ], false, { created_at: '2026-08-02T10:02:00Z', id: 'c3' }))
+    await open('/news/art-1?comments=1')
+    const top = await screen.findByRole('list', { name: 'Comments' })
+    expect(threadsIn(top)).toHaveLength(2)
+    expect(repo.getComments).toHaveBeenCalledWith('art-1')
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    await waitFor(() => expect(threadsIn(screen.getByRole('list', { name: 'Comments' }))).toHaveLength(3))
+    expect(repo.getComments).toHaveBeenLastCalledWith('art-1', { after: CURSOR })
+    expect(threadsIn(screen.getByRole('list', { name: 'Comments' })).map((li) => li.querySelector('div > div')?.textContent || li.textContent)
+      .join('|')).toMatch(/One.*\|.*Two.*\|.*Three/)
+    expect(screen.getByText('Reply to one')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show more comments' })).toBeNull()
+    expect(screen.getByText('1 more comment loaded.')).toBeInTheDocument()
+  })
+
+  it('each further page continues from the one before it (the cursor moves on)', async () => {
+    const at = (id, m) => ({ created_at: `2026-08-02T10:0${m}:00Z`, id })
+    repo.getComments
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c1', content: 'One', created_at: at('c1', 0).created_at })], true, at('c1', 0)))
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c2', content: 'Two', created_at: at('c2', 1).created_at })], true, at('c2', 1)))
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c3', content: 'Three', created_at: at('c3', 2).created_at })], false, at('c3', 2)))
+    await open('/news/art-1?comments=1')
+    await screen.findByText('One')
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    await screen.findByText('Two')
+    expect(repo.getComments).toHaveBeenLastCalledWith('art-1', { after: at('c1', 0) })
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    await screen.findByText('Three')
+    expect(repo.getComments).toHaveBeenLastCalledWith('art-1', { after: at('c2', 1) })
+    expect(screen.queryByRole('button', { name: 'Show more comments' })).toBeNull()
+  })
+
+  it('a comment posted before the next page loads stays, and the older ones arrive above it', async () => {
+    auth.user = { id: 'reader-1' }
+    repo.getComments
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c1', content: 'Oldest', created_at: '2026-08-02T10:00:00Z' })], true, { created_at: '2026-08-02T10:00:00Z', id: 'c1' }))
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c2', content: 'Middle', created_at: '2026-08-02T11:00:00Z' })], false, { created_at: '2026-08-02T11:00:00Z', id: 'c2' }))
+    repo.addComment.mockResolvedValue(comment({ id: 'mine', content: 'My new comment', user_id: 'reader-1', created_at: '2026-08-03T09:00:00Z' }))
+    await open('/news/art-1?comments=1')
+    await screen.findByText('Oldest')
+    fireEvent.change(screen.getByLabelText('Add a comment'), { target: { value: 'My new comment' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Post/ }))
+    await screen.findByText('My new comment')
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    await screen.findByText('Middle')
+    // The cursor is the last comment loaded from the server, not the one posted here.
+    expect(repo.getComments).toHaveBeenLastCalledWith('art-1', { after: { created_at: '2026-08-02T10:00:00Z', id: 'c1' } })
+    const text = screen.getByRole('list', { name: 'Comments' }).textContent
+    expect(text.indexOf('Oldest')).toBeLessThan(text.indexOf('Middle'))
+    expect(text.indexOf('Middle')).toBeLessThan(text.indexOf('My new comment'))
+  })
+
+  it('a failed next page says so and keeps the button; trying again works', async () => {
+    repo.getComments
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c1', content: 'One' })], true, CURSOR))
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c3', content: 'Three', created_at: '2026-08-02T10:02:00Z' })], false, null))
+    await open('/news/art-1?comments=1')
+    await screen.findByText('One')
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    expect(await screen.findByText('More comments could not be loaded. Try again.')).toBeInTheDocument()
+    expect(screen.getByText('One')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    expect(await screen.findByText('Three')).toBeInTheDocument()
+    expect(screen.queryByText('More comments could not be loaded. Try again.')).toBeNull()
+  })
+
+  it('while the next page loads, the button is busy and a second tap sends nothing', async () => {
+    let resolve
+    repo.getComments
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c1', content: 'One' })], true, CURSOR))
+      .mockReturnValueOnce(new Promise((r) => { resolve = r }))
+    await open('/news/art-1?comments=1')
+    await screen.findByText('One')
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    const busy = await screen.findByRole('button', { name: 'Loading comments…' })
+    expect(busy).toBeDisabled()
+    expect(busy).toHaveAttribute('aria-busy', 'true')
+    fireEvent.click(busy)
+    expect(repo.getComments).toHaveBeenCalledTimes(2)
+    resolve(commentPage([], false, CURSOR))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Loading comments|Show more comments/ })).toBeNull())
+  })
+})
+
+describe('NewsArticle: comments and replies', () => {
+  it('opens from the list link (?comments=1): loading, then the empty state', async () => {
+    let resolve
+    repo.getComments.mockReturnValue(new Promise((r) => { resolve = r }))
+    await open('/news/art-1?comments=1')
+    expect(screen.getByText('Loading comments…')).toBeInTheDocument()
+    resolve(commentPage([]))
+    expect(await screen.findByText('Be the first to comment.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Log in to comment' })).toBeInTheDocument()
+  })
+
+  it('opens and closes with the comments button', async () => {
+    await open()
+    const btn = screen.getByRole('button', { name: 'Comments' })
+    expect(btn).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(btn)
+    expect(btn).toHaveAttribute('aria-expanded', 'true')
+    expect(await screen.findByRole('heading', { name: 'Comments' })).toBeInTheDocument()
+  })
+
+  it('a load failure says so and offers to try again', async () => {
+    repo.getComments.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(commentPage([comment({ id: 'c1', content: 'Back again' })]))
+    await open('/news/art-1?comments=1')
+    expect(await screen.findByText(/Comments could not be loaded/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Back again')).toBeInTheDocument()
+  })
+
+  it('nests replies under their comment and keeps a removed comment that has replies as a placeholder', async () => {
+    repo.getComments.mockResolvedValue(commentPage([
+      comment({ id: 'c1', content: 'First thought', created_at: '2026-08-02T10:00:00Z' }),
+      comment({ id: 'c2', content: '', deleted_at: '2026-08-02T12:00:00Z', created_at: '2026-08-02T11:00:00Z' }),
+      comment({ id: 'r1', parent_id: 'c1', content: 'A reply', created_at: '2026-08-02T10:30:00Z', profiles: { full_name: 'Musa Ali' } }),
+      comment({ id: 'r2', parent_id: 'c2', content: 'Reply to removed', created_at: '2026-08-02T11:30:00Z' }),
+      comment({ id: 'c3', content: '', deleted_at: '2026-08-02T13:00:00Z', created_at: '2026-08-02T12:30:00Z' }),
+    ]))
+    await open('/news/art-1?comments=1')
+    const top = await screen.findByRole('list', { name: 'Comments' })
+    const threads = within(top).getAllByRole('listitem').filter((li) => li.parentElement === top)
+    expect(threads).toHaveLength(2)
+    expect(within(threads[0]).getByRole('list', { name: 'Replies to Grace Bello' })).toHaveTextContent('A reply')
+    expect(threads[1]).toHaveTextContent('This comment was removed.')
+    expect(within(threads[1]).getByRole('list', { name: 'Replies to a removed comment' })).toHaveTextContent('Reply to removed')
+  })
+
+  it('posts a comment through the database, shows it and counts it; no notification from the browser', async () => {
+    auth.user = { id: 'reader-1' }
+    repo.addComment.mockResolvedValue(comment({ id: 'c9', content: 'Useful, thank you', user_id: 'reader-1', profiles: { full_name: 'Reader One' } }))
+    await open('/news/art-1?comments=1')
+    await screen.findByText('Be the first to comment.')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Add a comment' }), { target: { value: '  Useful, thank you  ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Post' }))
-    expect(await screen.findByText('Great read!')).toBeInTheDocument()
-    expect(screen.getByText('Comments (1)')).toBeInTheDocument()
-    // input cleared after success
-    expect(input.value).toBe('')
+    expect(await screen.findByText('Useful, thank you')).toBeInTheDocument()
+    expect(repo.addComment).toHaveBeenCalledWith('art-1', 'Useful, thank you', null)
+    expect(screen.getByRole('textbox', { name: 'Add a comment' })).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Comments, 1 comment' })).toBeInTheDocument()
+    expect(notifyMock).not.toHaveBeenCalled()
   })
 
-  it('Comment insert error shows toast and keeps draft, no wipe', async () => {
-    auth.user = { id: 'reader-2' }
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-    h.ctrl.push({ data: null, error: null })
-
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-    fireEvent.click(screen.getByRole('button', { name: /comments on this article/i }))
-    const input = screen.getByPlaceholderText('Add a comment…')
-    fireEvent.change(input, { target: { value: 'Nice!' } })
-    h.ctrl.push({ data: null, error: { message: 'insert failed' } })
+  it('a refused comment keeps the draft and shows the database reason', async () => {
+    auth.user = { id: 'reader-1' }
+    repo.addComment.mockRejectedValue(dbError('You are commenting very quickly. Please wait a minute.'))
+    await open('/news/art-1?comments=1')
+    await screen.findByText('Be the first to comment.')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Add a comment' }), { target: { value: 'Hello' } })
     fireEvent.click(screen.getByRole('button', { name: 'Post' }))
-    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('insert failed', { type: 'error' }))
-    expect(input.value).toBe('Nice!')
-    expect(screen.queryByText('Nice!')).not.toBeInTheDocument()
-    expect(screen.getByText('Comments (0)')).toBeInTheDocument()
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('You are commenting very quickly. Please wait a minute.', { type: 'error' }))
+    expect(screen.getByRole('textbox', { name: 'Add a comment' })).toHaveValue('Hello')
   })
 
-  it('Comment re-select error toasts but does not wipe existing comments', async () => {
-    auth.user = { id: 'reader-2' }
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push({ data: [], error: null }) // reactions
-    h.ctrl.push({ data: [{ id: 'c0', content: 'Existing', created_at: '2026-08-01T00:00:00Z', user_id: 'u9', profiles: { full_name: 'Dr Q', display_name: 'q', is_verified: false, verification_label: null, specialty: null } }], error: null }) // comments
-    h.ctrl.push({ data: [], error: null }) // reposts
-    h.ctrl.push({ data: null, error: null }) // saved
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-    fireEvent.click(screen.getByRole('button', { name: /comments on this article/i }))
-    expect(await screen.findByText('Existing')).toBeInTheDocument()
-    const input = screen.getByPlaceholderText('Add a comment…')
-    fireEvent.change(input, { target: { value: 'Another' } })
-    h.ctrl.push({ data: null, error: null }) // insert success
-    h.ctrl.push({ data: null, error: { message: 'select failed' } }) // re-select fails
+  it('Post is disabled while posting, for an empty comment, and over 2,000 characters', async () => {
+    auth.user = { id: 'reader-1' }
+    let resolve
+    repo.addComment.mockReturnValue(new Promise((r) => { resolve = r }))
+    await open('/news/art-1?comments=1')
+    await screen.findByText('Be the first to comment.')
+    const box = screen.getByRole('textbox', { name: 'Add a comment' })
+    expect(screen.getByRole('button', { name: 'Post' })).toBeDisabled()
+    fireEvent.change(box, { target: { value: 'x'.repeat(2001) } })
+    expect(screen.getByRole('button', { name: 'Post' })).toBeDisabled()
+    expect(screen.getByText('1 characters over the limit')).toBeInTheDocument()
+    fireEvent.change(box, { target: { value: 'Once only' } })
     fireEvent.click(screen.getByRole('button', { name: 'Post' }))
-    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('select failed', { type: 'error' }))
-    // existing comment still visible, not wiped
-    expect(screen.getByText('Existing')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Posting…' }))
+    expect(repo.addComment).toHaveBeenCalledTimes(1)
+    resolve(comment({ id: 'c5', content: 'Once only' }))
+    expect(await screen.findByText('Once only')).toBeInTheDocument()
   })
 
-  it('anon shows Log in to comment CTA not disabled input', async () => {
-    auth.user = null
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-    fireEvent.click(screen.getByRole('button', { name: /comments on this article/i }))
-    expect(screen.getByRole('link', { name: /log in to comment/i })).toBeInTheDocument()
-    expect(screen.queryByPlaceholderText('Add a comment…')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /log in to comment/i }).getAttribute('href')).toBe('/login')
+  it('replies to a comment (a reply to a reply goes to the top comment)', async () => {
+    auth.user = { id: 'reader-1' }
+    repo.getComments.mockResolvedValue(commentPage([
+      comment({ id: 'c1', content: 'First thought' }),
+      comment({ id: 'r1', parent_id: 'c1', content: 'A reply', profiles: { full_name: 'Musa Ali' }, created_at: '2026-08-02T10:30:00Z' }),
+    ]))
+    repo.addComment.mockResolvedValue(comment({ id: 'r2', parent_id: 'c1', content: 'Agreed', user_id: 'reader-1', created_at: '2026-08-02T11:00:00Z' }))
+    await open('/news/art-1?comments=1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Reply to Musa Ali' }))
+    const box = screen.getByRole('textbox', { name: 'Reply to Musa Ali' })
+    expect(box).toHaveFocus()
+    fireEvent.change(box, { target: { value: 'Agreed' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Post' })[1])
+    await waitFor(() => expect(repo.addComment).toHaveBeenCalledWith('art-1', 'Agreed', 'c1'))
+    expect(within(screen.getByRole('list', { name: 'Replies to Grace Bello' })).getByText('Agreed')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Reply to Musa Ali' })).toBeNull()
   })
 
-  it('Post button disabled while posting prevents duplicate', async () => {
-    auth.user = { id: 'reader-2' }
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push(...emptyEngagement())
-    h.ctrl.push({ data: null, error: null })
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-    fireEvent.click(screen.getByRole('button', { name: /comments on this article/i }))
-    const input = screen.getByPlaceholderText('Add a comment…')
-    fireEvent.change(input, { target: { value: 'Hello' } })
-    const postBtn = screen.getByRole('button', { name: 'Post' })
-    expect(postBtn).not.toBeDisabled()
-    // prepare queues
-    h.ctrl.push({ data: null, error: null })
-    const newComment = { id: 'c2', content: 'Hello', created_at: new Date().toISOString(), user_id: 'reader-2', profiles: { full_name: 'Reader', display_name: 'reader', is_verified: false, verification_label: null, specialty: null } }
-    h.ctrl.push({ data: [newComment], error: null })
-    fireEvent.click(postBtn)
-    await waitFor(() => expect(screen.getByText('Hello')).toBeInTheDocument())
-    // verify insert was called (at least once across all news_comments queries)
-    const allNewsCommentQueries = h.ctrl.from.mock.calls
-      .map((c, i) => ({ table: c[0], q: h.ctrl.from.mock.results[i]?.value }))
-      .filter(x => x.table === 'news_comments' && x.q?.insert?.mock)
-    const totalInserts = allNewsCommentQueries.reduce((acc, x) => acc + x.q.insert.mock.calls.length, 0)
-    expect(totalInserts).toBeGreaterThanOrEqual(1)
+  it('deletes the reader’s own comment after confirming; one with replies stays as a placeholder', async () => {
+    auth.user = { id: 'reader-1' }
+    repo.getComments.mockResolvedValue(commentPage([
+      comment({ id: 'c1', content: 'Mine', user_id: 'reader-1' }),
+      comment({ id: 'r1', parent_id: 'c1', content: 'Their reply', created_at: '2026-08-02T10:30:00Z' }),
+      comment({ id: 'c2', content: 'Also mine', user_id: 'reader-1', created_at: '2026-08-02T11:00:00Z' }),
+    ]))
+    await open('/news/art-1?comments=1', { ...article, comment_count: 3 })
+    const mine = await screen.findAllByRole('button', { name: 'Delete your comment' })
+    expect(mine).toHaveLength(2)
+
+    repo.deleteComment.mockResolvedValueOnce({ id: 'c1', removed: 'blanked', comment_count: 2 })
+    fireEvent.click(mine[0])
+    fireEvent.click(within(screen.getByRole('alertdialog', { name: 'Delete your comment?' })).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('This comment was removed.')).toBeInTheDocument()
+    expect(screen.getByText('Their reply')).toBeInTheDocument()
+    expect(repo.deleteComment).toHaveBeenCalledWith('c1')
+    expect(screen.getByRole('button', { name: 'Comments, 2 comments' })).toBeInTheDocument()
+
+    repo.deleteComment.mockResolvedValueOnce({ id: 'c2', removed: 'deleted', comment_count: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'Delete your comment' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByText('Also mine')).toBeNull())
+    expect(screen.getByRole('button', { name: 'Comments, 1 comment' })).toBeInTheDocument()
   })
 
-  it('delete comment rollbacks on error and toasts', async () => {
-    auth.user = { id: 'owner' }
-    h.ctrl.push({ data: article, error: null })
-    h.ctrl.push({ data: [], error: null })
-    h.ctrl.push({ data: [], error: null }) // reactions
-    h.ctrl.push({ data: [{ id: 'c1', content: 'To delete', created_at: '2026-08-01T00:00:00Z', user_id: 'owner', profiles: { full_name: 'Owner', display_name: 'owner', is_verified: false, verification_label: null, specialty: null } }], error: null })
-    h.ctrl.push({ data: [], error: null }) // reposts
-    h.ctrl.push({ data: null, error: null }) // saved
-    renderArticle('art-1')
-    await screen.findByText('Test headline on malaria')
-    fireEvent.click(screen.getByRole('button', { name: /comments on this article/i }))
-    expect(await screen.findByText('To delete')).toBeInTheDocument()
-    // make delete fail
-    h.ctrl.push({ data: null, error: { message: 'delete failed' } })
-    fireEvent.click(screen.getByLabelText('Delete comment'))
-    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('delete failed', { type: 'error' }))
-    // comment restored
+  it('a failed delete keeps the comment and says so', async () => {
+    auth.user = { id: 'reader-1' }
+    repo.getComments.mockResolvedValue(commentPage([comment({ id: 'c1', content: 'To delete', user_id: 'reader-1' })]))
+    repo.deleteComment.mockRejectedValue(new Error('network'))
+    await open('/news/art-1?comments=1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete your comment' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('Could not delete your comment. Please try again.', { type: 'error' }))
     expect(screen.getByText('To delete')).toBeInTheDocument()
+  })
+
+  it('offers no reply or delete to signed-out readers', async () => {
+    repo.getComments.mockResolvedValue(commentPage([comment({ id: 'c1', content: 'Hello' })]))
+    await open('/news/art-1?comments=1')
+    await screen.findByText('Hello')
+    expect(screen.queryByRole('button', { name: /reply to/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /delete your comment/i })).toBeNull()
+  })
+})
+
+describe('NewsArticle: gifts to the writers', () => {
+  const DANIEL = '20000000-0000-4000-8000-000000000002'
+  const story = {
+    ...article,
+    news_contributors: [{ user_id: DANIEL, position: 1, display_name: 'Daniel Okafor', profiles: { id: DANIEL, full_name: 'Daniel Okafor' } }],
+  }
+
+  it('opens from the list link (?gift=1) with the story and its writers, lead first', async () => {
+    auth.user = { id: 'reader-1' }
+    await open('/news/art-1?gift=1', story)
+    expect(screen.getByRole('dialog', { name: 'Send a gift' })).toBeInTheDocument()
+    expect(gift.props.newsId).toBe('art-1')
+    expect(gift.props.recipients.map((r) => [r.id, r.role])).toEqual([['u1', 'lead'], [DANIEL, 'coauthor']])
+    expect(gift.props).not.toHaveProperty('postId')
+  })
+
+  it('after a gift the counts are read again from the database', async () => {
+    auth.user = { id: 'reader-1' }
+    await open(undefined, story)
+    await waitFor(() => expect(repo.getEngagement).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Send a gift to the author' }))
+    repo.getEngagement.mockResolvedValue(state({ gift_count: 1 }))
+    gift.props.onSent({ recipientId: DANIEL, coins: 5 })
+    expect(await screen.findByRole('button', { name: 'Send a gift to the author, 1 gift' })).toBeInTheDocument()
+  })
+
+  it('signed-out readers are sent to log in', async () => {
+    await open(undefined, story)
+    fireEvent.click(screen.getByRole('button', { name: 'Send a gift to the author' }))
+    expect(await screen.findByText('Login page')).toBeInTheDocument()
+  })
+})
+
+describe('NewsArticle: several authors (Phase 3)', () => {
+  const DANIEL = '20000000-0000-4000-8000-000000000002'
+  const MARY = '30000000-0000-4000-8000-000000000003'
+  const withCoauthors = {
+    ...article,
+    news_contributors: [
+      { user_id: MARY, position: 2, display_name: 'Mary Eze', profiles: { id: MARY, full_name: 'Mary Eze' } },
+      { user_id: DANIEL, position: 1, display_name: 'Daniel Okafor', profiles: { id: DANIEL, full_name: 'Daniel Okafor', is_verified: true, specialty: 'Paediatrics' } },
+    ],
+  }
+
+  it('names the lead writer and the co-authors in order, each linked, with roles in the author list', async () => {
+    await open(undefined, withCoauthors)
+    expect(accessibleText(screen.getByText(/^By/))).toBe('By Dr Ada, Daniel Okafor and Mary Eze')
+    expect(screen.getByRole('link', { name: 'Daniel Okafor' })).toHaveAttribute('href', `/u/daniel-okafor-paediatrics-${DANIEL}`)
+    fireEvent.click(screen.getByRole('button', { name: 'All authors (3)' }))
+    const roles = screen.getByRole('list', { name: 'Authors of this story' }).textContent
+    expect(roles).toMatch(/Dr Ada.*Lead writer.*Daniel Okafor.*Co-author.*Mary Eze.*Co-author/)
+  })
+
+  it('offers nothing to readers who are not credited', async () => {
+    auth.user = { id: 'reader-9' }
+    await open(undefined, withCoauthors)
+    expect(screen.queryByRole('button', { name: 'Remove my name' })).toBeNull()
+  })
+
+  it('a credited co-author can remove their name, after confirming', async () => {
+    auth.user = { id: DANIEL }
+    await open(undefined, withCoauthors)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove my name' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Remove your name from this story?' })
+    expect(dialog).toHaveTextContent(/the lead writer is told/)
+    repo.leaveByline.mockResolvedValue({ id: 'art-1', contributors: [{ user_id: MARY, name: 'Mary Eze' }] })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove my name' }))
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('Your name was removed from this story.', { type: 'success' }))
+    expect(accessibleText(screen.getByText(/^By/))).toBe('By Dr Ada and Mary Eze')
+    expect(screen.queryByRole('button', { name: 'Remove my name' })).toBeNull()
+  })
+
+  it('keeps the credit and says why when removing it fails', async () => {
+    auth.user = { id: DANIEL }
+    await open(undefined, withCoauthors)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove my name' }))
+    repo.leaveByline.mockRejectedValue(new Error('You are not credited on this story.'))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove my name' }))
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('You are not credited on this story.', { type: 'error' }))
+    expect(accessibleText(screen.getByText(/^By/))).toBe('By Dr Ada, Daniel Okafor and Mary Eze')
+  })
+})
+
+// Phase 5: one address per story, semantic structure, dates, related stories.
+describe('NewsArticle: address, structure and related stories (Phase 5)', () => {
+  const ID = '5a6f2c4e-1111-4222-8333-944455556666'
+  const story = { ...article, id: ID, hero_image_url: 'https://x.supabase.co/storage/v1/object/public/news-images/h.jpg' }
+  const CANONICAL = `/news/test-headline-on-malaria-${ID}`
+  function Where() { const l = useLocation(); return <output data-testid="where">{l.pathname + l.search}</output> }
+  const renderAt = (path) => render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes><Route path="/news/:id" element={<><NewsArticle /><Where /></>} /></Routes>
+    </MemoryRouter>
+  )
+
+  it('replaces a bare id or an old headline with the canonical address, keeping the query, without reloading', async () => {
+    for (const path of [`/news/${ID}?comments=1`, `/news/old-headline-${ID}?comments=1`]) {
+      repo.getArticleById.mockClear()
+      repo.getArticleById.mockResolvedValue(story)
+      const { unmount } = renderAt(path)
+      await screen.findByText('Test headline on malaria')
+      await waitFor(() => expect(screen.getByTestId('where').textContent).toBe(`${CANONICAL}?comments=1`))
+      expect(repo.getArticleById).toHaveBeenCalledTimes(1)
+      unmount()
+    }
+  })
+
+  it('leaves the address alone for a writer previewing an unpublished story', async () => {
+    auth.user = { id: 'u1' }
+    repo.getArticleById.mockResolvedValue({ ...story, status: 'pending' })
+    renderAt(`/news/${ID}`)
+    await screen.findByText('Under review')
+    expect(screen.getByTestId('where').textContent).toBe(`/news/${ID}`)
+  })
+
+  it('is an article labelled by its headline, the only h1; dates are machine-readable', async () => {
+    repo.getArticleById.mockResolvedValue(story)
+    renderAt(CANONICAL)
+    await screen.findByText('Test headline on malaria')
+    expect(screen.getByRole('article', { name: 'Test headline on malaria' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    const times = document.querySelectorAll('time')
+    expect([...times].map((t) => t.getAttribute('datetime'))).toEqual(['2026-08-01T00:00:00.000Z'])
+    expect(screen.queryByText(/Updated/)).toBeNull()
+    // A story from before image descriptions: the main image is decorative (empty alt) rather than a second
+    // reading of the headline just above it (A89).
+    const hero = document.querySelector('figure img')
+    expect(hero).toHaveAttribute('alt', '')
+    expect(hero).toHaveAttribute('fetchpriority', 'high')
+  })
+
+  it('the main image is described by the writer\'s description when the story has one (A89)', async () => {
+    repo.getArticleById.mockResolvedValue({ ...story, hero_image_alt: 'A nurse vaccinating a child at a Kano clinic' })
+    renderAt(CANONICAL)
+    expect(await screen.findByRole('img', { name: 'A nurse vaccinating a child at a Kano clinic' })).toHaveAttribute('fetchpriority', 'high')
+  })
+
+  it('shows "Updated" when the story changed on a later day, not for a same-day change', async () => {
+    repo.getArticleById.mockResolvedValue({ ...story, updated_at: '2026-08-03T09:30:00Z' })
+    const { unmount } = renderAt(CANONICAL)
+    await screen.findByText('Test headline on malaria')
+    expect(accessibleText(screen.getByText(/Updated/).parentElement)).toMatch(/August 1, 2026 · Updated August 3, 2026/)
+    expect([...document.querySelectorAll('time')].map((t) => t.getAttribute('datetime'))).toEqual(['2026-08-01T00:00:00.000Z', '2026-08-03T09:30:00.000Z'])
+    unmount()
+    repo.getArticleById.mockResolvedValue({ ...story, updated_at: '2026-08-01T05:00:00Z' })
+    renderAt(CANONICAL)
+    await screen.findByText('Test headline on malaria')
+    expect(screen.queryByText(/Updated/)).toBeNull()
+  })
+
+  it('links more stories at their canonical addresses, asking for the same writer\'s first', async () => {
+    const other = { id: 'b16f2c4e-1111-4222-8333-944455556666', headline: 'Malaria nets for schools', published_at: '2026-07-30T00:00:00Z' }
+    repo.getMoreApprovedNews.mockResolvedValue([other])
+    repo.getArticleById.mockResolvedValue(story)
+    renderAt(CANONICAL)
+    await screen.findByText('Test headline on malaria')
+    expect(await screen.findByRole('heading', { level: 2, name: 'More from CareFind News' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Malaria nets for schools/ })).toHaveAttribute('href', `/news/malaria-nets-for-schools-${other.id}`)
+    expect(repo.getMoreApprovedNews).toHaveBeenCalledWith(ID, 'u1')
   })
 })

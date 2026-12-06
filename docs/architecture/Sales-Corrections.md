@@ -55,8 +55,8 @@ writes an `audit_log` row (`sale.edited` / `sale.refunded` / `sale.deleted`,
 | | Sale row | Payments ledger (`sale_payments`, append-only) | Stock | Customer debt |
 |---|---|---|---|---|
 | **Edit** `edit_sale` | items, subtotal, discount, total, balance, credit flag, customer, `edited_at` recomputed **on the server** | unchanged (money that moved is a fact) | per-product and per-batch difference applied; batch changes journaled | updated, created or settled to match the new balance |
-| **Refund** `refund_sale` | `refunded_amount` += amount | `refund` row (method, shift, who) | money only, as before | unchanged |
-| **Delete** `delete_sale` | `status = 'deleted'`, balance 0, `deleted_at` (row kept for the audit) | reversing `refund` rows per method for what is still held | whole sale returned | removed |
+| **Refund** `refund_sale` | `refunded_amount` += amount | `refund` row (method, shift, who, `request_key`) | items the Owner marks as returned go back to stock (`return_restock`, linked to the refund); none marked = money only. See [Refund-Stock-Returns.md](Refund-Stock-Returns.md) | unchanged |
+| **Delete** `delete_sale` | `status = 'deleted'`, balance 0, `deleted_at` (row kept for the audit) | reversing `refund` rows per method for what is still held | whole sale returned, less what refunds already returned | removed |
 
 Edit rules: at least one line; whole-number quantities above zero; non-negative
 prices; discount ≤ subtotal; paid amount is capped at the old total (the cash
@@ -103,7 +103,9 @@ the multi-branch overview. Deleted sales are not transactions in any of them.
   `supabase/migrations/carehub_20270101_held_sale_edit_grants.sql` (grants the
   held-content columns including `client_id`, drops `status`/`is_on_hold`),
   applied 2026-11-02 (version `20261102135828`). See [POS-Drafts-and-Held-Sale-Reliability.md](POS-Drafts-and-Held-Sale-Reliability.md).
-* Refund stays money-only: returned goods go back through Inventory.
+* ~~Refund stays money-only~~: since `carehub_20270301_refund_returns_stock` (applied 2026-12-04)
+  a refund can return items to stock in the same transaction, and an edit cannot keep
+  fewer of a product than were returned. See [Refund-Stock-Returns.md](Refund-Stock-Returns.md).
 * Lines added in an edit have no batch attribution (product stock only).
 * Changing the customer name on an edit detaches the sale from the customer
   record (`client_id` null).

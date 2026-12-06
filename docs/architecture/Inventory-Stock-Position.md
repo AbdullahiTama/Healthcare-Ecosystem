@@ -1,6 +1,6 @@
 # Inventory stock position: six indicators, stock alerts under Filters
 
-2026-12-06. CODE_AUDIT A72. App only, no database change.
+2026-12-06. CODE_AUDIT A92. App only, no database change.
 
 The Inventory page shows the business's stock quantity and financial position as six indicators, always on screen
 under the search box. The four stock-condition alerts (running low, out of stock, expired, expiring soon) are chosen
@@ -47,7 +47,7 @@ correct them with a stock count".
 
 **Batches.** Inventory values at product level (one stock figure and one expiry date per product). `stock_batches`
 carries per-batch quantities and expiry (live: 79 batches in 6 businesses, 1 expired with quantity), but Inventory does
-not load them. Valuing per batch is a follow-up (CODE_AUDIT A72).
+not load them. Valuing per batch is a follow-up (CODE_AUDIT A92).
 
 ## 3. The figures follow the list
 
@@ -65,7 +65,8 @@ whenever the shared catalog (`useProductCatalog`) changes:
 | Restock, edit, upload, delete in Inventory | Inventory applies the returned rows |
 | Stock count (Stock Validation), transfer | The screen reloads the catalog |
 | Owner edits or deletes a sale (Financial Reports) | **New:** `SaleDetailModal` calls `onStockChanged` after an edit or delete; Reports reloads the catalog. Before, `edit_sale` / `delete_sale` moved stock in the database but Inventory showed the old figures until the next refresh |
-| Refund | Money only (`refund_sale`); returned goods are put back with Inventory ▸ + Stock, which updates the row. A refund does not reload the catalog (it is megabytes for a large pharmacy) |
+| Refund that returns items | `refund_sale` puts the returned units back in the same transaction as the money (carehub_20270301_refund_returns_stock, CODE_AUDIT A77). `SaleDetailModal` calls `onStockChanged` when the answer lists returned items, and Reports reloads the catalog |
+| Money-only refund | No stock moves, so the catalog is not reloaded (it is megabytes for a large pharmacy) |
 | Another device | Window focus refreshes the catalog at most every 5 minutes, and on reconnect (unchanged) |
 
 ## 4. Stock alerts under Filters
@@ -126,7 +127,7 @@ filtered list replace them.
 | Six figures on screen at once from available stock; the note and Show expired; figures follow filters and rows (sale, purchase at a new cost, count correcting a negative); missing-price warnings; `?stock=out`; loading, error and empty states | `apps/carehub/src/modules/inventory/Inventory.summary.test.jsx` |
 | Search first, then figures, then list; Filters holds category and the four alerts with counts; selecting, combining and removing alerts; counts follow the category | `apps/carehub/src/modules/inventory/Inventory.layout.test.jsx` |
 | Restricted figures without "See cost prices" (no cost, profit, margin or markup value on the page); values for the Owner and permitted staff; Not available on the offline copy | `apps/carehub/src/modules/inventory/Inventory.cost.test.jsx` |
-| Catalog reloaded after an Owner edit or delete, not after a refund | `apps/carehub/src/modules/reports/Reports.transactions.test.jsx` |
+| Catalog reloaded after an Owner edit, a delete, and a refund that returned items; not after a money-only refund | `apps/carehub/src/modules/reports/Reports.transactions.test.jsx` |
 | Running low follows the reorder level | `apps/carehub/src/lib/reorderLevel.test.js` |
 
 ## Manual test plan (phone, tablet, laptop)
@@ -145,7 +146,8 @@ Sign in as the Owner, then as a Cashier (no "See cost prices").
    one chip, then Clear filters.
 5. Sell 2 units of a product at the POS ▸ Inventory: quantity and values have dropped. Record a purchase ▸ they rise.
 6. Financial Reports ▸ open a sale ▸ Edit a quantity (or Delete) ▸ Inventory reflects the returned stock at once.
-   Refund: no stock change until the goods are put back with + Stock.
+   Refund with items marked as returned: Inventory shows them back in stock at once. A money-only refund changes no
+   stock.
 7. As the Cashier: the three cost tiles say Restricted; no cost figure anywhere; Potential Sales Value is shown.
 8. Phone: two tiles per row, figures on one line; tablet three; laptop six. Go offline and reload: the cost tiles say
    Not available while the saved copy is shown.

@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import {
   isCrawlerUserAgent, parseShareTarget, canonicalUrlFor, plainTextFromContent,
   titleFromContent, truncate, absoluteUrl, buildPostMeta, buildProfileMeta,
-  buildNewsMeta, buildBusinessMeta, renderOgHtml, escapeHtmlAttribute,
+  buildBusinessMeta, renderOgHtml, escapeHtmlAttribute,
   DEFAULT_DESCRIPTION, DEFAULT_TITLE, DESCRIPTION_LIMIT,
 } from './openGraph.js'
 
@@ -134,6 +134,10 @@ describe('canonicalUrlFor', () => {
 })
 
 describe('plainTextFromContent', () => {
+  it('drops heading and list markers and keeps a link\'s words, not its address (Phase 5 descriptions)', () => {
+    const body = JSON.stringify([{ type: 'text', content: '# Why it matters\n- Check the card\n• Visit [a clinic](https://who.int/x)\n-5°C is cold' }])
+    expect(plainTextFromContent(body)).toBe('Why it matters Check the card Visit a clinic -5°C is cold')
+  })
   it('reads prose out of an article block array', () => {
     const body = JSON.stringify([
       { id: 'a', type: 'text', content: '**Movement Is Medicine**\n\nThere are medicines we take when we are sick.' },
@@ -253,23 +257,6 @@ describe('buildProfileMeta', () => {
     expect(meta.description).toContain('Community pharmacist')
     expect(meta.image).toBe('https://carefind.app/a.jpg')
     expect(meta.type).toBe('profile')
-  })
-})
-
-describe('buildNewsMeta', () => {
-  it('describes an approved article', () => {
-    const meta = buildNewsMeta(
-      { headline: 'New malaria guidance', subtitle: 'What changed', status: 'approved', hero_image_url: '/h.jpg' },
-      { origin: ORIGIN, canonicalUrl: `${ORIGIN}/news/${POST_ID}` }
-    )
-    expect(meta.title).toBe('New malaria guidance')
-    expect(meta.description).toBe('What changed')
-  })
-
-  it('refuses to describe an article still awaiting moderation', () => {
-    const meta = buildNewsMeta({ headline: 'Unapproved', status: 'pending' }, { canonicalUrl: 'x' })
-    expect(meta.title).toBe(DEFAULT_TITLE)
-    expect(meta.description).toBe(DEFAULT_DESCRIPTION)
   })
 })
 

@@ -1,4 +1,5 @@
 import { supabase } from '../../config/supabaseClient'
+import { isMissingColumn } from '../../lib/dbErrors.js'
 
 // Postgres/PostgREST codes meaning the table does not exist yet. Only these make a catalogue read an empty result:
 // matching on the table name in the message also matched "permission denied for table ...", which hid a signed-out
@@ -12,14 +13,13 @@ const isMissingTable = (error) => MISSING_TABLE_CODES.includes(String(error.code
 // reorder_level (the "Low stock" badge) was added to the view by that migration; before it is applied the read is
 // retried without it.
 const PRODUCT_DETAIL_COLUMNS = 'id,name,generic_name,price,stock,category,price_unit,sale_type,emoji,image_url,description'
-const UNDEFINED_COLUMN = '42703'
 
 async function productDetailsById(client, productIds) {
   const ids = [...new Set((productIds || []).filter(Boolean))]
   if (ids.length === 0) return new Map()
   const read = (columns) => client.from('carefind_products').select(columns).in('id', ids)
   let { data, error } = await read(PRODUCT_DETAIL_COLUMNS + ',reorder_level')
-  if (error && String(error.code) === UNDEFINED_COLUMN) {
+  if (error && isMissingColumn(error)) {
     console.warn('[shop] carefind_products has no reorder_level yet (carefind_20270206 not applied); reading without it')
     ;({ data, error } = await read(PRODUCT_DETAIL_COLUMNS))
   }

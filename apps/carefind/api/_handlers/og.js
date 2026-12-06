@@ -25,7 +25,7 @@
 
 import {
   parseShareTarget, canonicalUrlFor, buildPostMeta, buildProfileMeta,
-  buildNewsMeta, buildBusinessMeta, defaultMeta, renderOgHtml,
+  buildBusinessMeta, defaultMeta, renderOgHtml,
 } from '../../src/lib/openGraph.js'
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
@@ -88,14 +88,8 @@ async function metaFor(target, context) {
       )
       return buildProfileMeta(profile, context)
     }
-    case 'news': {
-      const article = await selectOne(
-        'news',
-        'id,headline,subtitle,body,hero_image_url,status',
-        { id: `eq.${target.id}` }
-      )
-      return buildNewsMeta(article, context)
-    }
+    // News stories are not built here: api/router.js sends preview bots on /news to the server-rendered page
+    // (api/_handlers/seo.js), whose tags come from the story's own page model (src/lib/seo/newsSeo.js).
     case 'business': {
       const business = await selectOne(
         'businesses',

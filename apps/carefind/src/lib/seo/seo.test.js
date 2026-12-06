@@ -116,10 +116,52 @@ describe('professionals and articles', () => {
     expect(JSON.stringify(member)).not.toMatch(/Ada Obi|Community pharmacist/)
   })
   it('approved news is a NewsArticle; a pending one is not described', () => {
-    const page = newsPage(SITE, { id: BIZ.id, headline: 'Malaria season', subtitle: 'Protect your family', body: 'First paragraph.\n\nSecond.', status: 'approved', published_at: '2026-11-01T09:00:00Z' }, { authorName: 'Ada Obi' })
-    expect(ld(page, 'NewsArticle')).toMatchObject({ headline: 'Malaria season', datePublished: '2026-11-01T09:00:00Z', author: { name: 'Ada Obi' } })
-    expect(page.sections[0].paragraphs).toEqual(['Protect your family', 'First paragraph.', 'Second.'])
+    const page = newsPage(SITE, { id: BIZ.id, headline: 'Malaria season', subtitle: 'Protect your family', body: 'First paragraph.\n\nSecond.', status: 'approved', published_at: '2026-11-01T09:00:00Z' }, { authors: [{ name: 'Ada Obi' }] })
+    expect(ld(page, 'NewsArticle')).toMatchObject({ headline: 'Malaria season', datePublished: '2026-11-01T09:00:00Z', author: { '@type': 'Person', name: 'Ada Obi' } })
+    expect(page.intro).toMatch(/^By Ada Obi · Published 2026-11-01$/)
+    // The body keeps its structure (B10): the summary under the headline, each paragraph its own <p>.
+    expect(page.article.subtitle).toBe('Protect your family')
+    expect(page.article.bodyHtml).toBe('<p>First paragraph.</p><p>Second.</p>')
     expect(newsPage(SITE, { id: BIZ.id, headline: 'Draft', status: 'pending' }).robots).toBe(NOINDEX)
+  })
+  it('dateModified is a later change only: an update stamped before publication reads as the publication date', () => {
+    const base = { id: BIZ.id, headline: 'Malaria season', body: 'Text.', status: 'approved', published_at: '2026-11-01T09:00:00Z' }
+    // Approval can stamp updated_at a moment before published_at: that is not an update.
+    const early = newsPage(SITE, { ...base, updated_at: '2026-11-01T08:59:59Z' })
+    expect(ld(early, 'NewsArticle').dateModified).toBe('2026-11-01T09:00:00Z')
+    expect(early.article.modified).toBe('2026-11-01T09:00:00Z')
+    const later = newsPage(SITE, { ...base, updated_at: '2026-11-03T12:00:00Z' })
+    expect(ld(later, 'NewsArticle').dateModified).toBe('2026-11-03T12:00:00Z')
+    expect(later.article.modified).toBe('2026-11-03T12:00:00Z')
+  })
+  it('a story with co-authors names everyone, and links only profiles crawlers can open', () => {
+    const story = {
+      id: BIZ.id, headline: 'Malaria season', body: 'Text.', status: 'approved', published_at: '2026-11-01T09:00:00Z',
+      author_id: pro.id, profiles: { full_name: 'Ada Obi', specialty: 'Pharmacist', is_verified: true },
+      news_contributors: [
+        { user_id: 'b1111111-1111-4111-8111-111111111111', position: 2, display_name: 'Mary Eze', profiles: { full_name: 'Mary Eze', is_verified: false } },
+        { user_id: 'c2222222-2222-4222-8222-222222222222', position: 1, display_name: 'Dan', profiles: { full_name: 'Daniel Okafor', verification_label: 'Doctor', is_verified: true } },
+        { user_id: 'd3333333-3333-4333-8333-333333333333', position: 3, display_name: 'Chidi Nwosu', profiles: null },
+        { user_id: 'e4444444-4444-4444-8444-444444444444', position: 4, display_name: 'Hauwa Bello', profiles: null },
+      ],
+    }
+    const page = newsPage(SITE, story)
+    expect(page.intro).toMatch(/^By Ada Obi, Daniel Okafor, Mary Eze, Chidi Nwosu and Hauwa Bello · /)
+    expect(ld(page, 'NewsArticle').author).toEqual([
+      { '@type': 'Person', name: 'Ada Obi', url: `${SITE}/u/ada-obi-pharmacist-${pro.id}` },
+      { '@type': 'Person', name: 'Daniel Okafor', url: `${SITE}/u/daniel-okafor-doctor-c2222222-2222-4222-8222-222222222222` },
+      { '@type': 'Person', name: 'Mary Eze' },
+      { '@type': 'Person', name: 'Chidi Nwosu' },
+      { '@type': 'Person', name: 'Hauwa Bello' },
+    ])
+  })
+  it('the main image is shown above the body and on share cards with its description, else the headline (A89)', () => {
+    const hero = 'https://x.supabase.co/storage/v1/object/public/news-images/a.jpg'
+    const story = { id: BIZ.id, headline: 'Malaria season', body: 'Text.', status: 'approved', published_at: '2026-11-01T09:00:00Z', hero_image_url: hero }
+    const described = newsPage(SITE, { ...story, hero_image_alt: 'A nurse hands out bed nets' })
+    expect([described.article.image, described.article.imageAlt, described.imageAlt]).toEqual([hero, 'A nurse hands out bed nets', 'A nurse hands out bed nets'])
+    const older = newsPage(SITE, story)
+    expect([older.article.imageAlt, older.imageAlt]).toEqual(['Malaria season', 'Malaria season'])
   })
   it('a public article post is an Article; paid posts and other post types are not', () => {
     const post = { id: BIZ.id, post_type: 'article', content: '**Movement Is Medicine at Every Age**\n\nWalk daily.', created_at: '2026-11-02T10:00:00Z' }
@@ -128,6 +170,27 @@ describe('professionals and articles', () => {
     expect(page.canonical).toBe(SITE + '/post/movement-is-medicine-at-every-age-' + BIZ.id)
     expect(articlePostPage(SITE, { ...post, subscriber_only: true })).toBeNull()
     expect(articlePostPage(SITE, { ...post, post_type: 'text' })).toBeNull()
+  })
+  it('an article post gives crawlers its structured body without repeating the title (A90)', () => {
+    const content = JSON.stringify([
+      { id: 1, type: 'text', content: '**Movement Is Medicine at Every Age**\n# Why walk\nWalk **daily**.\n- 30 minutes\n- Any pace' },
+      { id: 2, type: 'drawing', strokes: [], caption: 'A simple stretch' },
+      { id: 3, type: 'text', content: 'See the [WHO advice](https://who.int).' },
+    ])
+    const page = articlePostPage(SITE, { id: BIZ.id, post_type: 'article', content, created_at: '2026-11-02T10:00:00Z', image_urls: ['https://cdn.example/walk.jpg'] }, { authorName: 'Ada Obi' })
+    expect(page.h1).toBe('Movement Is Medicine at Every Age')
+    expect(page.sections).toEqual([])
+    const html = page.article.bodyHtml
+    expect(html).not.toMatch(/Movement Is Medicine/)
+    const order = ['>Why walk</h2>', '<strong>daily</strong>', '<li>30 minutes</li>', 'Drawing: A simple stretch', 'href="https://who.int"'].map((x) => html.indexOf(x))
+    expect(order.every((i) => i > -1)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(page.article.image).toBe('https://cdn.example/walk.jpg')
+    expect(page.article.related).toEqual([])
+    const ld = page.jsonLd.find((x) => x['@type'] === 'Article')
+    expect(ld.wordCount).toBeGreaterThan(5)
+    expect(ld.author).toEqual({ '@type': 'Person', name: 'Ada Obi' })
+    expect(renderPage(page)).not.toMatch(/More from CareFind News/)
   })
 })
 

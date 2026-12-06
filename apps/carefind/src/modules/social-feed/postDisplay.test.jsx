@@ -136,3 +136,24 @@ describe('post-images RLS hardening (spec-post-images-rls-hardening)', () => {
     expect(path.startsWith('u1/')).toBe(true)
   })
 })
+
+// Phase 4: a reposted News story on a profile grid shows the story and opens it.
+describe('PostTile for a reposted News story', () => {
+  it('shows the headline, labelled as a news repost, and opens the story', async () => {
+    const { fireEvent } = await import('@testing-library/react')
+    const { Routes, Route } = await import('react-router-dom')
+    render(
+      <MemoryRouter initialEntries={['/me']}>
+        <Routes>
+          <Route path="/me" element={<PostTile post={{ id: 'rp1', content: '🔁', post_type: 'news_repost', repost_of_news: 'n1', news_story: { id: 'n1', headline: 'Measles cases rise' } }} />} />
+          <Route path="/news/:id" element={<p>Story page</p>} />
+        </Routes>
+      </MemoryRouter>
+    )
+    const tile = screen.getByRole('button', { name: 'Open repost: Measles cases rise' })
+    expect(tile).toHaveTextContent('Repost')
+    expect(tile).toHaveTextContent('news')
+    fireEvent.click(tile)
+    expect(screen.getByText('Story page')).toBeInTheDocument()
+  })
+})

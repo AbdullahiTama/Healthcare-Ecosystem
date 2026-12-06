@@ -514,42 +514,369 @@ async function handleRequest(req, res) {
   }
 
   // --- News ---
+  // Every News action needs the `news` permission (get_admin_permissions), not just any admin session. Review writes go
+  // through public.news_admin_review (service role only), which re-checks the permission, validates the content with
+  // the same rules authors face, records the revision and the audit row, and notifies the author. See
+  // supabase/migrations/carefind_20270303_news_editorial_workflow.sql and docs/carefind/CAREFIND_TECHNICAL_DECISIONS.md.
 
-  if (action === 'approve_news') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
+  async function requireNewsEditor() {
+    if (!token) return { status: 401, error: 'Unauthorized' }
     const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { id, edits } = req.body
-    if (!id) return res.status(400).json({ error: 'id required' })
-    const { error } = await supabase.from('news').update({
-      ...(edits || {}),
-      status: 'approved',
-      published_at: new Date().toISOString(),
-    }).eq('id', id)
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ success: true })
+    if (!payload) return { status: 401, error: 'Invalid or expired token' }
+    const { data: perms, error } = await supabase.rpc('get_admin_permissions', { p_admin_id: payload.adminId })
+    if (error) {
+      console.error('[admin-auth] news permission check failed:', error.message)
+      return { status: 500, error: 'Could not check your permissions. Try again.' }
+    }
+    if (!perms || perms.news !== true) return { status: 403, error: 'Your admin role does not include News.' }
+    return { payload }
   }
 
-  if (action === 'reject_news') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
+  // Database errors from the review function carry a message written for the editor; anything else is logged and
+  // replaced with a generic message so internals are not shown in the panel.
+  function newsReviewError(error) {
+    const code = error?.code || ''
+    const message = error?.message || ''
+    if (code === '42501') return { status: 403, error: message || 'Your admin role does not include News.' }
+    if (code === 'P0002') return { status: 404, error: 'This story could not be found. It may have been deleted.' }
+    if (code === 'P0001' && /changed since you opened it/i.test(message)) return { status: 409, error: message }
+    // The search and social fields before carefind_20270306_news_seo is applied.
+    if (code === '22023' && /cannot be changed here: seo_/.test(message)) {
+      return { status: 400, error: 'Search and social settings are not available yet: the database update for them has not been applied.' }
+    }
+    // The main image's description before carefind_20270308_news_hero_alt is applied.
+    if (code === '22023' && /cannot be changed here: hero_image_alt/.test(message)) {
+      return { status: 400, error: 'Image descriptions are not available yet: the database update for them has not been applied.' }
+    }
+    if (code === 'P0001' || code === '22023') return { status: 400, error: message }
+    if (code === '23514') return { status: 400, error: 'One of the fields is too long or empty. Check the headline, summary and article.' }
+    console.error('[admin-auth] news review failed:', code, message)
+    return { status: 500, error: 'The story could not be saved. Try again.' }
+  }
+
+  const NEWS_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  const NEWS_STATUSES = ['pending', 'approved', 'rejected']
+  const NEWS_LIST_COLUMNS = 'id, headline, subtitle, hero_image_url, author_id, status, created_at, submitted_at, published_at, reviewed_at, reviewed_by, rejection_reason, content_version, view_count, updated_at'
+
+  async function authorProfiles(ids) {
+    const unique = [...new Set(ids.filter(Boolean))]
+    if (!unique.length) return {}
+    const { data, error } = await supabase.from('profiles').select('id, full_name, display_name, avatar_url, is_verified, verification_label, specialty').in('id', unique)
+    if (error) console.error('[admin-auth] news author lookup failed:', error.message)
+    return Object.fromEntries((data || []).map((p) => [p.id, p]))
+  }
+
+  async function adminNames(ids) {
+    const unique = [...new Set(ids.filter(Boolean))]
+    if (!unique.length) return {}
+    const { data, error } = await supabase.from('admin_users').select('id, full_name, email').in('id', unique)
+    if (error) console.error('[admin-auth] news reviewer lookup failed:', error.message)
+    return Object.fromEntries((data || []).map((a) => [a.id, a.full_name || a.email || 'Admin']))
+  }
+
+  // Co-authors of the given stories (news_contributors, carefind_20270304), in byline order, keyed by story. A failed
+  // read is logged and gives none, so the review queue still opens (e.g. before that migration is applied).
+  async function newsCredits(newsIds) {
+    const unique = [...new Set(newsIds.filter(Boolean))]
+    if (!unique.length) return {}
+    const { data, error } = await supabase.from('news_contributors')
+      .select('news_id, user_id, position, display_name, added_by_user, added_by_admin, created_at')
+      .in('news_id', unique).order('position', { ascending: true })
+    if (error) {
+      console.error('[admin-auth] news co-author lookup failed:', error.message)
+      return {}
+    }
+    const byStory = {}
+    for (const c of data || []) (byStory[c.news_id] ||= []).push(c)
+    return byStory
+  }
+  const memberName = (p) => p?.full_name || p?.display_name || null
+
+  // Co-author ids from the panel: a list of distinct member ids, 10 at most. The database checks them again
+  // (existing members, not the lead writer) and records the change.
+  function parseContributors(value) {
+    if (!Array.isArray(value)) return { error: 'Co-authors must be a list of members.' }
+    if (value.length > 10) return { error: 'A story can have 10 co-authors at most.' }
+    if (!value.every((v) => typeof v === 'string' && NEWS_UUID_RE.test(v))) return { error: 'A co-author could not be found.' }
+    if (new Set(value.map((v) => v.toLowerCase())).size !== value.length) return { error: 'Each co-author can be added once.' }
+    return { ids: value }
+  }
+
+  // list_news: one page of stories in one status, with a headline/summary search and the count in every status.
+  // Pending stories read oldest first (the review queue); the others newest first. The author's profile is looked up
+  // separately: news has two foreign keys to profiles on author_id, which makes an embedded `profiles(...)` ambiguous.
+  if (action === 'list_news') {
+    const gate = await requireNewsEditor()
+    if (gate.status) return res.status(gate.status).json({ error: gate.error })
+    const status = NEWS_STATUSES.includes(req.body.status) ? req.body.status : (req.body.status === 'all' ? 'all' : 'pending')
+    const search = sanitiseOrderSearch(req.body.search)
+    const pageSize = Math.min(Math.max(parseInt(req.body.pageSize, 10) || 25, 1), 50)
+    const page = Math.max(parseInt(req.body.page, 10) || 1, 1)
+    const from = (page - 1) * pageSize
+
+    let query = supabase.from('news').select(NEWS_LIST_COLUMNS, { count: 'exact' })
+    if (status !== 'all') query = query.eq('status', status)
+    if (search) query = query.or(`headline.ilike.%${search}%,subtitle.ilike.%${search}%`)
+    query = status === 'pending'
+      ? query.order('submitted_at', { ascending: true }).order('id', { ascending: true })
+      : query.order('submitted_at', { ascending: false }).order('id', { ascending: false })
+    const { data, count, error } = await query.range(from, from + pageSize - 1)
+    if (error) {
+      console.error('[admin-auth] list_news failed:', error.message)
+      return res.status(500).json({ error: 'Could not load news. Try again.' })
+    }
+
+    const countOf = async (s) => {
+      const { count: n, error: e } = await supabase.from('news').select('id', { count: 'exact', head: true }).eq('status', s)
+      if (e) console.error('[admin-auth] list_news count failed:', e.message)
+      return n || 0
+    }
+    const [pending, approved, rejected] = await Promise.all(NEWS_STATUSES.map(countOf))
+    const credits = await newsCredits((data || []).map((n) => n.id))
+    const profiles = await authorProfiles([
+      ...(data || []).map((n) => n.author_id),
+      ...Object.values(credits).flat().map((c) => c.user_id),
+    ])
+    const items = (data || []).map((n) => ({
+      ...n,
+      profiles: profiles[n.author_id] || null,
+      contributors: (credits[n.id] || []).map((c) => ({ user_id: c.user_id, name: memberName(profiles[c.user_id]) || c.display_name })),
+    }))
+    return res.status(200).json({
+      data: items,
+      total: count || 0,
+      page,
+      pageSize,
+      counts: { pending, approved, rejected },
+    })
+  }
+
+  // get_news: everything an editor needs to review one story — the full row (including the contact details authors
+  // give for the team only), the author, the co-authors (with the name recorded when each was credited and who added
+  // them), the verified phone on file, and the revision history with the co-author list at each version.
+  if (action === 'get_news') {
+    const gate = await requireNewsEditor()
+    if (gate.status) return res.status(gate.status).json({ error: gate.error })
     const { id } = req.body
-    if (!id) return res.status(400).json({ error: 'id required' })
-    const { error } = await supabase.from('news').update({ status: 'rejected' }).eq('id', id)
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ success: true })
+    if (!NEWS_UUID_RE.test(String(id || ''))) return res.status(400).json({ error: 'A valid story id is required' })
+    const { data: story, error } = await supabase.from('news').select('*').eq('id', id).maybeSingle()
+    if (error) {
+      console.error('[admin-auth] get_news failed:', error.message)
+      return res.status(500).json({ error: 'Could not load this story. Try again.' })
+    }
+    if (!story) return res.status(404).json({ error: 'This story could not be found. It may have been deleted.' })
+
+    const [{ data: revisions, error: revError }, credits, verification] = await Promise.all([
+      supabase.from('news_revisions')
+        .select('id, version, kind, actor_user_id, actor_admin_id, status, headline, note, contributors, created_at')
+        .eq('news_id', id).order('id', { ascending: false }).limit(50),
+      newsCredits([id]),
+      story.author_id
+        ? supabase.from('verification_requests').select('phone').eq('user_id', story.author_id).not('phone', 'is', null).limit(1)
+        : Promise.resolve({ data: [] }),
+    ])
+    if (revError) console.error('[admin-auth] get_news revisions failed:', revError.message)
+    const storyCredits = credits[id] || []
+    const profiles = await authorProfiles([story.author_id, ...storyCredits.map((c) => c.user_id), ...(revisions || []).map((r) => r.actor_user_id)])
+    const names = await adminNames([story.reviewed_by, ...(revisions || []).map((r) => r.actor_admin_id), ...storyCredits.map((c) => c.added_by_admin)])
+    return res.status(200).json({
+      story: { ...story, reviewed_by_name: story.reviewed_by ? names[story.reviewed_by] || 'Admin' : null },
+      author: profiles[story.author_id] || null,
+      contributors: storyCredits.map((c) => {
+        const p = profiles[c.user_id]
+        return {
+          user_id: c.user_id,
+          position: c.position,
+          name: memberName(p) || c.display_name,
+          recorded_name: c.display_name,
+          avatar_url: p?.avatar_url || null,
+          is_verified: !!p?.is_verified,
+          verification_label: p?.verification_label || null,
+          specialty: p?.specialty || null,
+          added_by: c.added_by_admin ? `${names[c.added_by_admin] || 'Admin'} (editor)` : (c.added_by_user && c.added_by_user === story.author_id ? 'the lead writer' : null),
+          created_at: c.created_at,
+        }
+      }),
+      verifiedPhone: verification?.data?.[0]?.phone || null,
+      revisions: (revisions || []).map((r) => ({
+        ...r,
+        actor_admin_name: r.actor_admin_id ? names[r.actor_admin_id] || 'Admin' : null,
+        actor_user_name: r.actor_user_id ? memberName(profiles[r.actor_user_id]) || 'A member' : null,
+      })),
+    })
   }
 
+  // update_news / approve_news / reject_news: one review step. `fields` may hold headline, subtitle, body,
+  // hero_image_url, hero_image_alt (the main image's description, text or null), contributors (co-author ids in
+  // byline order) and the search and social fields seo_title, seo_description (text or null) and seo_keywords (a list
+  // of text, or null) only; `expectedVersion` refuses the write if the author changed the story (or its co-authors) in
+  // the meantime. The database normalises and checks these values (news_seo_problem, carefind_20270306_news_seo.sql;
+  // news_hero_alt_problem, carefind_20270308_news_hero_alt.sql); only their types are checked here.
+  if (action === 'update_news' || action === 'approve_news' || action === 'reject_news') {
+    const gate = await requireNewsEditor()
+    if (gate.status) return res.status(gate.status).json({ error: gate.error })
+    const { id, fields, reason, expectedVersion } = req.body
+    if (!NEWS_UUID_RE.test(String(id || ''))) return res.status(400).json({ error: 'A valid story id is required' })
+    const allowed = ['headline', 'subtitle', 'body', 'hero_image_url']
+    const given = fields && typeof fields === 'object' && !Array.isArray(fields) ? fields : {}
+    const SEO_TEXT = ['seo_title', 'seo_description', 'hero_image_alt']
+    const extra = Object.keys(given).filter((k) => !allowed.includes(k) && k !== 'contributors' && !SEO_TEXT.includes(k) && k !== 'seo_keywords')
+    if (extra.length) return res.status(400).json({ error: `This field cannot be changed here: ${extra[0]}` })
+    const p_fields = {}
+    if ('contributors' in given) {
+      const parsed = parseContributors(given.contributors)
+      if (parsed.error) return res.status(400).json({ error: parsed.error })
+      p_fields.contributors = parsed.ids
+    }
+    for (const k of allowed) {
+      if (k in given) {
+        if (given[k] !== null && typeof given[k] !== 'string') return res.status(400).json({ error: `${k} must be text` })
+        p_fields[k] = given[k] ?? ''
+      }
+    }
+    for (const k of SEO_TEXT) {
+      if (k in given) {
+        if (given[k] !== null && (typeof given[k] !== 'string' || given[k].length > 1000)) return res.status(400).json({ error: `${k} must be text` })
+        p_fields[k] = given[k]
+      }
+    }
+    if ('seo_keywords' in given) {
+      const k = given.seo_keywords
+      if (k !== null && !(Array.isArray(k) && k.length <= 50 && k.every((w) => typeof w === 'string' && w.length <= 200))) {
+        return res.status(400).json({ error: 'seo_keywords must be a list of words' })
+      }
+      p_fields.seo_keywords = k
+    }
+    if (action === 'update_news' && !Object.keys(p_fields).length) return res.status(400).json({ error: 'Nothing to save' })
+    const version = expectedVersion == null ? null : parseInt(expectedVersion, 10)
+    if (expectedVersion != null && !Number.isInteger(version)) return res.status(400).json({ error: 'expectedVersion must be a number' })
+
+    const { data, error } = await supabase.rpc('news_admin_review', {
+      p_admin_id: gate.payload.adminId,
+      p_id: id,
+      p_action: action === 'update_news' ? 'save' : action === 'approve_news' ? 'approve' : 'reject',
+      p_fields,
+      p_reason: action === 'reject_news' ? String(reason ?? '') : null,
+      p_expected_version: version,
+    })
+    if (error) {
+      const mapped = newsReviewError(error)
+      return res.status(mapped.status).json({ error: mapped.error })
+    }
+    return res.status(200).json({ success: true, story: data })
+  }
+
+  // delete_news: permanent removal. The audit row is written first, with what is about to be lost, so the action is
+  // on record even though the story and its revisions go with it. Rejecting (taking down) keeps the history and is
+  // the panel's suggested alternative.
   if (action === 'delete_news') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
+    const gate = await requireNewsEditor()
+    if (gate.status) return res.status(gate.status).json({ error: gate.error })
     const { id } = req.body
-    if (!id) return res.status(400).json({ error: 'id required' })
+    if (!NEWS_UUID_RE.test(String(id || ''))) return res.status(400).json({ error: 'A valid story id is required' })
+    const [{ data: story, error: readError }, credits] = await Promise.all([
+      supabase.from('news').select('id, headline, status, author_id, content_version, published_at').eq('id', id).maybeSingle(),
+      newsCredits([id]),
+    ])
+    if (readError) {
+      console.error('[admin-auth] delete_news read failed:', readError.message)
+      return res.status(500).json({ error: 'Could not delete this story. Try again.' })
+    }
+    if (!story) return res.status(404).json({ error: 'This story could not be found. It may have been deleted.' })
+    const { error: auditError } = await supabase.from('admin_audit_log').insert({
+      actor_admin_id: gate.payload.adminId,
+      action: 'news.delete',
+      target_table: 'news',
+      target_id: String(id),
+      before: {
+        headline: story.headline, status: story.status, author_id: story.author_id, content_version: story.content_version, published_at: story.published_at,
+        contributors: (credits[id] || []).map((c) => ({ user_id: c.user_id, name: c.display_name })),
+      },
+      after: null,
+    })
+    if (auditError) {
+      console.error('[admin-auth] delete_news audit failed:', auditError.message)
+      return res.status(500).json({ error: 'Could not record the deletion, so the story was kept. Try again.' })
+    }
     const { error } = await supabase.from('news').delete().eq('id', id)
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) {
+      console.error('[admin-auth] delete_news failed:', error.message)
+      return res.status(500).json({ error: 'Could not delete this story. Try again.' })
+    }
     return res.status(200).json({ success: true })
+  }
+
+  // list_news_comments: comments for moderation, newest first, 50 a page. `newsId` narrows to one story; `filter` is
+  // visible (default), hidden or all. Editors see hidden comments and why they were hidden; readers never do (the
+  // read policy and column grants of carefind_20270305 keep them from clients). Authors are looked up separately
+  // (news_comments has two foreign keys to profiles).
+  if (action === 'list_news_comments') {
+    const gate = await requireNewsEditor()
+    if (gate.status) return res.status(gate.status).json({ error: gate.error })
+    const { newsId, filter = 'visible', page = 1 } = req.body
+    if (newsId != null && !NEWS_UUID_RE.test(String(newsId))) return res.status(400).json({ error: 'A valid story id is required' })
+    if (!['visible', 'hidden', 'all'].includes(filter)) return res.status(400).json({ error: 'Unknown filter' })
+    const pageNo = Math.max(1, Math.min(1000, parseInt(page, 10) || 1))
+    const from = (pageNo - 1) * 50
+    let query = supabase.from('news_comments')
+      .select('id, news_id, user_id, parent_id, content, created_at, deleted_at, hidden_at, hidden_by, hidden_reason', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(from, from + 49)
+    if (newsId) query = query.eq('news_id', newsId)
+    if (filter === 'visible') query = query.is('hidden_at', null)
+    if (filter === 'hidden') query = query.not('hidden_at', 'is', null)
+    const { data, error, count } = await query
+    if (error) {
+      console.error('[admin-auth] list_news_comments failed:', error.message)
+      return res.status(500).json({ error: 'Could not load comments. Try again.' })
+    }
+    const rows = data || []
+    const [profiles, hiders, storiesRes] = await Promise.all([
+      authorProfiles(rows.map((c) => c.user_id)),
+      adminNames(rows.map((c) => c.hidden_by)),
+      rows.length
+        ? supabase.from('news').select('id, headline, status').in('id', [...new Set(rows.map((c) => c.news_id))])
+        : Promise.resolve({ data: [] }),
+    ])
+    if (storiesRes.error) console.error('[admin-auth] list_news_comments story lookup failed:', storiesRes.error.message)
+    const stories = Object.fromEntries((storiesRes.data || []).map((n) => [n.id, n]))
+    return res.status(200).json({
+      comments: rows.map((c) => ({
+        ...c,
+        author_name: memberName(profiles[c.user_id]) || 'CareFind member',
+        hidden_by_name: c.hidden_by ? hiders[c.hidden_by] || 'Admin' : null,
+        story: stories[c.news_id] ? { id: c.news_id, headline: stories[c.news_id].headline, status: stories[c.news_id].status } : null,
+      })),
+      total: count || 0,
+      page: pageNo,
+      pageSize: 50,
+    })
+  }
+
+  // moderate_news_comment: hide (with a reason the commenter is told) or restore a comment. public.news_admin_comment
+  // re-checks the News permission, hides or restores the thread's replies with it, notifies, and writes the audit row.
+  if (action === 'moderate_news_comment') {
+    const gate = await requireNewsEditor()
+    if (gate.status) return res.status(gate.status).json({ error: gate.error })
+    const { id, decision, reason } = req.body
+    if (!NEWS_UUID_RE.test(String(id || ''))) return res.status(400).json({ error: 'A valid comment id is required' })
+    if (decision !== 'hide' && decision !== 'restore') return res.status(400).json({ error: 'Choose hide or restore' })
+    if (decision === 'hide') {
+      const r = typeof reason === 'string' ? reason.trim() : ''
+      if (r.length < 3 || r.length > 500) return res.status(400).json({ error: 'Give a reason (3 to 500 characters).' })
+    }
+    const { data, error } = await supabase.rpc('news_admin_comment', {
+      p_admin_id: gate.payload.adminId,
+      p_comment: id,
+      p_action: decision,
+      p_reason: decision === 'hide' ? String(reason).trim() : null,
+    })
+    if (error) {
+      if (error.code === 'P0002') return res.status(404).json({ error: 'This comment could not be found. It may have been deleted.' })
+      const mapped = newsReviewError(error)
+      return res.status(mapped.status).json({ error: mapped.status === 500 ? 'The comment could not be updated. Try again.' : mapped.error })
+    }
+    return res.status(200).json({ success: true, result: data })
   }
 
   // --- Stories ---
@@ -704,20 +1031,6 @@ async function handleRequest(req, res) {
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
     const { data } = await supabase.from('business_claims').select('*, businesses(name)').order('created_at', { ascending: false })
     return res.status(200).json({ data: data || [] })
-  }
-
-  if (action === 'list_news') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data } = await supabase.from('news').select('*, profiles(full_name, display_name)').order('created_at', { ascending: false }).limit(60)
-    const authorIds = [...new Set((data || []).map(n => n.author_id).filter(Boolean))]
-    const phones = {}
-    if (authorIds.length) {
-      const { data: verifs } = await supabase.from('verification_requests').select('user_id, phone').in('user_id', authorIds)
-      ;(verifs || []).forEach(v => { if (v.user_id && v.phone) phones[v.user_id] = v.phone })
-    }
-    return res.status(200).json({ data: data || [], phones })
   }
 
   if (action === 'list_search_logs') {

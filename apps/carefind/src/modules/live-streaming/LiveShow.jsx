@@ -15,6 +15,7 @@ import AppShell from '../../components/layout/AppShell.jsx'
 import BottomNav from '../../components/BottomNav.jsx'
 import VerifiedBadge from '../../components/VerifiedBadge.jsx'
 import GiftPanel from '../subscriptions-monetization/GiftPanel.jsx'
+import { showPresenters } from './showPresenters.js'
 import SupportPrompt from '../../components/SupportPrompt.jsx'
 import { Loading, Toast, useToast } from '../../components/ui'
 import { shareOrCopy } from '../../utils/share.js'
@@ -642,7 +643,7 @@ function LiveShow() {
       )}
 
       {gifting && (
-        <GiftPanel postId={show.id} recipientId={show.host_id || show.guest_id} onClose={() => { setGifting(false); loadStats() }} />
+        <GiftPanel liveShowId={show.id} recipients={showPresenters(show)} onClose={() => { setGifting(false); loadStats() }} />
       )}
       {/* Gift recipient note: host, or a co-host guest if platform-hosted */}
 

@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom'
-import { FileText, Gem, HelpCircle, MessageSquare, Mic, Repeat2, Star } from 'lucide-react'
+import { FileText, Gem, HelpCircle, MessageSquare, Mic, Newspaper, Repeat2, Star } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { previewText, stripMarkdown } from './richText.jsx'
+import { newsPath } from '../../lib/seo/slugs.js'
 
 // Shared vocabulary for showing someone's posts as a grid of tiles — used by
 // both the public profile (`/u/:id`) and the owner's own profile. These were
@@ -27,6 +28,7 @@ export const POST_KIND_ICON = {
   article: FileText,
   premium: Gem,
   visual: Mic,
+  news: Newspaper,
 }
 
 // One tile in a profile's post grid: image if there is one, otherwise a mist
@@ -36,15 +38,21 @@ export function PostTile({ post, onOpen }) {
   // A repost has no content of its own: show the SOURCE it points at, so the
   // reposter's grid shows what they actually shared rather than a bare 🔁
   // (issue #6). `post.source` is attached by the profile loader.
+  // A reposted News story (`news_story`, attached by the profile loader: newsReposts.withNewsStories) shows the
+  // story's headline and image and opens the story.
+  const story = post.news_story
   const reposted = isRepost(post)
-  const shown = (reposted && post.source) || post
+  const shown = story
+    ? { id: post.id, content: story.headline, post_type: 'news', image_url: story.hero_image_url || null }
+    : (reposted && post.source) || post
+  const href = story ? newsPath(story) : `/post/${shown.id}`
   const KindIcon = POST_KIND_ICON[shown.post_type] || MessageSquare
   // Markdown syntax stripped first so tiles read "bold text", never "**bold**".
   const preview = previewText(stripMarkdown(withoutRepostMark(shown.content)))
 
   return (
     <button
-      onClick={() => navigate(`/post/${shown.id}`)}
+      onClick={() => navigate(href)}
       aria-label={`Open ${reposted ? 'repost' : 'post'}: ${preview.slice(0, 60)}`}
       style={{ textAlign: 'left', padding: 0, background: 'none', border: 'none', cursor: 'pointer' }}
     >

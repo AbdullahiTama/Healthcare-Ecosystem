@@ -95,6 +95,22 @@ describe('presentNotification', () => {
       expect(v).toMatchObject({ headline: 'Message from your hospital', body: 'Lifecare Hospital: a reminder of your appointment on Mon 07 Dec 2026 at 09:00 AM.' })
     })
 
+    it('gives an editor\'s decision on a story its own headline, the reason as the detail, and opens the right page', () => {
+      const ok = presentNotification({ type: 'news_approved', message: 'Your story "Clinic opens" was approved and is now published.', link: '/news/30000000-0000-4000-8000-000000000003' })
+      expect(ok).toMatchObject({ headline: 'Your story is published', body: 'Your story "Clinic opens" was approved and is now published.' })
+      const no = presentNotification({ type: 'news_rejected', message: 'Your story "Clinic opens" was not approved: Add a source for the figures.', link: '/news' })
+      expect(no).toMatchObject({ headline: 'Your story was not approved', body: expect.stringContaining('Add a source for the figures.') })
+      expect(notificationHref({ type: 'news_approved', link: '/news/30000000-0000-4000-8000-000000000003' })).toBe('/news/30000000-0000-4000-8000-000000000003')
+      expect(notificationHref({ type: 'news_rejected', link: '/news' })).toBe('/news')
+    })
+
+    it('tells a co-author their story is published, and the lead writer when a co-author steps down', () => {
+      const credited = presentNotification({ type: 'news_coauthor_published', actor_id: null, message: 'You are credited as a co-author on "Clinic opens", now published on CareFind News.', link: '/news/30000000-0000-4000-8000-000000000003' })
+      expect(credited).toMatchObject({ voice: 'system', iconKey: 'news', headline: 'You are credited on a published story', body: expect.stringContaining('"Clinic opens"') })
+      const left = presentNotification({ type: 'news_coauthor_left', message: 'Daniel Okafor removed their name from your story "Clinic opens".', link: '/news' }, { actorName: 'Daniel Okafor' })
+      expect(left).toMatchObject({ voice: 'system', headline: 'A co-author removed their name', body: 'Daniel Okafor removed their name from your story "Clinic opens".' })
+    })
+
     it('adds the order total and items when the order could be read, only for rows about a purchase', () => {
       const order = { total_kobo: 1850000, shop_order_items: [{ product_name: 'Paracetamol 500mg', quantity: 2 }, { product_name: 'Vitamin C', quantity: 1 }] }
       const paid = presentNotification({ type: 'shop_payment', message: 'Payment confirmed for order CF-1' }, { order })

@@ -519,36 +519,6 @@ body {
 @container cfmp (min-width: 800px) and (max-width: 999.98px) { .mp-grid--collapsed > :nth-child(n+5) { display: none !important; } }
 @container cfmp (min-width: 1000px) { .mp-grid--collapsed > :nth-child(n+6) { display: none !important; } }
 
-/* ── Shop hero banner (modules/shop/ShopHero.jsx) — stacked on phones, copy + portrait beside it on mid widths, and
-   copy + portrait + trust points in one row once there is room. Sized by its own container, like the grid. */
-.cf-shop-hero-wrap { container-type: inline-size; container-name: cfhero; margin: 0 0 12px; }
-.cf-shop-hero {
-  display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr);
-  padding: 18px; border-radius: 20px; overflow: hidden;
-  background: var(--teal-mist);
-}
-.cf-shop-hero__img { display: none; border-radius: 16px; object-fit: cover; object-position: center 20%; width: 100%; height: 100%; max-height: 190px; }
-.cf-shop-hero__points { list-style: none; margin: 0; padding: 0; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; }
-.cf-shop-hero__points::-webkit-scrollbar { display: none; }
-.cf-shop-hero__point { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; padding: 8px 12px 8px 8px; border-radius: 999px; background: rgba(255,255,255,0.7); }
-.cf-shop-hero__icon { width: 34px; height: 34px; border-radius: 999px; background: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.cf-shop-hero__point-title { display: block; font-size: 13px; font-weight: 700; color: var(--color-navy); white-space: nowrap; }
-.cf-shop-hero__point-text { display: none; font-size: 12px; color: var(--color-text-mid); }
-@container cfhero (min-width: 520px) {
-  .cf-shop-hero { grid-template-columns: minmax(0, 1fr) 170px; align-items: center; padding: 20px 22px; }
-  .cf-shop-hero__img { display: block; grid-column: 2; grid-row: 1; }
-  .cf-shop-hero__points { grid-column: 1 / -1; grid-row: 2; }
-}
-@container cfhero (min-width: 820px) {
-  .cf-shop-hero { grid-template-columns: minmax(0, 1.25fr) 220px minmax(0, 0.95fr); gap: 24px; padding: 22px 28px; }
-  .cf-shop-hero__img { grid-column: 2; grid-row: 1; max-height: 176px; }
-  .cf-shop-hero__points { grid-column: 3; grid-row: 1; flex-direction: column; overflow: visible; gap: 12px; }
-  .cf-shop-hero__point { padding: 0; background: none; border-radius: 0; gap: 12px; }
-  .cf-shop-hero__icon { width: 40px; height: 40px; background: rgba(255,255,255,0.75); }
-  .cf-shop-hero__point-title { font-size: 13.5px; }
-  .cf-shop-hero__point-text { display: block; }
-}
-
 /* ── Marketplace search card: query + Search on the first row, location + Filters on the second; one row when the card
    is wide enough. Container-sized for the same AppShell reason as the grid. */
 .cf-search-card-wrap { container-type: inline-size; container-name: cfsearch; }

@@ -9,7 +9,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const now = new Date()
 const iso = (d, h = 10) => new Date(now.getFullYear(), now.getMonth(), d, h).toISOString().slice(0, 19)
-const h = vi.hoisted(() => ({ sales: [], remove: vi.fn(), correct: vi.fn(), refund: vi.fn(), reloadCatalog: vi.fn() }))
+const h = vi.hoisted(() => ({ sales: [], remove: vi.fn(), correct: vi.fn(), refund: vi.fn(), returned: [], getReturned: vi.fn(), reloadCatalog: vi.fn() }))
 
 vi.mock('../pos/repositories', () => ({
   saleRepository: {
@@ -22,6 +22,7 @@ vi.mock('../pos/repositories', () => ({
   paymentRepository: {
     getForSale: vi.fn(async () => [{ id: 'p1', kind: 'sale', method: 'Cash', amount: 1500, received_at: '2026-10-20T08:00:00Z', staff_name: 'Bisi' }]),
     refund: h.refund,
+    getReturned: h.getReturned,
     recordCollection: vi.fn(),
   },
   isMissingObject: () => false,
@@ -34,6 +35,7 @@ vi.mock('../../hooks/queries', () => ({
   invalidateSalesFigures: vi.fn(),
   useSettings: vi.fn(() => ({ data: {} })),
   useClients: vi.fn(() => ({ data: [{ id: 'c1', full_name: 'Ada Okafor', phone: '0803 111 2222', email: 'ada@x.test' }] })),
+  invalidateSalesFigures: vi.fn(),
 }))
 vi.mock('../inventory/hooks/useProductCatalog', () => ({ useProductCatalog: vi.fn(() => ({ products: [{ id: 'p9', name: 'Vitamin C', price: 300 }], reload: h.reloadCatalog })) }))
 vi.mock('../../hooks/usePlanGate', () => ({ usePlanGate: () => ({ allow: () => true }) }))
@@ -73,6 +75,8 @@ beforeEach(() => {
     sale({ id: 'x3', txn_no: 'TXN-RES', client_name: 'Resumed Person', total: 555, status: 'resumed', created_at: iso(2) }),
   ]
   h.remove.mockReset().mockResolvedValue({}); h.correct.mockReset().mockResolvedValue({}); h.refund.mockReset().mockResolvedValue({}); h.reloadCatalog.mockReset()
+  h.returned = []
+  h.getReturned.mockReset().mockImplementation(async () => h.returned)
 })
 afterEach(async () => { await act(async () => root.unmount()); host.remove() })
 
@@ -152,18 +156,98 @@ describe('Financial Reports transactions', () => {
     expect(h.reloadCatalog).toHaveBeenCalledTimes(1)
   })
 
-  it('a refund is money only: the product catalog is not read again (goods come back through Inventory ▸ + Stock)', async () => {
+  it('a money-only refund (no items returned) does not read the product catalog again', async () => {
     await mount('Owner')
     await click(rowFor('TXN-1001'))
     await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
     const btn = (t) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === t)
     await click(btn('Refund'))
-    await type(document.body.querySelector('input[type="number"]'), '500')
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    await type(document.body.querySelector('input[type="number"][min="0"]:not([aria-label])'), '500')
     await type(document.body.querySelector('input[placeholder^="e.g. Damaged"]'), 'Damaged pack')
     await click(btn('Record refund'))
     await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     expect(h.refund).toHaveBeenCalledTimes(1)
     expect(h.reloadCatalog).not.toHaveBeenCalled()
+  })
+
+  describe('Refund puts returned items back into stock', () => {
+    const AMOX = '11111111-1111-4111-8111-111111111111'
+    const PARA = '22222222-2222-4222-8222-222222222222'
+    const btn = (t) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === t)
+    const field = (label) => document.body.querySelector(`input[aria-label^="${label}"]`)
+    async function openRefund() {
+      h.sales = [sale({ id: 's9', txn_no: 'TXN-2001', client_name: 'Ada Okafor', total: 2600, subtotal: 2600, created_at: iso(2),
+        items: JSON.stringify([{ id: AMOX, name: 'Amoxil', price: 1000, qty: 2 }, { id: PARA, name: 'Paracetamol', price: 200, qty: 3 }]) })]
+      await mount('Owner')
+      await click(rowFor('TXN-2001'))
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+      await click(btn('Refund'))
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    }
+
+    it('lists the sale\'s items; picking returned quantities suggests the amount and sends them with the refund', async () => {
+      h.refund.mockResolvedValue({ refunded: 1500, returned: [{ product_id: AMOX, name: 'Amoxil', qty: 2 }] })
+      await openRefund()
+      expect(document.body.textContent).toContain('Items returned to stock')
+      expect(document.body.textContent).toContain('No items picked: money only, stock unchanged.')
+      await click(document.body.querySelector('button[aria-label="One more Amoxil returned"]'))
+      await click(document.body.querySelector('button[aria-label="One more Amoxil returned"]'))
+      await click(document.body.querySelector('button[aria-label="One more Amoxil returned"]')) // capped at the 2 sold
+      expect(field('Quantity of Amoxil returned').value).toBe('2')
+      expect(document.body.textContent).toContain('Back to stock with this refund: 2 × Amoxil.')
+      // 2 × ₦1,000 = ₦2,000, but the payments ledger (mocked above) holds ₦1,500: never suggest more than can be refunded.
+      expect(document.body.querySelector('input[type="number"][min="0"]:not([aria-label])').value).toBe('1500')
+      await type(document.body.querySelector('input[placeholder^="e.g. Damaged"]'), 'Wrong strength bought')
+      await click(btn('Record refund'))
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+      expect(h.refund).toHaveBeenCalledTimes(1)
+      const [id, amount, method, reason, opts] = h.refund.mock.calls[0]
+      expect([id, amount, method, reason]).toEqual(['s9', 1500, 'Cash', 'Wrong strength bought'])
+      expect(opts.returns).toEqual([{ product_id: AMOX, qty: 2 }])
+      expect(opts.requestKey).toMatch(/^refund:/)
+      expect(document.body.textContent).toContain('Back in stock: 2 × Amoxil')
+      // Units went back to stock: the shared product catalog (Inventory's figures) is read again.
+      expect(h.reloadCatalog).toHaveBeenCalledTimes(1)
+    })
+
+    it('subtracts what earlier refunds returned, and offers no more than is left', async () => {
+      h.returned = [{ product_id: PARA, quantity: 3 }, { product_id: AMOX, quantity: 1 }]
+      await openRefund()
+      expect(document.body.textContent).toContain('1 already returned')
+      expect(document.body.textContent).toContain('All returned') // Paracetamol: 3 of 3 back
+      expect(field('Quantity of Paracetamol returned')).toBeNull()
+      await click(btn('Return all'))
+      expect(field('Quantity of Amoxil returned').value).toBe('1')
+    })
+
+    it('a typed amount is kept; a money-only refund sends no items', async () => {
+      await openRefund()
+      await type(document.body.querySelector('input[type="number"][min="0"]:not([aria-label])'), '500')
+      await click(document.body.querySelector('button[aria-label="One more Paracetamol returned"]'))
+      expect(document.body.querySelector('input[type="number"][min="0"]:not([aria-label])').value).toBe('500')
+      await click(document.body.querySelector('button[aria-label="One fewer Paracetamol returned"]'))
+      await type(document.body.querySelector('input[placeholder^="e.g. Damaged"]'), 'Goodwill')
+      await click(btn('Record refund'))
+      expect(h.refund.mock.calls[0][4].returns).toEqual([])
+    })
+
+    it('if earlier returns cannot be read, items cannot be picked but money can still be refunded', async () => {
+      h.getReturned.mockRejectedValue(new Error('offline'))
+      await openRefund()
+      expect(document.body.textContent).toContain('Could not check what earlier refunds returned')
+      expect(field('Quantity of Amoxil returned')).toBeNull()
+    })
+
+    it('the detail view shows what came back, per item', async () => {
+      h.returned = [{ product_id: AMOX, quantity: 2 }]
+      h.sales = [sale({ id: 's9', txn_no: 'TXN-2001', total: 2600, subtotal: 2600, created_at: iso(2), refunded_amount: 2000,
+        items: JSON.stringify([{ id: AMOX, name: 'Amoxil', price: 1000, qty: 2 }]) })]
+      await mount('Owner')
+      await click(rowFor('TXN-2001'))
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+      expect(document.body.textContent).toContain('2 returned to stock')
+    })
   })
 
   it('a Manager (or anyone who is not the Owner) can open the details but gets no Edit, Refund or Delete', async () => {

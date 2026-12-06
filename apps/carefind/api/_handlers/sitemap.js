@@ -40,11 +40,13 @@ export async function urlsFor(kind) {
     }
     case 'articles': {
       const [news, posts] = await Promise.all([
-        allRows('news', { select: 'id,headline,published_at,created_at', status: 'eq.approved', order: 'id.asc' }, { optional: 'updated_at' }),
+        allRows('news', { select: 'id,headline,published_at,created_at,hero_image_url', status: 'eq.approved', order: 'id.asc' }, { optional: 'updated_at' }),
         allRows('posts', { select: 'id,content,created_at', post_type: 'eq.article', repost_of: 'is.null', or: '(subscriber_only.is.null,subscriber_only.eq.false)', and: '(or(is_premium.is.null,is_premium.eq.false))', order: 'id.asc' }, { optional: 'updated_at' }),
       ])
       return [
-        ...news.map((n) => ({ path: newsPath(n), lastmod: n.updated_at || n.published_at || n.created_at, changefreq: 'monthly', priority: 0.6 })),
+        // Published stories only (status filter, and RLS for the anon key): never a pending or rejected one. Each
+        // with its main image; lastmod is the last change to the story itself (updated_at), never an SEO edit.
+        ...news.map((n) => ({ path: newsPath(n), lastmod: n.updated_at || n.published_at || n.created_at, changefreq: 'monthly', priority: 0.6, images: [n.hero_image_url] })),
         ...posts.map((p) => ({ path: postPath(p, titleFromContent(p.content, 'Article')), lastmod: p.updated_at || p.created_at, changefreq: 'monthly', priority: 0.5 })),
       ]
     }
