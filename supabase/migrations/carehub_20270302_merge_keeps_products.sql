@@ -7,11 +7,24 @@
 -- Tests: apps/carefind/src/test/inventory/mergeKeepsProducts.db.test.js (PGlite, with the live stock ledger,
 --        current_business_ids(), is_business_owner() and the live products foreign keys)
 --
--- Status: NOT APPLIED. Written 2026-12-06; needs the owner's go-ahead. Before applying, read the live bodies of
--- merge_duplicate_products (md5 51dd4ca5a4cb7cf34dac5285705d9b38 on 2026-12-06, the body of
--- carehub_20261220_merge_duplicate_products) and apply_stock_change, and check that nothing but delete_products and
--- merge_duplicate_products deletes from products (on 2026-12-06 no other function did, and the apps had no caller
--- of a plain DELETE except Inventory's fallback, removed in the same change).
+-- Status: APPLIED 2026-12-06 as version 20261206171452, with the owner's go-ahead (statements unchanged; the 8 live
+-- function bodies match this file by md5).
+-- Pre-checks on the day: merge_duplicate_products was still carehub_20261220's (pg_get_functiondef md5
+-- 51dd4ca5a4cb7cf34dac5285705d9b38); only delete_products and merge_duplicate_products delete from products; every
+-- column used exists live (audit_log's NOT NULL actor_id / branch_id are filled as in delete_products).
+-- After: anon and authenticated hold INSERT, UPDATE, REFERENCES, TRIGGER on products (no DELETE, TRUNCATE);
+-- deleted_products and merged_products readable without the copy column; merged_products RLS on.
+-- Live probe on the QA test pharmacy (one DO block that raised at the end; afterwards 15,334 products, 0 copies,
+-- 0 audit rows, 0 new movements, the kept product's stock 119 as before):
+--   owner merges Paracetamol 500mg into Paracetamol 1000mg:       refused MERGE_NOT_SAME
+--   owner merges a copy with another barcode:                      refused MERGE_BARCODE_CONFLICT
+--   owner, plain DELETE on products / reads deleted_products.product: refused 42501 / 42501
+--   owner merges a true duplicate (5 in stock):                    merged, 5 units moved, 1 history row visible
+--   cashier undoes it:                                             refused MERGE_NOT_ALLOWED
+--   owner undoes it:                                               restored 1, 5 units back, own price and cost back;
+--                                                                  audit inventory.products_merged, inventory.merge_restored
+--   other businesses' products:                                    unchanged
+-- Security advisors after: only authenticated_security_definer_function_executable for the two functions (intended).
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY (investigated 2026-12-06, read-only, on the live database)

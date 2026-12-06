@@ -1,6 +1,6 @@
 # Products disappearing from Inventory and POS: investigation (2026-12-06)
 
-Status: **investigation complete; fix implemented in code 2026-12-06 (migration `carehub_20270302_merge_keeps_products` written and tested, NOT applied); no production data changed; data recovery awaits the owner and the pharmacy.** CODE_AUDIT item A93.
+Status: **investigation complete; fix implemented in code 2026-12-06 (migration `carehub_20270302_merge_keeps_products` written, tested and applied 2026-12-06 as version 20261206171452); no product data changed; data recovery awaits the owner and the pharmacy.** CODE_AUDIT item A93.
 
 ## 1. Report
 
@@ -81,7 +81,7 @@ Two other businesses ran a merge: one on 2026-11-23 (1 product) and one on 2026-
 8 hours **before** the A68 fix was committed). Their removed products have no surviving names, so whether they were
 true duplicates cannot be established from the database. Their owners should be asked.
 
-## 3. Fix (implemented 2026-12-06; migration not applied)
+## 3. Fix (implemented and applied 2026-12-06)
 
 What was built is described in
 [Inventory-Duplicate-Merge.md, A93 section](../architecture/Inventory-Duplicate-Merge.md#2026-12-06-a-copy-an-undo-and-only-the-same-product-a93).

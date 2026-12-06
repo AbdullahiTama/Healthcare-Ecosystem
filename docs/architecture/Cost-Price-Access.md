@@ -80,8 +80,8 @@ For a member of the business (`current_business_ids`):
 * Not covered (follow-ups): `stock_batches.cost_price` (no batch has a cost today; readable by staff of the business),
   and purchase records' own costs (by design, see above).
 * **Found 2026-12-06 (CODE_AUDIT A93):** `deleted_products.product`, the full copy of a deleted product, held its
-  `cost_price` and was readable by every member of the business (584 costs, 4 businesses). `carehub_20270302` (not
-  applied yet) grants members every column of `deleted_products` except `product`, and the new `merged_products` is
+  `cost_price` and was readable by every member of the business (584 costs, 4 businesses). `carehub_20270302` (applied
+  2026-12-06) grants members every column of `deleted_products` except `product`, and the new `merged_products` is
   granted the same way. A future table that keeps a copy of a product must do the same.
 
 ## Rollout

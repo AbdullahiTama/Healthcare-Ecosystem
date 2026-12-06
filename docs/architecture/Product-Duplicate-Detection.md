@@ -6,7 +6,7 @@ strength** match. Different brands, different strengths and different generic na
 App only. No database change.
 
 > **2026-12-06 (CODE_AUDIT A93):** the database applies the same rule before a merge (`product_identity()` in
-> `carehub_20270302_merge_keeps_products`, not applied yet), kept in step with this file by a parity test
+> `carehub_20270302_merge_keeps_products`, applied 2026-12-06), kept in step with this file by a parity test
 > (`apps/carefind/src/test/inventory/mergeKeepsProducts.db.test.js`). The parity test found that "20 mg/tablet" left
 > "let" in the brand: `tablet` is now tried before `tab`. Change the rule in both places together.
 

@@ -6,7 +6,7 @@
 > **2026-12-06 (CODE_AUDIT A93):** the merge deleted different products with no copy (a pharmacy lost products,
 > barcodes included). It now keeps a copy and can be undone, refuses different products and different barcodes, and
 > plain DELETE on `products` is closed. See [the A93 section](#2026-12-06-a-copy-an-undo-and-only-the-same-product-a93)
-> below. Migration written, **not applied**.
+> below. Migration applied 2026-12-06 as version 20261206171452.
 
 2026-10-30. Client changes plus one applied database function
 (`supabase/migrations/carehub_20261220_merge_duplicate_products.sql`).
@@ -53,7 +53,7 @@ The dialog now names the product each group keeps and marks it "Kept"; the butto
 
 ## 2026-12-06: a copy, an undo, and only the same product (A93)
 
-`supabase/migrations/carehub_20270302_merge_keeps_products.sql`. **Status: not applied**; needs the owner's go-ahead.
+`supabase/migrations/carehub_20270302_merge_keeps_products.sql`. **Status: applied 2026-12-06 as version 20261206171452** with the owner's go-ahead; live probe and advisors in the migration header.
 Investigation: [docs/audits/2026-12-06-products-disappearing-after-duplicate-merge.md](../audits/2026-12-06-products-disappearing-after-duplicate-merge.md).
 
 ### What went wrong
@@ -117,7 +117,9 @@ lines), `search_path = public, pg_temp`, authorise the caller first, act on one 
 - CareHub: `mergeReview.test.js`, `repositories/index.test.js`, `Inventory.stock.test.jsx` (unticked by default,
   strength and barcode shown, conflict group disabled, barcode carried, Recently merged list, Undo and reload, refused
   undo as an alert, empty state, hidden without `canDelete`), `Inventory.bulk.test.jsx` (no plain-delete fallback).
-- After applying (manual): on a test business, merge two copies of one product with stock and a barcode on one; check
+- Live probe after applying (2026-12-06, rolled back): refusals for strength, barcode, plain DELETE, the
+  `deleted_products` copy and a cashier's undo; a true duplicate merged and undone with stock, price and cost back;
+  audit rows written. Remaining manual check in the browser: on a test business, merge two copies of one product with stock and a barcode on one; check
   the barcode, stock and Recently merged; Undo; check both products, stock and POS search by barcode. Try a group with
   two barcodes (refused) and a cashier's account (no button; API refused). `DELETE /rest/v1/products?id=eq.<id>` with a
   member's token must return 401/403. Run the advisors: no new finding expected beyond the two definer functions.
