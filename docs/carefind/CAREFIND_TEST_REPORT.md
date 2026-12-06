@@ -189,3 +189,34 @@ at iPhone 13 (390 px) and 1280 px:
 **Not run:** HTTP against the live API (the session's network policy blocks the project host; the probes ran in SQL
 with the same roles and grants); the concurrency suites that need a real Postgres server (skipped as in every run).
 
+## Phase 5: Article pages, SEO, AI discoverability (2026-12-06)
+
+| Test | Result |
+|---|---|
+| `src/test/news/newsSeo.db.test.js` (new; PGlite, baseline + workflow + contributors + engagement + SEO) | 15/15: columns start empty; public read only for published stories; clients cannot insert or update them; normalisation (spaces, case, repeats); audit before/after; version, "Updated" date and edit history unchanged; clearing; partial updates; set while approving; every rule's message; line breaks collapsed; `news` permission and active admin required; expected-version check; CHECKs hold even for the service role |
+| Phase 4 contributors suite against the redefined `news_admin_review` | 33/33 (temporary copy, removed) |
+| `newsSeo.test.js`, `articleHtml.test.js`, `ArticleBody.test.jsx` (new) | 18, 6, 1: rules and messages, keyword parsing, generated title and description, share image (main image, else first valid inline image, never a body URL), related picking; body HTML order, escaping, image address only from the storage path, heading shift, drawings; writer headings as `h2` in the app |
+| `seo.test.js`, `openGraph.test.js`, `articleFormat.test.js` | 17, 63, 46: structured body, a later change only as `dateModified` (added in 5g after that mutation survived), plain text without heading or link markup, heading offset |
+| `api/__tests__/seoPages.test.js` | 28/28 (12 new): one canonical page with no duplicate metadata; 301 for a bare id and an old slug with the query kept; pending and rejected 404 + `noindex` with nothing leaked and no redirect; body in order with one occurrence of each image; JSON-LD contents; editor SEO values used; related stories; business author as `Organization`; five preview bots get the page with the hero; people get the app; sitemap with images and only published stories |
+| `newsArticle.test.jsx`, `newsRepository.seo.test.js` | 44 (5 new), 6: address replaced with the canonical one (query and fragment kept, only for the same story), `time` elements and "Updated", related links by canonical address; SEO columns read, with a retry without them before the migration, related by writer then newest, a failed writer query still shows the newest |
+| `admin-auth.news.test.js`, `NewsTab.test.jsx` | 62, 39 (6 new): SEO fields accepted with type and size limits, the database's "not available" refusal mapped to a plain message; panel before the migration, generated values and previews, only changes sent and normalised, rule shown and Save disabled, nothing changed closes without a request, **saved values shown at once without waiting for the reload** (added in 5g after the browser check showed the old title until the reload arrived) |
+| Mutation checks (scripted, each file restored and verified with `cmp`) | 23 frontend/API mutations: 22 caught at first; "dateModified earlier than published accepted" survived, a test was added and now catches it. Panel fix: removing it fails the new test |
+| `smoke5.mjs` (plain Node, through the real crawler handler, no Vite) | 200 page for the canonical address, 301 for a bare id, JSON-LD parses, body order as written |
+| Full CareFind suite | 329 files passed, 10 skipped; 4,324 tests passed, 72 skipped, 0 failed |
+| `npm run lint` | 0 errors (413 warnings, none in the new files) |
+| `npm run build` | built |
+
+**In the browser** (Vite dev server, Chromium; Supabase and `/api/admin-auth` answered from fixtures; no real data),
+at iPhone 13 (390 px) and 1280 px: `/news/<id>?ref=wa#comments` became the canonical address with query and fragment
+kept and no extra history entry; an old slug also landed on it; one `h1` inside the article header; the writer's
+"# What is changing" rendered as `h2`; dates "December 3, 2026 · Updated December 6, 2026" with `datetime`; the inline
+image loaded with its alt and caption; two related links by canonical address (writer query, then newest); no
+horizontal overflow. Admin: the panel showed the generated values and address; a 9-character title showed the rule and
+disabled Save; after fixing it, the save sent only `seo_title` and the normalised keywords (`kano, maternity, primary
+care` from "Kano, maternity,  kano , primary care") with the expected version; the panel showed the saved title at
+once; with the columns missing, the panel explained and offered no form. No page errors (only the expected realtime
+WebSocket failure against the mock host).
+
+**Not testable here:** the live crawler and preview responses (A48: production still serves the old build), and the
+migration on the live database (awaiting approval). After both: fetch a story as Googlebot and as facebookexternalhit,
+run Google's Rich Results Test and the social debuggers, and probe the migration as in earlier phases.

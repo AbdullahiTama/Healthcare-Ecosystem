@@ -10,7 +10,7 @@ What has actually been done, phase by phase. Plan: [CAREFIND_IMPLEMENTATION_PLAN
 | 2 | News editor, submission, admin approval | **Done, approved.** Baseline and workflow migrations **applied** and probed live (workflow 2026-12-05, after earlier attempts timed out) | 2026-12-05 |
 | 3 | Multiple authors | **Done, approved.** Migration `20270304` **applied** and probed live 2026-12-05 | 2026-12-05 |
 | 4 | Engagement | **Done: awaiting owner approval.** Migration `20270305` **applied** and probed live 2026-12-05 (owner: "apply all the migrations you haven't before") | 2026-12-05 |
-| 5 | Article pages, SEO, AI discoverability | Not started | |
+| 5 | Article pages, SEO, AI discoverability | **Done: awaiting owner approval.** Migration `20270306` (editor SEO fields) written and tested, **not applied** (needs the owner's go-ahead); the app works without it | 2026-12-06 |
 
 Blocking every phase from reaching users: **A48**, CareFind production does not deploy from `main` (last Production
 deployment `7fc4ffb`, 2026-11-26).
@@ -335,3 +335,79 @@ for guards, counts, comment blanking/tidying and repost/feed pairing; functions 
 **API changes:** `/api/admin-auth` `list_news_comments` (`newsId?`, `filter` visible/hidden/all, `page`; 50 a page,
 with author, story and moderator names) and `moderate_news_comment` (`id`, `decision` hide/restore, `reason` 3–500;
 `news` permission). Supabase RPCs above for members and readers.
+
+## Phase 5: Article pages, SEO, AI discoverability (2026-12-06)
+
+Commits on `main`: `53c92c0` (migration, shared SEO model, crawler pages, redirects, previews, sitemap, article page,
+admin panel) and this commit (a later-change test, the admin panel showing saved values at once, documentation).
+
+**Done**
+
+- *One address per story* (D5 as built). `/news/<headline-slug>-<id>`. Any other address that names a published story
+  (a bare id, an old slug after a headline change) gets a **301** to it, query kept, for crawlers and preview bots; in
+  the app the address bar is replaced with the canonical one (query and fragment kept, no extra history entry). An
+  unpublished or missing story is **404 + `noindex`** with no redirect, so the slug never reveals a pending headline.
+  Every internal link (News list, feed, sidebar, related stories, admin "Open on CareFind") uses the canonical address.
+- *Full article pages for crawlers* (B10 fixed). Search engines, AI crawlers and preview bots get the whole story in
+  the writer's order: headings (shifted one level, so the headline is the only `h1`), lists, emphasis, links, images
+  with their description, caption and size, drawings by their caption; `article`/`header`/`time datetime`, the byline
+  with links to public profiles, an "Updated" date when the story changed on a later day, and "More from CareFind
+  News" (D20: the same lead writer's stories first, then the newest). Readable without signing in.
+- *Article page in the app*. The same structure (`article`, `header`, one `h1`, `time` elements, body headings as
+  `h2`+ at the same visual size), the updated date, the main image loaded first, body text at reading size, related
+  stories by canonical address, headings for the related list.
+- *Search and social metadata* (D19). An editor can set a search title (10–70 characters), description (50–160) and up
+  to 10 keywords in a new "Search and social" panel on the review screen, with counters, the rules checked as they
+  type, and live previews of the search result and the share card. Anything left empty is generated: the headline;
+  the summary or the opening of the story, cut at a word; the main image, else the first image in the story. Only
+  what changed is sent; the database normalises and checks it again, audits it, and does not treat it as a content
+  change (version, "Updated" date and edit history unchanged). Until the migration is applied the panel says so and
+  shows the generated values.
+- *Structured data*. `NewsArticle` with headline, description, image (with alt), `datePublished`, `dateModified` (a
+  later change only), every author typed correctly (a business is an `Organization`, a person a `Person`, linked only
+  when the profile is public), publisher, `mainEntityOfPage`, `articleSection`, `keywords` (only when set),
+  `wordCount`, `isAccessibleForFree`; breadcrumbs.
+- *Social previews*. Preview bots on `/news/*` get the same page model as crawlers (one source of truth): `og:*`
+  article tags with modified time, section and tags, `og:image:alt`, `twitter:card` with image and alt, and the
+  story's own canonical address (the old card echoed whatever address was requested).
+- *Sitemap*. News entries carry the main image (`image:image`, https only) and `lastmod`; only published stories
+  (anon read through RLS), so pending and rejected stories are never listed.
+- *Fixes found along the way*: a story posted as a business was typed `Person`; share cards for news advertised the
+  requested URL as canonical (an old slug gave a second canonical); body headings rendered as extra `h1`s on the
+  article page; generated descriptions kept `#` heading markers and raw link addresses; with no main image, the first
+  inline image appeared twice on crawler pages (header and body).
+
+**Migration not applied:** `carefind_20270306_news_seo` (PGlite-tested; the Phase 4 contributors suite also passes
+against the redefined `news_admin_review`). It needs the owner's approval. Without it: crawler pages and the app read
+the SEO columns as optional (a missing column is retried without them), the admin panel explains that the fields are
+not available yet, and the admin API turns the database's refusal into a plain message.
+
+**Not done / limitations**
+
+- Nothing in this phase reaches readers or crawlers until A48 (deploy `main`). Social previews can only be checked on
+  the deployed site (Facebook Sharing Debugger, X, LinkedIn Post Inspector, WhatsApp) after that.
+- The main image has no description of its own; the headline is used as its alt text (A89).
+- Feed article posts still give crawlers a flattened body (A90). The unused recommendations component has a broken
+  news query (A88).
+- Keywords have little search value; they are offered because the brief asks, with that said in the form.
+
+**Files** (app paths under `apps/carefind/`): created
+`supabase/migrations/carefind_20270306_news_seo.sql`, `src/lib/seo/newsSeo.js`,
+`src/modules/news-publishing/articleHtml.js`, `src/modules/admin/tabs/news/NewsSeoPanel.jsx`, and tests
+`src/test/news/newsSeo.db.test.js`, `src/lib/seo/newsSeo.test.js`, `articleHtml.test.js`, `ArticleBody.test.jsx`,
+`repositories/__tests__/newsRepository.seo.test.js`; modified `src/lib/seo/pages.js`, `render.js`, `sitemap.js`,
+`src/lib/openGraph.js` (`buildNewsMeta` removed, plain text without markdown markers), `articleFormat.js` (heading
+offset), `ArticleBody.jsx`, `NewsArticle.jsx`, `News.jsx`, `social-feed/Feed.jsx`, `RightSidebar.jsx`,
+`repositories/newsRepository.js`, `NewsReviewDetail.jsx`, `api/router.js`, `api/_handlers/seo.js`, `og.js`,
+`sitemap.js`, `admin-auth.js`, and their tests (`seoPages.test.js`, `seo.test.js`, `openGraph.test.js`,
+`newsArticle.test.jsx`, `NewsTab.test.jsx`, `admin-auth.news.test.js`).
+
+**Database changes (written, not applied):** columns `news.seo_title`, `seo_description`, `seo_keywords text[]`
+(nullable, CHECKs on length, spacing, control characters and keyword shape); helper functions `news_seo_clean`,
+`news_seo_keywords_ok`, `news_seo_problem`; column SELECT grant to `anon`/`authenticated` (RLS still limits rows to
+published stories), no client INSERT/UPDATE; `news_admin_review` accepts and audits the three fields.
+
+**API changes:** `/api/admin-auth` `update_news`, `approve_news`, `reject_news` accept `seo_title`,
+`seo_description` (string or null) and `seo_keywords` (array of strings or null), size-limited before the database
+checks them. Crawler routes: 301 to the canonical news address; preview bots on `/news/*` served by the crawler page
+handler. Sitemap news entries carry image entries.

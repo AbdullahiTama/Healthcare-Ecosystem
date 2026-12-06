@@ -124,6 +124,16 @@ describe('professionals and articles', () => {
     expect(page.article.bodyHtml).toBe('<p>First paragraph.</p><p>Second.</p>')
     expect(newsPage(SITE, { id: BIZ.id, headline: 'Draft', status: 'pending' }).robots).toBe(NOINDEX)
   })
+  it('dateModified is a later change only: an update stamped before publication reads as the publication date', () => {
+    const base = { id: BIZ.id, headline: 'Malaria season', body: 'Text.', status: 'approved', published_at: '2026-11-01T09:00:00Z' }
+    // Approval can stamp updated_at a moment before published_at: that is not an update.
+    const early = newsPage(SITE, { ...base, updated_at: '2026-11-01T08:59:59Z' })
+    expect(ld(early, 'NewsArticle').dateModified).toBe('2026-11-01T09:00:00Z')
+    expect(early.article.modified).toBe('2026-11-01T09:00:00Z')
+    const later = newsPage(SITE, { ...base, updated_at: '2026-11-03T12:00:00Z' })
+    expect(ld(later, 'NewsArticle').dateModified).toBe('2026-11-03T12:00:00Z')
+    expect(later.article.modified).toBe('2026-11-03T12:00:00Z')
+  })
   it('a story with co-authors names everyone, and links only profiles crawlers can open', () => {
     const story = {
       id: BIZ.id, headline: 'Malaria season', body: 'Text.', status: 'approved', published_at: '2026-11-01T09:00:00Z',

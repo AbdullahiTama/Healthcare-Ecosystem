@@ -108,7 +108,7 @@ contract; nothing was exercised against live data.
 | B7 | Medium | **Admins cannot review a full article**: the card shows 180 characters with JSON punctuation stripped, no body images; Edit is a plain textarea over the JSON block string (the content-loss path `articleContent.js` warns about) and only for pending items; 60 newest only, no status filter, no search, no paging; load errors are swallowed. | `NewsTab.jsx`, `list_news` |
 | B8 | Low | Saved articles cannot be found again: `/saved` lists feed posts only. | `SavedPosts` |
 | B9 | Low | Comment replies: `news_comments.parent_id` exists, the News UI has no replies. | live column; `NewsArticle.jsx` |
-| B10 | Low | Crawler pages flatten the body to plain paragraphs: headings and inline images are lost for search and AI crawlers. | `pages.js` `splitParagraphs` |
+| B10 | Low | Crawler pages flatten the body to plain paragraphs: headings and inline images are lost for search and AI crawlers. **Fixed in Phase 5** (`articleBodyHtml`) | `pages.js` `splitParagraphs` |
 | B11 | Owner | 4 submissions have waited 3–5 months for review. | live data |
 
 ### 4.3 Missing functionality, by phase
@@ -247,6 +247,8 @@ Each phase ends with tests, documentation and a stop for approval. Migrations: P
 | 5e Sitemap | News entries carry `image:image` (main image) and `lastmod` from `updated_at`; only `approved` rows (anon read, RLS) |
 | 5f App | `NewsArticle.jsx`: replaces a non-canonical URL with the canonical one (query kept), `article`/`header`/`time`, "Updated" date when the story changed after publication, hero `fetchpriority="high"`, related links by canonical URL, body text at a reading size; `ArticleBody` shifts body headings one level (visual size unchanged). Admin: "Search and social" panel in the review detail with counters, generated values shown, search-result and share-card previews |
 | 5g Verify | Unit tests for every module above, mutation checks, PGlite, a crawler-HTML check (headings and images in order, valid JSON-LD), browser check at phone and desktop widths, full suite, lint, build |
+| As built (2026-12-06) | As planned, except: the share image is not an editor field (`og_image_url` dropped: the main image or the first image in the story is used, so there is nothing to keep in step); related stories are links only (no images) to keep crawler pages small; the admin panel shows the stored values as soon as the save returns. Migration written and tested, **not applied** |
+| Follow-up | Owner: approve `20270306`; deploy `main` (A48), then test previews and rich results on the live site. Later: A89 main-image description, A90 feed article posts on crawler pages, A88 remove the dead recommendations code |
 
 ## 7. Dependencies
 

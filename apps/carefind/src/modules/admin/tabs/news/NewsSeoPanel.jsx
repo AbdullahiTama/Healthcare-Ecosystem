@@ -22,6 +22,8 @@ const sectionLabel = { fontSize: 11, fontWeight: 800, color: theme.tealDeep, tex
 const small = { margin: 0, fontSize: 12, color: theme.textLight, lineHeight: 1.45 }
 const CONFLICT_RE = /changed since you opened it/i
 
+const SEO_FIELDS = ['seo_title', 'seo_description', 'seo_keywords']
+
 const draftFrom = (story) => ({
   seo_title: story.seo_title || '',
   seo_description: story.seo_description || '',
@@ -69,8 +71,12 @@ function Previews({ seo, url }) {
   )
 }
 
-export default function NewsSeoPanel({ story, onSaved, showToast }) {
+export default function NewsSeoPanel({ story: loaded, onSaved, showToast }) {
   const [draft, setDraft] = useState(null)
+  // What the database stored on the last save, shown until the reloaded story arrives (a new `loaded` object), so the
+  // panel never shows the old values as current while the reload is in flight, or if it fails.
+  const [saved, setSaved] = useState(null)
+  const story = saved && saved.base === loaded ? { ...loaded, ...saved.values } : loaded
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const errorId = useId()
@@ -95,7 +101,12 @@ export default function NewsSeoPanel({ story, onSaved, showToast }) {
     setBusy(true)
     setError('')
     try {
-      await contentRepository.saveNews(story.id, { fields, expectedVersion: story.content_version })
+      const stored = await contentRepository.saveNews(story.id, { fields, expectedVersion: story.content_version })
+      // The database's normalised values when it returns them (news_admin_review does); else what was sent, which the
+      // panel already normalised the same way.
+      const values = { ...fields }
+      for (const k of SEO_FIELDS) if (stored && k in stored) values[k] = stored[k]
+      setSaved({ base: loaded, values })
       showToast?.('Search and social settings saved.', { type: 'success' })
       setDraft(null)
       onSaved?.()

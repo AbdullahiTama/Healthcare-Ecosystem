@@ -473,6 +473,26 @@ describe('Search and social (Phase 5)', () => {
     await waitFor(() => expect(repo.getNewsDetail.mock.calls.length).toBeGreaterThan(1))
   })
 
+  it('after saving, the stored values show at once, without waiting for the reload (which may never come)', async () => {
+    repo.getNewsDetail.mockResolvedValueOnce(seoStory())
+    await openStory()
+    repo.getNewsDetail.mockImplementation(() => new Promise(() => {}))   // the reload never finishes
+    repo.saveNews.mockResolvedValueOnce({ id: ID, seo_title: 'New clinic opens in Kano', seo_description: null, seo_keywords: ['clinic', 'kano'] })
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Edit search and social' }))
+    fireEvent.change(screen.getByLabelText('Search title (optional)'), { target: { value: 'New clinic opens in Kano' } })
+    fireEvent.change(screen.getByLabelText('Keywords (optional)'), { target: { value: 'Clinic, kano' } })
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Save' }))
+    await within(panel()).findByRole('button', { name: 'Edit search and social' })
+    const p = within(panel())
+    expect(p.getByText('New clinic opens in Kano', { selector: 'dd' })).toBeInTheDocument()
+    expect(p.queryByText('(from the headline)')).toBeNull()
+    expect(p.getByText('clinic, kano', { selector: 'dd' })).toBeInTheDocument()
+    expect(p.getByText('New clinic opens in Kano | CareFind')).toBeInTheDocument()
+    // Editing again starts from the stored values, not the stale ones.
+    fireEvent.click(p.getByRole('button', { name: 'Edit search and social' }))
+    expect(screen.getByLabelText('Search title (optional)')).toHaveValue('New clinic opens in Kano')
+  })
+
   it('shows a broken rule before saving and keeps Save disabled', async () => {
     repo.getNewsDetail.mockResolvedValue(seoStory())
     await openStory()
