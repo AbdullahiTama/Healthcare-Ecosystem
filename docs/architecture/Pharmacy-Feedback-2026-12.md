@@ -72,6 +72,11 @@ set it per product or with Bulk edit ▸ Reorder level. CareFind's "Low stock" b
 
 ## 4. Inventory opens on search
 
+> **Superseded in part (2026-12-06, [Inventory-Stock-Position.md](Inventory-Stock-Position.md)):** the search box still
+> comes first, but the six figures are now always visible under it (no "Show summary"), and the Stock and Expiry selects
+> and the "running low · out of stock" line are replaced by four stock alerts under Filters. The text below describes the
+> 2026-12-01 layout.
+
 `components/InventorySearchBar.jsx` and `components/InventorySummary.jsx`:
 
 - The search box is the first thing under the title. On a computer (`pointer: fine`) the cursor is placed in it; on a

@@ -9,7 +9,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const now = new Date()
 const iso = (d, h = 10) => new Date(now.getFullYear(), now.getMonth(), d, h).toISOString().slice(0, 19)
-const h = vi.hoisted(() => ({ sales: [], remove: vi.fn(), correct: vi.fn(), refund: vi.fn() }))
+const h = vi.hoisted(() => ({ sales: [], remove: vi.fn(), correct: vi.fn(), refund: vi.fn(), reloadCatalog: vi.fn() }))
 
 vi.mock('../pos/repositories', () => ({
   saleRepository: {
@@ -30,10 +30,12 @@ vi.mock('../expenses/repositories', () => ({ expenseRepository: { getAll: vi.fn(
 vi.mock('../purchases/repositories', () => ({ purchaseRepository: { getAll: vi.fn(async () => []) } }))
 vi.mock('../adr/repositories', () => ({ adrReportRepository: { getReports: vi.fn(async () => []) } }))
 vi.mock('../../hooks/queries', () => ({
+  // After a correction the page refreshes its sales figures (useInvalidateSalesReport).
+  invalidateSalesFigures: vi.fn(),
   useSettings: vi.fn(() => ({ data: {} })),
   useClients: vi.fn(() => ({ data: [{ id: 'c1', full_name: 'Ada Okafor', phone: '0803 111 2222', email: 'ada@x.test' }] })),
 }))
-vi.mock('../inventory/hooks/useProductCatalog', () => ({ useProductCatalog: vi.fn(() => ({ products: [{ id: 'p9', name: 'Vitamin C', price: 300 }] })) }))
+vi.mock('../inventory/hooks/useProductCatalog', () => ({ useProductCatalog: vi.fn(() => ({ products: [{ id: 'p9', name: 'Vitamin C', price: 300 }], reload: h.reloadCatalog })) }))
 vi.mock('../../hooks/usePlanGate', () => ({ usePlanGate: () => ({ allow: () => true }) }))
 
 import Reports from './Reports.jsx'
@@ -70,7 +72,7 @@ beforeEach(() => {
     sale({ id: 'x2', txn_no: 'TXN-DEL', client_name: 'Deleted Person', total: 999, status: 'deleted', created_at: iso(2) }),
     sale({ id: 'x3', txn_no: 'TXN-RES', client_name: 'Resumed Person', total: 555, status: 'resumed', created_at: iso(2) }),
   ]
-  h.remove.mockReset().mockResolvedValue({}); h.correct.mockReset().mockResolvedValue({}); h.refund.mockReset().mockResolvedValue({})
+  h.remove.mockReset().mockResolvedValue({}); h.correct.mockReset().mockResolvedValue({}); h.refund.mockReset().mockResolvedValue({}); h.reloadCatalog.mockReset()
 })
 afterEach(async () => { await act(async () => root.unmount()); host.remove() })
 
@@ -123,6 +125,9 @@ describe('Financial Reports transactions', () => {
     await type(document.body.querySelector('input[placeholder^="e.g. Duplicate"]'), 'Duplicate entry')
     await click(btn('Delete sale'))
     expect(h.remove).toHaveBeenCalledWith('s1', 'Duplicate entry')
+    // Deleting returns the sale's stock: the shared product catalog (Inventory's figures) is read again.
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    expect(h.reloadCatalog).toHaveBeenCalledTimes(1)
   })
 
   it('Edit previews the new totals and sends server-checked lines with a reason', async () => {
@@ -142,6 +147,23 @@ describe('Financial Reports transactions', () => {
     expect(id).toBe('s1')
     expect(body).toMatchObject({ discount: 0, clientId: 'c1', clientName: 'Ada Okafor', reason: 'Customer took one pack' })
     expect(body.items).toEqual([{ id: 'p1', name: 'Paracetamol 500mg', price: 750, qty: 1 }])
+    // The edit moved stock by the difference: the catalog is read again.
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    expect(h.reloadCatalog).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refund is money only: the product catalog is not read again (goods come back through Inventory ▸ + Stock)', async () => {
+    await mount('Owner')
+    await click(rowFor('TXN-1001'))
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    const btn = (t) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === t)
+    await click(btn('Refund'))
+    await type(document.body.querySelector('input[type="number"]'), '500')
+    await type(document.body.querySelector('input[placeholder^="e.g. Damaged"]'), 'Damaged pack')
+    await click(btn('Record refund'))
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    expect(h.refund).toHaveBeenCalledTimes(1)
+    expect(h.reloadCatalog).not.toHaveBeenCalled()
   })
 
   it('a Manager (or anyone who is not the Owner) can open the details but gets no Edit, Refund or Delete', async () => {

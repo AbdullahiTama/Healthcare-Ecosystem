@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Search, Camera, SlidersHorizontal, X } from 'lucide-react'
 import { theme } from '../../../styles/theme'
+import { STOCK_ALERTS } from '../inventoryFilters'
 
 const { navy, gray400, gray500, gray600, border, tealDeep, tealMist, warning, warningBg, danger, dangerBg } = theme
-
-export const STOCK_FILTERS = [['', 'All stock'], ['low', 'Low stock only'], ['out', 'Out of stock only']]
-export const EXPIRY_FILTERS = [['', 'Any expiry'], ['expiring', 'Expiring within 60 days'], ['expired', 'Expired']]
+const TONES = { warning: [warning, warningBg], danger: [danger, dangerBg] }
 
 // Opening Inventory puts the cursor in the search box on a computer (a mouse or trackpad), not on a phone, where focus
 // would open the keyboard over the list.
@@ -13,16 +12,18 @@ function prefersAutofocus() {
   try { return typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches } catch { return false }
 }
 
-// Search first (pharmacy feedback 2026-12, item 4): the search box is the first thing under the page title. Category,
-// stock and expiry filters live behind "Filters", closed by default, and what is applied shows as removable chips.
+// Search first (pharmacy feedback 2026-12, item 4): the search box is the first thing under the page title. Category and
+// the four stock alerts (running low, out of stock, expired, expiring soon; inventoryFilters.js) live behind "Filters",
+// closed by default, and what is applied shows as removable chips.
+// `alerts`: the selected alert keys. `alertCounts`: { low, out, expired, expiring } within the search and category.
 export default function InventorySearchBar({
-  search, onSearch, onScan, categories = [], category, onCategory, stockFilter, onStockFilter, expiryFilter, onExpiryFilter, onClear,
+  search, onSearch, onScan, categories = [], category, onCategory, alerts = [], alertCounts = {}, onToggleAlert, onClear,
 }) {
   const uid = useId()
   const panelId = uid + '-filters'
   const inputRef = useRef(null)
-  const active = (category && category !== 'All' ? 1 : 0) + (stockFilter ? 1 : 0) + (expiryFilter ? 1 : 0)
-  // Closed by default; filters applied by a link (?stock=low) still show as chips below the search box.
+  const active = (category && category !== 'All' ? 1 : 0) + alerts.length
+  // Closed by default; alerts applied by a link (?stock=low, ?expiry=expired) still show as chips below the search box.
   const [open, setOpen] = useState(false)
 
   useEffect(() => { if (prefersAutofocus()) inputRef.current?.focus() }, [])
@@ -61,17 +62,24 @@ export default function InventorySearchBar({
               {categories.map(c => <option key={c} value={c}>{c === 'All' ? 'All categories' : c}</option>)}
             </select>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-            <label htmlFor={uid + '-stock'} style={label}>Stock</label>
-            <select id={uid + '-stock'} value={stockFilter} onChange={e => onStockFilter(e.target.value)} style={select}>
-              {STOCK_FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-            <label htmlFor={uid + '-expiry'} style={label}>Expiry</label>
-            <select id={uid + '-expiry'} value={expiryFilter} onChange={e => onExpiryFilter(e.target.value)} style={select}>
-              {EXPIRY_FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+          <div role='group' aria-labelledby={uid + '-alerts'} style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, gridColumn: '1 / -1' }}>
+            <span id={uid + '-alerts'} style={label}>Stock alerts <span style={{ fontWeight: 400, color: gray500 }}>(select any; products matching one are shown)</span></span>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {STOCK_ALERTS.map(a => {
+                const on = alerts.includes(a.key)
+                const [fg, bg] = TONES[a.tone]
+                const n = alertCounts[a.key] ?? 0
+                return (
+                  <button key={a.key} type='button' aria-pressed={on} onClick={() => onToggleAlert(a.key)}
+                    aria-label={`${a.label}: ${n} product${n === 1 ? '' : 's'}`}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 36, padding: '7px 12px', borderRadius: theme.radius.full,
+                      border: `1px solid ${on ? fg : border}`, background: on ? bg : 'white', color: on ? fg : navy, fontSize: '12.5px', fontWeight: 700, cursor: 'pointer' }}>
+                    <span aria-hidden='true'>{on ? '✓ ' : ''}{a.label}</span>
+                    <span aria-hidden='true' style={{ minWidth: 22, padding: '1px 7px', borderRadius: theme.radius.full, background: n > 0 ? bg : theme.gray100, color: n > 0 ? fg : gray500, fontSize: '11.5px', textAlign: 'center' }}>{n.toLocaleString()}</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
           {active > 0 && (
             <button type='button' onClick={onClear} style={{ padding: '9px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>
@@ -87,16 +95,14 @@ export default function InventorySearchBar({
           {category && category !== 'All' && (
             <button type='button' onClick={() => onCategory('All')} aria-label={`Remove filter: ${category}`} style={chip(tealDeep, tealMist)}>{category} ✕</button>
           )}
-          {stockFilter && (
-            <button type='button' onClick={() => onStockFilter('')} aria-label='Remove stock filter' style={chip(warning, warningBg)}>
-              {stockFilter === 'low' ? 'Low stock only' : 'Out of stock only'} ✕
-            </button>
-          )}
-          {expiryFilter && (
-            <button type='button' onClick={() => onExpiryFilter('')} aria-label='Remove expiry filter' style={chip(danger, dangerBg)}>
-              {expiryFilter === 'expiring' ? 'Expiring within 60 days' : 'Expired'} ✕
-            </button>
-          )}
+          {alerts.map(key => {
+            const a = STOCK_ALERTS.find(x => x.key === key)
+            if (!a) return null
+            const [fg, bg] = TONES[a.tone]
+            return (
+              <button key={key} type='button' onClick={() => onToggleAlert(key)} aria-label={`Remove filter: ${a.label}`} style={chip(fg, bg)}>{a.label} ✕</button>
+            )
+          })}
         </div>
       )}
     </div>

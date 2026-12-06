@@ -1,13 +1,14 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  Download, Upload, AlertTriangle, Package, DollarSign, Search,
-  ArrowRight, Clipboard, Plus, Loader2, TrendingUp, Percent, Trash2, RotateCcw, Pencil,
+  Download, Upload, AlertTriangle, Package, Search,
+  ArrowRight, Clipboard, Plus, Loader2, Trash2, RotateCcw, Pencil,
 } from 'lucide-react'
 import { productRepository } from './repositories'
 import { buildInventoryTemplateCsv } from './csvImport'
 import { downloadBlob } from '../business-directory/services/exportService'
 import { computeInventoryStats } from './inventoryStats'
+import { filterBySearchAndCategory, filterByAlerts, countStockAlerts, alertsFromParams, toggleAlert } from './inventoryFilters'
 import { exportInventoryXlsx } from './inventoryExport'
 import { auditRepository } from '../audit/repositories'
 import { fmt, todayDate } from '../../lib/utils'
@@ -31,7 +32,7 @@ import DeleteProductsModal from './components/DeleteProductsModal'
 import RecentlyDeletedModal from '../../components/RecentlyDeletedModal'
 import { runBulkUpdates, keptReasonText } from './bulkEdit'
 import { theme } from '../../styles/theme'
-import { Card, StatCard, SectionHead, Modal, ConfirmDialog, Pill, Inp, Sel, Textarea, Toggle, GhostBtn, TealBtn, RedBtn, Loading, Empty, ErrorState, DataTable, useToast, Toast } from '../../components/ui'
+import { Card, SectionHead, Modal, ConfirmDialog, Pill, Inp, Sel, Textarea, Toggle, GhostBtn, TealBtn, RedBtn, Loading, Empty, ErrorState, DataTable, useToast, Toast } from '../../components/ui'
 import { planLimitsFor, PLAN_LABELS } from '../../lib/planLimits'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { markupPct, formatPct } from '../../lib/pricingMath'
@@ -88,53 +89,40 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
 
   const cats = useMemo(() => ['All', ...Array.from(new Set(products.map(p => p.cat || p.category)))], [products])
 
-  // Deep-link filters (issue #4): the dashboard's proactive alerts link here
-  // with ?stock=low|out and ?expiry=expiring|expired, so a tap opens the full
-  // affected list rather than a summary line.
+  // Stock alerts (inventoryFilters.js): running low, out of stock, expired, expiring soon, chosen under Filters. The
+  // dashboard's alerts and the expiry notifications link here with ?stock=low|out and ?expiry=expiring|expired, so a
+  // tap opens the affected list.
   const [searchParams] = useSearchParams()
-  const [stockFilter, setStockFilter] = useState(searchParams.get('stock') === 'low' || searchParams.get('stock') === 'out' ? searchParams.get('stock') : '')
-  const [expiryFilter, setExpiryFilter] = useState(searchParams.get('expiry') === 'expiring' || searchParams.get('expiry') === 'expired' ? searchParams.get('expiry') : '')
+  const [alerts, setAlerts] = useState(() => alertsFromParams(searchParams))
+  const onToggleAlert = (key) => setAlerts(prev => toggleAlert(prev, key))
 
-  const daysToExpiry = (p) => {
-    if (!p.expiry_date) return null
-    const d = new Date(p.expiry_date)
-    if (Number.isNaN(d.getTime())) return null
-    return Math.ceil((d - new Date()) / 86400000)
-  }
-
-  const filtered = useMemo(() => products.filter(p => {
-    const pCat = p.cat || p.category || ''
-    const pGeneric = p.generic_name || p.genericName || ''
-    if (catFilter !== 'All' && pCat !== catFilter) return false
-    const q = search.toLowerCase()
-    if (!(p.name.toLowerCase().includes(q) || pGeneric.toLowerCase().includes(q) || (q.trim() && String(p.barcode || '').toLowerCase().includes(q.trim())))) return false
-    const isService = pCat === 'Services'
-    if (stockFilter === 'low' && !isLowStock(p)) return false
-    if (stockFilter === 'out' && (isService || p.stock > 0)) return false
-    const t = expiryFilter ? daysToExpiry(p) : null
-    if (expiryFilter === 'expiring' && !(t !== null && t >= 0 && t <= 60)) return false
-    if (expiryFilter === 'expired' && !(t !== null && t < 0)) return false
-    return true
-  }), [products, catFilter, search, stockFilter, expiryFilter])
+  // Search and category first; the alert counts are taken from that list, so each says how many products selecting
+  // it would show. Then the alerts narrow it to the list on screen.
+  const searched = useMemo(() => filterBySearchAndCategory(products, { search, category: catFilter }), [products, search, catFilter])
+  const alertCounts = useMemo(() => countStockAlerts(searched), [searched])
+  const filtered = useMemo(() => filterByAlerts(searched, alerts), [searched, alerts])
 
   // Pagination — 50 rows per page. DataTable does the slicing (and never shows
   // an empty page that no longer exists).
   function clearFilters() {
     setSearch('')
     setCatFilter('All')
-    setStockFilter('')
-    setExpiryFilter('')
+    setAlerts([])
   }
 
   const PAGE_SIZE = 50
   const [page, setPage] = useState(0)
   // Back to the first page only when the search or filters change. Not when rows are added or deleted: after a delete
   // the user stays on the page they were on (DataTable shows the last page if that one no longer exists).
-  useEffect(() => { setPage(0) }, [search, catFilter, stockFilter, expiryFilter])
-  // Summary figures (issue #3): one pass in inventoryStats.js, recomputed
-  // whenever the product list changes so the KPI row tracks stock live.
-  const { lowStock, outOfStock, stockValue, costValue, profit, margin, markup, missingCost, onCareFind } =
-    useMemo(() => computeInventoryStats(products), [products])
+  useEffect(() => { setPage(0) }, [search, catFilter, alerts])
+  // The six stock-position indicators (Inventory-Stock-Position.md): one pass in inventoryStats.js over the products
+  // the list shows, recomputed whenever the rows or the filters change, so the figures follow sales, purchases,
+  // counts and restocks as the shared catalog receives them, and always describe what is on screen.
+  const stats = useMemo(() => computeInventoryStats(filtered), [filtered])
+  // Cost-based figures: hidden from roles without "See cost prices"; not available while the saved offline copy is shown
+  // (it never holds costs, so stock value would read as 0 and margin as 100%).
+  const costState = !canSeeCost ? 'restricted'
+    : (catalogState.stale && !products.some(p => p && p.cost_price != null)) ? 'unavailable' : 'shown'
 
   // Exports the filtered list (all pages), so what the user sees is what they get.
   // The export is recorded in the audit log before the file is saved. A refusal
@@ -157,7 +145,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
             exportType: 'inventory.xlsx',
             rowCount: rowsToExport.length,
             // The search term itself is not stored, only that one was applied.
-            filters: { category: catFilter === 'All' ? null : catFilter, stock: stockFilter || null, expiry: expiryFilter || null, search_applied: !!search.trim() },
+            filters: { category: catFilter === 'All' ? null : catFilter, alerts: alerts.length ? alerts : null, search_applied: !!search.trim() },
           })
           return audit.status !== 'refused'
         },
@@ -610,40 +598,18 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
         <Card><ErrorState message={catalogState.error || "We couldn't load your products."} onRetry={catalogState.reload} /></Card>
       ) : (<>
 
-      {/* Search first (pharmacy feedback 2026-12, item 4): the search box comes straight after the title; the figures
-          and the low-stock names sit behind "Show summary", and category / stock / expiry filters behind "Filters". */}
+      {/* Search first (pharmacy feedback 2026-12, item 4), then the six stock-position indicators, always visible
+          (Inventory-Stock-Position.md). Category and the stock alerts sit behind "Filters". */}
       <InventorySearchBar
         search={search} onSearch={setSearch} onScan={startScan}
         categories={cats} category={catFilter} onCategory={setCatFilter}
-        stockFilter={stockFilter} onStockFilter={setStockFilter}
-        expiryFilter={expiryFilter} onExpiryFilter={setExpiryFilter}
+        alerts={alerts} alertCounts={alertCounts} onToggleAlert={onToggleAlert}
         onClear={clearFilters} />
 
-      <InventorySummary productCount={products.length} lowStock={lowStock} outCount={outOfStock.length}
-        onShowLow={() => setStockFilter('low')} onShowOut={() => setStockFilter('out')}>
-        {/* 6 tiles: auto-fit at a 180px minimum so a 7-figure naira value never
-            gets squeezed — wraps to 3/2/1 columns down to mobile. */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '12px', marginBottom: '20px' }}>
-          <StatCard icon={<Package />} label='Total Products' value={products.length} />
-          <StatCard icon={<AlertTriangle />} label='Low Stock' value={lowStock.length} alert={lowStock.length > 0} sub={outOfStock.length + ' out of stock'} />
-          <StatCard icon={<DollarSign />} label='Stock Value' value={fmt(stockValue)} sub={canSeeCost ? 'Cost: ' + fmt(costValue) : 'At selling price'} />
-          {canSeeCost && (
-            <StatCard
-              icon={<TrendingUp />} label='Profit on Stock' value={(profit < 0 ? '-' : '') + fmt(Math.abs(profit))}
-              tone={profit < 0 ? 'danger' : undefined}
-              sub={missingCost > 0 ? missingCost + ' item(s) have no cost price' : 'Stock value at cost'}
-            />
-          )}
-          {canSeeCost && (
-            <StatCard
-              icon={<Percent />} label='Profit Margin' value={formatPct(margin)}
-              tone={margin !== null && margin < 0 ? 'danger' : undefined}
-              sub={margin === null ? 'No stock on hand' : 'Of stock value · markup ' + formatPct(markup)}
-            />
-          )}
-          <StatCard icon={<Search />} label='On CareFind' value={onCareFind} sub='Visible to public' />
-        </div>
-      </InventorySummary>
+      {products.length > 0 && (
+        <InventorySummary stats={stats} costState={costState} shownCount={filtered.length} totalCount={products.length}
+          onShowExpired={alerts.length === 1 && alerts[0] === 'expired' ? undefined : () => setAlerts(['expired'])} />
+      )}
 
       {scanning && (
         <div style={{ marginBottom: '16px', borderRadius: theme.radius.lg, overflow: 'hidden', border: `2px solid ${tealDeep}`, position: 'relative', background: 'black' }}>

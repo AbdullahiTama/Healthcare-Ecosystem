@@ -28,7 +28,9 @@ const KIND_LABEL = { sale: 'Paid at the till', collection: 'Repayment', refund: 
 // Edit/Refund/Delete each need a reason and leave an audit entry; money moves
 // only through database functions that stamp who did it, and the corrections
 // are offered once the payments ledger exists.
-export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, brand, settings, readOnly = false, canCorrect = false, ledgerAvailable, products = [], clients = [], showToast, onChanged }) {
+// `onChanged`: after any change. `onStockChanged`: after an edit or delete only, which move stock in the database
+// (refunds and repayments are money only), so the caller can refresh the product catalog the Inventory figures use.
+export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, brand, settings, readOnly = false, canCorrect = false, ledgerAvailable, products = [], clients = [], showToast, onChanged, onStockChanged }) {
   const [payments, setPayments] = useState(null)
   const [history, setHistory] = useState(null)
   const [action, setAction] = useState(null) // null | 'collect' | 'refund' | 'edit' | 'delete'
@@ -114,6 +116,7 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
       showToast('Sale updated. Totals, payments, stock and the audit trail are in step.', { type: 'success' })
       setAction(null)
       onChanged?.()
+      onStockChanged?.()
     } catch (e) {
       showToast(cleanServerError(e), { type: 'error' })
     } finally { setBusy(false) }
@@ -127,6 +130,7 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
       showToast('Sale deleted. Payments were reversed and stock returned.', { type: 'success' })
       setAction(null)
       onChanged?.()
+      onStockChanged?.()
     } catch (e) {
       showToast(cleanServerError(e), { type: 'error' })
     } finally { setBusy(false) }

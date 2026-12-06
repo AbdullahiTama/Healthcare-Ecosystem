@@ -84,6 +84,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A69 | High | Financial reports (profit) and cost exposure | Owner review 2026-12-01, item 5: Financial Reports had no sales profit; "Net profit" was revenue − expenses − purchases. No cost was recorded at the time of sale (37% of December's lines have none since carehub_20270203). Also found: `sales.items` carries `cost_price` for lines rung by people who could see costs, readable by every member who can read sales | App done and tested: Total sales, Total profit (Σ[(selling − cost) × qty] after discounts and refunds; no-cost lines left out and reported; estimates said), Net profit = profit − expenses, stock purchased not taken off; profit shown with cost permission only. `carehub_20270226_sale_costs` (cost stamped when sold, never blocks a sale, backfill) **applied 2026-12-01** (version 20261201230457) and probed live. Cost on sale lines: **closed 2026-12-02** by `carehub_20270227_sale_lines_without_cost` (version 20261202103901, owner's go-ahead): 5,118 stored sales cleaned with nothing else changed, every new write and new sale audit record stripped; the app no longer sends costs on lines. 5 existing `sale.edited` audit rows keep their costs (append-only: owner decision). See Total-Profit.md |
 | A70 | Medium | Pricing (markup) | Owner review 2026-12-01, item 6: the POS showed an unlabelled margin (₦1,350 → ₦1,800 read 25%, expected 33.33% markup); Inventory's per-product column was margin; no screen showed markup | **Closed 2026-12-01**: app only; `lib/pricingMath.js` holds markup (on cost) and margin (on selling price), 2 decimals; POS and Inventory show labelled Markup; aggregates show both, labelled; Purchases auto-pricing uses the same function; tested. See Markup-and-Margin.md |
 | A71 | Medium | POS (payment collection) | Owner review 2026-12-01, item 7: Transfer and POS never asked for the amount received (always paid in full); a short cash payment created a debt against "Walk-in" (refused by the database since carehub_20261213); a short split was refused; credit sales had their own charge path | **Closed 2026-12-01**: app only; `paymentPlan.js` and one `charge()`: Amount received for Cash, Transfer and POS; part payments by any method recorded with amount paid, balance and method as credit sales linked to a customer (name required, phone optional); credit deposits with their method; receipts show paid and owed. Debt updates on later payments verified in `record_sale_payment`; tested. See POS-Payment-Collection.md |
+| A72 | Medium | Inventory (stock position) | Owner request 2026-12-06: the six figures sat behind "Show summary"; stock value subtracted negative stock (413 live products below zero) and valued expired (59) and held stock as sellable; the figures ignored the filters; an Owner sale edit or delete moved stock but Inventory kept the old figures; low / out / expired / expiring were split between a summary line and two selects | **Closed 2026-12-06**: app only; six indicators always visible from available stock, following the list and its filters; four stock alerts under Filters (any combination); catalog reloaded after a sale correction; cost figures Restricted without "See cost prices"; tested. Follow-up: per-batch valuation (`stock_batches`). See Inventory-Stock-Position.md |
 
 ## 2. Items
 
@@ -821,6 +822,34 @@ back to the standard and in-use lists).
    prices"; CareFind owners/claimants and checked functions unaffected); Record Purchase sets the cost through
    `set_product_cost_from_purchase`.
 2. Existing products keep their stored reorder level (mostly 5); owners change them per product or with Bulk edit.
+
+### A72. Inventory stock position: six indicators and stock alerts under Filters (Medium) — closed 2026-12-06
+
+**What (verified 2026-12-06 against `main` at `1bac2ef` and the live database):** (1) the six Inventory figures were
+behind a collapsed "Show summary" (pharmacy feedback item 4, A64) and three were hidden from roles without cost access;
+(2) `computeInventoryStats` added `price × stock` for every stock product, so stock below zero (413 live products)
+*reduced* the value, and expired (59 live products with stock) and quarantined products were valued as sellable; (3) the
+figures were for the whole catalog while the list followed search and filters; (4) `edit_sale` / `delete_sale` move
+stock in the database, but Financial Reports refreshed only sales figures, so Inventory showed the old stock until the
+next catalog refresh; (5) running low and out of stock were a summary line, expired and expiring a select, and the two
+selects could not combine low with out, or expired with expiring. Also found: the Reports transaction test's
+`hooks/queries` mock lacked `invalidateSalesFigures`, so `onChanged` threw (and was swallowed) after every correction in
+that test.
+
+**Done (app only, no database change):** everything in
+[Inventory-Stock-Position.md](../docs/architecture/Inventory-Stock-Position.md). `inventoryStats.js` values available
+stock only (no services, nothing at or below 0, nothing expired or held) and reports what it left out;
+`inventoryFilters.js` holds search, category and the four alerts (OR across alerts), replacing the inline filter and
+its copy of `daysToExpiry`; the figures are worked out from the list shown; `SaleDetailModal` gains `onStockChanged`
+(edit and delete only), which Reports uses to reload the catalog. Measured in Chromium at laptop, tablet and phone widths.
+
+**Security:** no access widened. Cost-based figures show Restricted without "See cost prices" and Not available on the
+saved offline copy (which never holds costs). Potential Sales Value uses selling prices only.
+
+**Follow-up (open):** per-batch valuation. `stock_batches` has its own quantities and expiry (79 batches in 6 businesses,
+1 expired with quantity on 2026-12-06); Inventory values at product level and does not load batches. The Excel export
+still values each row as stored (a row below zero exports a negative value), so its column total can differ from the
+indicators by the excluded stock.
 
 ## 3. Open items recorded in other audits
 
