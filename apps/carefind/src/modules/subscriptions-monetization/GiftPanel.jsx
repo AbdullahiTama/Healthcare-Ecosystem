@@ -18,8 +18,15 @@ const GIFT_REFUSALS = {
   not_an_author: 'Gifts on a story go to its writers. Choose one of them.',
   news_not_found: 'This story is no longer published, so it cannot receive gifts.',
   invalid_target: 'This gift could not be linked to the story. Please try again.',
+  // A gift in a live show (send_gift p_live_show_id, carefind_20270307_live_show_gifts.sql).
+  show_not_found: 'This show is no longer available, so it cannot receive gifts.',
+  not_a_host: 'Gifts in a show go to its host or guest. Choose one of them.',
 }
+const ROLE_LABEL = { lead: 'Lead writer', coauthor: 'Co-author', host: 'Host', guest: 'Guest' }
 function giftFailureMessage(result, error) {
+  // PGRST202: the database has no send_gift taking these arguments yet (a gift in a live show before
+  // carefind_20270307_live_show_gifts is applied). No coins moved.
+  if (error?.code === 'PGRST202') return 'Gifts here are not available yet. No coins were taken; please try again later.'
   return GIFT_REFUSALS[result] || 'Could not send gift: ' + (error?.message || result)
 }
 
@@ -81,15 +88,18 @@ function GiftAnimation({ gift, onDone }) {
   )
 }
 
-// Feed posts, people and live shows pass `postId` and `recipientId`. A News story passes `newsId` and `recipients`
-// (its lead writer first, then its co-authors: [{ id, name, role }]); the reader picks who receives the gift, the lead
-// writer by default, and the database checks that the person is credited on that published story. `onSent` is told
-// after a gift went through.
-function GiftPanel({ postId, recipientId, newsId, recipients, onClose, onSent }) {
+// Feed posts and people pass `postId` and `recipientId`. A News story passes `newsId` and `recipients` (its lead
+// writer first, then its co-authors: [{ id, name, role }]); a live show passes `liveShowId` and `recipients` (host,
+// then guest: role 'host' | 'guest'). The sender picks who receives the gift, the first by default, and the database
+// checks that the person is credited on that published story, or presents that show. `onSent` is told after a gift
+// went through.
+function GiftPanel({ postId, recipientId, newsId, liveShowId, recipients, onClose, onSent }) {
   const { user } = useAuth()
-  const choices = newsId ? (recipients || []).filter((r) => r?.id && r.id !== user?.id) : []
+  // A story or a show has people to choose from (writers; host and guest); the sender is never one of the choices.
+  const choosing = !!(newsId || liveShowId)
+  const choices = choosing ? (recipients || []).filter((r) => r?.id && r.id !== user?.id) : []
   const [chosenId, setChosenId] = useState(choices[0]?.id || null)
-  const target = newsId ? chosenId : recipientId
+  const target = choosing ? chosenId : recipientId
   const [wallet, setWallet] = useState(null)
   const [selected, setSelected] = useState(GIFTS[0])
   const [sending, setSending] = useState(false)
@@ -122,20 +132,22 @@ function GiftPanel({ postId, recipientId, newsId, recipients, onClose, onSent })
       return
     }
     if (!target) {
-      showToast(newsId ? 'There is no one on this story who can receive a gift.' : 'This person can no longer receive gifts.', { type: 'warning' })
+      showToast(newsId ? 'There is no one on this story who can receive a gift.' : liveShowId ? 'There is no one in this show who can receive a gift.' : 'This person can no longer receive gifts.', { type: 'warning' })
       return
     }
     setSending(true)
 
-    // p_news_id is sent only for a story, so other callers keep the exact call they made before it existed.
+    // p_news_id and p_live_show_id are sent only for a story or a show, so other callers keep the exact call they
+    // made before those existed. A show's id is never sent as a post (A86: gifts.post_id points at posts).
     const args = {
       p_recipient: target,
       p_coins: selected.coins,
       p_gift_type: selected.name,
       p_gift_emoji: selected.emoji,
-      p_post_id: newsId ? null : postId,
+      p_post_id: choosing ? null : postId,
     }
     if (newsId) args.p_news_id = newsId
+    else if (liveShowId) args.p_live_show_id = liveShowId
     const { data: result, error } = await supabase.rpc('send_gift', args)
 
     if (error || result !== 'ok') {
@@ -152,9 +164,11 @@ function GiftPanel({ postId, recipientId, newsId, recipients, onClose, onSent })
       recipientId: target,
       actorId: user.id,
       type: 'gift',
-      message: newsId ? `sent you a ${selected.emoji} ${selected.name} gift for your story` : `sent you a ${selected.emoji} ${selected.name} gift`,
-      link: newsId ? `/news/${newsId}` : postId ? `/feed` : `/u/${recipientId}`,
-      postId: newsId ? undefined : postId,
+      message: newsId ? `sent you a ${selected.emoji} ${selected.name} gift for your story`
+        : liveShowId ? `sent you a ${selected.emoji} ${selected.name} gift in your live show`
+          : `sent you a ${selected.emoji} ${selected.name} gift`,
+      link: newsId ? `/news/${newsId}` : liveShowId ? `/live-show/${liveShowId}` : postId ? `/feed` : `/u/${recipientId}`,
+      postId: choosing ? undefined : postId,
     })
     onSent?.({ recipientId: target, coins: selected.coins })
     setAnimation(selected)
@@ -187,11 +201,11 @@ function GiftPanel({ postId, recipientId, newsId, recipients, onClose, onSent })
         <p style={{ color: '#fff', fontWeight: 800, fontSize: 15, textAlign: 'center', margin: '0 0 4px 0' }}>Send a Gift 🎁</p>
         <p style={{ color: '#64748b', fontSize: 12, textAlign: 'center', margin: '0 0 16px 0' }}>Gifts convert to real naira earnings</p>
 
-        {newsId && (
+        {choosing && (
           <div role="group" aria-label="Send the gift to" style={{ marginBottom: 14 }}>
             <p style={{ margin: '0 0 6px 0', fontSize: 11, color: theme.slateMuted, fontWeight: 700 }}>Send to</p>
             {choices.length === 0 ? (
-              <p style={{ margin: 0, fontSize: 12.5, color: '#cbd5e1' }}>You are the only writer on this story.</p>
+              <p style={{ margin: 0, fontSize: 12.5, color: '#cbd5e1' }}>{newsId ? 'You are the only writer on this story.' : 'You are the only person presenting this show.'}</p>
             ) : (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {choices.map((r) => (
@@ -208,7 +222,7 @@ function GiftPanel({ postId, recipientId, newsId, recipients, onClose, onSent })
                     }}
                   >
                     {r.name}
-                    <span style={{ color: theme.slateMuted, fontWeight: 600, marginLeft: 6 }}>{r.role === 'lead' ? 'Lead writer' : 'Co-author'}</span>
+                    <span style={{ color: theme.slateMuted, fontWeight: 600, marginLeft: 6 }}>{ROLE_LABEL[r.role] || 'Co-author'}</span>
                   </button>
                 ))}
               </div>

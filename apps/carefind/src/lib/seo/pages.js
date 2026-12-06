@@ -11,8 +11,8 @@ import { businessPath, professionalPath, newsPath, postPath, medicinePath, medic
 import { canShowPrice, isRxRestricted } from '../priceVisibility.js'
 import { plainTextFromContent, titleFromContent, truncate } from '../openGraph.js'
 import { articleAuthors, bylineText } from '../newsAuthors.js'
-import { newsSeo } from './newsSeo.js'
-import { articleBodyHtml, articleWordCount } from '../../modules/news-publishing/articleHtml.js'
+import { newsSeo, cleanSeoText } from './newsSeo.js'
+import { articleBodyHtml, articleWordCount, withoutTitleLine } from '../../modules/news-publishing/articleHtml.js'
 
 export const INDEX = 'index, follow, max-image-preview:large, max-snippet:-1'
 export const NOINDEX = 'noindex, follow'
@@ -238,9 +238,9 @@ export const isPublicArticlePost = (p) => !!p && p.post_type === 'article' && !p
 // business. A crawler page names everyone; the app's header shortens long lists, its "All authors" list does not.
 // The optional fields are used by news (newsPage): seo { title, description, keywords }, imageAlt, hero (the story's
 // main image, shown above the body as in the app; `image` may instead be the first image inside the story, used for
-// share cards and structured data only, so it is never shown twice), bodyHtml (safe HTML from articleBodyHtml),
-// related [{ title, path, date }].
-function articleModel(siteUrl, { path, headline, subtitle, body, image, imageAlt, hero = null, published, modified, authors = [], type, seo, bodyHtml, related = [] }) {
+// share cards and structured data only, so it is never shown twice), heroAlt (the main image's description, else the
+// headline), bodyHtml (safe HTML from articleBodyHtml), related [{ title, path, date }].
+function articleModel(siteUrl, { path, headline, subtitle, body, image, imageAlt, hero = null, heroAlt = null, published, modified, authors = [], type, seo, bodyHtml, related = [] }) {
   const url = absolute(siteUrl, path)
   const people = authors.filter((a) => a && a.name)
   const authorName = bylineText(people.map((a) => a.name), { max: Infinity }) || null
@@ -259,7 +259,7 @@ function articleModel(siteUrl, { path, headline, subtitle, body, image, imageAlt
     h1: headline, intro: [authorName && `By ${authorName}`, published && `Published ${String(published).slice(0, 10)}`].filter(Boolean).join(' · '),
     facts: [], sections: bodyHtml != null ? [] : [{ heading: null, paragraphs }], breadcrumbs: crumbs, published, modified: changed || null, authorName,
     keywords, section: isNews ? 'Health' : null,
-    article: bodyHtml != null ? { headline, subtitle: subtitle || null, authors: people, published, modified: changed || null, image: hero, imageAlt: headline, bodyHtml, related } : null,
+    article: bodyHtml != null ? { headline, subtitle: subtitle || null, authors: people, published, modified: changed || null, image: hero, imageAlt: heroAlt || headline, bodyHtml, related } : null,
     jsonLd: [{ '@context': 'https://schema.org', '@type': type, '@id': url + '#article', headline: truncate(headline, 110), description,
       mainEntityOfPage: { '@type': 'WebPage', '@id': url }, url, ...(image ? { image: [image] } : {}),
       ...(published ? { datePublished: published } : {}), ...(changed ? { dateModified: changed } : {}),
@@ -290,6 +290,7 @@ export function newsPage(siteUrl, article, { authors, related = [], imageBaseUrl
   const headline = article.headline || 'CareFind news'
   return articleModel(siteUrl, { path: newsPath(article), headline, subtitle: article.subtitle, body: article.body,
     image: seo.image?.url || null, imageAlt: seo.image?.alt, hero: /^https:\/\//i.test(article.hero_image_url || '') ? article.hero_image_url : null,
+    heroAlt: cleanSeoText(article.hero_image_alt),
     published: article.published_at || article.created_at, modified: article.updated_at,
     authors: credited, type: 'NewsArticle', seo,
     bodyHtml: articleBodyHtml(article.body, { imageBaseUrl }),
@@ -304,12 +305,16 @@ export function personRef(author) {
   return { name: author.name, path: linkable ? professionalPath({ id: author.id, full_name: author.name, specialty: author.profile.specialty, verification_label: author.profile.verification_label }) : null }
 }
 
-export function articlePostPage(siteUrl, post, { authorName } = {}) {
+// A feed article post: the same block body as a news story, so crawlers get it structured too (A90): headings,
+// lists, links and drawings' captions in order, without the opening line that is the page's title.
+export function articlePostPage(siteUrl, post, { authorName, imageBaseUrl } = {}) {
   if (!isPublicArticlePost(post)) return null   // not an article: the caller falls back to the post's preview card
   const headline = titleFromContent(post.content, 'Article on CareFind')
+  const image = httpUrl(Array.isArray(post.image_urls) && post.image_urls[0]) || httpUrl(post.image_url)
   return articleModel(siteUrl, { path: postPath(post, headline), headline, body: post.content,
-    image: httpUrl(Array.isArray(post.image_urls) && post.image_urls[0]) || httpUrl(post.image_url), published: post.created_at, modified: post.updated_at,
-    authors: authorName ? [{ name: authorName }] : [], type: 'Article' })
+    image, hero: /^https:\/\//i.test(image || '') ? image : null, published: post.created_at, modified: post.updated_at,
+    authors: authorName ? [{ name: authorName }] : [], type: 'Article',
+    bodyHtml: articleBodyHtml(withoutTitleLine(post.content, headline), { imageBaseUrl }) })
 }
 
 // ── Hubs: home, directory, news index (crawl paths to every page) ────────────────────────────────────────────────

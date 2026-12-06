@@ -58,10 +58,11 @@ export const generatedDescription = (article) =>
 const httpsUrl = (u) => (/^https:\/\//i.test(String(u || '')) ? String(u) : null)
 
 // The image for a share card and structured data: the main image, else the first image in the story (built from its
-// validated storage path, never from a URL in the body). Null when the story has neither.
+// validated storage path, never from a URL in the body). Null when the story has neither. The alt text is the image's
+// own description (hero_image_alt, 20270308; an inline image's alt), else the headline for stories from before it.
 export function shareImage(article, { imageBaseUrl } = {}) {
   const hero = httpsUrl(article?.hero_image_url)
-  if (hero) return { url: hero, alt: cleanSeoText(article?.headline) }
+  if (hero) return { url: hero, alt: cleanSeoText(article?.hero_image_alt) || cleanSeoText(article?.headline) }
   for (const b of parseArticleBlocks(article?.body)) {
     if (b.type !== 'image') continue
     const url = imageBaseUrl ? newsImageUrl(b.path, imageBaseUrl) : newsImageUrl(b.path)

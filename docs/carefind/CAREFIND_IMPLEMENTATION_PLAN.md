@@ -250,6 +250,28 @@ Each phase ends with tests, documentation and a stop for approval. Migrations: P
 | As built (2026-12-06) | As planned, except: the share image is not an editor field (`og_image_url` dropped: the main image or the first image in the story is used, so there is nothing to keep in step); related stories are links only (no images) to keep crawler pages small; the admin panel shows the stored values as soon as the save returns. Migration **applied** and probed live 2026-12-06 |
 | Follow-up | Owner: deploy `main` (A48), then test previews and rich results on the live site. Later: A89 main-image description, A90 feed article posts on crawler pages, A88 remove the dead recommendations code |
 
+### Phase 6: Outstanding items (A86 to A90)
+
+Chosen by the owner on 2026-12-06 ("Clear outstanding items"); the original roadmap ends at Phase 5. Plan written after
+reading the code and the live catalogue (read-only).
+
+| Step | Work |
+|---|---|
+| 6a A88 dead code | Delete `src/components/SmartRecommendations.jsx` and `src/lib/recommendations.js`: imported by nothing but each other; its news query names columns `news` does not have. No behaviour changes |
+| 6b A90 article posts | Crawler pages for feed article posts (`/post/<slug>-<id>`, a JSON block body like news) use `articleBodyHtml`: headings, lists, links, drawings by caption, in order. The title is the post's first line, so that line is left out of the body when it is the title (it is already the page's `h1`). `wordCount` added. App only |
+| 6c A87 comment paging | Comments load 20 threads at a time, oldest first as today, each with all its replies (one level), with "Show more comments". Keyset paging on (`created_at`, `id`) of top-level comments, so comments posted or deleted meanwhile neither repeat nor go missing; rows merged by id. Uses the existing indexes (`news_id, created_at` and `parent_id`). App only |
+| 6d A86 live-show gifts | **Correction to the audit:** live shows (`live_shows`, 22 rows, `LiveShow.jsx`) and live sessions (`live_sessions`, 1 row, `LiveSession.jsx`) are separate tables, and `gifts.live_session_id` points at sessions, so passing a show's id there would fail too. Migration `carefind_20270307_live_show_gifts`: `gifts.live_show_id` (foreign key to `live_shows`, indexed, readable like the other gift columns); `send_gift` gains `p_live_show_id` (last argument, default null, so every existing call resolves unchanged): the show must exist, the recipient must be its host or guest, and a gift has one target only. The ledger path is unchanged. App: `LiveShow` passes the show id as `liveShowId`; the panel lets the viewer choose host or guest when both exist; the show's gift totals and gifter list read `live_show_id`. Live-session gifts already work (correct column) and are not changed. The unused `live_gifts` table (0 rows, no ledger) is left alone and recorded |
+| 6e A89 main-image description | Migration `carefind_20270308_news_hero_alt`: `news.hero_image_alt` (3 to 250 characters, cleaned like inline image descriptions) and the same column on `news_revisions`. `submit_news`, `update_my_news` and `news_admin_review` accept it and **require it whenever a main image is added or changed** (existing stories keep working until someone changes their image; the production build's direct insert, still live until A48, is not refused). A description change is a content change (version, revision, "Updated" date). App: required field under the main image in the composer and the review screen; the article page, crawler page, share card and structured data use it, falling back to the headline for older stories |
+| 6f Verify | PGlite for both migrations (the coin books must balance after every gift), unit and component tests, mutation checks, browser check at phone and desktop widths, full suite, lint, build. Migrations applied only with the owner's approval |
+
+**As built (2026-12-06):** as planned, with these differences. The description is 1 to 250 characters (the same rule
+as inline image descriptions, not 3 to 250). The database can only check that a main image has a description, not that
+an old one fits a replaced image, so the composer and the review form clear it when the image is replaced (D23). The
+article page's main image is decorative (empty `alt`) for older stories rather than a second reading of the headline;
+crawler pages and share cards keep the headline for them. Optional columns on crawler reads are now added in steps
+(`publicData` `optional` takes a list), so a database with the SEO columns but not the description keeps the SEO
+values. `showPresenters` moved to its own module so it could be tested. Decisions D21–D23.
+
 ## 7. Dependencies
 
 ```

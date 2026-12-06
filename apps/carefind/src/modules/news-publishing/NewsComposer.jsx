@@ -64,7 +64,7 @@ const input = { width: '100%', padding: 12, fontSize: 14, border: `1px solid ${t
 export default function NewsComposer({ user, editingId = null, authorName, authorAvatar, onClose, onSaved, showToast }) {
   const isEdit = !!editingId
   const saved = !isEdit && user?.id ? readDraft(user.id) : null
-  const ids = { headline: useId(), subtitle: useId(), phone: useId(), email: useId(), hero: useId() }
+  const ids = { headline: useId(), subtitle: useId(), phone: useId(), email: useId(), hero: useId(), heroAlt: useId(), heroAltHint: useId() }
 
   const [headline, setHeadline] = useState(saved?.headline || '')
   const [subtitle, setSubtitle] = useState(saved?.subtitle || '')
@@ -74,6 +74,7 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
   const [heroFile, setHeroFile] = useState(null)
   const [heroPreview, setHeroPreview] = useState(null)
   const [heroUrl, setHeroUrl] = useState(null) // existing hero of a story being edited
+  const [heroAlt, setHeroAlt] = useState('') // the main image's description (carefind_20270308, A89)
   const [contactPhone, setContactPhone] = useState('')
   const [contactEmail, setContactEmail] = useState('')
   const [previewing, setPreviewing] = useState(false)
@@ -99,6 +100,7 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
       setBody(d.body || '')
       setHeroUrl(d.hero_image_url || null)
       setHeroPreview(d.hero_image_url || null)
+      setHeroAlt(d.hero_image_alt || '')
       setContactPhone(d.contact_phone || '')
       setContactEmail(d.contact_email || '')
       setContributors((d.contributors || []).map(pickerItem))
@@ -144,10 +146,13 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
     setHeroPreview(URL.createObjectURL(file))
   }
 
+  // Removing the image removes its description: a later image is described afresh (the picker for a new image only
+  // appears once the old one is removed, so this is the one place the description is cleared).
   function removeHero() {
     setHeroFile(null)
     setHeroPreview(null)
     setHeroUrl(null)
+    setHeroAlt('')
   }
 
   const uploadInline = async (file) => {
@@ -169,6 +174,10 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
     if (!contactEmail.trim()) return fail('Please add a contact email.')
     if (!user?.id) return fail('Please sign in to submit news.', { toast: true })
     if (uploading > 0) return fail('Wait for the images to finish uploading, then submit.')
+    // The database applies the same rule (news_hero_alt_problem); checked here first so nothing is uploaded in vain.
+    const altText = heroAlt.replace(/\s+/g, ' ').trim()
+    if (heroPreview && !altText) return fail('Describe the main image for readers who cannot see it.')
+    if (altText.length > LIMITS.alt) return fail(`The main image description is too long (${LIMITS.alt} characters at most).`)
 
     // Issue #4: validate and repair the block body before the hero upload and
     // the insert, so a body that would lose a section is refused with a clear
@@ -207,6 +216,7 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
             subtitle: subtitle.trim() || null,
             body: articleBody,
             heroImageUrl: hero,
+            heroImageAlt: hero ? altText : null,
             contactPhone: contactPhone.trim(),
             contactEmail: contactEmail.trim(),
             contributors: contributorIds(contributors),
@@ -218,6 +228,7 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
             subtitle: subtitle.trim() || null,
             body: articleBody,
             heroImageUrl: hero,
+            heroImageAlt: hero ? altText : null,
             contactPhone: contactPhone.trim(),
             contactEmail: contactEmail.trim(),
             contributors: contributorIds(contributors),
@@ -234,7 +245,7 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
         ? (draft?.status === 'rejected' ? 'Resubmitted. Your story is back in the review queue.' : 'Saved. Your story is waiting for review.')
         : 'Submitted! Your news is under review and will publish once approved.')
       if (!isEdit) {
-        setHeadline(''); setSubtitle(''); setBody(''); setHeroFile(null); setHeroPreview(null); setContributors([])
+        setHeadline(''); setSubtitle(''); setBody(''); setHeroFile(null); setHeroPreview(null); setHeroAlt(''); setContributors([])
         setContactPhone(''); setContactEmail(''); setPreviewing(false)
       }
       closeTimer.current = setTimeout(() => { onSaved?.() }, 1800)
@@ -301,7 +312,7 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
                 <h1 style={{ margin: '0 0 12px 0', fontSize: 27, fontWeight: 900, color: theme.navy, lineHeight: 1.13 }}>{headline || 'Your headline appears here'}</h1>
                 {subtitle && <p style={{ margin: '0 0 16px 0', fontSize: 16, color: theme.textMid, lineHeight: 1.45, fontStyle: 'italic' }}>{subtitle}</p>}
                 <Byline authors={previewAuthors} date="Draft preview" linkProfiles={false} />
-                {heroPreview && <img src={heroPreview} alt="Main image" style={{ width: '100%', display: 'block', marginBottom: 18, borderRadius: 4 }} />}
+                {heroPreview && <img src={heroPreview} alt={heroAlt.trim()} style={{ width: '100%', display: 'block', marginBottom: 18, borderRadius: 4 }} />}
                 <div style={{ fontSize: 17, lineHeight: 1.7, color: '#1f2937' }}>
                   <ArticleEditor key={`preview-${editorKey}`} value={body} readOnly />
                 </div>
@@ -339,8 +350,13 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
                 <span style={label}>Main image</span>
                 {heroPreview ? (
                   <div style={{ position: 'relative', marginBottom: 12 }}>
-                    <img src={heroPreview} alt="Main image" style={{ width: '100%', borderRadius: 10, maxHeight: 220, objectFit: 'cover' }} />
+                    <img src={heroPreview} alt="" style={{ width: '100%', borderRadius: 10, maxHeight: 220, objectFit: 'cover' }} />
                     <button onClick={removeHero} aria-label="Remove main image" style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(15,23,42,0.75)', color: '#fff', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><X size={15} aria-hidden="true" /></button>
+                    <label htmlFor={ids.heroAlt} style={{ ...label, marginTop: 10 }}>Describe the main image *</label>
+                    <p id={ids.heroAltHint} style={{ margin: '0 0 6px 0', fontSize: 11, color: theme.textLight }}>
+                      For readers who cannot see it. Say what the picture shows, for example “A nurse vaccinating a child at a Kano clinic”.
+                    </p>
+                    <input id={ids.heroAlt} value={heroAlt} onChange={(e) => setHeroAlt(e.target.value)} maxLength={LIMITS.alt} required aria-required="true" aria-describedby={ids.heroAltHint} placeholder="What the picture shows" style={input} />
                   </div>
                 ) : (
                   <label htmlFor={ids.hero} style={{ display: 'block', padding: 14, border: `1.5px dashed ${theme.border}`, borderRadius: 10, textAlign: 'center', color: theme.tealDeep, fontWeight: 700, fontSize: 13, marginBottom: 12, cursor: 'pointer' }}>

@@ -28,13 +28,29 @@ describe('getArticleById', () => {
     expect(await createNewsRepository({ client: c }).getArticleById('n1')).toEqual({ id: 'n1', seo_title: 'T' })
     expect(calls[0].select).toContain('seo_title, seo_description, seo_keywords')
   })
+  it('reads the main image description with them (A89)', async () => {
+    const { client: c, calls } = client(() => ({ data: { id: 'n1', hero_image_alt: 'A nurse' }, error: null }))
+    expect(await createNewsRepository({ client: c }).getArticleById('n1')).toEqual({ id: 'n1', hero_image_alt: 'A nurse' })
+    expect(calls).toHaveLength(1)
+    expect(calls[0].select).toContain('seo_keywords, hero_image_alt')
+  })
+  it('before carefind_20270308 (no description column), keeps the SEO values and drops only the description', async () => {
+    const { client: c, calls } = client((call) => (call.select.includes('hero_image_alt')
+      ? { data: null, error: { code: '42703', message: 'column news.hero_image_alt does not exist' } }
+      : { data: { id: 'n1', seo_title: 'T' }, error: null }))
+    expect(await createNewsRepository({ client: c }).getArticleById('n1')).toEqual({ id: 'n1', seo_title: 'T' })
+    expect(calls).toHaveLength(2)
+    expect(calls[1].select).toContain('seo_title, seo_description, seo_keywords')
+    expect(calls[1].select).not.toContain('hero_image_alt')
+  })
   it('before the migration (column does not exist), reads the story without them', async () => {
     const { client: c, calls } = client((call) => (call.select.includes('seo_title')
       ? { data: null, error: { code: '42703', message: 'column news.seo_title does not exist' } }
       : { data: { id: 'n1' }, error: null }))
     expect(await createNewsRepository({ client: c }).getArticleById('n1')).toEqual({ id: 'n1' })
-    expect(calls).toHaveLength(2)
-    expect(calls[1].select).not.toContain('seo_')
+    expect(calls).toHaveLength(3)
+    expect(calls[2].select).not.toContain('seo_')
+    expect(calls[2].select).not.toContain('hero_image_alt')
   })
   it('any other error is thrown, not retried', async () => {
     const refusal = { code: '42501', message: 'permission denied' }

@@ -36,7 +36,7 @@ const LISTING = { id: 'l1', name: 'Paracetamol 500mg', generic_name: 'Paracetamo
 
 // A small PostgREST stand-in: answers by table and the filters the handlers use; `updated_at` is refused (400)
 // unless `hasUpdatedAt`, like the database before the carehub migration.
-let calls, hasUpdatedAt, hasCredits, hasSeo
+let calls, hasUpdatedAt, hasCredits, hasSeo, hasHeroAlt
 const COLUMNS = Object.fromEntries(Object.entries({
   businesses: 'id,name,address,city,state,business_type,whatsapp,phone,website,hours,maps_link,cover_url,logo_url,description,status,visible_on_carefind,latitude,longitude,lat,lng,show_prices,created_at',
   carefind_products: 'id,business_id,owner_id,name,generic_name,category,emoji,image_url,description,whatsapp,sale_type,price_unit,min_purchase,seller_location,latitude,longitude,stock,list_on_carefind,created_at,rx_status,rx_restricted,price,show_price',
@@ -55,8 +55,9 @@ function fakeFetch(url) {
   const json = (body, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) })
   if (!hasUpdatedAt && (q.select || '').includes('updated_at')) return json({ message: 'column updated_at does not exist' }, 400)
   if (!hasSeo && /seo_/.test(q.select || '')) return json({ message: 'column news.seo_title does not exist' }, 400)
+  if (!hasHeroAlt && /hero_image_alt/.test(q.select || '')) return json({ message: 'column news.hero_image_alt does not exist' }, 400)
   // Strict like PostgREST: a column the live table does not have is a 400 (the live columns, read 2026-11-22).
-  const unknown = (q.select || '').replace(/\w+\([^)]*\)/g, '').split(',').map((c) => c.trim()).filter(Boolean).filter((c) => c !== 'updated_at' && !SEO_COLUMNS.includes(c) && !(COLUMNS[table] || new Set()).has(c))
+  const unknown = (q.select || '').replace(/\w+\([^)]*\)/g, '').split(',').map((c) => c.trim()).filter(Boolean).filter((c) => c !== 'updated_at' && c !== 'hero_image_alt' && !SEO_COLUMNS.includes(c) && !(COLUMNS[table] || new Set()).has(c))
   if (unknown.length) return json({ message: `column ${table}.${unknown[0]} does not exist` }, 400)
   const byId = (rows) => rows.filter((r) => !q.id || q.id === `eq.${r.id}`)
   switch (table) {
@@ -74,7 +75,9 @@ function fakeFetch(url) {
       return json([STORY, ...OTHER_NEWS]
         .filter((n) => match(n.id, q.id) && match(n.status, q.status) && match(n.author_id, q.author_id))
         .sort((a, b) => String(b.published_at || '').localeCompare(String(a.published_at || '')))
-        .slice(0, Number(q.limit) || 1000))
+        .slice(0, Number(q.limit) || 1000)
+        // Only the description column is filtered by the select (the one test that needs it, A89).
+        .map(({ hero_image_alt, ...n }) => (/hero_image_alt/.test(q.select || '') ? { ...n, hero_image_alt } : n)))
     }
     case 'news_contributors':
       if (!hasCredits) return json({ message: 'relation "public.news_contributors" does not exist' }, 404)
@@ -108,6 +111,7 @@ beforeEach(() => {
   hasUpdatedAt = false
   hasCredits = true
   hasSeo = false
+  hasHeroAlt = false
   vi.stubEnv('SUPABASE_URL', 'https://db.test')
   vi.stubEnv('SUPABASE_ANON_KEY', 'anon-key')
   vi.stubEnv('SITE_URL', '')
@@ -419,6 +423,26 @@ describe('news stories (Phase 5)', () => {
       const hidden = await call('/news/' + PENDING_ID, 'facebookexternalhit/1.1')
       expect(hidden.statusCode).toBe(404)
       expect(hidden.body).not.toContain('Secret pending headline')
+    })
+  })
+
+  it('the main image description is used once the database has it; before, the SEO values still load (A89)', async () => {
+    hasSeo = true
+    hasUpdatedAt = true // as live: only the description column is missing
+    await withStory({ hero_image_url: 'https://xyz.supabase.co/storage/v1/object/public/news-images/hero.jpg', hero_image_alt: 'A nurse vaccinating a child', seo_title: 'Measles in Kano: where to vaccinate' }, async () => {
+      // Without the column: one read refused, the next without only the description keeps the editor's title.
+      let res = await call(NEWS_PATH)
+      expect(head(res.body)).toContain('<meta property="og:title" content="Measles in Kano: where to vaccinate" />')
+      expect(head(res.body)).toContain('<meta property="og:image:alt" content="Measles cases rise in Kano" />')
+      const storyReads = calls.filter((c) => c.table === 'news' && c.q.id === `eq.${NEWS_ID}`)
+      expect(storyReads.map((c) => /hero_image_alt/.test(c.q.select))).toEqual([true, false])
+      expect(storyReads[1].q.select).toContain('seo_title')
+      // With it: the image is described by its own description on the card and above the body.
+      hasHeroAlt = true
+      res = await call(NEWS_PATH)
+      expect(head(res.body)).toContain('<meta property="og:image:alt" content="A nurse vaccinating a child" />')
+      expect(head(res.body)).toContain('<meta name="twitter:image:alt" content="A nurse vaccinating a child" />')
+      expect(res.body).toContain('<figure><img src="https://xyz.supabase.co/storage/v1/object/public/news-images/hero.jpg" alt="A nurse vaccinating a child" fetchpriority="high" /></figure>')
     })
   })
 

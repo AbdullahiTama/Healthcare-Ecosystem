@@ -226,3 +226,36 @@ stories only and cannot update them or call the editor functions (42501). Nothin
 **Not testable here:** the live crawler and preview responses (A48: production still serves the old build). After the
 deploy: fetch a story as Googlebot and as facebookexternalhit, run Google's Rich Results Test and the social
 debuggers.
+
+## Phase 6: Outstanding items A86–A90 (2026-12-06)
+
+| Test | Result |
+|---|---|
+| `src/test/live/liveShowGifts.db.test.js` (new; PGlite, the payments ledger chain + engagement + `20270307`) | 6/6: a host gift moves coins through the ledger (books balance) and is linked to the show; a guest gift whatever the show's status; refusals (`show_not_found`, `not_a_host`, `invalid_target` with a post, session or story) move and record nothing; the earlier six-argument, live-session and article calls still resolve; gifts stay append-only and a deleted show nulls their link; one `send_gift`, members only, link readable by anon |
+| `src/test/news/newsHeroAlt.db.test.js` (new; PGlite, baseline + workflow + contributors + SEO + `20270308`) | 24/24: rule on submit, writer edit and editor review (empty, spaces, too long); cleaning; dropped without an image; revisions record it; an alt-only change is a new version; same description is no change; removing the image removes it; older stories keep working while the image is unchanged (old and new calls); draft returns it; editor audit; a replaced image keeps the old one unless sent; type check; anon read on published stories; no client write; the production build's direct insert still accepted; CHECK holds when the guard is bypassed; signatures and privileges |
+| Earlier PGlite suites (`src/test/news`, `src/test/live`) | 187/187 with both migration files present |
+| `GiftPanel.test.jsx`, `showPresenters.test.js`, live-streaming `repositories.test.js`, `dbErrors.test.js` | 19, 3, 23, 1: host/guest choice, `p_live_show_id` sent with no other target, refusals in plain words, "not available yet" on PGRST202, show link in the notification; presenters; gift totals from `live_show_id` and none before the column exists, other errors thrown |
+| `newsArticle.test.jsx`, `newsRepository.engagement.test.js` | 50, 16: comment paging (first page, next page after the cursor without repeats, a posted comment kept, failure and retry, the cursor moving on across pages); one-page query shape, cursor quoting, exactly one page means no more, empty page, errors; the main image alt (description, else decorative) |
+| `News.test.jsx`, `newsRepository.heroAlt.test.js`, `newsRepository.seo.test.js` | 31, 8, 8: composer field (labelled, required, hint, 250, tidied, checked before upload), removal clears it, edit loads and sends it, an older story asks for one; repository sends it, leaves it out without an image, retries without it on PGRST202 (logged), throws other refusals; reads drop only the description column first |
+| `NewsTab.test.jsx`, `admin-auth.news.test.js` | 45 (6 new), 67 (5 new): before the migration no field and nothing sent; description under the image and as alt; alt-only save; older story publishable unchanged; emptied description refused before sending; replaced image starts empty; removal sends both; API passes it, refuses wrong types, maps the database's refusals |
+| `articleHtml.test.js`, `seo.test.js`, `newsSeo.test.js`, `seoPages.test.js` | 10, 19, 19, 29: title line left out only when it is the first block's first line and equals the title; feed post page body; hero alt on the crawler page and share card, headline for older stories; crawler read keeps the SEO values when only the description column is missing |
+| Database mutation checks | `20270308`: 16/16 caught (one survived at first, the editor re-sending an older story's unchanged image; a test was added). `20270307`: 10/11 caught; the survivor (dropping the column grant to anon) is equivalent live, where both roles hold table-level SELECT on `gifts` (checked); the header says so |
+| App mutation checks (29, scripted, each file restored and verified with `cmp`) | All caught. Three equivalent survivors were removed from the code instead (a description clear that could never run, a redundant field guard); two real gaps found and closed with tests (exactly one page of comments; the cursor moving across pages) |
+| Stress check of the Phase 5 flake | 4 parallel runs of the admin and news suites: 385/385 each, no leaked admin request |
+| Full CareFind suite | 334 files passed, 10 skipped; 4,408 tests passed, 72 skipped, 0 failed (the first run had the flaky Phase 5 test failing; after the fix above, all pass) |
+| `npm run lint` | 0 errors (413 warnings, unchanged) |
+| `npm run build` | built |
+
+**In the browser** (Vite dev server, Chromium; Supabase and `/api/admin-auth` answered from fixtures; no real data),
+at iPhone 13 (390 px) and 1280 px: the article's main image had the writer's description as alt; 20 comments with
+"Show more comments", then 23, "3 more comments loaded.", the button gone, and the next request used the quoted cursor;
+in the composer the description field appeared with the image (required, 250, hint linked), Submit without it showed
+"Describe the main image for readers who cannot see it." and nothing was uploaded, and with it the story was sent with
+the tidied description; the review screen showed "Image description: …" and saved only `hero_image_alt` after a change;
+on a live show the gift panel offered "Joseph Bello Host" and "Dr Mary Eze Guest", and sending to the guest called
+`send_gift` with the guest, the show id and no post. No horizontal overflow; no page errors (only the expected realtime
+WebSocket failure against the mock host). One fixture had to change: a hero on the host `mock-project.supabase.co` is
+refused by the existing image rule (real project hosts have no hyphen), as the app should.
+
+**Not testable here:** both migrations live (not applied: owner approval); the crawler page for feed posts in a browser
+(no `/api` in the dev server; covered by the handler tests); anything on production before A48.

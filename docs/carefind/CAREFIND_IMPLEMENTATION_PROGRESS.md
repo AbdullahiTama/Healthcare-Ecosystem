@@ -11,6 +11,7 @@ What has actually been done, phase by phase. Plan: [CAREFIND_IMPLEMENTATION_PLAN
 | 3 | Multiple authors | **Done, approved.** Migration `20270304` **applied** and probed live 2026-12-05 | 2026-12-05 |
 | 4 | Engagement | **Done: awaiting owner approval.** Migration `20270305` **applied** and probed live 2026-12-05 (owner: "apply all the migrations you haven't before") | 2026-12-05 |
 | 5 | Article pages, SEO, AI discoverability | **Done, approved.** Migration `20270306` (editor SEO fields) **applied** and probed live 2026-12-06 (live for readers after A48) | 2026-12-06 |
+| 6 | Outstanding items A86–A90 (owner's choice) | **Done: awaiting owner approval.** Migrations `20270307` (show gifts) and `20270308` (main image description) written and tested on PGlite, **not applied** | 2026-12-06 |
 
 Blocking every phase from reaching users: **A48**, CareFind production does not deploy from `main` (last Production
 deployment `7fc4ffb`, 2026-11-26).
@@ -414,3 +415,75 @@ published stories), no client INSERT/UPDATE; `news_admin_review` accepts and aud
 `seo_description` (string or null) and `seo_keywords` (array of strings or null), size-limited before the database
 checks them. Crawler routes: 301 to the canonical news address; preview bots on `/news/*` served by the crawler page
 handler. Sitemap news entries carry image entries.
+
+## Phase 6: Outstanding items A86–A90 (2026-12-06)
+
+Scope chosen by the owner on 2026-12-06 ("Clear outstanding items"): the items found in Phases 4 and 5. Plan:
+[§6 Phase 6](CAREFIND_IMPLEMENTATION_PLAN.md); decisions D21–D23.
+
+**Done**
+
+- *Gifts in a live show* (A86, D21). They always failed (the show's id went to `p_post_id`, a foreign key to `posts`;
+  0 of 17 live gifts belong to a show). The audit's suggested fix would also have failed: `gifts.live_session_id`
+  points at `live_sessions`, a different table. Migration `20270307` adds `gifts.live_show_id` and a
+  `p_live_show_id` argument to `send_gift` (host or guest only, one target, show must exist; the coin ledger path is
+  unchanged). The gift panel offers the host and the guest ("Send to"), the notification links to the show, and the
+  show's gift totals and gifter list read the new column. Before the migration: totals show none (no gift could reach a
+  show before), and a gift attempt says show gifts are not available yet; no coins move.
+- *Comment paging* (A87, D22). 20 threads per page, each with all its replies, "Show more comments" (disabled and
+  announced while loading), keyset paging so new or removed comments neither repeat nor go missing, a polite status
+  ("3 more comments loaded."), and an error with the button kept for a retry.
+- *Dead code* (A88). `SmartRecommendations.jsx` and `recommendations.js` deleted (imported by nothing else; the
+  news query could only fail).
+- *Main image description* (A89, D23). Migration `20270308` adds `news.hero_image_alt` (1–250 characters), required by
+  `submit_news`, `update_my_news` and `news_admin_review` when a main image is added or changed or its description
+  changes; stories from before keep working while their image is unchanged. The composer asks for it under the image
+  (labelled, required, a hint, 250 characters, tidied before sending, checked before anything is uploaded; removing
+  the image removes it); the review screen shows it under the image and lets editors change it (a replaced image starts
+  with an empty one). The article page uses it as the image's alt text (empty, so decorative, for older stories); the
+  crawler page, `og:image:alt`, `twitter:image:alt` and the structured data use it, else the headline. Before the
+  migration: saving retries without it (logged), reads drop only that column, the review form neither shows nor sends
+  it, and the admin API explains that descriptions are not available yet.
+- *Feed article posts for crawlers* (A90). `/post/<slug>-<id>` pages get the structured body (headings, lists, links,
+  drawings by caption) like news, the first line left out when it is the title already shown as `h1`; `wordCount` and
+  the post's first image as the hero.
+- *Found and fixed along the way*: a Phase 5 test ("saved values show at once") was flaky under load: a reload could
+  reach the real admin repository in vitest and replace the screen with an error. The test file's admin transport now
+  never answers, so a leaked reload stays pending (4 parallel stress runs pass). `isMissingColumn` is shared
+  (`src/lib/dbErrors.js`) instead of three local copies. Crawler reads add optional columns in steps
+  (`publicData`), so a missing newer column does not drop older ones.
+
+**Not done / limitations**
+
+- **Both migrations are not applied** (owner approval needed). Until then show gifts stay unavailable (as today, but
+  with a clear message) and descriptions are not stored (the composer asks for one; it is dropped, with a log line).
+- Nothing reaches users until A48 (deploy `main`).
+- The database cannot tell whether an old description still fits a replaced image; the forms clear it on replacement.
+- `live_gifts` (0 rows, unused) left in place: A91, owner decision.
+- The crawler page for feed article posts was checked through tests and the handler, not in a browser (the Vite dev
+  server does not run `/api`).
+
+**Files** (app paths under `apps/carefind/`): created `supabase/migrations/carefind_20270307_live_show_gifts.sql`,
+`carefind_20270308_news_hero_alt.sql`, `src/lib/dbErrors.js`, `src/modules/live-streaming/showPresenters.js`, and tests
+`src/test/live/liveShowGifts.db.test.js`, `src/test/news/newsHeroAlt.db.test.js`, `src/lib/dbErrors.test.js`,
+`showPresenters.test.js`, `repositories/__tests__/newsRepository.heroAlt.test.js`; deleted
+`src/components/SmartRecommendations.jsx`, `src/lib/recommendations.js`; modified `GiftPanel.jsx`, `LiveShow.jsx`,
+`live-streaming/repositories/showRepository.js`, `shop/shopRepository.js` (shared `isMissingColumn`),
+`news-publishing/repositories/newsRepository.js`, `NewsComments.jsx`, `NewsComposer.jsx`, `NewsArticle.jsx`,
+`articleHtml.js`, `admin/tabs/news/NewsReviewDetail.jsx`, `src/lib/seo/newsSeo.js`, `pages.js`,
+`api/_handlers/admin-auth.js`, `api/_handlers/seo.js`, `api/_lib/publicData.js`, and their tests (`GiftPanel.test.jsx`,
+`live-streaming/repositories/__tests__/repositories.test.js`, `newsArticle.test.jsx`, `News.test.jsx`,
+`newsRepository.engagement.test.js`, `newsRepository.seo.test.js`, `articleHtml.test.js`, `seo.test.js`,
+`newsSeo.test.js`, `NewsTab.test.jsx`, `admin-auth.news.test.js`, `seoPages.test.js`).
+
+**Database changes (not applied):** `20270307`: `gifts.live_show_id` (foreign key to `live_shows`, set null on
+delete, partial index, SELECT grant like the other gift columns); `send_gift` replaced by the 8-argument version
+(execute: `authenticated`, `service_role`). `20270308`: `news.hero_image_alt` (CHECK: null or 1–250 cleaned
+characters; SELECT grant to `anon`/`authenticated`, no client write), `news_revisions.hero_image_alt`,
+`news_hero_alt_problem` (service role only); `news_guard_write`, `news_record_revision`, `get_my_news_draft`,
+`news_admin_review` redefined; `submit_news` and `update_my_news` replaced with versions taking `p_hero_image_alt` last
+(default null). Rollback steps in each header.
+
+**API changes:** `/api/admin-auth` `update_news`, `approve_news`, `reject_news` accept `hero_image_alt` (string or
+null, size-limited); the database's "cannot be changed here: hero_image_alt" before `20270308` becomes a plain
+message. RPC: `send_gift` takes `p_live_show_id`; `submit_news` and `update_my_news` take `p_hero_image_alt`.

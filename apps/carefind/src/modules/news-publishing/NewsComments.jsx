@@ -91,13 +91,27 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
   const [replying, setReplying] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  // Paging (A87): where the next page starts (the last top-level comment loaded from the server, never one posted
+  // here), whether there is one, and its own loading and error state.
+  const [cursor, setCursor] = useState(null)
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [moreError, setMoreError] = useState(false)
+  const [moreStatus, setMoreStatus] = useState('')
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setLoadError(false)
+    setMoreError(false)
+    setMoreStatus('')
     newsRepository.getComments(newsId)
-      .then((data) => { if (!cancelled) setRows(data || []) })
+      .then((page) => {
+        if (cancelled) return
+        setRows(page?.rows || [])
+        setCursor(page?.cursor || null)
+        setHasMore(!!page?.hasMore)
+      })
       .catch((err) => {
         console.error('[news] comments failed to load:', err)
         if (!cancelled) setLoadError(true)
@@ -105,6 +119,31 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [newsId, reloadKey])
+
+  // The next page, merged by id: a comment already shown (posted here, or loaded twice) is not repeated.
+  async function loadMore() {
+    if (loadingMore || !hasMore) return
+    setLoadingMore(true)
+    setMoreError(false)
+    try {
+      const page = await newsRepository.getComments(newsId, { after: cursor })
+      const incoming = page?.rows || []
+      setRows((current) => {
+        const seen = new Set(current.map((c) => c.id))
+        return [...current, ...incoming.filter((c) => !seen.has(c.id))]
+      })
+      setCursor(page?.cursor || cursor)
+      setHasMore(!!page?.hasMore)
+      const shown = new Set(rows.map((c) => c.id))
+      const added = incoming.filter((c) => !c.parent_id && !shown.has(c.id)).length
+      setMoreStatus(added ? `${added} more ${added === 1 ? 'comment' : 'comments'} loaded.` : 'No more comments.')
+    } catch (err) {
+      console.error('[news] more comments failed to load:', err)
+      setMoreError(true)
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   const threads = useMemo(() => threadComments(rows), [rows])
 
@@ -248,6 +287,23 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
           {threads.map((c) => renderComment(c, false))}
         </ul>
       )}
+      {!loading && !loadError && hasMore && (
+        <div style={{ margin: '4px 0 8px' }}>
+          <button
+            type="button"
+            onClick={loadMore}
+            disabled={loadingMore}
+            aria-busy={loadingMore || undefined}
+            style={{ minHeight: 40, width: '100%', background: theme.bg, border: `1px solid ${theme.border}`, borderRadius: 20, color: theme.tealDeep, fontWeight: 800, fontSize: 13, cursor: loadingMore ? 'wait' : 'pointer' }}
+          >
+            {loadingMore ? 'Loading comments…' : 'Show more comments'}
+          </button>
+          {moreError && (
+            <p role="alert" style={{ margin: '6px 0 0', fontSize: 12.5, color: theme.textMid }}>More comments could not be loaded. Try again.</p>
+          )}
+        </div>
+      )}
+      <p role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', margin: 0 }}>{moreStatus}</p>
 
       <ConfirmDialog
         show={!!confirmDelete}

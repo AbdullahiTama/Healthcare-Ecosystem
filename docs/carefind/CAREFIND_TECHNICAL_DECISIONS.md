@@ -235,3 +235,43 @@ latest first, then the newest, without repeats (`pickRelated`). The same rule in
 readers and crawlers get the same internal links; links use canonical URLs.
 **Alternatives:** topic matching on keywords (keywords are optional and sparse) or engagement ranking (rewards what is
 already popular). Revisit when there are enough stories for topics to matter.
+
+## D21. Gifts in a live show: a link of their own, to the host or the guest (decided and built, Phase 6; A86)
+
+**Choice:** `gifts.live_show_id` (foreign key to `live_shows`, set null when a show is deleted, like the other gift
+targets) and `send_gift(..., p_live_show_id uuid default null)` as a new last argument, so every earlier call resolves
+unchanged. A show gift must go to the show's host or guest (`not_a_host`), the show must exist (`show_not_found`), and
+it has no other target (`invalid_target`). The money path is the 20270305 body unchanged (the coin ledger transfer,
+the `gifts` row, the two `transactions` rows). The gift panel offers the host and the guest as a choice, like the
+authors of a story. Gifts are allowed whatever the show's status: support for a presenter is not tied to air time.
+**Why not `p_live_session_id`** (the audit's first suggestion): that column points at `live_sessions`, a different
+table (the classroom-style sessions); a show's id would fail there too.
+**Before the migration:** the app reads show gift totals from `live_show_id` and treats "column does not exist" as no
+gifts (none could reach a show before), and the panel says plainly that show gifts are not available yet (PGRST202);
+no coins move in either case.
+
+## D22. Comments are read a page of threads at a time (decided and built, Phase 6; A87)
+
+**Choice:** 20 top-level comments per page, oldest first, each with all its replies (replies are one level deep), so a
+thread is never split. Keyset paging on `(created_at, id)`: the next page starts after the last top-level comment
+loaded from the server, so comments posted or removed meanwhile neither repeat nor go missing (rows are merged by id).
+"Show more comments" announces how many arrived through a polite status line and keeps its place on failure.
+**Alternatives:** offset paging (repeats and gaps when comments arrive); a page count over all rows (splits threads).
+
+## D23. The main image has its own description (decided and built, Phase 6; A89)
+
+**Choice:** `news.hero_image_alt` (1–250 characters, cleaned like the SEO text), required by the writer's and the
+editor's functions whenever a main image is added or changed or its description is changed; a story whose image is
+left alone keeps working without one (every story from before the column). No table rule requires it, because the
+production build (A48) still inserts stories directly and would be refused. It counts as content: a change raises the
+version, writes a revision and moves the "Updated" date. Removing the image removes its description; replacing it in
+the composer or the review form clears the description for the new picture (the database can only check that one is
+there, not that it still fits).
+**Where it is used:** the article page's main image (`alt`; empty for older stories, which makes it decorative instead
+of a second reading of the headline just above it), the crawler page's figure, `og:image:alt`, `twitter:image:alt`
+and the structured data image (the headline for older stories, as before).
+**Before the migration:** the writer's functions are retried without the description on PGRST202 (logged), reads drop
+only the description column (SEO values kept: optional columns are now read in steps), the review form neither shows
+nor sends the field, and the admin API explains that descriptions are not available yet.
+**Composer is stricter than the database:** when a writer edits an older story, the composer asks for a description of
+its image (the database would accept the edit without one). One field, asked once, for an image readers already see.

@@ -261,7 +261,12 @@ describe('News submission', () => {
     fireEvent.change(screen.getByPlaceholderText('you@example.com'), { target: { value: 'writer@example.com' } })
   }
   const submitButton = () => screen.getByRole('button', { name: /^(submit|submitting…)$/i })
-  const pickHero = (container, file) => fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [file] } })
+  // Picks a main image and, when the composer accepts it, describes it (A89) unless `alt` is null.
+  const pickHero = (container, file, alt = 'A nurse vaccinating a child') => {
+    fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [file] } })
+    const field = screen.queryByLabelText(/Describe the main image/)
+    if (field && alt !== null) fireEvent.change(field, { target: { value: alt } })
+  }
 
   beforeEach(() => {
     vi.restoreAllMocks()
@@ -300,14 +305,46 @@ describe('News submission', () => {
     fireEvent.click(submitButton())
     await screen.findByText(/Submitted!/)
     expect(upload.fn).toHaveBeenCalledWith(photo, 'u1')
-    expect(insert.mock.calls[0][0].heroImageUrl).toBe('https://cdn.test/news-images/u1/1-a.jpg')
+    expect(insert.mock.calls[0][0]).toMatchObject({ heroImageUrl: 'https://cdn.test/news-images/u1/1-a.jpg', heroImageAlt: 'A nurse vaccinating a child' })
+  })
+
+  it('asks for a description of the main image: a labelled, required field, checked before anything is uploaded (A89)', async () => {
+    const insert = vi.spyOn(newsRepository, 'submitArticle').mockResolvedValue({ id: 'n-new', status: 'pending', content_version: 1, contributors: [] })
+    const { container } = await openComposer()
+    expect(screen.queryByLabelText(/Describe the main image/)).not.toBeInTheDocument()
+    fillRequired()
+    pickHero(container, new File(['x'], 'photo.png', { type: 'image/png' }), null)
+    const field = screen.getByLabelText(/Describe the main image/)
+    expect(field).toBeRequired()
+    expect(field).toHaveAttribute('maxLength', '250')
+    expect(document.getElementById(field.getAttribute('aria-describedby'))).toHaveTextContent(/readers who cannot see it/)
+    fireEvent.change(field, { target: { value: '   ' } })
+    fireEvent.click(submitButton())
+    expect(await screen.findByText('Describe the main image for readers who cannot see it.')).toBeInTheDocument()
+    expect(upload.fn).not.toHaveBeenCalled()
+    expect(insert).not.toHaveBeenCalled()
+    // Spaces are tidied before sending, as the database stores it.
+    fireEvent.change(field, { target: { value: '  A nurse   vaccinating\ta child ' } })
+    fireEvent.click(submitButton())
+    await screen.findByText(/Submitted!/)
+    expect(insert.mock.calls[0][0].heroImageAlt).toBe('A nurse vaccinating a child')
+  })
+
+  it('removing the image removes its description; a new image starts with an empty one (A89)', async () => {
+    const { container } = await openComposer()
+    pickHero(container, new File(['x'], 'photo.png', { type: 'image/png' }), 'The first photo')
+    expect(screen.getByLabelText(/Describe the main image/)).toHaveValue('The first photo')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove main image' }))
+    expect(screen.queryByLabelText(/Describe the main image/)).not.toBeInTheDocument()
+    pickHero(container, new File(['y'], 'other.png', { type: 'image/png' }), null)
+    expect(screen.getByLabelText(/Describe the main image/)).toHaveValue('')
   })
 
   it('refuses a non-image at once, without a preview', async () => {
     const { container } = await openComposer()
     pickHero(container, new File(['<html>'], 'page.html', { type: 'text/html' }))
     expect(screen.getByText(/Choose an image file/)).toHaveAttribute('role', 'status')
-    expect(screen.queryByAltText('Main image')).not.toBeInTheDocument()
+    expect(container.querySelector('img[src="blob:preview"]')).toBeNull()
   })
 
   it('stops before saving when the hero image cannot be used, so the writer can replace it', async () => {
@@ -332,7 +369,7 @@ describe('News submission', () => {
     fireEvent.click(submitButton())
     await screen.findByText(/Submitted!/)
     expect(toastShow).toHaveBeenCalledWith('Hero image upload failed, submitting without image.', { type: 'warning' })
-    expect(insert.mock.calls[0][0].heroImageUrl).toBeNull()
+    expect(insert.mock.calls[0][0]).toMatchObject({ heroImageUrl: null, heroImageAlt: null })
   })
 })
 
@@ -374,6 +411,30 @@ describe('News composer: editing, checks and drafts (Phase 2)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Resubmit for review' }))
     expect(await screen.findByText(/Resubmitted\. Your story is back in the review queue\./)).toBeInTheDocument()
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', expectedVersion: 3, body: 'Source: NCDC weekly report.', contactPhone: '0801' }))
+  })
+
+  it('opens a story with its image description and sends it back; an older story\'s image must be described before saving (A89)', async () => {
+    const hero = `https://abc.supabase.co/storage/v1/object/public/news-images/${ALICE}/1733330000000-ab12cd.jpg`
+    vi.spyOn(newsRepository, 'getMyDraft').mockResolvedValue(draftOf({ hero_image_url: hero, hero_image_alt: 'A nurse at a Kano clinic' }))
+    const save = vi.spyOn(newsRepository, 'updateMyArticle').mockResolvedValue({ status: 'pending', content_version: 4 })
+    await openWithSubmissions([{ id: 'n1', headline: 'Kano measles story', status: 'rejected', content_version: 3 }])
+    fireEvent.click(screen.getByRole('button', { name: /Edit and resubmit/ }))
+    expect(await screen.findByLabelText(/Describe the main image/)).toHaveValue('A nurse at a Kano clinic')
+    fireEvent.click(screen.getByRole('button', { name: 'Resubmit for review' }))
+    await screen.findByText(/Resubmitted/)
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ heroImageUrl: hero, heroImageAlt: 'A nurse at a Kano clinic' }))
+  })
+
+  it('a story sent before descriptions existed is asked for one when edited (A89)', async () => {
+    const hero = `https://abc.supabase.co/storage/v1/object/public/news-images/${ALICE}/1733330000000-ab12cd.jpg`
+    vi.spyOn(newsRepository, 'getMyDraft').mockResolvedValue(draftOf({ hero_image_url: hero }))
+    const save = vi.spyOn(newsRepository, 'updateMyArticle').mockResolvedValue({ status: 'pending', content_version: 4 })
+    await openWithSubmissions([{ id: 'n1', headline: 'Kano measles story', status: 'rejected', content_version: 3 }])
+    fireEvent.click(screen.getByRole('button', { name: /Edit and resubmit/ }))
+    expect(await screen.findByLabelText(/Describe the main image/)).toHaveValue('')
+    fireEvent.click(screen.getByRole('button', { name: 'Resubmit for review' }))
+    expect(await screen.findByText('Describe the main image for readers who cannot see it.')).toBeInTheDocument()
+    expect(save).not.toHaveBeenCalled()
   })
 
   it('explains a conflict when an editor changed the story meanwhile, keeping the writing', async () => {

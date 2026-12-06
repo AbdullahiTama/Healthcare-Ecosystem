@@ -87,8 +87,9 @@ const businessAuthor = (b) => ({
 })
 
 const NEWS_COLUMNS = 'id,headline,subtitle,body,hero_image_url,status,published_at,created_at,author_id,posting_as_business_id'
-// Added by later migrations: asked for, and read without them if the database does not have them yet (publicData).
-const NEWS_OPTIONAL = 'updated_at,seo_title,seo_description,seo_keywords'
+// Added by later migrations, in steps (20270306 SEO, then 20270308 main image description): asked for, and read
+// without the newest step the database does not have yet (publicData).
+const NEWS_OPTIONAL = ['updated_at,seo_title,seo_description,seo_keywords', 'hero_image_alt']
 const RELATED_COLUMNS = 'id,headline,published_at,created_at'
 
 // Other published stories to link at the end of one: the same lead writer's latest first, then the newest (D20).

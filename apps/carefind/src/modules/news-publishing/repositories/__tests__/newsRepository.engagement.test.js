@@ -43,14 +43,67 @@ describe('newsRepository engagement', () => {
     expect(client.rpc).toHaveBeenCalledTimes(1)
   })
 
-  it('getComments names the profiles foreign key (news_comments has two: an unnamed embed is ambiguous)', async () => {
-    const { client, q } = fakeClient({ rows: { data: [{ id: 'c1' }], error: null } })
-    expect(await createNewsRepository({ client }).getComments('n1')).toEqual([{ id: 'c1' }])
-    const cols = q.select.mock.calls[0][0]
-    expect(cols).toContain('profiles!news_comments_user_id_fkey(')
-    expect(cols).toContain('parent_id')
-    expect(cols).not.toMatch(/hidden_/)
-    expect(q.eq).toHaveBeenCalledWith('news_id', 'n1')
+  describe('getComments: one page of threads (A87)', () => {
+    // Two queries: the page of top-level comments, then the replies to those comments.
+    function pagingClient(topRows, replyRows = [], { topError = null, replyError = null } = {}) {
+      const queries = []
+      const make = () => {
+        const q = { calls: [] }
+        for (const m of ['select', 'eq', 'is', 'or', 'order', 'limit', 'in']) q[m] = vi.fn((...a) => { q.calls.push([m, ...a]); return q })
+        q.then = (resolve) => resolve(queries.indexOf(q) === 0 ? { data: topRows, error: topError } : { data: replyRows, error: replyError })
+        queries.push(q)
+        return q
+      }
+      return { client: { from: vi.fn(make) }, queries }
+    }
+    const tops = (n, from = 0) => Array.from({ length: n }, (_, i) => ({ id: `c${from + i}`, created_at: `2026-12-0${1 + Math.floor((from + i) / 10)}T10:00:${String((from + i) % 60).padStart(2, '0')}.123456+00:00`, parent_id: null }))
+
+    it('asks for one more than a page of top-level comments, oldest first with the id as tie-break, then their replies', async () => {
+      const top = tops(21)
+      const { client, queries } = pagingClient(top, [{ id: 'r1', parent_id: 'c0' }])
+      const page = await createNewsRepository({ client }).getComments('n1')
+      expect(page.hasMore).toBe(true)
+      expect(page.rows.map((r) => r.id)).toEqual([...top.slice(0, 20).map((t) => t.id), 'r1'])
+      expect(page.cursor).toEqual({ created_at: top[19].created_at, id: 'c19' })
+      const [first, second] = queries
+      expect(first.calls).toEqual(expect.arrayContaining([['eq', 'news_id', 'n1'], ['is', 'parent_id', null],
+        ['order', 'created_at', { ascending: true }], ['order', 'id', { ascending: true }], ['limit', 21]]))
+      expect(first.calls.some((c) => c[0] === 'or')).toBe(false)
+      expect(second.in).toHaveBeenCalledWith('parent_id', top.slice(0, 20).map((t) => t.id))
+      // The embed names its foreign key: news_comments has two to profiles (A84); moderation columns are not read.
+      const cols = first.select.mock.calls[0][0]
+      expect(cols).toContain('profiles!news_comments_user_id_fkey(')
+      expect(cols).toContain('parent_id')
+      expect(cols).not.toMatch(/hidden_/)
+    })
+
+    it('the next page starts after the cursor, quoted for PostgREST; the last page says so', async () => {
+      const cursor = { created_at: '2026-12-02T10:00:19.123456+00:00', id: 'c19' }
+      const { client, queries } = pagingClient(tops(3, 20))
+      const page = await createNewsRepository({ client }).getComments('n1', { after: cursor })
+      expect(queries[0].or).toHaveBeenCalledWith('created_at.gt."2026-12-02T10:00:19.123456+00:00",and(created_at.eq."2026-12-02T10:00:19.123456+00:00",id.gt.c19)')
+      expect(page.hasMore).toBe(false)
+      expect(page.cursor.id).toBe('c22')
+    })
+
+    it('exactly a page of comments and no more: the last page (no extra row came back)', async () => {
+      const { client } = pagingClient(tops(20))
+      const page = await createNewsRepository({ client }).getComments('n1')
+      expect([page.hasMore, page.rows.length, page.cursor.id]).toEqual([false, 20, 'c19'])
+    })
+
+    it('no top-level comments: no replies query, the cursor stays', async () => {
+      const after = { created_at: 'x', id: 'c1' }
+      const { client, queries } = pagingClient([])
+      expect(await createNewsRepository({ client }).getComments('n1', { after })).toEqual({ rows: [], hasMore: false, cursor: after })
+      expect(queries).toHaveLength(1)
+    })
+
+    it('throws when either query fails', async () => {
+      const down = new Error('down')
+      await expect(createNewsRepository({ client: pagingClient(null, [], { topError: down }).client }).getComments('n1')).rejects.toBe(down)
+      await expect(createNewsRepository({ client: pagingClient(tops(1), null, { replyError: down }).client }).getComments('n1')).rejects.toBe(down)
+    })
   })
 
   it('the list and the article read the engagement counts', async () => {

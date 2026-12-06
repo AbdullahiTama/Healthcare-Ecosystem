@@ -1,6 +1,6 @@
 // The story body for server-rendered pages (articleHtml.js): the blocks in order, safely.
 import { describe, it, expect } from 'vitest'
-import { articleBodyHtml, articleWordCount } from './articleHtml.js'
+import { articleBodyHtml, articleWordCount, withoutTitleLine } from './articleHtml.js'
 import { renderArticleHtml } from './articleFormat.js'
 
 const UID = '1c6f2c4e-1111-4222-8333-944455556666'
@@ -66,3 +66,30 @@ describe('articleWordCount', () => {
     expect(articleWordCount('')).toBe(0)
   })
 })
+
+describe('withoutTitleLine (feed article posts, A90)', () => {
+  const textOf = (blocks) => blocks.map((b) => b.content ?? `[${b.type}]`)
+  it('drops the opening line when, as plain text, it is the title; the rest of the block stays', () => {
+    const out = withoutTitleLine(body({ id: 1, type: 'text', content: '**Movement Is Medicine at Every Age**\nWalk daily.\n\nRest too.' }, { id: 2, type: 'text', content: 'More.' }), 'Movement Is Medicine at Every Age')
+    expect(textOf(out)).toEqual(['Walk daily.\n\nRest too.', 'More.'])
+  })
+  it('a heading line counts; a block that held only the title goes', () => {
+    const out = withoutTitleLine(body({ id: 1, type: 'text', content: '\n# Clean water saves lives\n' }, { id: 2, type: 'text', content: 'Boil it.' }), 'Clean water saves lives')
+    expect(textOf(out)).toEqual(['Boil it.'])
+  })
+  it('keeps everything when the title was cut short, taken from a sentence, or the post opens with a drawing', () => {
+    const long = body({ id: 1, type: 'text', content: 'Short. Then a much longer second sentence follows here.' })
+    expect(withoutTitleLine(long, 'Short.')).toHaveLength(1)
+    expect(withoutTitleLine(long, 'Short.')[0].content).toMatch(/^Short\./)
+    const cut = body({ id: 1, type: 'text', content: 'A'.repeat(120) + '\nBody' })
+    expect(withoutTitleLine(cut, 'A'.repeat(89) + '…')[0].content).toMatch(/^A{120}\n/)
+    const drawn = body({ id: 1, type: 'drawing', strokes: [], caption: 'Hand washing steps' }, { id: 2, type: 'text', content: 'Hand washing steps\nWet hands.' })
+    expect(textOf(withoutTitleLine(drawn, 'Hand washing steps'))).toEqual(['[drawing]', 'Hand washing steps\nWet hands.'])
+  })
+  it('works on plain-text posts (no block array) and empty input', () => {
+    expect(textOf(withoutTitleLine('Title line here, long enough\nBody text.', 'Title line here, long enough'))).toEqual(['Body text.'])
+    expect(withoutTitleLine('', 'x')).toEqual([])
+    expect(textOf(withoutTitleLine('Only body', ''))).toEqual(['Only body'])
+  })
+})
+

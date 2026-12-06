@@ -291,7 +291,7 @@ function NewsArticle() {
       {article.hero_image_url && (
         <figure style={{ margin: '0 0 20px 0' }}>
           {/* The page's main image: loaded first (fetchpriority), never lazily. */}
-          <img src={article.hero_image_url} alt={article.headline} fetchpriority="high" decoding="async" style={{ width: '100%', height: 'auto', display: 'block' }} />
+          <img src={article.hero_image_url} alt={article.hero_image_alt || ''} fetchpriority="high" decoding="async" style={{ width: '100%', height: 'auto', display: 'block' }} />
         </figure>
       )}
 

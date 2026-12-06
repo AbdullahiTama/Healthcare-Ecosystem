@@ -16,6 +16,14 @@ const repo = vi.hoisted(() => ({
   moderateNewsComment: vi.fn(),
 }))
 vi.mock('../repositories/contentRepository', () => ({ contentRepository: repo }))
+// A reload starts in hooks/queries.js with a dynamic import, which vitest sometimes resolves to the real repository
+// rather than the mock above; the real one would then fail (no admin session) and replace the screen with an error,
+// sooner or later depending on load. Its transport never answers here, so a leaked reload stays pending, like the
+// reloads these tests hold open on purpose.
+vi.mock('../repositories/transport.js', () => {
+  const pending = () => new Promise(() => {})
+  return { adminTransport: { api: vi.fn(pending), query: vi.fn(pending) } }
+})
 vi.mock('../../../config/supabaseClient', () => ({
   supabase: { auth: { getSession: vi.fn(async () => ({ data: { session: { user: { id: 'e0000000-0000-4000-8000-00000000000e' } } } })) } },
 }))
@@ -518,5 +526,84 @@ describe('Search and social (Phase 5)', () => {
     fireEvent.change(screen.getByLabelText('Search title (optional)'), { target: { value: 'A fine search title' } })
     fireEvent.click(within(panel()).getByRole('button', { name: 'Save' }))
     expect(await within(panel()).findByRole('alert')).toHaveTextContent('too short')
+  })
+})
+
+describe('Main image description (Phase 6, A89)', () => {
+  const HERO = `https://abc.supabase.co/storage/v1/object/public/news-images/${AUTHOR}/1733330000000-ab12cd.jpg`
+  const NEW_HERO = 'https://abc.supabase.co/storage/v1/object/public/news-images/e0000000-0000-4000-8000-00000000000e/1733330000001-ef34gh.jpg'
+  const openEdit = async () => {
+    await openStory()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    await screen.findByLabelText(/Headline/)
+  }
+
+  it('before the database update (no such column), shows no description and never sends one', async () => {
+    repo.getNewsDetail.mockResolvedValue(detail({ hero_image_url: HERO }))
+    await openStory()
+    expect(screen.queryByText(/image description/i)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(await screen.findByLabelText(/Headline/), { target: { value: 'New clinic opens in Kano' } })
+    expect(screen.queryByLabelText(/Describe the main image/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(repo.saveNews).toHaveBeenCalledWith(ID, { fields: { headline: 'New clinic opens in Kano' }, expectedVersion: 2 }))
+  })
+
+  it('shows the description under the image, as its alt text, and saves a change to it alone', async () => {
+    repo.getNewsDetail.mockResolvedValue(detail({ hero_image_url: HERO, hero_image_alt: 'A nurse at a Kano clinic' }))
+    await openStory()
+    // The story's own image and the share-card preview (newsSeo shareImage) are both described by it.
+    expect(screen.getAllByRole('img', { name: 'A nurse at a Kano clinic' }).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('Image description: A nurse at a Kano clinic')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    const field = await screen.findByLabelText(/Describe the main image/)
+    expect(field).toHaveValue('A nurse at a Kano clinic')
+    expect(field).toHaveAttribute('maxLength', '250')
+    fireEvent.change(field, { target: { value: 'A nurse vaccinating a child' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(repo.saveNews).toHaveBeenCalledWith(ID, { fields: { hero_image_alt: 'A nurse vaccinating a child' }, expectedVersion: 2 }))
+  })
+
+  it('an older story without one says so, and can still be edited elsewhere or published as it is', async () => {
+    repo.getNewsDetail.mockResolvedValue(detail({ hero_image_url: HERO, hero_image_alt: null }))
+    await openStory()
+    expect(screen.getByText(/No image description/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(await screen.findByLabelText(/Headline/), { target: { value: 'New clinic opens in Kano' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(repo.saveNews).toHaveBeenCalledWith(ID, { fields: { headline: 'New clinic opens in Kano' }, expectedVersion: 2 }))
+  })
+
+  it('a description cannot be emptied while the image stays (checked before sending)', async () => {
+    repo.getNewsDetail.mockResolvedValue(detail({ hero_image_url: HERO, hero_image_alt: 'A nurse at a Kano clinic' }))
+    await openEdit()
+    fireEvent.change(screen.getByLabelText(/Describe the main image/), { target: { value: '  ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Describe the main image for readers who cannot see it.')
+    expect(repo.saveNews).not.toHaveBeenCalled()
+  })
+
+  it('a replaced image starts with an empty description, which must be written before saving', async () => {
+    const { uploadNewsImageFile } = await import('../../news-publishing/newsImageUpload.js')
+    uploadNewsImageFile.mockResolvedValue({ url: NEW_HERO, path: 'x', width: 1, height: 1 })
+    repo.getNewsDetail.mockResolvedValue(detail({ hero_image_url: HERO, hero_image_alt: 'A nurse at a Kano clinic' }))
+    await openEdit()
+    fireEvent.change(screen.getByLabelText('Choose a main image'), { target: { files: [new File(['x'], 'new.jpg', { type: 'image/jpeg' })] } })
+    await waitFor(() => expect(screen.getByLabelText(/Describe the main image/)).toHaveValue(''))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Describe the main image')
+    expect(repo.saveNews).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText(/Describe the main image/), { target: { value: 'The clinic from outside' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(repo.saveNews).toHaveBeenCalledWith(ID, { fields: { hero_image_url: NEW_HERO, hero_image_alt: 'The clinic from outside' }, expectedVersion: 2 }))
+  })
+
+  it('removing the image removes its description too', async () => {
+    repo.getNewsDetail.mockResolvedValue(detail({ hero_image_url: HERO, hero_image_alt: 'A nurse at a Kano clinic' }))
+    await openEdit()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove main image' }))
+    expect(screen.queryByLabelText(/Describe the main image/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(repo.saveNews).toHaveBeenCalledWith(ID, { fields: { hero_image_url: '', hero_image_alt: '' }, expectedVersion: 2 }))
   })
 })

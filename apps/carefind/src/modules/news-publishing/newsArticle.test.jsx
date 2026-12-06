@@ -88,6 +88,8 @@ const state = (over = {}) => ({
   liked: false, bookmarked: false, reposted: false, ...over,
 })
 const dbError = (message, code = 'P0001') => Object.assign(new Error(message), { code })
+// One page of comments as newsRepository.getComments returns it (A87).
+const commentPage = (rows, hasMore = false, cursor = null) => ({ rows, hasMore, cursor })
 const comment = (over) => ({
   news_id: 'art-1', parent_id: null, deleted_at: null, created_at: '2026-08-02T10:00:00Z', user_id: 'u9',
   profiles: { full_name: 'Grace Bello' }, ...over,
@@ -104,7 +106,7 @@ beforeEach(() => {
   repo.getMoreApprovedNews.mockResolvedValue([])
   repo.recordView.mockResolvedValue({ counted: true, view_count: 6 })
   repo.getEngagement.mockResolvedValue(state())
-  repo.getComments.mockResolvedValue([])
+  repo.getComments.mockResolvedValue(commentPage([]))
   repo.recordShare.mockResolvedValue({ counted: true, share_count: 2 })
   shareMocks.shareOrCopy.mockResolvedValue('copied')
   auth.user = null
@@ -172,7 +174,7 @@ describe('NewsArticle route /news/:id', () => {
   })
 
   it('renders comment bodies through markdown instead of raw content', async () => {
-    repo.getComments.mockResolvedValue([comment({ id: 'c1', content: 'Some **bold text** and a [link](https://x.test)' })])
+    repo.getComments.mockResolvedValue(commentPage([comment({ id: 'c1', content: 'Some **bold text** and a [link](https://x.test)' })]))
     await open('/news/art-1?comments=1')
     const bold = await screen.findByText('bold text')
     expect(bold.tagName).toBe('STRONG')
@@ -351,13 +353,112 @@ describe('NewsArticle: shares', () => {
   })
 })
 
+describe('NewsArticle: comment paging (A87)', () => {
+  const threadsIn = (top) => within(top).getAllByRole('listitem').filter((li) => li.parentElement === top)
+  const CURSOR = { created_at: '2026-08-02T10:01:00Z', id: 'c2' }
+
+  it('shows the first page with "Show more comments"; the next page continues after the cursor, without repeats', async () => {
+    repo.getComments
+      .mockResolvedValueOnce(commentPage([
+        comment({ id: 'c1', content: 'One', created_at: '2026-08-02T10:00:00Z' }),
+        comment({ id: 'c2', content: 'Two', created_at: '2026-08-02T10:01:00Z' }),
+        comment({ id: 'r1', parent_id: 'c1', content: 'Reply to one', created_at: '2026-08-02T10:05:00Z' }),
+      ], true, CURSOR))
+      .mockResolvedValueOnce(commentPage([
+        comment({ id: 'c2', content: 'Two', created_at: '2026-08-02T10:01:00Z' }),   // already shown: not repeated
+        comment({ id: 'c3', content: 'Three', created_at: '2026-08-02T10:02:00Z' }),
+      ], false, { created_at: '2026-08-02T10:02:00Z', id: 'c3' }))
+    await open('/news/art-1?comments=1')
+    const top = await screen.findByRole('list', { name: 'Comments' })
+    expect(threadsIn(top)).toHaveLength(2)
+    expect(repo.getComments).toHaveBeenCalledWith('art-1')
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    await waitFor(() => expect(threadsIn(screen.getByRole('list', { name: 'Comments' }))).toHaveLength(3))
+    expect(repo.getComments).toHaveBeenLastCalledWith('art-1', { after: CURSOR })
+    expect(threadsIn(screen.getByRole('list', { name: 'Comments' })).map((li) => li.querySelector('div > div')?.textContent || li.textContent)
+      .join('|')).toMatch(/One.*\|.*Two.*\|.*Three/)
+    expect(screen.getByText('Reply to one')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show more comments' })).toBeNull()
+    expect(screen.getByText('1 more comment loaded.')).toBeInTheDocument()
+  })
+
+  it('each further page continues from the one before it (the cursor moves on)', async () => {
+    const at = (id, m) => ({ created_at: `2026-08-02T10:0${m}:00Z`, id })
+    repo.getComments
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c1', content: 'One', created_at: at('c1', 0).created_at })], true, at('c1', 0)))
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c2', content: 'Two', created_at: at('c2', 1).created_at })], true, at('c2', 1)))
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c3', content: 'Three', created_at: at('c3', 2).created_at })], false, at('c3', 2)))
+    await open('/news/art-1?comments=1')
+    await screen.findByText('One')
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    await screen.findByText('Two')
+    expect(repo.getComments).toHaveBeenLastCalledWith('art-1', { after: at('c1', 0) })
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    await screen.findByText('Three')
+    expect(repo.getComments).toHaveBeenLastCalledWith('art-1', { after: at('c2', 1) })
+    expect(screen.queryByRole('button', { name: 'Show more comments' })).toBeNull()
+  })
+
+  it('a comment posted before the next page loads stays, and the older ones arrive above it', async () => {
+    auth.user = { id: 'reader-1' }
+    repo.getComments
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c1', content: 'Oldest', created_at: '2026-08-02T10:00:00Z' })], true, { created_at: '2026-08-02T10:00:00Z', id: 'c1' }))
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c2', content: 'Middle', created_at: '2026-08-02T11:00:00Z' })], false, { created_at: '2026-08-02T11:00:00Z', id: 'c2' }))
+    repo.addComment.mockResolvedValue(comment({ id: 'mine', content: 'My new comment', user_id: 'reader-1', created_at: '2026-08-03T09:00:00Z' }))
+    await open('/news/art-1?comments=1')
+    await screen.findByText('Oldest')
+    fireEvent.change(screen.getByLabelText('Add a comment'), { target: { value: 'My new comment' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Post/ }))
+    await screen.findByText('My new comment')
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    await screen.findByText('Middle')
+    // The cursor is the last comment loaded from the server, not the one posted here.
+    expect(repo.getComments).toHaveBeenLastCalledWith('art-1', { after: { created_at: '2026-08-02T10:00:00Z', id: 'c1' } })
+    const text = screen.getByRole('list', { name: 'Comments' }).textContent
+    expect(text.indexOf('Oldest')).toBeLessThan(text.indexOf('Middle'))
+    expect(text.indexOf('Middle')).toBeLessThan(text.indexOf('My new comment'))
+  })
+
+  it('a failed next page says so and keeps the button; trying again works', async () => {
+    repo.getComments
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c1', content: 'One' })], true, CURSOR))
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c3', content: 'Three', created_at: '2026-08-02T10:02:00Z' })], false, null))
+    await open('/news/art-1?comments=1')
+    await screen.findByText('One')
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    expect(await screen.findByText('More comments could not be loaded. Try again.')).toBeInTheDocument()
+    expect(screen.getByText('One')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    expect(await screen.findByText('Three')).toBeInTheDocument()
+    expect(screen.queryByText('More comments could not be loaded. Try again.')).toBeNull()
+  })
+
+  it('while the next page loads, the button is busy and a second tap sends nothing', async () => {
+    let resolve
+    repo.getComments
+      .mockResolvedValueOnce(commentPage([comment({ id: 'c1', content: 'One' })], true, CURSOR))
+      .mockReturnValueOnce(new Promise((r) => { resolve = r }))
+    await open('/news/art-1?comments=1')
+    await screen.findByText('One')
+    fireEvent.click(screen.getByRole('button', { name: 'Show more comments' }))
+    const busy = await screen.findByRole('button', { name: 'Loading comments…' })
+    expect(busy).toBeDisabled()
+    expect(busy).toHaveAttribute('aria-busy', 'true')
+    fireEvent.click(busy)
+    expect(repo.getComments).toHaveBeenCalledTimes(2)
+    resolve(commentPage([], false, CURSOR))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Loading comments|Show more comments/ })).toBeNull())
+  })
+})
+
 describe('NewsArticle: comments and replies', () => {
   it('opens from the list link (?comments=1): loading, then the empty state', async () => {
     let resolve
     repo.getComments.mockReturnValue(new Promise((r) => { resolve = r }))
     await open('/news/art-1?comments=1')
     expect(screen.getByText('Loading comments…')).toBeInTheDocument()
-    resolve([])
+    resolve(commentPage([]))
     expect(await screen.findByText('Be the first to comment.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Log in to comment' })).toBeInTheDocument()
   })
@@ -372,7 +473,7 @@ describe('NewsArticle: comments and replies', () => {
   })
 
   it('a load failure says so and offers to try again', async () => {
-    repo.getComments.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce([comment({ id: 'c1', content: 'Back again' })])
+    repo.getComments.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(commentPage([comment({ id: 'c1', content: 'Back again' })]))
     await open('/news/art-1?comments=1')
     expect(await screen.findByText(/Comments could not be loaded/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -380,13 +481,13 @@ describe('NewsArticle: comments and replies', () => {
   })
 
   it('nests replies under their comment and keeps a removed comment that has replies as a placeholder', async () => {
-    repo.getComments.mockResolvedValue([
+    repo.getComments.mockResolvedValue(commentPage([
       comment({ id: 'c1', content: 'First thought', created_at: '2026-08-02T10:00:00Z' }),
       comment({ id: 'c2', content: '', deleted_at: '2026-08-02T12:00:00Z', created_at: '2026-08-02T11:00:00Z' }),
       comment({ id: 'r1', parent_id: 'c1', content: 'A reply', created_at: '2026-08-02T10:30:00Z', profiles: { full_name: 'Musa Ali' } }),
       comment({ id: 'r2', parent_id: 'c2', content: 'Reply to removed', created_at: '2026-08-02T11:30:00Z' }),
       comment({ id: 'c3', content: '', deleted_at: '2026-08-02T13:00:00Z', created_at: '2026-08-02T12:30:00Z' }),
-    ])
+    ]))
     await open('/news/art-1?comments=1')
     const top = await screen.findByRole('list', { name: 'Comments' })
     const threads = within(top).getAllByRole('listitem').filter((li) => li.parentElement === top)
@@ -442,10 +543,10 @@ describe('NewsArticle: comments and replies', () => {
 
   it('replies to a comment (a reply to a reply goes to the top comment)', async () => {
     auth.user = { id: 'reader-1' }
-    repo.getComments.mockResolvedValue([
+    repo.getComments.mockResolvedValue(commentPage([
       comment({ id: 'c1', content: 'First thought' }),
       comment({ id: 'r1', parent_id: 'c1', content: 'A reply', profiles: { full_name: 'Musa Ali' }, created_at: '2026-08-02T10:30:00Z' }),
-    ])
+    ]))
     repo.addComment.mockResolvedValue(comment({ id: 'r2', parent_id: 'c1', content: 'Agreed', user_id: 'reader-1', created_at: '2026-08-02T11:00:00Z' }))
     await open('/news/art-1?comments=1')
     fireEvent.click(await screen.findByRole('button', { name: 'Reply to Musa Ali' }))
@@ -460,11 +561,11 @@ describe('NewsArticle: comments and replies', () => {
 
   it('deletes the reader’s own comment after confirming; one with replies stays as a placeholder', async () => {
     auth.user = { id: 'reader-1' }
-    repo.getComments.mockResolvedValue([
+    repo.getComments.mockResolvedValue(commentPage([
       comment({ id: 'c1', content: 'Mine', user_id: 'reader-1' }),
       comment({ id: 'r1', parent_id: 'c1', content: 'Their reply', created_at: '2026-08-02T10:30:00Z' }),
       comment({ id: 'c2', content: 'Also mine', user_id: 'reader-1', created_at: '2026-08-02T11:00:00Z' }),
-    ])
+    ]))
     await open('/news/art-1?comments=1', { ...article, comment_count: 3 })
     const mine = await screen.findAllByRole('button', { name: 'Delete your comment' })
     expect(mine).toHaveLength(2)
@@ -486,7 +587,7 @@ describe('NewsArticle: comments and replies', () => {
 
   it('a failed delete keeps the comment and says so', async () => {
     auth.user = { id: 'reader-1' }
-    repo.getComments.mockResolvedValue([comment({ id: 'c1', content: 'To delete', user_id: 'reader-1' })])
+    repo.getComments.mockResolvedValue(commentPage([comment({ id: 'c1', content: 'To delete', user_id: 'reader-1' })]))
     repo.deleteComment.mockRejectedValue(new Error('network'))
     await open('/news/art-1?comments=1')
     fireEvent.click(await screen.findByRole('button', { name: 'Delete your comment' }))
@@ -496,7 +597,7 @@ describe('NewsArticle: comments and replies', () => {
   })
 
   it('offers no reply or delete to signed-out readers', async () => {
-    repo.getComments.mockResolvedValue([comment({ id: 'c1', content: 'Hello' })])
+    repo.getComments.mockResolvedValue(commentPage([comment({ id: 'c1', content: 'Hello' })]))
     await open('/news/art-1?comments=1')
     await screen.findByText('Hello')
     expect(screen.queryByRole('button', { name: /reply to/i })).toBeNull()
@@ -628,7 +729,17 @@ describe('NewsArticle: address, structure and related stories (Phase 5)', () => 
     const times = document.querySelectorAll('time')
     expect([...times].map((t) => t.getAttribute('datetime'))).toEqual(['2026-08-01T00:00:00.000Z'])
     expect(screen.queryByText(/Updated/)).toBeNull()
-    expect(screen.getByRole('img', { name: 'Test headline on malaria' })).toHaveAttribute('fetchpriority', 'high')
+    // A story from before image descriptions: the main image is decorative (empty alt) rather than a second
+    // reading of the headline just above it (A89).
+    const hero = document.querySelector('figure img')
+    expect(hero).toHaveAttribute('alt', '')
+    expect(hero).toHaveAttribute('fetchpriority', 'high')
+  })
+
+  it('the main image is described by the writer\'s description when the story has one (A89)', async () => {
+    repo.getArticleById.mockResolvedValue({ ...story, hero_image_alt: 'A nurse vaccinating a child at a Kano clinic' })
+    renderAt(CANONICAL)
+    expect(await screen.findByRole('img', { name: 'A nurse vaccinating a child at a Kano clinic' })).toHaveAttribute('fetchpriority', 'high')
   })
 
   it('shows "Updated" when the story changed on a later day, not for a same-day change', async () => {

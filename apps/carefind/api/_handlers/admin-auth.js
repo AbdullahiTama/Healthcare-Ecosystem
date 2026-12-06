@@ -544,6 +544,10 @@ async function handleRequest(req, res) {
     if (code === '22023' && /cannot be changed here: seo_/.test(message)) {
       return { status: 400, error: 'Search and social settings are not available yet: the database update for them has not been applied.' }
     }
+    // The main image's description before carefind_20270308_news_hero_alt is applied.
+    if (code === '22023' && /cannot be changed here: hero_image_alt/.test(message)) {
+      return { status: 400, error: 'Image descriptions are not available yet: the database update for them has not been applied.' }
+    }
     if (code === 'P0001' || code === '22023') return { status: 400, error: message }
     if (code === '23514') return { status: 400, error: 'One of the fields is too long or empty. Check the headline, summary and article.' }
     console.error('[admin-auth] news review failed:', code, message)
@@ -703,10 +707,11 @@ async function handleRequest(req, res) {
   }
 
   // update_news / approve_news / reject_news: one review step. `fields` may hold headline, subtitle, body,
-  // hero_image_url, contributors (co-author ids in byline order) and the search and social fields seo_title,
-  // seo_description (text or null) and seo_keywords (a list of text, or null) only; `expectedVersion` refuses the
-  // write if the author changed the story (or its co-authors) in the meantime. The database normalises and checks
-  // the SEO values (news_seo_problem, carefind_20270306_news_seo.sql); only their types are checked here.
+  // hero_image_url, hero_image_alt (the main image's description, text or null), contributors (co-author ids in
+  // byline order) and the search and social fields seo_title, seo_description (text or null) and seo_keywords (a list
+  // of text, or null) only; `expectedVersion` refuses the write if the author changed the story (or its co-authors) in
+  // the meantime. The database normalises and checks these values (news_seo_problem, carefind_20270306_news_seo.sql;
+  // news_hero_alt_problem, carefind_20270308_news_hero_alt.sql); only their types are checked here.
   if (action === 'update_news' || action === 'approve_news' || action === 'reject_news') {
     const gate = await requireNewsEditor()
     if (gate.status) return res.status(gate.status).json({ error: gate.error })
@@ -714,7 +719,7 @@ async function handleRequest(req, res) {
     if (!NEWS_UUID_RE.test(String(id || ''))) return res.status(400).json({ error: 'A valid story id is required' })
     const allowed = ['headline', 'subtitle', 'body', 'hero_image_url']
     const given = fields && typeof fields === 'object' && !Array.isArray(fields) ? fields : {}
-    const SEO_TEXT = ['seo_title', 'seo_description']
+    const SEO_TEXT = ['seo_title', 'seo_description', 'hero_image_alt']
     const extra = Object.keys(given).filter((k) => !allowed.includes(k) && k !== 'contributors' && !SEO_TEXT.includes(k) && k !== 'seo_keywords')
     if (extra.length) return res.status(400).json({ error: `This field cannot be changed here: ${extra[0]}` })
     const p_fields = {}

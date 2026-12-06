@@ -1,6 +1,7 @@
 import { supabase } from '../../../config/supabaseClient'
 import { pickerItem } from '../../../lib/newsAuthors.js'
 import { pickRelated } from '../../../lib/seo/newsSeo.js'
+import { isMissingColumn } from '../../../lib/dbErrors.js'
 
 // Co-authors in byline order, with the profile fields a byline shows (news_contributors, RLS: published stories, or
 // the caller's own). One foreign key to profiles, so the embed is unambiguous.
@@ -13,7 +14,28 @@ const ENGAGEMENT_COLS = 'like_count, comment_count, share_count, repost_count, v
 // database answers "column does not exist" (42703); the story is then read without them and the page uses the
 // generated values, so the article never breaks on the missing columns.
 const SEO_COLS = 'seo_title, seo_description, seo_keywords'
-const isMissingColumn = (error) => error?.code === '42703' || /column .* does not exist/i.test(error?.message || '')
+// The main image's description (carefind_20270308_news_hero_alt.sql), read the same way, a step after the SEO columns:
+// each step is dropped in turn while the database does not have it yet.
+const OPTIONAL_STEPS = [`${SEO_COLS}, hero_image_alt, `, `${SEO_COLS}, `, '']
+
+// A writer's function called with the main image's description. Before carefind_20270308 the function has no
+// p_hero_image_alt and PostgREST cannot find it (PGRST202); the call is then made again without it, so writing keeps
+// working and the description waits for the migration (there is nowhere to keep it until then). The database rule
+// that a main image needs a description arrives with the same migration, so the retry can never skip it.
+async function rpcWithHeroAlt(client, fn, params, heroImageAlt) {
+  const alt = typeof heroImageAlt === 'string' && heroImageAlt.trim() ? heroImageAlt : null
+  if (!alt) return client.rpc(fn, params)
+  const res = await client.rpc(fn, { ...params, p_hero_image_alt: alt })
+  if (res.error?.code === 'PGRST202') {
+    console.warn(`[news] ${fn} does not take a main image description yet (carefind_20270308 not applied); saved without it`)
+    return client.rpc(fn, params)
+  }
+  return res
+}
+
+// Comment threads per page (A87). Today's largest story has 19 comments, so most stories load in one page.
+export const COMMENT_PAGE_SIZE = 20
+const COMMENT_COLS = 'id, news_id, content, created_at, user_id, parent_id, deleted_at, profiles!news_comments_user_id_fkey(full_name, display_name, avatar_url, is_verified, specialty, verification_label)'
 
 export function createNewsRepository({ client = supabase } = {}) {
   return {
@@ -58,9 +80,10 @@ export function createNewsRepository({ client = supabase } = {}) {
 
     // Saves the author's edit of a pending or rejected story; a rejected one goes back to the queue. Refused when
     // the story changed since it was opened (expectedVersion), or once it is published (update_my_news).
-    // contributors: co-author ids in byline order; undefined leaves the list as it is.
-    async updateMyArticle({ id, expectedVersion, headline, subtitle, body, heroImageUrl, contactPhone, contactEmail, contributors }) {
-      const { data, error } = await client.rpc('update_my_news', {
+    // contributors: co-author ids in byline order; undefined leaves the list as it is. heroImageAlt: the main image's
+    // description, required by the database when the image or its description changes (carefind_20270308).
+    async updateMyArticle({ id, expectedVersion, headline, subtitle, body, heroImageUrl, heroImageAlt, contactPhone, contactEmail, contributors }) {
+      const { data, error } = await rpcWithHeroAlt(client, 'update_my_news', {
         p_id: id,
         p_expected_version: expectedVersion,
         p_headline: headline,
@@ -70,15 +93,15 @@ export function createNewsRepository({ client = supabase } = {}) {
         p_contact_phone: contactPhone,
         p_contact_email: contactEmail,
         p_contributors: contributors === undefined ? null : contributors,
-      })
+      }, heroImageAlt)
       if (error) throw error
       return data
     },
 
     // A new story and its co-authors, saved together or not at all (submit_news). Every rule of a submission is
     // applied by the database; a refusal explains itself in words meant for the writer.
-    async submitArticle({ headline, subtitle, body, heroImageUrl, contactPhone, contactEmail, contributors = [] }) {
-      const { data, error } = await client.rpc('submit_news', {
+    async submitArticle({ headline, subtitle, body, heroImageUrl, heroImageAlt, contactPhone, contactEmail, contributors = [] }) {
+      const { data, error } = await rpcWithHeroAlt(client, 'submit_news', {
         p_headline: headline,
         p_subtitle: subtitle,
         p_body: body,
@@ -86,7 +109,7 @@ export function createNewsRepository({ client = supabase } = {}) {
         p_contact_phone: contactPhone,
         p_contact_email: contactEmail,
         p_contributors: contributors,
-      })
+      }, heroImageAlt)
       if (error) throw error
       return data
     },
@@ -118,10 +141,13 @@ export function createNewsRepository({ client = supabase } = {}) {
         .select(`id, headline, subtitle, body, hero_image_url, published_at, created_at, updated_at, status, author_id, ${ENGAGEMENT_COLS}, ${extra}profiles!news_author_id_fkey(id, full_name, display_name, avatar_url, verification_label, specialty, is_verified), ${CREDITS}`)
         .eq('id', id)
         .maybeSingle()
-      let { data, error } = await read(`${SEO_COLS}, `)
-      if (error && isMissingColumn(error)) ({ data, error } = await read(''))
-      if (error) throw error
-      return data || null
+      let res
+      for (const extra of OPTIONAL_STEPS) {
+        res = await read(extra)
+        if (!res.error || !isMissingColumn(res.error)) break
+      }
+      if (res.error) throw res.error
+      return res.data || null
     },
 
     // Other published stories for the end of an article (D20): the same lead writer's latest first, then the newest;
@@ -220,16 +246,43 @@ export function createNewsRepository({ client = supabase } = {}) {
       return data
     },
 
-    // Visible comments of a story, oldest first; the screen nests replies under their comment. The profile embed names
+    // One page of a story's visible comments (A87): up to `limit` top-level comments, oldest first, each with all its
+    // replies (replies are one level deep), so a thread is never split across pages. Keyset paging on (created_at, id):
+    // `after` is the previous page's cursor, so comments posted or deleted meanwhile neither repeat nor go missing.
+    // Returns { rows, hasMore, cursor }; rows are flat, the screen nests them (threadComments). The profile embed names
     // its foreign key: news_comments has two to profiles, and an unnamed embed is ambiguous (CODE_AUDIT A84).
-    async getComments(newsId) {
-      const { data, error } = await client
+    async getComments(newsId, { after = null, limit = COMMENT_PAGE_SIZE } = {}) {
+      let top = client
         .from('news_comments')
-        .select('id, news_id, content, created_at, user_id, parent_id, deleted_at, profiles!news_comments_user_id_fkey(full_name, display_name, avatar_url, is_verified, specialty, verification_label)')
+        .select(COMMENT_COLS)
         .eq('news_id', newsId)
+        .is('parent_id', null)
+      if (after?.created_at && after?.id) {
+        // Quoted: timestamps contain "." and ":", which PostgREST reserves inside or().
+        top = top.or(`created_at.gt."${after.created_at}",and(created_at.eq."${after.created_at}",id.gt.${after.id})`)
+      }
+      const { data, error } = await top
         .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .limit(limit + 1)
       if (error) throw error
-      return data || []
+      const tops = (data || []).slice(0, limit)
+      let replies = []
+      if (tops.length) {
+        const res = await client
+          .from('news_comments')
+          .select(COMMENT_COLS)
+          .in('parent_id', tops.map((c) => c.id))
+          .order('created_at', { ascending: true })
+        if (res.error) throw res.error
+        replies = res.data || []
+      }
+      const last = tops[tops.length - 1]
+      return {
+        rows: [...tops, ...replies],
+        hasMore: (data || []).length > limit,
+        cursor: last ? { created_at: last.created_at, id: last.id } : after,
+      }
     },
 
     // Posts a comment, or a reply when parentId is given. The database trims and checks it and notifies the writer

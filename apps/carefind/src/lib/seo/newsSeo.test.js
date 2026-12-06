@@ -67,6 +67,11 @@ describe('shareImage', () => {
     expect(shareImage({ headline: 'H', hero_image_url: 'https://x.supabase.co/storage/v1/object/public/news-images/a.jpg' }))
       .toEqual({ url: 'https://x.supabase.co/storage/v1/object/public/news-images/a.jpg', alt: 'H' })
   })
+  it('the main image is described by its own description when the story has one (A89), cleaned', () => {
+    const hero = 'https://x.supabase.co/storage/v1/object/public/news-images/a.jpg'
+    expect(shareImage({ headline: 'H', hero_image_url: hero, hero_image_alt: ' A nurse \n at a clinic ' })).toEqual({ url: hero, alt: 'A nurse at a clinic' })
+    expect(shareImage({ headline: 'H', hero_image_url: hero, hero_image_alt: '   ' })).toEqual({ url: hero, alt: 'H' })
+  })
   it('else the first valid image in the story, with its own description and size', () => {
     const story = { headline: 'H', hero_image_url: 'http://insecure.example/a.jpg', body: body(
       { type: 'text', content: 'Intro' },

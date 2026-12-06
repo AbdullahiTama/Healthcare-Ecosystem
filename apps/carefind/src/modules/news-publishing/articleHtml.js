@@ -11,6 +11,7 @@
 // Pure module: no React, no DOM, no Supabase client.
 import { renderArticleHtml } from './articleFormat.js'
 import { newsImageUrl, parseArticleBlocks } from './articleBlocks.js'
+import { plainTextFromContent } from '../../lib/openGraph.js'
 
 const attr = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
@@ -33,6 +34,25 @@ export function articleBodyHtml(body, { imageBaseUrl, headingOffset = 1 } = {}) 
     if (typeof b.content === 'string' && b.content.trim()) out.push(renderArticleHtml(b.content, { headingOffset }))
   }
   return out.join('\n')
+}
+
+// A feed article post has no separate headline: its title is its opening line (titleFromContent), which the page
+// already shows as its <h1>. This returns the blocks with that line left out, so the title is not read twice. Only
+// when the story opens with text and that line, as plain text, is exactly the title: when the title was cut short or
+// taken from a sentence, the body is kept whole (repeating a line is better than losing one).
+export function withoutTitleLine(body, title) {
+  const blocks = parseArticleBlocks(body)
+  const want = String(title ?? '').replace(/\s+/g, ' ').trim()
+  const first = blocks.findIndex((b) => b.type === 'drawing' ? !!String(b.caption || '').trim() : b.type === 'image' || !!String(b.content || '').trim())
+  if (!want || first < 0 || blocks[first].type !== 'text') return blocks
+  const lines = blocks[first].content.split('\n')
+  const at = lines.findIndex((l) => l.trim())
+  if (plainTextFromContent(lines[at]) !== want) return blocks
+  const rest = lines.slice(at + 1).join('\n')
+  const out = blocks.slice()
+  if (rest.trim()) out[first] = { ...blocks[first], content: rest.replace(/^\s*\n/, '') }
+  else out.splice(first, 1)
+  return out
 }
 
 // Words a reader reads (schema.org wordCount): the text blocks and image captions, without markup.

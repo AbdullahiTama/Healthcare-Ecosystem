@@ -416,3 +416,36 @@ describe('search and social fields (Phase 5)', () => {
     expect(r.body.error).toMatch(/not available yet/)
   })
 })
+
+describe('the main image description (Phase 6, A89)', () => {
+  it('passes hero_image_alt to news_admin_review as given, with or without a new image (the database cleans and checks it)', async () => {
+    h.rpcResult.news_admin_review = { data: { id: ID, hero_image_alt: 'A nurse at a clinic' }, error: null }
+    await call('update_news', { id: ID, fields: { hero_image_alt: '  A nurse at a clinic ' }, expectedVersion: 2 })
+    await call('approve_news', { id: ID, fields: { hero_image_url: 'https://x.supabase.co/storage/v1/object/public/news-images/a.jpg', hero_image_alt: 'The clinic' } })
+    await call('update_news', { id: ID, fields: { hero_image_alt: null } })
+    expect(reviewCalls().map((a) => [a.p_action, a.p_fields])).toEqual([
+      ['save', { hero_image_alt: '  A nurse at a clinic ' }],
+      ['approve', { hero_image_url: 'https://x.supabase.co/storage/v1/object/public/news-images/a.jpg', hero_image_alt: 'The clinic' }],
+      ['save', { hero_image_alt: null }],
+    ])
+  })
+
+  it.each([
+    [{ hero_image_alt: 7 }],
+    [{ hero_image_alt: ['a'] }],
+    [{ hero_image_alt: 'x'.repeat(1001) }],
+  ])('refuses %o before calling the database', async (fields) => {
+    const r = await call('update_news', { id: ID, fields })
+    expect([r.statusCode, r.body.error]).toEqual([400, 'hero_image_alt must be text'])
+    expect(reviewCalls()).toHaveLength(0)
+  })
+
+  it('shows the database\'s rule as a 400, and says plainly when the database has not been updated yet', async () => {
+    h.rpcResult.news_admin_review = { data: null, error: { code: 'P0001', message: 'Describe the main image for readers who cannot see it.' } }
+    let r = await call('update_news', { id: ID, fields: { hero_image_url: 'https://x.supabase.co/storage/v1/object/public/news-images/b.jpg' } })
+    expect([r.statusCode, r.body.error]).toEqual([400, 'Describe the main image for readers who cannot see it.'])
+    h.rpcResult.news_admin_review = { data: null, error: { code: '22023', message: 'This field cannot be changed here: hero_image_alt' } }
+    r = await call('update_news', { id: ID, fields: { hero_image_alt: 'A nurse' } })
+    expect([r.statusCode, r.body.error]).toEqual([400, 'Image descriptions are not available yet: the database update for them has not been applied.'])
+  })
+})

@@ -34,7 +34,25 @@ import NewsCommentModeration from './NewsCommentModeration.jsx'
 import NewsSeoPanel from './NewsSeoPanel.jsx'
 import { NEWS_STATUS, REVISION_KIND, authorName, contributorChange, formatDateTime } from './newsReviewLabels.js'
 
-const EDIT_FIELDS = ['headline', 'subtitle', 'body', 'hero_image_url']
+// hero_image_alt: the main image's description (carefind_20270308, A89). The story is read with every column, so it
+// carries the field exactly when the database has it; before that migration the field is not shown, its draft value
+// stays '' like the story's, and so it is never sent (the old news_admin_review would refuse it).
+const EDIT_FIELDS = ['headline', 'subtitle', 'body', 'hero_image_url', 'hero_image_alt']
+const hasAltField = (story) => !!story && Object.prototype.hasOwnProperty.call(story, 'hero_image_alt')
+const cleanText = (v) => String(v ?? '').replace(/\s+/g, ' ').trim()
+
+// The database's rule (news_hero_alt_problem), applied when the image or its description changes: an older story
+// whose image is left alone can still be published without one.
+export function heroAltProblem(draft, story) {
+  if (!hasAltField(story)) return null
+  const hero = cleanText(draft.hero_image_url)
+  const alt = cleanText(draft.hero_image_alt)
+  if (hero === cleanText(story.hero_image_url) && alt === cleanText(story.hero_image_alt)) return null
+  if (!hero) return null
+  if (!alt) return 'Describe the main image for readers who cannot see it.'
+  if (alt.length > LIMITS.alt) return `The main image description is too long (${LIMITS.alt} characters at most).`
+  return null
+}
 const CONFLICT_RE = /changed since you opened it/i
 
 const sectionLabel = { fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }
@@ -46,6 +64,7 @@ const linkButton = {
 function draftFrom(story, credits) {
   return {
     headline: story.headline || '', subtitle: story.subtitle || '', body: story.body || '', hero_image_url: story.hero_image_url || '',
+    hero_image_alt: story.hero_image_alt || '',
     contributors: (credits || []).map(pickerItem),
   }
 }
@@ -145,6 +164,8 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
   // Checks the draft with the same rules the database applies, so the editor sees the reason before sending.
   function checkDraft() {
     if (uploads > 0 || heroUploading) return 'Wait for the images to finish uploading.'
+    const altProblem = heroAltProblem(draft, story)
+    if (altProblem) return altProblem
     return validateArticle({
       authorId: story.author_id,
       headline: draft.headline,
@@ -205,7 +226,8 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
     try {
       const uid = editorUid || await signedInUserId()
       const { url } = await uploadNewsImageFile(file, uid)
-      setDraft((d) => (d ? { ...d, hero_image_url: url } : d))
+      // A new picture needs its own description: the old one is cleared for the editor to write.
+      setDraft((d) => (d ? { ...d, hero_image_url: url, hero_image_alt: '' } : d))
     } catch (err) {
       const message = err instanceof NewsImageError ? err.message : 'The image could not be uploaded. Try again.'
       if (!(err instanceof NewsImageError)) console.error('[admin news] main image upload failed:', err)
@@ -279,7 +301,7 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
               <div>
                 <div style={sectionLabel}>Main image</div>
                 {heroUrl ? (
-                  <img src={heroUrl} alt="Main image" style={{ display: 'block', width: '100%', maxHeight: 260, objectFit: 'cover', borderRadius: 8, background: theme.bg }} />
+                  <img src={heroUrl} alt="" style={{ display: 'block', width: '100%', maxHeight: 260, objectFit: 'cover', borderRadius: 8, background: theme.bg }} />
                 ) : (
                   <p style={{ margin: 0, fontSize: 13, color: theme.textLight }}>No main image.</p>
                 )}
@@ -288,7 +310,7 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
                     {heroUrl ? 'Replace main image' : 'Add a main image'}
                   </Button>
                   {heroUrl && (
-                    <Button variant="ghost" size="sm" onClick={() => setDraft((d) => ({ ...d, hero_image_url: '' }))}>Remove main image</Button>
+                    <Button variant="ghost" size="sm" onClick={() => setDraft((d) => ({ ...d, hero_image_url: '', hero_image_alt: '' }))}>Remove main image</Button>
                   )}
                   <input
                     ref={heroInputRef}
@@ -299,6 +321,19 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
                     onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) replaceHero(f) }}
                   />
                 </div>
+                {heroUrl && hasAltField(story) && (
+                  <div style={{ marginTop: 10 }}>
+                    <Input
+                      id={`news-hero-alt-${id}`}
+                      label="Describe the main image"
+                      value={draft.hero_image_alt}
+                      onChange={(v) => setDraft((d) => ({ ...d, hero_image_alt: v }))}
+                      maxLength={LIMITS.alt}
+                      placeholder="What the picture shows"
+                      helperText="For readers who cannot see it. Required when the image or its description changes."
+                    />
+                  </div>
+                )}
               </div>
               <div>
                 <div style={sectionLabel}>Article</div>
@@ -325,7 +360,14 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
               </h2>
               {story.subtitle && <p style={{ margin: '0 0 12px', fontSize: 15, lineHeight: 1.5, color: theme.textMid }}>{story.subtitle}</p>}
               {heroUrl && (
-                <img src={heroUrl} alt="Main image" style={{ display: 'block', width: '100%', maxHeight: 360, objectFit: 'cover', borderRadius: 8, margin: '8px 0 16px', background: theme.bg }} />
+                <figure style={{ margin: '8px 0 16px' }}>
+                  <img src={heroUrl} alt={story.hero_image_alt || ''} style={{ display: 'block', width: '100%', maxHeight: 360, objectFit: 'cover', borderRadius: 8, background: theme.bg }} />
+                  {hasAltField(story) && (
+                    <figcaption style={{ marginTop: 6, fontSize: 12, color: theme.textLight }}>
+                      {story.hero_image_alt ? `Image description: ${story.hero_image_alt}` : 'No image description (sent before descriptions were asked for).'}
+                    </figcaption>
+                  )}
+                </figure>
               )}
               <ArticleBody value={story.body} />
             </article>
