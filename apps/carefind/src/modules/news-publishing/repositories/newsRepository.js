@@ -1,5 +1,6 @@
 import { supabase } from '../../../config/supabaseClient'
 import { pickerItem } from '../../../lib/newsAuthors.js'
+import { pickRelated } from '../../../lib/seo/newsSeo.js'
 
 // Co-authors in byline order, with the profile fields a byline shows (news_contributors, RLS: published stories, or
 // the caller's own). One foreign key to profiles, so the embed is unambiguous.
@@ -7,6 +8,12 @@ const CREDITS = 'news_contributors(user_id, position, display_name, profiles(id,
 
 // The engagement counts on a story, kept by database triggers (carefind_20270305_news_engagement.sql).
 const ENGAGEMENT_COLS = 'like_count, comment_count, share_count, repost_count, view_count, gift_count'
+
+// The editor's search and social values (carefind_20270306_news_seo.sql). Until that migration is applied the
+// database answers "column does not exist" (42703); the story is then read without them and the page uses the
+// generated values, so the article never breaks on the missing columns.
+const SEO_COLS = 'seo_title, seo_description, seo_keywords'
+const isMissingColumn = (error) => error?.code === '42703' || /column .* does not exist/i.test(error?.message || '')
 
 export function createNewsRepository({ client = supabase } = {}) {
   return {
@@ -106,25 +113,34 @@ export function createNewsRepository({ client = supabase } = {}) {
     },
 
     async getArticleById(id) {
-      const { data, error } = await client
+      const read = (extra) => client
         .from('news')
-        .select(`id, headline, subtitle, body, hero_image_url, published_at, created_at, updated_at, status, author_id, ${ENGAGEMENT_COLS}, profiles!news_author_id_fkey(id, full_name, display_name, avatar_url, verification_label, specialty, is_verified), ${CREDITS}`)
+        .select(`id, headline, subtitle, body, hero_image_url, published_at, created_at, updated_at, status, author_id, ${ENGAGEMENT_COLS}, ${extra}profiles!news_author_id_fkey(id, full_name, display_name, avatar_url, verification_label, specialty, is_verified), ${CREDITS}`)
         .eq('id', id)
         .maybeSingle()
+      let { data, error } = await read(`${SEO_COLS}, `)
+      if (error && isMissingColumn(error)) ({ data, error } = await read(''))
       if (error) throw error
       return data || null
     },
 
-    async getMoreApprovedNews(excludeId) {
-      const { data, error } = await client
-        .from('news')
-        .select('id, headline, hero_image_url, published_at, created_at')
-        .eq('status', 'approved')
-        .neq('id', excludeId)
-        .order('published_at', { ascending: false })
-        .limit(4)
-      if (error) throw error
-      return data || []
+    // Other published stories for the end of an article (D20): the same lead writer's latest first, then the newest;
+    // the same rule as the server-rendered page (api/_handlers/seo.js), so readers and crawlers see the same links.
+    async getMoreApprovedNews(excludeId, authorId = null, limit = 4) {
+      const latest = (byAuthor) => {
+        let q = client
+          .from('news')
+          .select('id, headline, hero_image_url, published_at, created_at')
+          .eq('status', 'approved')
+          .neq('id', excludeId)
+        if (byAuthor) q = q.eq('author_id', byAuthor)
+        return q.order('published_at', { ascending: false }).limit(byAuthor ? 3 : limit)
+      }
+      const [mine, newest] = await Promise.all([authorId ? latest(authorId) : { data: [], error: null }, latest(null)])
+      if (newest.error) throw newest.error
+      // The writer's own list is a bonus: if it fails, the newest stories are still shown.
+      if (mine.error) console.error('[news] could not load the writer\'s other stories:', mine.error)
+      return pickRelated(mine.error ? [] : mine.data, newest.data, limit)
     },
 
     // Published stories by id, for the cards that point at them (a news repost in the community feed or on a

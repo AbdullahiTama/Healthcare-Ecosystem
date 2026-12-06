@@ -27,10 +27,11 @@ import ContributorPicker from '../../../news-publishing/ContributorPicker.jsx'
 import { AuthorAvatar } from '../../../news-publishing/Byline.jsx'
 import { newsRepository } from '../../../news-publishing/repositories'
 import { contributorIds, pickerItem, safeAvatarUrl } from '../../../../lib/newsAuthors.js'
-import { professionalPath } from '../../../../lib/seo/slugs.js'
+import { newsPath, professionalPath } from '../../../../lib/seo/slugs.js'
 import { timeAgo } from '../../ui'
 import RejectNewsDialog from './RejectNewsDialog.jsx'
 import NewsCommentModeration from './NewsCommentModeration.jsx'
+import NewsSeoPanel from './NewsSeoPanel.jsx'
 import { NEWS_STATUS, REVISION_KIND, authorName, contributorChange, formatDateTime } from './newsReviewLabels.js'
 
 const EDIT_FIELDS = ['headline', 'subtitle', 'body', 'hero_image_url']
@@ -363,7 +364,7 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
                   </Button>
                 )}
                 {story.status === 'approved' && (
-                  <a href={`/news/${story.id}`} target="_blank" rel="noopener noreferrer" style={{ ...linkButton, background: '#fff', color: theme.tealDeep, border: `1px solid ${theme.border}` }}>
+                  <a href={newsPath(story)} target="_blank" rel="noopener noreferrer" style={{ ...linkButton, background: '#fff', color: theme.tealDeep, border: `1px solid ${theme.border}` }}>
                     <ExternalLink size={14} aria-hidden="true" /> Open on CareFind
                   </a>
                 )}
@@ -419,6 +420,8 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
               </div>
             )}
           </Card>
+
+          <NewsSeoPanel story={story} showToast={showToast} onSaved={() => { refetch(); refreshLists() }} />
 
           <Card style={{ padding: 16 }}>
             <div style={sectionLabel}>Contact the author</div>

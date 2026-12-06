@@ -144,6 +144,9 @@ function strippedText(content) {
   }
   return text
     .replace(/\\n/g, '\n')                    // literal "\n" escapes from stored content → real line breaks
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '')  // "# Heading" markers: the heading's words only
+    .replace(/^[ \t]*[-•][ \t]+/gm, '')        // "- item" list markers
+    .replace(/\[([^\]\n]{1,300})\]\((?:https?:\/\/|mailto:)[^\s()<>"']{1,2000}\)/g, '$1')  // [text](url): the text
     .replace(/==#?[0-9a-zA-Z_-]*\|/g, '')   // highlight openers, valid or malformed
     .replace(/==/g, '')
     .replace(/\*\*/g, '')
@@ -261,18 +264,6 @@ export function buildProfileMeta(profile, { origin, canonicalUrl } = {}) {
     image: absoluteUrl(origin, profile.avatar_url),
     url: canonicalUrl,
     type: 'profile',
-  }
-}
-
-export function buildNewsMeta(article, { origin, canonicalUrl } = {}) {
-  // Only approved articles are public; a pending one must not be described.
-  if (!article || article.status !== 'approved') return defaultMeta(canonicalUrl)
-  return {
-    title: article.headline || DEFAULT_TITLE,
-    description: truncate(article.subtitle || plainTextFromContent(article.body)) || DEFAULT_DESCRIPTION,
-    image: absoluteUrl(origin, article.hero_image_url),
-    url: canonicalUrl,
-    type: 'article',
   }
 }
 

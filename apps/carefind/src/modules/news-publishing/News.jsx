@@ -14,6 +14,7 @@ import { useNewsArticles, useMyNewsEngagement, useMyPendingNews, useNewsQueueInf
 import { useQueryClient } from '@tanstack/react-query'
 import { articleAuthors, bylineText } from '../../lib/newsAuthors.js'
 import { countsOf, flagsOf } from './newsEngagement.js'
+import { newsPath } from '../../lib/seo/slugs.js'
 
 function News() {
   const { user } = useAuth()
@@ -159,7 +160,7 @@ function News() {
           and a tap on them used to need stopPropagation to avoid opening the story. */}
       {lead && (
         <article style={{ padding: '16px 16px 20px' }}>
-          <Link to={`/news/${lead.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
+          <Link to={newsPath(lead)} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
             {lead.hero_image_url && (
               <div style={{ width: '100%', height: 200, borderRadius: 6, background: `url(${lead.hero_image_url})`, backgroundSize: 'cover', backgroundPosition: 'center', marginBottom: 12 }} />
             )}
@@ -182,7 +183,7 @@ function News() {
       <div style={isMobile ? {} : { display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 24 }}>
         {rest.map((a) => (
           <article key={a.id} style={{ padding: '14px 16px', borderBottom: `1px solid ${theme.border}` }}>
-            <Link to={`/news/${a.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+            <Link to={newsPath(a)} style={{ textDecoration: 'none', color: 'inherit', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <h3 style={{ margin: '0 0 5px 0', fontSize: 16.5, fontWeight: 800, color: theme.navy, lineHeight: 1.25 }}>{a.headline}</h3>
                 {a.subtitle && <p style={{ margin: '0 0 6px 0', fontSize: 13, color: theme.textMid, lineHeight: 1.4 }}>{a.subtitle.slice(0, 90)}{a.subtitle.length > 90 ? '…' : ''}</p>}

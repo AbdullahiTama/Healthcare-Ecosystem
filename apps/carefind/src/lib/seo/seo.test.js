@@ -119,7 +119,9 @@ describe('professionals and articles', () => {
     const page = newsPage(SITE, { id: BIZ.id, headline: 'Malaria season', subtitle: 'Protect your family', body: 'First paragraph.\n\nSecond.', status: 'approved', published_at: '2026-11-01T09:00:00Z' }, { authors: [{ name: 'Ada Obi' }] })
     expect(ld(page, 'NewsArticle')).toMatchObject({ headline: 'Malaria season', datePublished: '2026-11-01T09:00:00Z', author: { '@type': 'Person', name: 'Ada Obi' } })
     expect(page.intro).toMatch(/^By Ada Obi · Published 2026-11-01$/)
-    expect(page.sections[0].paragraphs).toEqual(['Protect your family', 'First paragraph.', 'Second.'])
+    // The body keeps its structure (B10): the summary under the headline, each paragraph its own <p>.
+    expect(page.article.subtitle).toBe('Protect your family')
+    expect(page.article.bodyHtml).toBe('<p>First paragraph.</p><p>Second.</p>')
     expect(newsPage(SITE, { id: BIZ.id, headline: 'Draft', status: 'pending' }).robots).toBe(NOINDEX)
   })
   it('a story with co-authors names everyone, and links only profiles crawlers can open', () => {

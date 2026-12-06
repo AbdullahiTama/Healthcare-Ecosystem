@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useEffect, useState } from 'react'
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { newsRepository } from './repositories'
 import { useAuth } from '../../providers/AuthContext'
 import { ArrowLeft, Newspaper, Share2 } from 'lucide-react'
@@ -17,7 +17,7 @@ import { ConfirmDialog, Loading, Toast, useToast } from '../../components/ui'
 import NewsEngagementBar from './NewsEngagementBar.jsx'
 import NewsComments from './NewsComments.jsx'
 import { countsOf, flagsOf } from './newsEngagement.js'
-import { idFromParam } from '../../lib/seo/slugs.js'
+import { idFromParam, newsPath } from '../../lib/seo/slugs.js'
 import { articleAuthors } from '../../lib/newsAuthors.js'
 import Byline from './Byline.jsx'
 import { newsPage } from '../../lib/seo/pages.js'
@@ -29,6 +29,7 @@ function NewsArticle() {
   const id = idFromParam(idParam) || idParam
   const { user } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const { isMobile } = useBreakpoint()
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
@@ -73,6 +74,14 @@ function NewsArticle() {
         setArticle(data || null)
         setMine(null)
         if (data?.status === 'approved') {
+          // One address per story (D5): an old headline, a bare id or a notification link is replaced by the current
+          // canonical URL, keeping ?comments=1 and the like. Same id, so nothing reloads. Crawlers get a 301
+          // (api/_handlers/seo.js).
+          // Only when the canonical URL resolves to this same story, so the replacement can never loop or reload.
+          const canonical = newsPath(data)
+          if (location.pathname !== canonical && idFromParam(canonical.split('/').pop()) === data.id) {
+            navigate(`${canonical}${location.search}${location.hash}`, { replace: true })
+          }
           // One view per reader and day, counted by the database (record_news_view); never blocks or blanks the page.
           newsRepository.recordView(data.id, user ? null : readerKey())
             .then((r) => { if (!cancelled && r && typeof r.view_count === 'number') setArticle((a) => (a && a.id === data.id ? { ...a, view_count: r.view_count } : a)) })
@@ -85,7 +94,7 @@ function NewsArticle() {
         }
 
         // A few more approved stories to show at the bottom
-        const moreData = await newsRepository.getMoreApprovedNews(id)
+        const moreData = await newsRepository.getMoreApprovedNews(id, data?.author_id || null)
         if (!cancelled) setMore(moreData || [])
         setLoading(false)
         window.scrollTo(0, 0)
@@ -115,6 +124,20 @@ function NewsArticle() {
     if (!dateStr) return ''
     const d = new Date(dateStr)
     return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+  }
+
+  // "Published <date>", and "Updated <date>" when the story was changed on a later day (updated_at moves only with
+  // the story's content or status, never with counts or SEO fields). Machine-readable through <time>.
+  function storyDates(a) {
+    const published = a.published_at || a.created_at
+    if (!published) return null
+    const changed = a.updated_at && new Date(a.updated_at).toDateString() !== new Date(published).toDateString() && new Date(a.updated_at) > new Date(published)
+    return (
+      <>
+        <time dateTime={new Date(published).toISOString()}>{formatDate(published)}</time>
+        {changed && <> · Updated <time dateTime={new Date(a.updated_at).toISOString()}>{formatDate(a.updated_at)}</time></>}
+      </>
+    )
   }
 
   // A credited co-author can take their name off the story (leave_news_byline); the lead writer is told.
@@ -184,7 +207,7 @@ function NewsArticle() {
       <SidebarSection title="More from CareFind News">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {more.map((m) => (
-            <Link key={m.id} to={`/news/${m.id}`} style={{ display: 'flex', gap: 10, textDecoration: 'none', alignItems: 'center' }}>
+            <Link key={m.id} to={newsPath(m)} style={{ display: 'flex', gap: 10, textDecoration: 'none', alignItems: 'center' }}>
               <div style={{
                 width: 48, height: 48, borderRadius: theme.radius.sm, flexShrink: 0,
                 background: m.hero_image_url ? `url(${m.hero_image_url}) center/cover` : theme.navy,
@@ -227,12 +250,13 @@ function NewsArticle() {
         ) : <span />}
       </div>
 
-      <div style={{ padding: '20px 18px 0' }}>
+      <article aria-labelledby="news-article-headline">
+      <header style={{ padding: '20px 18px 0' }}>
         {/* Kicker */}
         <p style={{ margin: '0 0 10px 0', fontFamily: theme.fontFamily, fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: theme.tealDeep, textTransform: 'uppercase' }}>Health</p>
 
         {/* Headline */}
-        <h1 style={{ margin: '0 0 12px 0', fontSize: 29, fontWeight: 900, color: theme.navy, lineHeight: 1.12, letterSpacing: '-0.02em' }}>
+        <h1 id="news-article-headline" style={{ margin: '0 0 12px 0', fontSize: 29, fontWeight: 900, color: theme.navy, lineHeight: 1.12, letterSpacing: '-0.02em' }}>
           {article.headline}
         </h1>
 
@@ -251,7 +275,7 @@ function NewsArticle() {
         )}
 
         {/* Byline: the lead writer and every co-author, linked to their profiles */}
-        <Byline authors={authors} date={formatDate(article.published_at || article.created_at)} />
+        <Byline authors={authors} date={storyDates(article)} />
 
         {isCoauthor && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '-8px 0 18px', padding: '8px 12px', borderRadius: 10, background: theme.tealMist, fontFamily: theme.fontFamily, fontSize: 12.5, color: theme.tealDeep }}>
@@ -261,12 +285,13 @@ function NewsArticle() {
             </button>
           </div>
         )}
-      </div>
+      </header>
 
       {/* Hero image */}
       {article.hero_image_url && (
         <figure style={{ margin: '0 0 20px 0' }}>
-          <img src={article.hero_image_url} alt={article.headline} style={{ width: '100%', display: 'block' }} />
+          {/* The page's main image: loaded first (fetchpriority), never lazily. */}
+          <img src={article.hero_image_url} alt={article.headline} fetchpriority="high" decoding="async" style={{ width: '100%', height: 'auto', display: 'block' }} />
         </figure>
       )}
 
@@ -274,7 +299,7 @@ function NewsArticle() {
       <div style={{ padding: '0 18px' }}>
         <div style={{ fontSize: 17, lineHeight: 1.7, color: '#1f2937' }}>
           {article.body ? (
-            <ArticleBody value={article.body} />
+            <ArticleBody value={article.body} textSize={17} />
           ) : (
             <p style={{ color: theme.textLight, fontStyle: 'italic' }}>No article content is available yet.</p>
           )}
@@ -283,8 +308,9 @@ function NewsArticle() {
 
       {/* End mark */}
       <div style={{ textAlign: 'center', padding: '24px 0 8px' }}>
-        <span style={{ fontSize: 18, color: theme.tealDeep, fontWeight: 900 }}>■</span>
+        <span aria-hidden="true" style={{ fontSize: 18, color: theme.tealDeep, fontWeight: 900 }}>■</span>
       </div>
+      </article>
 
       {/* Engagement row: the same component, order and shape as on the News list (NewsEngagementBar). Only a
           published story can be liked, shared, commented on or gifted; a writer previewing their own pending story
@@ -337,11 +363,11 @@ function NewsArticle() {
       {/* More news (mobile inline; desktop shows this in the sidebar instead) */}
       {isMobile && more.length > 0 && (
         <div style={{ borderTop: `8px solid ${theme.bg}`, marginTop: 12, padding: '16px 18px' }}>
-          <p style={{ margin: '0 0 12px 0', fontFamily: theme.fontFamily, fontSize: 12, fontWeight: 800, letterSpacing: '0.08em', color: theme.tealDeep, textTransform: 'uppercase' }}>More from CareFind News</p>
+          <h2 style={{ margin: '0 0 12px 0', fontFamily: theme.fontFamily, fontSize: 12, fontWeight: 800, letterSpacing: '0.08em', color: theme.tealDeep, textTransform: 'uppercase' }}>More from CareFind News</h2>
           {more.map((m) => (
-            <Link key={m.id} to={`/news/${m.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'flex', gap: 12, padding: '10px 0', borderBottom: `1px solid ${theme.border}` }}>
+            <Link key={m.id} to={newsPath(m)} style={{ textDecoration: 'none', color: 'inherit', display: 'flex', gap: 12, padding: '10px 0', borderBottom: `1px solid ${theme.border}` }}>
               <div style={{ flex: 1 }}>
-                <h4 style={{ margin: '0 0 4px 0', fontSize: 15, fontWeight: 800, color: theme.navy, lineHeight: 1.25 }}>{m.headline}</h4>
+                <h3 style={{ margin: '0 0 4px 0', fontSize: 15, fontWeight: 800, color: theme.navy, lineHeight: 1.25 }}>{m.headline}</h3>
                 <p style={{ margin: 0, fontFamily: theme.fontFamily, fontSize: 11, color: theme.textLight }}>{formatDate(m.published_at || m.created_at)}</p>
               </div>
               {m.hero_image_url && (

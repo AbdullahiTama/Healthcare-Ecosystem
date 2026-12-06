@@ -181,7 +181,8 @@ describe('Reviewing one story', () => {
     expect(screen.queryByRole('button', { name: 'Approve and publish' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Take down' }))
     expect(await screen.findByRole('button', { name: 'Take down and tell the author' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Open on CareFind/ })).toHaveAttribute('href', `/news/${ID}`)
+    // The story's canonical address (Phase 5), not the bare id that redirects.
+    expect(screen.getByRole('link', { name: /Open on CareFind/ })).toHaveAttribute('href', `/news/clinic-opens-in-kano-${ID}`)
   })
 
   it('shows the reason given when a story was not approved', async () => {
@@ -429,5 +430,73 @@ describe('News comment moderation', () => {
   it('a story still under review has no comments section', async () => {
     await openStory()
     expect(screen.queryByText('Readers’ comments')).toBeNull()
+  })
+})
+
+describe('Search and social (Phase 5)', () => {
+  const seoStory = (extra = {}) => detail({ seo_title: null, seo_description: null, seo_keywords: null, ...extra })
+  const panel = () => screen.getByRole('region', { name: 'Search and social' })
+
+  it('before the database update, explains that the values are generated and offers no form', async () => {
+    await openStory()
+    expect(within(panel()).getByText(/once the database update for them is applied/)).toBeInTheDocument()
+    expect(within(panel()).queryByRole('button', { name: /Edit search and social/ })).toBeNull()
+    // The previews still show what readers and search engines get.
+    expect(within(panel()).getByText('Clinic opens in Kano | CareFind')).toBeInTheDocument()
+  })
+
+  it('shows the generated values, the address and both previews', async () => {
+    repo.getNewsDetail.mockResolvedValue(seoStory())
+    await openStory()
+    const p = within(panel())
+    expect(p.getByText('(from the headline)')).toBeInTheDocument()
+    expect(p.getByText('(generated from the story)')).toBeInTheDocument()
+    expect(p.getByText('A new primary care centre', { selector: 'dd' })).toBeInTheDocument()
+    expect(p.getAllByText(`https://carefind.app/news/clinic-opens-in-kano-${ID}`).length).toBeGreaterThan(0)
+    expect(p.getByText(/No image: the card shows text only/)).toBeInTheDocument()
+  })
+
+  it('saves only what changed, normalised; an emptied field goes back to generated; then reloads', async () => {
+    repo.getNewsDetail.mockResolvedValue(seoStory({ seo_description: 'Three Kano clinics now open on Mondays. Where they are and what they offer.' }))
+    await openStory()
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Edit search and social' }))
+    fireEvent.change(screen.getByLabelText('Search title (optional)'), { target: { value: '  New   clinic opens in Kano ' } })
+    fireEvent.change(screen.getByLabelText('Search description (optional)'), { target: { value: '   ' } })
+    fireEvent.change(screen.getByLabelText('Keywords (optional)'), { target: { value: 'Clinic, KANO, clinic' } })
+    expect(within(panel()).getByText('New clinic opens in Kano | CareFind')).toBeInTheDocument()   // live preview
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(repo.saveNews).toHaveBeenCalledWith(ID, {
+      fields: { seo_title: 'New clinic opens in Kano', seo_description: null, seo_keywords: ['clinic', 'kano'] },
+      expectedVersion: 2,
+    }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Search and social settings saved.', { type: 'success' }))
+    await waitFor(() => expect(repo.getNewsDetail.mock.calls.length).toBeGreaterThan(1))
+  })
+
+  it('shows a broken rule before saving and keeps Save disabled', async () => {
+    repo.getNewsDetail.mockResolvedValue(seoStory())
+    await openStory()
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Edit search and social' }))
+    fireEvent.change(screen.getByLabelText('Search title (optional)'), { target: { value: 'x'.repeat(75) } })
+    expect(within(panel()).getByRole('alert')).toHaveTextContent('The search title is too long (70 characters at most).')
+    expect(within(panel()).getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByText('75/70 characters. Empty: the headline is used.')).toBeInTheDocument()
+    expect(repo.saveNews).not.toHaveBeenCalled()
+  })
+
+  it('nothing changed: closes without a request; the database\'s refusal is shown as it is', async () => {
+    repo.getNewsDetail.mockResolvedValue(seoStory())
+    await openStory()
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Edit search and social' }))
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Save' }))
+    expect(repo.saveNews).not.toHaveBeenCalled()
+    expect(within(panel()).getByRole('button', { name: 'Edit search and social' })).toBeInTheDocument()
+
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    repo.saveNews.mockRejectedValueOnce(new Error('The search title is too short (at least 10 characters).'))
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Edit search and social' }))
+    fireEvent.change(screen.getByLabelText('Search title (optional)'), { target: { value: 'A fine search title' } })
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Save' }))
+    expect(await within(panel()).findByRole('alert')).toHaveTextContent('too short')
   })
 })

@@ -9,12 +9,13 @@
 //
 // Reads as a logged-out visitor (api/_lib/publicData.js: anon key, RLS). A record that is not public gives a
 // noindex 404; anything unexpected gives the home page (200) rather than an error a crawler would cache.
-import { serverSiteUrl } from '../../src/lib/seo/site.js'
-import { idFromParam, medicineName, newsPath, postPath } from '../../src/lib/seo/slugs.js'
+import { serverSiteUrl, absolute } from '../../src/lib/seo/site.js'
+import { idFromParam, medicineName, newsPath, postPath, businessPath } from '../../src/lib/seo/slugs.js'
 import {
   businessPage, medicinePage, professionalPage, newsPage, articlePostPage, homePage, directoryPage,
-  articlesIndexPage, medicinesIndexPage, aboutPage, unavailablePage, medicineListings, personRef,
+  articlesIndexPage, medicinesIndexPage, aboutPage, unavailablePage, medicineListings, personRef, isPublicNews,
 } from '../../src/lib/seo/pages.js'
+import { pickRelated } from '../../src/lib/seo/newsSeo.js'
 import { renderPage } from '../../src/lib/seo/render.js'
 import { titleFromContent } from '../../src/lib/openGraph.js'
 import { rows, one, allRows } from '../_lib/publicData.js'
@@ -65,7 +66,7 @@ async function authorName(profileId) {
 // is linked only when their profile page is public to crawlers (verified professionals, professionalPage).
 async function newsAuthors(article) {
   const [business, lead, credits] = await Promise.all([
-    article.posting_as_business_id ? one('businesses', { select: 'name', id: `eq.${article.posting_as_business_id}` }) : null,
+    article.posting_as_business_id ? one('businesses', { select: 'id,name,city,state,status,visible_on_carefind', id: `eq.${article.posting_as_business_id}` }) : null,
     article.author_id ? one('profiles', { select: 'full_name,display_name,specialty,verification_label,is_verified', id: `eq.${article.author_id}` }) : null,
     rows('news_contributors', {
       select: 'user_id,position,display_name,profiles(full_name,display_name,specialty,verification_label,is_verified)',
@@ -74,11 +75,31 @@ async function newsAuthors(article) {
     }),
   ])
   return [
-    business?.name ? { name: business.name } : personRef(memberAuthor(article.author_id, lead)),
+    business?.name ? businessAuthor(business) : personRef(memberAuthor(article.author_id, lead)),
     ...credits.filter((c) => c.user_id !== article.author_id).map((c) => personRef(memberAuthor(c.user_id, c.profiles, c.display_name))),
   ].filter(Boolean)
 }
 const memberAuthor = (id, profile, recorded) => ({ id, name: profile?.full_name || profile?.display_name || recorded || null, profile })
+// A business credited as the author: an Organization, linked when its page is public (businessPage's rule).
+const businessAuthor = (b) => ({
+  name: b.name, type: 'Organization',
+  path: b.id && b.status === 'active' && b.visible_on_carefind !== false ? businessPath(b) : null,
+})
+
+const NEWS_COLUMNS = 'id,headline,subtitle,body,hero_image_url,status,published_at,created_at,author_id,posting_as_business_id'
+// Added by later migrations: asked for, and read without them if the database does not have them yet (publicData).
+const NEWS_OPTIONAL = 'updated_at,seo_title,seo_description,seo_keywords'
+const RELATED_COLUMNS = 'id,headline,published_at,created_at'
+
+// Other published stories to link at the end of one: the same lead writer's latest first, then the newest (D20).
+async function relatedNews(article, limit = 5) {
+  const latest = { select: RELATED_COLUMNS, status: 'eq.approved', id: `neq.${article.id}`, order: 'published_at.desc.nullslast', limit: String(limit) }
+  const [byAuthor, newest] = await Promise.all([
+    article.author_id ? rows('news', { ...latest, author_id: `eq.${article.author_id}`, limit: '3' }) : [],
+    rows('news', latest),
+  ])
+  return pickRelated(byAuthor, newest, limit)
+}
 
 export async function pageFor(siteUrl, url) {
   const [rawPath, rawQuery = ''] = String(url || '/').split('?')
@@ -120,9 +141,17 @@ export async function pageFor(siteUrl, url) {
   }
   if (head === 'news' && param) {
     const id = idFromParam(param)
-    const article = id && await one('news', { select: 'id,headline,subtitle,body,hero_image_url,status,published_at,created_at,author_id,posting_as_business_id', id: `eq.${id}` }, { optional: 'updated_at' })
+    const article = id && await one('news', { select: NEWS_COLUMNS, id: `eq.${id}` }, { optional: NEWS_OPTIONAL })
     if (!article) return unavailablePage(siteUrl, rawPath, 'article')
-    return newsPage(siteUrl, article, { authors: await newsAuthors(article) })
+    // Unpublished: 404 + noindex at the address asked for, never a redirect (the canonical slug would reveal the
+    // headline of a story that is not public).
+    if (!isPublicNews(article)) return unavailablePage(siteUrl, rawPath, 'article')
+    // One address per story: any other slug (an old headline, a bare id, different case, a trailing slash) moves
+    // permanently to the current one, so links and rankings collect on a single URL.
+    const canonicalPath = newsPath(article)
+    if (rawPath !== canonicalPath) return { redirect: canonicalPath }
+    const [authors, related] = await Promise.all([newsAuthors(article), relatedNews(article)])
+    return newsPage(siteUrl, article, { authors, related })
   }
   if (head === 'news') return articlesIndexPage(siteUrl, await latestArticles(200))
   if (head === 'post' && param) {
@@ -145,6 +174,14 @@ export default async function handler(req, res) {
   } catch (err) {
     console.error('[seo] falling back to the home page', { path: req.url, error: err?.message })
     page = homePage(siteUrl, {})
+  }
+  if (page.redirect) {
+    // A published story asked for at another address: 301 to its canonical URL on the canonical domain, query kept.
+    const query = String(req.url || '').includes('?') ? String(req.url).slice(String(req.url).indexOf('?')) : ''
+    res.setHeader('Location', absolute(siteUrl, page.redirect) + query)
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400')
+    res.setHeader('Vary', 'User-Agent')
+    return res.status(301).send('')
   }
   if (page.delegate === 'og') {
     // Not one of the indexable pages (an ordinary feed post, an app screen): its preview card, kept out of search

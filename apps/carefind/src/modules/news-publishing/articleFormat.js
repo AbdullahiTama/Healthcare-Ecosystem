@@ -161,7 +161,11 @@ function applyInlineFormatting(safe) {
 // null/object block content), so it is coerced to a string defensively.
 // Never throws: a malformed block renders as an empty paragraph, it must not
 // blank the page.
-export function renderArticleHtml(content) {
+//
+// headingOffset: reading views where the story's headline is the page's only <h1> pass 1, so a writer's "# Heading"
+// becomes <h2> (and so on, never past <h6>) with the same size on screen. The editor passes nothing: its HTML is
+// converted back to markers (htmlToArticleMarkers), which must see the writer's own levels.
+export function renderArticleHtml(content, { headingOffset = 0 } = {}) {
   if (content == null) return '<p></p>'
   const text = typeof content === 'string' ? content : String(content)
   if (!text.trim()) return '<p></p>'
@@ -180,7 +184,8 @@ export function renderArticleHtml(content) {
       const level = h[1].length
       const inner = formatInline(escapeHtml(h[2]))
       const size = HEADING_SIZES[level - 1]
-      out.push(`<h${level} style="font-size:${size}px;font-weight:800;color:#0f172a;margin:6px 0 4px;">${inner}</h${level}>`)
+      const tag = `h${Math.min(6, level + (Number.isInteger(headingOffset) && headingOffset > 0 ? headingOffset : 0))}`
+      out.push(`<${tag} style="font-size:${size}px;font-weight:800;color:#0f172a;margin:6px 0 4px;">${inner}</${tag}>`)
       i++
       continue
     }

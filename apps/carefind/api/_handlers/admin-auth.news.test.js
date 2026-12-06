@@ -375,3 +375,44 @@ describe('News comment moderation (Phase 4)', () => {
     expect(r2.body.error).not.toMatch(/internal/)
   })
 })
+
+describe('search and social fields (Phase 5)', () => {
+  it('passes seo_title, seo_description and seo_keywords to news_admin_review as given (the database normalises)', async () => {
+    h.rpcResult.news_admin_review = { data: { id: ID, seo_title: 'A title here' }, error: null }
+    const fields = { seo_title: '  A title here ', seo_description: null, seo_keywords: ['Malaria', 'kano'] }
+    const r = await call('update_news', { id: ID, fields, expectedVersion: 4 })
+    expect(r.statusCode).toBe(200)
+    expect(reviewCalls()).toEqual([{ p_admin_id: 'a-1', p_id: ID, p_action: 'save', p_fields: fields, p_reason: null, p_expected_version: 4 }])
+  })
+
+  it('an SEO field alone is something to save; they can go with approval too', async () => {
+    await call('update_news', { id: ID, fields: { seo_keywords: null } })
+    await call('approve_news', { id: ID, fields: { seo_title: 'Search title here' } })
+    expect(reviewCalls().map((a) => [a.p_action, a.p_fields])).toEqual([['save', { seo_keywords: null }], ['approve', { seo_title: 'Search title here' }]])
+  })
+
+  it.each([
+    [{ seo_title: 42 }, /seo_title must be text/],
+    [{ seo_description: { a: 1 } }, /seo_description must be text/],
+    [{ seo_title: 'x'.repeat(1001) }, /seo_title must be text/],
+    [{ seo_keywords: 'malaria, kano' }, /list of words/],
+    [{ seo_keywords: ['ok', 7] }, /list of words/],
+    [{ seo_keywords: Array.from({ length: 51 }, () => 'k') }, /list of words/],
+    [{ og_image_url: 'https://evil.example/x.jpg' }, /og_image_url/],
+  ])('refuses %o before calling the database', async (fields, message) => {
+    const r = await call('update_news', { id: ID, fields })
+    expect(r.statusCode).toBe(400)
+    expect(r.body.error).toMatch(message)
+    expect(reviewCalls()).toHaveLength(0)
+  })
+
+  it('shows the database\'s rule as a 400, and says plainly when the database has not been updated yet', async () => {
+    h.rpcResult.news_admin_review = { data: null, error: { code: 'P0001', message: 'The search title is too long (70 characters at most).' } }
+    let r = await call('update_news', { id: ID, fields: { seo_title: 'x'.repeat(80) } })
+    expect([r.statusCode, r.body.error]).toEqual([400, 'The search title is too long (70 characters at most).'])
+    h.rpcResult.news_admin_review = { data: null, error: { code: '22023', message: 'This field cannot be changed here: seo_title' } }
+    r = await call('update_news', { id: ID, fields: { seo_title: 'A good search title' } })
+    expect(r.statusCode).toBe(400)
+    expect(r.body.error).toMatch(/not available yet/)
+  })
+})

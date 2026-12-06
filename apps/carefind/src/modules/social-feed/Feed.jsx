@@ -51,6 +51,7 @@ import { validateVideoFile, probeVideoDuration, MAX_POST_IMAGES } from './mediaL
 import { useFeedProfile, useLatestNews, useUnreadNotifs, useLiveSessions, useSeriesList, usePlatformLive, useNewsStories } from '../../hooks/queries'
 import NewsRepostCard from '../news-publishing/NewsRepostCard.jsx'
 import { isNewsRepost, newsRepostIds } from '../news-publishing/newsReposts.js'
+import { newsPath } from '../../lib/seo/slugs.js'
 
 // #7 Feed search. Prefers the tsvector index; if the migration hasn't been
 // applied yet (search_vector missing), it falls back to a substring scan so
@@ -1252,7 +1253,7 @@ function Feed() {
           </div>
           <div className="cf-hscroll" style={{ display: 'flex', gap: 10, paddingBottom: 4, WebkitOverflowScrolling: 'touch' }}>
             {latestNews.map((n) => (
-              <Link key={n.id} to={`/news/${n.id}`} style={{ flexShrink: 0, width: 190, textDecoration: 'none', color: 'inherit' }}>
+              <Link key={n.id} to={newsPath(n)} style={{ flexShrink: 0, width: 190, textDecoration: 'none', color: 'inherit' }}>
                 <div style={{ border: `1px solid ${theme.border}`, borderRadius: 14, overflow: 'hidden', background: theme.cardBg }}>
                   <div style={{
                     height: 100, background: n.hero_image_url ? `url(${n.hero_image_url})` : theme.navy,

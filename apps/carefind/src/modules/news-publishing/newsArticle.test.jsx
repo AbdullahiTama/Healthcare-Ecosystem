@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import NewsArticle from './NewsArticle.jsx'
 import { accessibleText } from '../../test/accessibleText.js'
 
@@ -584,5 +584,74 @@ describe('NewsArticle: several authors (Phase 3)', () => {
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove my name' }))
     await waitFor(() => expect(toastShow).toHaveBeenCalledWith('You are not credited on this story.', { type: 'error' }))
     expect(accessibleText(screen.getByText(/^By/))).toBe('By Dr Ada, Daniel Okafor and Mary Eze')
+  })
+})
+
+// Phase 5: one address per story, semantic structure, dates, related stories.
+describe('NewsArticle: address, structure and related stories (Phase 5)', () => {
+  const ID = '5a6f2c4e-1111-4222-8333-944455556666'
+  const story = { ...article, id: ID, hero_image_url: 'https://x.supabase.co/storage/v1/object/public/news-images/h.jpg' }
+  const CANONICAL = `/news/test-headline-on-malaria-${ID}`
+  function Where() { const l = useLocation(); return <output data-testid="where">{l.pathname + l.search}</output> }
+  const renderAt = (path) => render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes><Route path="/news/:id" element={<><NewsArticle /><Where /></>} /></Routes>
+    </MemoryRouter>
+  )
+
+  it('replaces a bare id or an old headline with the canonical address, keeping the query, without reloading', async () => {
+    for (const path of [`/news/${ID}?comments=1`, `/news/old-headline-${ID}?comments=1`]) {
+      repo.getArticleById.mockClear()
+      repo.getArticleById.mockResolvedValue(story)
+      const { unmount } = renderAt(path)
+      await screen.findByText('Test headline on malaria')
+      await waitFor(() => expect(screen.getByTestId('where').textContent).toBe(`${CANONICAL}?comments=1`))
+      expect(repo.getArticleById).toHaveBeenCalledTimes(1)
+      unmount()
+    }
+  })
+
+  it('leaves the address alone for a writer previewing an unpublished story', async () => {
+    auth.user = { id: 'u1' }
+    repo.getArticleById.mockResolvedValue({ ...story, status: 'pending' })
+    renderAt(`/news/${ID}`)
+    await screen.findByText('Under review')
+    expect(screen.getByTestId('where').textContent).toBe(`/news/${ID}`)
+  })
+
+  it('is an article labelled by its headline, the only h1; dates are machine-readable', async () => {
+    repo.getArticleById.mockResolvedValue(story)
+    renderAt(CANONICAL)
+    await screen.findByText('Test headline on malaria')
+    expect(screen.getByRole('article', { name: 'Test headline on malaria' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    const times = document.querySelectorAll('time')
+    expect([...times].map((t) => t.getAttribute('datetime'))).toEqual(['2026-08-01T00:00:00.000Z'])
+    expect(screen.queryByText(/Updated/)).toBeNull()
+    expect(screen.getByRole('img', { name: 'Test headline on malaria' })).toHaveAttribute('fetchpriority', 'high')
+  })
+
+  it('shows "Updated" when the story changed on a later day, not for a same-day change', async () => {
+    repo.getArticleById.mockResolvedValue({ ...story, updated_at: '2026-08-03T09:30:00Z' })
+    const { unmount } = renderAt(CANONICAL)
+    await screen.findByText('Test headline on malaria')
+    expect(accessibleText(screen.getByText(/Updated/).parentElement)).toMatch(/August 1, 2026 · Updated August 3, 2026/)
+    expect([...document.querySelectorAll('time')].map((t) => t.getAttribute('datetime'))).toEqual(['2026-08-01T00:00:00.000Z', '2026-08-03T09:30:00.000Z'])
+    unmount()
+    repo.getArticleById.mockResolvedValue({ ...story, updated_at: '2026-08-01T05:00:00Z' })
+    renderAt(CANONICAL)
+    await screen.findByText('Test headline on malaria')
+    expect(screen.queryByText(/Updated/)).toBeNull()
+  })
+
+  it('links more stories at their canonical addresses, asking for the same writer\'s first', async () => {
+    const other = { id: 'b16f2c4e-1111-4222-8333-944455556666', headline: 'Malaria nets for schools', published_at: '2026-07-30T00:00:00Z' }
+    repo.getMoreApprovedNews.mockResolvedValue([other])
+    repo.getArticleById.mockResolvedValue(story)
+    renderAt(CANONICAL)
+    await screen.findByText('Test headline on malaria')
+    expect(await screen.findByRole('heading', { level: 2, name: 'More from CareFind News' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Malaria nets for schools/ })).toHaveAttribute('href', `/news/malaria-nets-for-schools-${other.id}`)
+    expect(repo.getMoreApprovedNews).toHaveBeenCalledWith(ID, 'u1')
   })
 })

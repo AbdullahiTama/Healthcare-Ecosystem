@@ -11,6 +11,8 @@ import { businessPath, professionalPath, newsPath, postPath, medicinePath, medic
 import { canShowPrice, isRxRestricted } from '../priceVisibility.js'
 import { plainTextFromContent, titleFromContent, truncate } from '../openGraph.js'
 import { articleAuthors, bylineText } from '../newsAuthors.js'
+import { newsSeo } from './newsSeo.js'
+import { articleBodyHtml, articleWordCount } from '../../modules/news-publishing/articleHtml.js'
 
 export const INDEX = 'index, follow, max-image-preview:large, max-snippet:-1'
 export const NOINDEX = 'noindex, follow'
@@ -232,26 +234,40 @@ export function professionalPage(siteUrl, profile) {
 export const isPublicNews = (n) => !!n && n.status === 'approved'
 export const isPublicArticlePost = (p) => !!p && p.post_type === 'article' && !p.repost_of && !p.subscriber_only && !p.is_premium
 
-// authors: [{ name, path? }] in byline order (lead writer first). A crawler page names everyone; the app's header
-// shortens long lists, its "All authors" list does not.
-function articleModel(siteUrl, { path, headline, subtitle, body, image, published, modified, authors = [], type }) {
+// authors: [{ name, path?, type? }] in byline order (lead writer first); type 'Organization' for a story posted as a
+// business. A crawler page names everyone; the app's header shortens long lists, its "All authors" list does not.
+// The optional fields are used by news (newsPage): seo { title, description, keywords }, imageAlt, hero (the story's
+// main image, shown above the body as in the app; `image` may instead be the first image inside the story, used for
+// share cards and structured data only, so it is never shown twice), bodyHtml (safe HTML from articleBodyHtml),
+// related [{ title, path, date }].
+function articleModel(siteUrl, { path, headline, subtitle, body, image, imageAlt, hero = null, published, modified, authors = [], type, seo, bodyHtml, related = [] }) {
   const url = absolute(siteUrl, path)
   const people = authors.filter((a) => a && a.name)
   const authorName = bylineText(people.map((a) => a.name), { max: Infinity }) || null
-  const personLd = people.map((a) => ({ '@type': 'Person', name: a.name, ...(a.path ? { url: absolute(siteUrl, a.path) } : {}) }))
+  const authorLd = people.map((a) => ({ '@type': a.type === 'Organization' ? 'Organization' : 'Person', name: a.name, ...(a.path ? { url: absolute(siteUrl, a.path) } : {}) }))
   const text = plainTextFromContent(body)
-  const description = truncate(subtitle || text, DESC)
+  const description = seo?.description || truncate(subtitle || text, DESC)
   const paragraphs = (subtitle ? [subtitle] : []).concat(splitParagraphs(body))
-  const crumbs = [{ name: 'Home', path: '/' }, { name: type === 'NewsArticle' ? 'News' : 'Articles', path: type === 'NewsArticle' ? '/news' : '/feed' }, { name: truncate(headline, 60), path }]
+  const isNews = type === 'NewsArticle'
+  const crumbs = [{ name: 'Home', path: '/' }, { name: isNews ? 'News' : 'Articles', path: isNews ? '/news' : '/feed' }, { name: truncate(headline, 60), path }]
+  // Last modified: only a later change counts (approval itself can stamp updated_at a moment before published_at).
+  const changed = modified && published && new Date(modified) > new Date(published) ? modified : published
+  const keywords = seo?.keywords || []
+  const words = bodyHtml ? articleWordCount(bodyHtml) : 0
   return {
-    title: pageTitle(headline), description, canonical: url, robots: INDEX, image, ogType: 'article',
+    title: pageTitle(seo?.title || headline), description, canonical: url, robots: INDEX, image, imageAlt: image ? (imageAlt || headline) : null, ogType: 'article',
     h1: headline, intro: [authorName && `By ${authorName}`, published && `Published ${String(published).slice(0, 10)}`].filter(Boolean).join(' · '),
-    facts: [], sections: [{ heading: null, paragraphs }], breadcrumbs: crumbs, published, modified, authorName,
+    facts: [], sections: bodyHtml != null ? [] : [{ heading: null, paragraphs }], breadcrumbs: crumbs, published, modified: changed || null, authorName,
+    keywords, section: isNews ? 'Health' : null,
+    article: bodyHtml != null ? { headline, subtitle: subtitle || null, authors: people, published, modified: changed || null, image: hero, imageAlt: headline, bodyHtml, related } : null,
     jsonLd: [{ '@context': 'https://schema.org', '@type': type, '@id': url + '#article', headline: truncate(headline, 110), description,
-      mainEntityOfPage: url, url, ...(image ? { image: [image] } : {}),
-      ...(published ? { datePublished: published } : {}), ...(modified || published ? { dateModified: modified || published } : {}),
-      ...(personLd.length ? { author: personLd.length === 1 ? personLd[0] : personLd } : {}), publisher: publisherLd(siteUrl),
-      inLanguage: 'en-NG' }, breadcrumbLd(siteUrl, crumbs)],
+      mainEntityOfPage: { '@type': 'WebPage', '@id': url }, url, ...(image ? { image: [image] } : {}),
+      ...(published ? { datePublished: published } : {}), ...(changed ? { dateModified: changed } : {}),
+      ...(authorLd.length ? { author: authorLd.length === 1 ? authorLd[0] : authorLd } : {}), publisher: publisherLd(siteUrl),
+      inLanguage: 'en-NG',
+      ...(isNews ? { articleSection: 'Health', isAccessibleForFree: true } : {}),
+      ...(keywords.length ? { keywords: keywords.join(', ') } : {}),
+      ...(words ? { wordCount: words } : {}) }, breadcrumbLd(siteUrl, crumbs)],
   }
 }
 function splitParagraphs(body) {
@@ -263,13 +279,21 @@ function splitParagraphs(body) {
   return parts.length ? parts : [flat]
 }
 
-// authors: [{ name, path? }] (the crawler passes them: a story posted as a business is credited to the business).
-// Without it, the authors come from the article row as the app reads it (profiles + news_contributors).
-export function newsPage(siteUrl, article, { authors } = {}) {
+// authors: [{ name, path?, type? }] (the crawler passes them: a story posted as a business is credited to the
+// business). Without it, the authors come from the article row as the app reads it (profiles + news_contributors).
+// related: [{ id, headline, published_at, created_at }] other published stories, linked at the end.
+// The full body (headings, images in place) is rendered for crawlers by articleBodyHtml (B10).
+export function newsPage(siteUrl, article, { authors, related = [], imageBaseUrl } = {}) {
   if (!isPublicNews(article)) return unavailablePage(siteUrl, article?.id ? `/news/${article.id}` : '/news', 'article')
   const credited = authors || (article.profiles || article.news_contributors ? articleAuthors(article).map(personRef) : [])
-  return articleModel(siteUrl, { path: newsPath(article), headline: article.headline || 'CareFind news', subtitle: article.subtitle, body: article.body,
-    image: httpUrl(article.hero_image_url), published: article.published_at || article.created_at, modified: article.updated_at, authors: credited, type: 'NewsArticle' })
+  const seo = newsSeo(article, { imageBaseUrl })
+  const headline = article.headline || 'CareFind news'
+  return articleModel(siteUrl, { path: newsPath(article), headline, subtitle: article.subtitle, body: article.body,
+    image: seo.image?.url || null, imageAlt: seo.image?.alt, hero: /^https:\/\//i.test(article.hero_image_url || '') ? article.hero_image_url : null,
+    published: article.published_at || article.created_at, modified: article.updated_at,
+    authors: credited, type: 'NewsArticle', seo,
+    bodyHtml: articleBodyHtml(article.body, { imageBaseUrl }),
+    related: related.filter((r) => r && r.id && r.id !== article.id).map((r) => ({ title: r.headline || 'News', path: newsPath(r), date: r.published_at || r.created_at })) })
 }
 
 // A byline entry for a page model: the member's name, and their profile page when that page is public to crawlers

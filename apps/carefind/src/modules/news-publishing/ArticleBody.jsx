@@ -2,6 +2,9 @@
 // admin review and feed article posts (through ArticleEditor's read mode). Blocks render in the order the writer
 // placed them; images stay where they were inserted.
 //
+// Every view that uses it shows the story's headline above the body, so the writer's "# Heading" is rendered one
+// level down (h2, never past h6) at the same size: one h1 per page, and an outline screen readers can follow.
+//
 // Text goes through renderArticleHtml, which escapes before formatting. Image URLs are built from the stored path by
 // newsImageUrl and never taken from the body (articleBlocks.js).
 import { theme } from '../../styles/theme'
@@ -34,7 +37,8 @@ export function ArticleImage({ block, imageBaseUrl }) {
   )
 }
 
-export default function ArticleBody({ value, blocks: givenBlocks, imageBaseUrl }) {
+// textSize: the body text size in pixels (15 by default; the article page reads at 17).
+export default function ArticleBody({ value, blocks: givenBlocks, imageBaseUrl, textSize = 15 }) {
   const blocks = givenBlocks || parseArticleBlocks(value)
   return (
     <div style={{ fontFamily: 'Georgia, serif' }}>
@@ -45,8 +49,8 @@ export default function ArticleBody({ value, blocks: givenBlocks, imageBaseUrl }
           <div
             key={b.id}
             className="article-body"
-            dangerouslySetInnerHTML={{ __html: renderArticleHtml(b.content) }}
-            style={{ fontSize: 15, lineHeight: 1.75, color: theme.textDark, marginBottom: 12 }}
+            dangerouslySetInnerHTML={{ __html: renderArticleHtml(b.content, { headingOffset: 1 }) }}
+            style={{ fontSize: textSize, lineHeight: 1.75, color: theme.textDark, marginBottom: 12 }}
           />
         )
       })}
