@@ -84,6 +84,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A69 | High | Financial reports (profit) and cost exposure | Owner review 2026-12-01, item 5: Financial Reports had no sales profit; "Net profit" was revenue − expenses − purchases. No cost was recorded at the time of sale (37% of December's lines have none since carehub_20270203). Also found: `sales.items` carries `cost_price` for lines rung by people who could see costs, readable by every member who can read sales | App done and tested: Total sales, Total profit (Σ[(selling − cost) × qty] after discounts and refunds; no-cost lines left out and reported; estimates said), Net profit = profit − expenses, stock purchased not taken off; profit shown with cost permission only. `carehub_20270226_sale_costs` (cost stamped when sold, never blocks a sale, backfill) **applied 2026-12-01** (version 20261201230457) and probed live. Cost on sale lines: **closed 2026-12-02** by `carehub_20270227_sale_lines_without_cost` (version 20261202103901, owner's go-ahead): 5,118 stored sales cleaned with nothing else changed, every new write and new sale audit record stripped; the app no longer sends costs on lines. 5 existing `sale.edited` audit rows keep their costs (append-only: owner decision). See Total-Profit.md |
 | A70 | Medium | Pricing (markup) | Owner review 2026-12-01, item 6: the POS showed an unlabelled margin (₦1,350 → ₦1,800 read 25%, expected 33.33% markup); Inventory's per-product column was margin; no screen showed markup | **Closed 2026-12-01**: app only; `lib/pricingMath.js` holds markup (on cost) and margin (on selling price), 2 decimals; POS and Inventory show labelled Markup; aggregates show both, labelled; Purchases auto-pricing uses the same function; tested. See Markup-and-Margin.md |
 | A71 | Medium | POS (payment collection) | Owner review 2026-12-01, item 7: Transfer and POS never asked for the amount received (always paid in full); a short cash payment created a debt against "Walk-in" (refused by the database since carehub_20261213); a short split was refused; credit sales had their own charge path | **Closed 2026-12-01**: app only; `paymentPlan.js` and one `charge()`: Amount received for Cash, Transfer and POS; part payments by any method recorded with amount paid, balance and method as credit sales linked to a customer (name required, phone optional); credit deposits with their method; receipts show paid and owed. Debt updates on later payments verified in `record_sale_payment`; tested. See POS-Payment-Collection.md |
+| A72 | High | Inventory / POS (production data loss) | Pharmacy report 2026-12-06: products sold for weeks, barcodes included, vanished from POS search and scanning and had to be re-registered. Cause: 36 products deleted. 18 by one Clean up duplicates run on 2026-11-30 under the pre-A68 grouping (different brands, strengths and forms merged; an eye drop into an oral suspension); `merge_duplicate_products` hard-deletes with no copy, drops the barcode and trusts the client's groups. 18 more by a plain DELETE that leaves no record, still open: the `FOR ALL` policy lets any member, any role, DELETE products and bypass `canDelete`. Keepers' stock now includes the merged products' units. Two other businesses ran merges (2026-11-23, 2026-12-01 before the A68 fix) | Open: investigated 2026-12-06, read-only, no data changed. Fix proposed (snapshot + undo, barcode conflict refused, server-side sameness check, plain DELETE closed) and data recovery plan; awaiting owner review. See §A72 and docs/audits/2026-12-06-products-disappearing-after-duplicate-merge.md |
 
 ## 2. Items
 
@@ -821,6 +822,28 @@ back to the standard and in-use lists).
    prices"; CareFind owners/claimants and checked functions unaffected); Record Purchase sets the cost through
    `set_product_cost_from_purchase`.
 2. Existing products keep their stored reorder level (mostly 5); owners change them per product or with Bulk edit.
+
+
+### A72. Products deleted by the duplicate merge and by plain DELETE (High) — open
+
+**What (verified 2026-12-06 against `main` at `1bac2ef` and the live database, read-only):** a pharmacy's products
+disappeared from POS search and barcode scanning. They were deleted from `products`: 18 by Inventory's Clean up
+duplicates on 2026-11-30 05:29 UTC (14 groups, grouped by name OR generic name before A68's fix of 2026-12-01), 18 by a
+plain DELETE with no record. 12 of them had been sold (77 lines), 5 had barcodes; 5 were re-registered without
+barcodes. The client load path (paging, offline copy, search index) was checked and is not involved.
+
+**Defects:** `merge_duplicate_products` hard-deletes with no copy (unlike `delete_products`), neither moves nor checks
+barcodes, accepts any group the client sends, and writes nothing for zero-stock duplicates. The `products of own
+business` policy is `FOR ALL`, so any member in any role can DELETE products through the API, bypassing `canDelete`,
+unrecorded and unrestorable; `Inventory.jsx` still falls back to it.
+
+**Close by:** (1) a migration that snapshots merged products and the rows repointed, refuses differing barcodes, checks
+sameness server-side, adds `restore_merged_products` (original ids back), and closes plain DELETE on `products`;
+(2) the Clean up dialog showing barcodes and strength, groups unticked, Merge history with Undo; (3) with the owner's
+approval and the pharmacy's confirmation, re-create the wrongly merged products under their original ids from the
+ledger and sale snapshots, restock through Stock Validation, and merge the re-registered copies into the originals;
+(4) ask the two other businesses that merged whether their products were true duplicates. The 18 plain-deleted
+products can only come back from a backup. Details: [docs/audits/2026-12-06-products-disappearing-after-duplicate-merge.md](../docs/audits/2026-12-06-products-disappearing-after-duplicate-merge.md).
 
 ## 3. Open items recorded in other audits
 
