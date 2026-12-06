@@ -217,6 +217,12 @@ care` from "Kano, maternity,  kano , primary care") with the expected version; t
 once; with the columns missing, the panel explained and offered no form. No page errors (only the expected realtime
 WebSocket failure against the mock host).
 
-**Not testable here:** the live crawler and preview responses (A48: production still serves the old build), and the
-migration on the live database (awaiting approval). After both: fetch a story as Googlebot and as facebookexternalhit,
-run Google's Rich Results Test and the social debuggers, and probe the migration as in earlier phases.
+**Live probes, after applying `20270306`** (2026-12-06; one rolled-back block, full results in the migration header):
+editor save normalised the title and keywords and was audited with before/after; content version, "Updated" date,
+status and edit history unchanged; clearing one field kept the others; refused: short title, keywords not a list,
+stale version, a line break even from the service role (CHECK); anon and members can read the fields on published
+stories only and cannot update them or call the editor functions (42501). Nothing remained afterwards.
+
+**Not testable here:** the live crawler and preview responses (A48: production still serves the old build). After the
+deploy: fetch a story as Googlebot and as facebookexternalhit, run Google's Rich Results Test and the social
+debuggers.

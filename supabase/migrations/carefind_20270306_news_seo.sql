@@ -2,8 +2,25 @@
 -- CareFind News: search and social fields an editor can set (title, description, keywords) for a story's search
 -- result and share card. Empty means "generated from the story".
 -- Plan: docs/carefind/CAREFIND_IMPLEMENTATION_PLAN.md §6 Phase 5 (step 5a). Decision: D19.
--- Status: NOT APPLIED. Needs the owner's approval; apply after carefind_20270305_news_engagement (it does not depend
---   on it, but the live project already has it and this file is tested after 20270304).
+-- Status: APPLIED to the live project 2026-12-06 (owner: "Approved, apply the migration"), as migration
+--   20261206100351, without the outer begin/commit (apply_migration runs it in one transaction).
+--   Readiness (read-only, before applying): no seo_* columns, constraints or functions existed; one
+--   news_admin_review(uuid,uuid,text,jsonb,text,integer), granted to service_role only, whose live body (comments and
+--   whitespace aside) had the same md5 as carefind_20270304's (59195cc8...), so replacing it drops nothing; 6 stories.
+--   Live probe (one DO block ending in RAISE, so everything rolled back; afterwards 0 rows with SEO values, 0 audit rows
+--   with an "seo" key, 0 audit rows in the last 15 minutes):
+--     structure: three columns, all null; news_seo_title/description/keywords_check present; anon and authenticated
+--       hold column SELECT only; news_admin_review and news_seo_problem executable by service_role (and owner) only;
+--       one news_admin_review.
+--     editor save of "  Kano   clinic opens with a new ward " and ["Kano", " kano ", "Maternity", ""] on the newest
+--       published story: stored and returned "Kano clinic opens with a new ward" and ["kano", "maternity"];
+--       content_version, updated_at, status and news_revisions unchanged; audit row "after" carried seo {title,
+--       description: null, keywords}. A later save of seo_title "" cleared it and kept the keywords.
+--     refused: 9-character title (P0001, the editor message); keywords as a string (22023); stale expected version
+--       (P0001); a line break written directly by the service role (23514, news_seo_title_check).
+--     clients: anon read the published story's keywords (1 row) and saw no unpublished story; anon and authenticated
+--       UPDATE of seo_title refused (42501); anon call of news_admin_review and member call of news_seo_problem
+--       refused (42501).
 -- Tested on PGlite: apps/carefind/src/test/news/newsSeo.db.test.js
 -- Requires: carefind_20270302_news_baseline, carefind_20270303_news_editorial_workflow,
 --           carefind_20270304_news_contributors (all applied to the live project).

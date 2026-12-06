@@ -877,7 +877,7 @@ way and fixed in the same change: a story posted as a business was typed `Person
 news advertised the requested URL as canonical (an old slug gave a second canonical); body headings rendered as extra
 `h1`s on the article page; generated descriptions kept `#` heading markers and raw link addresses. Recorded: A88
 (dead recommendations component), A89 (main image has no description), A90 (feed article posts still flattened).
-Migration `carefind_20270306_news_seo` (editor SEO fields) awaits the owner's approval; the app works without it.
+Migration `carefind_20270306_news_seo` (editor SEO fields) applied and probed live 2026-12-06.
 
 ### A79. CareFind News: contact details readable through the API (High)
 

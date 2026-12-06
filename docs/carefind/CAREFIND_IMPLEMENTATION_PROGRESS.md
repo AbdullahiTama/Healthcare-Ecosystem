@@ -10,7 +10,7 @@ What has actually been done, phase by phase. Plan: [CAREFIND_IMPLEMENTATION_PLAN
 | 2 | News editor, submission, admin approval | **Done, approved.** Baseline and workflow migrations **applied** and probed live (workflow 2026-12-05, after earlier attempts timed out) | 2026-12-05 |
 | 3 | Multiple authors | **Done, approved.** Migration `20270304` **applied** and probed live 2026-12-05 | 2026-12-05 |
 | 4 | Engagement | **Done: awaiting owner approval.** Migration `20270305` **applied** and probed live 2026-12-05 (owner: "apply all the migrations you haven't before") | 2026-12-05 |
-| 5 | Article pages, SEO, AI discoverability | **Done: awaiting owner approval.** Migration `20270306` (editor SEO fields) written and tested, **not applied** (needs the owner's go-ahead); the app works without it | 2026-12-06 |
+| 5 | Article pages, SEO, AI discoverability | **Done, approved.** Migration `20270306` (editor SEO fields) **applied** and probed live 2026-12-06 (live for readers after A48) | 2026-12-06 |
 
 Blocking every phase from reaching users: **A48**, CareFind production does not deploy from `main` (last Production
 deployment `7fc4ffb`, 2026-11-26).
@@ -377,8 +377,11 @@ admin panel) and this commit (a later-change test, the admin panel showing saved
   article page; generated descriptions kept `#` heading markers and raw link addresses; with no main image, the first
   inline image appeared twice on crawler pages (header and body).
 
-**Migration not applied:** `carefind_20270306_news_seo` (PGlite-tested; the Phase 4 contributors suite also passes
-against the redefined `news_admin_review`). It needs the owner's approval. Without it: crawler pages and the app read
+**Migration applied 2026-12-06** (owner: "Approved, apply the migration"): `carefind_20270306_news_seo`, after a
+read-only readiness check (no SEO columns yet; the live `news_admin_review` body identical to `20270304`'s). Live
+probes (rolled back; nothing remained) confirmed normalisation, the audit row, no version or "Updated" change, every
+refusal, and that clients can read the fields on published stories only and cannot write them; results in the
+migration header. Before it was applied: crawler pages and the app read
 the SEO columns as optional (a missing column is retried without them), the admin panel explains that the fields are
 not available yet, and the admin API turns the database's refusal into a plain message.
 
@@ -402,7 +405,7 @@ offset), `ArticleBody.jsx`, `NewsArticle.jsx`, `News.jsx`, `social-feed/Feed.jsx
 `sitemap.js`, `admin-auth.js`, and their tests (`seoPages.test.js`, `seo.test.js`, `openGraph.test.js`,
 `newsArticle.test.jsx`, `NewsTab.test.jsx`, `admin-auth.news.test.js`).
 
-**Database changes (written, not applied):** columns `news.seo_title`, `seo_description`, `seo_keywords text[]`
+**Database changes (applied 2026-12-06):** columns `news.seo_title`, `seo_description`, `seo_keywords text[]`
 (nullable, CHECKs on length, spacing, control characters and keyword shape); helper functions `news_seo_clean`,
 `news_seo_keywords_ok`, `news_seo_problem`; column SELECT grant to `anon`/`authenticated` (RLS still limits rows to
 published stories), no client INSERT/UPDATE; `news_admin_review` accepts and audits the three fields.
