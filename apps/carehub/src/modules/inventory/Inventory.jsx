@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Download, Upload, AlertTriangle, Package, Search,
-  ArrowRight, Clipboard, Plus, Loader2, Trash2, RotateCcw, Pencil,
+  ArrowRight, Clipboard, Plus, Loader2, Trash2, RotateCcw, Pencil, GitMerge,
 } from 'lucide-react'
 import { productRepository } from './repositories'
 import { buildInventoryTemplateCsv } from './csvImport'
@@ -30,6 +30,8 @@ import InventoryImportModal from './components/InventoryImportModal'
 import SelectionBar from '../../components/SelectionBar'
 import DeleteProductsModal from './components/DeleteProductsModal'
 import RecentlyDeletedModal from '../../components/RecentlyDeletedModal'
+import RecentlyMergedModal from './components/RecentlyMergedModal'
+import { hasBarcodeConflict, describeForReview, describeRestore } from './mergeReview'
 import { runBulkUpdates, keptReasonText } from './bulkEdit'
 import { theme } from '../../styles/theme'
 import { Card, SectionHead, Modal, ConfirmDialog, Pill, Inp, Sel, Textarea, Toggle, GhostBtn, TealBtn, RedBtn, Loading, Empty, ErrorState, DataTable, useToast, Toast } from '../../components/ui'
@@ -73,6 +75,10 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
   const [showBulkEdit, setShowBulkEdit] = useState(false)
   const [deleteMode, setDeleteMode] = useState(null) // 'selected' | 'all' | null
   const [showDeleted, setShowDeleted] = useState(false)
+  const [showMerged, setShowMerged] = useState(false)
+  // Duplicate groups ticked for merging, by the id of the product each keeps. Nothing is ticked when the dialog
+  // opens: each group is a decision (CODE_AUDIT A93: one "Merge all" merged 14 groups of different products).
+  const [mergeChoice, setMergeChoice] = useState(() => new Set())
   const { msg: toastMsg, type: toastType, actionLabel: toastActionLabel, onAction: toastOnAction, show: showToast } = useToast()
   const plan = usePlanGate(showToast)
   // Standard, created and in-use categories, and "Create new category" (carehub_20270222).
@@ -325,29 +331,42 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
     }
   }
 
-  // Each group is merged by merge_duplicate_products in ONE database
-  // transaction: the duplicates' CURRENT stock moves into the kept product
-  // through the stock ledger, everything that pointed at a duplicate (batches,
-  // orders, reviews, shop listing, stock counts) is repointed, then the
-  // duplicates are deleted. The old version wrote the kept product's stock as
-  // the sum of this page's stale counts and bulk deleted the rest, which
-  // erased sales, let reviews and listings cascade away, and failed halfway on
-  // products with batches or orders. Groups run one at a time, so a group the
-  // database refuses (for example a shop listing on two of them) leaves every
-  // other group to merge normally.
-  async function mergeAllDuplicates() {
-    if (!perms?.canDelete) return
+  // Each ticked group is merged by merge_duplicate_products in ONE database
+  // transaction: the database checks the products are the same (brand,
+  // strength, generic name) with at most one barcode, the duplicates' CURRENT
+  // stock moves into the kept product through the stock ledger, everything
+  // that pointed at a duplicate is repointed, a copy of each duplicate is kept
+  // (Recently merged › Undo), then the duplicates are deleted. Groups run one
+  // at a time, so a group the database refuses leaves the others to merge.
+  // A group with two barcodes cannot be ticked (the database would refuse it).
+  function openCleanup() {
+    setMergeChoice(new Set())
+    setShowCleanup(true)
+  }
+  function toggleMergeChoice(keeperId) {
+    setMergeChoice(prev => { const n = new Set(prev); if (n.has(keeperId)) n.delete(keeperId); else n.add(keeperId); return n })
+  }
+  const chosenGroups = useMemo(
+    () => duplicateGroups.filter(g => mergeChoice.has(keeperOf(g).id) && !hasBarcodeConflict(g)),
+    [duplicateGroups, mergeChoice],
+  )
+
+  async function mergeChosenDuplicates() {
+    if (!perms?.canDelete || chosenGroups.length === 0) return
     setCleaningUp(true)
     let mergedGroups = 0
     let removed = 0
     const refused = []
-    for (let gi = 0; gi < duplicateGroups.length; gi++) {
-      const group = duplicateGroups[gi]
+    for (let gi = 0; gi < chosenGroups.length; gi++) {
+      const group = chosenGroups[gi]
       const keeper = keeperOf(group)
       const others = group.filter(p => p.id !== keeper.id).map(p => p.id)
       try {
         const result = await productRepository.mergeDuplicates(brand.id, keeper.id, others)
-        if (result?.stock != null) applySaved({ id: keeper.id, stock: result.stock })
+        const kept = { id: keeper.id }
+        if (result?.stock != null) kept.stock = result.stock
+        if (result?.barcode_set) kept.barcode = result.barcode_set
+        if (Object.keys(kept).length > 1) applySaved(kept)
         applyRemoved(others)
         mergedGroups++
         removed += others.length
@@ -355,24 +374,34 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
         console.error('[inventory] merge refused for', keeper.name, e)
         refused.push(keeper.name + ': ' + (e.code ? e.message : 'could not confirm the merge'))
       }
-      showToast('Merging duplicates... ' + (gi + 1) + ' / ' + duplicateGroups.length, { type: 'info' })
+      showToast('Merging duplicates... ' + (gi + 1) + ' / ' + chosenGroups.length, { type: 'info' })
     }
     // After any failure, reload so the list shows what the database really
     // holds (a network error can land after the merge committed).
     if (refused.length > 0 && loadProducts) loadProducts()
+    const undoHint = mergedGroups > 0 ? { actionLabel: 'Recently merged', onAction: () => setShowMerged(true) } : {}
     if (refused.length === 0) {
-      showToast('Merged ' + mergedGroups + ' duplicate group(s). Removed ' + removed + ' duplicate item(s); their stock, batches and sales history now sit on the product kept.', { type: 'success' })
+      showToast('Merged ' + mergedGroups + ' duplicate group(s). Removed ' + removed + ' duplicate item(s); their stock, batches and records now sit on the product kept. To undo, open Recently merged.', { type: 'success', duration: 12000, ...undoHint })
     } else {
-      showToast('Merged ' + mergedGroups + ' of ' + duplicateGroups.length + ' group(s). Not merged: ' + refused.slice(0, 3).join(' · ') + (refused.length > 3 ? ' · and ' + (refused.length - 3) + ' more' : ''), { type: 'warning', duration: 12000 })
+      showToast('Merged ' + mergedGroups + ' of ' + chosenGroups.length + ' group(s). Not merged: ' + refused.slice(0, 3).join(' · ') + (refused.length > 3 ? ' · and ' + (refused.length - 3) + ' more' : ''), { type: 'warning', duration: 12000, ...undoHint })
     }
     setCleaningUp(false)
     setShowCleanup(false)
   }
 
+  // Undoes a merge, then reloads the list so the products come back with their original ids and barcodes.
+  async function restoreMerge(mergeId) {
+    const r = await productRepository.restoreMerge(brand.id, mergeId)
+    await (catalogState.reload || loadProducts)?.()
+    showToast(describeRestore(r), { type: r.units_not_returned || r.skipped_plan_limit ? 'warning' : 'success', duration: 12000 })
+    return r
+  }
+
   function askDelete(product) { setDeleteTarget(product) }
   // One product goes through delete_products too, so a product linked to orders, batches, reviews, a shop listing
   // or stock counts is kept with the reason (a plain delete would silently remove reviews and listings, or fail),
-  // and the deletion can be undone. Before that update is installed, the previous plain delete is used.
+  // and the deletion can be undone. There is no plain-delete fallback any more: it left no copy and no record, and
+  // the database refuses it (carehub_20270302, CODE_AUDIT A93).
   async function handleDelete() {
     const target = deleteTarget
     setDeleteTarget(null)
@@ -390,18 +419,11 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
         showToast('That product was already deleted.', { type: 'info' })
       }
     } catch (e) {
+      console.error('handleDelete error:', e)
       if (e?.code === 'DELETE_UNAVAILABLE') {
-        try {
-          await productRepository.delete(target.id, brand.id)
-          applyRemoved([target.id])
-          showToast('Product deleted.', { type: 'success' })
-        } catch (err) {
-          console.error('handleDelete error:', err)
-          showToast('Could not delete product. Please try again.', { type: 'error' })
-        }
+        showToast('Deleting products needs the latest CareHub update. Refresh the page and try again.', { type: 'error' })
         return
       }
-      console.error('handleDelete error:', e)
       showToast(e?.code ? e.message : 'Could not delete product. Please try again.', { type: 'error' })
     }
   }
@@ -551,7 +573,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
   // The dialogs handle their own scans (ProductModal, RestockModal); fields
   // outside Inventory are left alone.
   const inventoryRoot = useRef(null)
-  const dialogOpen = showAdd || !!editItem || !!showRestock || showUpload || showCleanup || !!duplicateWarning || !!deleteTarget || showBulkEdit || !!deleteMode || showDeleted
+  const dialogOpen = showAdd || !!editItem || !!showRestock || showUpload || showCleanup || !!duplicateWarning || !!deleteTarget || showBulkEdit || !!deleteMode || showDeleted || showMerged
   useKeyboardScanner({
     ignore: (e) => {
       const t = e.target
@@ -578,12 +600,15 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
             </button>
           )}
           {perms?.canDelete && catalogReady && totalDuplicateItems > 0 && (
-            <button onClick={() => setShowCleanup(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${warning}`, background: warningBg, color: warning, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>
+            <button onClick={openCleanup} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${warning}`, background: warningBg, color: warning, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>
               <AlertTriangle size={14} /> Clean up {totalDuplicateItems} duplicate{totalDuplicateItems > 1 ? 's' : ''}
             </button>
           )}
           {canBulkDelete && (
             <button onClick={() => setShowDeleted(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}><RotateCcw size={14} aria-hidden='true' /> Recently deleted</button>
+          )}
+          {canBulkDelete && (
+            <button onClick={() => setShowMerged(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}><GitMerge size={14} aria-hidden='true' /> Recently merged</button>
           )}
           {isOwner && canBulkDelete && catalogReady && products.length > 0 && (
             <button onClick={() => setDeleteMode('all')} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${danger}`, background: 'white', color: danger, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}><Trash2 size={14} aria-hidden='true' /> Delete all &amp; re-upload</button>
@@ -776,6 +801,9 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
       {showDeleted && (
         <RecentlyDeletedModal loadDeletions={() => productRepository.getDeletions(brand.id)} onRestore={restoreDeletion} onClose={() => setShowDeleted(false)} />
       )}
+      {showMerged && (
+        <RecentlyMergedModal loadMerges={() => productRepository.getMerges(brand.id)} onRestore={restoreMerge} onClose={() => setShowMerged(false)} />
+      )}
 
       {/* Add/Edit Product Modal */}
       {(showAdd || editItem) && (
@@ -813,31 +841,47 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
         onSaved={applySaved}
       />
 
-      {/* Clean Up Duplicates Modal — review existing duplicates and merge them */}
+      {/* Clean Up Duplicates Modal — review each group, tick the ones to merge */}
       <Modal show={showCleanup} onClose={() => setShowCleanup(false)} title='Clean Up Duplicate Products'>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ padding: '14px', borderRadius: '12px', background: warningBg, border: `1px solid ${warning}`, fontSize: '13px', color: theme.amberText, lineHeight: '1.7' }}>
-            Found <strong>{duplicateGroups.length}</strong> group(s) of duplicate products already in your inventory. Products in a group have the same brand name, generic name and strength (different brands, strengths or generic names are never grouped). Merging keeps one product per group and adds the others' current stock to it. Their batches, orders, reviews and shop listing move to the product kept, then the rest are removed.
+            Found <strong>{duplicateGroups.length}</strong> possible group(s) of duplicates: same brand name, generic name and strength. Check each group, then tick the ones that really are the same product. Merging keeps one product per group, adds the others' current stock to it and moves their batches, orders, reviews and shop listing to it. A merge can be undone from <strong>Recently merged</strong>. Products with different barcodes are different products and cannot be merged.
           </div>
 
-          <div style={{ maxHeight: '320px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div role='group' aria-label='Duplicate groups' style={{ maxHeight: '360px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {duplicateGroups.map((group, gi) => {
               const keeper = keeperOf(group)
+              const conflict = hasBarcodeConflict(group)
+              const chosen = mergeChoice.has(keeper.id) && !conflict
+              const boxId = 'merge-group-' + keeper.id
               return (
-                <div key={gi} style={{ padding: '12px', borderRadius: '10px', border: `1px solid ${warning}`, background: warningBg }}>
-                  <div style={{ fontSize: '11px', fontWeight: '700', color: warning, marginBottom: '8px' }}>
-                    GROUP {gi + 1}: {group.length} duplicates · keeps {keeper.name}
+                <div key={keeper.id} style={{ padding: '12px', borderRadius: '10px', border: `1px solid ${conflict ? danger : chosen ? tealDeep : warning}`, background: conflict ? dangerBg : warningBg }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                    <input id={boxId} type='checkbox' checked={chosen} disabled={conflict || cleaningUp} onChange={() => toggleMergeChoice(keeper.id)}
+                      aria-describedby={conflict ? boxId + '-why' : undefined} style={{ width: 18, height: 18, accentColor: tealDeep, cursor: conflict ? 'not-allowed' : 'pointer' }} />
+                    <label htmlFor={boxId} style={{ fontSize: '12px', fontWeight: '700', color: conflict ? danger : navy, cursor: conflict ? 'not-allowed' : 'pointer' }}>
+                      Group {gi + 1}: merge {group.length} into {keeper.name}
+                    </label>
                   </div>
-                  {group.map(p => (
-                    <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', borderRadius: '6px', background: theme.gray50, marginBottom: '4px', fontSize: '12px' }}>
-                      <div>
-                        {p.id === keeper.id && <Pill label='Kept' type='teal' style={{ marginRight: 6 }} />}
-                        <span style={{ fontWeight: '600' }}>{p.name}</span>
-                        {(p.generic_name || p.genericName) && <span style={{ color: gray400 }}> · {p.generic_name || p.genericName}</span>}
-                      </div>
-                      <span style={{ color: gray500, fontWeight: '600' }}>{p.stock} units · {priceSummary(p)}</span>
+                  {conflict && (
+                    <div id={boxId + '-why'} style={{ fontSize: '12px', color: danger, fontWeight: 600, marginBottom: 6 }}>
+                      Different barcodes: these are different products and cannot be merged.
                     </div>
-                  ))}
+                  )}
+                  {group.map(p => {
+                    const info = describeForReview(p)
+                    return (
+                      <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, padding: '6px 8px', borderRadius: '6px', background: theme.gray50, marginBottom: '4px', fontSize: '12px' }}>
+                        <div style={{ minWidth: 0 }}>
+                          {p.id === keeper.id && <Pill label='Kept' type='teal' style={{ marginRight: 6 }} />}
+                          <span style={{ fontWeight: '600' }}>{p.name}</span>
+                          {(p.generic_name || p.genericName) && <span style={{ color: gray500 }}> · {p.generic_name || p.genericName}</span>}
+                          <span style={{ color: gray500 }}> · {info.strength ? 'strength ' + info.strength : 'no strength'} · {info.barcode ? 'barcode ' + info.barcode : 'no barcode'}</span>
+                        </div>
+                        <span style={{ color: gray500, fontWeight: '600' }}>{p.stock} units · {priceSummary(p)}</span>
+                      </div>
+                    )
+                  })}
                 </div>
               )
             })}
@@ -845,9 +889,9 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
 
           <div style={{ display: 'flex', gap: '10px' }}>
             <GhostBtn onClick={() => setShowCleanup(false)} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn>
-            <button onClick={mergeAllDuplicates} disabled={cleaningUp}
-              style={{ flex: 1, padding: '12px', borderRadius: theme.radius.md, border: 'none', background: cleaningUp ? theme.gray200 : tealDeep, color: cleaningUp ? gray400 : 'white', fontWeight: '800', fontSize: '14px', cursor: cleaningUp ? 'not-allowed' : 'pointer' }}>
-              {cleaningUp ? 'Merging...' : 'Merge All ' + duplicateGroups.length + ' Group(s)'}
+            <button onClick={mergeChosenDuplicates} disabled={cleaningUp || chosenGroups.length === 0}
+              style={{ flex: 1, padding: '12px', borderRadius: theme.radius.md, border: 'none', background: cleaningUp || chosenGroups.length === 0 ? theme.gray200 : tealDeep, color: cleaningUp || chosenGroups.length === 0 ? gray400 : 'white', fontWeight: '800', fontSize: '14px', cursor: cleaningUp || chosenGroups.length === 0 ? 'not-allowed' : 'pointer' }}>
+              {cleaningUp ? 'Merging...' : chosenGroups.length === 0 ? 'Tick the groups to merge' : 'Merge ' + chosenGroups.length + ' group(s)'}
             </button>
           </div>
         </div>
@@ -911,8 +955,9 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
 }
 
 // Which product a duplicate group keeps: the one with a cost price, then a
-// barcode, then the most stock (the rule the cleanup has always used, now also
-// shown in the dialog so the owner sees it before merging).
+// barcode, then the most stock (the rule the cleanup has always used, shown in
+// the dialog so the owner sees it before merging). Its id also identifies the
+// group for the ticks.
 function keeperOf(group) {
   return [...group].sort((a, b) => {
     const aScore = (a.cost_price > 0 ? 2 : 0) + (a.barcode ? 1 : 0)

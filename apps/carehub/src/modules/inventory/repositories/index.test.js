@@ -114,13 +114,11 @@ describe('productRepository', () => {
     expect(calls[0]).toContain('select=id,stock,reorder_level,category')
   })
 
-  it('delete scopes by id and business', async () => {
-    const { repo, client } = seeded()
-    await repo.delete('2', A)
-    expect(client.rows('products').map((r) => r.id)).not.toContain('2')
-    // A cannot delete B's row
-    await repo.delete('9', A)
-    expect(client.rows('products').map((r) => r.id)).toContain('9')
+  // CODE_AUDIT A93: a plain DELETE left no copy and no record and ignored canDelete; the database no longer allows it.
+  it('no longer exposes a plain delete: deletions go through delete_products', () => {
+    const { repo } = seeded()
+    expect(repo.delete).toBeUndefined()
+    expect(typeof repo.deleteProducts).toBe('function')
   })
 
   // ── Duplicate merge goes through the database function ─────────────────────
@@ -143,6 +141,46 @@ describe('productRepository', () => {
       code: 'MERGE_LISTING_CONFLICT',
       message: 'More than one of these products has a shop listing. Remove the extra listing, then merge.',
     })
+  })
+
+  it.each([
+    ['MERGE_NOT_SAME: "curefenac 100mg tab" and "Lofnac Plus" are different products (the brand name or strength differs)',
+      'MERGE_NOT_SAME', 'These are different products (the brand name, strength or generic name differs), so they were not merged.'],
+    ['MERGE_BARCODE_CONFLICT: these products have different barcodes (1, 2), so they are different products',
+      'MERGE_BARCODE_CONFLICT', 'These products have different barcodes, so they are different products and were not merged.'],
+  ])('mergeDuplicates explains the database\'s refusal %#', async (raw, code, message) => {
+    const repo = createProductRepository(async () => { throw new Error('Supabase error (400): ' + raw) })
+    await expect(repo.mergeDuplicates(A, '1', ['2'])).rejects.toMatchObject({ code, message })
+  })
+
+  it('getMerges reads the merge history (never the copies) and groups it by merge', async () => {
+    const paths = []
+    const repo = createProductRepository(async (path) => {
+      paths.push(path)
+      return [
+        { id: 'r1', merge_id: 'm1', keeper_name: 'Water for Injection', product_name: 'water for injection', product_barcode: '615', units_moved: 7, merged_by_name: 'Ada', merged_at: '2026-12-06T10:00:00Z', restored_at: null },
+        { id: 'r2', merge_id: 'm1', keeper_name: 'Water for Injection', product_name: 'WATER FOR INJECTION', product_barcode: null, units_moved: 0, merged_by_name: 'Ada', merged_at: '2026-12-06T10:00:00Z', restored_at: null },
+      ]
+    })
+    const merges = await repo.getMerges(A)
+    expect(paths[0]).toMatch(/^merged_products\?business_id=eq\.biz-A&order=merged_at\.desc,id\.asc&select=/)
+    expect(paths[0]).not.toMatch(/[,=]product[,&]|repointed|removed_reviews/)
+    expect(merges).toHaveLength(1)
+    expect(merges[0]).toMatchObject({ merge_id: 'm1', keeper_name: 'Water for Injection', count: 2, restored: 0, by: 'Ada' })
+  })
+
+  it('restoreMerge calls restore_merged_products for the business and explains its refusals', async () => {
+    const calls = []
+    const repo = createProductRepository(async (path, opts) => {
+      calls.push([path, JSON.parse(opts.body)])
+      return { restored: 2, units_returned: 7, units_not_returned: 0, skipped_plan_limit: 0, skipped_already_back: 0 }
+    })
+    expect(await repo.restoreMerge(A, 'm1')).toMatchObject({ restored: 2, units_returned: 7 })
+    expect(calls).toEqual([['rpc/restore_merged_products', { p_business_id: A, p_merge_id: 'm1' }]])
+    const refusing = createProductRepository(async () => { throw new Error('Supabase error (404): RESTORE_NOT_FOUND: that merge was not found') })
+    await expect(refusing.restoreMerge(A, 'x')).rejects.toMatchObject({ code: 'RESTORE_NOT_FOUND', message: 'That merge was not found. Refresh and try again.' })
+    const network = new TypeError('Failed to fetch')
+    await expect(createProductRepository(async () => { throw network }).restoreMerge(A, 'x')).rejects.toBe(network)
   })
 
   it('mergeDuplicates rethrows an unrecognised failure untouched', async () => {

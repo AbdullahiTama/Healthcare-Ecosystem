@@ -27,7 +27,10 @@ export function normalize(str) {
 // 10,000 IU, 5 mcg. Mass is compared in mg (0.5 g = 500 mg = 500000 mcg), volume in ml.
 const NUM = '(\\d+(?:[.,]\\d+)*)'
 const UNIT = '(mg|mcg|µg|ug|g|kg|ml|l|iu|units?|%|mmol|meq)'
-const PER = `(?:\\s*\\/\\s*${NUM}?\\s*(ml|l|g|mg|tab|tablet|dose|actuation|puff))?`
+// `tablet` before `tab`: JavaScript takes the first alternative that matches, so with `tab` first "20 mg/tablet" lost
+// only "20 mg/tab" and left "let" in the brand name. The database's copy of this rule (product_strength_pattern,
+// carehub_20270302) takes the longest match; this order makes the two agree.
+const PER = `(?:\\s*\\/\\s*${NUM}?\\s*(ml|l|g|mg|tablet|tab|dose|actuation|puff))?`
 const STRENGTH_RE = new RegExp(`(?<![\\w.])${NUM}\\s*${UNIT}(?![a-z])${PER}`, 'gi')
 
 const MASS_TO_MG = { mg: 1, mcg: 0.001, 'µg': 0.001, ug: 0.001, g: 1000, kg: 1000000 }

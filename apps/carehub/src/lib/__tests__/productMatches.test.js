@@ -76,6 +76,11 @@ describe('productIdentity', () => {
   it('stripStrength leaves the rest of the name', () => {
     expect(normalize(stripStrength('Panadol 500 mg caplets'))).toBe('panadol caplets')
   })
+
+  it('a strength per tablet is removed whole ("/tablet" left no "let" behind)', () => {
+    expect(productIdentity({ name: 'Zinc 20 mg/tablet' })).toEqual({ brand: 'zinc', generic: '', strength: '20mg/1tab' })
+    expect(isSameProduct({ name: 'Zinc 20 mg/tablet' }, { name: 'Zinc 20mg/tab' })).toBe(true)
+  })
 })
 
 // The owner's rule, on the cases from the review.

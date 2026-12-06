@@ -1,6 +1,6 @@
 # Products disappearing from Inventory and POS: investigation (2026-12-06)
 
-Status: **investigation complete; fix proposed, not implemented; no production data changed.** CODE_AUDIT item A93.
+Status: **investigation complete; fix implemented in code 2026-12-06 (migration `carehub_20270302_merge_keeps_products` written and tested, NOT applied); no production data changed; data recovery awaits the owner and the pharmacy.** CODE_AUDIT item A93.
 
 ## 1. Report
 
@@ -81,7 +81,23 @@ Two other businesses ran a merge: one on 2026-11-23 (1 product) and one on 2026-
 8 hours **before** the A68 fix was committed). Their removed products have no surviving names, so whether they were
 true duplicates cannot be established from the database. Their owners should be asked.
 
-## 3. Proposed fix (needs review and owner approval)
+## 3. Fix (implemented 2026-12-06; migration not applied)
+
+What was built is described in
+[Inventory-Duplicate-Merge.md, A93 section](../architecture/Inventory-Duplicate-Merge.md#2026-12-06-a-copy-an-undo-and-only-the-same-product-a93).
+It follows the proposal below, with these differences:
+
+- The copy is a new table, `merged_products` (not `deleted_products`), so a merge and a deletion each have their own
+  undo and the copy can hold the repointed rows.
+- The sameness check is the app's own rule in SQL (brand, generic, strength), not category: categories are free
+  text a business sets, while the rule is the one the dialog already shows.
+- Groups are unticked and each is ticked on its own; there is no extra per-group confirmation step.
+- `deleted_products.product` (the full copy, with cost prices) was found readable by every member and is closed in
+  the same migration.
+- Undo does not list merges made before the migration (they have no copy); §3.3 still applies to the pharmacy.
+
+The proposal, as written for review:
+
 
 ### 3.1 Database: `carehub_2027xxxx_merge_keeps_products` (new migration)
 

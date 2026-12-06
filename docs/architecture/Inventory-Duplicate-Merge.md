@@ -1,7 +1,12 @@
 # Inventory: stock writes that no longer erase sales, and a safe duplicate merge
 
 > Which products count as duplicates changed on 2026-12-01: brand name, generic name and strength together. See
-> [Product-Duplicate-Detection.md](Product-Duplicate-Detection.md). The merge itself is unchanged.
+> [Product-Duplicate-Detection.md](Product-Duplicate-Detection.md).
+>
+> **2026-12-06 (CODE_AUDIT A93):** the merge deleted different products with no copy (a pharmacy lost products,
+> barcodes included). It now keeps a copy and can be undone, refuses different products and different barcodes, and
+> plain DELETE on `products` is closed. See [the A93 section](#2026-12-06-a-copy-an-undo-and-only-the-same-product-a93)
+> below. Migration written, **not applied**.
 
 2026-10-30. Client changes plus one applied database function
 (`supabase/migrations/carehub_20261220_merge_duplicate_products.sql`).
@@ -45,3 +50,74 @@ The dialog now names the product each group keeps and marks it "Kept"; the butto
 - Scratch Postgres 16 with production's ledger, authorisation and guard functions copied verbatim, RLS on every table: 36 checks (stale sale preserved, ledger rows and actor, every repoint, review rule, cross tenant owner refused, Manager refused, custom role allowed, deactivated staff refused, smuggled foreign product refused, negative totals refused and rolled back, listing conflict, batch tracked, services, retry, grants). Three mutations each caught (invoker instead of definer, ordering, custom role branch).
 - Production, inside a `DO` block that raised at the end so everything rolled back, on a test business: another business's owner refused; the owner's merge gave 15 from current stock (stale total 18), four ledger rows, batch and out of stock request repointed; anon cannot execute. Zero residue afterwards. Then applied as `carehub_20261220_merge_duplicate_products` (version 20261030090338); live body md5 matches the file.
 - Client: `apps/carehub/src/modules/inventory/Inventory.stock.test.jsx` (12 tests) and `repositories/index.test.js`; mutation checked. Real Chromium run of the cleanup dialog and merge.
+
+## 2026-12-06: a copy, an undo, and only the same product (A93)
+
+`supabase/migrations/carehub_20270302_merge_keeps_products.sql`. **Status: not applied**; needs the owner's go-ahead.
+Investigation: [docs/audits/2026-12-06-products-disappearing-after-duplicate-merge.md](../audits/2026-12-06-products-disappearing-after-duplicate-merge.md).
+
+### What went wrong
+
+On 2026-11-30 a pharmacy ran Clean up duplicates with the pre-A68 grouping (name **or** generic name): 14 groups, 18
+products deleted, among them different brands, strengths and forms. The function trusted the client's groups, kept no
+copy, ignored barcodes and recorded nothing for a duplicate without stock. Another 18 products had gone by a plain
+`DELETE`, which RLS (`FOR ALL`) allowed to any member, whatever their role.
+
+### Database
+
+| Part | What it does |
+|---|---|
+| `product_identity(name, generic)` and helpers | The app's duplicate rule (`lib/productMatches.js`) in SQL: brand, generic and strength. Not callable from the API. Kept in step by a parity test over about 40 names. |
+| `merge_duplicate_products` (replaced) | Same authorisation, locks and refusals as before, plus: **`MERGE_NOT_SAME`** when a duplicate's brand or strength differs from the kept product's, or the group has more than one generic name (a blank generic does not decide); **`MERGE_BARCODE_CONFLICT`** when the group carries more than one barcode. When only a duplicate has a barcode, the kept product takes it (`barcode_set`). Before deleting, writes a full copy of every duplicate to `merged_products`, with the ids of every row it repointed and the reviews it removed. Stock still moves through `apply_stock_change`, now keyed per merge (`merge:<merge_id>:<product>:out/in`), so a product merged again after an undo moves again. Audit: `inventory.products_merged`. Returns `merge_id`. |
+| `merged_products` | One row per merged product. RLS: members of the business (or platform admins) read it; no client writes. Column grants leave out `product` (the full copy, with its cost price) and the repoint records. |
+| `restore_merged_products(business, merge_id)` | Undo. Same people as merging. Puts each product back under its **original id** (sales lines and ledger rows join again) at stock 0, repoints the recorded rows back where they still point at the kept product, re-inserts removed reviews, then moves units back through the ledger as far as the kept product still holds them (the rest is reported as `units_not_returned`, never forced below zero). Restores the kept product's previous barcode if the merge set it. Writes only the columns the copy holds (others take table defaults); a copy without a selling price comes back without stock (`units_unpriced`), so it cannot be sold at no price. Respects the plan's product limit; skips products already back. Audit: `inventory.merge_restored`. Refusals: `MERGE_NOT_ALLOWED`, `RESTORE_NOT_FOUND`. |
+| Plain DELETE | `revoke delete, truncate on products from anon, authenticated`. Products are removed only by `delete_products` (restorable, `canDelete`) and the merge. |
+| `deleted_products` | Column grants now leave out `product` (the copy with `cost_price`): on 2026-12-06 any member could read 584 costs across 4 businesses through it, bypassing [Cost-Price-Access.md](Cost-Price-Access.md). |
+
+### App
+
+- **Clean up duplicates:** every group is **unticked**; the owner ticks the groups to merge ("Merge N groups"). Each
+  product shows its strength (as the rule reads it) and barcode. A group with different barcodes cannot be ticked and
+  says why ("Different barcodes: these are different products and cannot be merged."). Pure logic in
+  `modules/inventory/mergeReview.js`.
+- **Recently merged** (toolbar, with `canDelete`): one line per merge with the products, barcodes and units moved,
+  and **Undo merge**. Loading, error (retry), empty and "not installed yet" states; result as a status message,
+  refusal as an alert. `components/RecentlyMergedModal.jsx`.
+- The plain-delete fallback in `Inventory.jsx` and the unused `deleteProduct` / `deleteProductsBulk` in
+  `services/supabase.js` are gone. Where `delete_products` is missing (an out-of-date database) a delete now says
+  "Deleting products needs the latest CareHub update" instead of falling back.
+- `productMatches.js`: `tablet` is tried before `tab` in a strength's "per" part ("20 mg/tablet" left "let" in the
+  brand); found by the SQL parity test.
+
+### Security
+
+Narrows access only. Plain DELETE and TRUNCATE are withdrawn from the API roles (they bypassed `canDelete` and left
+no record). The two functions are `SECURITY DEFINER` (the repoint and restore must reach customers' reviews and order
+lines), `search_path = public, pg_temp`, authorise the caller first, act on one business, and are executable by
+`authenticated` only. The copies hold cost prices, so the copy column is not granted to API roles in either table.
+
+### Not covered
+
+- Merges made **before** this migration have no copy, so Undo does not list them. The affected pharmacy's products
+  are re-created by hand from the ledger and sale records once it confirms which groups were true duplicates (audit
+  §3.3). `restore_merged_products` already accepts a partial copy, so a later backfill can reuse it.
+- Products re-registered under a slightly different name ("Curefenac 50" vs "Curefenac 50mg") are refused by
+  `MERGE_NOT_SAME` until one is renamed: the rule reads strength from the name.
+- Products removed by plain DELETE before this change can only come back from a database backup.
+
+### Tests and test plan
+
+- `apps/carefind/src/test/inventory/mergeKeepsProducts.db.test.js` (PGlite, 57 tests, over the live ledger snapshot,
+  the migrations replaced, and the live foreign keys): SQL/JS parity; refusals (the 2026-11-30 pairs: different brands,
+  Ramipril into Ramitace, strengths, generics, barcodes, another business); the copy, repoint records, barcode carried,
+  audit and ledger keys; undo restores ids, rows, reviews, barcode, prices and stock; undo shortfall; merge again after
+  undo; plan limit; partial copy; who may merge and undo; plain DELETE and TRUNCATE refused for every role while
+  `delete_products` works; column privileges. Mutations each caught: no brand check, no strength check, the old
+  ledger key, no barcode check, no revoke.
+- CareHub: `mergeReview.test.js`, `repositories/index.test.js`, `Inventory.stock.test.jsx` (unticked by default,
+  strength and barcode shown, conflict group disabled, barcode carried, Recently merged list, Undo and reload, refused
+  undo as an alert, empty state, hidden without `canDelete`), `Inventory.bulk.test.jsx` (no plain-delete fallback).
+- After applying (manual): on a test business, merge two copies of one product with stock and a barcode on one; check
+  the barcode, stock and Recently merged; Undo; check both products, stock and POS search by barcode. Try a group with
+  two barcodes (refused) and a cashier's account (no button; API refused). `DELETE /rest/v1/products?id=eq.<id>` with a
+  member's token must return 401/403. Run the advisors: no new finding expected beyond the two definer functions.

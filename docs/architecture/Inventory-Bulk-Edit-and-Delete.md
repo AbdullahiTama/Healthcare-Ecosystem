@@ -68,7 +68,9 @@ In the app (`components/DeleteProductsModal.jsx`, `components/RecentlyDeletedMod
   (owner or delete-permission role; all products owner-only with confirmation). SECURITY DEFINER, search_path
   `public, pg_temp`, caller checked first, one business only. EXECUTE: authenticated; anon revoked.
 - `deleted_products`: RLS; members SELECT their business's rows (product data they could already read); no client
-  writes; anon nothing.
+  writes; anon nothing. From `carehub_20270302` (CODE_AUDIT A93, not applied yet) members read every column but
+  `product`, the full copy, which holds the cost price; and plain DELETE on `products` is revoked from the API roles,
+  so these functions and the duplicate merge are the only ways to remove a product.
 - Customer-facing and order records are never deleted; products tied to them are kept.
 - Bulk edit uses the existing product UPDATE path (RLS, the price-source trigger, the CareFind rep-account guard); it
   sends only the changed fields.

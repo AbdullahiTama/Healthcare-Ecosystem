@@ -11,6 +11,8 @@ let dbStock = {}
 let incrementImpl = null
 const journal = new Map()
 let mergeImpl = null
+let merges = []
+let restoreImpl = null
 
 vi.mock('../../services/supabase', () => ({ sbFetch: vi.fn(), cacheData: vi.fn(), getCached: vi.fn(() => null) }))
 vi.mock('./repositories', () => ({
@@ -30,7 +32,12 @@ vi.mock('./repositories', () => ({
       journal.set(opts.idempotencyKey, result)
       return result
     },
-    delete: async () => null,
+    getMerges: async () => merges,
+    restoreMerge: async (...a) => {
+      calls.push(['restoreMerge', ...a])
+      if (restoreImpl) return restoreImpl(...a)
+      return { restored: 2, units_returned: 7, units_not_returned: 0, skipped_plan_limit: 0, skipped_already_back: 0 }
+    },
     mergeDuplicates: async (...a) => {
       calls.push(['mergeDuplicates', ...a])
       if (mergeImpl) return mergeImpl(...a)
@@ -52,6 +59,8 @@ beforeEach(() => {
   incrementImpl = null
   journal.clear()
   mergeImpl = null
+  merges = []
+  restoreImpl = null
   global.IS_REACT_ACT_ENVIRONMENT = true
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -257,13 +266,17 @@ describe('Inventory — stock is never written back from the stale page list', (
     const PANADOL_COPY = { id: 'p4', name: 'panadol', generic_name: 'Paracetamol', category: 'Medicines', price: 900, cost_price: 0, stock: 1 }
     const list = [AMOXIL, AMOX_COPY, PANADOL, PANADOL_COPY]
     const cleanupButton = () => [...host.querySelectorAll('button')].find(b => b.textContent.includes('Clean up'))
+    const groupBoxes = () => [...dialog().querySelectorAll('input[type="checkbox"]')]
+    const tickAll = async () => { for (const box of groupBoxes()) if (!box.disabled && !box.checked) await click(box) }
+    const mergeButton = () => [...dialog().querySelectorAll('button')].find(b => /^Merge \d+ group|^Tick the groups/.test(b.textContent))
 
     it('merges each group through the database function and never writes stock or bulk deletes', async () => {
       await render(OWNER, list)
       await click(cleanupButton())
-      expect(dialog().textContent).toContain('keeps Amoxil 500mg')
+      expect(dialog().textContent).toContain('merge 2 into Amoxil 500mg')
       expect(dialog().textContent).toContain('Kept')
-      await click([...host.querySelectorAll('button')].find(b => b.textContent.startsWith('Merge All')))
+      await tickAll()
+      await click(mergeButton())
       await flush()
 
       const merges = calls.filter(c => c[0] === 'mergeDuplicates')
@@ -273,6 +286,54 @@ describe('Inventory — stock is never written back from the stale page list', (
       ])
       expect(calls.filter(c => c[0] === 'update' || c[0] === 'receiveStock')).toHaveLength(0)
       expect(host.textContent).toContain('Merged 2 duplicate group(s). Removed 2 duplicate item(s)')
+      expect(host.textContent).toContain('To undo, open Recently merged.')
+    })
+
+    // CODE_AUDIT A93: on 2026-11-30 one "Merge All" merged 14 groups of different products.
+    it('ticks nothing when it opens: no group is merged until it is ticked, and only ticked groups merge', async () => {
+      await render(OWNER, list)
+      await click(cleanupButton())
+      expect(groupBoxes().map(b => b.checked)).toEqual([false, false])
+      expect(mergeButton().textContent).toBe('Tick the groups to merge')
+      expect(mergeButton().disabled).toBe(true)
+      await click(groupBoxes()[1])   // the Panadol group only
+      expect(mergeButton().textContent).toBe('Merge 1 group(s)')
+      await click(mergeButton())
+      await flush()
+      expect(calls.filter(c => c[0] === 'mergeDuplicates')).toEqual([['mergeDuplicates', 'B1', 'p3', ['p4']]])
+    })
+
+    it('shows each product\'s strength and barcode, and a group with two barcodes cannot be ticked', async () => {
+      const A = { ...AMOXIL, barcode: '6151006000229' }
+      const B = { ...AMOX_COPY, barcode: '8906035499234' }
+      await render(OWNER, [A, B, PANADOL, PANADOL_COPY])
+      await click(cleanupButton())
+      expect(dialog().textContent).toContain('strength 500mg · barcode 6151006000229')
+      expect(dialog().textContent).toContain('no strength · no barcode')
+      const [amox, panadol] = groupBoxes()
+      expect(amox.disabled).toBe(true)
+      expect(dialog().textContent).toContain('Different barcodes: these are different products and cannot be merged.')
+      expect(document.getElementById(amox.getAttribute('aria-describedby')).textContent).toContain('Different barcodes')
+      expect(panadol.disabled).toBe(false)
+      await click(amox)
+      await tickAll()
+      await click(mergeButton())
+      await flush()
+      expect(calls.filter(c => c[0] === 'mergeDuplicates').map(c => c[2])).toEqual(['p3'])
+    })
+
+    it('the barcode a merge gives the kept product shows at once', async () => {
+      mergeImpl = async (biz, keeper, dups) => ({ merge_id: 'm1', keeper_id: keeper, merged: dups.length, units_moved: 1, barcode_set: '615', stock: 9 })
+      let current = [PANADOL, { ...PANADOL_COPY, barcode: '615' }]
+      const setProducts = (u) => { current = typeof u === 'function' ? u(current) : u }
+      await act(async () => { root.render(<MemoryRouter><Inventory brand={{ id: 'B1', plan: 'pro' }} products={current} setProducts={setProducts} catalog={catalog} role='Owner' perms={OWNER} /></MemoryRouter>) })
+      await flush()
+      await click(cleanupButton())
+      await tickAll()
+      await click(mergeButton())
+      await flush()
+      expect(current.find(p => p.id === 'p3')).toMatchObject({ barcode: '615', stock: 9 })
+      expect(current.find(p => p.id === 'p4')).toBeUndefined()
     })
 
     it('a group the database refuses is reported by name and the others still merge', async () => {
@@ -286,7 +347,8 @@ describe('Inventory — stock is never written back from the stale page list', (
       }
       await render(OWNER, list)
       await click(cleanupButton())
-      await click([...host.querySelectorAll('button')].find(b => b.textContent.startsWith('Merge All')))
+      await tickAll()
+      await click(mergeButton())
       await flush()
 
       expect(calls.filter(c => c[0] === 'mergeDuplicates')).toHaveLength(2)
@@ -297,7 +359,8 @@ describe('Inventory — stock is never written back from the stale page list', (
       mergeImpl = async () => { throw new TypeError('Failed to fetch') }
       await render(OWNER, [AMOXIL, AMOX_COPY])
       await click(cleanupButton())
-      await click([...host.querySelectorAll('button')].find(b => b.textContent.startsWith('Merge All')))
+      await tickAll()
+      await click(mergeButton())
       await flush()
       expect(host.textContent).toContain('Amoxil 500mg: could not confirm the merge')
     })
@@ -305,6 +368,52 @@ describe('Inventory — stock is never written back from the stale page list', (
     it('is not offered to roles that cannot delete products', async () => {
       await render({ canEditPrice: true, canEditStock: true, canDelete: false }, list)
       expect(cleanupButton()).toBeUndefined()
+      expect([...host.querySelectorAll('button')].find(b => b.textContent.includes('Recently merged'))).toBeUndefined()
+    })
+  })
+
+  describe('Recently merged', () => {
+    const openMerged = async () => {
+      await click([...host.querySelectorAll('button')].find(b => b.textContent.includes('Recently merged')))
+      await flush()
+    }
+    const MERGE = { merge_id: 'm1', merged_at: '2026-12-06T10:00:00Z', by: 'Ada', keeper_name: 'Lofnac Plus', count: 2, restored: 0, products: [
+      { name: 'Lofnac Tabs', barcode: '8906009232225', units_moved: 12, restored: false },
+      { name: 'Curefenac 50mg', barcode: null, units_moved: 0, restored: false },
+    ] }
+
+    it('lists each merge with what was merged, and Undo restores it and reloads the catalogue', async () => {
+      merges = [MERGE]
+      const reload = vi.fn(async () => {})
+      await act(async () => { root.render(<MemoryRouter><Inventory brand={{ id: 'B1', plan: 'pro' }} products={[AMOXIL]} setProducts={() => {}} catalog={{ ...catalog, reload }} role='Owner' perms={OWNER} /></MemoryRouter>) })
+      await flush()
+      await openMerged()
+      expect(dialog().textContent).toContain('2 merged into Lofnac Plus')
+      expect(dialog().textContent).toContain('Lofnac Tabs · barcode 8906009232225 · 12 units moved')
+      restoreImpl = async () => { merges = [{ ...MERGE, restored: 2, products: MERGE.products.map(p => ({ ...p, restored: true })) }]; return { restored: 2, units_returned: 8, units_not_returned: 4, skipped_plan_limit: 0, skipped_already_back: 0 } }
+      await click(dialog().querySelector('button[aria-label="Undo merge into Lofnac Plus"]'))
+      await flush()
+      expect(calls.filter(c => c[0] === 'restoreMerge')).toEqual([['restoreMerge', 'B1', 'm1']])
+      expect(reload).toHaveBeenCalled()
+      expect(dialog().querySelector('[role="status"]').textContent).toContain('2 products restored, 8 units of stock moved back. 4 units had already been sold')
+      expect(dialog().querySelector('button[aria-label="Undo merge into Lofnac Plus"]')).toBeNull()
+    })
+
+    it('a refused undo is shown as an alert and the merge stays listed', async () => {
+      merges = [MERGE]
+      restoreImpl = async () => { throw Object.assign(new Error('That merge was not found. Refresh and try again.'), { code: 'RESTORE_NOT_FOUND' }) }
+      await render(OWNER, [AMOXIL])
+      await openMerged()
+      await click(dialog().querySelector('button[aria-label="Undo merge into Lofnac Plus"]'))
+      await flush()
+      expect(dialog().querySelector('[role="alert"]').textContent).toBe('That merge was not found. Refresh and try again.')
+      expect(dialog().querySelector('button[aria-label="Undo merge into Lofnac Plus"]')).not.toBeNull()
+    })
+
+    it('says so when nothing has been merged', async () => {
+      await render(OWNER, [AMOXIL])
+      await openMerged()
+      expect(dialog().textContent).toContain('No products have been merged here.')
     })
   })
 })

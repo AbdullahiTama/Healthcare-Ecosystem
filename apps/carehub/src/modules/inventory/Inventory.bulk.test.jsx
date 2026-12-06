@@ -157,14 +157,16 @@ describe('Inventory: single delete and Recently deleted', () => {
     expect(current).toHaveLength(3)
   })
 
-  it('before the update is installed, Del falls back to the previous delete', async () => {
+  // CODE_AUDIT A93: the plain-delete fallback left no copy and no record, and the database now refuses it.
+  it('without delete_products there is no plain-delete fallback: nothing is removed and the user is told', async () => {
     h.deleteProducts.mockRejectedValue(Object.assign(new Error('needs update'), { code: 'DELETE_UNAVAILABLE' }))
     await render()
     const row = [...document.querySelectorAll('tr')].find((r) => r.textContent.includes('Vitamin C'))
     await click([...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Delete'))
     await click(btn((b) => b.textContent.trim() === 'Delete' && b.closest('[role="dialog"], [role="alertdialog"]')))
-    expect(h.del).toHaveBeenCalledWith('p2', 'B1')
-    expect(current.map((p) => p.id)).toEqual(['p1', 'p3'])
+    expect(h.del).not.toHaveBeenCalled()
+    expect(current.map((p) => p.id)).toEqual(['p1', 'p2', 'p3'])
+    expect(text()).toContain('Deleting products needs the latest CareHub update.')
   })
 
   it('Recently deleted lists deletions and restores one', async () => {

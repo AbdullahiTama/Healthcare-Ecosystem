@@ -305,11 +305,9 @@ export async function getAllLocations(mainBusinessId) {
 // productRepository.search (modules/inventory/repositories), which matches
 // name OR generic_name and selects only real columns.
 export async function updateProduct(id, data) { return sbFetch('products?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(data), prefer: 'return=minimal' }) }
-export async function deleteProduct(id) { return sbFetch('products?id=eq.' + id, { method: 'DELETE', prefer: 'return=minimal' }) }
-export async function deleteProductsBulk(ids) {
-  if (!ids || ids.length === 0) return
-  return sbFetch('products?id=in.(' + ids.join(',') + ')', { method: 'DELETE', prefer: 'return=minimal' })
-}
+// NOTE: deleteProduct / deleteProductsBulk (a plain DELETE on products) lived here with no callers. The database no
+// longer allows a plain DELETE of products (carehub_20270302, CODE_AUDIT A93); deletions go through delete_products
+// (modules/inventory/repositories, deleteProducts), which keeps a copy and records who deleted what.
 
 
 

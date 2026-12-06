@@ -2,6 +2,7 @@ import { sbFetch } from '../../../services/supabase'
 import { pagedQuery } from '../../../lib/pagedQuery'
 import { translateBulkDeleteError, groupDeletions } from '../../../lib/bulkDelete'
 import { PRODUCT_COLUMNS, fetchProductCosts, withCosts, withSentCost } from '../productColumns'
+import { groupMerges } from '../mergeReview'
 import { isLowStock } from '../../../lib/reorderLevel'
 
 // ── Product repository ────────────────────────────────────────────────────────
@@ -23,6 +24,10 @@ const MERGE_REFUSALS = {
   MERGE_INVALID: 'A service cannot be merged with a stocked product.',
   INSUFFICIENT_STOCK: 'Their combined stock would be below zero. Count the stock and correct it first.',
   E_COMMERCE_NOT_APPROVED: 'A shop listing cannot be moved until online shop access is approved.',
+  // carehub_20270302: the database applies the duplicate rule itself and refuses a second barcode.
+  MERGE_NOT_SAME: 'These are different products (the brand name, strength or generic name differs), so they were not merged.',
+  MERGE_BARCODE_CONFLICT: 'These products have different barcodes, so they are different products and were not merged.',
+  RESTORE_NOT_FOUND: 'That merge was not found. Refresh and try again.',
 }
 
 export function translateMergeError(error) {
@@ -209,12 +214,10 @@ export function createProductRepository(request = sbFetch) {
       return groupDeletions(rows, 'product_name')
     },
 
-    async delete(productId, businessId) {
-      return request(`products?id=eq.${productId}&business_id=eq.${businessId}`, {
-        method: 'DELETE',
-        prefer: 'return=minimal',
-      })
-    },
+    // NOTE: a plain `delete` (DELETE on products) used to live here, as a fallback for single deletes before
+    // delete_products was installed. It left no copy, no ledger write-off and no record, and any member could call
+    // it whatever their role; carehub_20270302 revokes DELETE on products from the API roles, so it was removed
+    // (CODE_AUDIT A93). Every product deletion goes through deleteProducts().
 
     // NOTE: a `deleteBulk` used to live here for the duplicate cleanup. A bare
     // DELETE of duplicate products cascaded their reviews, shop listing and
@@ -267,11 +270,13 @@ export function createProductRepository(request = sbFetch) {
     },
 
     // Merges duplicates into one keeper via merge_duplicate_products
-    // (20261220_merge_duplicate_products.sql), in ONE database transaction:
-    // each duplicate's CURRENT stock moves into the keeper through the stock
-    // ledger, every row pointing at a duplicate (batches, orders, reviews, shop
-    // listing, stock counts) is repointed, then the duplicates are deleted.
-    // Returns { keeper_id, merged, units_moved, stock }.
+    // (carehub_20261220, made safe by carehub_20270302), in ONE database
+    // transaction: the database checks they are the same product (brand,
+    // strength, generic name) with at most one barcode, moves each duplicate's
+    // CURRENT stock into the keeper through the stock ledger, repoints every
+    // row pointing at a duplicate, keeps a copy of each duplicate (undo:
+    // restoreMerge) and deletes the duplicates. Returns { merge_id, keeper_id,
+    // merged, units_moved, barcode_set, stock }.
     //
     // The function's refusals carry a code; only those are translated into a
     // sentence for the toast (the error keeps `.code`). Anything unrecognised,
@@ -287,6 +292,31 @@ export function createProductRepository(request = sbFetch) {
             p_keeper_id: keeperId,
             p_duplicate_ids: duplicateIds,
           }),
+        })
+        return Array.isArray(result) ? result[0] : result
+      } catch (e) {
+        throw translateMergeError(e)
+      }
+    },
+
+    // Merges of this business, newest first, one entry per merge (mergeReview.groupMerges): { merge_id, merged_at,
+    // by, keeper_name, count, restored, products: [{ name, barcode, units_moved, restored }] }. Reads only the
+    // columns members may read (the copies themselves hold cost prices and stay in the database).
+    async getMerges(businessId) {
+      const rows = await pagedQuery(request,
+        `merged_products?business_id=eq.${businessId}&order=merged_at.desc,id.asc` +
+        '&select=id,merge_id,keeper_name,product_name,product_barcode,units_moved,merged_by_name,merged_at,restored_at')
+      return groupMerges(rows)
+    },
+
+    // Undoes a merge (restore_merged_products): the merged products come back under their original ids with their
+    // barcodes, records and as much of their stock as the kept product still holds. Returns { restored,
+    // skipped_already_back, skipped_plan_limit, units_returned, units_not_returned }.
+    async restoreMerge(businessId, mergeId) {
+      try {
+        const result = await request('rpc/restore_merged_products', {
+          method: 'POST',
+          body: JSON.stringify({ p_business_id: businessId, p_merge_id: mergeId }),
         })
         return Array.isArray(result) ? result[0] : result
       } catch (e) {

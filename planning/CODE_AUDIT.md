@@ -105,7 +105,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A90 | Low | CareFind (crawler pages) | Feed article posts (`/post/<slug>-<id>`, `post_type 'article'`) still give crawlers the body flattened into one paragraph, as news did before B10 was fixed; their title is taken from the first line, so reusing the news renderer as is would repeat it as a heading. Found 2026-12-06 (Phase 5) | **Closed 2026-12-06** (Phase 6): feed article posts give crawlers the structured body (`articleBodyHtml`), the title line left out when it repeats the `h1`; `wordCount` added. Live after A48 |
 | A91 | Low | CareFind Live (dead table) | `live_gifts` (0 rows) is written by nothing in the app and has no coin-ledger entry; show gifts now go to `gifts.live_show_id` (D21). Read from the live catalogue 2026-12-06. Found 2026-12-06 (Phase 6) | Open (owner decision): drop the table once nothing external is known to use it |
 | A92 | Medium | Inventory (stock position) | Owner request 2026-12-06: the six figures sat behind "Show summary"; stock value subtracted negative stock (413 live products below zero) and valued expired (59) and held stock as sellable; the figures ignored the filters; an Owner sale edit, delete or stock-returning refund (A77) moved stock but Inventory kept the old figures; low / out / expired / expiring were split between a summary line and two selects | **Closed 2026-12-06**: app only; six indicators always visible from available stock, following the list and its filters; four stock alerts under Filters (any combination); catalog reloaded after a sale edit, delete or a refund that returned items; cost figures Restricted without "See cost prices"; tested. Follow-up: per-batch valuation (`stock_batches`). See Inventory-Stock-Position.md |
-| A93 | High | Inventory / POS (production data loss) | Pharmacy report 2026-12-06: products sold for weeks, barcodes included, vanished from POS search and scanning and had to be re-registered. Cause: 36 products deleted. 18 by one Clean up duplicates run on 2026-11-30 under the pre-A68 grouping (different brands, strengths and forms merged; an eye drop into an oral suspension); `merge_duplicate_products` hard-deletes with no copy, drops the barcode and trusts the client's groups. 18 more by a plain DELETE that leaves no record, still open: the `FOR ALL` policy lets any member, any role, DELETE products and bypass `canDelete`. Keepers' stock now includes the merged products' units. Two other businesses ran merges (2026-11-23, 2026-12-01 before the A68 fix) | Open: investigated 2026-12-06, read-only, no data changed. Fix proposed (snapshot + undo, barcode conflict refused, server-side sameness check, plain DELETE closed) and data recovery plan; awaiting owner review. See §A93 and docs/audits/2026-12-06-products-disappearing-after-duplicate-merge.md |
+| A93 | High | Inventory / POS (production data loss) | Pharmacy report 2026-12-06: products sold for weeks, barcodes included, vanished from POS search and scanning and had to be re-registered. Cause: 36 products deleted. 18 by one Clean up duplicates run on 2026-11-30 under the pre-A68 grouping (different brands, strengths and forms merged; an eye drop into an oral suspension); `merge_duplicate_products` hard-deletes with no copy, drops the barcode and trusts the client's groups. 18 more by a plain DELETE that leaves no record, still open: the `FOR ALL` policy lets any member, any role, DELETE products and bypass `canDelete`. Keepers' stock now includes the merged products' units. Two other businesses ran merges (2026-11-23, 2026-12-01 before the A68 fix) | Open: fix in code on `main` 2026-12-06 (copy + Undo, barcode conflict and different products refused in the database, plain DELETE closed, Clean up groups unticked with barcodes and strength, Recently merged); migration `carehub_20270302_merge_keeps_products` written and tested, **not applied** (owner's go-ahead). Data recovery for the pharmacy awaits its confirmation. See §A93 |
 
 ## 2. Items
 
@@ -925,7 +925,7 @@ saved offline copy (which never holds costs). Potential Sales Value uses selling
 still values each row as stored (a row below zero exports a negative value), so its column total can differ from the
 indicators by the excluded stock.
 
-### A93. Products deleted by the duplicate merge and by plain DELETE (High) — open
+### A93. Products deleted by the duplicate merge and by plain DELETE (High) — open (fix in code, migration not applied)
 
 **What (verified 2026-12-06 against `main` at `1bac2ef` and the live database, read-only):** a pharmacy's products
 disappeared from POS search and barcode scanning. They were deleted from `products`: 18 by Inventory's Clean up
@@ -945,6 +945,13 @@ approval and the pharmacy's confirmation, re-create the wrongly merged products 
 ledger and sale snapshots, restock through Stock Validation, and merge the re-registered copies into the originals;
 (4) ask the two other businesses that merged whether their products were true duplicates. The 18 plain-deleted
 products can only come back from a backup. Details: [docs/audits/2026-12-06-products-disappearing-after-duplicate-merge.md](../docs/audits/2026-12-06-products-disappearing-after-duplicate-merge.md).
+
+**Progress (2026-12-06):** (1) and (2) are in code on `main`: `supabase/migrations/carehub_20270302_merge_keeps_products.sql`
+(`MERGE_NOT_SAME`, `MERGE_BARCODE_CONFLICT`, `merged_products`, `restore_merged_products`, DELETE and TRUNCATE revoked
+from the API roles, and `deleted_products.product` closed because it exposed cost prices), the Clean up dialog and
+Recently merged with Undo. 57 PGlite tests and the CareHub tests pass; mutation checked. **Not applied:** needs the
+owner's go-ahead. (3) and (4) remain. Merges made before the migration have no copy and are not undoable from the
+app. Design: [docs/architecture/Inventory-Duplicate-Merge.md](../docs/architecture/Inventory-Duplicate-Merge.md).
 
 ## 3. Open items recorded in other audits
 
