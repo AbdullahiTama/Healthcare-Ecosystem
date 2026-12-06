@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { Package, Boxes, Wallet, Tag, TrendingUp, Percent, Lock, Info } from 'lucide-react'
 import { StatCard } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
+import { useBreakpoint } from '../../../hooks/useBreakpoint'
 import { fmt } from '../../../lib/utils'
 import { formatPct } from '../../../lib/pricingMath'
 
@@ -15,13 +16,16 @@ const { navy, gray500, gray600, border, tealDeep } = theme
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`
 
 // A figure in a tile, sized to fit it on one line: the font is the tile's width divided by the figure's length (about
-// 0.62em per character at this weight), between 14px and 26px. The outer span is the size container (`cqi`). A browser
-// without container units ignores the size and wraps instead, so a nine-figure value never runs out of its tile.
-const Figure = ({ children }) => {
+// 0.62em per character at this weight), between 14px and `max` (26px; a compact phone tile's value size, 21px). The outer
+// span is the size container (`cqi`). A browser without container units ignores the size and wraps instead, so a
+// nine-figure value never runs out of its tile.
+export const FIGURE_MAX = 26
+export const FIGURE_MAX_COMPACT = theme.type.h1.size
+const Figure = ({ children, max = FIGURE_MAX }) => {
   const chars = Math.max(String(children).length, 4)
   return (
     <span style={{ display: 'block', containerType: 'inline-size' }}>
-      <span style={{ display: 'block', fontSize: `clamp(14px, calc(100cqi / ${(chars * 0.62).toFixed(2)}), 26px)`, overflowWrap: 'anywhere' }}>{children}</span>
+      <span style={{ display: 'block', fontSize: `clamp(14px, calc(100cqi / ${(chars * 0.62).toFixed(2)}), ${max}px)`, overflowWrap: 'anywhere' }}>{children}</span>
     </span>
   )
 }
@@ -36,9 +40,13 @@ export default function InventorySummary({ stats, costState = 'shown', shownCoun
   const { productCount, stockQuantity, costValue, salesValue, grossProfit, margin, markup, missingCost, missingPrice, onCareFind, unavailable } = stats
   const filtered = shownCount !== totalCount
   const costsShown = costState === 'shown'
+  // On a phone the six tiles are compact and always two to a row (three rows), instead of full-size tiles that drop to
+  // one column on a narrow phone (six rows, more than a screen before the list).
+  const { isMobile: compact } = useBreakpoint()
+  const figureMax = compact ? FIGURE_MAX_COMPACT : FIGURE_MAX
 
   const hiddenTile = (icon, label) => (
-    <StatCard icon={icon} label={label}
+    <StatCard compact={compact} icon={icon} label={label}
       value={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 17, color: gray500 }}><Lock size={16} aria-hidden='true' /> {costState === 'restricted' ? 'Restricted' : 'Not available'}</span>}
       sub={costState === 'restricted' ? 'Needs "See cost prices"' : 'Costs are not saved on this device: reconnect'} />
   )
@@ -67,27 +75,28 @@ export default function InventorySummary({ stats, costState = 'shown', shownCoun
         </span>
       </div>
 
-      {/* Six tiles: 6 across on a laptop, 3 on a tablet, 2 on a phone. */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 155px), 1fr))', gap: '10px' }}>
-        <StatCard icon={<Package />} label='Total Products' value={productCount.toLocaleString()}
+      {/* Six tiles: 6 across on a laptop, 3 on a tablet, 2 on a phone (compact, at any phone width). */}
+      <div data-testid='summary-tiles' data-compact={compact ? 'true' : undefined}
+        style={{ display: 'grid', gridTemplateColumns: compact ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(min(100%, 155px), 1fr))', gap: compact ? '8px' : '10px' }}>
+        <StatCard compact={compact} icon={<Package />} label='Total Products' value={productCount.toLocaleString()}
           sub={`${onCareFind.toLocaleString()} listed on CareFind`} />
-        <StatCard icon={<Boxes />} label='Total Stock Quantity' value={<Figure>{stockQuantity.toLocaleString()}</Figure>}
+        <StatCard compact={compact} icon={<Boxes />} label='Total Stock Quantity' value={<Figure max={figureMax}>{stockQuantity.toLocaleString()}</Figure>}
           sub='Available units' />
         {costsShown
-          ? <StatCard icon={<Wallet />} label='Total Stock Value (Cost Price)' value={<Figure>{fmt(costValue)}</Figure>}
+          ? <StatCard compact={compact} icon={<Wallet />} label='Total Stock Value (Cost Price)' value={<Figure max={figureMax}>{fmt(costValue)}</Figure>}
               tone={missingCost > 0 ? 'warning' : undefined}
               sub={missingCost > 0 ? `${plural(missingCost, 'product')} with no cost price` : 'Available units × cost price'} />
           : hiddenTile(<Wallet />, 'Total Stock Value (Cost Price)')}
-        <StatCard icon={<Tag />} label='Potential Sales Value' value={<Figure>{fmt(salesValue)}</Figure>}
+        <StatCard compact={compact} icon={<Tag />} label='Potential Sales Value' value={<Figure max={figureMax}>{fmt(salesValue)}</Figure>}
           tone={missingPrice > 0 ? 'warning' : undefined}
           sub={missingPrice > 0 ? `${plural(missingPrice, 'product')} with no selling price` : 'Available units × selling price'} />
         {costsShown
-          ? <StatCard icon={<TrendingUp />} label='Expected Gross Profit' value={<Figure>{(grossProfit < 0 ? '-' : '') + fmt(Math.abs(grossProfit))}</Figure>}
+          ? <StatCard compact={compact} icon={<TrendingUp />} label='Expected Gross Profit' value={<Figure max={figureMax}>{(grossProfit < 0 ? '-' : '') + fmt(Math.abs(grossProfit))}</Figure>}
               tone={grossProfit < 0 ? 'danger' : undefined}
               sub='Potential sales − stock value' />
           : hiddenTile(<TrendingUp />, 'Expected Gross Profit')}
         {costsShown
-          ? <StatCard icon={<Percent />} label='Expected Profit Margin (%)' value={margin === null ? '—' : formatPct(margin)}
+          ? <StatCard compact={compact} icon={<Percent />} label='Expected Profit Margin (%)' value={margin === null ? '—' : formatPct(margin)}
               tone={margin !== null && margin < 0 ? 'danger' : undefined}
               sub={margin === null ? 'No available stock to value' : `Of potential sales · markup ${formatPct(markup)}`} />
           : hiddenTile(<Percent />, 'Expected Profit Margin (%)')}

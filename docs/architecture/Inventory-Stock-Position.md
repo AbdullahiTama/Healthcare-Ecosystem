@@ -98,11 +98,18 @@ filtered list replace them.
 ## 5. Layout and accessibility
 
 - Search box, then **Stock position** (a `section` named by its `h2`), then the list.
-- Six tiles: 6 across at 1280 and 1366 wide, 3 on a tablet, 2 on a phone (`repeat(auto-fit, minmax(min(100%, 155px), 1fr))`).
-- Money figures are sized to their tile with container units (font = tile width ÷ figure length, 14–26px), so
-  ₦7,608,949,921 stays on one line in a laptop tile; a browser without container units wraps instead of overflowing.
+- Six tiles: 6 across at 1280 and 1366 wide, 3 on a tablet (`repeat(auto-fit, minmax(min(100%, 155px), 1fr))`).
+- **Phone layout (2026-12-06):** below the tablet breakpoint (`useBreakpoint().isMobile`) the tiles are compact
+  (`StatCard compact`: 12px padding, 21px values, 11px notes) and always **two to a row** (`repeat(2, minmax(0, 1fr))`,
+  8px gap). Before, a narrow phone (320px) fell to one column: six full-size tiles stacked 717px tall, more than a
+  screen before the list; on an iPhone 13 the tiles took 419px with values from 16px to 28px side by side. Now: 365px
+  at 320 wide, 324px on an iPhone 13, values 17–21px. Tablets and laptops are unchanged.
+- Money figures are sized to their tile with container units (font = tile width ÷ figure length, from 14px up to 26px,
+  or 21px in a compact phone tile), so ₦7,608,949,921 stays on one line in a laptop tile and ₦1,012,977,028 in a 320px
+  phone tile; a browser without container units wraps instead of overflowing.
 - Measured in Chromium (Playwright, 60 products with values up to billions) at 1366×900, 1280×800, iPad Mini and
-  iPhone 13, as Owner and as Cashier: no horizontal overflow, no figure outside its tile.
+  iPhone 13, as Owner and as Cashier: no horizontal overflow, no figure outside its tile. The phone layout was measured
+  again at 320 wide (iPhone SE) and on iPhone 13: two columns, every value on one line, nothing outside its tile.
 - States: the catalog skeleton while loading and the error card on failure (no tiles); a business with no products sees
   the "No products yet" empty state, not six zeros; a filter matching nothing shows zeros for "0 of N products" above
   "No products match".
@@ -127,6 +134,7 @@ filtered list replace them.
 | Six figures on screen at once from available stock; the note and Show expired; figures follow filters and rows (sale, purchase at a new cost, count correcting a negative); missing-price warnings; `?stock=out`; loading, error and empty states | `apps/carehub/src/modules/inventory/Inventory.summary.test.jsx` |
 | Search first, then figures, then list; Filters holds category and the four alerts with counts; selecting, combining and removing alerts; counts follow the category | `apps/carehub/src/modules/inventory/Inventory.layout.test.jsx` |
 | Restricted figures without "See cost prices" (no cost, profit, margin or markup value on the page); values for the Owner and permitted staff; Not available on the offline copy | `apps/carehub/src/modules/inventory/Inventory.cost.test.jsx` |
+| Phone: compact tiles two to a row with the same figures; tablet / laptop keep full-size tiles (the figure size cap uses container units, which jsdom does not parse: measured in Chromium) | `apps/carehub/src/modules/inventory/Inventory.summary.test.jsx` (on a phone) |
 | Catalog reloaded after an Owner edit, a delete, and a refund that returned items; not after a money-only refund | `apps/carehub/src/modules/reports/Reports.transactions.test.jsx` |
 | Running low follows the reorder level | `apps/carehub/src/lib/reorderLevel.test.js` |
 
@@ -149,6 +157,6 @@ Sign in as the Owner, then as a Cashier (no "See cost prices").
    Refund with items marked as returned: Inventory shows them back in stock at once. A money-only refund changes no
    stock.
 7. As the Cashier: the three cost tiles say Restricted; no cost figure anywhere; Potential Sales Value is shown.
-8. Phone: two tiles per row, figures on one line; tablet three; laptop six. Go offline and reload: the cost tiles say
+8. Phone (also a 320px-wide one): compact tiles, two per row, figures on one line; tablet three; laptop six. Go offline and reload: the cost tiles say
    Not available while the saved copy is shown.
 9. Dashboard ▸ "running low" attention item opens Inventory with the Running low chip applied.

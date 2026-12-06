@@ -130,3 +130,29 @@ describe('loading, error and empty', () => {
     expect(host.textContent).toContain('No products yet')
   })
 })
+
+describe('on a phone', () => {
+  // The scaled figures' size cap (clamp() with container units) is not parsed by jsdom; it was measured in Chromium
+  // (Inventory-Stock-Position.md, Phone layout).
+  const tiles = () => host.querySelector('[data-testid="summary-tiles"]')
+  async function renderAt(width) {
+    vi.stubGlobal('innerWidth', width)
+    await render()
+  }
+
+  it('compact tiles, always two to a row, with the same six figures', async () => {
+    await renderAt(320)
+    expect(tiles().dataset.compact).toBe('true')
+    expect(tiles().style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))')
+    expect(tile('Total Products').style.padding).toBe('12px')
+    expect(value('Total Stock Value (Cost Price)')).toBe('₦11,200')
+    expect(value('Expected Profit Margin (%)')).toBe('33.33%')
+  })
+
+  it('a tablet or laptop keeps the full-size tiles', async () => {
+    await renderAt(1024)
+    expect(tiles().dataset.compact).toBeUndefined()
+    expect(tiles().style.gridTemplateColumns).toBe('repeat(auto-fit, minmax(min(100%, 155px), 1fr))')
+    expect(tile('Total Products').style.padding).toBe('18px')
+  })
+})
