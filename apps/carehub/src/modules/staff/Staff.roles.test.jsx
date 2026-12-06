@@ -35,6 +35,27 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); document.body.innerHTML = '' })
 
 describe('Staff ▸ roles', () => {
+  it('"Add products": a role saved before the switch shows what it could do (it opens Purchases) and saving keeps it', async () => {
+    await mount({ id: 'biz-1', name: 'Pharm Tama', business_type: 'pharmacy' })
+    await act(async () => buttons('Edit').at(-1).click())
+    expect(switchFor('Add products').checked).toBe(true)
+    await act(async () => buttons('Save Role').concat(buttons('Update Role'), buttons('Save')).find(Boolean).click())
+    await settle()
+    expect(repo.updateRole.mock.calls[0][2].permissions.canAddProducts).toBe(true)
+  })
+
+  it('"Add products" turned off is saved as off; a stored value is shown as stored', async () => {
+    repo.getRoles.mockResolvedValue([{ id: 'r1', name: 'Store Lead', permissions: { nav: ['dashboard', 'purchases'], canAddProducts: false } }])
+    await mount({ id: 'biz-1', name: 'Pharm Tama', business_type: 'pharmacy' })
+    await act(async () => buttons('Edit').at(-1).click())
+    expect(switchFor('Add products').checked).toBe(false)
+    await act(async () => switchFor('Add products').click())
+    await act(async () => switchFor('Add products').click())
+    await act(async () => buttons('Save Role').concat(buttons('Update Role'), buttons('Save')).find(Boolean).click())
+    await settle()
+    expect(repo.updateRole.mock.calls[0][2].permissions.canAddProducts).toBe(false)
+  })
+
   it('"Edit purchases" is offered, saved, and no other permission is lost on save', async () => {
     await mount({ id: 'biz-1', name: 'Pharm Tama', business_type: 'pharmacy' })
     await act(async () => buttons('Edit').at(-1).click())

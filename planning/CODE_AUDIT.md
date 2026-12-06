@@ -963,7 +963,9 @@ out of the repository.
 
 **Permissions (2026-12-06):** `carehub_20270303_product_stock_guard` applied: direct stock writes and opening stock
 need Edit stock in the database, and CareFind's own-listing policies no longer reach into a business's catalogue
-(any signed-in person could add a product to any pharmacy). See docs/architecture/Product-Stock-Guard.md.
+(any signed-in person could add a product to any pharmacy). `carehub_20270304_add_products_permission` applied the
+same day: creating a product needs the new **Add products** role switch (owner, Manager preset, and custom roles that
+had Edit stock or Purchases keep it), including Edit Purchase's new lines. See docs/architecture/Product-Stock-Guard.md.
 
 Remaining: (4) the two other businesses that merged; the 18 products removed by plain DELETE (backup only). Merges made before the migration have no copy and are not undoable from the
 app. Design: [docs/architecture/Inventory-Duplicate-Merge.md](../docs/architecture/Inventory-Duplicate-Merge.md).

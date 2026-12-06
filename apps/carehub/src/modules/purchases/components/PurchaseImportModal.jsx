@@ -21,7 +21,7 @@ const { tealDeep, navy, gray600, gray500, gray100, border, danger, dangerBg, war
 // (recordPurchase.js), `loadExistingKeys(range)` returns the duplicateKeys of
 // purchases already recorded in that supply-date range, `mergeProducts` folds
 // created products into the list, `onDone(result)` refreshes the page.
-export default function PurchaseImportModal({ show, onClose, inventory = [], catalogReady = true, restricted = false, canReprice = false, loadExistingKeys, record, mergeProducts, onDone }) {
+export default function PurchaseImportModal({ show, onClose, inventory = [], catalogReady = true, restricted = false, canReprice = false, canAddProducts = true, loadExistingKeys, record, mergeProducts, onDone }) {
   const [step, setStep] = useState('choose') // choose | reading | preview | recording | done
   const [error, setError] = useState('')
   const [fileName, setFileName] = useState('')
@@ -66,7 +66,7 @@ export default function PurchaseImportModal({ show, onClose, inventory = [], cat
       const table = readPurchaseTable(raw)
       setMissing(table.missing); setIgnored(table.ignored)
       if (table.missing.length) { setStep('preview'); setPlan(null); return }
-      const ctx = { inventory, today: todayDate(), restricted, canReprice }
+      const ctx = { inventory, today: todayDate(), restricted, canReprice, canAddProducts }
       let built = buildImportPlan(table.rows, ctx)
       // Compare with purchases already recorded in the file's dates, to catch a file uploaded twice.
       const range = planDateRange(built.purchases)

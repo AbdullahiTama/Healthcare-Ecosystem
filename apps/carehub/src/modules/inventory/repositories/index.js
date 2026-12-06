@@ -55,10 +55,10 @@ export function translateReceiveError(error) {
   return friendly
 }
 
-// The database's guards on a product write (carehub_20270224 prices, carehub_20270303 stock) refuse with a code and a
-// sentence written for the person: the sentence is shown without the transport prefix, with `.code` kept. Anything
-// else is rethrown untouched.
-const PRODUCT_WRITE_REFUSALS = ['STOCK_FORBIDDEN', 'PRICE_FORBIDDEN']
+// The database's guards on a product write (carehub_20270224 prices, carehub_20270303 stock, carehub_20270304 adding
+// products) refuse with a code and a sentence written for the person: the sentence is shown without the transport
+// prefix, with `.code` kept. Anything else is rethrown untouched.
+const PRODUCT_WRITE_REFUSALS = ['STOCK_FORBIDDEN', 'PRICE_FORBIDDEN', 'PRODUCT_CREATE_FORBIDDEN']
 export function translateProductWriteError(error) {
   const message = error?.message || ''
   const code = PRODUCT_WRITE_REFUSALS.find((c) => message.includes(c + ':'))

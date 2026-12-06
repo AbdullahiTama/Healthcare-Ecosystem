@@ -49,7 +49,7 @@ vi.mock('./repositories', () => ({
 import Inventory from './Inventory.jsx'
 
 var AMOXIL = { id: 'p1', name: 'Amoxil 500mg', generic_name: 'Amoxicillin', category: 'Medicines', price: 1500, cost_price: 800, stock: 50, reorder_level: 5 }
-const OWNER = { canEditPrice: true, canEditStock: true, canDelete: true }
+const OWNER = { canEditPrice: true, canEditStock: true, canAddProducts: true, canDelete: true }
 
 let host
 let root
@@ -238,8 +238,35 @@ describe('Inventory — stock is never written back from the stale page list', (
     expect(calls.find(c => c[0] === 'update')[3].stock).toBe(28)
   })
 
+  it('"Add products" without "Edit stock": the stock field is read-only and the product is created at 0', async () => {
+    await render({ canEditPrice: true, canEditStock: false, canAddProducts: true })
+    await click(button('Add product'))
+    await type(byLabel('Product Name'), 'Zinc tablets')
+    await type(byLabel('Retail Price'), '700')
+    expect(byLabel('Stock Quantity').readOnly).toBe(true)
+    await click(button('Add Product'))
+    await flush()
+    const create = calls.find(c => c[0] === 'create')
+    expect(create[2]).toMatchObject({ name: 'Zinc tablets' })
+    expect(Number(create[2].stock || 0)).toBe(0)
+    expect(calls.some(c => c[0] === 'receiveStock')).toBe(false)
+  })
+
+  it('"Update Existing Product" without "Edit stock" adds no units, even if a number reaches the read-only field', async () => {
+    await render({ canEditPrice: false, canEditStock: false, canAddProducts: true })
+    await click(button('Add product'))
+    await type(byLabel('Product Name'), 'Amoxil 500mg')
+    await type(byLabel('Stock Quantity'), '12')
+    await click(button('Add Product'))
+    await flush()
+    await click(button('Update Existing Product'))
+    await flush()
+    expect(calls.some(c => c[0] === 'receiveStock')).toBe(false)
+    expect(dbStock.p1).toBe(30)
+  })
+
   it('"Update Existing Product" adds the new units in the database and respects price permission', async () => {
-    await render({ canEditPrice: false, canEditStock: true })
+    await render({ canEditPrice: false, canEditStock: true, canAddProducts: true })
     await click(button('Add product'))
     await type(byLabel('Product Name'), 'Amoxil 500mg')
     await type(byLabel('Retail Price'), '9999')

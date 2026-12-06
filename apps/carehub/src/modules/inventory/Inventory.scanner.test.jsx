@@ -24,7 +24,7 @@ import Inventory from './Inventory.jsx'
 
 const AMOXIL = { id: 'p1', name: 'Amoxil 500mg', generic_name: 'Amoxicillin', category: 'Medicines', price: 1500, cost_price: 800, stock: 50, reorder_level: 5, barcode: '6151100001' }
 const INSULIN = { id: 'p2', name: 'Insulin Pen', generic_name: 'Insulin', category: 'Medicines', price: 9000, cost_price: 7000, stock: 4, reorder_level: 2, tracking_mode: 'batch' }
-const OWNER = { canEditPrice: true, canEditStock: true, canDelete: true }
+const OWNER = { canEditPrice: true, canEditStock: true, canAddProducts: true, canDelete: true }
 const catalog = { status: 'ready', refreshing: false, stale: false, staleReason: null, loadedCount: 0, error: null, reload: () => {} }
 
 let host

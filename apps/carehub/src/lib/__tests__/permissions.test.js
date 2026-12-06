@@ -3,6 +3,7 @@ import {
   ROLES,
   DEFAULT_STAFF_PERMS,
   buildCustomPerms,
+  defaultCanAddProducts,
   getPerms,
   can,
   getNavItems,
@@ -126,6 +127,24 @@ describe('custom roles (the `roles` table)', () => {
     expect(perms.canEditStock).toBe(false)
     expect(perms.canDelete).toBe(false)
     expect(perms.canExportReports).toBe(false)
+  })
+
+  it('"Add products": the role\'s switch when set; otherwise what it could do before (Edit stock or Purchases), as the database reads it', () => {
+    expect(buildCustomPerms({ canAddProducts: true }).canAddProducts).toBe(true)
+    expect(buildCustomPerms({ canAddProducts: false, canEditStock: true, nav: ['purchases'] }).canAddProducts).toBe(false)
+    expect(buildCustomPerms({ canEditStock: true }).canAddProducts).toBe(true)
+    expect(buildCustomPerms({ nav: ['inventory', 'purchases'] }).canAddProducts).toBe(true)
+    expect(buildCustomPerms({ nav: ['pos'] }).canAddProducts).toBe(false)
+    expect(buildCustomPerms({}).canAddProducts).toBe(false)
+    expect(defaultCanAddProducts({ nav: 'purchases' })).toBe(false)
+    expect(defaultCanAddProducts(null)).toBe(false)
+  })
+
+  it('"Add products" in the presets: Owner and Manager only (the database allows the same presets)', () => {
+    const allowed = Object.entries(ROLES).filter(([, p]) => p.canAddProducts).map(([name]) => name)
+    expect(allowed).toEqual(['Owner', 'Manager'])
+    for (const p of Object.values(ROLES)) expect(typeof p.canAddProducts).toBe('boolean')
+    expect(DEFAULT_STAFF_PERMS.canAddProducts).toBe(false)
   })
 
   it('labels an unnamed custom role generically', () => {

@@ -125,7 +125,8 @@ export const duplicateKey = (supplier, supplyDate, total) => supplierKey(supplie
  * ctx: { inventory, today ('YYYY-MM-DD'), restricted (an expired plan cannot
  *        create products), canReprice (the role may change selling prices: a
  *        different price on an existing product is then applied, and said so),
- *        existingKeys (Set of duplicateKey for purchases already recorded in
+ *        canAddProducts (the role may create products: without it a purchase
+ *        naming an item not in Inventory cannot be recorded), existingKeys (Set of duplicateKey for purchases already recorded in
  *        the file's date range) }
  *
  * Returns { purchases, summary }. Each purchase:
@@ -133,7 +134,7 @@ export const duplicateKey = (supplier, supplyDate, total) => supplierKey(supplie
  *     duplicate (looks already recorded), newProducts: [name] }
  * A purchase with errors cannot be recorded; `form` is what recordPurchase takes.
  */
-export function buildImportPlan(rows, { inventory = [], today, restricted = false, canReprice = false, existingKeys = new Set(), categories = [] } = {}) {
+export function buildImportPlan(rows, { inventory = [], today, restricted = false, canReprice = false, canAddProducts = true, existingKeys = new Set(), categories = [] } = {}) {
   const groups = new Map()
   // The standard categories, the business's own and those its products use: an uploaded category matching one of
   // them (any capitalisation) takes its spelling.
@@ -269,6 +270,7 @@ export function buildImportPlan(rows, { inventory = [], today, restricted = fals
     // New product names, once each (two lines of one new product create it once).
     const newProducts = [...new Map(g.lines.filter(x => x.isNew).map(x => [x.line.name.toLowerCase(), x.line.name])).values()]
     if (restricted && newProducts.length) errors.push('Your plan has expired, so new products cannot be added: ' + newProducts.join(', ') + '. Use names of products you already stock, or renew.')
+    else if (!canAddProducts && newProducts.length) errors.push('You are not allowed to add new products: ' + newProducts.join(', ') + '. Use names of products you already stock, or ask the Owner for the "Add products" permission.')
     const duplicate = !errors.length && existingKeys.has(duplicateKey(form.supplier, form.supplyDate, total))
     if (duplicate) warnings.push('A purchase from this supplier on this date with the same total is already recorded.')
     return { key: g.key, ref: g.ref, rowNumbers: g.rowNumbers, form, total: money(total), paid: money(paid), errors, warnings, duplicate, newProducts }

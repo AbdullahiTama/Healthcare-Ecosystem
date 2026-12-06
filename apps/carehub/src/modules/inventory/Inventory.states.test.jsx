@@ -14,7 +14,7 @@ import Inventory from './Inventory.jsx'
 
 let host, root
 const brand = { id: 'biz-1', plan: 'pro' }
-const perms = { canEditStock: true, canDelete: true, canExportReports: true }
+const perms = { canEditStock: true, canAddProducts: true, canDelete: true, canExportReports: true }
 const products = [
   { id: '1', name: 'Amoxil', generic_name: 'Amoxicillin', category: 'Medicines', price: 100, stock: 10, reorder_level: 2 },
   { id: '2', name: 'Panadol', generic_name: 'Paracetamol', category: 'Medicines', price: 50, stock: 20, reorder_level: 2 },
@@ -50,11 +50,24 @@ describe('Inventory catalog states', () => {
     expect(button('Export Excel').disabled).toBe(true)
   })
 
-  it('without "Edit stock" there is no Add product and no Upload CSV (both set opening stock; the database refuses it)', async () => {
-    await render({ catalog: catalog(), products, perms: { canEditStock: false, canDelete: false } })
+  it('without "Add products" there is no Add product and no Upload CSV, even with "Edit stock" (the database refuses new products)', async () => {
+    await render({ catalog: catalog(), products, perms: { canEditStock: true, canAddProducts: false, canDelete: false } })
     expect(button('Add product')).toBeUndefined()
     expect(button('Upload CSV')).toBeUndefined()
     expect(button('Template')).toBeDefined()
+  })
+
+  it('"Add products" without "Edit stock": Add product (at stock 0), but no Upload CSV (an upload sets opening stock)', async () => {
+    await render({ catalog: catalog(), products, perms: { canEditStock: false, canAddProducts: true, canDelete: false } })
+    expect(button('Add product')).toBeDefined()
+    expect(button('Upload CSV')).toBeUndefined()
+  })
+
+  it('genuinely empty without "Add products": no way to add is offered', async () => {
+    await render({ catalog: catalog(), products: [], perms: { canEditStock: true, canAddProducts: false } })
+    expect(text()).toContain('No products yet')
+    expect(text()).toContain('Products added by your team will appear here.')
+    expect(button('+ Add product')).toBeUndefined()
   })
 
   it('error with nothing to show: an alert with Retry that calls reload', async () => {

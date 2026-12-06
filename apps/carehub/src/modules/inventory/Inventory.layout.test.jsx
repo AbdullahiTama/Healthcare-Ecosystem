@@ -22,7 +22,7 @@ const PRODUCTS = [
   { id: 'b', name: 'Ferrous tonic', category: 'Blood tonics', price: 900, stock: 0, reorder_level: 2 },
   ...lows,
 ]
-const OWNER = { canEditPrice: true, canEditStock: true, canDelete: true, canViewCostPrice: true }
+const OWNER = { canEditPrice: true, canEditStock: true, canAddProducts: true, canDelete: true, canViewCostPrice: true }
 const catalog = { status: 'ready', refreshing: false, stale: false, staleReason: null, loadedCount: 0, error: null, reload: () => {} }
 
 let host, root

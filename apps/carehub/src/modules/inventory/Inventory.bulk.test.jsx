@@ -24,7 +24,7 @@ const PRODUCTS = [
   { id: 'p2', name: 'Vitamin C', category: 'Supplements', price: 300, cost_price: 100, stock: 20, reorder_level: 5, list_on_carefind: true },
   { id: 'p3', name: 'Reviewed cream', category: 'Skincare', price: 4000, cost_price: 2000, stock: 3, reorder_level: 5, list_on_carefind: true },
 ]
-const OWNER = { canEditPrice: true, canEditStock: true, canDelete: true, canExportReports: true }
+const OWNER = { canEditPrice: true, canEditStock: true, canAddProducts: true, canDelete: true, canExportReports: true }
 const catalog = { status: 'ready', refreshing: false, stale: false, staleReason: null, loadedCount: 0, error: null, reload: vi.fn(async () => {}) }
 
 let host, root, current

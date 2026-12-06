@@ -8,7 +8,7 @@ import { CATEGORY_LABELS, NOTIFICATION_CATEGORIES } from '../../lib/notification
 import { useAuth } from '../../providers/AuthProvider'
 import StaffActivity from './StaffActivity'
 import { invitationService, readableError } from './services/invitations'
-import { rolesForType, getModulesForType, isRoleGrantable, REP_LEDGER_FLAGS } from '../../lib/permissions'
+import { rolesForType, getModulesForType, isRoleGrantable, REP_LEDGER_FLAGS, defaultCanAddProducts } from '../../lib/permissions'
 import { planLimitsFor, PLAN_LABELS } from '../../lib/planLimits'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { getTemplatesForBusinessType, applyTemplate } from '../../lib/roleTemplates'
@@ -117,7 +117,9 @@ function StaffTeam({ brand, role, perms }) {
 
   const FLAG_META = [
     ['canEditPrice', 'Edit prices', 'Can change selling prices in Inventory and POS.'],
-    ['canEditStock', 'Edit stock', 'Can adjust stock levels and record purchases.'],
+    ['canEditStock', 'Edit stock', 'Can set stock levels: + Stock, opening stock on Add product and Upload CSV, and a product\'s stock in Edit. Sales, purchases and Stock Validation change stock through their own records.'],
+    // Read by the database (can_add_products, carehub_20270304): without it a new product cannot be created.
+    ['canAddProducts', 'Add products', 'Can add new products to Inventory (Add product, Upload CSV) and record purchases of items not yet in Inventory. Opening stock also needs Edit stock. The Owner can always do this.'],
     ['canDelete', 'Delete records', 'Can delete products, sales, clients and other records.'],
     ['canViewReports', 'View reports', 'Can open the Reports page and see business analytics.'],
     ['canExportReports', 'Export reports', 'Can download/export report data.'],
@@ -143,12 +145,18 @@ function StaffTeam({ brand, role, perms }) {
   // Every switch is read, applied and saved from FLAG_META, so a switch on the
   // screen can never be left out of the saved role (canManageDirectory was).
   const flagsFrom = (perms) => Object.fromEntries(FLAG_META.map(([key]) => [key, !!perms?.[key]]))
+  // A stored role or a template: "Add products" not set means what the role could do before the switch existed
+  // (Edit stock or Purchases), as the app and the database read it, so opening and saving it changes nothing.
+  const storedFlags = (perms) => ({
+    ...flagsFrom(perms),
+    canAddProducts: typeof perms?.canAddProducts === 'boolean' ? perms.canAddProducts : defaultCanAddProducts(perms),
+  })
 
   function openRoleEditor(roleRow) {
     if (roleRow) {
       const p = roleRow.permissions || {}
       setEditingRole(roleRow)
-      setRoleForm({ name: roleRow.name, label: p.label || '', nav: Array.isArray(p.nav) ? p.nav : [], flags: flagsFrom(p) })
+      setRoleForm({ name: roleRow.name, label: p.label || '', nav: Array.isArray(p.nav) ? p.nav : [], flags: storedFlags(p) })
     } else {
       setEditingRole(null)
       setRoleForm({ name: '', label: '', nav: ['dashboard'], flags: { canViewReports: false, canMakeSales: false } })
@@ -159,11 +167,12 @@ function StaffTeam({ brand, role, perms }) {
 
   function applyRoleTemplate(template) {
     const perms = template.permissions
+    const nav = perms.nav.filter(k => typeModuleIds.includes(k))
     setRoleForm({
       name: template.name,
       label: template.name,
-      nav: perms.nav.filter(k => typeModuleIds.includes(k)),
-      flags: flagsFrom(perms),
+      nav,
+      flags: storedFlags({ ...perms, nav }),
     })
     setShowTemplatePicker(false)
     showToast(`Applied "${template.name}" template. Review and save to create the role.`, { type: 'success' })

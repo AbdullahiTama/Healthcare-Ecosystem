@@ -156,6 +156,17 @@ describe('row checks (the same rules as the Record Purchase form)', () => {
     expect(plan.purchases[1].errors).toEqual([])
   })
 
+  it('without "Add products", purchases naming items not in Inventory need fixing; restocks do not', () => {
+    const rows = table(
+      { Supplier: 'A', 'Supply Date': '2026-11-03', 'Product Name': 'Vitamin C', Quantity: '1', 'Unit Cost (NGN)': '10' },
+      { Supplier: 'B', 'Supply Date': '2026-11-03', 'Product Name': 'Paracetamol 500mg', Quantity: '1', 'Unit Cost (NGN)': '10' },
+    )
+    const plan = buildImportPlan(rows, { ...ctx, canAddProducts: false })
+    expect(plan.purchases[0].errors).toEqual(['You are not allowed to add new products: Vitamin C. Use names of products you already stock, or ask the Owner for the "Add products" permission.'])
+    expect(plan.purchases[1].errors).toEqual([])
+    expect(buildImportPlan(rows, ctx).purchases[0].errors).toEqual([])
+  })
+
   it('a selling price that would change an existing product is announced only when the role may reprice', () => {
     const o = { 'Product Name': 'Paracetamol 500mg', 'Selling Price (NGN)': '95' }
     expect(one(o).warnings).toEqual([])

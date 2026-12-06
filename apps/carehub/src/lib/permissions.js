@@ -17,6 +17,7 @@ export const ROLES = {
     nav: ['overview','dashboard','pos','inventory','mastercatalog','transfers','clients','appointments','consultation','expenses','debts','purchases','demand','staff','wallet','reports','adr-reports','pv-tracker','settings','carefind','locations','warehouses','territories','messages','stock','orders','activity','discovery','reception','triage','doctor','rx_inbox','lab','imaging','hospital-setup','ecommerce'],
     canEditPrice: true,
     canEditStock: true,
+    canAddProducts: true,
     canDelete: true,
     canViewReports: true,
     canExportReports: true,
@@ -36,6 +37,7 @@ export const ROLES = {
     nav: ['dashboard','pos','inventory','transfers','clients','appointments','consultation','expenses','debts','purchases','demand','reports','adr-reports','pv-tracker','carefind','messages','stock','orders','activity'],
     canEditPrice: false,
     canEditStock: false,
+    canAddProducts: true,
     canDelete: false,
     canViewReports: true,
     canExportReports: false,
@@ -52,6 +54,7 @@ export const ROLES = {
     nav: ['dashboard','pos','inventory','transfers','clients','consultation','rx_inbox','adr-reports'],
     canEditPrice: false,
     canEditStock: false,
+    canAddProducts: false,
     canDelete: false,
     canViewReports: false,
     canExportReports: false,
@@ -68,6 +71,7 @@ export const ROLES = {
     nav: ['dashboard','pos','clients','appointments','consultation','transfers'],
     canEditPrice: false,
     canEditStock: false,
+    canAddProducts: false,
     canDelete: false,
     canViewReports: false,
     canExportReports: false,
@@ -84,6 +88,7 @@ export const ROLES = {
     nav: ['dashboard','clients','appointments','reception','transfers'],
     canEditPrice: false,
     canEditStock: false,
+    canAddProducts: false,
     canDelete: false,
     canViewReports: false,
     canExportReports: false,
@@ -100,6 +105,7 @@ export const ROLES = {
     nav: ['dashboard','pos','clients','transfers'],
     canEditPrice: false,
     canEditStock: false,
+    canAddProducts: false,
     canDelete: false,
     canViewReports: false,
     canExportReports: false,
@@ -116,6 +122,7 @@ export const ROLES = {
     nav: ['dashboard','triage','clients','adr-reports','transfers'],
     canEditPrice: false,
     canEditStock: false,
+    canAddProducts: false,
     canDelete: false,
     canViewReports: false,
     canExportReports: false,
@@ -132,6 +139,7 @@ export const ROLES = {
     nav: ['dashboard','doctor','consultation','clients','adr-reports','transfers'],
     canEditPrice: false,
     canEditStock: false,
+    canAddProducts: false,
     canDelete: false,
     canViewReports: false,
     canExportReports: false,
@@ -152,6 +160,7 @@ export const ROLES = {
     nav: ['dashboard','imaging','clients','transfers'],
     canEditPrice: false,
     canEditStock: false,
+    canAddProducts: false,
     canDelete: false,
     canViewReports: false,
     canExportReports: false,
@@ -170,6 +179,7 @@ export const ROLES = {
     nav: ['dashboard','hospital-setup'],
     canEditPrice: false,
     canEditStock: false,
+    canAddProducts: false,
     canDelete: false,
     canViewReports: false,
     canExportReports: false,
@@ -186,6 +196,7 @@ export const ROLES = {
     nav: ['dashboard','lab','clients','transfers'],
     canEditPrice: false,
     canEditStock: false,
+    canAddProducts: false,
     canDelete: false,
     canViewReports: false,
     canExportReports: false,
@@ -207,6 +218,7 @@ export const DEFAULT_STAFF_PERMS = {
   nav: ['dashboard', 'warehouses', 'territories', 'messages', 'stock', 'orders', 'activity', 'reports', 'adr-reports', 'pv-tracker', 'carefind'],
   canEditPrice: false,
   canEditStock: false,
+  canAddProducts: false,
   canDelete: false,
   canViewReports: true,
   canExportReports: false,
@@ -230,12 +242,21 @@ export const REP_LEDGER_FLAGS = ['canManageRepLedger', 'canViewRepLedger']
 // permissions jsonb). A custom role's permissions.jsonb carries the same keys
 // as the preset shapes above — this merges them over the safe defaults so a
 // partially-specified role never accidentally grants more than intended.
+// "Add products" (carehub_20270304; the database reads it, can_add_products). A role saved before the switch existed
+// keeps what it could do then: add products if it could set stock or open Purchases (recording a purchase of a new
+// item creates the product). The database applies the same rule to a role without the key.
+export function defaultCanAddProducts(permissions) {
+  const p = permissions || {}
+  return !!p.canEditStock || (Array.isArray(p.nav) && p.nav.includes('purchases'))
+}
+
 export function buildCustomPerms(permissions) {
   const p = permissions || {}
   return {
     nav: Array.isArray(p.nav) ? p.nav : DEFAULT_STAFF_PERMS.nav,
     canEditPrice: !!p.canEditPrice,
     canEditStock: !!p.canEditStock,
+    canAddProducts: typeof p.canAddProducts === 'boolean' ? p.canAddProducts : defaultCanAddProducts(p),
     canDelete: !!p.canDelete,
     canViewReports: !!p.canViewReports,
     canExportReports: !!p.canExportReports,

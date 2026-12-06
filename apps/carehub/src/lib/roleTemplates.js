@@ -1,3 +1,5 @@
+import { defaultCanAddProducts } from './permissions'
+
 // Role templates for common business types
 // These provide sensible defaults that can be customized when creating new roles
 
@@ -192,6 +194,7 @@ export function applyTemplate(template) {
     nav: template.permissions.nav,
     canEditPrice: template.permissions.canEditPrice,
     canEditStock: template.permissions.canEditStock,
+    canAddProducts: typeof template.permissions.canAddProducts === 'boolean' ? template.permissions.canAddProducts : defaultCanAddProducts(template.permissions),
     canDelete: template.permissions.canDelete,
     canViewReports: template.permissions.canViewReports,
     canExportReports: template.permissions.canExportReports,

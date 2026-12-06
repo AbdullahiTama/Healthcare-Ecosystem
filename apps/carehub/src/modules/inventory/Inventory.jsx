@@ -295,7 +295,8 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
       }
       const saved = await productRepository.update(existing.id, brand.id, updates)
       if (!saved) throw new Error('product not found')
-      const added = incoming.category === 'Services' ? 0 : (parseInt(incoming.stock) || 0)
+      // Units are added only by someone allowed to set stock (the form's stock field is read-only for anyone else).
+      const added = incoming.category === 'Services' || !perms?.canEditStock ? 0 : (parseInt(incoming.stock) || 0)
       let newStock = null
       if (added > 0) {
         try {
@@ -593,9 +594,9 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
         <div><div style={{ fontSize: '20px', fontWeight: '900', color: navy }}>Inventory</div><div style={{ fontSize: '13px', color: gray500, marginTop: '3px' }}>Manage products, stock and CareFind listings</div></div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button onClick={downloadTemplate} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}><Download size={14} /> Template</button>
-          {/* An upload sets opening stock, so it needs "Edit stock", like Add product (the database refuses opening
-              stock without it: carehub_20270303). */}
-          {perms?.canEditStock && <button onClick={() => setShowUpload(true)} disabled={!catalogReady} title={waitTitle} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '12px', cursor: catalogReady ? 'pointer' : 'not-allowed', opacity: catalogReady ? 1 : 0.6 }}><Upload size={14} /> Upload CSV</button>}
+          {/* An upload creates products with opening stock: "Add products" and "Edit stock" (the database refuses
+              either without its permission: carehub_20270304, carehub_20270303). */}
+          {perms?.canAddProducts && perms?.canEditStock && <button onClick={() => setShowUpload(true)} disabled={!catalogReady} title={waitTitle} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '12px', cursor: catalogReady ? 'pointer' : 'not-allowed', opacity: catalogReady ? 1 : 0.6 }}><Upload size={14} /> Upload CSV</button>}
           {perms?.canExportReports && (
             <button onClick={() => exportExcel()} disabled={exporting || !catalogReady} title={waitTitle} aria-busy={exporting} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '12px', cursor: exporting ? 'wait' : catalogReady ? 'pointer' : 'not-allowed', opacity: exporting || !catalogReady ? 0.6 : 1 }}>
               {exporting ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Download size={14} aria-hidden="true" />} {exporting ? 'Exporting…' : 'Export Excel'}
@@ -615,7 +616,8 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
           {isOwner && canBulkDelete && catalogReady && products.length > 0 && (
             <button onClick={() => setDeleteMode('all')} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${danger}`, background: 'white', color: danger, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}><Trash2 size={14} aria-hidden='true' /> Delete all &amp; re-upload</button>
           )}
-          {perms?.canEditStock && <TealBtn onClick={() => plan.allow('adding products') && setShowAdd(true)} disabled={!catalogReady} title={waitTitle} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={15} /> Add product</TealBtn>}
+          {/* Opening stock in the form needs "Edit stock" too: without it the field is read-only and the product starts at 0. */}
+          {perms?.canAddProducts && <TealBtn onClick={() => plan.allow('adding products') && setShowAdd(true)} disabled={!catalogReady} title={waitTitle} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={15} /> Add product</TealBtn>}
         </div>
       </div>
 
@@ -647,7 +649,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
       )}
 
       {products.length === 0 ? (
-        <Empty icon={<Package size={56} strokeWidth={1.5} />} title='No products yet' description={perms?.canEditStock ? 'Add your first product, or upload a CSV to add many at once.' : 'Products added by your team will appear here.'} action={perms?.canEditStock ? '+ Add product' : undefined} onAction={() => plan.allow('adding products') && setShowAdd(true)} />
+        <Empty icon={<Package size={56} strokeWidth={1.5} />} title='No products yet' description={perms?.canAddProducts ? 'Add your first product, or upload a CSV to add many at once.' : 'Products added by your team will appear here.'} action={perms?.canAddProducts ? '+ Add product' : undefined} onAction={() => plan.allow('adding products') && setShowAdd(true)} />
       ) : filtered.length === 0 ? (
         <Empty icon={<Search size={48} strokeWidth={1.5} />} cause='filtered' title='No products match' description='Try a different search, or clear the filters.' action='Clear filters' onAction={clearFilters} />
       ) : (

@@ -424,6 +424,16 @@ describe('productRepository: the database guards on a product write', () => {
     }
   })
 
+  it('a refusal to add a product is shown as its sentence (create and bulk create)', async () => {
+    const msg = 'PRODUCT_CREATE_FORBIDDEN: You are not allowed to add products, so Panadol was not added. Ask the Owner to add it, or for the "Add products" permission.'
+    const repo = createProductRepository(refused(msg))
+    for (const call of [() => repo.create('b1', { name: 'Panadol' }), () => repo.createMany('b1', [{ name: 'Panadol' }])]) {
+      const e = await call().catch((x) => x)
+      expect(e.code).toBe('PRODUCT_CREATE_FORBIDDEN')
+      expect(e.message).toBe(msg.slice('PRODUCT_CREATE_FORBIDDEN: '.length))
+    }
+  })
+
   it('a price refusal too; any other error is passed on untouched', async () => {
     expect(translateProductWriteError(new Error('Supabase error (403): PRICE_FORBIDDEN: You are not allowed to change the prices of X.')))
       .toMatchObject({ code: 'PRICE_FORBIDDEN', message: 'You are not allowed to change the prices of X.' })

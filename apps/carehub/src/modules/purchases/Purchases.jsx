@@ -152,6 +152,9 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   const insights = useProductInsights(brand?.id, showAdd)
   const productCategories = useProductCategories(brand?.id, inventory)
   const canReprice = !!perms?.canEditPrice
+  // A line for an item not yet in Inventory creates the product: "Add products" (the database refuses it otherwise,
+  // carehub_20270304). Checked before anything is saved, like an expired plan.
+  const canAddProducts = role === 'Owner' || !!perms?.canAddProducts
 
   const setForm = (updater) => setDraft(d => ({ ...d, form: typeof updater === 'function' ? updater(d.form) : updater }))
 
@@ -394,6 +397,14 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
         return
       }
     }
+    if (!canAddProducts) {
+      const newNames = [...new Set(startedItems.filter(i => !resolveExisting(i)).map(i => i.name.trim()))]
+      if (newNames.length) {
+        setShowErrors(true)
+        showToast('You are not allowed to add new products, so ' + (newNames.length === 1 ? 'this item is' : 'these items are') + ' not in your Inventory: ' + newNames.join(', ') + '. Use the name of a product you already stock, or ask the Owner to add it (or for the "Add products" permission). Nothing was saved.', { type: 'warning', duration: 10000 })
+        return
+      }
+    }
     setSaving(true)
     try {
       const r = await recordPurchase({ businessId: brand.id, form, inventory, canReprice })
@@ -582,7 +593,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
 
       {showImport && (
         <PurchaseImportModal show onClose={() => setShowImport(false)} inventory={inventory} catalogReady={!catalogLoading}
-          restricted={!!plan.restricted} canReprice={canReprice} loadExistingKeys={loadExistingKeys}
+          restricted={!!plan.restricted} canReprice={canReprice} canAddProducts={canAddProducts} loadExistingKeys={loadExistingKeys}
           record={(f, known) => recordPurchase({ businessId: brand.id, form: f, inventory: known, canReprice })}
           mergeProducts={upsertProducts} onDone={onImportDone} />
       )}

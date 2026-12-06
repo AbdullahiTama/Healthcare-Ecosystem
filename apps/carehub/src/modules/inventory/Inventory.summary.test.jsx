@@ -11,7 +11,7 @@ vi.mock('../../services/supabase', () => ({ sbFetch: vi.fn(async () => []), cach
 
 import Inventory from './Inventory.jsx'
 
-const OWNER = { canEditPrice: true, canEditStock: true, canDelete: true, canViewCostPrice: true }
+const OWNER = { canEditPrice: true, canEditStock: true, canAddProducts: true, canDelete: true, canViewCostPrice: true }
 const READY = { status: 'ready', refreshing: false, stale: false, staleReason: null, loadedCount: 0, error: null, reload: () => {} }
 // A date far enough ahead that the test does not age into "expiring soon".
 const FAR = '2099-12-31'

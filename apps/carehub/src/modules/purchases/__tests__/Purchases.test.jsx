@@ -302,6 +302,48 @@ describe('Purchases — bulk stock entry', () => {
     expect(calls.filter(c => c[0] === 'product.receiveStock').map(c => [c[2], c[3], c[4].movementType])).toEqual([['new1', 6, 'purchase_receipt']])
   })
 
+  it('without "Add products", a line for an item not in Inventory is named and nothing is saved', async () => {
+    await render({ ...MANAGER, canAddProducts: false }, { role: 'Store Lead' })
+    await openForm()
+    await type(host.querySelector('#purchase-supplier'), 'MedSupply Ltd')
+    await type(field(0, 'name'), 'Brand New Syrup')
+    await type(field(0, 'qty'), '6')
+    await type(field(0, 'cost'), '400')
+    await click(button('Save Purchase'))
+    await flush()
+
+    expect(host.textContent).toContain('You are not allowed to add new products, so this item is not in your Inventory: Brand New Syrup.')
+    expect(host.textContent).toContain('Nothing was saved.')
+    expect(calls.filter(c => c[0] === 'purchase.create' || c[0] === 'product.create' || c[0] === 'product.receiveStock')).toEqual([])
+  })
+
+  it('without "Add products", restocking a product already in Inventory still saves', async () => {
+    await render({ ...MANAGER, canAddProducts: false }, { role: 'Store Lead' })
+    await openForm()
+    await type(host.querySelector('#purchase-supplier'), 'MedSupply Ltd')
+    await type(field(0, 'name'), 'Amoxil 500mg')
+    await type(field(0, 'qty'), '3')
+    await type(field(0, 'cost'), '800')
+    await click(button('Save Purchase'))
+    await flush()
+
+    expect(calls.filter(c => c[0] === 'purchase.create')).toHaveLength(1)
+    expect(calls.filter(c => c[0] === 'product.create')).toHaveLength(0)
+    expect(calls.filter(c => c[0] === 'product.receiveStock').map(c => [c[2], c[3]])).toEqual([['p1', 3]])
+  })
+
+  it('"Add products" lets a role other than the Owner record a new item', async () => {
+    await render({ ...MANAGER, canAddProducts: true }, { role: 'Store Lead' })
+    await openForm()
+    await type(host.querySelector('#purchase-supplier'), 'MedSupply Ltd')
+    await type(field(0, 'name'), 'Brand New Syrup')
+    await type(field(0, 'qty'), '6')
+    await type(field(0, 'cost'), '400')
+    await click(button('Save Purchase'))
+    await flush()
+    expect(calls.find(c => c[0] === 'product.create')[2]).toMatchObject({ name: 'Brand New Syrup', stock: 0 })
+  })
+
   it('asks for the batch and expiry of a product tracked by batch before saving anything', async () => {
     const INSULIN = { id: 'p9', name: 'Insulin Pen', category: 'Medicines', price: 9000, cost_price: 6000, stock: 4, tracking_mode: 'batch_expiry' }
     await render(OWNER, { products: [AMOXIL, INSULIN] })

@@ -97,6 +97,17 @@ describe('roleTemplates', () => {
       expect(result.canExportReports).toBe(true)
     })
 
+    it('sets "Add products" from what the template allows: Edit stock or Purchases', () => {
+      for (const list of Object.values(ROLE_TEMPLATES)) {
+        for (const t of list) {
+          const p = t.permissions
+          const expected = typeof p.canAddProducts === 'boolean' ? p.canAddProducts : !!p.canEditStock || (p.nav || []).includes('purchases')
+          expect(applyTemplate(t).canAddProducts, t.name).toBe(expected)
+        }
+      }
+      expect(applyTemplate(ROLE_TEMPLATES.pharmacy.find(t => t.name === 'Senior Pharmacist')).canAddProducts).toBe(true)
+    })
+
     it('applies Warehouse Operator template correctly', () => {
       const warehouseOp = ROLE_TEMPLATES.enterprise.find(t => t.name === 'Warehouse Operator')
       const result = applyTemplate(warehouseOp)
