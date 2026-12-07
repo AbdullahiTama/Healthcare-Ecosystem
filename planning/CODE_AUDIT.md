@@ -993,8 +993,10 @@ show a lock and are frozen in the database (`guard_demand_record`, `guard_requis
 permitted paths as designed; details in the migration header. Advisors: only the intended
 `authenticated_security_definer_function_executable` for `delete_demand_record`.
 
-**Also found (not fixed here):** `src/services/supabase.js` still carries an unused copy of the Demand data functions
-(`getOutOfStock` … `updateRequisition`); the module uses its repository. They can be removed in a cleanup.
+**Also found, removed 2026-12-07:** `src/services/supabase.js` carried an unused copy of the Demand data functions
+(`getOutOfStock` … `updateRequisition`, nine in all) without the not-found check or the new edit/delete paths. Nothing
+imported them (the two admin panels that import the module whole use only admin functions); the module uses its
+repository.
 
 ## 3. Open items recorded in other audits
 
