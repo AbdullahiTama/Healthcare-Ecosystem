@@ -106,7 +106,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A91 | Low | CareFind Live (dead table) | `live_gifts` (0 rows) is written by nothing in the app and has no coin-ledger entry; show gifts now go to `gifts.live_show_id` (D21). Read from the live catalogue 2026-12-06. Found 2026-12-06 (Phase 6) | Open (owner decision): drop the table once nothing external is known to use it |
 | A92 | Medium | Inventory (stock position) | Owner request 2026-12-06: the six figures sat behind "Show summary"; stock value subtracted negative stock (413 live products below zero) and valued expired (59) and held stock as sellable; the figures ignored the filters; an Owner sale edit, delete or stock-returning refund (A77) moved stock but Inventory kept the old figures; low / out / expired / expiring were split between a summary line and two selects | **Closed 2026-12-06**: app only; six indicators always visible from available stock, following the list and its filters; four stock alerts under Filters (any combination); catalog reloaded after a sale edit, delete or a refund that returned items; cost figures Restricted without "See cost prices"; tested. Follow-up: per-batch valuation (`stock_batches`). See Inventory-Stock-Position.md |
 | A93 | High | Inventory / POS (production data loss) | Pharmacy report 2026-12-06: products sold for weeks, barcodes included, vanished from POS search and scanning and had to be re-registered. Cause: 36 products deleted. 18 by one Clean up duplicates run on 2026-11-30 under the pre-A68 grouping (different brands, strengths and forms merged; an eye drop into an oral suspension); `merge_duplicate_products` hard-deletes with no copy, drops the barcode and trusts the client's groups. 18 more by a plain DELETE that leaves no record, still open: the `FOR ALL` policy lets any member, any role, DELETE products and bypass `canDelete`. Keepers' stock now includes the merged products' units. Two other businesses ran merges (2026-11-23, 2026-12-01 before the A68 fix) | Open: fix in code on `main` 2026-12-06 (copy + Undo, barcode conflict and different products refused in the database, plain DELETE closed, Clean up groups unticked with barcodes and strength, Recently merged); migration `carehub_20270302_merge_keeps_products` applied 2026-12-06 as version 20261206171452, probed live. Data recovery for the pharmacy awaits its confirmation. See §A93 |
-| A94 | Medium | Demand (edit / delete; history) | Pharmacy feedback 2026-12-07: Out of Stock, Customer Requests and Requisitions could not be edited or deleted. Underneath, the single FOR ALL policy on each table let any member change or delete any row through the API, fulfilled and sent included, unrecorded | Open: app and `carehub_20270305_demand_edit_delete` in code (PGlite and app tests pass); migration **not yet applied**, apply before deploying the app (see §A94) |
+| A94 | Medium | Demand (edit / delete; history) | Pharmacy feedback 2026-12-07: Out of Stock, Customer Requests and Requisitions could not be edited or deleted. Underneath, the single FOR ALL policy on each table let any member change or delete any row through the API, fulfilled and sent included, unrecorded | **Closed 2026-12-07**: `carehub_20270305_demand_edit_delete` applied (version 20261207202144) and probed live, then app deployed (see §A94) |
 
 ## 2. Items
 
@@ -971,7 +971,7 @@ had Edit stock or Purchases keep it), including Edit Purchase's new lines. See d
 Remaining: (4) the two other businesses that merged; the 18 products removed by plain DELETE (backup only). Merges made before the migration have no copy and are not undoable from the
 app. Design: [docs/architecture/Inventory-Duplicate-Merge.md](../docs/architecture/Inventory-Duplicate-Merge.md).
 
-### A94. Demand: edit and delete records; fulfilled and sent records kept as history (Medium) — open (migration not applied)
+### A94. Demand: edit and delete records; fulfilled and sent records kept as history (Medium) — closed 2026-12-07
 
 **What (verified 2026-12-07 against `main` at `c526728` and the live database, read-only):** Demand had no Edit or
 Delete, so mistakes stayed in the out-of-stock book, the request log and draft requisitions. The live tables carry one
@@ -988,8 +988,10 @@ show a lock and are frozen in the database (`guard_demand_record`, `guard_requis
 
 **Security:** narrows access only (see the migration header).
 
-**Close by:** applying the migration with the owner's go-ahead, re-reading the catalog and probing live as its VERIFY
-section says, then deploying the app, and recording the version here.
+**Applied 2026-12-07** as version 20261207202144 with the owner's go-ahead, before the app was pushed. Catalog re-read
+(triggers, grants, function ACLs), rows unchanged, live probe on the QA test pharmacy rolled back: all refusals and
+permitted paths as designed; details in the migration header. Advisors: only the intended
+`authenticated_security_definer_function_executable` for `delete_demand_record`.
 
 **Also found (not fixed here):** `src/services/supabase.js` still carries an unused copy of the Demand data functions
 (`getOutOfStock` … `updateRequisition`); the module uses its repository. They can be removed in a cleanup.

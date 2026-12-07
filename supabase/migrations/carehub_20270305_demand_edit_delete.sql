@@ -6,7 +6,20 @@
 -- Docs:  docs/architecture/Demand-Edit-and-Delete.md
 -- Tests: apps/carefind/src/test/demand/demandEditDelete.db.test.js (PGlite)
 --
--- Status: NOT YET APPLIED. Written against the live catalog read 2026-12-07 (read-only): the four tables' columns,
+-- Status: APPLIED 2026-12-07 as version 20261207202144 with the owner's go-ahead (statements unchanged). Afterwards:
+-- triggers on the four tables; anon/authenticated keep SELECT, INSERT, UPDATE (and DELETE on requisition_items), no
+-- DELETE on the three parents, no TRUNCATE; delete_demand_record and update_requisition EXECUTE postgres, authenticated,
+-- service_role; trigger functions not executable by API roles; md5 delete_demand_record 6d7c51af…, update_requisition
+-- dbc9afd9…, guard_demand_record 93d7a9d3…, guard_requisition_lines 6a1b355f…. Rows unchanged (90 / 11 / 9 / 116,
+-- audit_log 594). Advisors: one new finding, authenticated_security_definer_function_executable for
+-- delete_demand_record (intended, as delete_expenses). Live probe on the QA test pharmacy (one DO block that raised at
+-- the end; afterwards no probe rows, counts as before): Cashier delete refused DELETE_NOT_ALLOWED; Cashier edit of a
+-- pending entry 1 row; Cashier edit of a fulfilled request DEMAND_LOCKED; Cashier plain DELETE permission denied;
+-- owner deleted the pending entry (1 audit row holding the edited record); owner delete of a fulfilled entry
+-- DEMAND_LOCKED; update_requisition on a draft replaced supplier and lines; on a sent one DEMAND_LOCKED, its line kept.
+-- 25 PGlite tests; 6 mutations, 6 caught.
+--
+-- Written against the live catalog read 2026-12-07 (read-only): the four tables' columns,
 -- their single FOR ALL tenant policies, no triggers on any of them, create_requisition md5 0dfd8c2b…, member_can_delete
 -- md5 800066ab… (carehub_20270112, EXECUTE postgres and service_role only). Live rows that day: out_of_stock 84 pending,
 -- 6 fulfilled; customer_requests 9 open, 2 fulfilled; requisitions 7 draft, 2 sent (116 lines).

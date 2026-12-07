@@ -26,6 +26,8 @@ The rule lives in two places that must stay in step: `demandRecords.js` (`EDITAB
 
 ## Database (`supabase/migrations/carehub_20270305_demand_edit_delete.sql`)
 
+Applied 2026-12-07 (version 20261207202144) and probed live; evidence in the migration header.
+
 - `guard_demand_record` (BEFORE UPDATE on the three tables, API roles only): `id`, `business_id`, `created_at`,
   `created_by` and the legacy `added_by` never change; a processed record refuses every change except its links,
   `product_id` and `client_id`, which merging duplicate products and deleting a product or client still update.
