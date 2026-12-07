@@ -1,5 +1,15 @@
 import { sbFetch } from '../../../services/supabase'
 
+// An update that matched no row (deleted meanwhile, or not the caller's) reads as not found, the same refusal the
+// database functions give, rather than a silent success.
+async function oneRow(promise) {
+  const rows = await promise
+  if (Array.isArray(rows) && rows.length === 0) throw new Error('DEMAND_NOT_FOUND: that record was not found')
+  return rows
+}
+
+// Edits and deletes follow carehub_20270305_demand_edit_delete: open records only; deleting goes through
+// delete_demand_record (owner or a delete role, audited), plain DELETE is closed. See demandRecords.js.
 export function createDemandRepository({ request = sbFetch } = {}) {
   return {
     async getOutOfStock(businessId) {
@@ -14,11 +24,11 @@ export function createDemandRepository({ request = sbFetch } = {}) {
     },
 
     async updateOutOfStock(id, data) {
-      return request(`out_of_stock?id=eq.${id}`, {
+      return oneRow(request(`out_of_stock?id=eq.${id}`, {
         method: 'PATCH',
         body: JSON.stringify(data),
-        prefer: 'return=minimal',
-      })
+        prefer: 'return=representation',
+      }))
     },
 
     async getCustomerRequests(businessId) {
@@ -33,11 +43,11 @@ export function createDemandRepository({ request = sbFetch } = {}) {
     },
 
     async updateCustomerRequest(id, data) {
-      return request(`customer_requests?id=eq.${id}`, {
+      return oneRow(request(`customer_requests?id=eq.${id}`, {
         method: 'PATCH',
         body: JSON.stringify(data),
-        prefer: 'return=minimal',
-      })
+        prefer: 'return=representation',
+      }))
     },
 
     async getRequisitions(businessId) {
@@ -59,12 +69,28 @@ export function createDemandRepository({ request = sbFetch } = {}) {
       })
     },
 
+    // A draft requisition's supplier, note and lines, replaced in one transaction.
+    async editRequisition({ id, supplier_name, note, items }) {
+      return request('rpc/update_requisition', {
+        method: 'POST',
+        body: JSON.stringify({ p_requisition_id: id, p_supplier_name: supplier_name, p_note: note || null, p_items: items || [] }),
+      })
+    },
+
+    // kind: 'out_of_stock' | 'customer_request' | 'requisition' (demandRecords.js).
+    async deleteRecord(kind, id) {
+      return request('rpc/delete_demand_record', {
+        method: 'POST',
+        body: JSON.stringify({ p_kind: kind, p_id: id }),
+      })
+    },
+
     async updateRequisition(id, data) {
-      return request(`requisitions?id=eq.${id}`, {
+      return oneRow(request(`requisitions?id=eq.${id}`, {
         method: 'PATCH',
         body: JSON.stringify(data),
-        prefer: 'return=minimal',
-      })
+        prefer: 'return=representation',
+      }))
     },
   }
 }

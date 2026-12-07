@@ -4,11 +4,16 @@ import {
 } from 'lucide-react'
 import { demandRepository } from './repositories'
 import { savedLines, badCostLines, lineTotal, requisitionTotal, toSavedLine, NO_COST } from './requisitionLines'
+import {
+  OUT_OF_STOCK, CUSTOMER_REQUEST, REQUISITION, isEditable, canDeleteDemand, lockedReason, isStaleRefusal, demandErrorMessage,
+  normName, outOfStockForm, outOfStockFields, customerRequestForm, customerRequestFields, requisitionForm, deleteLabel,
+} from './demandRecords'
+import DemandRowActions from './components/DemandRowActions'
 import { useClients } from '../../hooks/queries'
 import ClientsLoadNote from '../clients/components/ClientsLoadNote'
 import { fmt, nowStr } from '../../lib/utils'
 import { theme } from '../../styles/theme'
-import { Card, StatCard, SectionHead, Modal, Pill, Inp, Textarea, GhostBtn, TealBtn, Loading, Empty, ErrorState, useToast, Toast } from '../../components/ui'
+import { Card, StatCard, SectionHead, Modal, ConfirmDialog, Pill, Inp, Textarea, GhostBtn, TealBtn, Loading, Empty, ErrorState, useToast, Toast } from '../../components/ui'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray100, border, danger, success, bg } = theme
 
@@ -25,7 +30,6 @@ const TABS = [
   ['reqs', FileText, 'Requisitions'],
 ]
 
-const normName = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ')
 const parseQty = v => { const n = parseFloat(String(v).replace(/,/g, '')); return isFinite(n) ? n : 0 }
 
 export default function Demand({ brand, role, perms, products }) {
@@ -40,10 +44,11 @@ export default function Demand({ brand, role, perms, products }) {
   const clientsQuery = useClients(brand?.id)
   const clients = clientsQuery.data || []
 
-  // Out-of-stock form (manual)
+  // Out-of-stock form (manual); editingOut is the record being edited, null when logging a new one.
   const [showOut, setShowOut] = useState(false)
   const [outForm, setOutForm] = useState({ product_name: '' })
   const [savingOut, setSavingOut] = useState(false)
+  const [editingOut, setEditingOut] = useState(null)
 
   // Out-of-stock generation from inventory
   const [showGen, setShowGen] = useState(false)
@@ -54,11 +59,18 @@ export default function Demand({ brand, role, perms, products }) {
   const [showReq, setShowReq] = useState(false)
   const [reqForm, setReqForm] = useState({})
   const [savingReq, setSavingReq] = useState(false)
+  const [editingReq, setEditingReq] = useState(null)
 
   // Requisition form
   const [showReqs, setShowReqs] = useState(false)
   const [reqsForm, setReqsForm] = useState({ items: [blankItem()] })
   const [savingReqs, setSavingReqs] = useState(false)
+  const [editingReqs, setEditingReqs] = useState(null)
+
+  // Delete confirmation: { kind, record } while asking.
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const canDelete = canDeleteDemand(role, perms)
 
   const { msg, type, actionLabel, onAction, show: showToast } = useToast()
 
@@ -77,25 +89,34 @@ export default function Demand({ brand, role, perms, products }) {
     setLoading(false)
   }
 
+  // A refused edit or delete: say why, and when the record changed meanwhile, close the form and show the list as it is.
+  function refused(e, fallback, close) {
+    showToast(demandErrorMessage(e, fallback), { type: 'error' })
+    if (isStaleRefusal(e)) { close?.(); load() }
+  }
+
   // ---- Out of stock ----
+  function closeOut() { setShowOut(false); setOutForm({ product_name: '' }); setEditingOut(null) }
+
+  function openEditOut(item) {
+    setOutForm(outOfStockForm(item)); setEditingOut(item); setShowOut(true)
+  }
+
   async function saveOut() {
+    if (savingOut) return
     if (!outForm.product_name.trim()) { showToast('Enter the product name.', { type: 'warning' }); return }
     setSavingOut(true)
     try {
-      const match = products.find(p => normName(p.name) === normName(outForm.product_name))
-      await demandRepository.addOutOfStock({
-        business_id: brand.id,
-        product_id: match?.id || null,
-        product_name: outForm.product_name.trim(),
-        quantity_needed: outForm.quantity_needed || '',
-        target_price: outForm.target_price ? parseFloat(outForm.target_price) : null,
-        supplier_notes: outForm.supplier_notes || '',
-        notes: outForm.notes || '',
-        created_by: role || null,
-      })
-      showToast('Logged in the out-of-stock book!', { type: 'success' })
-      setOutForm({ product_name: '' }); setShowOut(false); load()
-    } catch (e) { showToast(e.message || 'Could not save. Please try again.', { type: 'error' }) }
+      const fields = outOfStockFields(outForm, products, editingOut)
+      if (editingOut) {
+        await demandRepository.updateOutOfStock(editingOut.id, fields)
+        showToast(fields.product_name + ' updated.', { type: 'success' })
+      } else {
+        await demandRepository.addOutOfStock({ business_id: brand.id, ...fields, created_by: role || null })
+        showToast('Logged in the out-of-stock book!', { type: 'success' })
+      }
+      closeOut(); load()
+    } catch (e) { refused(e, e.message || 'Could not save. Please try again.', closeOut) }
     setSavingOut(false)
   }
 
@@ -152,7 +173,7 @@ export default function Demand({ brand, role, perms, products }) {
       await demandRepository.updateOutOfStock(item.id, { status: 'fulfilled', fulfilled_at: new Date().toISOString() })
       showToast(item.product_name + ' marked as fulfilled', { type: 'success' })
       load()
-    } catch (e) { showToast('Could not update. Please try again.', { type: 'error' }) }
+    } catch (e) { refused(e, 'Could not update. Please try again.') }
   }
 
   // ---- Customer requests ----
@@ -161,22 +182,27 @@ export default function Demand({ brand, role, perms, products }) {
     setReqForm(p => ({ ...p, client_name: name, client_id: c?.id || null, phone: c?.phone || p.phone || '' }))
   }
 
+  function closeReq() { setShowReq(false); setReqForm({}); setEditingReq(null) }
+
+  function openEditReq(r) {
+    setReqForm(customerRequestForm(r)); setEditingReq(r); setShowReq(true)
+  }
+
   async function saveReq() {
+    if (savingReq) return
     if (!reqForm.product_name?.trim()) { showToast('Enter the product the customer asked for.', { type: 'warning' }); return }
     setSavingReq(true)
     try {
-      await demandRepository.addCustomerRequest({
-        business_id: brand.id,
-        client_id: reqForm.client_id || null,
-        client_name: reqForm.client_name || '',
-        phone: reqForm.phone || '',
-        product_name: reqForm.product_name.trim(),
-        quantity: reqForm.quantity || '',
-        notes: reqForm.notes || '',
-      })
-      showToast('Request logged! Fulfil it when stock arrives.', { type: 'success' })
-      setReqForm({}); setShowReq(false); load()
-    } catch (e) { showToast('Could not save. Please try again.', { type: 'error' }) }
+      const fields = customerRequestFields(reqForm)
+      if (editingReq) {
+        await demandRepository.updateCustomerRequest(editingReq.id, fields)
+        showToast('Request updated.', { type: 'success' })
+      } else {
+        await demandRepository.addCustomerRequest({ business_id: brand.id, ...fields })
+        showToast('Request logged! Fulfil it when stock arrives.', { type: 'success' })
+      }
+      closeReq(); load()
+    } catch (e) { refused(e, 'Could not save. Please try again.', closeReq) }
     setSavingReq(false)
   }
 
@@ -185,7 +211,7 @@ export default function Demand({ brand, role, perms, products }) {
       await demandRepository.updateCustomerRequest(r.id, { status: 'fulfilled' })
       showToast('Request marked as fulfilled!', { type: 'success' })
       load()
-    } catch (e) { showToast('Could not update. Please try again.', { type: 'error' }) }
+    } catch (e) { refused(e, 'Could not update. Please try again.') }
   }
 
   // ---- Requisitions ----
@@ -218,22 +244,31 @@ export default function Demand({ brand, role, perms, products }) {
     setShowReqs(true)
   }
 
+  function closeReqs() { setShowReqs(false); setReqsForm({ items: [blankItem()] }); setEditingReqs(null) }
+
+  function openEditReqs(r) {
+    const form = requisitionForm(r, reqItemsOf(r), uid)
+    setReqsForm(form.items.length ? form : { ...form, items: [blankItem()] }); setEditingReqs(r); setShowReqs(true)
+  }
+
   async function saveReqs() {
+    if (savingReqs) return
     if (!reqsForm.supplier?.trim()) { showToast('Enter the supplier name.', { type: 'warning' }); return }
     if (validReqItems.length === 0) { showToast('Add at least one item with a product name.', { type: 'warning' }); return }
     const badCost = badCostLines(reqsForm.items)
     if (badCost.length) { showToast('The cost of ' + badCost.join(', ') + ' is not a number. Correct it, or leave it blank.', { type: 'warning' }); return }
     setSavingReqs(true)
     try {
-      await demandRepository.addRequisition({
-        business_id: brand.id,
-        supplier_name: reqsForm.supplier.trim(),
-        note: reqsForm.notes || '',
-        items: validReqItems.map(toSavedLine),
-      })
-      showToast('Requisition saved! Print or mark as sent when ready.', { type: 'success' })
-      setReqsForm({ items: [blankItem()] }); setShowReqs(false); load()
-    } catch (e) { showToast(e.message || 'Could not save requisition. Please try again.', { type: 'error' }) }
+      const saved = { supplier_name: reqsForm.supplier.trim(), note: reqsForm.notes || '', items: validReqItems.map(toSavedLine) }
+      if (editingReqs) {
+        await demandRepository.editRequisition({ id: editingReqs.id, ...saved })
+        showToast('Requisition updated.', { type: 'success' })
+      } else {
+        await demandRepository.addRequisition({ business_id: brand.id, ...saved })
+        showToast('Requisition saved! Print or mark as sent when ready.', { type: 'success' })
+      }
+      closeReqs(); load()
+    } catch (e) { refused(e, e.message || 'Could not save requisition. Please try again.', closeReqs) }
     setSavingReqs(false)
   }
 
@@ -242,7 +277,21 @@ export default function Demand({ brand, role, perms, products }) {
       await demandRepository.updateRequisition(r.id, { status: 'sent' })
       showToast('Requisition marked as sent to ' + r.supplier_name, { type: 'success' })
       load()
-    } catch (e) { showToast('Could not update. Please try again.', { type: 'error' }) }
+    } catch (e) { refused(e, 'Could not update. Please try again.') }
+  }
+
+  // ---- Delete (any of the three) ----
+  async function confirmDelete() {
+    if (!deleteTarget || deleting) return
+    const { kind, record } = deleteTarget
+    setDeleting(true)
+    try {
+      await demandRepository.deleteRecord(kind, record.id)
+      showToast(kind === REQUISITION ? 'Requisition deleted.' : kind === CUSTOMER_REQUEST ? 'Request deleted.' : record.product_name + ' removed from the out-of-stock book.', { type: 'success' })
+      load()
+    } catch (e) { refused(e, 'Could not delete. Please try again.') }
+    setDeleting(false)
+    setDeleteTarget(null)
   }
 
   // `items` is an array from the normalized read; legacy string payloads
@@ -288,6 +337,8 @@ export default function Demand({ brand, role, perms, products }) {
     w.document.close()
     setTimeout(() => { w.focus(); w.print() }, 500)
   }
+
+  const deleteText = deleteTarget ? deleteLabel(deleteTarget.kind, deleteTarget.record, deleteTarget.kind === REQUISITION ? reqItemsOf(deleteTarget.record).length : 0) : null
 
   const openOut = outItems.filter(i => i.status !== 'fulfilled').length
   const openReq = requests.filter(r => r.status !== 'fulfilled').length
@@ -347,7 +398,11 @@ export default function Demand({ brand, role, perms, products }) {
                         <td style={{ padding: '12px 14px', fontSize: '12px', color: gray400 }}>{i.created_at?.slice(0, 10) || 'Not set'}</td>
                         <td style={{ padding: '12px 14px' }}><Pill label={i.status} type={i.status === 'fulfilled' ? 'green' : 'red'} /></td>
                         <td style={{ padding: '12px 14px' }}>
-                          {i.status !== 'fulfilled' && <button onClick={() => fulfillOut(i)} style={{ padding: '6px 12px', borderRadius: theme.radius.sm, border: 'none', background: tealDeep, color: 'white', fontWeight: '700', fontSize: '11px', cursor: 'pointer', whiteSpace: 'nowrap' }}>Fulfilled</button>}
+                          <DemandRowActions name={i.product_name} editable={isEditable(OUT_OF_STOCK, i)} canDelete={canDelete}
+                            busy={deleting} lockedReason={lockedReason(OUT_OF_STOCK, i)}
+                            onEdit={() => openEditOut(i)} onDelete={() => setDeleteTarget({ kind: OUT_OF_STOCK, record: i })}>
+                            {i.status !== 'fulfilled' && <button onClick={() => fulfillOut(i)} style={{ padding: '6px 12px', borderRadius: theme.radius.sm, border: 'none', background: tealDeep, color: 'white', fontWeight: '700', fontSize: '11px', cursor: 'pointer', whiteSpace: 'nowrap' }}>Fulfilled</button>}
+                          </DemandRowActions>
                         </td>
                       </tr>
                     ))}
@@ -389,7 +444,11 @@ export default function Demand({ brand, role, perms, products }) {
                         <td style={{ padding: '12px 14px' }}><Pill label={r.status} type={r.status === 'fulfilled' ? 'green' : 'amber'} /></td>
                         <td style={{ padding: '12px 14px', fontSize: '12px', color: gray400 }}>{r.created_at?.slice(0, 10) || 'Not set'}</td>
                         <td style={{ padding: '12px 14px' }}>
-                          {r.status !== 'fulfilled' && <button onClick={() => fulfillReq(r)} style={{ padding: '6px 12px', borderRadius: theme.radius.sm, border: 'none', background: tealDeep, color: 'white', fontWeight: '700', fontSize: '11px', cursor: 'pointer', whiteSpace: 'nowrap' }}>Fulfilled</button>}
+                          <DemandRowActions name={'the request for ' + r.product_name} editable={isEditable(CUSTOMER_REQUEST, r)} canDelete={canDelete}
+                            busy={deleting} lockedReason={lockedReason(CUSTOMER_REQUEST, r)}
+                            onEdit={() => openEditReq(r)} onDelete={() => setDeleteTarget({ kind: CUSTOMER_REQUEST, record: r })}>
+                            {r.status !== 'fulfilled' && <button onClick={() => fulfillReq(r)} style={{ padding: '6px 12px', borderRadius: theme.radius.sm, border: 'none', background: tealDeep, color: 'white', fontWeight: '700', fontSize: '11px', cursor: 'pointer', whiteSpace: 'nowrap' }}>Fulfilled</button>}
+                          </DemandRowActions>
                         </td>
                       </tr>
                     ))}
@@ -435,10 +494,12 @@ export default function Demand({ brand, role, perms, products }) {
                           <td style={{ padding: '12px 14px' }}><Pill label={r.status} type={r.status === 'sent' ? 'green' : 'amber'} /></td>
                           <td style={{ padding: '12px 14px', fontSize: '12px', color: gray400 }}>{r.created_at?.slice(0, 10) || 'Not set'}</td>
                           <td style={{ padding: '12px 14px' }}>
-                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                            <DemandRowActions name={'the requisition to ' + r.supplier_name} editable={isEditable(REQUISITION, r)} canDelete={canDelete}
+                              busy={deleting} lockedReason={lockedReason(REQUISITION, r)}
+                              onEdit={() => openEditReqs(r)} onDelete={() => setDeleteTarget({ kind: REQUISITION, record: r })}>
                               <button onClick={() => printRequisition(r)} title='Print or save as PDF' style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: theme.radius.sm, border: `1px solid ${border}`, background: 'white', color: gray600, fontWeight: '700', fontSize: '11px', cursor: 'pointer' }}><Printer size={12} /> PDF</button>
                               {r.status !== 'sent' && <button onClick={() => markSent(r)} style={{ padding: '6px 12px', borderRadius: theme.radius.sm, border: 'none', background: tealDeep, color: 'white', fontWeight: '700', fontSize: '11px', cursor: 'pointer' }}>Mark sent</button>}
-                            </div>
+                            </DemandRowActions>
                           </td>
                         </tr>
                       )
@@ -452,8 +513,8 @@ export default function Demand({ brand, role, perms, products }) {
       )}
 
       {/* Log out-of-stock item */}
-      <Modal show={showOut} onClose={() => { setShowOut(false); setOutForm({ product_name: '' }) }} title='Log Out-of-Stock Item'
-        footer={<><GhostBtn onClick={() => { setShowOut(false); setOutForm({ product_name: '' }) }} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn><TealBtn onClick={saveOut} style={{ flex: 1, padding: '12px' }}>{savingOut ? 'Saving...' : 'Log Item'}</TealBtn></>}>
+      <Modal show={showOut} onClose={closeOut} title={editingOut ? 'Edit Out-of-Stock Item' : 'Log Out-of-Stock Item'}
+        footer={<><GhostBtn onClick={closeOut} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn><TealBtn onClick={saveOut} disabled={savingOut} style={{ flex: 1, padding: '12px' }}>{savingOut ? 'Saving...' : editingOut ? 'Save Changes' : 'Log Item'}</TealBtn></>}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
             <div style={{ fontSize: '11px', fontWeight: '700', color: gray600, marginBottom: '6px' }}>Product Name *</div>
@@ -513,8 +574,8 @@ export default function Demand({ brand, role, perms, products }) {
       </Modal>
 
       {/* Log customer request */}
-      <Modal show={showReq} onClose={() => { setShowReq(false); setReqForm({}) }} title='Log Customer Request'
-        footer={<><GhostBtn onClick={() => { setShowReq(false); setReqForm({}) }} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn><TealBtn onClick={saveReq} style={{ flex: 1, padding: '12px' }}>{savingReq ? 'Saving...' : 'Log Request'}</TealBtn></>}>
+      <Modal show={showReq} onClose={closeReq} title={editingReq ? 'Edit Customer Request' : 'Log Customer Request'}
+        footer={<><GhostBtn onClick={closeReq} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn><TealBtn onClick={saveReq} disabled={savingReq} style={{ flex: 1, padding: '12px' }}>{savingReq ? 'Saving...' : editingReq ? 'Save Changes' : 'Log Request'}</TealBtn></>}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
             <div style={{ fontSize: '11px', fontWeight: '700', color: gray600, marginBottom: '6px' }}>Customer</div>
@@ -538,8 +599,8 @@ export default function Demand({ brand, role, perms, products }) {
       </Modal>
 
       {/* New requisition */}
-      <Modal show={showReqs} onClose={() => { setShowReqs(false); setReqsForm({ items: [blankItem()] }) }} title='New Requisition' wide
-        footer={<><GhostBtn onClick={() => { setShowReqs(false); setReqsForm({ items: [blankItem()] }) }} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn><TealBtn onClick={saveReqs} style={{ flex: 1, padding: '12px' }}>{savingReqs ? 'Saving...' : 'Save Requisition'}</TealBtn></>}>
+      <Modal show={showReqs} onClose={closeReqs} title={editingReqs ? 'Edit Requisition' : 'New Requisition'} wide
+        footer={<><GhostBtn onClick={closeReqs} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn><TealBtn onClick={saveReqs} disabled={savingReqs} style={{ flex: 1, padding: '12px' }}>{savingReqs ? 'Saving...' : editingReqs ? 'Save Changes' : 'Save Requisition'}</TealBtn></>}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <Inp label='Supplier Name *' value={reqsForm.supplier} onChange={v => setReqsForm(p => ({ ...p, supplier: v }))} placeholder='e.g. MedSupply Ltd' required />
           <div>
@@ -584,6 +645,9 @@ export default function Demand({ brand, role, perms, products }) {
           <Textarea label='Notes (optional)' value={reqsForm.notes} onChange={v => setReqsForm(p => ({ ...p, notes: v }))} placeholder='Delivery date, terms...' rows={2} />
         </div>
       </Modal>
+
+      <ConfirmDialog show={!!deleteTarget} onClose={() => { if (!deleting) setDeleteTarget(null) }} onConfirm={confirmDelete}
+        title={deleteText?.title || ''} consequence={deleteText?.consequence || ''} confirmLabel={deleting ? 'Deleting...' : 'Delete'} />
 
       <Toast msg={msg} type={type} actionLabel={actionLabel} onAction={onAction} />
     </div>

@@ -53,6 +53,19 @@ describe('demandRepository', () => {
       expect(row.status).toBe('fulfilled')
       expect(row.fulfilled_at).toBe('2026-09-14')
     })
+
+    it('edits the fields of an open item', async () => {
+      const { repo, client } = build({
+        out_of_stock: [{ id: 'o1', business_id: A, product_name: 'Paracetamol', status: 'pending' }],
+      })
+      await repo.updateOutOfStock('o1', { product_name: 'Paracetamol 500mg', quantity_needed: '30 packs', target_price: 900 })
+      expect(client.rows('out_of_stock')[0]).toMatchObject({ product_name: 'Paracetamol 500mg', quantity_needed: '30 packs', target_price: 900, status: 'pending' })
+    })
+
+    it('an item that is no longer there (or not the caller\'s) reads as not found, not a silent success', async () => {
+      const { repo } = build({ out_of_stock: [] })
+      await expect(repo.updateOutOfStock('gone', { status: 'fulfilled' })).rejects.toThrow(/DEMAND_NOT_FOUND/)
+    })
   })
 
   describe('getCustomerRequests', () => {
@@ -94,6 +107,11 @@ describe('demandRepository', () => {
       await repo.updateCustomerRequest('r1', { status: 'fulfilled' })
       const row = client.rows('customer_requests').find(r => r.id === 'r1')
       expect(row.status).toBe('fulfilled')
+    })
+
+    it('a request that is no longer there reads as not found', async () => {
+      const { repo } = build()
+      await expect(repo.updateCustomerRequest('gone', { product_name: 'Zinc' })).rejects.toThrow(/DEMAND_NOT_FOUND/)
     })
   })
 
@@ -150,6 +168,34 @@ describe('demandRepository', () => {
       await repo.updateRequisition('q1', { status: 'sent' })
       const row = client.rows('requisitions').find(r => r.id === 'q1')
       expect(row.status).toBe('sent')
+    })
+
+    it('a requisition that is no longer there reads as not found', async () => {
+      const { repo } = build()
+      await expect(repo.updateRequisition('gone', { status: 'sent' })).rejects.toThrow(/DEMAND_NOT_FOUND/)
+    })
+  })
+
+  describe('editRequisition', () => {
+    it('calls update_requisition with the supplier, note and lines', async () => {
+      const { repo, client } = build()
+      await repo.editRequisition({ id: 'q1', supplier_name: 'PharmaDirect', note: '', items: [{ product_name: 'Panadol', quantity: '12', cost: '', unit: 'pack' }] })
+      expect(client.rows('rpc/update_requisition')).toEqual([
+        { id: expect.anything(), p_requisition_id: 'q1', p_supplier_name: 'PharmaDirect', p_note: null, p_items: [{ product_name: 'Panadol', quantity: '12', cost: '', unit: 'pack' }] },
+      ])
+    })
+  })
+
+  describe('deleteRecord', () => {
+    it('deletes through delete_demand_record (never a plain DELETE), naming the kind', async () => {
+      const { repo, client } = build({ out_of_stock: [{ id: 'o1', business_id: A, product_name: 'Paracetamol', status: 'pending' }] })
+      await repo.deleteRecord('out_of_stock', 'o1')
+      await repo.deleteRecord('requisition', 'q1')
+      expect(client.rows('rpc/delete_demand_record').map(({ p_kind, p_id }) => ({ p_kind, p_id }))).toEqual([
+        { p_kind: 'out_of_stock', p_id: 'o1' },
+        { p_kind: 'requisition', p_id: 'q1' },
+      ])
+      expect(client.rows('out_of_stock')).toHaveLength(1)
     })
   })
 })
