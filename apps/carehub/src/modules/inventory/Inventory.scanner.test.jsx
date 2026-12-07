@@ -21,6 +21,7 @@ vi.mock('./repositories', () => ({
 }))
 
 import Inventory from './Inventory.jsx'
+import { atScannerPace } from '../../test/scannerPace'
 
 const AMOXIL = { id: 'p1', name: 'Amoxil 500mg', generic_name: 'Amoxicillin', category: 'Medicines', price: 1500, cost_price: 800, stock: 50, reorder_level: 5, barcode: '6151100001' }
 const INSULIN = { id: 'p2', name: 'Insulin Pen', generic_name: 'Insulin', category: 'Medicines', price: 9000, cost_price: 7000, stock: 4, reorder_level: 2, tracking_mode: 'batch' }
@@ -60,14 +61,15 @@ const byLabel = (text) => {
 const dialog = () => host.querySelector('[role="dialog"]')
 const keydown = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 // The scanner: a keydown and its input per character, back to back, then Enter.
+// At a scanner's pace whatever the machine's load (src/test/scannerPace.js, CODE_AUDIT A54).
 async function scan(el, code, suffix = 'Enter') {
-  await act(async () => {
+  await atScannerPace(() => act(async () => {
     for (const ch of code) {
       keydown(el, ch)
       if (el.tagName === 'INPUT') setValue(el, el.value + ch)
     }
     if (suffix) keydown(el, suffix)
-  })
+  }))
 }
 
 describe('Inventory — product form: a scan goes into Barcode', () => {

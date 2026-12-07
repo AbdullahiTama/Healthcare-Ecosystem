@@ -19,6 +19,7 @@ vi.mock('./repositories', () => ({
 }))
 
 import StockValidation from './StockValidation.jsx'
+import { atScannerPace } from '../../test/scannerPace'
 
 const AMOX = { id: 'p1', name: 'Amoxicillin', generic_name: 'Amox', stock: 20, price: 12, cat: 'Antibiotics', barcode: '6151100001' }
 const PARA = { id: 'p2', name: 'Paracetamol', generic_name: '', stock: 2, price: 5, cat: 'Analgesic', barcode: '6152200002' }
@@ -44,14 +45,15 @@ const setValue = (el, value) => {
   el.dispatchEvent(new Event('input', { bubbles: true }))
 }
 const keydown = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+// At a scanner's pace whatever the machine's load (src/test/scannerPace.js, CODE_AUDIT A54).
 async function scan(el, code, suffix = 'Enter') {
-  await act(async () => {
+  await atScannerPace(() => act(async () => {
     for (const ch of code) {
       keydown(el, ch)
       if (el.tagName === 'INPUT') setValue(el, el.value + ch)
     }
     if (suffix) keydown(el, suffix)
-  })
+  }))
 }
 const qtyOf = (name) => host.querySelector(`input[aria-label="Adjustment quantity for ${name}"]`)
 const search = () => host.querySelector('input[aria-label="Search products"]')

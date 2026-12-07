@@ -13,6 +13,7 @@ vi.mock('../repositories', () => ({ transferRepository: repo }))
 vi.mock('../../locations/repositories', () => ({ locationsRepository: { getAll: vi.fn(async () => [MAIN, IKEJA, YABA]) } }))
 
 import StockTransfers from '../StockTransfers.jsx'
+import { atScannerPace } from '../../../test/scannerPace'
 
 const MAIN = { id: 'main', name: 'Allen', parent_business_id: null }
 const IKEJA = { id: 'ikeja', name: 'Allen · Ikeja', branch_name: 'Ikeja', parent_business_id: 'main' }
@@ -36,14 +37,15 @@ const setValue = (el, value) => {
   el.dispatchEvent(new Event('input', { bubbles: true }))
 }
 const keydown = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+// At a scanner's pace whatever the machine's load (src/test/scannerPace.js, CODE_AUDIT A54).
 async function scan(el, code, suffix = 'Enter') {
-  await act(async () => {
+  await atScannerPace(() => act(async () => {
     for (const ch of code) {
       keydown(el, ch)
       if (el.tagName === 'INPUT') setValue(el, el.value + ch)
     }
     if (suffix) keydown(el, suffix)
-  })
+  }))
   await flush(); await flush()
 }
 const countEnter = (el) => { const n = { v: 0 }; el.addEventListener('keydown', (e) => { if (e.key === 'Enter') n.v++ }); return n }

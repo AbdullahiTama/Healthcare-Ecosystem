@@ -21,6 +21,7 @@ import MasterCatalog from '../MasterCatalog.jsx'
 import { PlanStatusProvider } from '../../../hooks/usePlanStatus.jsx'
 import { masterCatalogRepository as repo } from '../repositories'
 import { locationsRepository } from '../../locations/repositories'
+import { atScannerPace } from '../../../test/scannerPace'
 
 const MAIN = { id: 'main', name: 'Allen Pharmacy', parent_business_id: null, plan_expires_at: '2027-01-01T00:00:00Z' }
 const YABA = { id: 'yaba', branch_name: 'Yaba', parent_business_id: 'main' }
@@ -39,14 +40,15 @@ const setValue = (el, value) => {
 }
 const keydown = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 // The scanner: a keydown and its input per character, back to back, then Enter.
+// At a scanner's pace whatever the machine's load (src/test/scannerPace.js, CODE_AUDIT A54).
 async function scan(el, code, suffix = 'Enter') {
-  await act(async () => {
+  await atScannerPace(() => act(async () => {
     for (const ch of code) {
       keydown(el, ch)
       if (el.tagName === 'INPUT') setValue(el, el.value + ch)
     }
     if (suffix) keydown(el, suffix)
-  })
+  }))
   await flush()
 }
 // Counts Enter keydowns that reach `el` (a scan's Enter must not).
