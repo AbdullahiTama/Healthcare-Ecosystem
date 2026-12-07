@@ -91,8 +91,23 @@ any change in the repository).
 |---|---|---|---|
 | react-router 7.0–7.18.4 (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj) | high | both apps, production | `react-router-dom` **7.18.6** (fixed in 7.18.5; 7.18.6 chosen as released two weeks before, not the newest) |
 | cross-spawn ≤7.0.6 (GHSA-ghv9-86vm-4v8m) | critical, Windows only | `shared-email` **production**, through the `resend` SDK → @react-email/render → pretty → js-beautify → glob → foreground-child | **`resend` removed** from `shared-email`, CareHub and CareFind: the SDK was never imported (the provider and CareFind's API call `https://api.resend.com/emails` with `fetch`). The moderate glob / minimatch / editorconfig findings on that chain go with it |
-| cross-spawn (same advisory) | critical, Windows only | both apps, **development only** (eslint, cross-env) | **dated exception, approved by the owner 2026-12-02, expires 2027-01-02** (`.github/audit-exceptions.json`): no 7.x fix exists (the advisory's 7.1.0 was never published); 8.0.0 (2026-11-29) is ESM-only, needs Node ≥ 22.13 and every dependent requires ^7, so forcing it would likely break eslint. Recheck when eslint / cross-env accept cross-spawn 8 |
+| cross-spawn (same advisory) | critical, Windows only | both apps, **development only** (eslint, cross-env) | **dated exception, approved by the owner 2026-12-02, expires 2027-01-02** (`.github/audit-exceptions.json`): no 7.x fix exists (the advisory's 7.1.0 was never published); 8.0.0 (2026-11-29) is ESM-only, needs Node ≥ 22.13 and every dependent requires ^7, so forcing it would likely break eslint. Recheck when eslint / cross-env accept cross-spawn 8. **Superseded 2026-12-07:** fixed by cross-spawn 7.1.2 and the exception removed (below) |
 | ws 8.0–8.22 (GHSA-37g9-w4hg-h9qr) | high | CareFind, development (jsdom, the test environment) | lockfile-only update to ws 8.23.1 (within jsdom's range) |
 
 Still reported, not blocking (moderate, production): glob and minimatch through `@sentry/vite-plugin` (build time) and
 exceljs's archiver (directory globbing exceljs does not use for workbooks).
+
+## 2026-12-07: DOMPurify and cross-spawn (CI's security audit failing since 2026-12-06)
+
+Three new high advisories stopped both apps' CI at the security audit, before the tests and the build (not caused by
+any change in the repository; Vercel deploys without waiting for CI, so production deploys continued).
+
+| Package | Severity | Where | Fix |
+|---|---|---|---|
+| dompurify <3.5.0 (GHSA-hrxw-jjj6-2g2j; also moderate GHSA-qm7q-q8h9-jg8q) | high | CareFind, **production**: an optional dependency of jspdf 4.2.1 (`^3.3.1`) | lockfile-only update to **3.5.1** (same publisher, cure53). Exposure was negligible: CareFind uses jsPDF only for table exports (`exportService.js`), never `html()`, the only path that runs DOMPurify; production advisories are not excused, so it is updated anyway |
+| cross-spawn <7.1.0 / <7.1.1 (GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f; and GHSA-ghv9-86vm-4v8m, the excused one) | high (critical), Windows only | both apps, development (eslint, cross-env) | lockfile-only update to **7.1.2** (within `^7`; 7.1.0–7.1.2 were published 2026-11-28/29 after all). The published code was compared with 7.0.6 before adopting it: same sole maintainer, same three dependencies and Node ≥ 8 engine, unchanged `index.js` and `lib/enoent.js`; the changes are the Windows quoting and batch-file hardening the advisories describe, with no network, `eval` or install script. The cross-spawn exception is **removed** from `.github/audit-exceptions.json`; only the picomatch one remains |
+
+The lockfile update also marked Rollup's platform binaries and fsevents as `"dev": true` (npm's own correction: they
+are reached only through Vite, a development dependency). Vercel's `npm install` still installs development
+dependencies, so the build is unaffected. Shared packages: `npm audit --omit=dev --audit-level=high` passes, and none
+of them uses either package.

@@ -6,12 +6,6 @@
       "package": "picomatch",
       "reason": "ReDoS in extglob patterns. picomatch <=4.0.7 is affected and 4.0.7 is the latest release, so there is no fixed version. Reached only through vite, vitest, @vitest/coverage-v8, tinyglobby and fdir (build and test tools), which match patterns from our own config, not user input; nothing ships to users (npm audit --omit=dev is clean). npm's only suggested fix downgrades vite or vitest, which would reintroduce older advisories.",
       "expires": "2026-12-18"
-    },
-    {
-      "advisory": "GHSA-ghv9-86vm-4v8m",
-      "package": "cross-spawn",
-      "reason": "Command injection on Windows when spawning batch files. Fixed only in cross-spawn 8.0.0 (2026-11-29), which is ESM-only and needs Node >= 22.13; there is no 7.x fix (the advisory's 7.1.0 was never published) and every dependent here requires ^7. Reached only through eslint and cross-env (lint and build scripts, development dependencies); CI and Vercel run Linux and nothing ships to users (npm audit --omit=dev has no cross-spawn since the unused resend SDK was removed on 2026-12-02). Approved by the owner 2026-12-02. Recheck when eslint / cross-env accept cross-spawn 8.",
-      "expires": "2027-01-02"
     }
   ]
 }
