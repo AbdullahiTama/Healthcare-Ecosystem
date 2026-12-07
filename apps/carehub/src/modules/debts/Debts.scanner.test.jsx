@@ -47,13 +47,21 @@ const setValue = (el, value) => {
   el.dispatchEvent(new Event('input', { bubbles: true }))
 }
 const keydown = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+// The scanner detector tells a scan from typing by the time between keys (Date.now(): under 50 ms a key is a scan).
+// On the real clock a pause in the test runner between two keys (a busy machine: coverage, suites in parallel) split
+// a scan in two, so it was not undone and the test failed now and then. The clock is fake (Date only; timers stay
+// real) and is moved on purpose: a scanner's keys SCAN_KEY_MS apart, a person's HAND_KEY_MS apart.
+const SCAN_KEY_MS = 5
+const HAND_KEY_MS = 70
+const tick = (ms) => vi.setSystemTime(Date.now() + ms)
 async function scan(el, code, suffix = 'Enter') {
   await act(async () => {
     for (const ch of code) {
+      tick(SCAN_KEY_MS)
       keydown(el, ch)
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') setValue(el, el.value + ch)
     }
-    if (suffix) keydown(el, suffix)
+    if (suffix) { tick(SCAN_KEY_MS); keydown(el, suffix) }
   })
   await act(async () => {})
 }
@@ -64,6 +72,7 @@ async function openRecordDebt() {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
   vi.clearAllMocks()
   debts.getAll.mockResolvedValue([SALE_DEBT, MANUAL_DEBT])
   debts.update.mockResolvedValue(null)
@@ -71,7 +80,7 @@ beforeEach(() => {
   sales.getById.mockResolvedValue({ id: 'sale-1', txn_no: 'TXN-1', total: 100000, amount_paid: 70000 })
   payments.recordCollection.mockResolvedValue({ applied: 30000, balance: 0 })
 })
-afterEach(async () => { await act(async () => root.unmount()); host.remove() })
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers() })
 
 describe('Debts — a USB scan is never recorded', () => {
   it('a scan into Total Amount is undone, and its Enter does not save the debt', async () => {
@@ -156,9 +165,11 @@ describe('Debts — a USB scan is never recorded', () => {
     await openRecordDebt()
     const paid = byLabel('Amount Already Paid')
     for (const ch of '2500000') {
+      tick(HAND_KEY_MS)
       await act(async () => { keydown(paid, ch); setValue(paid, paid.value + ch) })
-      await act(async () => { await new Promise((r) => setTimeout(r, 70)) })
     }
+    // Long enough for a burst's idle timer (real time) to have fired, had the keys been taken as one.
+    await act(async () => { await new Promise((r) => setTimeout(r, 150)) })
     expect(paid.value).toBe('2500000')
     expect(text()).not.toContain('Scan ignored')
   })
