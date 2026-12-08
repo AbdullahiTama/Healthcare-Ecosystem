@@ -1,452 +1,202 @@
-import { useState, useEffect } from 'react'
-import {
-  LayoutDashboard, UserCheck, Flag, FileText, Image, Newspaper, Radio,
-  ShoppingBag, DollarSign, Landmark, Building2, Users, Shield,
-  Pill, ClipboardList, Target, Search, Bell, LogOut, Menu, X,
-  ChevronDown, Settings, Mail, Layers, ClipboardCheck, AlertTriangle,
-  PanelLeftClose, PanelLeftOpen, Command, ShieldCheck,
-} from 'lucide-react'
+// Admin navigation. Desktop: a rail that collapses to icons (with a tooltip on hover and focus). Phone and tablet: a
+// drawer opened from the top bar, which traps focus, closes on Escape or the backdrop, and hands focus back to the
+// button that opened it.
+//
+// It renders only the groups and items the caller passes, which AdminPanel builds with visibleNavGroups(): an item the
+// admin's role does not grant is never in the list, so it is not hidden by CSS but absent.
+import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
 import Logo from '../social-feed/Logo'
+import { theme } from '../../styles/theme'
+import { SR_ONLY } from './ui'
 
-const NAV_GROUPS = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    items: [
-      { key: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-      { key: 'notifications', label: 'Alerts', icon: Bell },
-    ],
-  },
-  {
-    id: 'content',
-    label: 'Content',
-    items: [
-      { key: 'moderation', label: 'Moderation Queue', icon: Layers },
-      { key: 'verifications', label: 'Verifications', icon: UserCheck },
-      { key: 'reports', label: 'Reports', icon: Flag },
-      { key: 'posts', label: 'Posts', icon: FileText },
-      { key: 'stories', label: 'Stories', icon: Image },
-      { key: 'news', label: 'News', icon: Newspaper },
-      { key: 'golive', label: 'Go Live', icon: Radio },
-    ],
-  },
-  {
-    id: 'commerce',
-    label: 'Commerce',
-    items: [
-      { key: 'shop', label: 'Shop', icon: ShoppingBag },
-      { key: 'revenue', label: 'Revenue', icon: DollarSign },
-      { key: 'orders', label: 'Orders', icon: ClipboardCheck },
-      { key: 'withdrawals', label: 'Withdrawals', icon: Landmark },
-      { key: 'reconciliation', label: 'Money Checks', icon: ShieldCheck },
-      { key: 'businesses', label: 'Companies', icon: Building2 },
-    ],
-  },
-  {
-    id: 'users',
-    label: 'Users',
-    items: [
-      { key: 'users', label: 'Users', icon: Users },
-      { key: 'claims', label: 'Claims', icon: Shield },
-    ],
-  },
-  {
-    id: 'system',
-    label: 'System',
-    items: [
-      { key: 'audit_log', label: 'Audit Log', icon: ClipboardCheck },
-      { key: 'errors', label: 'Errors', icon: AlertTriangle },
-      { key: 'teams', label: 'Teams', icon: Users },
-      { key: 'drugs', label: 'Drug Intel', icon: Pill },
-      { key: 'tasks', label: 'Tasks', icon: ClipboardList },
-      { key: 'promotions', label: 'Promotions', icon: Target },
-      { key: 'searches', label: 'Searches', icon: Search },
-      { key: 'email_templates', label: 'Email Templates', icon: Mail },
-    ],
-  },
-]
+export const SIDEBAR_WIDTH = 248
+export const SIDEBAR_COLLAPSED_WIDTH = 72
+const GROUPS_KEY = 'carefind_admin_closed_groups'
 
-export { NAV_GROUPS }
+function readClosedGroups() {
+  try { return new Set(JSON.parse(localStorage.getItem(GROUPS_KEY) || '[]')) } catch { return new Set() }
+}
 
-const EXPANDED_WIDTH = 256
-const COLLAPSED_WIDTH = 64
+const focusRing = `
+.cf-admin-nav a:focus-visible, .cf-admin-nav button:focus-visible { outline: 2px solid ${theme.tealDeep}; outline-offset: 2px; }
+.cf-admin-nav a:hover { background: ${theme.hairline}; }
+.cf-admin-nav a[aria-current="page"]:hover { background: ${theme.tealDeep}; }
+@media (prefers-reduced-motion: reduce) { .cf-admin-nav, .cf-admin-nav * { transition: none !important; } }`
 
-export default function AdminSidebar({
-  activeTab,
-  onTabChange,
-  adminUser,
-  permissions,
-  notifCount,
-  onSignOut,
-  collapsed,
-  onToggleCollapse,
-  onOpenCmdPalette,
-}) {
-  const [isMobile, setIsMobile] = useState(false)
-  const [drawerOpen, setDrawerOpen] = useState(false)
-
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 768px)')
-    const upd = () => setIsMobile(mq.matches)
-    upd()
-    mq.addEventListener ? mq.addEventListener('change', upd) : mq.addListener(upd)
-    return () => mq.removeEventListener ? mq.removeEventListener('change', upd) : mq.removeListener(upd)
-  }, [])
-
-  const filteredGroups = NAV_GROUPS.map(group => ({
-    ...group,
-    items: group.items.filter(item => permissions[item.key] !== false),
-  })).filter(group => group.items.length > 0)
-
-  function getBadgeCount(key) {
-    if (key === 'notifications') return notifCount
-    return null
-  }
-
-  function NavItem({ item, isCollapsed }) {
-    const active = activeTab === item.key
-    const badge = getBadgeCount(item.key)
-    const Icon = item.icon
-
-    return (
-      <button
-        onClick={() => {
-          onTabChange(item.key)
-          if (isMobile) setDrawerOpen(false)
+function NavLink({ item, active, collapsed, badge, onSelect }) {
+  // The tooltip is fixed-positioned from the link's rectangle: the rail scrolls and clips its overflow.
+  const [tip, setTip] = useState(null)
+  const showTip = (e) => { if (collapsed) { const r = e.currentTarget.getBoundingClientRect(); setTip({ top: r.top + r.height / 2, left: r.right + 8 }) } }
+  const hideTip = () => setTip(null)
+  const Icon = item.icon
+  const label = badge ? `${item.label}, ${badge} need attention` : item.label
+  return (
+    <li style={{ position: 'relative', listStyle: 'none' }}>
+      <a
+        href={`/admin-panel?section=${item.key}`}
+        aria-current={active ? 'page' : undefined}
+        aria-label={collapsed ? label : undefined}
+        onClick={(e) => {
+          // A modified click (new tab or window) keeps the browser's behaviour; a plain click navigates in place.
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+          e.preventDefault()
+          onSelect(item.key)
         }}
-        title={isCollapsed ? item.label : undefined}
+        onMouseEnter={showTip}
+        onMouseLeave={hideTip}
+        onFocus={showTip}
+        onBlur={hideTip}
         style={{
-          width: '100%',
           display: 'flex',
           alignItems: 'center',
-          gap: isCollapsed ? 0 : 10,
-          justifyContent: isCollapsed ? 'center' : 'flex-start',
-          padding: isCollapsed ? '10px 0' : '9px 12px',
+          gap: 10,
+          minHeight: 44,
+          padding: collapsed ? 0 : '0 12px',
+          justifyContent: collapsed ? 'center' : 'flex-start',
           borderRadius: 10,
-          border: 'none',
-          cursor: 'pointer',
-          fontWeight: 600,
-          fontSize: 13,
-          textAlign: 'left',
-          boxSizing: 'border-box',
-          marginBottom: 2,
-          background: active ? 'var(--teal)' : 'transparent',
-          color: active ? 'white' : 'var(--muted)',
+          textDecoration: 'none',
+          fontSize: 13.5,
+          fontWeight: active ? 700 : 600,
+          background: active ? theme.tealDeep : 'transparent',
+          color: active ? 'white' : theme.textMid,
           transition: 'background 140ms ease-out',
         }}
       >
-        <Icon size={16} strokeWidth={2} style={{ flexShrink: 0 }} />
-        {!isCollapsed && (
-          <>
-            <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {item.label}
-            </span>
-            {badge != null && badge > 0 && (
-              <span style={{
-                minWidth: 18,
-                height: 18,
-                borderRadius: 9,
-                background: 'var(--red)',
-                color: 'white',
-                fontSize: 9,
-                fontWeight: 800,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '0 5px',
-              }}>
-                {badge > 99 ? '99+' : badge}
-              </span>
-            )}
-          </>
+        <Icon size={18} strokeWidth={2} aria-hidden="true" style={{ flexShrink: 0 }} />
+        {!collapsed && <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>}
+        {!collapsed && badge > 0 && (
+          <span aria-hidden="true" style={{ minWidth: 22, height: 20, padding: '0 6px', borderRadius: 10, background: active ? 'white' : theme.danger, color: active ? theme.tealDeep : 'white', fontSize: 11, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+            {badge > 99 ? '99+' : badge}
+          </span>
         )}
-        {isCollapsed && badge != null && badge > 0 && (
-          <span style={{
-            position: 'absolute',
-            top: 4,
-            right: 4,
-            width: 8,
-            height: 8,
-            borderRadius: '50%',
-            background: 'var(--red)',
-          }} />
-        )}
-      </button>
-    )
-  }
+        {!collapsed && badge > 0 && <span style={SR_ONLY}>, {badge} need attention</span>}
+        {collapsed && badge > 0 && <span aria-hidden="true" style={{ position: 'absolute', top: 6, right: 12, width: 9, height: 9, borderRadius: '50%', background: theme.danger, border: '2px solid white' }} />}
+      </a>
+      {collapsed && tip && (
+        <span role="tooltip" style={{ position: 'fixed', left: tip.left, top: tip.top, transform: 'translateY(-50%)', zIndex: 50, whiteSpace: 'nowrap', padding: '6px 10px', borderRadius: 8, background: theme.navy, color: 'white', fontSize: 12, fontWeight: 600, boxShadow: theme.elevation?.[2], pointerEvents: 'none' }}>
+          {label}
+        </span>
+      )}
+    </li>
+  )
+}
 
-  function SidebarContent({ isCollapsed }) {
-    return (
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        width: isCollapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH,
-        background: 'var(--panel)',
-        borderRight: '1px solid var(--border)',
-        boxSizing: 'border-box',
-        transition: 'width 200ms cubic-bezier(0.16,1,0.3,1)',
-        overflow: 'hidden',
-        flexShrink: 0,
-      }}>
-        {/* Logo + collapse toggle */}
-        <div style={{
-          padding: isCollapsed ? '16px 8px' : '16px 14px',
-          borderBottom: '1px solid var(--border)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: isCollapsed ? 'center' : 'space-between',
-        }}>
-          {isCollapsed ? (
-            <Logo size={28} markOnly />
-          ) : (
-            <Logo size={26} />
-          )}
-          {!isCollapsed && (
-            <button
-              onClick={onToggleCollapse}
-              title="Collapse sidebar"
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 6,
-                border: '1px solid var(--border)',
-                background: 'var(--panel)',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--muted)',
-                flexShrink: 0,
-              }}
-            >
-              <PanelLeftClose size={14} />
-            </button>
-          )}
-          {isCollapsed && (
-            <button
-              onClick={onToggleCollapse}
-              title="Expand sidebar"
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 6,
-                border: '1px solid var(--border)',
-                background: 'var(--panel)',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--muted)',
-                flexShrink: 0,
-                position: 'absolute',
-                top: 16,
-                right: -14,
-                zIndex: 10,
-              }}
-            >
-              <PanelLeftOpen size={14} />
-            </button>
-          )}
-        </div>
+function SidebarBody({ groups, activeKey, collapsed, badges, onSelect, onToggleCollapse, onOpenPalette, admin, onSignOut, onClose, mobile }) {
+  const [closedGroups, setClosedGroups] = useState(readClosedGroups)
+  const toggleGroup = (id) => setClosedGroups((prev) => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    try { localStorage.setItem(GROUPS_KEY, JSON.stringify([...next])) } catch { /* preference only */ }
+    return next
+  })
+  const iconButton = { width: 44, height: 44, borderRadius: 10, border: `1px solid ${theme.border}`, background: theme.cardBg, color: theme.textMid, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }
 
-        {/* Cmd+K hint */}
-        {!isCollapsed && (
-          <button
-            onClick={onOpenCmdPalette}
-            style={{
-              margin: '8px 10px',
-              padding: '8px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--border)',
-              background: 'var(--panel)',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              color: 'var(--muted)',
-              fontSize: 12,
-              fontWeight: 600,
-              transition: 'background 140ms ease-out',
-            }}
-          >
-            <Command size={14} />
-            <span style={{ flex: 1, textAlign: 'left' }}>Search...</span>
-            <span style={{
-              fontSize: 10,
-              fontWeight: 700,
-              background: 'var(--hairline)',
-              padding: '2px 6px',
-              borderRadius: 4,
-              color: 'var(--muted-2)',
-            }}>
-              {typeof navigator !== 'undefined' && /Mac/.test(navigator.userAgent) ? '⌘K' : 'Ctrl+K'}
-            </span>
+  return (
+    <div className="cf-admin-nav" style={{ display: 'flex', flexDirection: 'column', height: '100%', width: collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_WIDTH, maxWidth: mobile ? '86vw' : undefined, background: theme.cardBg, borderRight: `1px solid ${theme.border}`, boxSizing: 'border-box', transition: 'width 200ms cubic-bezier(0.16,1,0.3,1)' }}>
+      <style>{focusRing}</style>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'space-between', gap: 8, padding: collapsed ? '14px 8px' : '14px 14px', borderBottom: `1px solid ${theme.border}`, flexDirection: collapsed ? 'column' : 'row' }}>
+        <Logo size={collapsed ? 28 : 26} markOnly={collapsed} tone="dark" />
+        {mobile ? (
+          <button type="button" onClick={onClose} aria-label="Close navigation" style={iconButton}><X size={18} aria-hidden="true" /></button>
+        ) : (
+          <button type="button" onClick={onToggleCollapse} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} style={iconButton}>
+            {collapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
           </button>
         )}
+      </div>
 
-        {/* Nav groups */}
-        <nav style={{ flex: 1, overflowY: 'auto', padding: isCollapsed ? '8px 6px' : '8px 10px' }}>
-          {filteredGroups.map((group, gi) => (
-            <div key={group.id} style={{ marginBottom: 4 }}>
-              {!isCollapsed && (
-                <div style={{
-                  fontSize: 10,
-                  fontWeight: 800,
-                  letterSpacing: '0.04em',
-                  textTransform: 'uppercase',
-                  color: 'var(--muted-2)',
-                  padding: '12px 10px 4px',
-                }}>
-                  {group.label}
-                </div>
-              )}
-              {isCollapsed && gi > 0 && (
-                <div style={{ height: 1, background: 'var(--border)', margin: '6px 0' }} />
-              )}
-              {group.items.map(item => (
-                <NavItem key={item.key} item={item} isCollapsed={isCollapsed} />
-              ))}
-            </div>
-          ))}
-        </nav>
+      <div style={{ padding: collapsed ? '10px 14px' : '10px 12px' }}>
+        <button type="button" onClick={onOpenPalette} aria-label="Search sections (Ctrl+K)" style={{ ...iconButton, width: '100%', gap: 8, justifyContent: collapsed ? 'center' : 'flex-start', padding: collapsed ? 0 : '0 12px', fontSize: 13, fontWeight: 600, color: theme.textLight }}>
+          <Search size={16} aria-hidden="true" />
+          {!collapsed && <span style={{ flex: 1, textAlign: 'left' }}>Search</span>}
+          {!collapsed && <kbd style={{ fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: theme.hairline, color: theme.textLight, fontFamily: 'inherit' }}>Ctrl K</kbd>}
+        </button>
+      </div>
 
-        {/* Bottom: user + logout */}
-        <div style={{
-          padding: isCollapsed ? '10px 6px' : '10px 12px',
-          borderTop: '1px solid var(--border)',
-        }}>
-          {!isCollapsed ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{
-                width: 34,
-                height: 34,
-                borderRadius: '50%',
-                background: 'var(--teal-mist)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontWeight: 800,
-                fontSize: 13,
-                color: 'var(--teal-deep)',
-                flexShrink: 0,
-              }}>
-                {(adminUser?.full_name || 'A')[0].toUpperCase()}
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{
-                  fontSize: 12.5,
-                  fontWeight: 800,
-                  color: 'var(--fg)',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}>
-                  {adminUser?.full_name || 'Admin'}
-                </div>
-                <div style={{ fontSize: 10.5, color: 'var(--muted)' }}>
-                  {adminUser?.role?.replace(/_/g, ' ') || 'admin'}
-                </div>
-              </div>
-              <button
-                onClick={onSignOut}
-                title="Sign out"
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: 4,
-                  color: 'var(--muted)',
-                }}
-              >
-                <LogOut size={15} />
-              </button>
+      <nav aria-label="Admin sections" style={{ flex: 1, overflowY: 'auto', overflowX: 'visible', padding: collapsed ? '4px 14px 12px' : '4px 12px 12px' }}>
+        {groups.map((group, index) => {
+          const open = collapsed || !closedGroups.has(group.id)
+          const listId = `cf-admin-group-${group.id}`
+          const groupBadge = group.items.reduce((sum, item) => sum + (badges?.[item.key] || 0), 0)
+          return (
+            <div key={group.id} style={{ marginTop: index === 0 ? 0 : 6 }}>
+              {collapsed ? (
+                index > 0 && <div role="separator" style={{ height: 1, background: theme.border, margin: '8px 4px' }} />
+              ) : (
+                <button type="button" onClick={() => toggleGroup(group.id)} aria-expanded={open} aria-controls={listId} style={{ width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 6, padding: '0 8px 0 12px', border: 'none', background: 'none', cursor: 'pointer', color: theme.textLight, fontSize: 11, fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', borderRadius: 8 }}>
+                  <span style={{ flex: 1, textAlign: 'left' }}>{group.label}</span>
+                  {!open && groupBadge > 0 && <span style={{ color: theme.danger, fontSize: 11 }}>{groupBadge > 99 ? '99+' : groupBadge}<span style={SR_ONLY}> need attention</span></span>}
+                  <ChevronDown size={14} aria-hidden="true" style={{ transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform 140ms' }} />
+                </button>
+              )}
+              {open && (
+                <ul id={listId} style={{ margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  {group.items.map((item) => (
+                    <NavLink key={item.key} item={item} active={activeKey === item.key} collapsed={collapsed} badge={badges?.[item.key] || 0} onSelect={onSelect} />
+                  ))}
+                </ul>
+              )}
             </div>
-          ) : (
-            <button
-              onClick={onSignOut}
-              title="Sign out"
-              style={{
-                width: '100%',
-                display: 'flex',
-                justifyContent: 'center',
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                padding: '8px 0',
-                color: 'var(--muted)',
-              }}
-            >
-              <LogOut size={16} />
-            </button>
-          )}
+          )
+        })}
+      </nav>
+
+      <div style={{ borderTop: `1px solid ${theme.border}`, padding: collapsed ? '10px 14px' : '10px 12px', display: 'flex', alignItems: 'center', gap: 10, flexDirection: collapsed ? 'column' : 'row' }}>
+        {!collapsed && (
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: theme.textDark, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{admin?.full_name || admin?.email || 'Admin'}</div>
+            <div style={{ fontSize: 11.5, color: theme.textLight, textTransform: 'capitalize' }}>{(admin?.role || 'admin').replace(/_/g, ' ')}</div>
+          </div>
+        )}
+        <button type="button" onClick={onSignOut} aria-label="Sign out" style={iconButton}><LogOut size={16} aria-hidden="true" /></button>
+      </div>
+    </div>
+  )
+}
+
+export default function AdminSidebar({ mobile, open, onClose, returnFocusRef, ...props }) {
+  const drawerRef = useRef(null)
+
+  // Drawer: focus the current section on open, keep Tab inside, close on Escape, and return focus on close.
+  useEffect(() => {
+    if (!mobile || !open) return undefined
+    const node = drawerRef.current
+    const returnTo = returnFocusRef?.current
+    const focusables = () => [...node.querySelectorAll('a[href], button:not([disabled])')]
+    ;(node.querySelector('a[aria-current="page"]') || focusables()[0])?.focus()
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); onClose(); return }
+      if (e.key !== 'Tab') return
+      const list = focusables()
+      if (!list.length) return
+      const first = list[0]
+      const last = list[list.length - 1]
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKey)
+    const { overflow } = document.body.style
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = overflow
+      returnTo?.focus?.()
+    }
+  }, [mobile, open, onClose, returnFocusRef])
+
+  if (mobile) {
+    if (!open) return null
+    return (
+      <div style={{ position: 'fixed', inset: 0, zIndex: 300 }}>
+        <div onClick={onClose} aria-hidden="true" style={{ position: 'absolute', inset: 0, background: theme.overlay }} />
+        <div ref={drawerRef} role="dialog" aria-modal="true" aria-label="Navigation" style={{ position: 'absolute', top: 0, left: 0, bottom: 0 }}>
+          <SidebarBody {...props} collapsed={false} mobile onClose={onClose} onSelect={(key) => { props.onSelect(key); onClose() }} />
         </div>
       </div>
     )
   }
 
-  // Mobile: hamburger + overlay drawer
-  if (isMobile) {
-    return (
-      <>
-        <button
-          onClick={() => setDrawerOpen(true)}
-          style={{
-            position: 'fixed',
-            top: 12,
-            left: 12,
-            width: 40,
-            height: 40,
-            borderRadius: 10,
-            border: '1px solid var(--border)',
-            background: 'var(--panel)',
-            boxShadow: 'var(--elevation-2)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            zIndex: 100,
-          }}
-        >
-          <Menu size={20} strokeWidth={2.2} color="var(--fg)" />
-        </button>
-
-        {drawerOpen && (
-          <>
-            <div
-              onClick={() => setDrawerOpen(false)}
-              style={{
-                position: 'fixed',
-                inset: 0,
-                background: 'var(--overlay)',
-                zIndex: 200,
-              }}
-            />
-            <div style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              bottom: 0,
-              width: EXPANDED_WIDTH,
-              maxWidth: '80vw',
-              zIndex: 201,
-            }}>
-              <SidebarContent isCollapsed={false} />
-            </div>
-          </>
-        )}
-      </>
-    )
-  }
-
-  // Desktop: persistent sidebar rail
-  return (
-    <div style={{
-      position: 'relative',
-      height: '100%',
-      flexShrink: 0,
-    }}>
-      <SidebarContent isCollapsed={collapsed} />
-    </div>
-  )
+  return <SidebarBody {...props} mobile={false} />
 }

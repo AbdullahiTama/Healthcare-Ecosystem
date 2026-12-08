@@ -1,11 +1,12 @@
 import { theme } from '../../../styles/theme'
 
-export default function AdminFilterBar({ search, onSearch, searchPlaceholder = 'Search...', children }) {
+export default function AdminFilterBar({ search, onSearch, searchPlaceholder = 'Search...', searchLabel, children }) {
   return (
     <div style={{ background: theme.cardBg, border: `1px solid ${theme.border}`, borderRadius: theme.radius.lg, padding: theme.space[5], marginBottom: theme.space[8] }}>
       {onSearch && (
         <input
-          type="text"
+          type="search"
+          aria-label={searchLabel || searchPlaceholder}
           value={search || ''}
           onChange={(e) => onSearch(e.target.value)}
           placeholder={searchPlaceholder}

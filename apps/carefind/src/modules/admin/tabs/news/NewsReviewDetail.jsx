@@ -29,6 +29,7 @@ import { newsRepository } from '../../../news-publishing/repositories'
 import { contributorIds, pickerItem, safeAvatarUrl } from '../../../../lib/newsAuthors.js'
 import { newsPath, professionalPath } from '../../../../lib/seo/slugs.js'
 import { timeAgo } from '../../ui'
+import { adminKey } from '../../hooks/useAdminQuery.js'
 import RejectNewsDialog from './RejectNewsDialog.jsx'
 import NewsCommentModeration from './NewsCommentModeration.jsx'
 import NewsSeoPanel from './NewsSeoPanel.jsx'
@@ -114,7 +115,8 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
 
   function refreshLists() {
     qc.invalidateQueries({ queryKey: keys.adminNews })
-    qc.invalidateQueries({ queryKey: keys.adminData })
+    // The dashboard and the attention bell count pending stories.
+    qc.invalidateQueries({ queryKey: adminKey('get_dashboard_summary') })
   }
 
   // One action at a time: a second tap while a request is in flight does nothing (no duplicate approvals or saves).

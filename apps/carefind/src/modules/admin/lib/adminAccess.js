@@ -196,6 +196,8 @@ export const ADMIN_ACTIONS = Object.freeze({
   list_transactions: A(['revenue']),
   list_withdrawal_requests: A(['withdrawals']),
   reject_withdrawal: A(['withdrawals']),
+  // Read-only: asks Paystack what became of the transfer, so the screen offers a refund only when it is safe.
+  check_withdrawal: A(['withdrawals']),
   admin_list_reconciliation: A(['reconciliation']),
   admin_update_reconciliation_finding: A(['reconciliation']),
   admin_run_reconciliation: A(['reconciliation']),

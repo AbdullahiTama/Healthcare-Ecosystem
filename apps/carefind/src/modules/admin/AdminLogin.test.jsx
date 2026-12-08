@@ -60,7 +60,18 @@ describe('AdminLogin', () => {
       password: 'correct-password',
     })
     expect(callAdminAuth).toHaveBeenCalledWith('verify')
-    expect(localStorage.getItem('admin_user')).toContain('"role":"moderator"')
+    // Nothing about the admin is kept in the browser: the panel asks the server again on every load.
+    expect(localStorage.getItem('admin_user')).toBeNull()
+    expect(localStorage.getItem('admin_permissions')).toBeNull()
+  })
+
+  it('explains why the panel sent the admin back to sign in', () => {
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/admin', state: { reason: 'expired' } }]}>
+        <AdminLogin />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Your session ended. Sign in again to continue.')
   })
 
   it('signs out and clears cached admin state when server verification denies access', async () => {

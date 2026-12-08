@@ -2,7 +2,7 @@ import { Star } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Button, Input, Select } from '@care-ecosystem/design-system/components/ui'
 export { useToast } from '../../hooks/useToast'
-export { Button, Card, Pill, Badge, Avatar, Loading, Skeleton, CardSkeleton, Empty, ErrorState, Input, Select, Textarea, Toggle, Label, HelperText, ErrorMessage, Modal, ConfirmDialog, Toast, DataTable, StatCard } from '@care-ecosystem/design-system/components/ui'
+export { Button, Card, Pill, Badge, Avatar, Loading, Skeleton, CardSkeleton, Empty, ErrorState, Input, Select, Textarea, Toggle, Label, HelperText, ErrorMessage, Modal, ConfirmDialog, Toast, DataTable, StatCard, StatusBadge } from '@care-ecosystem/design-system/components/ui'
 // Dashboard primitives (docs/design/DASHBOARD_FOUNDATION.md) — shared shell,
 // metric grid, section/chart cards, charts, activity list, filters and account
 // menu used by the admin control center (and available to any CareFind surface).

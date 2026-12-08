@@ -1,144 +1,111 @@
+// The command palette lists exactly the sections the sidebar lists for the same permissions, and works from the
+// keyboard: arrows move, Enter opens, Escape closes. It uses the real navigation model, so a section added to the
+// sidebar is covered here without editing a mock.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import CommandPalette, { scoreItem } from '../CommandPalette'
+import { NAV_ITEMS, visibleNavGroups } from '../navigation.js'
+import { fullAccess } from '../lib/adminAccess.js'
 
 Element.prototype.scrollIntoView = vi.fn()
 
-vi.mock('../../../styles/theme', () => ({
-  theme: {
-    overlay: 'rgba(0,0,0,0.5)',
-    cardBg: '#fff',
-    border: '#e0e0e0',
-    textDark: '#111',
-    textMid: '#555',
-    textLight: '#888',
-    gray100: '#f5f5f5',
-    gray400: '#999',
-    gray500: '#777',
-    tealDeep: '#0E6F5A',
-    tealMist: '#e6f5f0',
-    fontFamily: 'sans-serif',
-    radius: { sm: 4, md: 8, lg: 12 },
-    elevation: { 4: '0 4px 12px rgba(0,0,0,0.1)' },
-    motion: { base: '0.2s', fast: '0.1s', easeOut: 'ease-out' },
-    space: [0, 4, 8, 12, 16],
-  },
-}))
-
-vi.mock('../AdminSidebar', () => ({
-  NAV_GROUPS: [
-    {
-      id: 'overview',
-      label: 'Overview',
-      items: [
-        { key: 'overview', label: 'Dashboard', icon: () => null },
-        { key: 'notifications', label: 'Alerts', icon: () => null },
-      ],
-    },
-    {
-      id: 'content',
-      label: 'Content',
-      items: [
-        { key: 'verifications', label: 'Verifications', icon: () => null },
-        { key: 'reports', label: 'Reports', icon: () => null },
-      ],
-    },
-  ],
-  default: () => null,
-}))
-
-import CommandPalette from '../CommandPalette.jsx'
-
-const defaultProps = {
+const props = (over = {}) => ({
   open: true,
   onClose: vi.fn(),
   onNavigate: vi.fn(),
   onSignOut: vi.fn(),
   onRefresh: vi.fn(),
-  permissions: {},
-}
+  permissions: fullAccess(),
+  ...over,
+})
 
-function renderPalette(overrides = {}) {
-  const props = { ...defaultProps, ...overrides }
-  return render(<CommandPalette {...props} />)
-}
+const optionLabels = () => screen.getAllByRole('option').map((o) => o.textContent)
 
 describe('CommandPalette', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
+  beforeEach(() => vi.clearAllMocks())
+
+  it('renders nothing when closed', () => {
+    render(<CommandPalette {...props({ open: false })} />)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('renders nothing when open is false', () => {
-    const { container } = renderPalette({ open: false })
-    expect(container.innerHTML).toBe('')
+  it('is a labelled dialog with a combobox search box', () => {
+    render(<CommandPalette {...props()} />)
+    expect(screen.getByRole('dialog', { name: 'Go to a section' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: /search sections and actions/i })).toBeInTheDocument()
   })
 
-  it('renders search input when open is true', () => {
-    renderPalette()
-    expect(screen.getByPlaceholderText('Jump to...')).toBeInTheDocument()
+  it('lists every section the permissions allow, plus the actions', () => {
+    render(<CommandPalette {...props()} />)
+    const labels = optionLabels().join('|')
+    for (const item of NAV_ITEMS) expect(labels).toContain(item.label)
+    expect(labels).toContain('Sign out')
   })
 
-  it('shows all tabs when query is empty', () => {
-    renderPalette()
-    expect(screen.getByText('Dashboard')).toBeInTheDocument()
-    expect(screen.getByText('Alerts')).toBeInTheDocument()
-    expect(screen.getByText('Verifications')).toBeInTheDocument()
-    expect(screen.getByText('Reports')).toBeInTheDocument()
-    expect(screen.getByText('Sign out')).toBeInTheDocument()
-    expect(screen.getByText('Refresh data')).toBeInTheDocument()
+  it('lists exactly the sidebar sections for a restricted role', () => {
+    const permissions = { reports: true, users: true }
+    render(<CommandPalette {...props({ permissions })} />)
+    const sidebar = visibleNavGroups(permissions).flatMap((g) => g.items.map((i) => i.label))
+    const sections = optionLabels().filter((l) => !/Refresh data|Sign out/.test(l))
+    expect(sections.length).toBe(sidebar.length)
+    for (const label of sidebar) expect(sections.join('|')).toContain(label)
+    expect(sections.join('|')).not.toContain('Withdrawals')
   })
 
-  it('filters tabs when query is typed', () => {
-    renderPalette()
-    const input = screen.getByPlaceholderText('Jump to...')
-    fireEvent.change(input, { target: { value: 'Dash' } })
-    expect(screen.getByText('Dashboard')).toBeInTheDocument()
-    expect(screen.queryByText('Verifications')).not.toBeInTheDocument()
-    expect(screen.queryByText('Reports')).not.toBeInTheDocument()
+  it('filters as you type and opens the chosen section with Enter', () => {
+    const p = props()
+    render(<CommandPalette {...p} />)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'withdraw' } })
+    expect(optionLabels()[0]).toContain('Withdrawals')
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+    expect(p.onNavigate).toHaveBeenCalledWith('withdrawals')
+    expect(p.onClose).toHaveBeenCalled()
   })
 
-  it('calls onNavigate when a tab is selected', () => {
-    const onNavigate = vi.fn()
-    renderPalette({ onNavigate })
-    fireEvent.click(screen.getByText('Dashboard'))
-    expect(onNavigate).toHaveBeenCalledWith('overview')
+  it('moves the active option with the arrow keys', () => {
+    render(<CommandPalette {...props()} />)
+    const box = screen.getByRole('combobox')
+    const first = box.getAttribute('aria-activedescendant')
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    expect(box.getAttribute('aria-activedescendant')).not.toBe(first)
+    fireEvent.keyDown(box, { key: 'Home' })
+    expect(box.getAttribute('aria-activedescendant')).toBe(first)
   })
 
-  it('calls onSignOut when sign out action is selected', () => {
-    const onSignOut = vi.fn()
-    renderPalette({ onSignOut })
-    fireEvent.click(screen.getByText('Sign out'))
-    expect(onSignOut).toHaveBeenCalled()
+  it('says so when nothing matches', () => {
+    render(<CommandPalette {...props()} />)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzzzqqq' } })
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+    expect(screen.getByText(/No section or action matches/)).toBeInTheDocument()
   })
 
-  it('calls onRefresh when refresh action is selected', () => {
-    const onRefresh = vi.fn()
-    renderPalette({ onRefresh })
-    fireEvent.click(screen.getByText('Refresh data'))
-    expect(onRefresh).toHaveBeenCalled()
+  it('Escape closes it', () => {
+    const p = props()
+    render(<CommandPalette {...p} />)
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' })
+    expect(p.onClose).toHaveBeenCalled()
   })
 
-  it('Enter selects the active item', () => {
-    const onNavigate = vi.fn()
-    const onClose = vi.fn()
-    renderPalette({ onNavigate, onClose })
-    const input = screen.getByPlaceholderText('Jump to...')
-    fireEvent.keyDown(input, { key: 'Enter' })
-    expect(onNavigate).toHaveBeenCalledWith('overview')
-    expect(onClose).toHaveBeenCalled()
+  it('runs Sign out from the actions', () => {
+    const p = props()
+    render(<CommandPalette {...p} />)
+    fireEvent.click(screen.getAllByRole('option').find((o) => o.textContent.includes('Sign out')))
+    expect(p.onSignOut).toHaveBeenCalled()
   })
 
-  it('clicking the overlay calls onClose', () => {
-    const onClose = vi.fn()
-    const { container } = renderPalette({ onClose })
-    const overlay = container.firstChild
-    fireEvent.click(overlay)
-    expect(onClose).toHaveBeenCalled()
+  it('puts recent sections first', () => {
+    render(<CommandPalette {...props({ recent: ['audit_log'] })} />)
+    expect(optionLabels()[0]).toContain('Audit log')
   })
+})
 
-  it('hides tabs where permissions[key] === false', () => {
-    renderPalette({ permissions: { verifications: false } })
-    expect(screen.queryByText('Verifications')).not.toBeInTheDocument()
-    expect(screen.getByText('Dashboard')).toBeInTheDocument()
-    expect(screen.getByText('Reports')).toBeInTheDocument()
+describe('scoreItem', () => {
+  const item = { label: 'Withdrawals', keywords: ['payouts'], group: 'Finance' }
+  it('ranks exact, prefix, substring, keyword and group matches in that order', () => {
+    expect(scoreItem('withdrawals', item)).toBeGreaterThan(scoreItem('with', item))
+    expect(scoreItem('with', item)).toBeGreaterThan(scoreItem('draw', item))
+    expect(scoreItem('draw', item)).toBeGreaterThan(scoreItem('payouts', item))
+    expect(scoreItem('payouts', item)).toBeGreaterThan(scoreItem('finance', item))
+    expect(scoreItem('xyz', item)).toBe(0)
   })
 })

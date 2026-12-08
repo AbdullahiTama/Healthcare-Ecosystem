@@ -1,17 +1,30 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../../config/supabaseClient'
 import { callAdminAuth } from './adminApi'
 import { theme } from '../../styles/theme'
 import { Shield, Eye, EyeOff, AlertCircle } from 'lucide-react'
 
+// Keys an earlier version stored. Nothing about the admin is kept in the browser now: the panel asks the server what
+// the signed-in admin may do every time it loads.
 function clearAdminCache() {
-  localStorage.removeItem('admin_user')
-  localStorage.removeItem('admin_permissions')
+  try {
+    localStorage.removeItem('admin_user')
+    localStorage.removeItem('admin_permissions')
+    localStorage.removeItem('admin_token')
+  } catch { /* storage unavailable */ }
+}
+
+// Why the panel sent the admin back here, if it did.
+const REASONS = {
+  expired: 'Your session ended. Sign in again to continue.',
+  not_admin: 'That account does not have admin access.',
 }
 
 export default function AdminLogin() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const notice = REASONS[location.state?.reason] || ''
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -47,8 +60,7 @@ export default function AdminLogin() {
 
       const r = await callAdminAuth('verify')
       if (!r?.admin?.id) throw new Error('Could not verify admin access. Please sign in again.')
-      localStorage.setItem('admin_user', JSON.stringify(r.admin))
-      localStorage.setItem('admin_permissions', JSON.stringify(r.permissions || {}))
+      clearAdminCache()
 
       navigate('/admin-panel')
     } catch (err) {
@@ -165,14 +177,20 @@ export default function AdminLogin() {
               </div>
             </div>
 
+            {notice && !error && (
+              <p role="status" style={{ margin: '0 0 16px', padding: '10px 14px', borderRadius: theme.radius.md, background: theme.infoBg, color: theme.textDark, fontSize: theme.type.bodySm.size }}>
+                {notice}
+              </p>
+            )}
+
             {error && (
-              <div style={{
+              <div role="alert" style={{
                 display: 'flex', alignItems: 'flex-start', gap: 10,
                 padding: '12px 14px', background: theme.dangerBg,
                 borderRadius: theme.radius.md, marginBottom: 20,
                 border: `1px solid ${theme.dangerBorder}`,
               }}>
-                <AlertCircle size={16} color={theme.alert} style={{ flexShrink: 0, marginTop: 1 }} />
+                <AlertCircle size={16} color={theme.alert} style={{ flexShrink: 0, marginTop: 1 }} aria-hidden="true" />
                 <p style={{
                   margin: 0, fontSize: theme.type.bodySm.size,
                   color: theme.alert, fontWeight: theme.type.bodySm.weight, lineHeight: 1.4,

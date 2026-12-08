@@ -105,9 +105,8 @@ function Login() {
         const { data: admin } = await supabase.rpc('get_my_admin_info')
 
         if (admin) {
-          const token = btoa(`${admin.id}|${admin.role}|${Date.now()}`)
-          localStorage.setItem('admin_token', token)
-          localStorage.setItem('admin_user', JSON.stringify(admin))
+          // The admin panel checks access itself with the server (admin-auth `verify`) on every load, so nothing about
+          // the admin is stored in the browser here.
           navigate('/admin-panel')
         } else {
           navigate('/feed')

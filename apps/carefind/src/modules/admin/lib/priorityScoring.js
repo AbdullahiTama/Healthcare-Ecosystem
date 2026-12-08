@@ -33,91 +33,56 @@ export function getPriorityLevel(score) {
   return 'low';
 }
 
-export function getModerationItems({ reports = [], posts = [], verifications = [] }) {
-  const items = [];
-  const seenPostIds = new Set();
+// The moderation queue: pending reports grouped by the post they are about, and pending verification requests.
+//
+// Each item carries the ids its actions need. A post item lists every pending report about that post (`reportIds`), so
+// "Keep post" closes exactly those reports and "Remove post" deletes the post (the server then closes its reports as
+// content_removed). A report whose post no longer exists stands alone. Keys are namespaced (post:<id>, report:<id>,
+// verification:<id>) so a report and a verification can never collide. The old version used the post id as the
+// report's id, so resolving it sent a post id to resolve_report and failed.
+export function getModerationItems({ reports = [], verifications = [] }) {
+  const items = []
+  const byPost = new Map()
 
   for (const r of reports) {
-    const postId = r.post_id;
-    if (postId && seenPostIds.has(postId)) continue;
-    if (postId) seenPostIds.add(postId);
-
-    const reportCount = postId
-      ? reports.filter(r2 => r2.post_id === postId).length
-      : 1;
-
-    const post = r.posts || posts.find(p => p.id === postId);
-    const score = calculatePriorityScore({
-      report_count: reportCount,
-      created_at: r.created_at,
-      post_type: post?.post_type || 'text',
-      author_violation_count: post?.user_violation_count || 0,
-    });
-    items.push({
-      id: postId || r.id,
-      source: 'report',
-      target_type: 'post',
-      target_id: postId,
-      title: r.reason,
-      description: post?.content?.slice(0, 120) || '',
-      status: r.status,
-      created_at: r.created_at,
-      score,
-      priority: getPriorityLevel(score),
-      raw: r,
-    });
+    if (r.status && r.status !== 'pending') continue
+    if (!r.post_id) {
+      const score = calculatePriorityScore({ report_count: 1, created_at: r.created_at })
+      items.push({
+        key: `report:${r.id}`, kind: 'orphan_report', reportIds: [r.id], postId: null,
+        title: r.reason || 'Report', description: 'The reported post no longer exists.',
+        reasons: [r.reason].filter(Boolean), created_at: r.created_at, score, priority: getPriorityLevel(score),
+      })
+      continue
+    }
+    const group = byPost.get(r.post_id) || { reports: [], post: r.posts || null }
+    group.reports.push(r)
+    if (!group.post && r.posts) group.post = r.posts
+    byPost.set(r.post_id, group)
   }
 
-  for (const p of posts) {
-    if (seenPostIds.has(p.id)) continue;
-    if (p.status === 'flagged' || p.report_count > 0) {
-      seenPostIds.add(p.id);
-      const score = calculatePriorityScore({
-        report_count: p.report_count || 0,
-        created_at: p.created_at,
-        post_type: p.post_type,
-        author_violation_count: p.user_violation_count || 0,
-      });
-      items.push({
-        id: p.id,
-        source: 'post',
-        target_type: 'post',
-        target_id: p.id,
-        title: p.content?.slice(0, 60) || 'Untitled post',
-        description: p.content?.slice(0, 120) || '',
-        status: p.report_count > 0 ? 'flagged' : 'pending',
-        created_at: p.created_at,
-        score,
-        priority: getPriorityLevel(score),
-        raw: p,
-      });
-    }
+  for (const [postId, { reports: group, post }] of byPost) {
+    const oldest = group.reduce((a, r) => (new Date(r.created_at) < new Date(a) ? r.created_at : a), group[0].created_at)
+    const score = calculatePriorityScore({ report_count: group.length, created_at: oldest, post_type: post?.post_type || 'text' })
+    const reasons = [...new Set(group.map((r) => r.reason).filter(Boolean))]
+    items.push({
+      key: `post:${postId}`, kind: 'post', postId, reportIds: group.map((r) => r.id), authorId: post?.user_id || null,
+      title: reasons[0] || 'Reported post', description: post?.content?.slice(0, 240) || '',
+      postType: post?.post_type || null, reasons, created_at: oldest, score, priority: getPriorityLevel(score),
+    })
   }
 
   for (const v of verifications) {
-    if (v.status === 'pending') {
-      const score = calculatePriorityScore({
-        report_count: 0,
-        created_at: v.created_at,
-        post_type: 'text',
-        author_violation_count: 0,
-      });
-      items.push({
-        id: v.id,
-        source: 'verification',
-        target_type: 'user',
-        target_id: v.user_id,
-        title: `Verification: ${v.full_name}`,
-        description: `${v.profession} at ${v.workplace || 'no workplace listed'}`,
-        status: v.status,
-        created_at: v.created_at,
-        score,
-        priority: getPriorityLevel(score),
-        raw: v,
-      });
-    }
+    if (v.status !== 'pending') continue
+    const score = calculatePriorityScore({ report_count: 0, created_at: v.created_at })
+    items.push({
+      key: `verification:${v.id}`, kind: 'verification', verificationId: v.id, userId: v.user_id,
+      title: `Verification: ${v.full_name || 'Unnamed applicant'}`,
+      description: [v.profession, v.workplace].filter(Boolean).join(' at ') || 'No profession given',
+      reasons: [], created_at: v.created_at, score, priority: getPriorityLevel(score),
+    })
   }
 
-  items.sort((a, b) => b.score - a.score);
-  return items;
+  items.sort((a, b) => b.score - a.score)
+  return items
 }

@@ -1,77 +1,58 @@
-import { useState, useEffect } from 'react'
-import AdminSidebar from './AdminSidebar'
+// The admin console frame, composed on the design system's DashboardShell (skip link, <main> landmark, scroll
+// containment). Desktop (>= 1024px): a persistent sidebar that can collapse to icons. Below that: a drawer opened from
+// the top bar. Content is allowed to 1440px so tables have room on a wide monitor.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { DashboardShell } from '../../components/ui'
+import { useBreakpoint } from '../../hooks/useBreakpoint'
+import AdminSidebar, { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH } from './AdminSidebar.jsx'
+import AdminTopBar from './AdminTopBar.jsx'
 
-const EXPANDED_WIDTH = 256
-const COLLAPSED_WIDTH = 64
+const COLLAPSE_KEY = 'carefind_sidebar_collapsed'
 
-export default function AdminLayout({
-  children,
-  activeTab,
-  onTabChange,
-  adminUser,
-  permissions,
-  notifCount,
-  onSignOut,
-  onOpenCmdPalette,
-}) {
+export default function AdminLayout({ children, groups, activeKey, groupLabel, sectionLabel, onSelect, admin, onSignOut, onOpenPalette, attention, badges }) {
+  const { isMobileOrTablet: compact } = useBreakpoint()
   const [collapsed, setCollapsed] = useState(() => {
-    try { return localStorage.getItem('carefind_sidebar_collapsed') === 'true' } catch { return false }
+    try { return localStorage.getItem(COLLAPSE_KEY) === 'true' } catch { return false }
   })
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const menuButtonRef = useRef(null)
 
   useEffect(() => {
-    try { localStorage.setItem('carefind_sidebar_collapsed', String(collapsed)) } catch {}
+    try { localStorage.setItem(COLLAPSE_KEY, String(collapsed)) } catch { /* preference only */ }
   }, [collapsed])
+  useEffect(() => { if (!compact) setDrawerOpen(false) }, [compact])
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [])
 
-  const [isMobile, setIsMobile] = useState(false)
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 768px)')
-    const upd = () => setIsMobile(mq.matches)
-    upd()
-    mq.addEventListener ? mq.addEventListener('change', upd) : mq.addListener(upd)
-    return () => mq.removeEventListener ? mq.removeEventListener('change', upd) : mq.removeListener(upd)
-  }, [])
+  const sidebarProps = { groups, activeKey, badges, onSelect, admin, onSignOut, onOpenPalette }
 
+  // Below 1024px there is no rail: the drawer is fixed-position, so it is rendered beside the shell rather than in its
+  // nav slot (the shell would otherwise reserve rail width for it on tablets).
   return (
-    <div style={{
-      display: 'flex',
-      height: '100vh',
-      overflow: 'hidden',
-      background: 'var(--bg)',
-      color: 'var(--fg)',
-    }}>
-      <AdminSidebar
-        activeTab={activeTab}
-        onTabChange={onTabChange}
-        adminUser={adminUser}
-        permissions={permissions}
-        notifCount={notifCount}
-        onSignOut={onSignOut}
+    <>
+      {/* The section area takes focus after navigation so screen readers land on it; it is not a control, so no ring. */}
+      <style>{'#ds-main-content:focus { outline: none; }'}</style>
+      <DashboardShell
         collapsed={collapsed}
-        onToggleCollapse={() => setCollapsed(!collapsed)}
-        onOpenCmdPalette={onOpenCmdPalette}
-      />
-      <div style={{
-        flex: 1,
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        minWidth: 0,
-      }}>
-        <div style={{
-          flex: 1,
-          overflowY: 'auto',
-          overflowX: 'hidden',
-          WebkitOverflowScrolling: 'touch',
-        }}>
-          <div style={{
-            maxWidth: 960,
-            margin: '0 auto',
-            padding: isMobile ? '56px 16px 40px' : '24px 20px 40px',
-          }}>
-            {children}
-          </div>
-        </div>
-      </div>
-    </div>
+        navWidth={SIDEBAR_WIDTH}
+        navCollapsedWidth={SIDEBAR_COLLAPSED_WIDTH}
+        contentMaxWidth={1440}
+        nav={compact ? null : <AdminSidebar {...sidebarProps} mobile={false} collapsed={collapsed} onToggleCollapse={() => setCollapsed((v) => !v)} />}
+        topbar={
+          <AdminTopBar
+            ref={menuButtonRef}
+            mobile={compact}
+            groupLabel={groupLabel}
+            sectionLabel={sectionLabel}
+            onOpenMenu={() => setDrawerOpen(true)}
+            admin={admin}
+            onSignOut={onSignOut}
+            attention={{ ...attention, onOpenSection: onSelect }}
+          />
+        }
+      >
+        {children}
+      </DashboardShell>
+      {compact && <AdminSidebar {...sidebarProps} mobile open={drawerOpen} onClose={closeDrawer} returnFocusRef={menuButtonRef} />}
+    </>
   )
 }

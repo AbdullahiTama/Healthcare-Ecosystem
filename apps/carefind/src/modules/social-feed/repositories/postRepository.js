@@ -196,9 +196,12 @@ export function createPostRepository({ client = supabase } = {}) {
       return data || []
     },
 
-    async reportPost(postId, userId, reason, description) {
+    // `reports` holds (reporter_id, post_id, reason, status). The admin
+    // moderation queue reads these columns; RLS lets a user insert only
+    // their own report.
+    async reportPost(postId, userId, reason) {
       const { error } = await client
-        .from('reports').insert({ entity_type: 'post', entity_id: postId, user_id: userId, reason, description })
+        .from('reports').insert({ reporter_id: userId, post_id: postId, reason })
       if (error) throw error
     },
 

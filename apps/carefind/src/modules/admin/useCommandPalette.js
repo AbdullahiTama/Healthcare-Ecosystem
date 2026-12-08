@@ -15,7 +15,7 @@ function readRecent() {
 function writeRecent(tabs) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(tabs))
-  } catch {}
+  } catch { /* recent list is a convenience only */ }
 }
 
 export default function useCommandPalette() {

@@ -73,8 +73,9 @@ function SlideUploader({ showId, onPostSlide }) {
     }
     const { data: urlData } = supabase.storage.from('live-media').getPublicUrl(path)
     // Post with a slide marker so audience shows "Slide N"
-    await onPostSlide(urlData.publicUrl, idx + 1, slides.length)
-    setPostedIndexes(prev => [...prev, idx])
+    // onPostSlide may return false when posting failed (it has reported why); the slide is then not marked as posted.
+    const posted = await onPostSlide(urlData.publicUrl, idx + 1, slides.length)
+    if (posted !== false) setPostedIndexes(prev => [...prev, idx])
     setPostingIndex(null)
   }
 

@@ -24,7 +24,7 @@ const statusColor = (s) => {
 const kobo = (v) => `₦${(Number(v || 0) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
 const label = (s) => String(s || '').replace(/_/g, ' ')
 
-export default function OrdersTab({ businesses = [], showToast }) {
+export default function OrdersTab({ businesses = [], onOpenOrder }) {
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [status, setStatus] = useState('')
@@ -69,7 +69,7 @@ export default function OrdersTab({ businesses = [], showToast }) {
         <button
           onClick={() => refetch()}
           disabled={isFetching}
-          style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--panel)', color: 'var(--muted)', cursor: isFetching ? 'progress' : 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700 }}
+          style={{ minHeight: 44, padding: '0 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--panel)', color: 'var(--muted)', cursor: isFetching ? 'progress' : 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700 }}
         >
           <RefreshCw size={12} /> {isFetching ? 'Refreshing…' : 'Refresh'}
         </button>
@@ -111,7 +111,7 @@ export default function OrdersTab({ businesses = [], showToast }) {
         <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} aria-label="To date" style={{ ...selectStyle, padding: '9px 10px' }} />
 
         {activeFilters && (
-          <button onClick={reset} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--accent, #0f766e)', fontWeight: 700, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
+          <button type="button" onClick={reset} style={{ minHeight: 44, background: 'none', border: 'none', padding: '0 4px', color: 'var(--accent, #0f766e)', fontWeight: 700, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
             Clear
           </button>
         )}
@@ -139,9 +139,13 @@ export default function OrdersTab({ businesses = [], showToast }) {
               </thead>
               <tbody>
                 {orders.map((o) => (
-                  <tr key={o.id} className="ds-data-row" style={{ height: 36, borderBottom: '1px solid var(--hairline)' }}>
+                  <tr key={o.id} className="ds-data-row" style={{ height: 48, borderBottom: '1px solid var(--hairline)' }}>
                     <td style={{ padding: '0 12px', color: 'var(--fg)', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap' }}>
-                      {o.order_ref || 'Not set'}
+                      {onOpenOrder ? (
+                        <button type="button" onClick={() => onOpenOrder(o.id)} aria-label={`Open order ${o.order_ref || ''}`} style={{ minHeight: 44, padding: 0, border: 'none', background: 'none', color: 'var(--teal-deep)', fontWeight: 700, fontSize: 13, cursor: 'pointer', textDecoration: 'underline', fontFamily: 'inherit' }}>
+                          {o.order_ref || 'Not set'}
+                        </button>
+                      ) : (o.order_ref || 'Not set')}
                       {o.payment_reference && (
                         <div style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 400 }} title="Receipt / payment reference">{o.payment_reference}</div>
                       )}
@@ -188,5 +192,5 @@ export default function OrdersTab({ businesses = [], showToast }) {
   )
 }
 
-const selectStyle = { padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', fontSize: 13, background: 'var(--panel)', color: 'var(--fg)' }
-const pageBtn = (disabled) => ({ padding: '6px 12px', borderRadius: 8, border: '1px solid var(--border)', background: disabled ? 'var(--hairline)' : 'var(--panel)', color: disabled ? 'var(--muted-2)' : 'var(--fg)', fontWeight: 700, fontSize: 12, cursor: disabled ? 'not-allowed' : 'pointer' })
+const selectStyle = { minHeight: 44, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', fontSize: 13, background: 'var(--panel)', color: 'var(--fg)' }
+const pageBtn = (disabled) => ({ minHeight: 44, padding: '6px 14px', borderRadius: 8, border: '1px solid var(--border)', background: disabled ? 'var(--hairline)' : 'var(--panel)', color: disabled ? 'var(--muted-2)' : 'var(--fg)', fontWeight: 700, fontSize: 12, cursor: disabled ? 'not-allowed' : 'pointer' })

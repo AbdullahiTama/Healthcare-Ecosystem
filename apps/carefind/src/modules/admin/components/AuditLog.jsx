@@ -1,213 +1,92 @@
-import { useState, useEffect } from 'react'
-import { Shield, Filter, ChevronDown } from 'lucide-react'
+// The audit log: every sensitive admin action, written by the server with the actor taken from the verified session.
+// Filters are applied by the server, so a filter searches the whole log rather than the newest rows that happened to
+// be loaded, and a failed load says so instead of showing an empty log.
+import { useState } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { Button, DataTable, Select } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { Card, Empty } from '@care-ecosystem/design-system/components/ui'
-import { AdminPageHeader, timeAgo } from '../ui'
-import { callAdminAuth } from '../adminApi'
+import { AdminPageHeader, DateRange, timeAgo } from '../ui'
+import { useAdminQuery } from '../hooks/useAdminQuery.js'
 
-const ACTION_OPTIONS = [
-  { value: 'all', label: 'All actions' },
-  { value: 'approve', label: 'Approved' },
-  { value: 'reject', label: 'Rejected' },
-  { value: 'delete', label: 'Deleted' },
-  { value: 'suspend', label: 'Suspended' },
-  { value: 'resolve', label: 'Resolved' },
-  { value: 'bulk_delete', label: 'Bulk Delete' },
-  { value: 'bulk_approve', label: 'Bulk Approve' },
-  { value: 'bulk_reject', label: 'Bulk Reject' },
-];
-
-const TARGET_TYPES = [
-  { value: 'all', label: 'All types' },
-  { value: 'post', label: 'Posts' },
-  { value: 'user', label: 'Users' },
+const AREAS = [
+  { value: 'user', label: 'User accounts' },
   { value: 'verification', label: 'Verifications' },
-  { value: 'claim', label: 'Claims' },
-  { value: 'news', label: 'News' },
+  { value: 'claim', label: 'Business claims' },
   { value: 'report', label: 'Reports' },
-];
+  { value: 'post', label: 'Posts' },
+  { value: 'news', label: 'News' },
+  { value: 'story', label: 'Stories' },
+  { value: 'promotion', label: 'Promotions' },
+  { value: 'live', label: 'Live broadcasts' },
+  { value: 'shop', label: 'Shop' },
+  { value: 'order', label: 'Orders' },
+  { value: 'withdrawal', label: 'Withdrawals' },
+  { value: 'staff', label: 'Staff' },
+  { value: 'role', label: 'Roles' },
+  { value: 'team', label: 'Teams' },
+]
+const LIMITS = [100, 250, 500]
+
+const words = (s) => String(s || '').replace(/[._]/g, ' ')
+
+function Change({ before, after }) {
+  const fmt = (v) => (v == null ? null : JSON.stringify(v))
+  const b = fmt(before)
+  const a = fmt(after)
+  if (!b && !a) return <span style={{ color: theme.textLight }}>No details</span>
+  return (
+    <div style={{ fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: theme.textMid, maxWidth: 420, overflowWrap: 'anywhere' }}>
+      {b && <div><span style={{ color: theme.textLight }}>Before </span>{b}</div>}
+      {a && <div><span style={{ color: theme.textLight }}>After </span>{a}</div>}
+    </div>
+  )
+}
 
 export default function AuditLog() {
-  const [logs, setLogs] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [actionFilter, setActionFilter] = useState('all')
-  const [targetFilter, setTargetFilter] = useState('all')
-  const [actorFilter, setActorFilter] = useState('')
+  const [area, setArea] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
+  const [limit, setLimit] = useState(100)
+  const params = { area: area || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, limit }
+  const { data, isLoading, isFetching, error, refetch } = useAdminQuery('list_audit_logs', params, { keepPrevious: true })
+  const rows = data?.data || []
+  const filtered = Boolean(area || dateFrom || dateTo)
 
-  useEffect(() => {
-    loadLogs()
-  }, [])
-
-  async function loadLogs() {
-    setLoading(true)
-    try {
-      const data = await callAdminAuth('list_audit_logs', {
-        token: localStorage.getItem('admin_token'),
-        limit: 200,
-      })
-      setLogs(data?.data || [])
-    } catch {
-      setLogs([])
-    }
-    setLoading(false)
-  }
-
-  const filtered = logs.filter((log) => {
-    const matchAction = actionFilter === 'all' || log.action === actionFilter
-    const matchTarget = targetFilter === 'all' || log.target_type === targetFilter
-    const matchActor = !actorFilter || (log.actor_name || '').toLowerCase().includes(actorFilter.toLowerCase())
-    const matchFrom = !dateFrom || log.created_at >= dateFrom
-    const matchTo = !dateTo || log.created_at <= dateTo + 'T23:59:59'
-    return matchAction && matchTarget && matchActor && matchFrom && matchTo
-  })
-
-  const inputStyle = {
-    padding: '6px 10px',
-    fontSize: 12,
-    border: `1px solid ${theme.border}`,
-    borderRadius: theme.radius.sm,
-    background: theme.bg,
-    color: theme.textDark,
-    outline: 'none',
-  }
+  const columns = [
+    { key: 'created_at', label: 'When', render: (r) => <span title={new Date(r.created_at).toLocaleString()}>{timeAgo(r.created_at)}</span>, sortable: true },
+    { key: 'actor_name', label: 'Who', sortable: true },
+    { key: 'action', label: 'Action', render: (r) => <span style={{ fontWeight: 700, textTransform: 'capitalize' }}>{words(r.action)}</span>, sortable: true },
+    { key: 'target', label: 'Target', render: (r) => <span style={{ fontSize: 12, color: theme.textMid }}>{words(r.target_table)} · <code>{String(r.target_id || '').slice(0, 8)}</code></span> },
+    { key: 'change', label: 'Change', render: (r) => <Change before={r.before} after={r.after} /> },
+  ]
 
   return (
     <div>
-      <AdminPageHeader
-        title="Audit Log"
-        subtitle="Track all admin actions"
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[3] }}>
-          <Shield size={18} color={theme.tealDeep} />
-          <span style={{ fontSize: theme.type.caption.size, fontWeight: 700, color: theme.textMid }}>
-            {filtered.length} entries
-          </span>
-        </div>
+      <AdminPageHeader title="Audit log" subtitle={rows.length >= limit ? `The latest ${limit} matching actions` : `${rows.length} matching action${rows.length === 1 ? '' : 's'}`}>
+        <Button variant="ghost" onClick={() => refetch()} disabled={isFetching}><RefreshCw size={14} aria-hidden="true" /> {isFetching ? 'Refreshing…' : 'Refresh'}</Button>
       </AdminPageHeader>
 
-      <Card style={{ padding: theme.space[4], marginBottom: theme.space[5] }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[3], flexWrap: 'wrap' }}>
-          <Filter size={14} color={theme.gray500} />
-          <select
-            value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value)}
-            style={inputStyle}
-          >
-            {ACTION_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
-            ))}
-          </select>
-          <select
-            value={targetFilter}
-            onChange={(e) => setTargetFilter(e.target.value)}
-            style={inputStyle}
-          >
-            {TARGET_TYPES.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
-            ))}
-          </select>
-          <input
-            type="text"
-            placeholder="Filter by actor..."
-            value={actorFilter}
-            onChange={(e) => setActorFilter(e.target.value)}
-            style={{ ...inputStyle, width: 150 }}
-          />
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            style={inputStyle}
-          />
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            style={inputStyle}
-          />
-          <button
-            onClick={loadLogs}
-            style={{
-              padding: '6px 12px',
-              fontSize: 12,
-              fontWeight: 700,
-              background: theme.tealDeep,
-              color: '#fff',
-              border: 'none',
-              borderRadius: theme.radius.sm,
-              cursor: 'pointer',
-            }}
-          >
-            Refresh
-          </button>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 16 }}>
+        <div style={{ minWidth: 200 }}>
+          <Select label="Area" value={area} onChange={setArea} options={AREAS} placeholder="All areas" />
         </div>
-      </Card>
+        <div style={{ flex: '1 1 280px', maxWidth: 380 }}>
+          <DateRange from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
+        </div>
+        <div style={{ minWidth: 140 }}>
+          <Select label="Show" value={limit === LIMITS[0] ? "" : String(limit)} onChange={(v) => setLimit(Number(v) || 100)} options={LIMITS.slice(1).map((n) => ({ value: String(n), label: `Latest ${n}` }))} placeholder={`Latest ${LIMITS[0]}`} />
+        </div>
+      </div>
 
-      {loading ? (
-        <Card style={{ padding: theme.space[8], textAlign: 'center', color: theme.textMid, fontSize: 13 }}>
-          Loading audit logs...
-        </Card>
-      ) : filtered.length === 0 ? (
-        <Empty
-          icon={<Shield size={40} strokeWidth={1.5} color={theme.gray300} />}
-          message="No audit log entries"
-          cause="none"
-        />
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: theme.space[3] }}>
-          {filtered.map((log) => (
-            <Card
-              key={log.id}
-              style={{
-                padding: theme.space[4],
-                display: 'flex',
-                alignItems: 'center',
-                gap: theme.space[4],
-              }}
-            >
-              <div
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  background:
-                    log.action === 'delete' || log.action === 'suspend' || log.action === 'bulk_delete'
-                      ? theme.danger
-                      : log.action === 'approve' || log.action === 'bulk_approve'
-                        ? theme.success
-                        : log.action === 'reject' || log.action === 'bulk_reject'
-                          ? theme.warning
-                          : theme.info,
-                  flexShrink: 0,
-                }}
-              />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[3], marginBottom: 2 }}>
-                  <span style={{ fontSize: theme.type.body.size, fontWeight: 700, color: theme.textDark }}>
-                    {log.actor_name || 'Unknown'}
-                  </span>
-                  <span style={{ fontSize: theme.type.caption.size, color: theme.textMid }}>
-                    {log.action?.replace(/_/g, ' ')}
-                  </span>
-                  <span style={{ fontSize: theme.type.caption.size, color: theme.textLight }}>
-                    {log.target_type}
-                  </span>
-                </div>
-                {log.metadata && (
-                  <div style={{ fontSize: theme.type.caption.size, color: theme.textLight, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {typeof log.metadata === 'string' ? log.metadata : JSON.stringify(log.metadata)}
-                  </div>
-                )}
-              </div>
-              <div style={{ fontSize: theme.type.caption.size, color: theme.textLight, flexShrink: 0 }}>
-                {timeAgo(log.created_at)}
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
+      <DataTable
+        rows={rows}
+        columns={columns}
+        loading={isLoading}
+        error={error ? `The audit log could not be loaded. ${error.message}` : null}
+        onRetry={() => refetch()}
+        pageSize={25}
+        empty={<div style={{ padding: 40, textAlign: 'center', color: theme.textMid }}>{filtered ? 'No actions match these filters.' : 'No admin actions have been recorded yet.'}</div>}
+      />
     </div>
-  );
+  )
 }

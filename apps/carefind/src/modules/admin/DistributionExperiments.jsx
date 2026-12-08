@@ -12,11 +12,13 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../config/supabaseClient'
 import { feedConfigRepository } from './repositories/feedConfigRepository'
 import { theme } from '../../styles/theme'
-import { Toast, useToast } from '../../components/ui'
+import { ErrorState, Toast, useToast } from '../../components/ui'
 
 export default function DistributionExperiments() {
   const toast = useToast()
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
   const [isAdmin, setIsAdmin] = useState(false)
   const [experiments, setExperiments] = useState([])
   const [stats, setStats] = useState({})
@@ -26,6 +28,7 @@ export default function DistributionExperiments() {
   useEffect(() => {
     let mounted = true
     async function load() {
+      setLoadError(null)
       try {
         const rows = await feedConfigRepository.getExperiments()
 
@@ -56,13 +59,15 @@ export default function DistributionExperiments() {
         setDrafts(draftsFor)
         setStats(statMap)
       } catch (e) {
-        console.warn('load failed:', e)
+        // Shown, not swallowed: rendering the built-in defaults here would look like the live settings.
+        console.error('[admin] ranking experiments failed to load:', e?.message || e)
+        if (mounted) setLoadError(e?.message || 'unknown error')
       }
       setLoading(false)
     }
     load().catch(() => { if (mounted) setLoading(false) })
     return () => { mounted = false }
-  }, [])
+  }, [attempt])
 
   async function save(key) {
     setSaving(true)
@@ -79,6 +84,10 @@ export default function DistributionExperiments() {
 
   if (loading) {
     return <p style={{ fontSize: 12, color: theme.textLight }}>Loading experiments…</p>
+  }
+
+  if (loadError) {
+    return <ErrorState message={`The ranking experiments could not be loaded. ${loadError}`} onRetry={() => { setLoading(true); setAttempt((n) => n + 1) }} />
   }
 
   return (

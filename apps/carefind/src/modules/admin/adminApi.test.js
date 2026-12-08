@@ -54,3 +54,34 @@ describe('callAdminAuth', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
+
+describe('callAdminAuth errors', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    supabase.auth.getSession.mockResolvedValue({ data: { session: { access_token: 't' } }, error: null })
+    vi.stubGlobal('fetch', fetchMock)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps the HTTP status and server code on a refused request', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: 'Has money history', code: 'has_financial_history' }) })
+    await expect(callAdminAuth('delete_user', { userId: 'u' })).rejects.toMatchObject({
+      name: 'AdminApiError', status: 409, code: 'has_financial_history', message: 'Has money history',
+    })
+  })
+
+  it('reports a missing session as a 401', async () => {
+    supabase.auth.getSession.mockResolvedValue({ data: { session: null }, error: null })
+    await expect(callAdminAuth('verify')).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('reports a network failure without a status', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(callAdminAuth('verify')).rejects.toMatchObject({ status: 0, message: expect.stringMatching(/could not reach/i) })
+  })
+
+  it('survives a non-JSON error body', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 502, json: async () => { throw new SyntaxError('bad') } })
+    await expect(callAdminAuth('verify')).rejects.toMatchObject({ status: 502, message: 'Request failed (502)' })
+  })
+})
