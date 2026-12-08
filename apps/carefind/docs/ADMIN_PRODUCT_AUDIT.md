@@ -181,16 +181,16 @@ admin may not open shows a "no access" state, and a group with no permitted item
 | Claim approval | Approval makes the business visible but does not grant the claimant ownership. | Behaviour kept; **owner decision** whether approval should link the claimant. |
 | Sponsored Tasks | Professionals cannot read open tasks (RLS), and there is no payout path. | Removed from the admin; data kept; **owner decision** to rebuild with payment. |
 | Shared `admin_roles` | The table also holds CareHub roles (`admin`, `viewer`, with CareHub `permissions`). | CareFind writes only `admin_role_permissions` and `carefind_tabs`, never `admin_roles.permissions`. |
-| Database migrations | The admin work itself needs none. One storage-hardening migration was written and **not applied** (next row). | Nothing was applied to the live database. |
-| Public media buckets *(live)* | `story-images`, `promo-images` and `live-media` accept INSERT from the `public` role, which includes signed-out visitors; `story-images` and `promo-images` have no size or type limit. Anyone with the public anon key can upload files to CareFind's storage. | Migration `supabase/migrations/carefind_20270309_media_bucket_upload_hardening.sql` (written, **not applied**) limits uploads to signed-in users, caps story and promo files at 10 MB of images, and limits `live-media` to image, video and audio. Members still upload to `story-images` and `live-media`, so the migration keeps `authenticated` uploads. **Owner approval needed to apply.** |
+| Database migrations | The admin work itself needs none. One storage-hardening migration was written (next row). | Applied 2026-12-08 with owner approval; nothing else was written to the live database. |
+| Public media buckets *(live)* | `story-images`, `promo-images` and `live-media` accept INSERT from the `public` role, which includes signed-out visitors; `story-images` and `promo-images` have no size or type limit. Anyone with the public anon key can upload files to CareFind's storage. | Migration `supabase/migrations/carefind_20270309_media_bucket_upload_hardening.sql`, **applied 2026-12-08** with owner approval and probed: uploads need a signed-in user; `story-images` takes images only (no SVG) up to 25 MB, wide enough for phone photos because the member story upload ignores upload errors (CODE_AUDIT A98); `promo-images` images up to 10 MB; `live-media` image, video and audio up to 100 MB. |
 | Order refunds and cancellations | The admin Orders drawer moves only fulfilment states (`update_shop_order_status`, transitions enforced in the database). Payment, refund, cancellation and dispute states belong to the payment flows and are not settable from the admin. | Kept as is. **Owner decision** whether admins need a refund or cancel action, which would have to go through the payment provider, not a status change. |
 | Feed ranking permission | The feed-ranking and experiment RPCs check `profiles.is_admin`, not the admin console's `feed_ranking` permission. An admin with `feed_ranking` whose member profile lacks `is_admin` sees the screen and an honest load error; a profile with `is_admin` but no admin role can call the RPCs directly. | Not changed (database contract). **Owner decision** whether the RPCs should check the admin permission instead. |
 | Production | CareFind production deploys are frozen at 2026-10-21 (CODE_AUDIT A48). | This work reaches users only after A48 is resolved. |
 
 ## 9. Outcome
 
-Implemented on `fix/carefind-admin-security-ux` (2026-12-08). Not pushed and not deployed. Nothing was written to the live
-database.
+Implemented on `fix/carefind-admin-security-ux` (2026-12-08) and fast-forwarded into `main`. Not deployed (A48). The only
+live database change is the media-bucket migration in §8, applied with owner approval.
 
 ### 9.1 Security
 
@@ -265,5 +265,5 @@ by the component tests.
 ### 9.5 Owner decisions still open
 
 See §8: account deletion and financial retention, the unit of `transactions.naira_amount`, whether claim approval should
-grant ownership, Sponsored Tasks, applying the media-bucket migration, an admin refund or cancel action for orders, and
-which permission the feed-ranking RPCs should check.
+grant ownership, Sponsored Tasks, an admin refund or cancel action for orders, and which permission the feed-ranking RPCs
+should check.
