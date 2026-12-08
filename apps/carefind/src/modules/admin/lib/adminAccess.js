@@ -135,6 +135,9 @@ export const ADMIN_ACTIONS = Object.freeze({
   list_reports: A(['reports', 'moderation']),
   resolve_report: A(['reports']),
   list_posts: A(['posts', 'moderation']),
+  get_post_detail: A(['posts', 'moderation']),
+  // Editing a member's post is a Posts decision only: Reports and Moderation may keep or remove, not rewrite.
+  update_post: A(['posts']),
   delete_post: A(['posts', 'reports']),
 
   // Stories

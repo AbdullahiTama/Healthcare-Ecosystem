@@ -50,6 +50,8 @@ const SYSTEM = {
   // told when a co-author removes their name. The stored sentence names the story (and the co-author).
   news_coauthor_published: { iconKey: 'news', tone: 'success', headline: () => 'You are credited on a published story' },
   news_coauthor_left:   { iconKey: 'news', tone: 'info',    headline: () => 'A co-author removed their name' },
+  // A moderator changed the member's feed post (admin update_post). The stored sentence says so; the link opens the post.
+  post_edited_by_admin: { iconKey: 'bell', tone: 'info',    headline: () => 'A moderator edited your post' },
 }
 
 // Icon and tint for rows another member wrote.

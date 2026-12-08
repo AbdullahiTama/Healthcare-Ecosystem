@@ -8,6 +8,7 @@ import { settleWithdrawal } from '@care-ecosystem/shared-payments'
 import { applyWithdrawalResult } from '../_lib/withdrawalEffects.js'
 import { isKnownAction, sanitizePermissionInput, SUPER_ADMIN_ROLE } from '../../src/modules/admin/lib/adminAccess.js'
 import { canAdvanceOrder, FULFILMENT_RANK } from '../../src/modules/admin/lib/orderFulfilment.js'
+import { POST_EDIT_COLUMNS, sameVersion, validatePostEdit } from '../../src/modules/admin/lib/postEdit.js'
 
 // A search term is interpolated into a PostgREST `.or(...)` filter string, whose grammar treats `,` `(` `)` and `.`
 // as structure. A raw term could therefore append an OR branch (or a whole extra condition) and read past the
@@ -79,6 +80,7 @@ async function handleRequest(req, res) {
 
   // Sensitive operations are audited here, with the actor taken from the verified session, never from the browser.
   // An audit failure is logged; the change it describes has already happened, so the response still reports it.
+  // Returns whether the entry was written, so an action can tell the admin when its trail is missing.
   async function audit(auditAction, targetTable, targetId, { before = null, after = null } = {}) {
     try {
       const { error } = await supabase.from('admin_audit_log').insert({
@@ -89,9 +91,14 @@ async function handleRequest(req, res) {
         before,
         after,
       })
-      if (error) console.error(`[admin-auth] audit ${auditAction} failed:`, error.message)
+      if (error) {
+        console.error(`[admin-auth] audit ${auditAction} failed:`, error.message)
+        return false
+      }
+      return true
     } catch (err) {
       console.error(`[admin-auth] audit ${auditAction} threw:`, err?.message || err)
+      return false
     }
   }
 
@@ -452,6 +459,106 @@ async function handleRequest(req, res) {
     if (reportError) console.error('[admin-auth] closing reports for a deleted post failed:', reportError.message)
     await audit('post.delete', 'posts', id, { before: { user_id: deleted[0].user_id, post_type: deleted[0].post_type } })
     return res.status(200).json({ success: true })
+  }
+
+  // One post in full for the detail drawer: the post, its author's public profile, engagement counts, every report
+  // about it and its admin history. Each part that fails is returned as null and named in `unavailable`, so the
+  // drawer says what it could not load instead of showing an empty list or a zero.
+  if (action === 'get_post_detail') {
+    const { id } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'A valid post id is required.' })
+    const { data: post, error } = await supabase.from('posts')
+      .select('id, user_id, content, post_type, created_at, updated_at, image_url, image_urls, video_url, audio_url, theme, rating, view_count, repost_count, subscriber_only, is_premium, repost_of, repost_of_news, posted_as_type, posted_as_name, posted_as_title')
+      .eq('id', id).maybeSingle()
+    if (error) return serviceFailure(error)
+    if (!post) return res.status(404).json({ error: 'This post no longer exists.' })
+
+    const unavailable = []
+    const part = async (name, run) => {
+      try {
+        const out = await run()
+        if (out?.error) throw out.error
+        return out
+      } catch (err) {
+        console.error(`[admin-auth] get_post_detail ${name} failed:`, err?.message || err)
+        unavailable.push(name)
+        return null
+      }
+    }
+    const [author, reactions, comments, reports, history] = await Promise.all([
+      post.user_id ? part('author', () => supabase.from('profiles').select('id, full_name, display_name, avatar_url, is_verified, verification_label, specialty').eq('id', post.user_id).maybeSingle()) : null,
+      part('reactions', () => supabase.from('post_reactions').select('id', { count: 'exact', head: true }).eq('post_id', id)),
+      part('comments', () => supabase.from('post_comments').select('id', { count: 'exact', head: true }).eq('post_id', id)),
+      part('reports', () => supabase.from('reports').select('id, reporter_id, reason, status, created_at').eq('post_id', id).order('created_at', { ascending: false }).limit(50)),
+      part('history', () => supabase.from('admin_audit_log').select('id, actor_admin_id, action, before, after, created_at').eq('target_table', 'posts').eq('target_id', id).order('created_at', { ascending: false }).limit(50)),
+    ])
+    let actorNames = {}
+    if (history?.data?.length) {
+      const ids = [...new Set(history.data.map((h) => h.actor_admin_id).filter(Boolean))]
+      const names = await part('history_actors', () => supabase.from('admin_users').select('id, full_name, email').in('id', ids))
+      actorNames = Object.fromEntries((names?.data || []).map((a) => [a.id, a.full_name || a.email]))
+    }
+    return res.status(200).json({
+      data: {
+        post,
+        author: author?.data || null,
+        engagement: {
+          views: post.view_count ?? 0,
+          reposts: post.repost_count ?? 0,
+          reactions: reactions ? (reactions.count ?? 0) : null,
+          comments: comments ? (comments.count ?? 0) : null,
+        },
+        reports: reports ? reports.data || [] : null,
+        history: history ? (history.data || []).map((h) => ({ ...h, actor_name: actorNames[h.actor_admin_id] || 'Admin' })) : null,
+        unavailable,
+      },
+    })
+  }
+
+  // Edit a member's post: text, and removing images. The editable fields and their checks are shared with the editor
+  // (src/modules/admin/lib/postEdit.js); everything else on the post is refused.
+  //
+  // Stale edits: the editor sends the post's updated_at as it loaded it (null when the post has never been edited).
+  // The server refuses with 409 when the stored value differs, and the UPDATE itself is conditional on the value it
+  // read, so an edit that lands between this read and the write is not overwritten either. posts.updated_at is moved
+  // by the seo_touch_updated_at trigger whenever the content or images change.
+  if (action === 'update_post') {
+    const { id, changes } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'A valid post id is required.' })
+    if (!Object.prototype.hasOwnProperty.call(body, 'expectedUpdatedAt') || (body.expectedUpdatedAt !== null && typeof body.expectedUpdatedAt !== 'string')) {
+      return res.status(400).json({ error: 'Reload the post before editing it.' })
+    }
+    const { data: current, error: readError } = await supabase.from('posts').select(POST_EDIT_COLUMNS).eq('id', id).maybeSingle()
+    if (readError) return serviceFailure(readError)
+    if (!current) return res.status(404).json({ error: 'This post no longer exists.' })
+    if (!sameVersion(current.updated_at, body.expectedUpdatedAt)) {
+      return res.status(409).json({ error: 'This post was changed after you opened it. Reload it to see the latest version, then make your edit again.', current })
+    }
+    const checked = validatePostEdit(current, changes, { logger: console })
+    if (!checked.ok) return res.status(checked.status).json({ error: checked.error })
+
+    let update = supabase.from('posts').update(checked.patch).eq('id', id)
+    update = current.updated_at == null ? update.is('updated_at', null) : update.eq('updated_at', current.updated_at)
+    const { data: saved, error: writeError } = await update.select(POST_EDIT_COLUMNS)
+    if (writeError) return serviceFailure(writeError)
+    if (!saved?.length) {
+      return res.status(409).json({ error: 'This post was changed while you were saving. Reload it to see the latest version, then make your edit again.' })
+    }
+    const audited = await audit('post.update', 'posts', id, {
+      before: { ...checked.before, updated_at: current.updated_at },
+      after: { ...checked.after, updated_at: saved[0].updated_at },
+    })
+    // The author is told that staff changed their post, and where to see it. Best effort: the edit stands either way.
+    if (current.user_id) {
+      const { error: notifyError } = await supabase.from('notifications').insert({
+        recipient_id: current.user_id,
+        type: 'post_edited_by_admin',
+        message: 'A CareFind moderator edited your post. Open it to see the current version.',
+        link: `/post/${id}`,
+      })
+      if (notifyError) console.error('[admin-auth] post edit notification failed:', notifyError.message)
+    }
+    return res.status(200).json({ data: saved[0], audited })
   }
 
   // A report is closed with an outcome: `dismissed` (the content stays) or `content_removed` (use delete_post, which
@@ -1174,7 +1281,7 @@ async function handleRequest(req, res) {
     const { from, to } = pageParams(body, { defaultSize: 25, maxSize: 100 })
     let query = supabase
       .from('posts')
-      .select('id, content, post_type, created_at, user_id, image_url, image_urls, video_url, audio_url, theme, rating, view_count, subscriber_only', { count: 'exact' })
+      .select('id, content, post_type, created_at, updated_at, user_id, image_url, image_urls, video_url, audio_url, theme, rating, view_count, repost_count, subscriber_only, posted_as_name', { count: 'exact' })
       .order('created_at', { ascending: false })
       .range(from, to)
     if (type && type !== 'all') query = query.eq('post_type', String(type).slice(0, 40))
@@ -1183,7 +1290,22 @@ async function handleRequest(req, res) {
     if (search) query = query.ilike('content', `%${search}%`)
     const { data, error, count } = await query
     if (error) return res.status(500).json({ error: 'Could not load posts.' })
-    return res.status(200).json({ data: data || [], count: count ?? null })
+    // Authors' public names for the page, in one read. If it fails the posts are still listed and the panel says the
+    // names are missing, rather than showing every post as anonymous.
+    const authorIds = [...new Set((data || []).map((p) => p.user_id).filter(Boolean))]
+    let authors = {}
+    let authorsUnavailable = false
+    if (authorIds.length) {
+      const { data: profiles, error: authorError } = await supabase.from('profiles').select('id, full_name, display_name, is_verified').in('id', authorIds)
+      if (authorError) {
+        console.error('[admin-auth] list_posts author lookup failed:', authorError.message)
+        authorsUnavailable = true
+      } else {
+        authors = Object.fromEntries((profiles || []).map((p) => [p.id, { id: p.id, name: p.full_name || p.display_name || null, is_verified: Boolean(p.is_verified) }]))
+      }
+    }
+    const rows = (data || []).map((p) => ({ ...p, author: authors[p.user_id] || null }))
+    return res.status(200).json({ data: rows, count: count ?? null, authorsUnavailable })
   }
 
   if (action === 'list_user_profiles') {

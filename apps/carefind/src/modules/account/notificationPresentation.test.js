@@ -104,6 +104,12 @@ describe('presentNotification', () => {
       expect(notificationHref({ type: 'news_rejected', link: '/news' })).toBe('/news')
     })
 
+    it('tells a member that a moderator edited their post, in the platform voice, and opens the post', () => {
+      const row = { type: 'post_edited_by_admin', actor_id: null, message: 'A CareFind moderator edited your post. Open it to see the current version.', link: '/post/f0000000-0000-4000-8000-000000000001' }
+      expect(presentNotification(row)).toMatchObject({ voice: 'system', headline: 'A moderator edited your post', body: expect.stringContaining('moderator edited your post') })
+      expect(notificationHref(row)).toBe('/post/f0000000-0000-4000-8000-000000000001')
+    })
+
     it('tells a co-author their story is published, and the lead writer when a co-author steps down', () => {
       const credited = presentNotification({ type: 'news_coauthor_published', actor_id: null, message: 'You are credited as a co-author on "Clinic opens", now published on CareFind News.', link: '/news/30000000-0000-4000-8000-000000000003' })
       expect(credited).toMatchObject({ voice: 'system', iconKey: 'news', headline: 'You are credited on a published story', body: expect.stringContaining('"Clinic opens"') })
