@@ -208,6 +208,13 @@ export const ADMIN_ACTIONS = Object.freeze({
   // Insights
   list_search_logs: A(['searches']),
 
+  // Feed ranking (writes go through service-role database functions that re-check the permission)
+  get_feed_ranking: A(['feed_ranking']),
+  save_feed_ranking: A(['feed_ranking']),
+  restore_feed_ranking: A(['feed_ranking']),
+  update_distribution_experiment: A(['feed_ranking']),
+  get_distribution_experiment_stats: A(['feed_ranking']),
+
   // Administration
   list_audit_logs: A(['audit_log']),
   list_staff: A(['teams']),

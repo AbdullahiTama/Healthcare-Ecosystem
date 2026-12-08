@@ -9,6 +9,7 @@ import { applyWithdrawalResult } from '../_lib/withdrawalEffects.js'
 import { isKnownAction, sanitizePermissionInput, SUPER_ADMIN_ROLE } from '../../src/modules/admin/lib/adminAccess.js'
 import { canAdvanceOrder, FULFILMENT_RANK } from '../../src/modules/admin/lib/orderFulfilment.js'
 import { POST_EDIT_COLUMNS, sameVersion, validatePostEdit } from '../../src/modules/admin/lib/postEdit.js'
+import { effectiveConfig, REASON_RANGE, validateExperimentUpdate, validateRankingConfig } from '../../src/modules/admin/lib/feedRankingRules.js'
 
 // A search term is interpolated into a PostgREST `.or(...)` filter string, whose grammar treats `,` `(` `)` and `.`
 // as structure. A raw term could therefore append an OR branch (or a whole extra condition) and read past the
@@ -2119,6 +2120,164 @@ async function handleRequest(req, res) {
   }
 
   // ---- Audit log ----
+
+  // --- Feed ranking ---
+  // Needs `feed_ranking` (ADMIN_ACTIONS). Reads use the service role; every write goes through a database function that
+  // only the service role can call and that re-checks `feed_ranking` against admin_users + role permissions, validates,
+  // saves weights, diversity and pools in one transaction, records a version and writes the audit row. The rules (keys,
+  // ranges) come from the feed engine via src/modules/admin/lib/feedRankingRules.js and are checked here first.
+  // supabase/migrations/carefind_20270310_feed_ranking_admin.sql. profiles.is_admin plays no part.
+  const FEED_MIGRATION_PENDING = 'Feed ranking changes need a database update that has not been applied yet. The settings are read-only until it is.'
+  const isMissingRelation = (e) => e?.code === '42P01' || e?.code === 'PGRST205'
+  const isMissingFunction = (e) => e?.code === '42883' || e?.code === 'PGRST202'
+  const EXPERIMENT_KEY_RE = /^[A-Za-z0-9_-]{1,80}$/
+  const isVersionId = (v) => Number.isSafeInteger(v) && v > 0
+
+  // Messages raised by those functions are written for the admin (see the migration); anything else is logged and
+  // replaced with a generic message.
+  function sendFeedRankingError(error, what) {
+    const code = error?.code || ''
+    const message = error?.message || ''
+    let out
+    if (isMissingFunction(error)) out = { status: 503, error: FEED_MIGRATION_PENDING, code: 'migration_pending' }
+    else if (code === '42501') out = { status: 403, error: 'Your admin role does not allow changing the feed ranking.' }
+    else if (code === 'P0002') out = { status: 404, error: message || 'Not found.' }
+    else if (code === 'P0001' && /changed since you opened it/i.test(message)) out = { status: 409, error: message, code: 'stale' }
+    else if (code === 'P0001' || code === '22023') out = { status: 400, error: message }
+    else {
+      console.error(`[admin-auth] ${what} failed:`, code, message)
+      out = { status: 500, error: 'This could not be completed. Try again, and if it keeps failing, contact an operator.' }
+    }
+    return res.status(out.status).json(out.code ? { error: out.error, code: out.code } : { error: out.error })
+  }
+
+  async function readFeedRankingRows() {
+    const [cfg, pools] = await Promise.all([
+      supabase.from('feed_ranking_config').select('key, label, description, value, updated_at'),
+      supabase.from('candidate_generation_pools').select('pool, label, enabled, priority, limit_count, description, updated_at'),
+    ])
+    if (cfg.error || pools.error) return { error: cfg.error || pools.error }
+    return { configRows: cfg.data || [], poolRows: pools.data || [] }
+  }
+
+  if (action === 'get_feed_ranking') {
+    const [rows, experiments, versions] = await Promise.all([
+      readFeedRankingRows(),
+      supabase.from('content_distribution_experiments')
+        .select('key, label, description, enabled, rollout_pct, variant, config, start_at, end_at, updated_at').order('key'),
+      supabase.from('feed_ranking_config_versions')
+        .select('id, saved_by, reason, restored_from, created_at').order('id', { ascending: false }).limit(20),
+    ])
+    if (rows.error) return serviceFailure(rows.error)
+
+    // The version history exists once the migration is applied. Before that the screen is read-only; if the history
+    // cannot be read for another reason, saving is blocked too (the current version would be unknown).
+    let migrationPending = false
+    let historyUnavailable = false
+    let history = []
+    if (versions.error) {
+      if (isMissingRelation(versions.error)) migrationPending = true
+      else {
+        console.error('[admin-auth] get_feed_ranking history failed:', versions.error.code || '', versions.error.message)
+        historyUnavailable = true
+      }
+    } else history = versions.data || []
+    const saverIds = [...new Set(history.map((v) => v.saved_by).filter(Boolean))]
+    if (saverIds.length) {
+      const { data: admins, error: namesError } = await supabase.from('admin_users').select('id, full_name, email').in('id', saverIds)
+      if (namesError) console.error('[admin-auth] get_feed_ranking names failed:', namesError.message)
+      const names = Object.fromEntries((admins || []).map((a) => [a.id, a.full_name || a.email]))
+      history = history.map((v) => ({ ...v, saved_by_name: v.saved_by ? names[v.saved_by] || null : null }))
+    }
+
+    const effective = effectiveConfig(rows)
+    const stamps = [...rows.configRows, ...rows.poolRows].map((r) => r.updated_at).filter(Boolean).sort()
+    return res.status(200).json({
+      data: {
+        weights: effective.weights,
+        diversity: effective.diversity,
+        pools: effective.pools,
+        ignored: effective.ignored,
+        lastChangedAt: stamps.length ? stamps[stamps.length - 1] : null,
+        currentVersion: history.length ? history[0].id : null,
+        history,
+        historyUnavailable,
+        migrationPending,
+        experiments: experiments.error ? null : experiments.data || [],
+        experimentsUnavailable: Boolean(experiments.error),
+      },
+    })
+  }
+
+  if (action === 'save_feed_ranking') {
+    const { config, expectedVersion, reason } = body
+    if (!Object.prototype.hasOwnProperty.call(body, 'expectedVersion') || (expectedVersion !== null && !isVersionId(expectedVersion))) {
+      return res.status(400).json({ error: 'expectedVersion is required (null before the first save).' })
+    }
+    const checked = validateRankingConfig(config)
+    if (!checked.ok) return res.status(400).json({ error: 'Some settings are not valid.', fields: checked.errors })
+    const why = typeof reason === 'string' ? reason.trim() : ''
+    if (why.length < REASON_RANGE.min || why.length > REASON_RANGE.max) {
+      return res.status(400).json({ error: `Say why you are changing the ranking (${REASON_RANGE.min} to ${REASON_RANGE.max} characters).` })
+    }
+    // Before the first save, record the configuration the feed runs with now, so the first save can be undone.
+    let baseline = null
+    if (expectedVersion === null) {
+      const rows = await readFeedRankingRows()
+      if (rows.error) return serviceFailure(rows.error)
+      const e = effectiveConfig(rows)
+      baseline = { weights: e.weights, diversity: e.diversity, pools: e.pools }
+    }
+    const { data, error } = await supabase.rpc('admin_save_feed_ranking', {
+      p_admin_id: admin.id,
+      p_weights: checked.value.weights,
+      p_diversity: checked.value.diversity,
+      p_pools: checked.value.pools,
+      p_expected_version: expectedVersion,
+      p_reason: why,
+      p_baseline: baseline,
+    })
+    if (error) return sendFeedRankingError(error, 'save_feed_ranking')
+    return res.status(200).json({ success: true, data })
+  }
+
+  if (action === 'restore_feed_ranking') {
+    const { versionId, expectedVersion, reason } = body
+    if (!isVersionId(versionId) || !isVersionId(expectedVersion)) return res.status(400).json({ error: 'versionId and expectedVersion are required.' })
+    const why = typeof reason === 'string' ? reason.trim() : ''
+    if (why.length < REASON_RANGE.min || why.length > REASON_RANGE.max) {
+      return res.status(400).json({ error: `Say why you are restoring this version (${REASON_RANGE.min} to ${REASON_RANGE.max} characters).` })
+    }
+    const { data, error } = await supabase.rpc('admin_restore_feed_ranking', {
+      p_admin_id: admin.id, p_version_id: versionId, p_expected_version: expectedVersion, p_reason: why,
+    })
+    if (error) return sendFeedRankingError(error, 'restore_feed_ranking')
+    return res.status(200).json({ success: true, data })
+  }
+
+  if (action === 'update_distribution_experiment') {
+    const { key, enabled, rolloutPct, expectedUpdatedAt } = body
+    if (typeof key !== 'string' || !EXPERIMENT_KEY_RE.test(key)) return res.status(400).json({ error: 'A valid experiment key is required.' })
+    if (typeof expectedUpdatedAt !== 'string' || Number.isNaN(Date.parse(expectedUpdatedAt))) {
+      return res.status(400).json({ error: 'expectedUpdatedAt is required.' })
+    }
+    const checked = validateExperimentUpdate({ enabled, rolloutPct })
+    if (!checked.ok) return res.status(400).json({ error: checked.error })
+    const { data, error } = await supabase.rpc('admin_set_distribution_experiment', {
+      p_admin_id: admin.id, p_key: key, p_enabled: checked.value.enabled, p_rollout_pct: checked.value.rolloutPct,
+      p_expected_updated_at: expectedUpdatedAt,
+    })
+    if (error) return sendFeedRankingError(error, 'update_distribution_experiment')
+    return res.status(200).json({ success: true, data })
+  }
+
+  if (action === 'get_distribution_experiment_stats') {
+    const { key } = body
+    if (typeof key !== 'string' || !EXPERIMENT_KEY_RE.test(key)) return res.status(400).json({ error: 'A valid experiment key is required.' })
+    const { data, error } = await supabase.rpc('admin_distribution_experiment_stats', { p_admin_id: admin.id, p_key: key })
+    if (error) return sendFeedRankingError(error, 'get_distribution_experiment_stats')
+    return res.status(200).json({ data: data || [] })
+  }
 
   if (action === 'list_audit_logs') {
     const { target_type: filterTarget, dateFrom, dateTo } = body
