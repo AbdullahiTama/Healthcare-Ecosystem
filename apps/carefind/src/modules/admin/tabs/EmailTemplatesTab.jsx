@@ -1,21 +1,20 @@
+// Custom email templates (/api/email-templates) and read-only previews of the system templates.
+//
+// A failed load shows its own error and Retry instead of an empty list. Editing loads the full template first (the
+// list carries only its summary) and saves against the version it loaded, so a stale editor cannot overwrite a newer
+// save. Previews render in a sandboxed frame: template HTML is written by staff and must never run script in the admin
+// console. Validation uses the same rules as the server (lib/emailTemplateRules.js).
 import { useState, useEffect, useCallback } from 'react'
 import { theme } from '../../../styles/theme'
 import { Card, Button, Empty, Input, Select, Modal } from '@care-ecosystem/design-system/components/ui'
-import { AdminPageHeader, AdminSection, timeAgo } from '../ui'
+import { AdminPageHeader, AdminSection, Notice, QueryError, RefreshButton, timeAgo } from '../ui'
+import { EMAIL_TEMPLATE_CATEGORIES as CATEGORIES, isEmailAddress, slugify, validateEmailTemplate } from '../lib/emailTemplateRules.js'
 import {
   Mail, Plus, Trash2, Edit3, Eye, Send, ArrowLeft, Loader2,
   ToggleLeft, ToggleRight, Check, AlertCircle,
 } from 'lucide-react'
 import { ConfirmDialog } from '../../../components/ui'
 import { getAdminAuthorizationHeader } from '../adminApi'
-
-const CATEGORIES = [
-  { value: 'general', label: 'General' },
-  { value: 'order', label: 'Order' },
-  { value: 'auth', label: 'Authentication' },
-  { value: 'notification', label: 'Notification' },
-  { value: 'marketing', label: 'Marketing' },
-]
 
 const CATEGORY_COLORS = {
   general: { bg: theme.gray100, text: theme.gray600 },
@@ -39,18 +38,26 @@ async function callEmailTemplates(action, payload = {}) {
     },
     body: JSON.stringify({ action, ...payload }),
   })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error || 'Request failed')
-  return data
+  let data = null
+  try { data = await res.json() } catch { data = null }
+  if (!res.ok) {
+    throw Object.assign(new Error(data?.error || `The server could not complete the request (${res.status}).`), { status: res.status, code: data?.code, field: data?.field, current: data?.current })
+  }
+  return data || {}
 }
 
-function slugify(text) {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
-}
+// A sandbox with no permissions: no script, no forms, no same-origin access to the admin console.
+const PREVIEW_SANDBOX = ''
+const FORM_GRID = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: theme.space[5] }
 
 export default function EmailTemplatesTab({ showToast }) {
   const [templates, setTemplates] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+  const [systemError, setSystemError] = useState(null)
+  const [opening, setOpening] = useState(null)
+  const [fieldError, setFieldError] = useState(null)
+  const [conflict, setConflict] = useState(null)
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState({ ...EMPTY_FORM })
   const [saving, setSaving] = useState(false)
@@ -74,39 +81,53 @@ export default function EmailTemplatesTab({ showToast }) {
   const [systemTestKey, setSystemTestKey] = useState(null)
 
   const loadTemplates = useCallback(async () => {
+    setLoadError(null)
     try {
       const { data } = await callEmailTemplates('list')
       setTemplates(data || [])
     } catch (err) {
-      showToast(`Failed to load templates: ${err.message}`, { type: 'error' })
+      console.error('[admin] email templates failed to load:', err)
+      setLoadError(err)
     } finally {
       setLoading(false)
     }
-  }, [showToast])
+  }, [])
 
   const loadSystemTemplates = useCallback(async () => {
+    setSystemError(null)
     try {
       const { data } = await callEmailTemplates('list_system')
       setSystemTemplates(data || [])
     } catch (err) {
-      showToast(`Failed to load system templates: ${err.message}`, { type: 'error' })
+      console.error('[admin] system email templates failed to load:', err)
+      setSystemError(err)
     } finally {
       setSystemLoading(false)
     }
-  }, [showToast])
+  }, [])
 
   useEffect(() => { loadTemplates() }, [loadTemplates])
   useEffect(() => { loadSystemTemplates() }, [loadSystemTemplates])
+
+  const [refreshing, setRefreshing] = useState(false)
+  async function refreshAll() {
+    setRefreshing(true)
+    try { await Promise.all([loadTemplates(), loadSystemTemplates()]) } finally { setRefreshing(false) }
+  }
 
   function startCreate() {
     setEditing({ isNew: true })
     setForm({ ...EMPTY_FORM })
     setSlugManual(false)
     setJsonError('')
+    setFieldError(null)
+    setConflict(null)
   }
 
-  function startEdit(tpl) {
+  function fillForm(tpl) {
     setEditing(tpl)
+    setFieldError(null)
+    setConflict(null)
     setForm({
       name: tpl.name || '',
       slug: tpl.slug || '',
@@ -120,10 +141,31 @@ export default function EmailTemplatesTab({ showToast }) {
     setJsonError('')
   }
 
+  // The list holds only a summary, so the full template (body, variables, version) is loaded before editing.
+  async function startEdit(tpl) {
+    setOpening(tpl.id)
+    try {
+      const { data } = await callEmailTemplates('get', { id: tpl.id })
+      fillForm(data)
+    } catch (err) {
+      showToast(`The template could not be opened: ${err.message}`, { type: 'error' })
+      if (err.status === 404) loadTemplates()
+    } finally {
+      setOpening(null)
+    }
+  }
+
+  async function loadLatest() {
+    if (!editing?.id) return
+    await startEdit(editing)
+  }
+
   function cancelEdit() {
     setEditing(null)
     setForm({ ...EMPTY_FORM })
     setJsonError('')
+    setFieldError(null)
+    setConflict(null)
   }
 
   function updateField(field, value) {
@@ -137,59 +179,62 @@ export default function EmailTemplatesTab({ showToast }) {
   }
 
   async function saveTemplate() {
-    if (!form.name.trim() || !form.slug.trim() || !form.subject.trim() || !form.html_body.trim()) {
-      showToast('Name, slug, subject and HTML body are required', { type: 'warning' })
-      return
-    }
     let parsedVars = []
     try {
       parsedVars = JSON.parse(form.variables || '[]')
-      if (!Array.isArray(parsedVars)) throw new Error('Variables must be a JSON array')
     } catch (err) {
-      setJsonError(`Invalid variables JSON: ${err.message}`)
+      setJsonError(`Variables are not valid JSON: ${err.message}`)
       return
     }
+    const fields = {
+      name: form.name,
+      slug: form.slug,
+      subject: form.subject,
+      html_body: form.html_body,
+      variables: parsedVars,
+      category: form.category,
+      ...(editing?.isNew ? {} : { is_active: form.is_active }),
+    }
+    const v = validateEmailTemplate(fields)
+    if (!v.ok) {
+      if (v.field === 'variables') setJsonError(v.error)
+      else setFieldError({ field: v.field, message: v.error })
+      return
+    }
+    setFieldError(null)
+    setConflict(null)
     setSaving(true)
     try {
       if (editing?.isNew) {
-        await callEmailTemplates('create', {
-          name: form.name.trim(),
-          slug: form.slug.trim(),
-          subject: form.subject.trim(),
-          html_body: form.html_body,
-          variables: parsedVars,
-          category: form.category,
-        })
+        await callEmailTemplates('create', v.row)
         showToast('Template created', { type: 'success' })
       } else {
-        await callEmailTemplates('update', {
-          id: editing.id,
-          name: form.name.trim(),
-          slug: form.slug.trim(),
-          subject: form.subject.trim(),
-          html_body: form.html_body,
-          variables: parsedVars,
-          category: form.category,
-          is_active: form.is_active,
-        })
-        showToast('Template updated', { type: 'success' })
+        const res = await callEmailTemplates('update', { id: editing.id, expectedUpdatedAt: editing.updated_at, ...v.row })
+        showToast(res.unchanged ? 'No changes to save' : 'Template saved', { type: res.unchanged ? 'info' : 'success' })
       }
       cancelEdit()
       loadTemplates()
     } catch (err) {
-      showToast(`Save failed: ${err.message}`, { type: 'error' })
+      if (err.status === 409 && err.code === 'stale') setConflict(err.message)
+      else if (err.field && err.field !== 'variables') setFieldError({ field: err.field, message: err.message })
+      else if (err.field === 'variables') setJsonError(err.message)
+      else showToast(`The template was not saved: ${err.message}`, { type: 'error' })
     } finally {
       setSaving(false)
     }
   }
 
+  const [toggling, setToggling] = useState(null)
   async function toggleActive(tpl) {
+    setToggling(tpl.id)
     try {
-      await callEmailTemplates('update', { id: tpl.id, is_active: !tpl.is_active })
-      showToast(tpl.is_active ? 'Template deactivated' : 'Template activated', { type: 'success' })
-      loadTemplates()
+      await callEmailTemplates('update', { id: tpl.id, expectedUpdatedAt: tpl.updated_at, is_active: !tpl.is_active })
+      showToast(tpl.is_active ? 'Template turned off' : 'Template turned on', { type: 'success' })
     } catch (err) {
-      showToast(`Failed: ${err.message}`, { type: 'error' })
+      showToast(err.status === 409 ? 'This template was changed by someone else. The list has been refreshed; try again.' : `The template was not changed: ${err.message}`, { type: 'error' })
+    } finally {
+      setToggling(null)
+      loadTemplates()
     }
   }
 
@@ -202,11 +247,11 @@ export default function EmailTemplatesTab({ showToast }) {
     try {
       await callEmailTemplates('delete', { id: deleteConfirm.id })
       showToast('Template deleted', { type: 'success' })
-      loadTemplates()
     } catch (err) {
-      showToast(`Delete failed: ${err.message}`, { type: 'error' })
+      showToast(`The template was not deleted: ${err.message}`, { type: 'error' })
     } finally {
       setDeleteConfirm(null)
+      loadTemplates()
     }
   }
 
@@ -215,9 +260,7 @@ export default function EmailTemplatesTab({ showToast }) {
     try {
       let parsedVars = []
       try { parsedVars = JSON.parse(form.variables || '[]') } catch { parsedVars = [] }
-      const payload = editing?.isNew
-        ? { html_body: form.html_body, variables: parsedVars }
-        : { id: editing.id, html_body: form.html_body, variables: parsedVars }
+      const payload = { html_body: form.html_body, variables: parsedVars }
       const { html, sampleVariables } = await callEmailTemplates('preview', payload)
       setPreviewHtml(html)
       setPreviewVars(sampleVariables)
@@ -234,14 +277,15 @@ export default function EmailTemplatesTab({ showToast }) {
   }
 
   async function sendTest() {
-    if (!testEmail.trim()) return
+    if (!isEmailAddress(testEmail)) {
+      showToast('Enter a valid email address.', { type: 'warning' })
+      return
+    }
     setTestSending(true)
     try {
       let parsedVars = []
       try { parsedVars = JSON.parse(form.variables || '[]') } catch { parsedVars = [] }
-      const payload = editing?.isNew
-        ? { html_body: form.html_body, variables: parsedVars, to: testEmail.trim() }
-        : { id: editing.id, html_body: form.html_body, variables: parsedVars, to: testEmail.trim() }
+      const payload = { html_body: form.html_body, variables: parsedVars, subject: form.subject.trim() || 'Test Email', to: testEmail.trim(), ...(editing?.isNew ? {} : { id: editing.id }) }
       const result = await callEmailTemplates('send_test', payload)
       if (result.success) {
         showToast(`Test email sent to ${testEmail}`, { type: 'success' })
@@ -274,7 +318,11 @@ export default function EmailTemplatesTab({ showToast }) {
   }
 
   async function sendSystemTest() {
-    if (!systemTestEmail.trim() || !systemTestKey) return
+    if (!systemTestKey) return
+    if (!isEmailAddress(systemTestEmail)) {
+      showToast('Enter a valid email address.', { type: 'warning' })
+      return
+    }
     setSystemTestSending(true)
     try {
       const result = await callEmailTemplates('send_test_system', { key: systemTestKey, to: systemTestEmail.trim() })
@@ -325,21 +373,28 @@ export default function EmailTemplatesTab({ showToast }) {
           </Button>
         </AdminPageHeader>
 
+        {conflict && (
+          <Notice tone="warning" title="Someone else saved this template" action={<Button variant="secondary" size="sm" onClick={loadLatest}>Load the latest version</Button>} style={{ marginBottom: theme.space[4] }}>
+            {conflict} Loading the latest version replaces your unsaved changes.
+          </Notice>
+        )}
+
         <AdminSection title="Template Details">
           <div style={{ display: 'flex', flexDirection: 'column', gap: theme.space[5] }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: theme.space[5] }}>
-              <Input label="Template Name" value={form.name} onChange={v => updateField('name', v)} placeholder="e.g. Order Confirmation" />
+            <div style={FORM_GRID}>
+              <Input label="Template Name" value={form.name} onChange={v => updateField('name', v)} placeholder="e.g. Order Confirmation" error={fieldError?.field === 'name' ? fieldError.message : undefined} />
               <Input
                 label="Slug"
                 value={form.slug}
                 onChange={v => { setSlugManual(true); updateField('slug', v) }}
                 placeholder="e.g. order_confirmation"
                 helperText="Unique identifier, created automatically from the name."
+                error={fieldError?.field === 'slug' ? fieldError.message : undefined}
               />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: theme.space[5] }}>
-              <Input label="Subject Line" value={form.subject} onChange={v => updateField('subject', v)} placeholder="e.g. Your order #{{order_ref}} is confirmed" />
-              <Select label="Category" value={form.category} onChange={v => updateField('category', v)} options={CATEGORIES} />
+            <div style={FORM_GRID}>
+              <Input label="Subject Line" value={form.subject} onChange={v => updateField('subject', v)} placeholder="e.g. Your order #{{order_ref}} is confirmed" error={fieldError?.field === 'subject' ? fieldError.message : undefined} />
+              <Select label="Category" value={form.category} onChange={v => updateField('category', v)} options={CATEGORIES} error={fieldError?.field === 'category' ? fieldError.message : undefined} />
             </div>
           </div>
         </AdminSection>
@@ -347,6 +402,9 @@ export default function EmailTemplatesTab({ showToast }) {
         <AdminSection title="HTML Body" subtitle="Use {{variable_name}} for substitution, {{{raw_html}}} for unescaped content">
           <div style={{ position: 'relative' }}>
             <textarea
+              aria-label="HTML body"
+              aria-invalid={fieldError?.field === 'html_body' || undefined}
+              aria-describedby={fieldError?.field === 'html_body' ? 'tpl-html-error' : undefined}
               value={form.html_body}
               onChange={e => updateField('html_body', e.target.value)}
               placeholder="<div style='font-family: sans-serif;'>\n  <h1>Hello {{name}}</h1>\n  <p>Your order {{order_ref}} is confirmed.</p>\n</div>"
@@ -358,11 +416,19 @@ export default function EmailTemplatesTab({ showToast }) {
               }}
               spellCheck={false}
             />
+            {fieldError?.field === 'html_body' && (
+              <div id="tpl-html-error" role="alert" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, color: theme.danger, fontSize: theme.type.bodySm.size }}>
+                <AlertCircle size={14} aria-hidden="true" /> {fieldError.message}
+              </div>
+            )}
           </div>
         </AdminSection>
 
         <AdminSection title="Variables" subtitle="JSON array of {name, description, example} objects">
           <textarea
+            aria-label="Variables (JSON)"
+            aria-invalid={Boolean(jsonError) || undefined}
+            aria-describedby={jsonError ? 'tpl-vars-error' : undefined}
             value={form.variables}
             onChange={e => { updateField('variables', e.target.value); setJsonError('') }}
             placeholder={'[\n  { "name": "order_ref", "description": "Order reference number", "example": "CF-2026-001" },\n  { "name": "customer_name", "description": "Customer full name", "example": "John Doe" }\n]'}
@@ -375,8 +441,8 @@ export default function EmailTemplatesTab({ showToast }) {
             spellCheck={false}
           />
           {jsonError && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, color: theme.danger, fontSize: theme.type.bodySm.size }}>
-              <AlertCircle size={14} /> {jsonError}
+            <div id="tpl-vars-error" role="alert" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, color: theme.danger, fontSize: theme.type.bodySm.size }}>
+              <AlertCircle size={14} aria-hidden="true" /> {jsonError}
             </div>
           )}
         </AdminSection>
@@ -384,6 +450,8 @@ export default function EmailTemplatesTab({ showToast }) {
         {!editing.isNew && (
           <AdminSection title="Status">
             <button
+              type="button"
+              aria-pressed={form.is_active}
               onClick={() => updateField('is_active', !form.is_active)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none',
@@ -422,6 +490,7 @@ export default function EmailTemplatesTab({ showToast }) {
           )}
           <div style={{ border: `1px solid ${theme.border}`, borderRadius: theme.radius.md, overflow: 'hidden' }}>
             <iframe
+              sandbox={PREVIEW_SANDBOX}
               srcDoc={previewHtml || ''}
               title="Email preview"
               style={{ width: '100%', height: 500, border: 'none' }}
@@ -448,12 +517,19 @@ export default function EmailTemplatesTab({ showToast }) {
     <div>
       <AdminPageHeader
         title="Email Templates"
-        subtitle={`${templates.length} template${templates.length !== 1 ? 's' : ''} configured`}
+        subtitle={loadError ? 'Custom templates are unavailable right now' : `${templates.length} custom template${templates.length !== 1 ? 's' : ''}`}
       >
+        <RefreshButton busy={refreshing} onClick={refreshAll} />
         <Button variant="primary" size="md" leftIcon={<Plus size={16} />} onClick={startCreate}>
           New Template
         </Button>
       </AdminPageHeader>
+
+      {systemError && (
+        <AdminSection title="System Templates">
+          <QueryError error={systemError} onRetry={loadSystemTemplates} prefix="System templates could not be loaded." />
+        </AdminSection>
+      )}
 
       {systemTemplates.length > 0 && (
         <AdminSection>
@@ -519,7 +595,11 @@ export default function EmailTemplatesTab({ showToast }) {
         </div>
       ) : null}
 
-      {templates.length === 0 ? (
+      {loadError ? (
+        <AdminSection title="Custom Templates">
+          <QueryError error={loadError} onRetry={loadTemplates} prefix="Custom templates could not be loaded." />
+        </AdminSection>
+      ) : templates.length === 0 ? (
         <AdminSection>
           <Empty
             icon={<Mail size={40} strokeWidth={1.5} />}
@@ -579,16 +659,16 @@ export default function EmailTemplatesTab({ showToast }) {
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[2] }}>
-                    <Button variant="ghost" size="sm" onClick={() => toggleActive(tpl)} title={tpl.is_active ? 'Deactivate' : 'Activate'}>
+                    <Button variant="ghost" size="sm" onClick={() => toggleActive(tpl)} disabled={toggling === tpl.id} title={tpl.is_active ? 'Turn off' : 'Turn on'} aria-label={`${tpl.is_active ? 'Turn off' : 'Turn on'} template ${tpl.name}`}>
                       {tpl.is_active
                         ? <ToggleRight size={18} color={theme.success} />
                         : <ToggleLeft size={18} color={theme.gray400} />
                       }
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => startEdit(tpl)} leftIcon={<Edit3 size={14} />}>
-                      Edit
+                    <Button variant="ghost" size="sm" onClick={() => startEdit(tpl)} disabled={opening === tpl.id} leftIcon={<Edit3 size={14} />} aria-label={`Edit template ${tpl.name}`}>
+                      {opening === tpl.id ? 'Opening…' : 'Edit'}
                     </Button>
-                    <Button variant="danger" size="sm" onClick={() => requestDelete(tpl)} leftIcon={<Trash2 size={14} />}>
+                    <Button variant="danger" size="sm" onClick={() => requestDelete(tpl)} leftIcon={<Trash2 size={14} />} aria-label={`Delete template ${tpl.name}`}>
                       Delete
                     </Button>
                   </div>
@@ -611,6 +691,7 @@ export default function EmailTemplatesTab({ showToast }) {
           )}
           <div style={{ border: `1px solid ${theme.border}`, borderRadius: theme.radius.md, overflow: 'hidden' }}>
             <iframe
+              sandbox={PREVIEW_SANDBOX}
               srcDoc={systemPreviewHtml || ''}
               title="System template preview"
               style={{ width: '100%', height: 500, border: 'none' }}

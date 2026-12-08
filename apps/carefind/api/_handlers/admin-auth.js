@@ -1583,6 +1583,9 @@ async function handleRequest(req, res) {
   // permission, and each reports its own failure: { value } or { error } — a failed source is never shown as 0.
   if (action === 'get_dashboard_summary') {
     const head = (table) => supabase.from(table).select('id', { count: 'exact', head: true })
+    // "Last 7 days" counts are rows created in that window that still exist: a plain count from created_at, never a
+    // projected trend. Rows deleted since are not counted, and the labels say "added", not "growth".
+    const weekAgo = new Date(Date.now() - 7 * 24 * 3600000).toISOString()
     const defs = [
       ['users_total', 'users', () => head('profiles')],
       ['verified_professionals', 'users', () => head('profiles').eq('is_verified', true)],
@@ -1601,6 +1604,9 @@ async function handleRequest(req, res) {
       ['withdrawals_in_flight', 'withdrawals', () => head('withdrawal_requests').in('status', ['reserved', 'processing'])],
       ['withdrawals_stuck', 'withdrawals', () => head('withdrawal_requests').in('status', ['reserved', 'processing']).lt('created_at', new Date(Date.now() - 24 * 3600000).toISOString())],
       ['open_reconciliation_findings', 'reconciliation', () => head('reconciliation_findings').eq('status', 'open')],
+      ['users_joined_7d', 'users', () => head('profiles').gte('created_at', weekAgo)],
+      ['posts_7d', 'posts', () => head('posts').gte('created_at', weekAgo)],
+      ['businesses_added_7d', 'businesses', () => head('businesses').is('deleted_at', null).gte('created_at', weekAgo)],
     ]
     const allowed = defs.filter(([, key]) => permissions?.[key] === true)
     const results = await Promise.all(allowed.map(async ([metric, , run]) => {
@@ -1616,7 +1622,7 @@ async function handleRequest(req, res) {
         return [metric, { error: 'unavailable' }]
       }
     }))
-    return res.status(200).json({ metrics: Object.fromEntries(results), generatedAt: new Date().toISOString() })
+    return res.status(200).json({ metrics: Object.fromEntries(results), generatedAt: new Date().toISOString(), windowStart: weekAgo })
   }
 
   // --------------------------------------------------------------------

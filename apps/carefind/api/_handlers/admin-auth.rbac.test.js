@@ -200,6 +200,21 @@ describe('dashboard summary only computes what the role may see', () => {
     expect(tablesTouched()).not.toContain('profiles')
   })
 
+  it('counts the last 7 days from created_at, gated by the same section permission', async () => {
+    asCustomRole({ posts: true })
+    h.tables.posts = (ops) => ({ count: ops.some(([m]) => m === 'gte') ? 5 : 80, error: null })
+    const before = Date.now()
+    const r = await call('get_dashboard_summary')
+    expect(r.body.metrics).toEqual({ posts_total: { value: 80 }, posts_7d: { value: 5 } })
+    const weekly = h.calls.find((c) => c.table === 'posts' && c.ops.some(([m]) => m === 'gte'))
+    const [, column, since] = weekly.ops.find(([m]) => m === 'gte')
+    expect(column).toBe('created_at')
+    expect(Math.abs(before - 7 * 24 * 3600000 - Date.parse(since))).toBeLessThan(5000)
+    expect(r.body.windowStart).toBe(since)
+    expect(tablesTouched()).not.toContain('profiles')
+    expect(tablesTouched()).not.toContain('businesses')
+  })
+
   it('reports a failed source as unavailable, never as 0', async () => {
     h.tables.profiles = { count: null, error: { message: 'timeout' } }
     const r = await call('get_dashboard_summary')

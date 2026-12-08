@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
-import { ShieldCheck, RefreshCw, Play } from 'lucide-react'
+import { ShieldCheck, Play } from 'lucide-react'
 import { Card, Empty, Loading, ErrorState } from '@care-ecosystem/design-system/components/ui'
-import { AdminPageHeader } from '../ui'
+import { AdminPageHeader, RefreshButton } from '../ui'
 import { callAdminAuth } from '../adminApi'
 
 // What the money checks found (reconciliation_findings). The server runs the checks and keeps the findings; a person can
@@ -84,9 +84,7 @@ export default function ReconciliationTab({ showToast }) {
     <div>
       <AdminPageHeader title="Money Checks" subtitle="Differences found between our books, the payment engines and Paystack">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" onClick={() => load(status)} disabled={loading} aria-label="Refresh findings" style={btn()}>
-            <RefreshCw size={12} /> Refresh
-          </button>
+          <RefreshButton busy={loading} onClick={() => load(status)} label="Refresh findings" />
           <button type="button" onClick={runNow} disabled={running} style={btn(true)}>
             <Play size={12} /> {running ? 'Running…' : 'Run checks now'}
           </button>

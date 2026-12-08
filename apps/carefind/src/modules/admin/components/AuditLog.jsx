@@ -2,11 +2,11 @@
 // Filters are applied by the server, so a filter searches the whole log rather than the newest rows that happened to
 // be loaded, and a failed load says so instead of showing an empty log.
 import { useState } from 'react'
-import { RefreshCw } from 'lucide-react'
-import { Button, DataTable, Select } from '../../../components/ui'
+import { DataTable, Select } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, DateRange, timeAgo } from '../ui'
-import { useAdminQuery } from '../hooks/useAdminQuery.js'
+import { AdminPageHeader, DateRange, RefreshButton, timeAgo } from '../ui'
+import { useAdminQuery, describeQueryError } from '../hooks/useAdminQuery.js'
+import { actionLabel, targetLabel } from '../lib/auditFormat.js'
 
 const AREAS = [
   { value: 'user', label: 'User accounts' },
@@ -26,8 +26,6 @@ const AREAS = [
   { value: 'team', label: 'Teams' },
 ]
 const LIMITS = [100, 250, 500]
-
-const words = (s) => String(s || '').replace(/[._]/g, ' ')
 
 function Change({ before, after }) {
   const fmt = (v) => (v == null ? null : JSON.stringify(v))
@@ -55,15 +53,15 @@ export default function AuditLog() {
   const columns = [
     { key: 'created_at', label: 'When', render: (r) => <span title={new Date(r.created_at).toLocaleString()}>{timeAgo(r.created_at)}</span>, sortable: true },
     { key: 'actor_name', label: 'Who', sortable: true },
-    { key: 'action', label: 'Action', render: (r) => <span style={{ fontWeight: 700, textTransform: 'capitalize' }}>{words(r.action)}</span>, sortable: true },
-    { key: 'target', label: 'Target', render: (r) => <span style={{ fontSize: 12, color: theme.textMid }}>{words(r.target_table)} · <code>{String(r.target_id || '').slice(0, 8)}</code></span> },
+    { key: 'action', label: 'Action', render: (r) => <span style={{ fontWeight: 700 }}>{actionLabel(r.action)}</span>, sortable: true },
+    { key: 'target', label: 'Target', render: (r) => <span style={{ fontSize: 12, color: theme.textMid }}>{targetLabel(r.target_table, r.target_id)}</span> },
     { key: 'change', label: 'Change', render: (r) => <Change before={r.before} after={r.after} /> },
   ]
 
   return (
     <div>
-      <AdminPageHeader title="Audit log" subtitle={rows.length >= limit ? `The latest ${limit} matching actions` : `${rows.length} matching action${rows.length === 1 ? '' : 's'}`}>
-        <Button variant="ghost" onClick={() => refetch()} disabled={isFetching}><RefreshCw size={14} aria-hidden="true" /> {isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+      <AdminPageHeader title="Audit log" subtitle={isLoading ? 'Loading the latest actions…' : rows.length >= limit ? `The latest ${limit} matching actions` : `${rows.length} matching action${rows.length === 1 ? '' : 's'}`}>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
 
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 16 }}>
@@ -82,7 +80,7 @@ export default function AuditLog() {
         rows={rows}
         columns={columns}
         loading={isLoading}
-        error={error ? `The audit log could not be loaded. ${error.message}` : null}
+        error={error ? `The audit log could not be loaded. ${describeQueryError(error).message}` : null}
         onRetry={() => refetch()}
         pageSize={25}
         empty={<div style={{ padding: 40, textAlign: 'center', color: theme.textMid }}>{filtered ? 'No actions match these filters.' : 'No admin actions have been recorded yet.'}</div>}
