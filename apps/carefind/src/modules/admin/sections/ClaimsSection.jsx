@@ -2,10 +2,9 @@
 // approved and makes the business visible on CareFind. It does not move ownership of the listing; the consequence text
 // says exactly that, so a reviewer does not expect more than happens. Only a pending claim can be decided.
 import { useState } from 'react'
-import { RefreshCw } from 'lucide-react'
 import { Button, DataTable, Empty, Pill } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, FilterPills, timeAgo } from '../ui'
+import { AdminPageHeader, FilterPills, timeAgo, RefreshButton } from '../ui'
 import { useAdmin } from '../AdminContext.jsx'
 import { useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
 
@@ -60,7 +59,7 @@ export default function ClaimsSection() {
   return (
     <div>
       <AdminPageHeader title="Business claims" subtitle="Requests to claim a business listing.">
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
       <div style={{ marginBottom: 12 }}>
         <FilterPills label="Claim status" value={status} onChange={setStatus} options={[

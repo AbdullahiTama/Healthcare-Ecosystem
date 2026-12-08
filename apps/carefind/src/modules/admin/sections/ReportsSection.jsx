@@ -2,10 +2,9 @@
 // dismissed) or Remove post (the post is deleted and its reports close as content removed). Closed reports keep their
 // outcome, so the list shows what was decided. `resolved` is the legacy closed value from before outcomes existed.
 import { useState } from 'react'
-import { RefreshCw } from 'lucide-react'
 import { Button, DataTable, Empty, Pill } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, FilterPills, timeAgo } from '../ui'
+import { AdminPageHeader, FilterPills, timeAgo, RefreshButton } from '../ui'
 import { useAdminQuery } from '../hooks/useAdminQuery.js'
 import { useReportActions } from '../hooks/useReportActions.js'
 
@@ -46,7 +45,7 @@ export default function ReportsSection() {
   return (
     <div>
       <AdminPageHeader title="Reports" subtitle={status === 'pending' && data?.count != null ? `${data.count} waiting for a decision.` : 'Posts members have reported, and what was decided.'}>
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
       <div style={{ marginBottom: 12 }}>
         <FilterPills label="Report outcome" value={status} onChange={setStatus} options={[

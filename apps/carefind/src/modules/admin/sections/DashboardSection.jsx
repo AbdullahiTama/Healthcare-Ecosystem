@@ -2,10 +2,10 @@
 // so one failed source shows "Unavailable" on its own card and never a 0. Metrics outside the admin's role are not
 // sent, so their cards do not appear. Every card opens the section that holds the work.
 import { createElement } from 'react'
-import { CheckCircle2, RefreshCw } from 'lucide-react'
-import { Button, Card, ErrorState, Loading, StatCard } from '../../../components/ui'
+import { CheckCircle2 } from 'lucide-react'
+import { Card, ErrorState, Loading, StatCard } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, timeAgo } from '../ui'
+import { AdminPageHeader, timeAgo, RefreshButton } from '../ui'
 import { useAdmin } from '../AdminContext.jsx'
 import { useAdminQuery, describeQueryError } from '../hooks/useAdminQuery.js'
 import { DASHBOARD_GROUPS, METRICS, attentionItems } from '../lib/dashboardMetrics.js'
@@ -44,7 +44,7 @@ export default function DashboardSection({ onOpenSection }) {
   return (
     <div>
       <AdminPageHeader title={firstName ? `Welcome back, ${firstName}` : 'Dashboard'} subtitle={data?.generatedAt ? `Counts as of ${timeAgo(data.generatedAt)}. They refresh every minute.` : 'What needs attention across CareFind.'}>
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
 
       {isLoading && <Loading text="Loading the dashboard…" />}

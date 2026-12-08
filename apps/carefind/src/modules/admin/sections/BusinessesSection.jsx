@@ -3,11 +3,10 @@
 // business shows its details, latest reviews, product count and claims (get_business_detail). A part of the detail that
 // could not be read says so rather than showing an empty list.
 import { useState } from 'react'
-import { RefreshCw } from 'lucide-react'
-import { Button, DataTable, Empty, ErrorState, Input, Loading, Modal, Pill, Select } from '../../../components/ui'
+import { Button, DataTable, Empty, Input, Loading, Modal, Pill, Select } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminFilterBar, AdminPageHeader, FilterPills, timeAgo } from '../ui'
-import { describeQueryError, useAdminQuery } from '../hooks/useAdminQuery.js'
+import { AdminFilterBar, AdminPageHeader, FilterPills, timeAgo, RefreshButton, DetailList, DetailRow, DetailHeading, QueryError } from '../ui'
+import { useAdminQuery } from '../hooks/useAdminQuery.js'
 import { useDebouncedValue } from '../hooks/useDebouncedValue.js'
 import ServerPager from '../components/ServerPager.jsx'
 import { businessType } from '../../../lib/seo/pages.js'
@@ -16,14 +15,6 @@ const PAGE_SIZE = 25
 const TYPES = ['pharmacy', 'hospital', 'clinic', 'laboratory', 'imaging', 'skincare', 'manufacturer_importer', 'wholesale']
   .map((t) => ({ value: t, label: businessType(t).label }))
 
-function Row({ label, children }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: `1px solid ${theme.border}`, fontSize: 13 }}>
-      <span style={{ color: theme.textLight }}>{label}</span>
-      <span style={{ textAlign: 'right', overflowWrap: 'anywhere' }}>{children || <span style={{ color: theme.textLight }}>Not set</span>}</span>
-    </div>
-  )
-}
 
 function BusinessDrawer({ businessId, onClose }) {
   const { data, isLoading, error, refetch } = useAdminQuery('get_business_detail', { businessId })
@@ -32,7 +23,7 @@ function BusinessDrawer({ businessId, onClose }) {
   return (
     <Modal show onClose={onClose} variant="drawer" title={b?.name || 'Business'}>
       {isLoading && <Loading text="Loading the business…" />}
-      {error && (() => { const e = describeQueryError(error); return <ErrorState message={e.message} onRetry={e.retryable ? () => refetch() : undefined} /> })()}
+      {error && <QueryError error={error} onRetry={() => refetch()} />}
       {b && (
         <div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -40,23 +31,25 @@ function BusinessDrawer({ businessId, onClose }) {
             {b.visible_on_carefind ? <Pill label="Visible on CareFind" type="green" /> : <Pill label="Hidden" type="gray" />}
             {b.status && <Pill label={b.status} type="gray" />}
           </div>
-          <Row label="Address">{b.address}</Row>
-          <Row label="City">{b.city}</Row>
-          <Row label="LGA">{b.lga}</Row>
-          <Row label="State">{b.state}</Row>
-          <Row label="Phone">{b.phone}</Row>
-          <Row label="WhatsApp">{b.whatsapp}</Row>
-          <Row label="Email">{b.email}</Row>
-          <Row label="Website">{b.website}</Row>
-          <Row label="Listed">{b.created_at ? new Date(b.created_at).toLocaleDateString() : null}</Row>
-          <Row label="Products">{d.productCount == null ? <span style={{ color: theme.danger }}>Could not be counted</span> : d.productCount.toLocaleString()}</Row>
+          <DetailList>
+          <DetailRow label="Address">{b.address}</DetailRow>
+          <DetailRow label="City">{b.city}</DetailRow>
+          <DetailRow label="LGA">{b.lga}</DetailRow>
+          <DetailRow label="State">{b.state}</DetailRow>
+          <DetailRow label="Phone">{b.phone}</DetailRow>
+          <DetailRow label="WhatsApp">{b.whatsapp}</DetailRow>
+          <DetailRow label="Email">{b.email}</DetailRow>
+          <DetailRow label="Website">{b.website}</DetailRow>
+          <DetailRow label="Listed">{b.created_at ? new Date(b.created_at).toLocaleDateString() : null}</DetailRow>
+          <DetailRow label="Products">{d.productCount == null ? <span style={{ color: theme.danger }}>Could not be counted</span> : d.productCount.toLocaleString()}</DetailRow>
+          </DetailList>
 
-          <h3 style={{ margin: '16px 0 6px', fontSize: 13, fontWeight: 800 }}>Claims</h3>
+          <DetailHeading>Claims</DetailHeading>
           {d.claims == null && <p role="alert" style={{ fontSize: 12.5, color: theme.danger, margin: 0 }}>Claims could not be loaded.</p>}
           {d.claims?.length === 0 && <p style={{ fontSize: 12.5, color: theme.textLight, margin: 0 }}>No one has claimed this business.</p>}
           {d.claims?.map((c) => <div key={c.id} style={{ fontSize: 12.5, padding: '4px 0' }}>{c.status} · {timeAgo(c.created_at)}</div>)}
 
-          <h3 style={{ margin: '16px 0 6px', fontSize: 13, fontWeight: 800 }}>Latest reviews</h3>
+          <DetailHeading>Latest reviews</DetailHeading>
           {d.reviews == null && <p role="alert" style={{ fontSize: 12.5, color: theme.danger, margin: 0 }}>Reviews could not be loaded.</p>}
           {d.reviews?.length === 0 && <p style={{ fontSize: 12.5, color: theme.textLight, margin: 0 }}>No reviews yet.</p>}
           {d.reviews?.map((r) => (
@@ -108,7 +101,7 @@ export default function BusinessesSection() {
   return (
     <div>
       <AdminPageHeader title="Businesses" subtitle={data?.count != null ? `${data.count.toLocaleString()} business${data.count === 1 ? '' : 'es'}${filtering ? ' match' : ' listed'}.` : 'Every listed business.'}>
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
       <AdminFilterBar search={search} onSearch={reset(setSearch)} searchPlaceholder="Search by name or city" searchLabel="Search businesses by name or city">
         <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 200px), 1fr))', marginBottom: 10 }}>

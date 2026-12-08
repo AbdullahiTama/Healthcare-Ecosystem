@@ -1,12 +1,11 @@
 // Platform stories: shown at the top of the feed for 24 hours. A story needs a title, text or an image. The image is
 // uploaded first; if that fails nothing is saved, so a story is never published without the image the admin chose.
 import { useState } from 'react'
-import { RefreshCw } from 'lucide-react'
-import { Button, Card, Empty, ErrorState, Input, Loading, Textarea } from '../../../components/ui'
+import { Button, Card, Empty, Input, Loading, Textarea } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, timeAgo } from '../ui'
+import { AdminPageHeader, timeAgo, RefreshButton, QueryError } from '../ui'
 import { useAdmin } from '../AdminContext.jsx'
-import { describeQueryError, useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
+import { useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
 import { uploadMedia } from '../lib/adminUpload.js'
 import MediaPicker from '../components/MediaPicker.jsx'
 
@@ -91,12 +90,12 @@ export default function StoriesSection() {
   return (
     <div>
       <AdminPageHeader title="Stories" subtitle="Platform stories at the top of the feed. Each shows for 24 hours.">
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
       {canDo('create_story') && <StoryForm />}
       <h2 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 800, color: theme.textDark }}>Recent stories</h2>
       {isLoading && <Loading text="Loading stories…" />}
-      {!isLoading && error && (() => { const e = describeQueryError(error); return <ErrorState message={`Stories could not be loaded: ${e.message}`} onRetry={e.retryable ? () => refetch() : undefined} /> })()}
+      {!isLoading && error && <QueryError error={error} prefix="Stories could not be loaded:" onRetry={() => refetch()} />}
       {!isLoading && !error && rows.length === 0 && <Card><Empty message="No platform stories yet." /></Card>}
       {!isLoading && !error && rows.length > 0 && (
         <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))' }}>

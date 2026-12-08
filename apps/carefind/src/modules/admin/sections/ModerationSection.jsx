@@ -3,10 +3,9 @@
 // and the other still shows. Actions appear only where the admin's role allows them; a verification is reviewed in
 // the Verifications section, where the credential document can be opened.
 import { useMemo, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
 import { Button, Card, Empty, ErrorState, Loading, Pill } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, FilterPills, timeAgo } from '../ui'
+import { AdminPageHeader, FilterPills, timeAgo, RefreshButton } from '../ui'
 import { useAdmin } from '../AdminContext.jsx'
 import { describeQueryError, useAdminQuery } from '../hooks/useAdminQuery.js'
 import { useReportActions } from '../hooks/useReportActions.js'
@@ -80,7 +79,7 @@ export default function ModerationSection({ onOpenSection }) {
   return (
     <div>
       <AdminPageHeader title="Moderation queue" subtitle="Reported posts and verifications, highest priority first.">
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={refreshing} onClick={refresh}>{refreshing ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={refreshing} onClick={refresh} />
       </AdminPageHeader>
 
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>

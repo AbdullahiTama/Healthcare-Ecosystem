@@ -5,12 +5,12 @@
 // Media is uploaded first and nothing is posted if the upload fails. Guest invitations that could not be recorded are
 // listed by the server (failedGuests) and shown, not reported as sent.
 import { useState } from 'react'
-import { Eye, Gift, Heart, RefreshCw, Share2 } from 'lucide-react'
-import { Button, Card, Empty, ErrorState, Input, Loading, Pill, Textarea } from '../../../components/ui'
+import { Eye, Gift, Heart, Share2 } from 'lucide-react'
+import { Button, Card, Empty, Input, Loading, Pill, Textarea } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, timeAgo } from '../ui'
+import { AdminPageHeader, timeAgo, RefreshButton, QueryError } from '../ui'
 import { useAdmin } from '../AdminContext.jsx'
-import { describeQueryError, useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
+import { useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
 import { useDebouncedValue } from '../hooks/useDebouncedValue.js'
 import { uploadMedia } from '../lib/adminUpload.js'
 import MediaPicker from '../components/MediaPicker.jsx'
@@ -99,7 +99,7 @@ function ControlRoom({ show }) {
   return (
     <div style={{ marginTop: 14, borderTop: `1px solid ${theme.border}`, paddingTop: 14 }}>
       {control.isLoading && <Loading text="Loading the control room…" />}
-      {control.error && (() => { const e = describeQueryError(control.error); return <ErrorState message={`The control room could not be loaded: ${e.message}`} onRetry={e.retryable ? () => control.refetch() : undefined} /> })()}
+      {control.error && <QueryError error={control.error} prefix="The control room could not be loaded:" onRetry={() => control.refetch()} />}
       {data && (
         <>
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 14 }} aria-label="Show statistics" role="group">
@@ -292,12 +292,12 @@ export default function GoLiveSection() {
   return (
     <div>
       <AdminPageHeader title="Live broadcasts" subtitle="Start, schedule and run platform live shows.">
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
       <NewShowForm />
 
       {isLoading && <Loading text="Loading shows…" />}
-      {!isLoading && error && (() => { const e = describeQueryError(error); return <ErrorState message={`Shows could not be loaded: ${e.message}`} onRetry={e.retryable ? () => refetch() : undefined} /> })()}
+      {!isLoading && error && <QueryError error={error} prefix="Shows could not be loaded:" onRetry={() => refetch()} />}
       {!isLoading && !error && (
         <>
           <section aria-labelledby="live-now" style={{ marginBottom: 22 }}>

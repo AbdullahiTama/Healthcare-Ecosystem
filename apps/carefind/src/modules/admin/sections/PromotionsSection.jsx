@@ -1,10 +1,10 @@
 // Promotional banners and how long they run (1 to 90 days). The image is uploaded first and nothing is saved if that
 // fails. A link must be a full web address; the server refuses anything else.
 import { useState } from 'react'
-import { ExternalLink, RefreshCw } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { Button, Card, DataTable, Empty, Input, Pill, Select } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, SR_ONLY, timeAgo } from '../ui'
+import { AdminPageHeader, SR_ONLY, timeAgo, RefreshButton } from '../ui'
 import { useAdmin } from '../AdminContext.jsx'
 import { useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
 import { uploadMedia } from '../lib/adminUpload.js'
@@ -94,7 +94,7 @@ export default function PromotionsSection() {
   return (
     <div>
       <AdminPageHeader title="Promotions" subtitle="Promotional banners and their run dates.">
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
       {canDo('create_promotion') && <PromotionForm />}
       <DataTable

@@ -3,13 +3,13 @@
 // Approving marks the member verified with the profession shown, which the reviewer may correct first. Both decisions
 // are refused by the server if the request is no longer pending.
 import { useState } from 'react'
-import { ExternalLink, RefreshCw } from 'lucide-react'
-import { Button, Card, Empty, ErrorState, Input, Loading, Modal, Pill } from '../../../components/ui'
+import { ExternalLink } from 'lucide-react'
+import { Button, Card, Empty, Input, Loading, Modal, Pill } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, FilterPills, timeAgo } from '../ui'
+import { AdminPageHeader, FilterPills, timeAgo, RefreshButton, QueryError } from '../ui'
 import { callAdminAuth } from '../adminApi'
 import { useAdmin } from '../AdminContext.jsx'
-import { describeQueryError, useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
+import { useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
 
 const STATUS = { pending: { label: 'Waiting', type: 'amber' }, approved: { label: 'Approved', type: 'green' }, rejected: { label: 'Rejected', type: 'red' } }
 const INVALIDATE = ['list_verification_requests', 'get_dashboard_summary']
@@ -107,7 +107,7 @@ export default function VerificationsSection() {
   return (
     <div>
       <AdminPageHeader title="Verifications" subtitle="Professional credential reviews.">
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
       <div style={{ marginBottom: 14 }}>
         <FilterPills label="Request status" value={status} onChange={setStatus} options={[
@@ -116,7 +116,7 @@ export default function VerificationsSection() {
       </div>
 
       {isLoading && <Loading text="Loading requests…" />}
-      {!isLoading && error && (() => { const e = describeQueryError(error); return <ErrorState message={`Verification requests could not be loaded: ${e.message}`} onRetry={e.retryable ? () => refetch() : undefined} /> })()}
+      {!isLoading && error && <QueryError error={error} prefix="Verification requests could not be loaded:" onRetry={() => refetch()} />}
       {!isLoading && !error && rows.length === 0 && (
         <Card><Empty cause={status === 'pending' ? 'positive' : 'filtered'} message={status === 'pending' ? 'No verification requests are waiting.' : 'No requests in this state.'} /></Card>
       )}

@@ -1,10 +1,9 @@
 // Every post on the feed, newest first, paged and filtered on the server (list_posts). Removing a post deletes it for
 // everyone; the server also closes any pending reports about it as content removed.
 import { useState } from 'react'
-import { RefreshCw } from 'lucide-react'
 import { Button, DataTable, Empty, Pill } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminFilterBar, AdminPageHeader, DateRange, FilterPills, timeAgo } from '../ui'
+import { AdminFilterBar, AdminPageHeader, DateRange, FilterPills, timeAgo, RefreshButton } from '../ui'
 import { useAdminQuery } from '../hooks/useAdminQuery.js'
 import { useDebouncedValue } from '../hooks/useDebouncedValue.js'
 import { useReportActions } from '../hooks/useReportActions.js'
@@ -56,7 +55,7 @@ export default function PostsSection() {
   return (
     <div>
       <AdminPageHeader title="Posts" subtitle={data?.count != null ? `${data.count.toLocaleString()} post${data.count === 1 ? '' : 's'}${filtering ? ' match' : ''}.` : 'Every post on the feed.'}>
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
       <AdminFilterBar search={search} onSearch={reset(setSearch)} searchPlaceholder="Search post text" searchLabel="Search posts by text">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
