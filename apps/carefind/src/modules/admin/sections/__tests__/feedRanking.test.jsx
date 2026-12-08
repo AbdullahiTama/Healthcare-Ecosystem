@@ -283,3 +283,14 @@ describe('experiments', () => {
     expect(await screen.findByText('Experiments could not be loaded.')).toBeInTheDocument()
   })
 })
+
+describe('Feed ranking: incomplete answer', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('says the ranking could not be read instead of showing a blank page or guessed values', async () => {
+    routes({ get_feed_ranking: {} })
+    renderSection()
+    expect(await screen.findByText('The feed ranking could not be read')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Save feed ranking' })).toBeNull()
+  })
+})

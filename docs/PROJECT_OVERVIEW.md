@@ -69,7 +69,8 @@ subscription-expiry reminders). Deployment specifics: [apps/carefind/DEPLOYMENT.
   `src/modules/admin/lib/adminAccess.js` (deny by default, fail closed, `super_admin` holds every key). The client shows
   only what the server's `verify` grants and keeps nothing about the admin in the browser. Withdrawals are paid out
   automatically by Paystack; the admin can only check a payout and refund one that the server confirms did not go
-  through. Audit and design: [apps/carefind/docs/ADMIN_PRODUCT_AUDIT.md](../apps/carefind/docs/ADMIN_PRODUCT_AUDIT.md).
+  through. Audit and design: [apps/carefind/docs/ADMIN_PRODUCT_AUDIT.md](../apps/carefind/docs/ADMIN_PRODUCT_AUDIT.md);
+  every feature traced to its action, permission and tests: [ADMIN_FUNCTIONALITY_MATRIX.md](../apps/carefind/docs/ADMIN_FUNCTIONALITY_MATRIX.md).
 
 ## 5. Data and security model (Supabase project `szdybxmgmhndoytqanfb`, eu-west-1)
 

@@ -545,15 +545,15 @@ export default function EmailTemplatesTab({ showToast }) {
               const isPreviewing = systemPreviewKey === tpl.key
               return (
                 <Card key={tpl.key} style={{ padding: theme.space[5] }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[4] }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[4], flexWrap: 'wrap' }}>
                     <div style={{
                       width: 40, height: 40, borderRadius: theme.radius.md, flexShrink: 0,
                       background: theme.tealMist, display: 'flex', alignItems: 'center', justifyContent: 'center',
                     }}>
                       <Mail size={18} color={theme.tealDeep} />
                     </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[3], marginBottom: 2 }}>
+                    <div style={{ flex: '1 1 180px', minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[3], marginBottom: 2, flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 800, fontSize: theme.type.body.size, color: theme.textDark }}>
                           {tpl.label}
                         </span>
@@ -573,7 +573,7 @@ export default function EmailTemplatesTab({ showToast }) {
                         </span>
                       </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[2] }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[2], flexWrap: 'wrap', marginLeft: 'auto' }}>
                       <Button variant="ghost" size="sm" onClick={() => isPreviewing ? null : previewSystem(tpl.key)} leftIcon={<Eye size={14} />}>
                         Preview
                       </Button>
@@ -618,15 +618,15 @@ export default function EmailTemplatesTab({ showToast }) {
             const catColor = CATEGORY_COLORS[tpl.category] || CATEGORY_COLORS.general
             return (
               <Card key={tpl.id} style={{ padding: theme.space[5] }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[4] }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[4], flexWrap: 'wrap' }}>
                   <div style={{
                     width: 40, height: 40, borderRadius: theme.radius.md, flexShrink: 0,
                     background: theme.tealMist, display: 'flex', alignItems: 'center', justifyContent: 'center',
                   }}>
                     <Mail size={18} color={theme.tealDeep} />
                   </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[3], marginBottom: 2 }}>
+                  <div style={{ flex: '1 1 180px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[3], marginBottom: 2, flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 800, fontSize: theme.type.body.size, color: theme.textDark }}>
                         {tpl.name}
                       </span>
@@ -658,7 +658,7 @@ export default function EmailTemplatesTab({ showToast }) {
                       </span>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[2] }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: theme.space[2], flexWrap: 'wrap', marginLeft: 'auto' }}>
                     <Button variant="ghost" size="sm" onClick={() => toggleActive(tpl)} disabled={toggling === tpl.id} title={tpl.is_active ? 'Turn off' : 'Turn on'} aria-label={`${tpl.is_active ? 'Turn off' : 'Turn on'} template ${tpl.name}`}>
                       {tpl.is_active
                         ? <ToggleRight size={18} color={theme.success} />

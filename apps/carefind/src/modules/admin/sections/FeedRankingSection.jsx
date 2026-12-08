@@ -28,6 +28,11 @@ export default function FeedRankingSection() {
 
       {isLoading && <Loading text="Loading the feed ranking…" />}
       {!isLoading && error && <QueryError error={error} onRetry={refetch} />}
+      {!isLoading && !error && !d && (
+        <Notice tone="danger" title="The feed ranking could not be read" action={<RefreshButton busy={isFetching} onClick={() => refetch()} label="Try again" />}>
+          The server's answer was incomplete, so no values are shown rather than guessed ones.
+        </Notice>
+      )}
       {!isLoading && !error && d && (
         <>
           {d.migrationPending && (
