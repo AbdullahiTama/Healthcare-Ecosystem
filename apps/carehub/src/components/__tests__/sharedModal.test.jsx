@@ -23,7 +23,9 @@ describe('design-system Modal', () => {
     await act(async () => { root.render(<Modal show title="Edit stock" onClose={() => {}}>Body</Modal>) })
     const dialog = host.querySelector('[role="dialog"]')
     expect(dialog.getAttribute('aria-modal')).toBe('true')
-    expect(dialog.getAttribute('aria-labelledby')).toBe('ds-modal-title')
+    const labelledBy = dialog.getAttribute('aria-labelledby')
+    expect(labelledBy).toBeTruthy()
+    expect(document.getElementById(labelledBy).textContent).toBe('Edit stock')
     expect(dialog.textContent).toContain('Edit stock')
     expect(dialog.textContent).toContain('Body')
     expect(dialog.querySelector('button[aria-label="Close"]')).toBeDefined()
@@ -93,5 +95,23 @@ describe('design-system Modal', () => {
     const confirm = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Delete')
     expect(document.activeElement).toBe(cancel)
     expect(document.activeElement).not.toBe(confirm)
+  })
+
+  it('Escape closes only the top modal when one is opened over another', async () => {
+    let outer = 0
+    let inner = 0
+    await act(async () => {
+      root.render(
+        <>
+          <Modal show variant="drawer" title="Drawer" onClose={() => outer++}>Drawer body</Modal>
+          <Modal show title="Dialog" onClose={() => inner++}>Dialog body</Modal>
+        </>,
+      )
+    })
+    const ids = [...host.querySelectorAll('[role="dialog"]')].map((d) => d.getAttribute('aria-labelledby'))
+    expect(new Set(ids).size).toBe(2)
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+    expect(inner).toBe(1)
+    expect(outer).toBe(0)
   })
 })

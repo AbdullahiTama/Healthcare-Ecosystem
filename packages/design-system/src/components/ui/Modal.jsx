@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import { theme } from '../../theme'
 import { Card } from './Card'
@@ -53,9 +53,14 @@ const ANIMATIONS = {
 // returns to whatever opened the modal. `onClose` is kept in a ref so the focus
 // trap only re-arms on an open-state change, never on a parent re-render (which
 // would steal focus back on every keystroke).
+// Open modals, oldest first. Only the top one handles Escape and Tab, so a confirmation opened over a drawer closes
+// alone and a single Escape never dismisses both. Each modal's title has its own id for aria-labelledby.
+const openStack = []
+
 export function Modal({ show, onClose, title, children, footer, wide, sheet, preventBackdropClose, preventClose, hideCloseButton, variant, size }) {
   const cardRef = useRef(null)
   const triggerRef = useRef(null)
+  const titleId = useId()
   const onCloseRef = useRef(onClose)
   useEffect(() => { onCloseRef.current = onClose })
 
@@ -79,7 +84,10 @@ export function Modal({ show, onClose, title, children, footer, wide, sheet, pre
     const initialFocus = editable()?.[0] || focusable()?.[0]
     initialFocus?.focus({ preventScroll: true })
 
+    const token = {}
+    openStack.push(token)
     function onKeyDown(e) {
+      if (openStack[openStack.length - 1] !== token) return
       if (e.key === 'Escape' && !blocking) { onCloseRef.current?.(); return }
       if (e.key !== 'Tab') return
       const items = Array.from(focusable() || [])
@@ -92,6 +100,8 @@ export function Modal({ show, onClose, title, children, footer, wide, sheet, pre
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
+      const i = openStack.indexOf(token)
+      if (i >= 0) openStack.splice(i, 1)
       triggerRef.current?.focus?.()
     }
   }, [show, blocking])
@@ -101,7 +111,7 @@ export function Modal({ show, onClose, title, children, footer, wide, sheet, pre
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="ds-modal-title"
+      aria-labelledby={titleId}
       // Only a click on the backdrop itself closes. The card carries no click handler: a Card with onClick becomes
       // role="button" and a tab stop, which announced every dialog as one big button.
       onClick={(e) => { if (e.target === e.currentTarget && !blocking) onClose?.() }}
@@ -124,7 +134,7 @@ export function Modal({ show, onClose, title, children, footer, wide, sheet, pre
         animation: ANIMATIONS[v],
       }}>
         <div style={{ padding: '20px 24px', borderBottom: `1px solid ${theme.border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
-          <div id="ds-modal-title" style={{ fontWeight: 800, fontSize: 16 }}>{title}</div>
+          <div id={titleId} style={{ fontWeight: 800, fontSize: 16 }}>{title}</div>
           {!hideCloseButton && (
             <button onClick={onClose} aria-label="Close" style={{ width: 44, height: 44, borderRadius: theme.radius.full, background: theme.gray100, border: 'none', cursor: 'pointer', color: theme.gray600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <X size={18} aria-hidden="true" />
