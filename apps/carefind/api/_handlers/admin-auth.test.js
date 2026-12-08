@@ -16,6 +16,8 @@ function makeHarness({
   lookupError = null,
   insertError = null,
   cleanupError = null,
+  permissions = { news: true },
+  roles = [{ id: 'role-moderator', name: 'moderator', is_system: true }],
 } = {}) {
   const fromCalls = []
   const getUser = vi.fn(async () => {
@@ -27,7 +29,7 @@ function makeHarness({
     error: null,
   }))
   const deleteUser = vi.fn(async () => ({ error: cleanupError }))
-  const rpc = vi.fn(async () => ({ data: { news: true }, error: null }))
+  const rpc = vi.fn(async () => ({ data: permissions, error: null }))
 
   const client = {
     auth: {
@@ -46,16 +48,24 @@ function makeHarness({
           call.operations.push(['eq', column, value])
           return builder
         },
-        maybeSingle: vi.fn(async () => ({
+        maybeSingle: vi.fn(async () => (table === 'admin_roles' ? {
+          data: roles.find(role => call.operations.some(([operation, column, value]) => operation === 'eq' && column === 'name' && value === role.name)) || null,
+          error: null,
+        } : {
           data: lookupError || (admin?.is_active === false && call.operations.some(([operation, column, value]) => (
             operation === 'eq' && column === 'is_active' && value === true
           ))) ? null : admin,
           error: lookupError,
         })),
         order: vi.fn(async () => ({ data: [{ id: 'staff-1' }], error: null })),
-        insert: vi.fn(async data => {
+        insert: vi.fn(data => {
           call.insertData = data
-          return { error: insertError }
+          // The audit log write always succeeds here; insertError applies to the admin_users row.
+          const result = table === 'admin_audit_log' ? { error: null } : { error: insertError }
+          return {
+            select: () => ({ maybeSingle: async () => ({ data: result.error ? null : { id: 'new-admin-row' }, error: result.error }) }),
+            then: resolve => resolve(result),
+          }
         }),
         update: vi.fn(() => builder),
       }
@@ -143,15 +153,25 @@ describe('admin-auth handler', () => {
     const res = await invoke()
 
     expect(res.statusCode).toBe(200)
-    expect(res.body.admin).toEqual({
-      id: 'admin-1',
-      email: 'admin@example.com',
-      role: 'super_admin',
-      is_active: true,
-    })
+    expect(res.body.admin).toMatchObject({ id: 'admin-1', email: 'admin@example.com', role: 'super_admin' })
     expect(mock.fromCalls[0].operations).toContainEqual(['eq', 'auth_user_id', 'auth-user-1'])
     expect(mock.fromCalls[0].operations).not.toContainEqual(['eq', 'email', 'admin@example.com'])
-    expect(mock.rpc).toHaveBeenCalledWith('get_admin_permissions', { p_admin_id: 'admin-1' })
+    // A super admin has every permission by definition; no permission lookup is needed.
+    expect(mock.rpc).not.toHaveBeenCalled()
+    expect(res.body.permissions.teams).toBe(true)
+  })
+
+  it('reads a custom-role admin\'s permissions from the database on verify', async () => {
+    const mock = makeHarness({
+      admin: { id: 'admin-3', email: 'editor@example.com', role: 'news_editor', role_id: 'role-news', is_active: true },
+      permissions: { news: true, teams: 'yes', not_a_section: true },
+    })
+    const res = await invoke()
+
+    expect(res.statusCode).toBe(200)
+    expect(mock.rpc).toHaveBeenCalledWith('get_admin_permissions', { p_admin_id: 'admin-3' })
+    // Only known keys set to exactly true survive.
+    expect(res.body.permissions).toEqual({ news: true })
   })
 
   it.each([
@@ -181,7 +201,7 @@ describe('admin-auth handler', () => {
     })
 
     expect(res.statusCode).toBe(403)
-    expect(res.body.error).toBe('Only super admin can view staff')
+    expect(res.body.error).toBe('Your admin role does not allow this action.')
     expect(mock.fromCalls).toHaveLength(1)
     expect(mock.fromCalls[0].builder.order).not.toHaveBeenCalled()
   })
@@ -192,7 +212,7 @@ describe('admin-auth handler', () => {
       body: {
         action: 'create_staff',
         newEmail: ' New.Staff@Example.com ',
-        newPassword: 'fresh-password',
+        newPassword: 'fresh-password-123',
         newName: 'New Staff',
         newRole: 'moderator',
       },
@@ -201,15 +221,19 @@ describe('admin-auth handler', () => {
     expect(res.statusCode).toBe(200)
     expect(mock.createUser).toHaveBeenCalledWith({
       email: 'new.staff@example.com',
-      password: 'fresh-password',
+      password: 'fresh-password-123',
       email_confirm: true,
     })
-    expect(mock.fromCalls[1].insertData).toMatchObject({
+    const adminInsert = mock.fromCalls.find(call => call.table === 'admin_users' && call.insertData)
+    expect(adminInsert.insertData).toMatchObject({
       auth_user_id: 'new-auth-user',
       email: 'new.staff@example.com',
+      role: 'moderator',
+      role_id: 'role-moderator',
       created_by: 'admin-1',
     })
-    expect(mock.fromCalls[1].insertData).not.toHaveProperty('password')
+    expect(adminInsert.insertData).not.toHaveProperty('password')
+    expect(mock.fromCalls.find(call => call.table === 'admin_audit_log').insertData).toMatchObject({ actor_admin_id: 'admin-1', action: 'staff.create' })
     expect(mock.body).toBeUndefined()
   })
 
@@ -219,7 +243,7 @@ describe('admin-auth handler', () => {
       body: {
         action: 'create_staff',
         newEmail: 'new.staff@example.com',
-        newPassword: 'fresh-password',
+        newPassword: 'fresh-password-123',
         newName: 'New Staff',
         newRole: 'moderator',
       },
@@ -239,7 +263,7 @@ describe('admin-auth handler', () => {
       body: {
         action: 'create_staff',
         newEmail: 'new.staff@example.com',
-        newPassword: 'fresh-password',
+        newPassword: 'fresh-password-123',
         newName: 'New Staff',
         newRole: 'moderator',
       },
@@ -312,12 +336,8 @@ describe('admin-auth handler', () => {
     })
 
     expect(res.statusCode).toBe(200)
-    expect(res.body.admin).toEqual({
-      id: 'admin-1',
-      email: 'admin@example.com',
-      role: 'super_admin',
-      is_active: true,
-    })
+    expect(res.body.admin).toMatchObject({ id: 'admin-1', email: 'admin@example.com', role: 'super_admin' })
+    expect(res.body.admin).not.toHaveProperty('is_active')
   })
 
   it('allows a valid admin to access admin endpoints', async () => {
@@ -354,7 +374,7 @@ describe('admin-auth handler', () => {
     })
 
     expect(res.statusCode).toBe(403)
-    expect(res.body.error).toBe('Only super admin can create staff')
+    expect(res.body.error).toBe('Only a super admin can do this.')
   })
 
   it('handles logout action', async () => {

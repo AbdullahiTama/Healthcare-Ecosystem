@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
 
-vi.mock('../_lib/requireAdmin.js', () => ({ requireAdmin: vi.fn(async () => ({ admin: { id: 'a-1', role: 'super_admin' }, status: 0, error: null })) }))
+vi.mock('../_lib/requireAdmin.js', () => ({
+  requireAdmin: vi.fn(async () => (h.tokenOk
+    ? { admin: { id: 'a-1', role: 'super_admin' }, status: 0, error: null }
+    : { admin: null, status: 401, error: 'Invalid session' })),
+}))
 vi.mock('../_lib/emailService.js', () => ({ processBatch: vi.fn(async () => {}) }))
 
 const h = vi.hoisted(() => {

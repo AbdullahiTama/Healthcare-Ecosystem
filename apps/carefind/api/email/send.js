@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { isValidEmail } from '@care-ecosystem/shared-email'
-import { requireAdmin } from '../_lib/requireAdmin.js'
+import { requireAdminPermission } from '../_lib/adminAuthorization.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
@@ -13,7 +13,8 @@ export default async function handler(req, res) {
 
   // Mails any address from the trusted sender, and password_reset / email_verification put payload links into the
   // message, so only an active admin may call it (it used to accept any signed-in user).
-  const { status: authStatus, error: authError } = await requireAdmin(req, supabase)
+  // …and that admin's role must include Email templates (the same key as the templates screen).
+  const { status: authStatus, error: authError } = await requireAdminPermission(req, supabase, 'email_templates')
   if (authStatus) return res.status(authStatus).json({ error: authError })
 
   const { templateKey, toEmail, payload, subject } = req.body || {}

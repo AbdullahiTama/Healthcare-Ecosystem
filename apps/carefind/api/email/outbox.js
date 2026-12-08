@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { requireAdmin } from '../_lib/requireAdmin.js'
+import { requireAdminPermission } from '../_lib/adminAuthorization.js'
 
 const MAX_LIMIT = 100
 // What an operator may move a row to by hand: re-queue it, schedule a retry, or give up on it. Anything else (sent,
@@ -22,7 +22,8 @@ export default async function handler(req, res) {
   // This endpoint runs on the service-role client and returns every recipient and payload in the outbox (payloads
   // carry live password-reset and verification links), so the caller must be an active admin. It used to accept any
   // non-empty bearer string.
-  const { status: authStatus, error: authError } = await requireAdmin(req, supabase)
+  // …and that admin's role must include Email templates (the same key as the templates screen).
+  const { status: authStatus, error: authError } = await requireAdminPermission(req, supabase, 'email_templates')
   if (authStatus) return res.status(authStatus).json({ error: authError })
 
   if (req.method === 'GET') {

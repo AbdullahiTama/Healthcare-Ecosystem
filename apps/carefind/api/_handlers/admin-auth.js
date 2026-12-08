@@ -1,10 +1,12 @@
-﻿import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@supabase/supabase-js'
 import { processBatch as flushOutbox } from '../_lib/emailService.js'
 import { requireAdmin } from '../_lib/requireAdmin.js'
+import { authorizeAdminAction, loadEffectivePermissions } from '../_lib/adminAuthorization.js'
 import { runFinanceReconciliation } from '../_lib/financeReconcile.js'
-import { decideAdminApprove, decideAdminReject } from '../_lib/withdrawalAdmin.js'
+import { decideAdminReject } from '../_lib/withdrawalAdmin.js'
 import { settleWithdrawal } from '@care-ecosystem/shared-payments'
 import { applyWithdrawalResult } from '../_lib/withdrawalEffects.js'
+import { isKnownAction, sanitizePermissionInput, SUPER_ADMIN_ROLE } from '../../src/modules/admin/lib/adminAccess.js'
 
 // A search term is interpolated into a PostgREST `.or(...)` filter string, whose grammar treats `,` `(` `)` and `.`
 // as structure. A raw term could therefore append an OR branch (or a whole extra condition) and read past the
@@ -15,12 +17,28 @@ function sanitiseOrderSearch(search) {
   return raw.replace(/[^A-Za-z0-9 _.\-+#@]/g, '').replace(/[%]/g, '').trim().slice(0, 80)
 }
 
+// Search inside an `.or(...)` or `.ilike` filter: letters, digits, spaces and a few name characters only. Dots are
+// dropped too because `.or()` uses them as operators.
+function sanitiseNameSearch(search) {
+  return String(search == null ? '' : search).replace(/[^\p{L}\p{N} '\-@]/gu, '').trim().slice(0, 80)
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const isUuid = (v) => typeof v === 'string' && UUID_RE.test(v)
+
+function pageParams(body, { defaultSize = 25, maxSize = 100 } = {}) {
+  const pageSize = Math.min(Math.max(parseInt(body.pageSize ?? body.limit, 10) || defaultSize, 1), maxSize)
+  const page = Math.max(parseInt(body.page, 10) || 1, 1)
+  const from = body.offset != null && body.page == null ? Math.max(parseInt(body.offset, 10) || 0, 0) : (page - 1) * pageSize
+  return { pageSize, page, from, to: from + pageSize - 1 }
+}
+
 export default async function handler(req, res) {
   try {
     return await handleRequest(req, res)
   } catch (err) {
     console.error('[admin-auth] Unhandled error:', err)
-    return res.status(500).json({ error: 'Internal server error: ' + (err.message || 'Unknown error') })
+    return res.status(500).json({ error: 'Internal server error. Try again.' })
   }
 }
 
@@ -31,88 +49,114 @@ async function handleRequest(req, res) {
     return res.status(500).json({ error: 'Server misconfigured: missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY' })
   }
 
+  const action = req.body?.action
+  // Deny by default: an action outside the access map is refused before any database read.
+  if (!isKnownAction(action)) return res.status(400).json({ error: 'Unknown action' })
+
   const supabase = createClient(
     process.env.SUPABASE_URL,
     process.env.SUPABASE_SERVICE_ROLE_KEY
   )
 
-  const { action } = req.body
   const token = req.headers.authorization?.startsWith('Bearer ')
     ? req.headers.authorization.slice(7).trim()
     : ''
   const { admin, status: adminStatus, error: authError } = await requireAdmin(req, supabase)
   if (adminStatus) return res.status(adminStatus).json({ error: authError })
 
-  /**
-   * Verifies the bearer token is a valid, unexpired Supabase JWT.
-   * Unlike the previous stub, this actually validates the token
-   * against Supabase Auth and checks expiration.
-   *
-   * @param {string} token - The raw Bearer token string
-   * @returns {{ adminId: string, role: string, exp: number } | null}
-   */
-  async function verifyToken(token) {
-    if (!token) return null
+  // The server is the authority: every action's permission (ADMIN_ACTIONS) is checked here, before the action reads
+  // or writes anything. A failed permission lookup is a 500 and allows nothing.
+  const decision = await authorizeAdminAction(supabase, admin, action)
+  if (!decision.ok) return res.status(decision.status).json({ error: decision.error })
+  const permissions = decision.permissions
+
+  // requireAdmin() has already validated the bearer token against Supabase Auth and loaded the active admin row; the
+  // per-action code below reads the caller from here instead of asking Auth again.
+  async function verifyToken() {
+    return admin ? { adminId: admin.id, role: admin.role } : null
+  }
+
+  // Sensitive operations are audited here, with the actor taken from the verified session, never from the browser.
+  // An audit failure is logged; the change it describes has already happened, so the response still reports it.
+  async function audit(auditAction, targetTable, targetId, { before = null, after = null } = {}) {
     try {
-      const { data: { user }, error } = await supabase.auth.getUser(token)
-      if (error || !user) return null
-      // Check expiration from the JWT claims (Supabase stores exp in user.app_metadata or the JWT itself)
-      const now = Math.floor(Date.now() / 1000)
-      const exp = user?.user_metadata?.exp || (user && typeof user === 'object' && 'exp' in user ? user.exp : null)
-      if (exp && exp < now) return null
-      return { adminId: admin.id, role: admin.role, exp: exp || Infinity }
-    } catch {
-      return null
+      const { error } = await supabase.from('admin_audit_log').insert({
+        actor_admin_id: admin.id,
+        action: auditAction,
+        target_table: targetTable,
+        target_id: String(targetId),
+        before,
+        after,
+      })
+      if (error) console.error(`[admin-auth] audit ${auditAction} failed:`, error.message)
+    } catch (err) {
+      console.error(`[admin-auth] audit ${auditAction} threw:`, err?.message || err)
     }
   }
 
-  /**
-   * Server-side logout: revoke the session on Supabase Auth.
-   */
-  async function logoutUser(token) {
-    try {
-      const { data: { user } } = await supabase.auth.getUser(token)
-      if (user?.id) {
-        await supabase.auth.admin.signOut(user.id)
-      }
-    } catch {
-      // Best-effort logout; the session will also expire naturally
-    }
-  }
+  const body = req.body || {}
 
   if (action === 'verify') {
+    let perms
     try {
-      if (!token) return res.status(401).json({ error: 'No token' })
-      const payload = await verifyToken(token)
-      if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-      const { data: admin, error: queryErr } = await supabase.from('admin_users').select('id, email, full_name, role, is_active, role_id').eq('id', payload.adminId).eq('is_active', true).maybeSingle()
-      if (queryErr) return res.status(500).json({ error: 'Database error: ' + queryErr.message })
-      if (!admin) return res.status(401).json({ error: 'Admin not found' })
-      let perms = {}
-      try { const r = await supabase.rpc('get_admin_permissions', { p_admin_id: admin.id }); perms = r.data || {} } catch {}
-      return res.status(200).json({ admin, permissions: perms || {} })
-    } catch (err) {
-      return res.status(500).json({ error: 'Verification failed: ' + (err.message || 'Unknown error') })
+      perms = await loadEffectivePermissions(supabase, admin)
+    } catch {
+      // Fail closed: no permission map means no sections, and the panel says why instead of opening anything.
+      return res.status(500).json({ error: 'Could not load your admin permissions. Try again.' })
     }
+    const { id, email, full_name, role, role_id, auth_user_id } = admin
+    return res.status(200).json({ admin: { id, email, full_name, role, role_id, auth_user_id }, permissions: perms })
   }
 
   if (action === 'logout') {
     try {
-      await logoutUser(token)
-      return res.status(200).json({ ok: true })
-    } catch (err) {
-      return res.status(500).json({ error: 'Logout failed: ' + (err.message || 'Unknown error') })
+      // Revokes this session's refresh token on Supabase Auth. Best effort: the client signs out locally either way.
+      if (token) await supabase.auth.admin.signOut(token, 'local')
+    } catch {
+      // the session also expires on its own
     }
+    return res.status(200).json({ ok: true })
+  }
+
+  // ---- Staff, teams and roles (super admin for every write) ----
+
+  async function roleByName(name) {
+    const { data, error } = await supabase.from('admin_roles').select('id, name, is_system').eq('name', name).maybeSingle()
+    if (error) throw new Error('Could not read admin roles.')
+    return data
+  }
+
+  async function activeSuperAdminCount() {
+    const { count, error } = await supabase.from('admin_users').select('id', { count: 'exact', head: true }).eq('role', SUPER_ADMIN_ROLE).eq('is_active', true)
+    if (error) throw new Error('Could not count super admins.')
+    return count || 0
   }
 
   if (action === 'create_staff') {
-    const payload = await verifyToken(token)
-    if (!payload || payload.role !== 'super_admin') return res.status(403).json({ error: 'Only super admin can create staff' })
-    const { newEmail, newPassword, newName, newRole, teamId, roleId } = req.body
-    if (!newEmail || !newPassword || !newName || !newRole) return res.status(400).json({ error: 'All fields required' })
-    const normalizedEmail = newEmail.trim().toLowerCase()
+    const newEmail = String(body.newEmail || '').trim().toLowerCase()
+    const newPassword = String(body.newPassword || '')
+    const newName = String(body.newName || '').trim()
+    const newRole = String(body.newRole || '').trim()
+    const teamId = body.teamId || null
+    if (!newEmail || !newPassword || !newName || !newRole) return res.status(400).json({ error: 'Name, email, password and role are required.' })
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) return res.status(400).json({ error: 'Enter a valid email address.' })
+    if (newPassword.length < 10) return res.status(400).json({ error: 'The password must be at least 10 characters.' })
+    if (newName.length > 120) return res.status(400).json({ error: 'The name is too long.' })
+    if (newRole === SUPER_ADMIN_ROLE) return res.status(400).json({ error: 'Create the account with another role, then grant super admin from the staff list.' })
+    if (teamId !== null && !isUuid(teamId)) return res.status(400).json({ error: 'The team could not be found.' })
+
+    // The role is resolved here, so the stored role_id is always the real id of the named role (custom roles included).
+    let role
+    try { role = await roleByName(newRole) } catch (err) { return res.status(500).json({ error: err.message }) }
+    if (!role) return res.status(400).json({ error: 'That role does not exist.' })
+    if (teamId) {
+      const { data: team, error: teamError } = await supabase.from('admin_teams').select('id').eq('id', teamId).maybeSingle()
+      if (teamError) return res.status(500).json({ error: 'Could not check the team.' })
+      if (!team) return res.status(400).json({ error: 'The team could not be found.' })
+    }
+
     const { data: createdUser, error: authCreateError } = await supabase.auth.admin.createUser({
-      email: normalizedEmail,
+      email: newEmail,
       password: newPassword,
       email_confirm: true,
     })
@@ -121,14 +165,14 @@ async function handleRequest(req, res) {
     }
     const insertData = {
       auth_user_id: createdUser.user.id,
-      email: normalizedEmail,
+      email: newEmail,
       full_name: newName,
-      role: newRole,
-      team_id: teamId || null,
-      created_by: payload.adminId,
+      role: role.name,
+      role_id: role.id,
+      team_id: teamId,
+      created_by: admin.id,
     }
-    if (roleId) insertData.role_id = roleId
-    const { error } = await supabase.from('admin_users').insert(insertData)
+    const { data: inserted, error } = await supabase.from('admin_users').insert(insertData).select('id').maybeSingle()
     if (error) {
       let cleanupError
       try {
@@ -142,202 +186,288 @@ async function handleRequest(req, res) {
           error: 'Could not save the admin record or clean up its Auth identity. Contact an operator.',
         })
       }
-      return res.status(400).json({ error: error.message })
+      // Database messages are not shown to the user: they can name constraints and columns.
+      const duplicate = error.code === '23505'
+      if (!duplicate) console.error('[admin-auth] create_staff insert failed:', error.message)
+      return res.status(duplicate ? 409 : 400).json({
+        error: duplicate ? 'An admin with that email already exists.' : 'Could not save the admin record. Nothing was created.',
+      })
     }
+    await audit('staff.create', 'admin_users', inserted?.id || createdUser.user.id, { after: { email: newEmail, role: role.name, team_id: teamId } })
     return res.status(200).json({ success: true })
   }
 
   if (action === 'list_staff') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload || payload.role !== 'super_admin') return res.status(403).json({ error: 'Only super admin can view staff' })
-    const { data } = await supabase.from('admin_users').select('id, email, full_name, role, is_active, last_login, created_at').order('created_at')
+    const { data, error } = await supabase
+      .from('admin_users')
+      .select('id, email, full_name, role, role_id, team_id, is_active, last_login, created_at')
+      .order('created_at')
+    if (error) return res.status(500).json({ error: 'Could not load staff.' })
     return res.status(200).json({ staff: data || [] })
   }
 
   if (action === 'list_teams') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data } = await supabase.from('admin_teams').select('*').order('created_at')
+    const { data, error } = await supabase.from('admin_teams').select('id, name, description, created_at').order('created_at')
+    if (error) return res.status(500).json({ error: 'Could not load teams.' })
     return res.status(200).json({ teams: data || [] })
   }
 
   if (action === 'create_team') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload || payload.role !== 'super_admin') return res.status(403).json({ error: 'Only super admin can create teams' })
-    const { name } = req.body
+    const name = String(body.name || '').trim()
     if (!name) return res.status(400).json({ error: 'Team name required' })
-    const { error } = await supabase.from('admin_teams').insert({ name })
+    if (name.length > 80) return res.status(400).json({ error: 'The team name is too long.' })
+    const { data, error } = await supabase.from('admin_teams').insert({ name, created_by: admin.id }).select('id').maybeSingle()
     if (error) return res.status(400).json({ error: error.message })
+    await audit('team.create', 'admin_teams', data?.id || name, { after: { name } })
     return res.status(200).json({ success: true })
   }
 
+  // Activate or deactivate a staff account. Refuses the caller's own account and the last active super admin, and
+  // reports a failure if no row changed.
   if (action === 'toggle_staff') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload || payload.role !== 'super_admin') return res.status(403).json({ error: 'Unauthorized' })
-    const { staffId, isActive } = req.body
-    await supabase.from('admin_users').update({ is_active: isActive }).eq('id', staffId)
+    const { staffId, isActive } = body
+    if (!isUuid(staffId) || typeof isActive !== 'boolean') return res.status(400).json({ error: 'staffId and isActive (true or false) are required.' })
+    if (staffId === admin.id) return res.status(400).json({ error: 'You cannot change your own account status.' })
+    const { data: target, error: readError } = await supabase.from('admin_users').select('id, role, is_active').eq('id', staffId).maybeSingle()
+    if (readError) return res.status(500).json({ error: 'Could not read the staff account.' })
+    if (!target) return res.status(404).json({ error: 'Staff account not found.' })
+    if (!isActive && target.role === SUPER_ADMIN_ROLE && target.is_active) {
+      let supers
+      try { supers = await activeSuperAdminCount() } catch (err) { return res.status(500).json({ error: err.message }) }
+      if (supers <= 1) return res.status(409).json({ error: 'This is the last active super admin and cannot be deactivated.' })
+    }
+    const { data: updated, error } = await supabase.from('admin_users').update({ is_active: isActive }).eq('id', staffId).select('id, is_active')
+    if (error) return res.status(500).json({ error: 'Could not update the staff account.' })
+    if (!updated?.length) return res.status(404).json({ error: 'Staff account not found.' })
+    await audit(isActive ? 'staff.activate' : 'staff.deactivate', 'admin_users', staffId, { before: { is_active: target.is_active }, after: { is_active: isActive } })
     return res.status(200).json({ success: true })
+  }
+
+  // Move a staff member to a team (or no team).
+  if (action === 'update_staff') {
+    const { staffId } = body
+    const teamId = body.teamId === '' ? null : (body.teamId ?? null)
+    if (!isUuid(staffId)) return res.status(400).json({ error: 'staffId is required.' })
+    if (teamId !== null && !isUuid(teamId)) return res.status(400).json({ error: 'The team could not be found.' })
+    if (teamId) {
+      const { data: team, error: teamError } = await supabase.from('admin_teams').select('id').eq('id', teamId).maybeSingle()
+      if (teamError) return res.status(500).json({ error: 'Could not check the team.' })
+      if (!team) return res.status(400).json({ error: 'The team could not be found.' })
+    }
+    const { data: before, error: readError } = await supabase.from('admin_users').select('id, team_id').eq('id', staffId).maybeSingle()
+    if (readError) return res.status(500).json({ error: 'Could not read the staff account.' })
+    if (!before) return res.status(404).json({ error: 'Staff account not found.' })
+    const { data: updated, error } = await supabase.from('admin_users').update({ team_id: teamId }).eq('id', staffId).select('id')
+    if (error) return res.status(500).json({ error: 'Could not update the staff account.' })
+    if (!updated?.length) return res.status(404).json({ error: 'Staff account not found.' })
+    await audit('staff.team', 'admin_users', staffId, { before: { team_id: before.team_id }, after: { team_id: teamId } })
+    return res.status(200).json({ success: true })
+  }
+
+  // ---- Business claims ----
+  // The business is read from the claim, never taken from the browser, and only a pending claim can be decided.
+
+  async function pendingClaim(claimId) {
+    if (!isUuid(claimId)) return { status: 400, error: 'claimId is required.' }
+    const { data, error } = await supabase.from('business_claims').select('id, status, business_id, user_id').eq('id', claimId).maybeSingle()
+    if (error) return { status: 500, error: 'Could not read the claim.' }
+    if (!data) return { status: 404, error: 'Claim not found.' }
+    if (data.status !== 'pending') return { status: 409, error: `This claim was already ${data.status}.` }
+    return { claim: data }
   }
 
   if (action === 'approve_claim') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { claimId, businessId } = req.body
-    if (!claimId || !businessId) return res.status(400).json({ error: 'claimId and businessId required' })
-    const { error: claimError } = await supabase.from('business_claims').update({ status: 'approved' }).eq('id', claimId)
-    if (claimError) return res.status(400).json({ error: claimError.message })
-    const { error: bizError } = await supabase.from('businesses').update({ visible_on_carefind: true }).eq('id', businessId)
-    if (bizError) return res.status(400).json({ error: bizError.message })
+    const found = await pendingClaim(body.claimId)
+    if (!found.claim) return res.status(found.status).json({ error: found.error })
+    const { claim } = found
+    if (!claim.business_id) return res.status(409).json({ error: 'This claim has no business attached.' })
+    const { error: bizError } = await supabase.from('businesses').update({ visible_on_carefind: true }).eq('id', claim.business_id)
+    if (bizError) return res.status(400).json({ error: `Could not update the business: ${bizError.message}` })
+    const { error: claimError } = await supabase.from('business_claims').update({ status: 'approved' }).eq('id', claim.id).eq('status', 'pending')
+    if (claimError) return res.status(400).json({ error: `Could not update the claim: ${claimError.message}` })
+    await audit('claim.approve', 'business_claims', claim.id, { before: { status: 'pending' }, after: { status: 'approved', business_id: claim.business_id } })
     return res.status(200).json({ success: true })
   }
 
   if (action === 'reject_claim') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { claimId } = req.body
-    if (!claimId) return res.status(400).json({ error: 'claimId required' })
-    const { error } = await supabase.from('business_claims').update({ status: 'rejected' }).eq('id', claimId)
+    const found = await pendingClaim(body.claimId)
+    if (!found.claim) return res.status(found.status).json({ error: found.error })
+    const { error } = await supabase.from('business_claims').update({ status: 'rejected' }).eq('id', found.claim.id).eq('status', 'pending')
     if (error) return res.status(400).json({ error: error.message })
+    await audit('claim.reject', 'business_claims', found.claim.id, { before: { status: 'pending' }, after: { status: 'rejected' } })
     return res.status(200).json({ success: true })
   }
 
-  // --------------------------------------------------------------------
-  // Content moderation / user-account actions. These all previously wrote
-  // directly to their tables from the browser with the anon key ΓÇö same
-  // class of gap as approve_claim/reject_claim above (C14 in
-  // Technical-Debt.md). No role restriction beyond a valid admin session,
-  // matching every action above except the explicit super_admin-only ones.
-  // --------------------------------------------------------------------
+  // ---- Professional verification ----
+  // The user and profession come from the request row. The profile is updated first, so a failure leaves the request
+  // pending (and retryable) rather than approved with an unverified profile.
+
+  async function pendingVerification(id) {
+    if (!isUuid(id)) return { status: 400, error: 'id is required' }
+    const { data, error } = await supabase.from('verification_requests').select('id, status, user_id, profession, full_name').eq('id', id).maybeSingle()
+    if (error) return { status: 500, error: 'Could not read the verification request.' }
+    if (!data) return { status: 404, error: 'Verification request not found.' }
+    if (data.status !== 'pending') return { status: 409, error: `This request was already ${data.status}.` }
+    return { request: data }
+  }
 
   if (action === 'approve_verification') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { id, userId, profession } = req.body
-    if (!id) return res.status(400).json({ error: 'id is required' })
-    if (!userId) return res.status(400).json({ error: 'userId is required' })
-    if (!profession || typeof profession !== 'string' || !profession.trim()) return res.status(400).json({ error: 'A profession is required' })
-    const { error: e1 } = await supabase.from('verification_requests').update({ status: 'approved' }).eq('id', id)
-    if (e1) return res.status(400).json({ error: `Failed to update verification request: ${e1.message}` })
-    const { error: e2 } = await supabase.from('profiles').update({ is_verified: true, verification_label: profession.trim(), specialty: profession.trim() }).eq('id', userId)
+    const found = await pendingVerification(body.id)
+    if (!found.request) return res.status(found.status).json({ error: found.error })
+    const { request } = found
+    // The reviewer may correct the profession label; otherwise the one the professional submitted is used.
+    const profession = String(body.profession || request.profession || '').trim().slice(0, 120)
+    if (!request.user_id) return res.status(409).json({ error: 'This request is not linked to a user account.' })
+    if (!profession) return res.status(400).json({ error: 'A profession is required' })
+    const { data: profileRows, error: e2 } = await supabase.from('profiles').update({ is_verified: true, verification_label: profession, specialty: profession }).eq('id', request.user_id).select('id')
     if (e2) return res.status(400).json({ error: `Failed to update profile: ${e2.message}` })
+    if (!profileRows?.length) return res.status(409).json({ error: 'The user profile for this request no longer exists.' })
+    const { error: e1 } = await supabase.from('verification_requests').update({ status: 'approved' }).eq('id', request.id).eq('status', 'pending')
+    if (e1) return res.status(400).json({ error: `Failed to update verification request: ${e1.message}` })
+    await audit('verification.approve', 'verification_requests', request.id, { before: { status: 'pending' }, after: { status: 'approved', user_id: request.user_id, profession } })
     return res.status(200).json({ success: true })
   }
 
   if (action === 'reject_verification') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { id } = req.body
-    if (!id) return res.status(400).json({ error: 'id required' })
-    const { error } = await supabase.from('verification_requests').update({ status: 'rejected' }).eq('id', id)
+    const found = await pendingVerification(body.id)
+    if (!found.request) return res.status(found.status).json({ error: found.error })
+    const { error } = await supabase.from('verification_requests').update({ status: 'rejected' }).eq('id', found.request.id).eq('status', 'pending')
     if (error) return res.status(400).json({ error: error.message })
+    await audit('verification.reject', 'verification_requests', found.request.id, { before: { status: 'pending' }, after: { status: 'rejected', user_id: found.request.user_id } })
     return res.status(200).json({ success: true })
   }
 
   if (action === 'manual_verify') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { userId, specialty } = req.body
-    if (!userId || !specialty) return res.status(400).json({ error: 'userId and specialty required' })
-    const { error } = await supabase.from('profiles').update({ is_verified: true, verification_label: specialty, specialty }).eq('id', userId)
+    const { userId } = body
+    const specialty = String(body.specialty || '').trim().slice(0, 120)
+    if (!isUuid(userId) || !specialty) return res.status(400).json({ error: 'userId and specialty required' })
+    const { data: rows, error } = await supabase.from('profiles').update({ is_verified: true, verification_label: specialty, specialty }).eq('id', userId).select('id')
     if (error) return res.status(400).json({ error: error.message })
+    if (!rows?.length) return res.status(404).json({ error: 'User not found.' })
+    await audit('user.manual_verify', 'profiles', userId, { after: { is_verified: true, specialty } })
     return res.status(200).json({ success: true })
+  }
+
+  // ---- User accounts ----
+  // Suspension is a Supabase Auth ban: it stops sign-in and token refresh for the period (an access token already
+  // issued stays valid until it expires, at most an hour). Profiles have no suspension column.
+
+  // -> null when the account may be suspended or deleted, else { status, error }.
+  async function protectedAccountReason(userId) {
+    if (admin.auth_user_id && userId === admin.auth_user_id) return { status: 409, error: 'You cannot do this to your own account.' }
+    const { data, error } = await supabase.from('admin_users').select('id').eq('auth_user_id', userId).maybeSingle()
+    if (error) return { status: 500, error: 'Could not check whether this is a staff account. Nothing was changed.' }
+    if (data) return { status: 409, error: 'This is a staff account. Manage it from Teams & roles.' }
+    return null
   }
 
   if (action === 'suspend_user') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { userId, days } = req.body
-    if (!userId || !days) return res.status(400).json({ error: 'userId and days required' })
-    const suspendedUntil = new Date(Date.now() + parseInt(days) * 86400000).toISOString()
-    const { error } = await supabase.from('profiles').update({ suspended_until: suspendedUntil, is_verified: false }).eq('id', userId)
-    if (error) return res.status(400).json({ error: error.message })
+    const { userId } = body
+    const days = parseInt(body.days, 10)
+    if (!isUuid(userId)) return res.status(400).json({ error: 'userId is required.' })
+    if (!Number.isInteger(days) || days < 1 || days > 365) return res.status(400).json({ error: 'Choose a suspension of 1 to 365 days.' })
+    const refusal = await protectedAccountReason(userId)
+    if (refusal) return res.status(refusal.status).json({ error: refusal.error })
+    const { data, error } = await supabase.auth.admin.updateUserById(userId, { ban_duration: `${days * 24}h` })
+    if (error) {
+      console.error('[admin-auth] suspend_user failed:', error.message)
+      return res.status(502).json({ error: 'Could not suspend the account. Try again.' })
+    }
+    await audit('user.suspend', 'auth.users', userId, { after: { days, banned_until: data?.user?.banned_until || null } })
+    return res.status(200).json({ success: true, bannedUntil: data?.user?.banned_until || null })
+  }
+
+  if (action === 'unsuspend_user') {
+    const { userId } = body
+    if (!isUuid(userId)) return res.status(400).json({ error: 'userId is required.' })
+    const { error } = await supabase.auth.admin.updateUserById(userId, { ban_duration: 'none' })
+    if (error) {
+      console.error('[admin-auth] unsuspend_user failed:', error.message)
+      return res.status(502).json({ error: 'Could not lift the suspension. Try again.' })
+    }
+    await audit('user.unsuspend', 'auth.users', userId)
     return res.status(200).json({ success: true })
   }
 
+  // Deleting an account deletes its Supabase Auth identity; the database cascades the profile, posts, follows and the
+  // rest. Because that cascade would also erase wallets, transactions, withdrawals and orders, an account with any
+  // money history is refused and must be suspended instead. Staff accounts and the caller's own are refused too.
   if (action === 'delete_user') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { userId } = req.body
-    if (!userId) return res.status(400).json({ error: 'userId required' })
-    await supabase.from('post_reactions').delete().eq('user_id', userId)
-    await supabase.from('post_comments').delete().eq('user_id', userId)
-    await supabase.from('saved_posts').delete().eq('user_id', userId)
-    await supabase.from('follows').delete().eq('follower_id', userId)
-    await supabase.from('follows').delete().eq('following_id', userId)
-    await supabase.from('posts').delete().eq('user_id', userId)
-    const { error } = await supabase.from('profiles').delete().eq('id', userId)
-    if (error) return res.status(400).json({ error: error.message })
+    const { userId } = body
+    if (!isUuid(userId)) return res.status(400).json({ error: 'userId required' })
+    const refusal = await protectedAccountReason(userId)
+    if (refusal) return res.status(refusal.status).json({ error: refusal.error })
+
+    const checks = await Promise.all([
+      supabase.from('wallets').select('balance').eq('user_id', userId),
+      supabase.from('transactions').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+      supabase.from('withdrawal_requests').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+      supabase.from('shop_orders').select('id', { count: 'exact', head: true }).eq('customer_id', userId),
+    ])
+    if (checks.some((c) => c.error)) return res.status(500).json({ error: 'Could not check this account\'s records. Nothing was deleted.' })
+    const [walletRes, txRes, wdRes, orderRes] = checks
+    const balance = (walletRes.data || []).reduce((s, w) => s + (Number(w.balance) || 0), 0)
+    const history = []
+    if (balance > 0) history.push(`a wallet balance of ${balance} coins`)
+    if (txRes.count) history.push(`${txRes.count} wallet transaction${txRes.count === 1 ? '' : 's'}`)
+    if (wdRes.count) history.push(`${wdRes.count} withdrawal${wdRes.count === 1 ? '' : 's'}`)
+    if (orderRes.count) history.push(`${orderRes.count} shop order${orderRes.count === 1 ? '' : 's'}`)
+    if (history.length) {
+      return res.status(409).json({
+        error: `This account has ${history.join(', ')}. Deleting it would erase financial records, so suspend it instead.`,
+        code: 'has_financial_history',
+      })
+    }
+
+    const { data: profile } = await supabase.from('profiles').select('full_name, display_name').eq('id', userId).maybeSingle()
+    const { error } = await supabase.auth.admin.deleteUser(userId)
+    if (error) {
+      console.error('[admin-auth] delete_user Auth deletion failed:', error.message)
+      return res.status(502).json({ error: 'Could not delete the account. Nothing was deleted; try again.' })
+    }
+    await audit('user.delete', 'auth.users', userId, { before: { name: profile?.full_name || profile?.display_name || null } })
     return res.status(200).json({ success: true })
   }
+
+  // ---- Posts and reports ----
 
   if (action === 'delete_post') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { id } = req.body
-    if (!id) return res.status(400).json({ error: 'id required' })
-    const { error } = await supabase.from('posts').delete().eq('id', id)
-    if (error) return res.status(400).json({ error: error.message })
+    const { id } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
+    const { data: deleted, error } = await supabase.from('posts').delete().eq('id', id).select('id, user_id, post_type')
+    if (error) return res.status(500).json({ error: 'Could not remove the post. Try again.' })
+    if (!deleted?.length) return res.status(404).json({ error: 'This post no longer exists.' })
+    // Open reports about the removed post are closed with the outcome that the content was removed.
+    const { error: reportError } = await supabase.from('reports').update({ status: 'content_removed' }).eq('post_id', id).eq('status', 'pending')
+    if (reportError) console.error('[admin-auth] closing reports for a deleted post failed:', reportError.message)
+    await audit('post.delete', 'posts', id, { before: { user_id: deleted[0].user_id, post_type: deleted[0].post_type } })
     return res.status(200).json({ success: true })
   }
 
+  // A report is closed with an outcome: `dismissed` (the content stays) or `content_removed` (use delete_post, which
+  // closes it this way). The legacy value `resolved` is still read as closed.
   if (action === 'resolve_report') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { id } = req.body
-    if (!id) return res.status(400).json({ error: 'id required' })
-    const { error } = await supabase.from('reports').update({ status: 'resolved' }).eq('id', id)
-    if (error) return res.status(400).json({ error: error.message })
+    const { id } = body
+    const outcome = body.outcome || 'dismissed'
+    if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
+    if (!['dismissed', 'content_removed'].includes(outcome)) return res.status(400).json({ error: 'outcome must be dismissed or content_removed' })
+    const { data: rows, error } = await supabase.from('reports').update({ status: outcome }).eq('id', id).eq('status', 'pending').select('id, post_id')
+    if (error) return res.status(500).json({ error: 'Could not update the report. Try again.' })
+    if (!rows?.length) return res.status(409).json({ error: 'This report is no longer pending.' })
+    await audit(`report.${outcome}`, 'reports', id, { before: { status: 'pending' }, after: { status: outcome, post_id: rows[0].post_id } })
     return res.status(200).json({ success: true })
-  }
-
-  if (action === 'create_task') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { title, description, compensation, specialty } = req.body
-    if (!title || !description || !compensation) return res.status(400).json({ error: 'title, description and compensation required' })
-    const { error } = await supabase.from('tasks').insert({ title, description, compensation: parseInt(compensation), specialty: specialty || null })
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ success: true })
-  }
-
-  if (action === 'approve_withdrawal') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { id } = req.body
-    if (!id) return res.status(400).json({ error: 'id required' })
-    // Every withdrawal is reserved and paid out by the withdrawal engine (create_withdrawal -> Paystack ->
-    // settle_withdrawal); there is no approval state any more, so approving would only park a request where the
-    // completion webhook cannot settle it.
-    const { data: wdRow } = await supabase.from('withdrawal_requests').select('id, status, paystack_reference').eq('id', id).maybeSingle()
-    if (!wdRow) return res.status(400).json({ error: 'Withdrawal request not found' })
-    return res.status(409).json({ error: decideAdminApprove(wdRow).message })
   }
 
   // ---- Reconciliation (Phase 11): what the money checks found, and what a person decided about it ----
   if (action === 'admin_list_reconciliation') {
-    const status = req.body.status
+    const status = body.status
     if (status !== undefined && !['open', 'acknowledged', 'resolved', 'dismissed'].includes(status)) return res.status(400).json({ error: 'invalid status' })
     const { data, error } = await supabase.rpc('list_reconciliation_findings', { p_status: status ?? null, p_limit: 200 })
     if (error) return res.status(500).json({ error: 'Could not load findings' })
     return res.status(200).json({ data: data || [] })
   }
   if (action === 'admin_update_reconciliation_finding') {
-    const { id, op, note } = req.body
+    const { id, op, note } = body
     if (!id || !['acknowledge', 'dismiss', 'reopen'].includes(op)) return res.status(400).json({ error: 'id and op (acknowledge | dismiss | reopen) required' })
     if (op === 'dismiss' && String(note || '').trim().length < 5) return res.status(400).json({ error: 'A dismissal needs a note explaining why' })
     const { data, error } = await supabase.rpc('update_reconciliation_finding', { p_id: id, p_action: op, p_note: note ? String(note).slice(0, 500) : null, p_by: admin.id })
@@ -350,18 +480,19 @@ async function handleRequest(req, res) {
     return res.status(report.failed?.length ? 207 : 200).json({ report })
   }
 
+  // ---- Withdrawals ----
+  // Withdrawals are paid out automatically by Paystack. An admin can only reject one that Paystack confirms did not
+  // (and will not) pay: decideAdminReject asks Paystack first and blocks while a transfer may still be completing.
   if (action === 'reject_withdrawal') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { id } = req.body
-    if (!id) return res.status(400).json({ error: 'id required' })
+    const { id } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
 
-    const { data: wdRow } = await supabase
+    const { data: wdRow, error: readError } = await supabase
       .from('withdrawal_requests')
       .select('id, status, paystack_reference, paystack_transfer_code, created_at, updated_at')
       .eq('id', id)
       .maybeSingle()
+    if (readError) return res.status(500).json({ error: 'Could not read the withdrawal.' })
     if (!wdRow) return res.status(400).json({ error: 'Withdrawal request not found' })
     if (!['reserved', 'processing'].includes(wdRow.status)) {
       return res.status(400).json({ error: `Already ${wdRow.status}` })
@@ -381,135 +512,220 @@ async function handleRequest(req, res) {
       return res.status(400).json({ error: err.message })
     }
     if (rejectDecision.action === 'complete') {
-      if (settled.result === 'completed') await applyWithdrawalResult(supabase, 'success', settled)
+      if (settled.result === 'completed') {
+        await applyWithdrawalResult(supabase, 'success', settled)
+        await audit('withdrawal.confirmed_paid', 'withdrawal_requests', id, { before: { status: wdRow.status }, after: { status: 'completed' } })
+      }
       return res.status(409).json({ error: rejectDecision.message })
     }
     if (settled.result !== 'refunded') {
       return res.status(400).json({ error: settled.result === 'not_found' ? 'Withdrawal request not found' : `Already ${String(settled.result).replace('already_', '')}` })
     }
     await applyWithdrawalResult(supabase, 'failed', settled)
+    await audit('withdrawal.reject', 'withdrawal_requests', id, { before: { status: wdRow.status }, after: { status: 'refunded' } })
     return res.status(200).json({ success: true })
   }
 
-  // --- Live shows ---
+  // ---- Live broadcasts ----
 
+  // Media posted by the admin panel is uploaded to the app's own public buckets first; only those URLs are accepted.
+  function isOwnMediaUrl(url) {
+    if (typeof url !== 'string' || url.length > 2048) return false
+    try {
+      const u = new URL(url)
+      const base = new URL(process.env.SUPABASE_URL)
+      return u.protocol === 'https:' && u.host === base.host && u.pathname.startsWith('/storage/v1/object/public/')
+    } catch {
+      return false
+    }
+  }
+
+  // Invites each guest; reports the guests whose invitation could not be recorded instead of claiming success.
   async function inviteGuests(showId, title, guestIds, inviteMessage) {
+    const failed = []
     for (const guestId of (guestIds || [])) {
-      await supabase.from('live_participants').insert({ show_id: showId, user_id: guestId, role: 'guest' })
-      await supabase.from('notifications').insert({
+      if (!isUuid(guestId)) { failed.push(guestId); continue }
+      const { error: pErr } = await supabase.from('live_participants').insert({ show_id: showId, user_id: guestId, role: 'guest' })
+      const { error: nErr } = await supabase.from('notifications').insert({
         recipient_id: guestId, type: 'live_invite',
         message: inviteMessage(title),
         link: `/live-dashboard/${showId}`,
       })
+      if (pErr || nErr) failed.push(guestId)
     }
+    return failed
+  }
+
+  function parseGuestIds(value) {
+    if (value == null) return []
+    if (!Array.isArray(value) || value.length > 20 || !value.every(isUuid)) return null
+    return [...new Set(value)]
+  }
+
+  if (action === 'list_live_shows') {
+    const [activeRes, schedRes] = await Promise.all([
+      supabase.from('live_shows').select('id, title, status, started_at, host_id, is_platform').eq('status', 'live').order('started_at', { ascending: false }),
+      supabase.from('live_shows').select('id, title, status, scheduled_at, trailer_url, host_id, is_platform').eq('status', 'scheduled').order('scheduled_at', { ascending: true }),
+    ])
+    if (activeRes.error || schedRes.error) return res.status(500).json({ error: 'Could not load live shows.' })
+    return res.status(200).json({ active: activeRes.data || [], scheduled: schedRes.data || [] })
+  }
+
+  // One show's control room: its items, comments and statistics, all filtered by that show id.
+  if (action === 'get_live_control') {
+    const { showId } = body
+    if (!isUuid(showId)) return res.status(400).json({ error: 'showId required' })
+    const [itemsRes, commentsRes, likeRes, shareRes, viewRes, giftRes] = await Promise.all([
+      supabase.from('live_items').select('id, kind, content, created_at').eq('show_id', showId).order('created_at', { ascending: false }).limit(100),
+      supabase.from('live_comments').select('id, content, hidden, created_at, user_id').eq('show_id', showId).order('created_at', { ascending: false }).limit(60),
+      supabase.from('live_reactions').select('id', { count: 'exact', head: true }).eq('show_id', showId),
+      supabase.from('live_shares').select('id', { count: 'exact', head: true }).eq('show_id', showId),
+      supabase.from('live_views').select('id', { count: 'exact', head: true }).eq('show_id', showId),
+      // gifts.live_show_id arrives with carefind_20270307_live_show_gifts (not applied yet); until then no gift can
+      // reach a show, so a missing column means none, exactly as the public show page reads it (showRepository).
+      supabase.from('gifts').select('coins').eq('live_show_id', showId),
+    ])
+    if (itemsRes.error || commentsRes.error) return res.status(500).json({ error: 'Could not load this show\'s control room.' })
+    const names = await (async () => {
+      const ids = [...new Set((commentsRes.data || []).map((c) => c.user_id).filter(Boolean))]
+      if (!ids.length) return {}
+      const { data } = await supabase.from('profiles').select('id, full_name, display_name').in('id', ids)
+      return Object.fromEntries((data || []).map((p) => [p.id, p.full_name || p.display_name || null]))
+    })()
+    // A statistic that could not be read is null (shown as unavailable), never 0.
+    const countOf = (r) => (r.error ? null : (r.count || 0))
+    return res.status(200).json({
+      showId,
+      items: itemsRes.data || [],
+      comments: (commentsRes.data || []).map((c) => ({ ...c, author_name: names[c.user_id] || null })),
+      stats: {
+        likes: countOf(likeRes),
+        shares: countOf(shareRes),
+        views: countOf(viewRes),
+        gifts: giftRes.error
+          ? (giftRes.error.code === '42703' ? 0 : null)
+          : (giftRes.data || []).reduce((sum, g) => sum + (Number(g.coins) || 0), 0),
+      },
+    })
   }
 
   if (action === 'schedule_show') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { title, scheduledAt, trailerUrl, guestIds } = req.body
+    const title = String(body.title || '').trim().slice(0, 140)
+    const { scheduledAt, trailerUrl } = body
+    const guestIds = parseGuestIds(body.guestIds)
     if (!title || !scheduledAt) return res.status(400).json({ error: 'title and scheduledAt required' })
+    if (guestIds === null) return res.status(400).json({ error: 'Guests must be a list of up to 20 members.' })
+    const when = new Date(scheduledAt)
+    if (Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 60_000) return res.status(400).json({ error: 'Choose a time in the future.' })
+    if (trailerUrl && !isOwnMediaUrl(trailerUrl)) return res.status(400).json({ error: 'The trailer must be uploaded through the panel.' })
     const { data: show, error } = await supabase.from('live_shows').insert({
       title, status: 'scheduled', host_id: null, is_platform: true,
-      scheduled_at: new Date(scheduledAt).toISOString(), trailer_url: trailerUrl || null,
+      scheduled_at: when.toISOString(), trailer_url: trailerUrl || null,
     }).select().maybeSingle()
     if (error || !show) return res.status(400).json({ error: error?.message || 'Could not schedule show' })
-    await inviteGuests(show.id, title, guestIds, t => `invited you to co-host an upcoming live: "${t}"`)
-    return res.status(200).json({ success: true, show })
+    const failedGuests = await inviteGuests(show.id, title, guestIds, t => `invited you to co-host an upcoming live: "${t}"`)
+    await audit('live.schedule', 'live_shows', show.id, { after: { title, scheduled_at: show.scheduled_at } })
+    return res.status(200).json({ success: true, show, failedGuests })
   }
 
   if (action === 'start_live_show') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { title, guestIds } = req.body
+    const title = String(body.title || '').trim().slice(0, 140)
+    const guestIds = parseGuestIds(body.guestIds)
     if (!title) return res.status(400).json({ error: 'title required' })
+    if (guestIds === null) return res.status(400).json({ error: 'Guests must be a list of up to 20 members.' })
     const { data: show, error } = await supabase.from('live_shows').insert({
-      title, status: 'live', host_id: null, is_platform: true,
+      title, status: 'live', host_id: null, is_platform: true, started_at: new Date().toISOString(),
     }).select().maybeSingle()
     if (error || !show) return res.status(400).json({ error: error?.message || 'Could not start show' })
-    await inviteGuests(show.id, title, guestIds, t => `invited you to co-host a live show: "${t}"`)
-    return res.status(200).json({ success: true, show })
+    const failedGuests = await inviteGuests(show.id, title, guestIds, t => `invited you to co-host a live show: "${t}"`)
+    await audit('live.start', 'live_shows', show.id, { after: { title } })
+    return res.status(200).json({ success: true, show, failedGuests })
+  }
+
+  // Status changes only apply from the expected state, and report when nothing changed.
+  async function moveShow(showId, fromStatus, patch, auditAction) {
+    if (!isUuid(showId)) return res.status(400).json({ error: 'showId required' })
+    const { data: rows, error } = await supabase.from('live_shows').update(patch).eq('id', showId).eq('status', fromStatus).select('id')
+    if (error) return res.status(400).json({ error: error.message })
+    if (!rows?.length) return res.status(409).json({ error: `This show is no longer ${fromStatus}.` })
+    await audit(auditAction, 'live_shows', showId, { before: { status: fromStatus }, after: { status: patch.status } })
+    return res.status(200).json({ success: true })
   }
 
   if (action === 'start_scheduled_show') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { showId } = req.body
-    if (!showId) return res.status(400).json({ error: 'showId required' })
-    const { error } = await supabase.from('live_shows').update({ status: 'live', started_at: new Date().toISOString() }).eq('id', showId)
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ success: true })
+    return moveShow(body.showId, 'scheduled', { status: 'live', started_at: new Date().toISOString() }, 'live.start_scheduled')
   }
 
   if (action === 'cancel_scheduled_show') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { showId } = req.body
-    if (!showId) return res.status(400).json({ error: 'showId required' })
-    const { error } = await supabase.from('live_shows').update({ status: 'ended' }).eq('id', showId)
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ success: true })
+    return moveShow(body.showId, 'scheduled', { status: 'ended', ended_at: new Date().toISOString() }, 'live.cancel')
   }
 
   if (action === 'end_live_show') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { showId } = req.body
-    if (!showId) return res.status(400).json({ error: 'showId required' })
-    const { error } = await supabase.from('live_shows').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', showId)
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ success: true })
+    return moveShow(body.showId, 'live', { status: 'ended', ended_at: new Date().toISOString() }, 'live.end')
   }
 
   if (action === 'post_live_item') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { showId, kind, content } = req.body
-    if (!showId || !kind || !content) return res.status(400).json({ error: 'showId, kind and content required' })
+    const { showId, kind } = body
+    const content = typeof body.content === 'string' ? body.content.trim() : ''
+    const KINDS = ['text', 'image', 'voice', 'video', 'slide']
+    if (!isUuid(showId) || !KINDS.includes(kind) || !content) return res.status(400).json({ error: 'showId, kind and content required' })
+    if (kind === 'text' && content.length > 2000) return res.status(400).json({ error: 'The message is too long.' })
+    if (kind !== 'text') {
+      const url = kind === 'slide' ? content.split('|||')[0] : content
+      if (!isOwnMediaUrl(url)) return res.status(400).json({ error: 'Media must be uploaded through the panel.' })
+    }
+    const { data: show, error: showError } = await supabase.from('live_shows').select('id, status').eq('id', showId).maybeSingle()
+    if (showError) return res.status(500).json({ error: 'Could not read the show.' })
+    if (!show || show.status !== 'live') return res.status(409).json({ error: 'This show is not live.' })
     const { error } = await supabase.from('live_items').insert({ show_id: showId, sender_id: null, kind, content })
     if (error) return res.status(400).json({ error: error.message })
     return res.status(200).json({ success: true })
   }
 
   if (action === 'hide_live_comment') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { id } = req.body
-    if (!id) return res.status(400).json({ error: 'id required' })
-    const { error } = await supabase.from('live_comments').update({ hidden: true }).eq('id', id)
+    const { id } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
+    const { data: rows, error } = await supabase.from('live_comments').update({ hidden: true }).eq('id', id).select('id, show_id')
     if (error) return res.status(400).json({ error: error.message })
+    if (!rows?.length) return res.status(404).json({ error: 'Comment not found.' })
+    await audit('live.hide_comment', 'live_comments', id, { after: { hidden: true, show_id: rows[0].show_id } })
     return res.status(200).json({ success: true })
   }
 
-  // --- Promotions ---
+  // ---- Promotions ----
+
+  if (action === 'list_promotions') {
+    const { data, error } = await supabase.from('promotions').select('*').order('created_at', { ascending: false }).limit(200)
+    if (error) return res.status(500).json({ error: 'Could not load promotions.' })
+    return res.status(200).json({ data: data || [] })
+  }
 
   if (action === 'create_promotion') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { title, linkUrl, imageUrl, days } = req.body
+    const title = String(body.title || '').trim().slice(0, 140)
+    const { linkUrl, imageUrl } = body
+    const days = parseInt(body.days || '7', 10)
     if (!title) return res.status(400).json({ error: 'title required' })
-    const expiresAt = new Date(Date.now() + parseInt(days || '7') * 86400000).toISOString()
-    const { error } = await supabase.from('promotions').insert({ title, link_url: linkUrl || null, image_url: imageUrl || null, expires_at: expiresAt })
+    if (!Number.isInteger(days) || days < 1 || days > 90) return res.status(400).json({ error: 'Choose between 1 and 90 days.' })
+    if (linkUrl) {
+      let ok = false
+      try { ok = ['https:', 'http:'].includes(new URL(linkUrl).protocol) } catch { ok = false }
+      if (!ok) return res.status(400).json({ error: 'The link must be a web address starting with https://' })
+    }
+    if (imageUrl && !isOwnMediaUrl(imageUrl)) return res.status(400).json({ error: 'The image must be uploaded through the panel.' })
+    const expiresAt = new Date(Date.now() + days * 86400000).toISOString()
+    const { data, error } = await supabase.from('promotions').insert({ title, link_url: linkUrl || null, image_url: imageUrl || null, expires_at: expiresAt }).select('id').maybeSingle()
     if (error) return res.status(400).json({ error: error.message })
+    await audit('promotion.create', 'promotions', data?.id || title, { after: { title, days } })
     return res.status(200).json({ success: true })
   }
 
   if (action === 'delete_promotion') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { id } = req.body
-    if (!id) return res.status(400).json({ error: 'id required' })
-    const { error } = await supabase.from('promotions').delete().eq('id', id)
+    const { id } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
+    const { data: rows, error } = await supabase.from('promotions').delete().eq('id', id).select('id, title')
     if (error) return res.status(400).json({ error: error.message })
+    if (!rows?.length) return res.status(404).json({ error: 'Promotion not found.' })
+    await audit('promotion.delete', 'promotions', id, { before: { title: rows[0].title } })
     return res.status(200).json({ success: true })
   }
 
@@ -519,17 +735,11 @@ async function handleRequest(req, res) {
   // the same rules authors face, records the revision and the audit row, and notifies the author. See
   // supabase/migrations/carefind_20270303_news_editorial_workflow.sql and docs/carefind/CAREFIND_TECHNICAL_DECISIONS.md.
 
+  // The central check above has already required `news` (ADMIN_ACTIONS); this keeps the News actions' own guard and
+  // its message without a second permission read.
   async function requireNewsEditor() {
-    if (!token) return { status: 401, error: 'Unauthorized' }
-    const payload = await verifyToken(token)
-    if (!payload) return { status: 401, error: 'Invalid or expired token' }
-    const { data: perms, error } = await supabase.rpc('get_admin_permissions', { p_admin_id: payload.adminId })
-    if (error) {
-      console.error('[admin-auth] news permission check failed:', error.message)
-      return { status: 500, error: 'Could not check your permissions. Try again.' }
-    }
-    if (!perms || perms.news !== true) return { status: 403, error: 'Your admin role does not include News.' }
-    return { payload }
+    if (permissions?.news !== true) return { status: 403, error: 'Your admin role does not include News.' }
+    return { payload: { adminId: admin.id, role: admin.role } }
   }
 
   // Database errors from the review function carry a message written for the editor; anything else is logged and
@@ -879,129 +1089,165 @@ async function handleRequest(req, res) {
     return res.status(200).json({ success: true, result: data })
   }
 
-  // --- Stories ---
+  // ---- Stories ----
+
+  if (action === 'list_stories') {
+    const { data, error } = await supabase
+      .from('stories')
+      .select('id, title, body, image_url, bg_color, created_at, expires_at, user_id, view_count, is_platform')
+      .eq('is_platform', true)
+      .order('created_at', { ascending: false })
+      .limit(100)
+    if (error) return res.status(500).json({ error: 'Could not load stories.' })
+    return res.status(200).json({ data: data || [] })
+  }
 
   if (action === 'create_story') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { title, body, imageUrl, bgColor } = req.body
-    if (!title && !body && !imageUrl) return res.status(400).json({ error: 'title, body or imageUrl required' })
+    const title = body.title ? String(body.title).trim().slice(0, 140) : null
+    const text = body.body ? String(body.body).trim().slice(0, 600) : null
+    const { imageUrl } = body
+    const bgColor = typeof body.bgColor === 'string' && /^#[0-9a-f]{6}$/i.test(body.bgColor) ? body.bgColor : '#0f766e'
+    if (!title && !text && !imageUrl) return res.status(400).json({ error: 'title, body or imageUrl required' })
+    if (imageUrl && !isOwnMediaUrl(imageUrl)) return res.status(400).json({ error: 'The image must be uploaded through the panel.' })
     const expiresAt = new Date(Date.now() + 24 * 3600000).toISOString()
-    const { error } = await supabase.from('stories').insert({
-      title: title || null, body: body || null, image_url: imageUrl || null,
-      bg_color: bgColor || '#0f766e', is_platform: true, expires_at: expiresAt,
-    })
+    const { data, error } = await supabase.from('stories').insert({
+      title, body: text, image_url: imageUrl || null,
+      bg_color: bgColor, is_platform: true, expires_at: expiresAt,
+    }).select('id').maybeSingle()
     if (error) return res.status(400).json({ error: error.message })
+    await audit('story.create', 'stories', data?.id || 'story', { after: { title } })
     return res.status(200).json({ success: true })
   }
 
-  // --------------------------------------------------------------------
-  // Admin-only reads (moderation queues). These previously read directly
-  // from the browser with the anon key too ΓÇö once RLS actually restricts
-  // these tables to self-only/approved-only access (C14), these plain
-  // reads would return nothing for an admin session, which has no real
-  // Supabase Auth session behind it. Same fix as the writes above: read
-  // via the service-role client instead.
-  // --------------------------------------------------------------------
+  if (action === 'delete_story') {
+    const { id } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
+    const { data: rows, error } = await supabase.from('stories').delete().eq('id', id).select('id, title, is_platform')
+    if (error) return res.status(400).json({ error: error.message })
+    if (!rows?.length) return res.status(404).json({ error: 'Story not found.' })
+    await audit('story.delete', 'stories', id, { before: { title: rows[0].title, is_platform: rows[0].is_platform } })
+    return res.status(200).json({ success: true })
+  }
+
+  // ---- Lists read with the service role (RLS would hide most rows from the admin's own session) ----
+  // Every list reports a database error as an error, never as an empty list, and returns the total count so the
+  // panel can say "showing 25 of 340".
 
   if (action === 'list_posts') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { search, type, dateFrom, dateTo, limit: lim, offset } = req.body
+    const { type, dateFrom, dateTo } = body
+    const search = sanitiseNameSearch(body.search)
+    const { from, to } = pageParams(body, { defaultSize: 25, maxSize: 100 })
     let query = supabase
       .from('posts')
-      .select('id, content, post_type, created_at, user_id, image_url, image_urls, video_url, audio_url, theme, rating, view_count, subscriber_only')
+      .select('id, content, post_type, created_at, user_id, image_url, image_urls, video_url, audio_url, theme, rating, view_count, subscriber_only', { count: 'exact' })
       .order('created_at', { ascending: false })
-      .limit(lim || 50)
-    if (offset) query = query.range(offset, offset + (lim || 50) - 1)
-    if (type && type !== 'all') query = query.eq('post_type', type)
-    if (dateFrom) query = query.gte('created_at', dateFrom)
-    if (dateTo) query = query.lte('created_at', dateTo + 'T23:59:59')
+      .range(from, to)
+    if (type && type !== 'all') query = query.eq('post_type', String(type).slice(0, 40))
+    if (dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) query = query.gte('created_at', dateFrom)
+    if (dateTo && /^\d{4}-\d{2}-\d{2}$/.test(dateTo)) query = query.lte('created_at', dateTo + 'T23:59:59')
     if (search) query = query.ilike('content', `%${search}%`)
-    const { data, error } = await query
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ data: data || [] })
+    const { data, error, count } = await query
+    if (error) return res.status(500).json({ error: 'Could not load posts.' })
+    return res.status(200).json({ data: data || [], count: count ?? null })
   }
 
   if (action === 'list_user_profiles') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { search, verified, specialty, limit: lim, offset } = req.body
+    const { verified } = body
+    const search = sanitiseNameSearch(body.search)
+    const specialty = sanitiseNameSearch(body.specialty)
+    const { from, to } = pageParams(body, { defaultSize: 25, maxSize: 100 })
     let query = supabase
       .from('profiles')
-      .select('id, full_name, display_name, is_verified, verification_label, specialty, location, website, created_at, cover_url')
+      .select('id, full_name, display_name, is_verified, verification_label, specialty, location, website, created_at, avatar_url', { count: 'exact' })
       .order('created_at', { ascending: false })
-      .limit(lim || 100)
-    if (offset) query = query.range(offset, offset + (lim || 100) - 1)
+      .range(from, to)
     if (verified === 'verified') query = query.eq('is_verified', true)
-    else if (verified === 'unverified') query = query.neq('is_verified', true)
+    else if (verified === 'unverified') query = query.or('is_verified.is.null,is_verified.eq.false')
     if (specialty) query = query.ilike('specialty', `%${specialty}%`)
     if (search) query = query.or(`full_name.ilike.%${search}%,display_name.ilike.%${search}%`)
-    const { data, error } = await query
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ data: data || [] })
+    const { data, error, count } = await query
+    if (error) return res.status(500).json({ error: 'Could not load users.' })
+    return res.status(200).json({ data: data || [], count: count ?? null })
   }
 
+  // A user's profile plus their account state from Supabase Auth (email, last sign-in, suspension). Admins with only
+  // the `posts` permission (looking up a post's author) get the public profile fields, not the account details.
   if (action === 'get_user_profile') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { userId } = req.body
-    if (!userId) return res.status(400).json({ error: 'Missing userId' })
+    const { userId } = body
+    if (!isUuid(userId)) return res.status(400).json({ error: 'Missing userId' })
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, full_name, display_name, is_verified, verification_label, cover_url')
+      .select('id, full_name, display_name, is_verified, verification_label, specialty, location, website, created_at, avatar_url')
       .eq('id', userId)
-      .single()
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ data: data || null })
+      .maybeSingle()
+    if (error) return res.status(500).json({ error: 'Could not load the profile.' })
+    if (!data) return res.status(404).json({ error: 'User not found.' })
+    if (permissions?.users !== true) return res.status(200).json({ data })
+
+    let account = null
+    try {
+      const { data: authData, error: authErr } = await supabase.auth.admin.getUserById(userId)
+      if (!authErr && authData?.user) {
+        const u = authData.user
+        account = {
+          email: u.email || null,
+          created_at: u.created_at || null,
+          last_sign_in_at: u.last_sign_in_at || null,
+          banned_until: u.banned_until && new Date(u.banned_until).getTime() > Date.now() ? u.banned_until : null,
+        }
+      }
+    } catch {
+      account = null
+    }
+    const [{ data: request }, { data: staffRow }] = await Promise.all([
+      supabase.from('verification_requests').select('id, status, profession, phone, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      supabase.from('admin_users').select('id').eq('auth_user_id', userId).maybeSingle(),
+    ])
+    return res.status(200).json({
+      data: {
+        ...data,
+        account,
+        accountUnavailable: account === null,
+        verificationRequest: request || null,
+        isStaff: Boolean(staffRow),
+        isSelf: Boolean(admin.auth_user_id && admin.auth_user_id === userId),
+      },
+    })
   }
 
   if (action === 'get_user_posts') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { userId, limit: lim } = req.body
-    if (!userId) return res.status(400).json({ error: 'Missing userId' })
-    const { data, error } = await supabase
+    const { userId } = body
+    const lim = Math.min(Math.max(parseInt(body.limit, 10) || 10, 1), 50)
+    if (!isUuid(userId)) return res.status(400).json({ error: 'Missing userId' })
+    const { data, error, count } = await supabase
       .from('posts')
-      .select('id, content, post_type, created_at')
+      .select('id, content, post_type, created_at', { count: 'exact' })
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
-      .limit(lim || 10)
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ data: data || [] })
+      .limit(lim)
+    if (error) return res.status(500).json({ error: 'Could not load this user\'s posts.' })
+    return res.status(200).json({ data: data || [], count: count ?? null })
   }
 
   if (action === 'list_verification_requests') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    try {
-      const { data, error } = await supabase.from('verification_requests').select('*').order('created_at', { ascending: false })
-      if (error) return res.status(500).json({ error: `Failed to list verification requests: ${error.message}` })
-      return res.status(200).json({ data: data || [] })
-    } catch (err) {
-      console.error('[admin-auth] list_verification_requests:', err)
-      return res.status(500).json({ error: 'Internal server error while listing verification requests' })
-    }
-  }
-
-  if (action === 'list_reports') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data } = await supabase.from('reports').select('*, posts(content)').order('created_at', { ascending: false }).limit(30)
+    const status = ['pending', 'approved', 'rejected'].includes(body.status) ? body.status : null
+    let query = supabase.from('verification_requests').select('*').order('created_at', { ascending: false }).limit(200)
+    if (status) query = query.eq('status', status)
+    const { data, error } = await query
+    if (error) return res.status(500).json({ error: 'Could not load verification requests.' })
     return res.status(200).json({ data: data || [] })
   }
 
+  if (action === 'list_reports') {
+    const status = body.status === 'all' ? null : (['pending', 'dismissed', 'content_removed', 'resolved'].includes(body.status) ? body.status : 'pending')
+    let query = supabase.from('reports').select('id, reporter_id, post_id, reason, status, created_at, posts(content, post_type, user_id)', { count: 'exact' }).order('created_at', { ascending: false }).limit(200)
+    if (status) query = query.eq('status', status)
+    const { data, error, count } = await query
+    if (error) return res.status(500).json({ error: 'Could not load reports.' })
+    return res.status(200).json({ data: data || [], count: count ?? null })
+  }
+
   if (action === 'list_transactions') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
     const { data, error } = await supabase.from('transactions').select('*').order('created_at', { ascending: false }).limit(50)
     // A database error used to be dropped on the floor and answered with 200 + [], which the UI renders as an empty
     // list. An operator cannot tell "no orders yet" from "the query is broken", so say which it is.
@@ -1010,74 +1256,137 @@ async function handleRequest(req, res) {
   }
 
   if (action === 'list_withdrawal_requests') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data } = await supabase.from('withdrawal_requests').select('*, profiles(full_name, display_name)').order('created_at', { ascending: false })
-    return res.status(200).json({ data: data || [] })
-  }
-
-  if (action === 'list_task_submissions') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data } = await supabase.from('task_submissions').select('*, tasks(title), profiles(full_name, display_name)').order('created_at', { ascending: false }).limit(20)
-    return res.status(200).json({ data: data || [] })
+    const { data, error } = await supabase
+      .from('withdrawal_requests')
+      .select('id, user_id, amount, payout_kobo, bank_name, account_number, account_name, status, failure_reason, paystack_reference, created_at, updated_at, completed_at, refunded_at, profiles(full_name, display_name)')
+      .order('created_at', { ascending: false })
+      .limit(200)
+    if (error) return res.status(500).json({ error: 'Could not load withdrawals.' })
+    // Only the last four digits of an account number leave the server.
+    const masked = (data || []).map((w) => ({ ...w, account_number: w.account_number ? `•••• ${String(w.account_number).slice(-4)}` : null }))
+    return res.status(200).json({ data: masked })
   }
 
   if (action === 'list_business_claims') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data } = await supabase.from('business_claims').select('*, businesses(name)').order('created_at', { ascending: false })
-    return res.status(200).json({ data: data || [] })
+    const { data, error } = await supabase.from('business_claims').select('id, user_id, business_id, status, created_at, businesses(name, city, state, business_type)').order('created_at', { ascending: false }).limit(200)
+    if (error) return res.status(500).json({ error: 'Could not load claims.' })
+    const ids = [...new Set((data || []).map((c) => c.user_id).filter(Boolean))]
+    const { data: people } = ids.length ? await supabase.from('profiles').select('id, full_name, display_name').in('id', ids) : { data: [] }
+    const nameOf = Object.fromEntries((people || []).map((p) => [p.id, p.full_name || p.display_name || null]))
+    return res.status(200).json({ data: (data || []).map((c) => ({ ...c, claimant_name: nameOf[c.user_id] || null })) })
   }
 
   if (action === 'list_search_logs') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data } = await supabase.from('search_logs').select('id, query, category, results_count, found, user_id, created_at, profiles(full_name, display_name)').order('created_at', { ascending: false }).limit(300)
+    const { data, error } = await supabase.from('search_logs').select('id, query, category, results_count, found, user_id, created_at, profiles(full_name, display_name)').order('created_at', { ascending: false }).limit(300)
+    if (error) return res.status(500).json({ error: 'Could not load search logs.' })
     return res.status(200).json({ data: data || [] })
   }
 
-  if (action === 'delete_story') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { id } = req.body
-    if (!id) return res.status(400).json({ error: 'id required' })
-    const { error } = await supabase.from('stories').delete().eq('id', id)
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ success: true })
+  // ---- Businesses ----
+  // Search covers name and city; state and city filter independently and together; visibility and type are exact.
+  // Soft-deleted businesses are excluded.
+  if (action === 'list_businesses') {
+    const search = sanitiseNameSearch(body.search)
+    const state = sanitiseNameSearch(body.state)
+    const city = sanitiseNameSearch(body.city)
+    const { type, visibility } = body
+    const { from, to } = pageParams(body, { defaultSize: 25, maxSize: 500 })
+    let query = supabase
+      .from('businesses')
+      .select('id, name, business_type, city, state, lga, status, visible_on_carefind, whatsapp, phone, email, created_at, parent_business_id', { count: 'exact' })
+      .is('deleted_at', null)
+      .order('name', { ascending: true })
+      .range(from, to)
+    if (type && type !== 'all') query = query.eq('business_type', String(type).slice(0, 40))
+    if (state) query = query.ilike('state', `%${state}%`)
+    if (city) query = query.ilike('city', `%${city}%`)
+    if (visibility === 'visible') query = query.eq('visible_on_carefind', true)
+    else if (visibility === 'hidden') query = query.or('visible_on_carefind.is.null,visible_on_carefind.eq.false')
+    if (search) query = query.or(`name.ilike.%${search}%,city.ilike.%${search}%`)
+    const { data, error, count } = await query
+    if (error) return res.status(500).json({ error: 'Could not load businesses.' })
+    return res.status(200).json({ data: data || [], count: count ?? null })
+  }
+
+  if (action === 'get_business_detail') {
+    const { businessId } = body
+    if (!isUuid(businessId)) return res.status(400).json({ error: 'businessId required' })
+    const [bizRes, reviewsRes, productsRes, claimsRes] = await Promise.all([
+      supabase.from('businesses').select('id, name, business_type, city, state, lga, address, status, visible_on_carefind, phone, whatsapp, email, website, created_at').eq('id', businessId).maybeSingle(),
+      supabase.from('reviews').select('id, rating, comment, created_at').eq('business_id', businessId).order('created_at', { ascending: false }).limit(50),
+      supabase.from('products').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
+      supabase.from('business_claims').select('id, status, created_at').eq('business_id', businessId).order('created_at', { ascending: false }).limit(10),
+    ])
+    if (bizRes.error) return res.status(500).json({ error: 'Could not load the business.' })
+    if (!bizRes.data) return res.status(404).json({ error: 'Business not found.' })
+    return res.status(200).json({
+      data: {
+        business: bizRes.data,
+        reviews: reviewsRes.error ? null : (reviewsRes.data || []),
+        productCount: productsRes.error ? null : (productsRes.count || 0),
+        claims: claimsRes.error ? null : (claimsRes.data || []),
+      },
+    })
+  }
+
+  // ---- Dashboard summary ----
+  // One call for the dashboard and the top-bar bell. Each metric is computed only if the admin holds that metric's
+  // permission, and each reports its own failure: { value } or { error } — a failed source is never shown as 0.
+  if (action === 'get_dashboard_summary') {
+    const head = (table) => supabase.from(table).select('id', { count: 'exact', head: true })
+    const defs = [
+      ['users_total', 'users', () => head('profiles')],
+      ['verified_professionals', 'users', () => head('profiles').eq('is_verified', true)],
+      ['pending_verifications', 'verifications', () => head('verification_requests').eq('status', 'pending')],
+      ['businesses_total', 'businesses', () => head('businesses').is('deleted_at', null)],
+      ['businesses_visible', 'businesses', () => head('businesses').is('deleted_at', null).eq('visible_on_carefind', true)],
+      ['pending_claims', 'claims', () => head('business_claims').eq('status', 'pending')],
+      ['posts_total', 'posts', () => head('posts')],
+      ['pending_reports', 'reports', () => head('reports').eq('status', 'pending')],
+      ['pending_news', 'news', () => head('news').eq('status', 'pending')],
+      ['live_now', 'golive', () => head('live_shows').eq('status', 'live')],
+      ['scheduled_shows', 'golive', () => head('live_shows').eq('status', 'scheduled')],
+      ['orders_awaiting_fulfilment', 'orders', () => head('shop_orders').in('status', ['paid', 'accepted', 'processing', 'packed'])],
+      ['orders_disputed', 'orders', () => head('shop_orders').in('status', ['disputed', 'refund_requested'])],
+      ['pending_shop_applications', 'shop', () => head('ecommerce_applications').in('status', ['Submitted', 'Under Review'])],
+      ['withdrawals_in_flight', 'withdrawals', () => head('withdrawal_requests').in('status', ['reserved', 'processing'])],
+      ['withdrawals_stuck', 'withdrawals', () => head('withdrawal_requests').in('status', ['reserved', 'processing']).lt('created_at', new Date(Date.now() - 24 * 3600000).toISOString())],
+      ['open_reconciliation_findings', 'reconciliation', () => head('reconciliation_findings').eq('status', 'open')],
+    ]
+    const allowed = defs.filter(([, key]) => permissions?.[key] === true)
+    const results = await Promise.all(allowed.map(async ([metric, , run]) => {
+      try {
+        const { count, error } = await run()
+        if (error) {
+          console.error(`[admin-auth] dashboard metric ${metric} failed:`, error.message)
+          return [metric, { error: 'unavailable' }]
+        }
+        return [metric, { value: count || 0 }]
+      } catch (err) {
+        console.error(`[admin-auth] dashboard metric ${metric} threw:`, err?.message || err)
+        return [metric, { error: 'unavailable' }]
+      }
+    }))
+    return res.status(200).json({ metrics: Object.fromEntries(results), generatedAt: new Date().toISOString() })
   }
 
   // --------------------------------------------------------------------
   // Credential review (issue #5). The `credentials` bucket holds professional
   // licences, MDCN/PCN certificates and work IDs — identity documents — and
-  // is now PRIVATE (20260822_credentials_bucket_hardening.sql). It used to be
-  // a public bucket, so AdminPanel could link straight at credential_url and
-  // so could anyone else who had or guessed that URL.
-  //
-  // Reviewers reach a document through here instead: this handler holds the
-  // service-role key, so it is the one caller that can read another user's
-  // object, and it hands back a URL that expires. Requires a valid admin
-  // session, same as every other action above.
+  // is PRIVATE (20260822_credentials_bucket_hardening.sql). Reviewers reach a
+  // document through here: this handler holds the service-role key, and it
+  // hands back a URL that expires in five minutes. Needs `verifications`.
   // --------------------------------------------------------------------
   if (action === 'credential_url') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-
-    const { requestId } = req.body
-    if (!requestId) return res.status(400).json({ error: 'requestId required' })
+    const { requestId } = body
+    if (!isUuid(requestId)) return res.status(400).json({ error: 'requestId required' })
 
     const { data: request, error: readError } = await supabase
       .from('verification_requests')
       .select('id, credential_url')
       .eq('id', requestId)
       .maybeSingle()
-    if (readError) return res.status(400).json({ error: readError.message })
+    if (readError) return res.status(500).json({ error: 'Could not read the request.' })
     if (!request || !request.credential_url) {
       return res.status(404).json({ error: 'This request has no credential document attached.' })
     }
@@ -1098,6 +1407,7 @@ async function handleRequest(req, res) {
       .createSignedUrl(objectPath, 300) // five minutes is long enough to review
     if (signError) return res.status(400).json({ error: signError.message })
 
+    await audit('verification.view_credential', 'verification_requests', requestId)
     return res.status(200).json({ url: signed.signedUrl, expiresIn: 300 })
   }
 
@@ -1108,7 +1418,8 @@ async function handleRequest(req, res) {
     if (!token) return res.status(401).json({ error: 'Unauthorized' })
     const payload = await verifyToken(token)
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data } = await supabase.from('ecommerce_applications').select('*, businesses(name, business_type, city, state)').order('created_at', { ascending: false }).limit(100)
+    const { data, error } = await supabase.from('ecommerce_applications').select('*, businesses(name, business_type, city, state)').order('created_at', { ascending: false }).limit(100)
+    if (error) return res.status(500).json({ error: 'Could not load shop applications.' })
     return res.status(200).json({ data: data || [] })
   }
   if (action === 'update_ecommerce_application') {
@@ -1121,15 +1432,18 @@ async function handleRequest(req, res) {
     if (!allowed.includes(status)) return res.status(400).json({ error: 'Invalid status' })
     const patch = { status, updated_at: new Date().toISOString(), reviewed_at: new Date().toISOString(), reviewer_id: payload.adminId }
     if (rejection_reason) patch.rejection_reason = rejection_reason
-    const { error } = await supabase.from('ecommerce_applications').update(patch).eq('id', id)
+    const { data: rows, error } = await supabase.from('ecommerce_applications').update(patch).eq('id', id).select('id')
     if (error) return res.status(400).json({ error: error.message })
+    if (!rows?.length) return res.status(404).json({ error: 'Application not found.' })
+    await audit('shop.application_status', 'ecommerce_applications', id, { after: { status, rejection_reason: rejection_reason || null } })
     return res.status(200).json({ success: true })
   }
   if (action === 'list_ecommerce_products_admin') {
     if (!token) return res.status(401).json({ error: 'Unauthorized' })
     const payload = await verifyToken(token)
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data } = await supabase.from('ecommerce_products').select('id,status,category,prescription_required,is_restricted,active_at,business_id,product_id, businesses(name), products(name,price,stock)').order('created_at', { ascending: false }).limit(100)
+    const { data, error } = await supabase.from('ecommerce_products').select('id,status,category,prescription_required,is_restricted,active_at,business_id,product_id, businesses(name), products(name,price,stock)').order('created_at', { ascending: false }).limit(100)
+    if (error) return res.status(500).json({ error: 'Could not load shop listings.' })
     return res.status(200).json({ data: data || [] })
   }
   if (action === 'moderate_ecommerce_product') {
@@ -1137,13 +1451,20 @@ async function handleRequest(req, res) {
     const payload = await verifyToken(token)
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
     const { id, is_restricted, status } = req.body
-    if (!id) return res.status(400).json({ error: 'id required' })
+    if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
+    // The statuses ecommerce_products allows (carehub_20260830_ecommerce_foundation).
+    const PRODUCT_STATUSES = ['Not Activated', 'Incomplete', 'Active', 'Paused', 'Out of Stock', 'Restricted']
+    if (status !== undefined && !PRODUCT_STATUSES.includes(status)) return res.status(400).json({ error: 'Invalid status' })
+    if (is_restricted !== undefined && typeof is_restricted !== 'boolean') return res.status(400).json({ error: 'is_restricted must be true or false' })
     const patch = {}
     if (typeof is_restricted === 'boolean') patch.is_restricted = is_restricted
     if (status) patch.status = status
+    if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to change' })
     patch.updated_at = new Date().toISOString()
-    const { error } = await supabase.from('ecommerce_products').update(patch).eq('id', id)
+    const { data: rows, error } = await supabase.from('ecommerce_products').update(patch).eq('id', id).select('id')
     if (error) return res.status(400).json({ error: error.message })
+    if (!rows?.length) return res.status(404).json({ error: 'Listing not found.' })
+    await audit('shop.moderate_listing', 'ecommerce_products', id, { after: patch })
     return res.status(200).json({ success: true })
   }
   if (action === 'list_shop_orders_admin') {
@@ -1160,8 +1481,10 @@ async function handleRequest(req, res) {
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
     const { orderId, status, note } = req.body
     if (!orderId || !status) return res.status(400).json({ error: 'orderId and status required' })
-    const { error } = await supabase.rpc('update_shop_order_status', { p_order_id: orderId, p_to_status: status, p_changed_by: null, p_note: note || null })
+    if (!isUuid(orderId)) return res.status(400).json({ error: 'orderId and status required' })
+    const { error } = await supabase.rpc('update_shop_order_status', { p_order_id: orderId, p_to_status: status, p_changed_by: null, p_note: note ? String(note).slice(0, 500) : null })
     if (error) return res.status(400).json({ error: error.message })
+    await audit('order.status', 'shop_orders', orderId, { after: { status, note: note ? String(note).slice(0, 500) : null } })
 
     const NOTIF_MAP = {
       paid: 'payment_confirmed', accepted: 'order_processing', processing: 'order_processing',
@@ -1185,7 +1508,7 @@ async function handleRequest(req, res) {
           p_order_id: orderId, p_notification_type: notifType,
           p_message: NOTIF_MESSAGES[notifType] || 'Order status updated.',
           p_recipient_id: order.customer_id,
-        }) } catch {}
+        }) } catch (err) { console.error('[admin-auth] order notification failed:', err?.message || err) }
       }
     }
     if (status === 'delivered') {
@@ -1195,7 +1518,7 @@ async function handleRequest(req, res) {
           p_order_id: orderId, p_notification_type: 'review_request',
           p_message: 'How was your order? Leave a review to help other customers.',
           p_recipient_id: order.customer_id,
-        }) } catch {}
+        }) } catch (err) { console.error('[admin-auth] review request notification failed:', err?.message || err) }
       }
     }
 
@@ -1224,7 +1547,7 @@ async function handleRequest(req, res) {
     if (!order) return res.status(404).json({ error: 'Order not found' })
     const { data: tracking } = await supabase.from('shop_order_tracking_events').select('*').eq('order_id', orderId).order('created_at')
     let notifications = []
-    try { const r = await supabase.rpc('get_order_notification_history', { p_order_id: orderId }); notifications = r.data || [] } catch {}
+    try { const r = await supabase.rpc('get_order_notification_history', { p_order_id: orderId }); notifications = r.data || [] } catch (err) { console.error('[admin-auth] notification history failed:', err?.message || err) }
     // shop_order_messages.sender_id references auth.users, not profiles, so profiles cannot be embedded in this select
     // (it failed with "Could not find a relationship ...", the error was ignored, and every order showed no messages).
     // Names are looked up separately and supplied as sender_name, the field the admin screen reads.
@@ -1324,7 +1647,7 @@ async function handleRequest(req, res) {
       .limit(200)
     if (error) return res.status(400).json({ error: error.message })
     let summary = {}
-    try { const r = await supabase.rpc('get_customer_purchase_summary', { p_customer_id: customerId }); summary = r.data || {} } catch {}
+    try { const r = await supabase.rpc('get_customer_purchase_summary', { p_customer_id: customerId }); summary = r.data || {} } catch (err) { console.error('[admin-auth] purchase summary failed:', err?.message || err) }
     const { data: profile } = await supabase.from('profiles').select('id, full_name, display_name, email, phone').eq('id', customerId).maybeSingle()
     return res.status(200).json({ orders: orders || [], summary: summary || {}, profile: profile || {} })
   }
@@ -1334,12 +1657,12 @@ async function handleRequest(req, res) {
     const payload = await verifyToken(token)
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
     const { search } = req.body
-    const query = supabase.rpc('get_admin_shop_overview').then(() => null)
-    const { data: orders } = await supabase
+    const { data: orders, error: ordersError } = await supabase
       .from('shop_orders')
       .select('customer_id, customer_name, total_kobo, status, created_at, vendor_business_id')
       .order('created_at', { ascending: false })
       .limit(1000)
+    if (ordersError) return res.status(500).json({ error: 'Could not load customers.' })
     const customerMap = {}
     ;(orders || []).forEach(o => {
       if (!customerMap[o.customer_id]) {
@@ -1384,7 +1707,8 @@ async function handleRequest(req, res) {
     if (!token) return res.status(401).json({ error: 'Unauthorized' })
     const payload = await verifyToken(token)
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data } = await supabase.from('shop_pickup_stations').select('*').order('name')
+    const { data, error: stationsError } = await supabase.from('shop_pickup_stations').select('*').order('name')
+    if (stationsError) return res.status(500).json({ error: 'Could not load pickup stations.' })
     return res.status(200).json({ data: data || [] })
   }
 
@@ -1407,22 +1731,32 @@ async function handleRequest(req, res) {
     const payload = await verifyToken(token)
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
     const { dateFrom, dateTo } = req.body
-    let dateFilter = ''
-    if (dateFrom && dateTo) dateFilter = `AND created_at >= '${dateFrom}' AND created_at <= '${dateTo}T23:59:59'`
-    else if (dateFrom) dateFilter = `AND created_at >= '${dateFrom}'`
-    else if (dateTo) dateFilter = `AND created_at <= '${dateTo}T23:59:59'`
+    const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+    if ((dateFrom && !isDay(dateFrom)) || (dateTo && !isDay(dateTo))) return res.status(400).json({ error: 'Dates must be YYYY-MM-DD.' })
+    // The date range is applied in the queries, so the row limits apply to the chosen period rather than to the
+    // newest orders overall.
+    const inRange = (q, column) => {
+      let out = q
+      if (dateFrom) out = out.gte(column, dateFrom)
+      if (dateTo) out = out.lte(column, `${dateTo}T23:59:59`)
+      return out
+    }
+    const [completedRes, itemsRes, allRes] = await Promise.all([
+      inRange(supabase
+        .from('shop_orders').select('id, order_ref, total_kobo, commission_kobo, created_at, customer_name, businesses!shop_orders_vendor_business_id_fkey(name)')
+        .eq('status', 'delivered'), 'created_at').order('created_at', { ascending: false }).limit(200),
+      inRange(supabase
+        .from('shop_order_items').select('product_name, quantity, line_total_kobo, shop_orders!inner(status, created_at)')
+        .eq('shop_orders.status', 'delivered'), 'shop_orders.created_at').order('line_total_kobo', { ascending: false }).limit(500),
+      inRange(supabase
+        .from('shop_orders').select('customer_id, customer_name, total_kobo, status, created_at')
+        .neq('status', 'cancelled'), 'created_at').order('created_at', { ascending: false }).limit(2000),
+    ])
+    if (completedRes.error || itemsRes.error || allRes.error) return res.status(500).json({ error: 'Could not load shop reports.' })
+    const completedFiltered = completedRes.data || []
 
-    const { data: revenueByDay } = await supabase.rpc('get_admin_shop_overview').then(() => null)
-    const { data: completedOrders } = await supabase
-      .from('shop_orders').select('id, order_ref, total_kobo, commission_kobo, created_at, customer_name, businesses!shop_orders_vendor_business_id_fkey(name)')
-      .eq('status', 'delivered').order('created_at', { ascending: false }).limit(200)
-    const { data: topProducts } = await supabase
-      .from('shop_order_items').select('product_name, quantity, line_total_kobo, shop_orders!inner(status, created_at)')
-      .eq('shop_orders.status', 'delivered').order('line_total_kobo', { ascending: false }).limit(50)
     const productAgg = {}
-    ;(topProducts || []).forEach(item => {
-      if (dateFrom && item.shop_orders?.created_at < dateFrom) return
-      if (dateTo && item.shop_orders?.created_at > dateTo + 'T23:59:59') return
+    ;(itemsRes.data || []).forEach(item => {
       if (!productAgg[item.product_name]) productAgg[item.product_name] = { product_name: item.product_name, total_qty: 0, total_revenue_kobo: 0, order_count: 0 }
       productAgg[item.product_name].total_qty += item.quantity
       productAgg[item.product_name].total_revenue_kobo += item.line_total_kobo
@@ -1430,25 +1764,14 @@ async function handleRequest(req, res) {
     })
     const topProductsList = Object.values(productAgg).sort((a, b) => b.total_revenue_kobo - a.total_revenue_kobo).slice(0, 20)
 
-    const { data: allOrders } = await supabase
-      .from('shop_orders').select('customer_id, customer_name, total_kobo, status, created_at')
-      .order('created_at', { ascending: false }).limit(2000)
     const customerAgg = {}
-    ;(allOrders || []).forEach(o => {
-      if (o.status === 'cancelled') return
-      if (dateFrom && o.created_at < dateFrom) return
-      if (dateTo && o.created_at > dateTo + 'T23:59:59') return
+    ;(allRes.data || []).forEach(o => {
       if (!customerAgg[o.customer_id]) customerAgg[o.customer_id] = { customer_id: o.customer_id, customer_name: o.customer_name, total_orders: 0, total_spent_kobo: 0 }
       customerAgg[o.customer_id].total_orders++
       customerAgg[o.customer_id].total_spent_kobo += (o.total_kobo || 0)
     })
     const topCustomersList = Object.values(customerAgg).sort((a, b) => b.total_spent_kobo - a.total_spent_kobo).slice(0, 20)
 
-    const completedFiltered = (completedOrders || []).filter(o => {
-      if (dateFrom && o.created_at < dateFrom) return false
-      if (dateTo && o.created_at > dateTo + 'T23:59:59') return false
-      return true
-    })
     const totalRevenue = completedFiltered.reduce((s, o) => s + (o.total_kobo || 0), 0)
     const totalCommission = completedFiltered.reduce((s, o) => s + (o.commission_kobo || 0), 0)
 
@@ -1481,122 +1804,151 @@ async function handleRequest(req, res) {
     return res.status(200).json({ data: products.slice(0, 50), raw_views: data || [] })
   }
 
-  // --- Role & Permission Management ---
+  // ---- Roles and permissions ----
+  // A role's CareFind permissions live in admin_role_permissions.permissions, the map get_admin_permissions() reads.
+  // (admin_roles.carefind_tabs is kept in step for older readers; admin_roles.permissions belongs to CareHub and is
+  // never written here.) Super admin is not stored as a map: it is full access by role.
 
   if (action === 'list_admin_roles') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data } = await supabase.from('admin_roles').select('*').order('created_at')
-    return res.status(200).json({ data: data || [] })
+    const [rolesRes, permsRes, staffRes] = await Promise.all([
+      supabase.from('admin_roles').select('id, name, description, is_system, created_at').order('created_at'),
+      supabase.from('admin_role_permissions').select('role_id, permissions'),
+      supabase.from('admin_users').select('role_id'),
+    ])
+    if (rolesRes.error || permsRes.error || staffRes.error) return res.status(500).json({ error: 'Could not load roles.' })
+    const permsByRole = Object.fromEntries((permsRes.data || []).map((p) => [p.role_id, p.permissions]))
+    const staffByRole = {}
+    for (const s of staffRes.data || []) if (s.role_id) staffByRole[s.role_id] = (staffByRole[s.role_id] || 0) + 1
+    const data = (rolesRes.data || []).map((r) => ({
+      ...r,
+      permissions: r.name === SUPER_ADMIN_ROLE ? null : (sanitizePermissionInput(permsByRole[r.id] || {}) || {}),
+      fullAccess: r.name === SUPER_ADMIN_ROLE,
+      staffCount: staffByRole[r.id] || 0,
+    }))
+    return res.status(200).json({ data })
+  }
+
+  async function writeRolePermissions(roleId, perms) {
+    const { error } = await supabase.from('admin_role_permissions').upsert({ role_id: roleId, permissions: perms, updated_at: new Date().toISOString() }, { onConflict: 'role_id' })
+    if (error) return error
+    const { error: tabsError } = await supabase.from('admin_roles').update({ carefind_tabs: perms, updated_at: new Date().toISOString() }).eq('id', roleId)
+    return tabsError || null
   }
 
   if (action === 'create_admin_role') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload || payload.role !== 'super_admin') return res.status(403).json({ error: 'Only super admin can create roles' })
-    const { name, description, carefindTabs } = req.body
+    const name = String(body.name || '').trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '').slice(0, 40)
+    const description = String(body.description || '').trim().slice(0, 200)
+    const perms = sanitizePermissionInput(body.permissions ?? body.carefindTabs)
     if (!name) return res.status(400).json({ error: 'Role name required' })
+    if (perms === null) return res.status(400).json({ error: 'Choose the sections this role can open.' })
+    if (!Object.keys(perms).length) return res.status(400).json({ error: 'Give the role at least one section.' })
+    let existing
+    try { existing = await roleByName(name) } catch (err) { return res.status(500).json({ error: err.message }) }
+    if (existing) return res.status(409).json({ error: 'A role with this name already exists.' })
     const { data, error } = await supabase.from('admin_roles').insert({
-      name: name.toLowerCase().replace(/\s+/g, '_'),
-      description: description || '',
+      name,
+      description,
       is_system: false,
-      carefind_tabs: carefindTabs || {},
-      created_by: payload.adminId,
-    }).select().maybeSingle()
-    if (error) return res.status(400).json({ error: error.message })
+      carefind_tabs: perms,
+      created_by: admin.id,
+    }).select('id, name').maybeSingle()
+    if (error || !data) return res.status(400).json({ error: error?.message || 'Could not create the role.' })
+    const permError = await writeRolePermissions(data.id, perms)
+    if (permError) {
+      // Without its permission map the role would grant nothing; remove it rather than leave a half-made role.
+      await supabase.from('admin_roles').delete().eq('id', data.id)
+      return res.status(500).json({ error: 'Could not save the role\'s permissions. The role was not created.' })
+    }
+    await audit('role.create', 'admin_roles', data.id, { after: { name, permissions: perms } })
     return res.status(200).json({ data })
   }
 
   if (action === 'update_admin_role') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload || payload.role !== 'super_admin') return res.status(403).json({ error: 'Only super admin can update roles' })
-    const { roleId, description, carefindTabs } = req.body
-    if (!roleId) return res.status(400).json({ error: 'roleId required' })
-    const patch = { updated_at: new Date().toISOString() }
-    if (description !== undefined) patch.description = description
-    if (carefindTabs !== undefined) patch.carefind_tabs = carefindTabs
-    const { error } = await supabase.from('admin_roles').update(patch).eq('id', roleId)
-    if (error) return res.status(400).json({ error: error.message })
+    const { roleId } = body
+    if (!isUuid(roleId)) return res.status(400).json({ error: 'roleId required' })
+    const { data: role, error: readError } = await supabase.from('admin_roles').select('id, name, is_system').eq('id', roleId).maybeSingle()
+    if (readError) return res.status(500).json({ error: 'Could not read the role.' })
+    if (!role) return res.status(404).json({ error: 'Role not found.' })
+    if (role.is_system || role.name === SUPER_ADMIN_ROLE) return res.status(409).json({ error: 'System roles cannot be changed.' })
+    const rawPerms = body.permissions ?? body.carefindTabs
+    const before = (await supabase.from('admin_role_permissions').select('permissions').eq('role_id', roleId).maybeSingle()).data?.permissions || null
+    if (rawPerms !== undefined) {
+      const perms = sanitizePermissionInput(rawPerms)
+      if (perms === null) return res.status(400).json({ error: 'Choose the sections this role can open.' })
+      if (!Object.keys(perms).length) return res.status(400).json({ error: 'Give the role at least one section.' })
+      const permError = await writeRolePermissions(roleId, perms)
+      if (permError) return res.status(500).json({ error: 'Could not save the role\'s permissions.' })
+      await audit('role.permissions', 'admin_roles', roleId, { before: { permissions: before }, after: { permissions: perms } })
+    }
+    if (body.description !== undefined) {
+      const { error } = await supabase.from('admin_roles').update({ description: String(body.description || '').trim().slice(0, 200), updated_at: new Date().toISOString() }).eq('id', roleId)
+      if (error) return res.status(400).json({ error: error.message })
+    }
     return res.status(200).json({ success: true })
   }
 
   if (action === 'delete_admin_role') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload || payload.role !== 'super_admin') return res.status(403).json({ error: 'Only super admin can delete roles' })
-    const { roleId } = req.body
-    if (!roleId) return res.status(400).json({ error: 'roleId required' })
-    const { data: roleCheck } = await supabase.from('admin_roles').select('is_system').eq('id', roleId).maybeSingle()
-    if (roleCheck?.is_system) return res.status(400).json({ error: 'Cannot delete system roles' })
+    const { roleId } = body
+    if (!isUuid(roleId)) return res.status(400).json({ error: 'roleId required' })
+    const { data: role, error: readError } = await supabase.from('admin_roles').select('id, name, is_system').eq('id', roleId).maybeSingle()
+    if (readError) return res.status(500).json({ error: 'Could not read the role.' })
+    if (!role) return res.status(404).json({ error: 'Role not found.' })
+    if (role.is_system) return res.status(400).json({ error: 'Cannot delete system roles' })
+    const { count, error: countError } = await supabase.from('admin_users').select('id', { count: 'exact', head: true }).eq('role_id', roleId)
+    if (countError) return res.status(500).json({ error: 'Could not check who has this role.' })
+    if (count) return res.status(409).json({ error: `${count} staff member${count === 1 ? ' has' : 's have'} this role. Give them another role first.` })
     const { error } = await supabase.from('admin_roles').delete().eq('id', roleId)
     if (error) return res.status(400).json({ error: error.message })
+    await audit('role.delete', 'admin_roles', roleId, { before: { name: role.name } })
     return res.status(200).json({ success: true })
   }
 
+  // Give a staff member a role by its id. Super admin can only be granted with an explicit confirmation, the caller
+  // cannot change their own role, and the last active super admin cannot be moved to another role.
   if (action === 'assign_admin_role') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload || payload.role !== 'super_admin') return res.status(403).json({ error: 'Only super admin can assign roles' })
-    const { staffId, roleId } = req.body
-    if (!staffId || !roleId) return res.status(400).json({ error: 'staffId and roleId required' })
-    const { data: roleData } = await supabase.from('admin_roles').select('name').eq('id', roleId).maybeSingle()
-    const patch = { role_id: roleId, updated_at: new Date().toISOString() }
-    if (roleData) patch.role = roleData.name
-    const { error } = await supabase.from('admin_users').update(patch).eq('id', staffId)
+    const { staffId, roleId, confirmSuperAdmin } = body
+    if (!isUuid(staffId) || !isUuid(roleId)) return res.status(400).json({ error: 'staffId and roleId required' })
+    if (staffId === admin.id) return res.status(400).json({ error: 'You cannot change your own role.' })
+    const [{ data: role, error: roleError }, { data: target, error: targetError }] = await Promise.all([
+      supabase.from('admin_roles').select('id, name').eq('id', roleId).maybeSingle(),
+      supabase.from('admin_users').select('id, role, role_id, is_active').eq('id', staffId).maybeSingle(),
+    ])
+    if (roleError || targetError) return res.status(500).json({ error: 'Could not read the role or the staff account.' })
+    if (!role) return res.status(404).json({ error: 'Role not found.' })
+    if (!target) return res.status(404).json({ error: 'Staff account not found.' })
+    if (role.name === SUPER_ADMIN_ROLE && confirmSuperAdmin !== true) {
+      return res.status(400).json({ error: 'Granting super admin needs confirmation.', code: 'confirm_super_admin' })
+    }
+    if (target.role === SUPER_ADMIN_ROLE && role.name !== SUPER_ADMIN_ROLE && target.is_active) {
+      let supers
+      try { supers = await activeSuperAdminCount() } catch (err) { return res.status(500).json({ error: err.message }) }
+      if (supers <= 1) return res.status(409).json({ error: 'This is the last active super admin. Make someone else super admin first.' })
+    }
+    const { data: rows, error } = await supabase.from('admin_users').update({ role_id: role.id, role: role.name }).eq('id', staffId).select('id')
     if (error) return res.status(400).json({ error: error.message })
+    if (!rows?.length) return res.status(404).json({ error: 'Staff account not found.' })
+    await audit('staff.role', 'admin_users', staffId, { before: { role: target.role, role_id: target.role_id }, after: { role: role.name, role_id: role.id } })
     return res.status(200).json({ success: true })
   }
 
-  if (action === 'get_admin_permissions') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data, error } = await supabase.rpc('get_admin_permissions', { p_admin_id: payload.adminId })
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ permissions: data || {} })
-  }
-
-  // --------------------------------------------------------------------
-  // Audit Logging & Bulk Operations (Phase 3)
-  // --------------------------------------------------------------------
-
-  if (action === 'log_audit_action') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { auditAction, targetType, targetId, metadata } = req.body
-    if (!auditAction || !targetType || !targetId) return res.status(400).json({ error: 'auditAction, targetType and targetId required' })
-    const { error } = await supabase.from('admin_audit_log').insert({
-      actor_admin_id: payload.adminId,
-      action: auditAction,
-      target_table: targetType,
-      target_id: String(targetId),
-      after: metadata || null,
-    })
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ success: true })
-  }
+  // ---- Audit log ----
 
   if (action === 'list_audit_logs') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { limit: lim, action: filterAction, target_type: filterTarget, dateFrom, dateTo } = req.body
-    let query = supabase.from('admin_audit_log').select('id, actor_admin_id, action, target_table, target_id, after, created_at').order('created_at', { ascending: false }).limit(lim || 100)
-    if (filterAction && filterAction !== 'all') query = query.eq('action', filterAction)
-    if (filterTarget && filterTarget !== 'all') query = query.eq('target_table', filterTarget)
-    if (dateFrom) query = query.gte('created_at', dateFrom)
-    if (dateTo) query = query.lte('created_at', dateTo + 'T23:59:59')
+    const { target_type: filterTarget, dateFrom, dateTo } = body
+    const filterAction = body.filterAction ?? body.auditAction
+    const lim = Math.min(Math.max(parseInt(body.limit, 10) || 100, 1), 500)
+    let query = supabase.from('admin_audit_log').select('id, actor_admin_id, action, target_table, target_id, before, after, created_at').order('created_at', { ascending: false }).limit(lim)
+    if (filterAction && filterAction !== 'all') query = query.eq('action', String(filterAction).slice(0, 80))
+    if (filterTarget && filterTarget !== 'all') query = query.eq('target_table', String(filterTarget).slice(0, 80))
+    if (dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) query = query.gte('created_at', dateFrom)
+    if (dateTo && /^\d{4}-\d{2}-\d{2}$/.test(dateTo)) query = query.lte('created_at', dateTo + 'T23:59:59')
     const { data, error } = await query
-    if (error) return res.status(400).json({ error: error.message })
-    // Resolve actor names from admin_users
+    if (error) return res.status(500).json({ error: 'Could not load the audit log.' })
     const actorIds = [...new Set((data || []).map(l => l.actor_admin_id).filter(Boolean))]
     const actorNames = {}
     if (actorIds.length) {
-      const { data: admins } = await supabase.from('admin_users').select('id, full_name').in('id', actorIds)
-      ;(admins || []).forEach(a => { actorNames[a.id] = a.full_name })
+      const { data: admins } = await supabase.from('admin_users').select('id, full_name, email').in('id', actorIds)
+      ;(admins || []).forEach(a => { actorNames[a.id] = a.full_name || a.email })
     }
     const enriched = (data || []).map(l => ({
       ...l,
@@ -1607,290 +1959,7 @@ async function handleRequest(req, res) {
     return res.status(200).json({ data: enriched })
   }
 
-  if (action === 'bulk_action') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { bulkAction, items } = req.body
-    if (!bulkAction || !items?.length) return res.status(400).json({ error: 'bulkAction and items required' })
-
-    const results = []
-    let allSucceeded = true
-
-    for (const item of items) {
-      try {
-        if (bulkAction === 'delete') {
-          if (item.target_type === 'post') {
-            const { error } = await supabase.from('posts').delete().eq('id', item.target_id)
-            if (error) throw error
-          } else if (item.target_type === 'user') {
-            await supabase.from('post_reactions').delete().eq('user_id', item.target_id)
-            await supabase.from('post_comments').delete().eq('user_id', item.target_id)
-            await supabase.from('posts').delete().eq('user_id', item.target_id)
-            const { error } = await supabase.from('profiles').delete().eq('id', item.target_id)
-            if (error) throw error
-          }
-        } else if (bulkAction === 'approve') {
-          if (item.target_type === 'verification') {
-            const { error: e1 } = await supabase.from('verification_requests').update({ status: 'approved' }).eq('id', item.target_id)
-            if (e1) throw e1
-            const { error: e2 } = await supabase.from('profiles').update({ is_verified: true }).eq('id', item.target_id)
-            if (e2) throw e2
-          } else if (item.target_type === 'report') {
-            const { error } = await supabase.from('reports').update({ status: 'resolved' }).eq('id', item.target_id)
-            if (error) throw error
-          }
-        } else if (bulkAction === 'reject') {
-          if (item.target_type === 'verification') {
-            const { error } = await supabase.from('verification_requests').update({ status: 'rejected' }).eq('id', item.target_id)
-            if (error) throw error
-          }
-        }
-
-        await supabase.from('admin_audit_log').insert({
-          actor_admin_id: payload.adminId,
-          action: `bulk_${bulkAction}`,
-          target_table: item.target_type,
-          target_id: String(item.target_id),
-          after: item.metadata || null,
-        })
-        results.push({ id: item.target_id, success: true })
-      } catch (err) {
-        allSucceeded = false
-        results.push({ id: item.target_id, success: false, error: err.message })
-      }
-    }
-
-    if (!allSucceeded) {
-      return res.status(207).json({ success: false, results, message: 'Some operations failed. No further rollback was attempted. Individual results are in the results array.' })
-    }
-    return res.status(200).json({ success: true, results })
-  }
-
-  // --------------------------------------------------------------------
-  // AI Copilot Intelligence (Phase 4)
-  // --------------------------------------------------------------------
-
-  if (action === 'analyze_sentiment') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { text } = req.body
-    if (!text) return res.status(400).json({ error: 'text required' })
-    const result = analyzeSentiment(text)
-    await supabase.from('admin_audit_log').insert({
-      actor_admin_id: payload.adminId,
-      action: 'copilot_sentiment_analysis',
-      target_table: 'copilot',
-      target_id: 'sentiment',
-      after: { text_preview: text.slice(0, 120), score: result.score, category: result.category },
-    }).then(() => null).catch(() => null)
-    return res.status(200).json(result)
-  }
-
-  if (action === 'get_recommendations') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { currentTab, recentActions } = req.body
-    const recommendations = generateRecommendations(currentTab, recentActions || [])
-    return res.status(200).json({ recommendations })
-  }
-
-  if (action === 'log_copilot_feedback') {
-    if (!token) return res.status(401).json({ error: 'Unauthorized' })
-    const payload = await verifyToken(token)
-    if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { suggestionId, accepted, reasoning } = req.body
-    if (suggestionId === undefined || accepted === undefined) return res.status(400).json({ error: 'suggestionId and accepted required' })
-    const { error } = await supabase.from('admin_audit_log').insert({
-      actor_admin_id: payload.adminId,
-      action: accepted ? 'copilot_feedback_accept' : 'copilot_feedback_reject',
-      target_table: 'copilot',
-      target_id: String(suggestionId),
-      after: { accepted, reasoning: reasoning || null, timestamp: new Date().toISOString() },
-    })
-    if (error) return res.status(400).json({ error: error.message })
-    return res.status(200).json({ success: true })
-  }
-
+  // Every action in ADMIN_ACTIONS is handled above; reaching here means the map and the handler disagree.
+  console.error(`[admin-auth] action "${action}" is in the access map but has no handler`)
   return res.status(400).json({ error: 'Unknown action' })
-}
-
-// --- Sentiment Analysis Engine (regex-based, deterministic) ---
-
-const TOXIC_WORDS = [
-  'fuck', 'shit', 'damn', 'hell', 'ass', 'bitch', 'bastard', 'crap', 'piss',
-  'stupid', 'idiot', 'moron', 'dumb', 'loser', 'pathetic', 'worthless', 'trash',
-  'ugly', 'disgusting', 'hate', 'kill', 'die', 'murder', 'destroy', 'burn',
-  'attack', 'fight', 'beat', 'punch', 'slap', 'kick', 'threat', 'warning',
-  'rip', 'end you', 'shut up', 'go away', 'get lost', 'drop dead',
-]
-
-const HARASSMENT_WORDS = [
-  'ugly', 'fat', 'skinny', 'short', 'tall', 'weak', ' pathetic', 'failure',
-  'loser', 'nobody', 'nothing', 'waste', 'burden', 'annoying', 'stupid',
-  'dumb', 'retard', 'slow', 'special needs', 'handicapped', 'cripple',
-  'gay', 'fag', 'queer', 'dyke', 'tranny', 'slut', 'whore', 'ho',
-  'nigger', 'nigga', 'spic', 'chink', 'kike', 'wetback', 'towelhead',
-]
-
-const SPAM_SIGNALS = [
-  'buy now', 'limited time', 'act fast', 'click here', 'free money',
-  'make money fast', 'work from home', 'no experience needed', 'join now',
-  'earn cash', 'get rich', 'double your money', 'investment opportunity',
-  'whatsapp me', 'dm me', 'follow me', 'check my profile', 'link in bio',
-  'discount code', 'promo code', 'use code', 'shop now', 'order now',
-]
-
-function analyzeSentiment(text) {
-  if (!text || typeof text !== 'string') {
-    return { score: 0, category: 'neutral', confidence: 0, reason: 'No content to analyze' }
-  }
-
-  const lower = text.toLowerCase()
-  const words = lower.split(/\s+/)
-  const wordCount = words.length
-
-  let toxicHits = 0
-  let harassmentHits = 0
-  let spamHits = 0
-  const matchedPatterns = []
-
-  for (const word of TOXIC_WORDS) {
-    if (lower.includes(word)) {
-      toxicHits++
-      matchedPatterns.push(`toxic:${word}`)
-    }
-  }
-  for (const word of HARASSMENT_WORDS) {
-    if (lower.includes(word)) {
-      harassmentHits++
-      matchedPatterns.push(`harassment:${word}`)
-    }
-  }
-  for (const phrase of SPAM_SIGNALS) {
-    if (lower.includes(phrase)) {
-      spamHits++
-      matchedPatterns.push(`spam:${phrase}`)
-    }
-  }
-
-  const toxicDensity = Math.min(toxicHits / Math.max(wordCount, 1) * 10, 1)
-  const harassmentDensity = Math.min(harassmentHits / Math.max(wordCount, 1) * 10, 1)
-  const spamDensity = Math.min(spamHits / Math.max(wordCount, 1) * 5, 1)
-
-  const capsRatio = (text.replace(/[^A-Z]/g, '').length / Math.max(text.replace(/[^a-zA-Z]/g, '').length, 1))
-  const exclamationCount = (text.match(/!/g) || []).length
-  const capsBoost = capsRatio > 0.5 ? 0.2 : 0
-  const exclamationBoost = Math.min(exclamationCount * 0.05, 0.15)
-
-  const toxicScore = Math.min(toxicDensity + capsBoost + exclamationBoost, 1)
-  const harassmentScore = Math.min(harassmentDensity + capsBoost, 1)
-  const spamScore = Math.min(spamDensity + exclamationBoost, 1)
-
-  const scores = [
-    { category: 'toxic', score: toxicScore },
-    { category: 'harassment', score: harassmentScore },
-    { category: 'spam', score: spamScore },
-  ]
-
-  const top = scores.sort((a, b) => b.score - a.score)[0]
-  const overallScore = Math.min(Math.max(toxicScore, harassmentScore, spamScore), 1)
-  const confidence = Math.min(0.3 + (toxicHits + harassmentHits + spamHits) * 0.1, 0.95)
-
-  let category = 'neutral'
-  if (overallScore > 0.1) {
-    category = top.category
-  }
-
-  const CATEGORY_LABELS = {
-    toxic: 'Toxic content detected: contains aggressive or abusive language',
-    harassment: 'Harassment detected: targets or attacks individuals',
-    spam: 'Spam detected: promotional or unsolicited content',
-    neutral: 'No significant issues detected',
-  }
-
-  return {
-    score: Math.round(overallScore * 100) / 100,
-    category,
-    confidence: Math.round(confidence * 100) / 100,
-    reason: CATEGORY_LABELS[category],
-    matchedPatterns: matchedPatterns.slice(0, 5),
-    breakdown: { toxic: Math.round(toxicScore * 100) / 100, harassment: Math.round(harassmentScore * 100) / 100, spam: Math.round(spamScore * 100) / 100 },
-  }
-}
-
-function generateRecommendations(currentTab, recentActions) {
-  const recommendations = []
-
-  if (currentTab === 'reports' || currentTab === 'moderation') {
-    recommendations.push({
-      id: 'show_pending_reports',
-      text: 'Show pending reports',
-      reasoning: 'You\'re on the reports tab. Reviewing pending reports is the most common next action.',
-      priority: 'high',
-    })
-    recommendations.push({
-      id: 'analyze_top_report',
-      text: 'Analyze top reported post for sentiment',
-      reasoning: 'Sentiment analysis can help prioritize which reports to handle first.',
-      priority: 'medium',
-    })
-  }
-
-  if (currentTab === 'users') {
-    recommendations.push({
-      id: 'show_pending_verifications',
-      text: 'Show pending verifications',
-      reasoning: 'User management is often paired with verification review.',
-      priority: 'medium',
-    })
-  }
-
-  if (currentTab === 'news') {
-    recommendations.push({
-      id: 'show_pending_news',
-      text: 'Show pending news submissions',
-      reasoning: 'You\'re on the news tab. Reviewing submissions is the primary workflow.',
-      priority: 'high',
-    })
-  }
-
-  if (recentActions.length >= 3) {
-    const lastThree = recentActions.slice(-3)
-    const allApproved = lastThree.every(a => a.action === 'approve')
-    const allRejected = lastThree.every(a => a.action === 'reject')
-
-    if (allApproved) {
-      recommendations.push({
-        id: 'continue_approving',
-        text: 'You might want to approve the next item. You have been approving recent ones.',
-        reasoning: 'Pattern detected: you\'ve approved the last 3 items. This suggestion is based on your recent behavior.',
-        priority: 'low',
-      })
-    }
-    if (allRejected) {
-      recommendations.push({
-        id: 'consider_approving',
-        text: 'Consider reviewing criteria. You have rejected the last 3 items.',
-        reasoning: 'Pattern detected: you\'ve rejected the last 3 items. You may want to check if the criteria need adjustment.',
-        priority: 'low',
-      })
-    }
-  }
-
-  if (recommendations.length === 0) {
-    recommendations.push({
-      id: 'generic_stats',
-      text: 'Ask me about users, reports, or revenue',
-      reasoning: 'No specific pattern detected. Here are some general things I can help with.',
-      priority: 'info',
-    })
-  }
-
-  return recommendations.sort((a, b) => {
-    const order = { high: 0, medium: 1, low: 2, info: 3 }
-    return (order[a.priority] ?? 3) - (order[b.priority] ?? 3)
-  })
 }

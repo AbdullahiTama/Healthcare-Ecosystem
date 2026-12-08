@@ -17,7 +17,7 @@ export async function requireAdmin(req, supabase) {
 
   const { data: admin, error } = await supabase
     .from('admin_users')
-    .select('id, email, full_name, role, is_active, role_id')
+    .select('id, email, full_name, role, is_active, role_id, auth_user_id')
     .eq('auth_user_id', user.id)
     .eq('is_active', true)
     .maybeSingle()

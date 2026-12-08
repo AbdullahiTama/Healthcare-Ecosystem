@@ -3,7 +3,13 @@
 // src/test/news/newsEditorialWorkflow.db.test.js.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-vi.mock('../_lib/requireAdmin.js', () => ({ requireAdmin: vi.fn(async () => ({ admin: { id: 'a-1', role: 'super_admin' }, status: 0, error: null })) }))
+// requireAdmin is the session check: an invalid token is a 401. The admin is a custom-role admin, so the permission map
+// comes from get_admin_permissions (h.perms) rather than the super-admin full-access shortcut.
+vi.mock('../_lib/requireAdmin.js', () => ({
+  requireAdmin: vi.fn(async () => (h.tokenOk
+    ? { admin: { id: 'a-1', role: 'news_editor', role_id: 'r-1' }, status: 0, error: null }
+    : { admin: null, status: 401, error: 'Invalid session' })),
+}))
 vi.mock('../_lib/emailService.js', () => ({ processBatch: vi.fn(async () => {}) }))
 
 const h = vi.hoisted(() => {
@@ -64,7 +70,7 @@ describe('News permission gate', () => {
     h.perms = { posts: true }
     const r = await call(action, { id: ID, fields: { headline: 'x' }, reason: 'Not suitable' })
     expect(r.statusCode).toBe(403)
-    expect(r.body.error).toMatch(/does not include News/)
+    expect(r.body.error).toMatch(/does not (include News|allow this action)/)
     expect(reviewCalls()).toHaveLength(0)
     expect(ops('news', 'delete')).toHaveLength(0)
   })
