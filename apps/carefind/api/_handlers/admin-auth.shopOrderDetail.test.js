@@ -99,7 +99,7 @@ describe('admin-auth get_shop_order_detail messages', () => {
 
     const res = await getDetail()
 
-    expect(res.statusCode).toBe(400)
-    expect(res.body.error).toMatch(/permission denied/)
+    expect(res.statusCode).toBe(500)
+    expect(res.body.error).not.toMatch(/permission denied/)
   })
 })

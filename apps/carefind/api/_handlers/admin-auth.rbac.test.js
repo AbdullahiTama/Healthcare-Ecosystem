@@ -5,6 +5,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('../_lib/emailService.js', () => ({ processBatch: vi.fn(async () => {}) }))
+// Paystack is never called from tests: the withdrawal decision is scripted per test.
+const decide = vi.hoisted(() => ({ next: { action: 'block', message: 'The transfer is still processing at Paystack. Wait for it to settle.' } }))
+vi.mock('../_lib/withdrawalAdmin.js', () => ({ decideAdminReject: vi.fn(async () => decide.next) }))
 
 const h = vi.hoisted(() => {
   const s = {}
@@ -419,5 +422,138 @@ describe('requireAdminPermission (email endpoints)', () => {
 
   it('refuses a request with no session', async () => {
     expect(await requireAdminPermission({ headers: {} }, h.client, 'email_templates')).toMatchObject({ status: 401 })
+  })
+})
+
+describe('order status changes are fulfilment-only', () => {
+  const ORDER = 'f0000000-0000-4000-8000-000000000001'
+  const order = (status, payment_status = 'paid') => { h.tables.shop_orders = { data: { status, payment_status }, error: null } }
+  const rpcStatusCalls = () => h.rpcCalls.filter(([n]) => n === 'update_shop_order_status')
+
+  it('moves a paid order forward and audits the before and after status', async () => {
+    order('accepted')
+    const r = await call('admin_update_shop_order_status', { orderId: ORDER, status: 'packed' })
+    expect(r.statusCode).toBe(200)
+    expect(rpcStatusCalls()).toHaveLength(1)
+    const auditRow = writes().find((c) => c.table === 'admin_audit_log').ops.find(([m]) => m === 'insert')[1]
+    expect(auditRow).toMatchObject({ action: 'order.status', before: { status: 'accepted' }, after: { status: 'packed' } })
+  })
+
+  it.each(['paid', 'refunded', 'cancelled', 'disputed', 'pending_payment'])('refuses to set the money state %s', async (status) => {
+    order('accepted')
+    const r = await call('admin_update_shop_order_status', { orderId: ORDER, status })
+    expect(r.statusCode).toBe(400)
+    expect(rpcStatusCalls()).toHaveLength(0)
+  })
+
+  it('refuses to move an order backwards', async () => {
+    order('in_transit')
+    const r = await call('admin_update_shop_order_status', { orderId: ORDER, status: 'packed' })
+    expect(r.statusCode).toBe(409)
+    expect(rpcStatusCalls()).toHaveLength(0)
+  })
+
+  it('refuses to fulfil an order that is not paid', async () => {
+    order('accepted', 'pending')
+    const r = await call('admin_update_shop_order_status', { orderId: ORDER, status: 'delivered' })
+    expect(r.statusCode).toBe(409)
+    expect(rpcStatusCalls()).toHaveLength(0)
+  })
+})
+
+describe('withdrawals: a refund is offered only when Paystack confirms the payout failed', () => {
+  const WD = '90000000-0000-4000-8000-000000000001'
+  const openRow = { id: WD, status: 'processing', paystack_reference: 'ref', paystack_transfer_code: 'TRF_1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }
+
+  it('check_withdrawal reports a payout still in flight and changes nothing', async () => {
+    h.tables.withdrawal_requests = { data: openRow, error: null }
+    decide.next = { action: 'block', message: 'The transfer is still processing at Paystack. Wait for it to settle.' }
+    const r = await call('check_withdrawal', { id: WD })
+    expect(r.statusCode).toBe(200)
+    expect(r.body).toEqual({ decision: 'block', message: expect.stringMatching(/still processing/) })
+    expect(writes()).toHaveLength(0)
+    expect(h.rpcCalls.filter(([n]) => n !== 'get_admin_permissions')).toHaveLength(0)
+  })
+
+  it('check_withdrawal offers a refund only when Paystack says it did not pay', async () => {
+    h.tables.withdrawal_requests = { data: openRow, error: null }
+    decide.next = { action: 'refund', providerStatus: 'failed' }
+    const r = await call('check_withdrawal', { id: WD })
+    expect(r.body.decision).toBe('refund')
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('check_withdrawal does not ask Paystack about a settled withdrawal', async () => {
+    h.tables.withdrawal_requests = { data: { ...openRow, status: 'completed' }, error: null }
+    const r = await call('check_withdrawal', { id: WD })
+    expect(r.body.decision).toBe('block')
+  })
+
+  it('reject_withdrawal refuses while the payout may still complete, and refunds nothing', async () => {
+    h.tables.withdrawal_requests = { data: openRow, error: null }
+    decide.next = { action: 'block', message: 'The transfer is still processing at Paystack. Wait for it to settle.' }
+    const r = await call('reject_withdrawal', { id: WD })
+    expect(r.statusCode).toBe(409)
+    expect(h.rpcCalls.find(([n]) => n === 'settle_withdrawal')).toBeUndefined()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('a restricted role cannot even check a withdrawal', async () => {
+    asCustomRole({ reports: true })
+    const r = await call('check_withdrawal', { id: WD })
+    expect(r.statusCode).toBe(403)
+  })
+})
+
+describe('uploaded media must come from the bucket made for it', () => {
+  const url = (bucket, name = 'a.jpg') => `https://test.supabase.co/storage/v1/object/public/${bucket}/${name}`
+
+  it.each([
+    ['create_story', { title: 'Hi', imageUrl: url('story-images') }, 'stories'],
+    ['create_promotion', { title: 'Sale', imageUrl: url('promo-images') }, 'promotions'],
+    ['schedule_show', { title: 'Show', scheduledAt: '2999-01-01T10:00:00Z', trailerUrl: url('live-media', 't.mp4') }, 'live_shows'],
+  ])('%s accepts its own bucket', async (action, body, table) => {
+    h.tables[table] = () => ({ data: { id: SHOW, scheduled_at: '2999-01-01T10:00:00Z' }, error: null })
+    const r = await call(action, body)
+    expect(r.statusCode).toBe(200)
+  })
+
+  it.each([
+    ['create_story', { title: 'Hi', imageUrl: url('avatars') }],
+    ['create_story', { title: 'Hi', imageUrl: url('promo-images') }],
+    ['create_promotion', { title: 'Sale', imageUrl: url('story-images') }],
+    ['create_promotion', { title: 'Sale', imageUrl: 'https://evil.example/storage/v1/object/public/promo-images/a.jpg' }],
+    ['create_promotion', { title: 'Sale', imageUrl: url('promo-images', '../avatars/a.jpg') }],
+    ['schedule_show', { title: 'Show', scheduledAt: '2999-01-01T10:00:00Z', trailerUrl: url('story-images', 't.mp4') }],
+  ])('%s refuses %o', async (action, body) => {
+    const r = await call(action, body)
+    expect(r.statusCode).toBe(400)
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('post_live_item refuses media outside live-media before reading the show', async () => {
+    const r = await call('post_live_item', { showId: SHOW, kind: 'image', content: url('story-images') })
+    expect(r.statusCode).toBe(400)
+    expect(tablesTouched()).not.toContain('live_shows')
+  })
+})
+
+describe('database failures are not echoed to the browser', () => {
+  it('a failed write answers with a plain message and logs the detail', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.tables.admin_teams = () => ({ data: null, error: { code: '23514', message: 'new row for relation "admin_teams" violates check constraint "admin_teams_name_check"' } })
+    const r = await call('create_team', { name: 'Ops' })
+    expect(r.statusCode).toBe(500)
+    expect(JSON.stringify(r.body)).not.toMatch(/admin_teams|constraint/)
+    expect(spy).toHaveBeenCalled()
+    spy.mockRestore()
+  })
+
+  it('a duplicate staff email from Auth is a clear 409, not the Auth message', async () => {
+    h.authAdmin.createUser = vi.fn(async () => ({ data: null, error: { message: 'A user with this email address has already been registered' } }))
+    h.tables.admin_roles = () => ({ data: { id: ROLE_MOD, name: 'moderator', is_system: false }, error: null })
+    const r = await call('create_staff', { newEmail: 'a@b.co', newPassword: 'long-enough-pw', newName: 'Ada', newRole: 'moderator' })
+    expect(r.statusCode).toBe(409)
+    expect(r.body.error).toBe('An account with that email already exists.')
   })
 })

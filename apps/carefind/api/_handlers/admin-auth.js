@@ -7,6 +7,7 @@ import { decideAdminReject } from '../_lib/withdrawalAdmin.js'
 import { settleWithdrawal } from '@care-ecosystem/shared-payments'
 import { applyWithdrawalResult } from '../_lib/withdrawalEffects.js'
 import { isKnownAction, sanitizePermissionInput, SUPER_ADMIN_ROLE } from '../../src/modules/admin/lib/adminAccess.js'
+import { canAdvanceOrder, FULFILMENT_RANK } from '../../src/modules/admin/lib/orderFulfilment.js'
 
 // A search term is interpolated into a PostgREST `.or(...)` filter string, whose grammar treats `,` `(` `)` and `.`
 // as structure. A raw term could therefore append an OR branch (or a whole extra condition) and read past the
@@ -96,6 +97,13 @@ async function handleRequest(req, res) {
 
   const body = req.body || {}
 
+  // A database or storage failure is logged here and answered with a plain message. Raw database errors can name
+  // tables, columns and constraints, so they are never sent to the browser.
+  function serviceFailure(err, status = 500) {
+    console.error(`[admin-auth] ${action} failed:`, err?.code || '', err?.message || err)
+    return res.status(status).json({ error: 'This could not be completed. Try again, and if it keeps failing, contact an operator.' })
+  }
+
   if (action === 'verify') {
     let perms
     try {
@@ -161,7 +169,9 @@ async function handleRequest(req, res) {
       email_confirm: true,
     })
     if (authCreateError || !createdUser?.user) {
-      return res.status(400).json({ error: authCreateError?.message || 'Could not create staff Auth identity' })
+      const exists = /already (been )?registered|already exists/i.test(authCreateError?.message || '')
+      if (exists) return res.status(409).json({ error: 'An account with that email already exists.' })
+      return serviceFailure(authCreateError || new Error('createUser returned no user'), 502)
     }
     const insertData = {
       auth_user_id: createdUser.user.id,
@@ -217,7 +227,7 @@ async function handleRequest(req, res) {
     if (!name) return res.status(400).json({ error: 'Team name required' })
     if (name.length > 80) return res.status(400).json({ error: 'The team name is too long.' })
     const { data, error } = await supabase.from('admin_teams').insert({ name, created_by: admin.id }).select('id').maybeSingle()
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     await audit('team.create', 'admin_teams', data?.id || name, { after: { name } })
     return res.status(200).json({ success: true })
   }
@@ -293,7 +303,7 @@ async function handleRequest(req, res) {
     const found = await pendingClaim(body.claimId)
     if (!found.claim) return res.status(found.status).json({ error: found.error })
     const { error } = await supabase.from('business_claims').update({ status: 'rejected' }).eq('id', found.claim.id).eq('status', 'pending')
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     await audit('claim.reject', 'business_claims', found.claim.id, { before: { status: 'pending' }, after: { status: 'rejected' } })
     return res.status(200).json({ success: true })
   }
@@ -332,7 +342,7 @@ async function handleRequest(req, res) {
     const found = await pendingVerification(body.id)
     if (!found.request) return res.status(found.status).json({ error: found.error })
     const { error } = await supabase.from('verification_requests').update({ status: 'rejected' }).eq('id', found.request.id).eq('status', 'pending')
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     await audit('verification.reject', 'verification_requests', found.request.id, { before: { status: 'pending' }, after: { status: 'rejected', user_id: found.request.user_id } })
     return res.status(200).json({ success: true })
   }
@@ -342,7 +352,7 @@ async function handleRequest(req, res) {
     const specialty = String(body.specialty || '').trim().slice(0, 120)
     if (!isUuid(userId) || !specialty) return res.status(400).json({ error: 'userId and specialty required' })
     const { data: rows, error } = await supabase.from('profiles').update({ is_verified: true, verification_label: specialty, specialty }).eq('id', userId).select('id')
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     if (!rows?.length) return res.status(404).json({ error: 'User not found.' })
     await audit('user.manual_verify', 'profiles', userId, { after: { is_verified: true, specialty } })
     return res.status(200).json({ success: true })
@@ -471,7 +481,7 @@ async function handleRequest(req, res) {
     if (!id || !['acknowledge', 'dismiss', 'reopen'].includes(op)) return res.status(400).json({ error: 'id and op (acknowledge | dismiss | reopen) required' })
     if (op === 'dismiss' && String(note || '').trim().length < 5) return res.status(400).json({ error: 'A dismissal needs a note explaining why' })
     const { data, error } = await supabase.rpc('update_reconciliation_finding', { p_id: id, p_action: op, p_note: note ? String(note).slice(0, 500) : null, p_by: admin.id })
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     if (data === 'not_found') return res.status(404).json({ error: 'Finding not found' })
     return res.status(200).json({ success: true, result: data })
   }
@@ -483,6 +493,27 @@ async function handleRequest(req, res) {
   // ---- Withdrawals ----
   // Withdrawals are paid out automatically by Paystack. An admin can only reject one that Paystack confirms did not
   // (and will not) pay: decideAdminReject asks Paystack first and blocks while a transfer may still be completing.
+  // What an admin may do about an open withdrawal, decided exactly as reject_withdrawal decides it but changing nothing.
+  // -> { decision: 'refund' | 'complete' | 'block', message }. The screen offers "Refund coins" only for 'refund';
+  // reject_withdrawal asks Paystack again when it runs, so a stale answer here cannot cause a refund.
+  if (action === 'check_withdrawal') {
+    const { id } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
+    const { data: row, error: readError } = await supabase
+      .from('withdrawal_requests')
+      .select('id, status, paystack_reference, paystack_transfer_code, created_at, updated_at')
+      .eq('id', id)
+      .maybeSingle()
+    if (readError) return res.status(500).json({ error: 'Could not read the withdrawal.' })
+    if (!row) return res.status(404).json({ error: 'Withdrawal request not found' })
+    if (!['reserved', 'processing'].includes(row.status)) return res.status(200).json({ decision: 'block', message: `This withdrawal is already ${row.status}.` })
+    const d = await decideAdminReject(row)
+    const message = d.action === 'refund'
+      ? 'Paystack confirms this transfer did not and will not pay out. Refunding returns the coins to the member.'
+      : d.message
+    return res.status(200).json({ decision: d.action, message })
+  }
+
   if (action === 'reject_withdrawal') {
     const { id } = body
     if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
@@ -529,12 +560,16 @@ async function handleRequest(req, res) {
   // ---- Live broadcasts ----
 
   // Media posted by the admin panel is uploaded to the app's own public buckets first; only those URLs are accepted.
-  function isOwnMediaUrl(url) {
-    if (typeof url !== 'string' || url.length > 2048) return false
+  // A public object in one of this project's own buckets: the bucket the panel uploads that kind of media to. Any
+  // other bucket (for example a member's avatar or post media) is refused, so a story or promotion can only show a
+  // file uploaded for it.
+  function isOwnMediaUrl(url, bucket) {
+    if (typeof url !== 'string' || url.length > 2048 || !bucket) return false
     try {
       const u = new URL(url)
       const base = new URL(process.env.SUPABASE_URL)
-      return u.protocol === 'https:' && u.host === base.host && u.pathname.startsWith('/storage/v1/object/public/')
+      const prefix = `/storage/v1/object/public/${bucket}/`
+      return u.protocol === 'https:' && u.host === base.host && u.pathname.startsWith(prefix) && u.pathname.length > prefix.length && !u.pathname.includes('..')
     } catch {
       return false
     }
@@ -617,12 +652,12 @@ async function handleRequest(req, res) {
     if (guestIds === null) return res.status(400).json({ error: 'Guests must be a list of up to 20 members.' })
     const when = new Date(scheduledAt)
     if (Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 60_000) return res.status(400).json({ error: 'Choose a time in the future.' })
-    if (trailerUrl && !isOwnMediaUrl(trailerUrl)) return res.status(400).json({ error: 'The trailer must be uploaded through the panel.' })
+    if (trailerUrl && !isOwnMediaUrl(trailerUrl, 'live-media')) return res.status(400).json({ error: 'The trailer must be uploaded through the panel.' })
     const { data: show, error } = await supabase.from('live_shows').insert({
       title, status: 'scheduled', host_id: null, is_platform: true,
       scheduled_at: when.toISOString(), trailer_url: trailerUrl || null,
     }).select().maybeSingle()
-    if (error || !show) return res.status(400).json({ error: error?.message || 'Could not schedule show' })
+    if (error || !show) return serviceFailure(error || new Error('no row returned'))
     const failedGuests = await inviteGuests(show.id, title, guestIds, t => `invited you to co-host an upcoming live: "${t}"`)
     await audit('live.schedule', 'live_shows', show.id, { after: { title, scheduled_at: show.scheduled_at } })
     return res.status(200).json({ success: true, show, failedGuests })
@@ -636,7 +671,7 @@ async function handleRequest(req, res) {
     const { data: show, error } = await supabase.from('live_shows').insert({
       title, status: 'live', host_id: null, is_platform: true, started_at: new Date().toISOString(),
     }).select().maybeSingle()
-    if (error || !show) return res.status(400).json({ error: error?.message || 'Could not start show' })
+    if (error || !show) return serviceFailure(error || new Error('no row returned'))
     const failedGuests = await inviteGuests(show.id, title, guestIds, t => `invited you to co-host a live show: "${t}"`)
     await audit('live.start', 'live_shows', show.id, { after: { title } })
     return res.status(200).json({ success: true, show, failedGuests })
@@ -646,7 +681,7 @@ async function handleRequest(req, res) {
   async function moveShow(showId, fromStatus, patch, auditAction) {
     if (!isUuid(showId)) return res.status(400).json({ error: 'showId required' })
     const { data: rows, error } = await supabase.from('live_shows').update(patch).eq('id', showId).eq('status', fromStatus).select('id')
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     if (!rows?.length) return res.status(409).json({ error: `This show is no longer ${fromStatus}.` })
     await audit(auditAction, 'live_shows', showId, { before: { status: fromStatus }, after: { status: patch.status } })
     return res.status(200).json({ success: true })
@@ -672,13 +707,13 @@ async function handleRequest(req, res) {
     if (kind === 'text' && content.length > 2000) return res.status(400).json({ error: 'The message is too long.' })
     if (kind !== 'text') {
       const url = kind === 'slide' ? content.split('|||')[0] : content
-      if (!isOwnMediaUrl(url)) return res.status(400).json({ error: 'Media must be uploaded through the panel.' })
+      if (!isOwnMediaUrl(url, 'live-media')) return res.status(400).json({ error: 'Media must be uploaded through the panel.' })
     }
     const { data: show, error: showError } = await supabase.from('live_shows').select('id, status').eq('id', showId).maybeSingle()
     if (showError) return res.status(500).json({ error: 'Could not read the show.' })
     if (!show || show.status !== 'live') return res.status(409).json({ error: 'This show is not live.' })
     const { error } = await supabase.from('live_items').insert({ show_id: showId, sender_id: null, kind, content })
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     return res.status(200).json({ success: true })
   }
 
@@ -686,7 +721,7 @@ async function handleRequest(req, res) {
     const { id } = body
     if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
     const { data: rows, error } = await supabase.from('live_comments').update({ hidden: true }).eq('id', id).select('id, show_id')
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     if (!rows?.length) return res.status(404).json({ error: 'Comment not found.' })
     await audit('live.hide_comment', 'live_comments', id, { after: { hidden: true, show_id: rows[0].show_id } })
     return res.status(200).json({ success: true })
@@ -711,10 +746,10 @@ async function handleRequest(req, res) {
       try { ok = ['https:', 'http:'].includes(new URL(linkUrl).protocol) } catch { ok = false }
       if (!ok) return res.status(400).json({ error: 'The link must be a web address starting with https://' })
     }
-    if (imageUrl && !isOwnMediaUrl(imageUrl)) return res.status(400).json({ error: 'The image must be uploaded through the panel.' })
+    if (imageUrl && !isOwnMediaUrl(imageUrl, 'promo-images')) return res.status(400).json({ error: 'The image must be uploaded through the panel.' })
     const expiresAt = new Date(Date.now() + days * 86400000).toISOString()
     const { data, error } = await supabase.from('promotions').insert({ title, link_url: linkUrl || null, image_url: imageUrl || null, expires_at: expiresAt }).select('id').maybeSingle()
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     await audit('promotion.create', 'promotions', data?.id || title, { after: { title, days } })
     return res.status(200).json({ success: true })
   }
@@ -723,7 +758,7 @@ async function handleRequest(req, res) {
     const { id } = body
     if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
     const { data: rows, error } = await supabase.from('promotions').delete().eq('id', id).select('id, title')
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     if (!rows?.length) return res.status(404).json({ error: 'Promotion not found.' })
     await audit('promotion.delete', 'promotions', id, { before: { title: rows[0].title } })
     return res.status(200).json({ success: true })
@@ -1108,13 +1143,13 @@ async function handleRequest(req, res) {
     const { imageUrl } = body
     const bgColor = typeof body.bgColor === 'string' && /^#[0-9a-f]{6}$/i.test(body.bgColor) ? body.bgColor : '#0f766e'
     if (!title && !text && !imageUrl) return res.status(400).json({ error: 'title, body or imageUrl required' })
-    if (imageUrl && !isOwnMediaUrl(imageUrl)) return res.status(400).json({ error: 'The image must be uploaded through the panel.' })
+    if (imageUrl && !isOwnMediaUrl(imageUrl, 'story-images')) return res.status(400).json({ error: 'The image must be uploaded through the panel.' })
     const expiresAt = new Date(Date.now() + 24 * 3600000).toISOString()
     const { data, error } = await supabase.from('stories').insert({
       title, body: text, image_url: imageUrl || null,
       bg_color: bgColor, is_platform: true, expires_at: expiresAt,
     }).select('id').maybeSingle()
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     await audit('story.create', 'stories', data?.id || 'story', { after: { title } })
     return res.status(200).json({ success: true })
   }
@@ -1123,7 +1158,7 @@ async function handleRequest(req, res) {
     const { id } = body
     if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
     const { data: rows, error } = await supabase.from('stories').delete().eq('id', id).select('id, title, is_platform')
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     if (!rows?.length) return res.status(404).json({ error: 'Story not found.' })
     await audit('story.delete', 'stories', id, { before: { title: rows[0].title, is_platform: rows[0].is_platform } })
     return res.status(200).json({ success: true })
@@ -1251,16 +1286,23 @@ async function handleRequest(req, res) {
     const { data, error } = await supabase.from('transactions').select('*').order('created_at', { ascending: false }).limit(50)
     // A database error used to be dropped on the floor and answered with 200 + [], which the UI renders as an empty
     // list. An operator cannot tell "no orders yet" from "the query is broken", so say which it is.
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     return res.status(200).json({ data: data || [] })
   }
 
   if (action === 'list_withdrawal_requests') {
-    const { data, error } = await supabase
+    let query = supabase
       .from('withdrawal_requests')
       .select('id, user_id, amount, payout_kobo, bank_name, account_number, account_name, status, failure_reason, paystack_reference, created_at, updated_at, completed_at, refunded_at, profiles(full_name, display_name)')
       .order('created_at', { ascending: false })
       .limit(200)
+    // 'open' = the payout has not settled yet (coins reserved, transfer pending or in flight).
+    const WD_FILTERS = { open: ['reserved', 'processing'], completed: ['completed'], refunded: ['refunded'], failed: ['failed', 'reversed'] }
+    if (body.status !== undefined && body.status !== 'all') {
+      if (!WD_FILTERS[body.status]) return res.status(400).json({ error: 'Unknown status filter.' })
+      query = query.in('status', WD_FILTERS[body.status])
+    }
+    const { data, error } = await query
     if (error) return res.status(500).json({ error: 'Could not load withdrawals.' })
     // Only the last four digits of an account number leave the server.
     const masked = (data || []).map((w) => ({ ...w, account_number: w.account_number ? `•••• ${String(w.account_number).slice(-4)}` : null }))
@@ -1405,7 +1447,7 @@ async function handleRequest(req, res) {
     const { data: signed, error: signError } = await supabase.storage
       .from('credentials')
       .createSignedUrl(objectPath, 300) // five minutes is long enough to review
-    if (signError) return res.status(400).json({ error: signError.message })
+    if (signError) return serviceFailure(signError, 502)
 
     await audit('verification.view_credential', 'verification_requests', requestId)
     return res.status(200).json({ url: signed.signedUrl, expiresIn: 300 })
@@ -1418,22 +1460,34 @@ async function handleRequest(req, res) {
     if (!token) return res.status(401).json({ error: 'Unauthorized' })
     const payload = await verifyToken(token)
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { data, error } = await supabase.from('ecommerce_applications').select('*, businesses(name, business_type, city, state)').order('created_at', { ascending: false }).limit(100)
+    // Explicit columns: the bank account number is masked to its last four digits, as in the withdrawals list.
+    const { data, error } = await supabase
+      .from('ecommerce_applications')
+      .select('id, business_id, status, seller_info, rejection_reason, submitted_at, reviewed_at, created_at, segment, accepted_commission_rate, account_number, businesses(name, business_type, city, state)')
+      .order('created_at', { ascending: false })
+      .limit(100)
     if (error) return res.status(500).json({ error: 'Could not load shop applications.' })
-    return res.status(200).json({ data: data || [] })
+    const masked = (data || []).map(({ account_number: acct, ...rest }) => ({ ...rest, account_last4: acct ? String(acct).slice(-4) : null }))
+    return res.status(200).json({ data: masked })
   }
   if (action === 'update_ecommerce_application') {
     if (!token) return res.status(401).json({ error: 'Unauthorized' })
     const payload = await verifyToken(token)
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
-    const { id, status, rejection_reason } = req.body
-    if (!id || !status) return res.status(400).json({ error: 'id and status required' })
+    const { id, status } = req.body
+    const rejection_reason = String(req.body.rejection_reason || '').trim().slice(0, 500)
+    if (!isUuid(id) || !status) return res.status(400).json({ error: 'id and status required' })
     const allowed = ['Approved','Rejected','Suspended','Under Review']
     if (!allowed.includes(status)) return res.status(400).json({ error: 'Invalid status' })
+    // The seller sees why: a rejection or suspension without a reason leaves them unable to fix it.
+    if ((status === 'Rejected' || status === 'Suspended') && rejection_reason.length < 5) return res.status(400).json({ error: 'Give the seller a reason (at least 5 characters).' })
     const patch = { status, updated_at: new Date().toISOString(), reviewed_at: new Date().toISOString(), reviewer_id: payload.adminId }
     if (rejection_reason) patch.rejection_reason = rejection_reason
     const { data: rows, error } = await supabase.from('ecommerce_applications').update(patch).eq('id', id).select('id')
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) {
+      console.error('[admin-auth] update_ecommerce_application failed:', error.message)
+      return res.status(400).json({ error: 'The application could not be updated.' })
+    }
     if (!rows?.length) return res.status(404).json({ error: 'Application not found.' })
     await audit('shop.application_status', 'ecommerce_applications', id, { after: { status, rejection_reason: rejection_reason || null } })
     return res.status(200).json({ success: true })
@@ -1462,7 +1516,7 @@ async function handleRequest(req, res) {
     if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to change' })
     patch.updated_at = new Date().toISOString()
     const { data: rows, error } = await supabase.from('ecommerce_products').update(patch).eq('id', id).select('id')
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     if (!rows?.length) return res.status(404).json({ error: 'Listing not found.' })
     await audit('shop.moderate_listing', 'ecommerce_products', id, { after: patch })
     return res.status(200).json({ success: true })
@@ -1472,7 +1526,7 @@ async function handleRequest(req, res) {
     const payload = await verifyToken(token)
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
     const { data, error } = await supabase.from('shop_orders').select('*, shop_order_items(*)').order('created_at', { ascending: false }).limit(50)
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     return res.status(200).json({ data: data || [] })
   }
   if (action === 'admin_update_shop_order_status') {
@@ -1480,11 +1534,22 @@ async function handleRequest(req, res) {
     const payload = await verifyToken(token)
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
     const { orderId, status, note } = req.body
-    if (!orderId || !status) return res.status(400).json({ error: 'orderId and status required' })
-    if (!isUuid(orderId)) return res.status(400).json({ error: 'orderId and status required' })
+    if (!isUuid(orderId) || typeof status !== 'string') return res.status(400).json({ error: 'orderId and status required' })
+    // The RPC lets the service role set any status, including paid, refunded and cancelled. Here an admin may only move
+    // a paid order forward through fulfilment (lib/orderFulfilment.js); money states belong to the payment flows.
+    if (!FULFILMENT_RANK[status] || status === 'paid') return res.status(400).json({ error: 'An admin can only move an order forward through fulfilment.' })
+    const { data: current, error: readError } = await supabase.from('shop_orders').select('status, payment_status').eq('id', orderId).maybeSingle()
+    if (readError) return res.status(500).json({ error: 'Could not read the order.' })
+    if (!current) return res.status(404).json({ error: 'Order not found.' })
+    if (!canAdvanceOrder(current, status)) {
+      return res.status(409).json({ error: `This order cannot move from ${String(current.status).replace(/_/g, ' ')} to ${status.replace(/_/g, ' ')}.` })
+    }
     const { error } = await supabase.rpc('update_shop_order_status', { p_order_id: orderId, p_to_status: status, p_changed_by: null, p_note: note ? String(note).slice(0, 500) : null })
-    if (error) return res.status(400).json({ error: error.message })
-    await audit('order.status', 'shop_orders', orderId, { after: { status, note: note ? String(note).slice(0, 500) : null } })
+    if (error) {
+      console.error('[admin-auth] update_shop_order_status failed:', error.message)
+      return res.status(400).json({ error: 'The order status could not be changed. Reload the order and try again.' })
+    }
+    await audit('order.status', 'shop_orders', orderId, { before: { status: current.status }, after: { status, note: note ? String(note).slice(0, 500) : null } })
 
     const NOTIF_MAP = {
       paid: 'payment_confirmed', accepted: 'order_processing', processing: 'order_processing',
@@ -1543,7 +1608,7 @@ async function handleRequest(req, res) {
       .select('*, shop_order_items(*), shop_order_status_history(*), shop_payments(*), shop_pickup_stations(*), businesses!shop_orders_vendor_business_id_fkey(id, name, business_type, city, state, whatsapp, address)')
       .eq('id', orderId)
       .maybeSingle()
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     if (!order) return res.status(404).json({ error: 'Order not found' })
     const { data: tracking } = await supabase.from('shop_order_tracking_events').select('*').eq('order_id', orderId).order('created_at')
     let notifications = []
@@ -1552,7 +1617,7 @@ async function handleRequest(req, res) {
     // (it failed with "Could not find a relationship ...", the error was ignored, and every order showed no messages).
     // Names are looked up separately and supplied as sender_name, the field the admin screen reads.
     const { data: rawMessages, error: messagesError } = await supabase.from('shop_order_messages').select('*').eq('order_id', orderId).order('created_at')
-    if (messagesError) return res.status(400).json({ error: messagesError.message })
+    if (messagesError) return serviceFailure(messagesError)
     const senderIds = [...new Set((rawMessages || []).map(m => m.sender_id).filter(Boolean))]
     const { data: senders } = senderIds.length ? await supabase.from('profiles').select('id, full_name, display_name').in('id', senderIds) : { data: [] }
     const senderById = new Map((senders || []).map(p => [p.id, p]))
@@ -1600,7 +1665,7 @@ async function handleRequest(req, res) {
       )
     }
     const { data, count, error } = await query
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     const rows = data || []
     // Fill in the customer's name only for the rows that lack one, by looking profiles up separately. A failure here is
     // cosmetic and must never cost the operator the order list.
@@ -1627,7 +1692,7 @@ async function handleRequest(req, res) {
     const payload = await verifyToken(token)
     if (!payload) return res.status(401).json({ error: 'Invalid or expired token' })
     const { data, error } = await supabase.rpc('get_admin_shop_overview')
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     return res.status(200).json({ data: data || {} })
   }
 
@@ -1645,7 +1710,7 @@ async function handleRequest(req, res) {
       .eq('customer_id', customerId)
       .order('created_at', { ascending: false })
       .limit(200)
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     let summary = {}
     try { const r = await supabase.rpc('get_customer_purchase_summary', { p_customer_id: customerId }); summary = r.data || {} } catch (err) { console.error('[admin-auth] purchase summary failed:', err?.message || err) }
     const { data: profile } = await supabase.from('profiles').select('id, full_name, display_name, email, phone').eq('id', customerId).maybeSingle()
@@ -1720,7 +1785,7 @@ async function handleRequest(req, res) {
     const activeStatuses = ['paid', 'accepted', 'processing', 'packed', 'at_pickup_station', 'ready_for_pickup', 'in_transit']
     const query = supabase.from('shop_orders').select('*, shop_order_items(*), businesses!shop_orders_vendor_business_id_fkey(id, name, city), shop_pickup_stations(id, name, address, city), profiles!shop_orders_customer_id_fkey(id, full_name, display_name)').in('status', filterStatus ? [filterStatus] : activeStatuses).order('created_at', { ascending: false }).limit(200)
     const { data, error } = await query
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     return res.status(200).json({ data: data || [] })
   }
 
@@ -1852,7 +1917,7 @@ async function handleRequest(req, res) {
       carefind_tabs: perms,
       created_by: admin.id,
     }).select('id, name').maybeSingle()
-    if (error || !data) return res.status(400).json({ error: error?.message || 'Could not create the role.' })
+    if (error || !data) return serviceFailure(error || new Error('no row returned'))
     const permError = await writeRolePermissions(data.id, perms)
     if (permError) {
       // Without its permission map the role would grant nothing; remove it rather than leave a half-made role.
@@ -1882,7 +1947,7 @@ async function handleRequest(req, res) {
     }
     if (body.description !== undefined) {
       const { error } = await supabase.from('admin_roles').update({ description: String(body.description || '').trim().slice(0, 200), updated_at: new Date().toISOString() }).eq('id', roleId)
-      if (error) return res.status(400).json({ error: error.message })
+      if (error) return serviceFailure(error)
     }
     return res.status(200).json({ success: true })
   }
@@ -1898,7 +1963,7 @@ async function handleRequest(req, res) {
     if (countError) return res.status(500).json({ error: 'Could not check who has this role.' })
     if (count) return res.status(409).json({ error: `${count} staff member${count === 1 ? ' has' : 's have'} this role. Give them another role first.` })
     const { error } = await supabase.from('admin_roles').delete().eq('id', roleId)
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     await audit('role.delete', 'admin_roles', roleId, { before: { name: role.name } })
     return res.status(200).json({ success: true })
   }
@@ -1925,7 +1990,7 @@ async function handleRequest(req, res) {
       if (supers <= 1) return res.status(409).json({ error: 'This is the last active super admin. Make someone else super admin first.' })
     }
     const { data: rows, error } = await supabase.from('admin_users').update({ role_id: role.id, role: role.name }).eq('id', staffId).select('id')
-    if (error) return res.status(400).json({ error: error.message })
+    if (error) return serviceFailure(error)
     if (!rows?.length) return res.status(404).json({ error: 'Staff account not found.' })
     await audit('staff.role', 'admin_users', staffId, { before: { role: target.role, role_id: target.role_id }, after: { role: role.name, role_id: role.id } })
     return res.status(200).json({ success: true })
@@ -1939,6 +2004,9 @@ async function handleRequest(req, res) {
     const lim = Math.min(Math.max(parseInt(body.limit, 10) || 100, 1), 500)
     let query = supabase.from('admin_audit_log').select('id, actor_admin_id, action, target_table, target_id, before, after, created_at').order('created_at', { ascending: false }).limit(lim)
     if (filterAction && filterAction !== 'all') query = query.eq('action', String(filterAction).slice(0, 80))
+    // An area is the part of the action before the dot (user.delete -> user); letters and underscores only, so it
+    // cannot carry a LIKE wildcard of its own.
+    if (typeof body.area === 'string' && /^[a-z_]{1,30}$/.test(body.area)) query = query.like('action', `${body.area}.%`)
     if (filterTarget && filterTarget !== 'all') query = query.eq('target_table', String(filterTarget).slice(0, 80))
     if (dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) query = query.gte('created_at', dateFrom)
     if (dateTo && /^\d{4}-\d{2}-\d{2}$/.test(dateTo)) query = query.lte('created_at', dateTo + 'T23:59:59')

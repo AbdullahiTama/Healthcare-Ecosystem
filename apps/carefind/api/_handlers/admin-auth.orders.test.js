@@ -122,8 +122,9 @@ describe('list_shop_orders_filtered', () => {
     h.result = { data: null, count: 0, error: { message: 'relation "shop_orders" does not exist' } }
     const r = res()
     await handler(req('list_shop_orders_filtered'), r)
-    expect(r.statusCode).toBe(400)
-    expect(r.body.error).toMatch(/does not exist/)
+    // A failure, never a 200 with an empty list; the database's own wording stays in the server log.
+    expect(r.statusCode).toBe(500)
+    expect(r.body.error).not.toMatch(/does not exist|shop_orders/)
     h.result = { data: [], count: 0, error: null }
   })
 
@@ -160,8 +161,8 @@ describe('admin reads that used to fail silently', () => {
     h.result = { data: null, count: 0, error: { message: 'permission denied for table transactions' } }
     const r = res()
     await handler(req('list_transactions'), r)
-    expect(r.statusCode).toBe(400)
-    expect(r.body.error).toMatch(/permission denied/)
+    expect(r.statusCode).toBe(500)
+    expect(r.body.error).not.toMatch(/permission denied|transactions/)
     h.result = { data: [], count: 0, error: null }
   })
 
@@ -170,7 +171,7 @@ describe('admin reads that used to fail silently', () => {
     h.result = { data: null, count: 0, error: { message: 'boom' } }
     const r = res()
     await handler(req('list_shop_orders_admin'), r)
-    expect(r.statusCode).toBe(400)
+    expect(r.statusCode).toBe(500)
     h.result = { data: [], count: 0, error: null }
   })
 })
