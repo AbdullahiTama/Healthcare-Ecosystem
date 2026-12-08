@@ -63,6 +63,14 @@ subscriptions and monetisation, safety (ADR) reporting, agents hub, account, and
 (`src/modules/admin`). The API (`api/`) includes the payment webhooks and the daily crons (email outbox drain,
 subscription-expiry reminders). Deployment specifics: [apps/carefind/DEPLOYMENT.md](../apps/carefind/DEPLOYMENT.md).
 
+- **Admin panel (`/admin-panel`):** one section per permission key (`src/modules/admin/sections/`), grouped by
+  `src/modules/admin/navigation.js`. The admin is a row in `admin_users` linked to a Supabase Auth user; every
+  `/api/admin-auth` action is checked on the server against the action-to-permission map in
+  `src/modules/admin/lib/adminAccess.js` (deny by default, fail closed, `super_admin` holds every key). The client shows
+  only what the server's `verify` grants and keeps nothing about the admin in the browser. Withdrawals are paid out
+  automatically by Paystack; the admin can only check a payout and refund one that the server confirms did not go
+  through. Audit and design: [apps/carefind/docs/ADMIN_PRODUCT_AUDIT.md](../apps/carefind/docs/ADMIN_PRODUCT_AUDIT.md).
+
 ## 5. Data and security model (Supabase project `szdybxmgmhndoytqanfb`, eu-west-1)
 
 - **Row-level security everywhere.** A business is identified by the signed-in email (`businesses.email`), staff

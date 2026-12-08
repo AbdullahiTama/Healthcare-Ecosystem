@@ -181,10 +181,89 @@ admin may not open shows a "no access" state, and a group with no permitted item
 | Claim approval | Approval makes the business visible but does not grant the claimant ownership. | Behaviour kept; **owner decision** whether approval should link the claimant. |
 | Sponsored Tasks | Professionals cannot read open tasks (RLS), and there is no payout path. | Removed from the admin; data kept; **owner decision** to rebuild with payment. |
 | Shared `admin_roles` | The table also holds CareHub roles (`admin`, `viewer`, with CareHub `permissions`). | CareFind writes only `admin_role_permissions` and `carefind_tabs`, never `admin_roles.permissions`. |
-| Database migrations | None are required by this change. | No migration was written or applied. |
+| Database migrations | The admin work itself needs none. One storage-hardening migration was written and **not applied** (next row). | Nothing was applied to the live database. |
+| Public media buckets *(live)* | `story-images`, `promo-images` and `live-media` accept INSERT from the `public` role, which includes signed-out visitors; `story-images` and `promo-images` have no size or type limit. Anyone with the public anon key can upload files to CareFind's storage. | Migration `supabase/migrations/carefind_20270309_media_bucket_upload_hardening.sql` (written, **not applied**) limits uploads to signed-in users, caps story and promo files at 10 MB of images, and limits `live-media` to image, video and audio. Members still upload to `story-images` and `live-media`, so the migration keeps `authenticated` uploads. **Owner approval needed to apply.** |
+| Order refunds and cancellations | The admin Orders drawer moves only fulfilment states (`update_shop_order_status`, transitions enforced in the database). Payment, refund, cancellation and dispute states belong to the payment flows and are not settable from the admin. | Kept as is. **Owner decision** whether admins need a refund or cancel action, which would have to go through the payment provider, not a status change. |
+| Feed ranking permission | The feed-ranking and experiment RPCs check `profiles.is_admin`, not the admin console's `feed_ranking` permission. An admin with `feed_ranking` whose member profile lacks `is_admin` sees the screen and an honest load error; a profile with `is_admin` but no admin role can call the RPCs directly. | Not changed (database contract). **Owner decision** whether the RPCs should check the admin permission instead. |
 | Production | CareFind production deploys are frozen at 2026-10-21 (CODE_AUDIT A48). | This work reaches users only after A48 is resolved. |
 
 ## 9. Outcome
 
-The results (what changed, the tests and the browser checks) are in §10, which is appended when the implementation is
-complete.
+Implemented on `fix/carefind-admin-security-ux` (2026-12-08). Not pushed and not deployed. Nothing was written to the live
+database.
+
+### 9.1 Security
+
+- **Server (S1, S3, S4, S5, S7, S8, S9):** every action is checked against `ADMIN_ACTIONS` before any read
+  (`api/_lib/adminAuthorization.js`); unknown actions are refused; a failed permission lookup is a 500 with nothing
+  allowed; role and staff changes are super-admin only, with the protections in §5; verification and claim approvals
+  derive their subject on the server and require a pending request; `bulk_action` and the other actions in §4 are gone;
+  email-template endpoints need `email_templates`.
+- **Client (S2, S10):** sections, the sidebar, the command palette and the dashboard cards show only keys that are `true`
+  in the server's `verify` answer, kept in memory (`AdminContext`). A section opened by URL without permission shows a
+  "no access" state. Nothing about the admin is stored in the browser any more: `admin_user`, `admin_permissions` and the
+  old base64 `admin_token` are removed on sign-in and on load, and `Login.jsx` no longer writes them.
+- **Audit (S6):** sensitive mutations are audited by the server; the browser no longer writes audit rows.
+- **Database errors are no longer sent to the browser.** 23 handlers returned the raw database message (constraint
+  names, column names) with a 400. They now log the action, code and message on the server and answer a generic 500.
+  A duplicate staff email answers 409 "An account with that email already exists." The withdrawal settlement path was
+  left unchanged on purpose (financial path).
+- **Uploaded media:** URLs saved by stories, promotions, show trailers and live posts must point at the expected public
+  bucket of this project (`isOwnMediaUrl`); a URL to another bucket, another host or containing `..` is refused before
+  any write. Files are type- and size-checked in the browser and named `<prefix>-<uuid>.<ext>` (never the original file
+  name); a failed upload stops the action and says nothing was saved.
+- **CSV exports** prefix cells that start with `=`, `+`, `-`, `@`, tab or carriage return, so a spreadsheet does not run
+  them as formulas.
+- **Withdrawals:** no approve and no manual workflow. A refund is offered only after "Check payout" has asked Paystack and
+  the server's existing check (`decideAdminReject`) allows it; a payout still completing cannot be refunded, and a 409
+  from that check is shown to the admin.
+
+### 9.2 Product
+
+- One dashboard from `get_dashboard_summary`: each metric is shown, or marked **Unavailable** when its source failed;
+  never 0 on failure. Cards open their section only if the admin may open it. The top-bar bell says when some counts are
+  unavailable.
+- Shell: collapsible sidebar grouped as in §6, phone drawer, breadcrumb top bar, command palette with the same
+  permissions, section kept in the URL, focus moved to the section after navigation. All controls are at least 44 px tall.
+- Each section is its own module under `src/modules/admin/sections/` with loading, error (with Retry) and empty states,
+  confirmations that state the consequence, and server paging where lists can grow (users, posts, businesses).
+- Workflow fixes: the feed's **Report post** now inserts the columns the `reports` table has (members could not report
+  anything before); moderation items carry real report and verification ids (grouped by post), with "Keep post" and
+  "Remove post" outcomes; suspension uses Auth bans with an unsuspend; deletion is refused for staff, oneself and accounts
+  with money history; verification approval lets the reviewer correct the profession; businesses filter by state and city
+  independently and show hidden ones; Go Live keeps each show's control room separate; Teams edits roles in the store the
+  database reads; Withdrawals shows the stored payout, not `coins × 200`.
+- Shared `Modal` (design system, used by both apps): Escape now closes only the top modal when two are open, and each
+  modal has its own title id.
+
+### 9.3 Removed
+
+The Errors, Tasks, Drug Intel and Alerts screens, the AI Copilot and its word lists, `HealthPulse`, the three stacked
+dashboards, `AdminShop.jsx`, the old tab components replaced by sections, the stores, `commandRegistry.js`, the unused
+admin repositories and hooks, `BulkActionBar`, `RowActions` and `useRealtimeChannel`. Each was checked for importers
+before removal, and a final search finds no file in `src/modules/admin` that nothing imports. Tables and data are
+untouched.
+
+### 9.4 Verification
+
+| Check | Result |
+|---|---|
+| CareFind full suite (`npx vitest run`) | 341 files passed, 10 skipped; 4,654 tests passed, 72 skipped, 0 failed |
+| Admin and account tests after the final UI edits | 26 files, 345 tests, all passed |
+| Admin API tests (part of the full suite) | 53 files, 624 tests, all passed, including RBAC, media-bucket and database-error cases |
+| CareHub tests that render `Modal` or `ConfirmDialog` | 10 files, 81 tests, all passed |
+| `npm run lint` (CareFind) | 0 errors; 296 warnings, none in the admin module or the files changed here |
+| `npm run lint:undef` | clean |
+| `npx vite build` | passes |
+| Browser check (Playwright, Chromium) | Dashboard, Moderation queue, Reports, Users, Withdrawals and Teams at 375, 390, 768, 1024, 1440 and 1920 px: no page errors, no console errors, no horizontal page overflow, no control under 44 px except the shared skip link (38 px, shown only on keyboard focus). It found and this change fixes a white wordmark on the white sidebar, 36 px sidebar group headers, a focus outline drawn around the whole section after navigation, and card hints that read "Open Users". |
+
+**Not verified:** the browser check ran against the real app with Supabase and `/api/admin-auth` replaced by fixtures in
+the test script, so it shows layout and behaviour, not live data. No live admin session was used, and no upload was sent
+to real storage. Screen-reader output was not checked with a screen reader; the accessibility names and roles are covered
+by the component tests.
+
+### 9.5 Owner decisions still open
+
+See §8: account deletion and financial retention, the unit of `transactions.naira_amount`, whether claim approval should
+grant ownership, Sponsored Tasks, applying the media-bucket migration, an admin refund or cancel action for orders, and
+which permission the feed-ranking RPCs should check.
