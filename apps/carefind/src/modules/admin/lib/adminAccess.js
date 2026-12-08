@@ -143,6 +143,7 @@ export const ADMIN_ACTIONS = Object.freeze({
   // Stories
   list_stories: A(['stories']),
   create_story: A(['stories']),
+  update_story: A(['stories']),
   delete_story: A(['stories']),
 
   // News (the database re-checks `news` inside news_admin_review)
@@ -169,6 +170,7 @@ export const ADMIN_ACTIONS = Object.freeze({
   // Promotions
   list_promotions: A(['promotions']),
   create_promotion: A(['promotions']),
+  update_promotion: A(['promotions']),
   delete_promotion: A(['promotions']),
 
   // Businesses

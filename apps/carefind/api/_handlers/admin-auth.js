@@ -10,6 +10,10 @@ import { isKnownAction, sanitizePermissionInput, SUPER_ADMIN_ROLE } from '../../
 import { canAdvanceOrder, FULFILMENT_RANK } from '../../src/modules/admin/lib/orderFulfilment.js'
 import { POST_EDIT_COLUMNS, sameVersion, validatePostEdit } from '../../src/modules/admin/lib/postEdit.js'
 import { effectiveConfig, REASON_RANGE, validateExperimentUpdate, validateRankingConfig } from '../../src/modules/admin/lib/feedRankingRules.js'
+import {
+  STORY_COLUMNS, STORY_EDITABLE, PROMOTION_EDITABLE, PROMOTION_LIMITS,
+  changedSince, diffRow, mergeEdit, validatePromotion, validateStory,
+} from '../../src/modules/admin/lib/contentRules.js'
 
 // A search term is interpolated into a PostgREST `.or(...)` filter string, whose grammar treats `,` `(` `)` and `.`
 // as structure. A raw term could therefore append an OR branch (or a whole extra condition) and read past the
@@ -837,29 +841,85 @@ async function handleRequest(req, res) {
 
   // ---- Promotions ----
 
+  // --- Promotions ---
+  // Rules: src/modules/admin/lib/contentRules.js (validatePromotion). Scheduling a start needs the starts_at column from
+  // supabase/migrations/carefind_20270311_stories_promotions_hardening.sql; until it is applied a start is refused, not
+  // dropped, and the list says scheduling is unavailable.
+  const PROMOTION_BASE_COLUMNS = 'id, title, image_url, link_url, created_at, expires_at'
+  const isMissingColumn = (e) => e?.code === '42703' || e?.code === 'PGRST204'
+  let promotionScheduling = null
+  async function hasPromotionScheduling() {
+    if (promotionScheduling !== null) return promotionScheduling
+    const { error } = await supabase.from('promotions').select('id, starts_at').limit(1)
+    if (error && !isMissingColumn(error)) throw error
+    promotionScheduling = !error
+    return promotionScheduling
+  }
+  const promotionColumns = (scheduling) => (scheduling ? `${PROMOTION_BASE_COLUMNS}, starts_at` : PROMOTION_BASE_COLUMNS)
+  const isOwnPromoImage = (u) => isOwnMediaUrl(u, 'promo-images')
+
   if (action === 'list_promotions') {
-    const { data, error } = await supabase.from('promotions').select('*').order('created_at', { ascending: false }).limit(200)
+    let scheduling
+    try { scheduling = await hasPromotionScheduling() } catch (err) { return serviceFailure(err) }
+    const { data, error } = await supabase.from('promotions').select(promotionColumns(scheduling)).order('created_at', { ascending: false }).limit(200)
     if (error) return res.status(500).json({ error: 'Could not load promotions.' })
-    return res.status(200).json({ data: data || [] })
+    return res.status(200).json({ data: data || [], scheduling })
   }
 
   if (action === 'create_promotion') {
-    const title = String(body.title || '').trim().slice(0, 140)
-    const { linkUrl, imageUrl } = body
-    const days = parseInt(body.days || '7', 10)
-    if (!title) return res.status(400).json({ error: 'title required' })
-    if (!Number.isInteger(days) || days < 1 || days > 90) return res.status(400).json({ error: 'Choose between 1 and 90 days.' })
-    if (linkUrl) {
-      let ok = false
-      try { ok = ['https:', 'http:'].includes(new URL(linkUrl).protocol) } catch { ok = false }
-      if (!ok) return res.status(400).json({ error: 'The link must be a web address starting with https://' })
+    let scheduling
+    try { scheduling = await hasPromotionScheduling() } catch (err) { return serviceFailure(err) }
+    // A run length in days (1-90, default 7) from the start, unless an end time is given.
+    let expiresAt = body.expiresAt ?? null
+    if (expiresAt === null) {
+      const days = body.days === undefined || body.days === null ? 7 : Number(body.days)
+      if (!Number.isInteger(days) || days < PROMOTION_LIMITS.minDays || days > PROMOTION_LIMITS.maxDays) return res.status(400).json({ error: 'Choose between 1 and 90 days.' })
+      const from = typeof body.startsAt === 'string' && !Number.isNaN(Date.parse(body.startsAt)) ? Math.max(Date.parse(body.startsAt), Date.now()) : Date.now()
+      expiresAt = new Date(from + days * 86400000).toISOString()
     }
-    if (imageUrl && !isOwnMediaUrl(imageUrl, 'promo-images')) return res.status(400).json({ error: 'The image must be uploaded through the panel.' })
-    const expiresAt = new Date(Date.now() + days * 86400000).toISOString()
-    const { data, error } = await supabase.from('promotions').insert({ title, link_url: linkUrl || null, image_url: imageUrl || null, expires_at: expiresAt }).select('id').maybeSingle()
+    const check = validatePromotion({ title: body.title ?? null, linkUrl: body.linkUrl ?? null, imageUrl: body.imageUrl ?? null, startsAt: body.startsAt ?? null, expiresAt }, { isOwnImage: isOwnPromoImage, scheduling })
+    if (!check.ok) return res.status(400).json({ error: check.error, field: check.field })
+    const { data, error } = await supabase.from('promotions').insert(check.row).select('id').maybeSingle()
     if (error) return serviceFailure(error)
-    await audit('promotion.create', 'promotions', data?.id || title, { after: { title, days } })
-    return res.status(200).json({ success: true })
+    const audited = await audit('promotion.create', 'promotions', data?.id || check.row.title, { after: check.row })
+    return res.status(200).json({ success: true, id: data?.id || null, audited })
+  }
+
+  // update_promotion: title, link, image (replace or remove), start (when scheduling exists) and end. The browser sends
+  // the values it showed (`expected`); if anyone changed the promotion since, nothing is written and the current values
+  // come back with a 409. The update itself is conditional on those values, so two saves cannot both win.
+  if (action === 'update_promotion') {
+    const { id, changes, expected } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'A valid promotion id is required.' })
+    let scheduling
+    try { scheduling = await hasPromotionScheduling() } catch (err) { return serviceFailure(err) }
+    const editable = scheduling ? PROMOTION_EDITABLE : Object.fromEntries(Object.entries(PROMOTION_EDITABLE).filter(([k]) => k !== 'startsAt'))
+    const columns = promotionColumns(scheduling)
+    const { data: current, error: readError } = await supabase.from('promotions').select(columns).eq('id', id).maybeSingle()
+    if (readError) return serviceFailure(readError)
+    if (!current) return res.status(404).json({ error: 'This promotion could not be found. It may have been deleted.' })
+    const tracked = Object.values(editable)
+    if (changedSince(current, expected, tracked).length) {
+      return res.status(409).json({ error: 'Someone changed this promotion after you opened it.', code: 'stale', current })
+    }
+    if (changes && Object.prototype.hasOwnProperty.call(changes, 'startsAt') && !scheduling) {
+      return res.status(503).json({ error: 'Scheduling a start needs a database update that has not been applied yet.', code: 'migration_pending' })
+    }
+    const merged = mergeEdit(current, changes, editable)
+    if (!merged.ok) return res.status(merged.status).json({ error: merged.error })
+    const datesChanged = ['startsAt', 'expiresAt'].some((k) => Object.prototype.hasOwnProperty.call(changes, k))
+    const check = validatePromotion(merged.merged, { isOwnImage: isOwnPromoImage, scheduling, checkDates: datesChanged })
+    if (!check.ok) return res.status(400).json({ error: check.error, field: check.field })
+    const patch = diffRow(current, check.row)
+    if (!Object.keys(patch).length) return res.status(200).json({ success: true, data: current, unchanged: true })
+    let q = supabase.from('promotions').update(patch).eq('id', id)
+    for (const c of tracked) q = current[c] === null || current[c] === undefined ? q.is(c, null) : q.eq(c, current[c])
+    const { data: rows, error } = await q.select(columns)
+    if (error) return serviceFailure(error)
+    if (!rows?.length) return res.status(409).json({ error: 'Someone changed this promotion after you opened it.', code: 'stale' })
+    const before = Object.fromEntries(Object.keys(patch).map((c) => [c, current[c] ?? null]))
+    const audited = await audit('promotion.update', 'promotions', id, { before, after: patch })
+    return res.status(200).json({ success: true, data: rows[0], audited })
   }
 
   if (action === 'delete_promotion') {
@@ -1237,7 +1297,7 @@ async function handleRequest(req, res) {
   if (action === 'list_stories') {
     const { data, error } = await supabase
       .from('stories')
-      .select('id, title, body, image_url, bg_color, created_at, expires_at, user_id, view_count, is_platform')
+      .select(STORY_COLUMNS)
       .eq('is_platform', true)
       .order('created_at', { ascending: false })
       .limit(100)
@@ -1245,21 +1305,45 @@ async function handleRequest(req, res) {
     return res.status(200).json({ data: data || [] })
   }
 
+  // create_story / update_story. Rules: src/modules/admin/lib/contentRules.js (validateStory). Only platform stories are
+  // managed here; members' own stories are theirs.
+  const isOwnStoryImage = (u) => isOwnMediaUrl(u, 'story-images')
+
   if (action === 'create_story') {
-    const title = body.title ? String(body.title).trim().slice(0, 140) : null
-    const text = body.body ? String(body.body).trim().slice(0, 600) : null
-    const { imageUrl } = body
-    const bgColor = typeof body.bgColor === 'string' && /^#[0-9a-f]{6}$/i.test(body.bgColor) ? body.bgColor : '#0f766e'
-    if (!title && !text && !imageUrl) return res.status(400).json({ error: 'title, body or imageUrl required' })
-    if (imageUrl && !isOwnMediaUrl(imageUrl, 'story-images')) return res.status(400).json({ error: 'The image must be uploaded through the panel.' })
-    const expiresAt = new Date(Date.now() + 24 * 3600000).toISOString()
-    const { data, error } = await supabase.from('stories').insert({
-      title, body: text, image_url: imageUrl || null,
-      bg_color: bgColor, is_platform: true, expires_at: expiresAt,
-    }).select('id').maybeSingle()
+    const check = validateStory({ title: body.title ?? null, body: body.body ?? null, imageUrl: body.imageUrl ?? null, bgColor: body.bgColor ?? null, expiresAt: body.expiresAt ?? null }, { isOwnImage: isOwnStoryImage })
+    if (!check.ok) return res.status(400).json({ error: check.error, field: check.field })
+    const { data, error } = await supabase.from('stories').insert({ ...check.row, is_platform: true }).select('id').maybeSingle()
     if (error) return serviceFailure(error)
-    await audit('story.create', 'stories', data?.id || 'story', { after: { title } })
-    return res.status(200).json({ success: true })
+    const audited = await audit('story.create', 'stories', data?.id || 'story', { after: { title: check.row.title, has_image: Boolean(check.row.image_url), expires_at: check.row.expires_at } })
+    return res.status(200).json({ success: true, id: data?.id || null, audited })
+  }
+
+  // update_story: title, text, background, image (keep, replace or remove) and end time, on a platform story. Same
+  // concurrency rule as update_promotion: `expected` must match what is stored, and the write is conditional on it.
+  if (action === 'update_story') {
+    const { id, changes, expected } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'A valid story id is required.' })
+    const { data: current, error: readError } = await supabase.from('stories').select(STORY_COLUMNS).eq('id', id).eq('is_platform', true).maybeSingle()
+    if (readError) return serviceFailure(readError)
+    if (!current) return res.status(404).json({ error: 'This story could not be found. It may have been deleted.' })
+    const tracked = Object.values(STORY_EDITABLE)
+    if (changedSince(current, expected, tracked).length) {
+      return res.status(409).json({ error: 'Someone changed this story after you opened it.', code: 'stale', current })
+    }
+    const merged = mergeEdit(current, changes, STORY_EDITABLE)
+    if (!merged.ok) return res.status(merged.status).json({ error: merged.error })
+    const check = validateStory(merged.merged, { isOwnImage: isOwnStoryImage, checkDates: Object.prototype.hasOwnProperty.call(changes, 'expiresAt') })
+    if (!check.ok) return res.status(400).json({ error: check.error, field: check.field })
+    const patch = diffRow(current, check.row)
+    if (!Object.keys(patch).length) return res.status(200).json({ success: true, data: current, unchanged: true })
+    let q = supabase.from('stories').update(patch).eq('id', id).eq('is_platform', true)
+    for (const c of tracked) q = current[c] === null || current[c] === undefined ? q.is(c, null) : q.eq(c, current[c])
+    const { data: rows, error } = await q.select(STORY_COLUMNS)
+    if (error) return serviceFailure(error)
+    if (!rows?.length) return res.status(409).json({ error: 'Someone changed this story after you opened it.', code: 'stale' })
+    const before = Object.fromEntries(Object.keys(patch).map((c) => [c, current[c] ?? null]))
+    const audited = await audit('story.update', 'stories', id, { before, after: patch })
+    return res.status(200).json({ success: true, data: rows[0], audited })
   }
 
   if (action === 'delete_story') {
