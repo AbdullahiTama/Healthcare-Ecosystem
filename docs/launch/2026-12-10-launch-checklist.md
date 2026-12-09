@@ -10,7 +10,7 @@ live Supabase project `szdybxmgmhndoytqanfb`, read-only. The deploy runbook, rol
 | Check | Result |
 |---|---|
 | CareHub production deploys from `main` | Yes: `Production – carehub` on every push |
-| CareFind production deploys from `main` | **Yes again** (A48 closed): `Production – healthcare-ecosystem` for `6991a3a` and `a08d4b5`; the daily run started `recon_fees` and `job_seo_indexnow` |
+| CareFind production deploys from `main` | **Only when promoted by hand** (A48, open): Production exists for `6991a3a` and `a08d4b5` only; other pushes, including `976c225`, built a Preview only. Production on 2026-12-09 ran `a08d4b5` (its daily run started `recon_fees` and `job_seo_indexnow`) |
 | Daily Vercel crons (finance, reconciliation, SEO) | Ran 2026-12-09 02:59 UTC, all 15 steps started (`job_slots`) |
 | Every-minute database scheduler (email outbox, finance steps) | **Broken** (A49): 1,440 of 1,440 runs failed in 24 h, all `job startup timeout`; `vault.secrets` empty |
 | Subscription-expiry reminders | **Never delivered** (A105): 77 parked in the outbox since 2026-10-31. Fixed in code 2026-12-09 |
@@ -26,7 +26,8 @@ live Supabase project `szdybxmgmhndoytqanfb`, read-only. The deploy runbook, rol
 | 1 | **Turn on the every-minute scheduler (A49).** (a) Create the three Vault secrets with the SQL in CODE_AUDIT §A49 (production URLs and the `CRON_SECRET` both Vercel projects share; the values never go into the repository or a chat). (b) Ask Supabase support, or use project settings, to turn on `cron.use_background_workers`: without it the jobs still fail with `job startup timeout` | Owner | Two minutes later: `select status, count(*) from cron.job_run_details where start_time > now() - interval '5 minutes' group by 1` shows only `succeeded`; `select status_code, count(*) from net._http_response group by 1` shows 200s (401 = secret mismatch) |
 | 2 | **Turn on leaked-password protection.** Supabase dashboard, Authentication, attack protection | Owner | The security advisor no longer lists `auth_leaked_password_protection` |
 | 3 | **Confirm backups and point-in-time recovery** (Production-Readiness §1.3). Database, Backups in the dashboard. Note the retention | Owner | PITR on; latest backup time noted here: ______ |
-| 4 | **CI green on the commit you launch.** Both "Test & build" jobs and the financial suite | Engineering | GitHub checks on the `main` head commit are all success |
+| 4 | **Put the launch commit on CareFind production (A48).** Vercel, project `healthcare-ecosystem`, Deployments: the latest `main` Preview, Promote to Production. Then check Settings, Environments (or Git) that production follows `main` automatically and is not set to manual promotion | Owner | GitHub shows `Production – healthcare-ecosystem` for the `main` head commit |
+| 4b | **CI green on the commit you launch.** Both "Test & build" jobs and the financial suite | Engineering | GitHub checks on the `main` head commit are all success |
 | 5 | **Smoke test production** (section 4) | Engineering + owner (real payment) | Every row in section 4 ticked |
 | 6 | **Freeze `main`** from the smoke test until 24 hours after launch: no feature commits, no migrations, except a fix for a launch-blocking defect | Everyone | The commit you smoke-tested is the commit that is live |
 
@@ -87,10 +88,10 @@ Run these every hour or two on launch day (queries from Production-Readiness §4
 
 | Change | Where | Status |
 |---|---|---|
-| A98: a failed or refused story photo stops the post and says why | `apps/carefind/src/lib/mediaUpload.js`, `Stories.jsx`, `Profile.jsx` | In code; live with the next CareFind deploy |
+| A98: a failed or refused story photo stops the post and says why | `apps/carefind/src/lib/mediaUpload.js`, `Stories.jsx`, `Profile.jsx` | In code; live once CareFind production is promoted (A48) |
 | A105: subscription-expiry reminders no longer parked | `apps/carefind/api/cron/check-subscription-expiry.js` | In code; first effect at the daily run after deploy |
 | A104: attachments bucket hardening | `supabase/migrations/carehub_20270306_message_files_bucket_hardening.sql` | Written, **not applied** (owner) |
-| A48 closed; A49, A63 updated with today's evidence | `planning/CODE_AUDIT.md` | Done |
+| A48 corrected (still open: CareFind production needs a manual promotion); A49, A63 updated with today's evidence | `planning/CODE_AUDIT.md` | Done |
 
 ## 8. Accepted for launch (known, low risk)
 
