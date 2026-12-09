@@ -186,14 +186,14 @@ admin may not open shows a "no access" state, and a group with no permitted item
 | Database migrations | The admin work itself needs none. One storage-hardening migration was written (next row). | Applied 2026-12-08 with owner approval; nothing else was written to the live database. |
 | Public media buckets *(live)* | `story-images`, `promo-images` and `live-media` accept INSERT from the `public` role, which includes signed-out visitors; `story-images` and `promo-images` have no size or type limit. Anyone with the public anon key can upload files to CareFind's storage. | Migration `supabase/migrations/carefind_20270309_media_bucket_upload_hardening.sql`, **applied 2026-12-08** with owner approval and probed: uploads need a signed-in user; `story-images` takes images only (no SVG) up to 25 MB, wide enough for phone photos because the member story upload ignores upload errors (CODE_AUDIT A98); `promo-images` images up to 10 MB; `live-media` image, video and audio up to 100 MB. |
 | Order refunds and cancellations | The admin Orders drawer moves only fulfilment states (`update_shop_order_status`, transitions enforced in the database). Payment, refund, cancellation and dispute states belong to the payment flows and are not settable from the admin. | Kept as is. **Owner decision** whether admins need a refund or cancel action, which would have to go through the payment provider, not a status change. |
-| Feed ranking permission | The feed-ranking and experiment RPCs checked `profiles.is_admin`, not the admin console's `feed_ranking` permission (0 profiles hold it, so nobody could save), and the screen edited weight and pool names the feed engine never reads. | **Resolved in code 2026-12-08** (CODE_AUDIT A99): the screen edits the engine's real weights, diversity and pools through `/api/admin-auth` with the `feed_ranking` permission; service-role database functions re-check the role, validate, save atomically, keep a restorable version history and audit. The old RPCs lose member EXECUTE. Migration `carefind_20270310_feed_ranking_admin` is prepared and tested but **not applied** (owner approval); until then the screen is read-only. |
+| Feed ranking permission | The feed-ranking and experiment RPCs checked `profiles.is_admin`, not the admin console's `feed_ranking` permission (0 profiles hold it, so nobody could save), and the screen edited weight and pool names the feed engine never reads. | **Resolved in code 2026-12-08** (CODE_AUDIT A99): the screen edits the engine's real weights, diversity and pools through `/api/admin-auth` with the `feed_ranking` permission; service-role database functions re-check the role, validate, save atomically, keep a restorable version history and audit. The old RPCs lose member EXECUTE. Migration `carefind_20270310_feed_ranking_admin` **applied 2026-12-09** with the owner's approval and probed on the live database. |
 | Production | CareFind production deploys are frozen at 2026-10-21 (CODE_AUDIT A48). | This work reaches users only after A48 is resolved. |
 
 ## 9. Outcome
 
 Implemented on `fix/carefind-admin-security-ux` (2026-12-08) and fast-forwarded into `main`. Not deployed (A48). Live
 database changes, each applied with owner approval: the media-bucket migration in §8, and on 2026-12-09
-`carefind_20270311_stories_promotions_hardening` (A100, A101).
+`carefind_20270311_stories_promotions_hardening` (A100, A101) and `carefind_20270310_feed_ranking_admin` (A99).
 
 ### 9.1 Security
 
@@ -268,9 +268,9 @@ by the component tests.
 ### 9.5 Owner decisions still open
 
 See §8: account deletion and financial retention, the unit of `transactions.naira_amount`, whether claim approval should
-grant ownership, Sponsored Tasks, and an admin refund or cancel action for orders. The feed-ranking permission is settled in
-code (`feed_ranking`, A99); applying its migration (`carefind_20270310_feed_ranking_admin`) awaits the owner's approval.
-Applied 2026-12-09: `carefind_20270311_stories_promotions_hardening` (A100, A101). Also open: whether email test sends should be limited to the sending admin's own address (A102), and removing nine
+grant ownership, Sponsored Tasks, and an admin refund or cancel action for orders. Applied 2026-12-09:
+`carefind_20270311_stories_promotions_hardening` (A100, A101) and `carefind_20270310_feed_ranking_admin` (A99); a role
+other than super_admin needs `feed_ranking` granted in Teams & Roles before it can change the feed. Also open: whether email test sends should be limited to the sending admin's own address (A102), and removing nine
 read-only shop and order actions that nothing calls (listed in `ADMIN_FUNCTIONALITY_MATRIX.md`).
 
 ## 10. Follow-up overhaul (Stages 1–6, 2026-12-08)
@@ -282,7 +282,7 @@ permission, data source and tests in **`docs/ADMIN_FUNCTIONALITY_MATRIX.md`**.
 |---|---|
 | 1 | Shared `RefreshButton`, `QueryError`, `DetailList` and `Notice` used across sections. |
 | 2 | Posts: detail drawer and editor; `get_post_detail`, `update_post` (field whitelist, author immutable, `updated_at` conflict check, audit). |
-| 3 | Feed ranking on admin roles (`feed_ranking`), controls on the keys the engine reads, pools, experiments, one-transaction versioned saves and restore (A99; migration prepared, not applied). |
-| 4 | Stories and promotions editing with preview, image keep/replace/remove, conflict checks and audit (A101); story UPDATE exposure found and fixed in a prepared migration (A100, not applied). |
+| 3 | Feed ranking on admin roles (`feed_ranking`), controls on the keys the engine reads, pools, experiments, one-transaction versioned saves and restore (A99; migration applied 2026-12-09). |
+| 4 | Stories and promotions editing with preview, image keep/replace/remove, conflict checks and audit (A101); story UPDATE exposure found and fixed in a migration (A100, applied 2026-12-09). |
 | 5 | Dashboard: 7-day counts, partial-failure notice, recent admin activity from the audit log. Email templates: sandboxed previews, validated and audited endpoint, working edit (A102). Shared refresh on the remaining screens; action inventory test. |
 | 6 | Each section renders inside its own error boundary (a crash no longer replaces the whole console); email-template cards wrap on phones; Feed ranking reports an incomplete answer instead of a blank page; browser check of all 22 sections at six widths; this matrix. |

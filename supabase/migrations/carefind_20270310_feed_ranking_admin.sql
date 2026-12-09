@@ -3,10 +3,12 @@
 -- restore, audited experiment switches. Replaces the profiles.is_admin gate on the feed-ranking RPCs.
 -- CODE_AUDIT A99 (feed ranking gated on profiles.is_admin; console edited keys the engine never read).
 -- Docs: apps/carefind/docs/ADMIN_PRODUCT_AUDIT.md (Feed ranking), apps/carefind/docs/ADMIN_FUNCTIONALITY_MATRIX.md.
--- Status: NOT APPLIED. Prepared 2026-12-08 on branch fix/carefind-admin-security-ux; awaiting the owner's approval.
---   Until it is applied, the Feed ranking screen is read-only with a banner and every save returns 503 (admin-auth maps
---   the missing functions), so nothing breaks; the old RPCs keep working exactly as today for anyone who could use them
---   (nobody: 0 profiles have is_admin = true).
+-- Status: APPLIED to the live project 2026-12-09 with the owner's approval (migration version 20261209062712).
+--   A Supabase branch was not available on the current plan; the live catalogue was checked read-only first (function
+--   signatures, upsert keys, columns, 0 profiles with is_admin = true, so revoking the old RPCs broke nothing that
+--   worked), and the result was probed after applying (see CODE_AUDIT A99). Prepared 2026-12-08 on branch
+--   fix/carefind-admin-security-ux. The console's save, restore and experiment controls reach administrators only once
+--   the branch is deployed (A48); a role other than super_admin also needs `feed_ranking` granted in Teams & Roles.
 -- Tested on PGlite: apps/carefind/src/test/feed/feedRankingAdmin.db.test.js
 -- ─────────────────────────────────────────────────────────────────────────────
 --

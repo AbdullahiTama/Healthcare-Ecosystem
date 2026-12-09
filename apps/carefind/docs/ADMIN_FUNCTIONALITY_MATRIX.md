@@ -222,9 +222,9 @@ role. Nothing the browser sends (role, permission map, localStorage) is trusted;
 | Feature | UI entry | Backend | Permission | Data source | Status | Tests | Defects found | Fix applied | Verification |
 |---|---|---|---|---|---|---|---|---|---|
 | Effective weights, diversity, pools (engine names only) | Feed ranking | `get_feed_ranking` | `feed_ranking` | `feed_ranking_config`, `feed_candidate_pools`, versions | Working | API-feed, UI-feed, `feedRankingRules.test.js` (engine behaviour) | Old screen edited keys the engine never reads (A99) | Rebuilt on engine keys; legacy keys flagged | Tests pass |
-| Save (validated, atomic, versioned, reason, stale check) | Save bar → reason dialog | `save_feed_ranking` → `admin_save_feed_ranking` | `feed_ranking` (database re-checks `admin_has_permission`) | same + `feed_ranking_config_versions`, `admin_audit_log` | Requires external verification | API-feed, DB-feed (permission, atomicity, rollback on audit failure), UI-feed | Old RPCs checked `profiles.is_admin` (0 holders): nobody could save; partial saves possible | One transaction per save; screen is read-only with a notice until the migration is applied | Migration `carefind_20270310_feed_ranking_admin.sql` **not applied** |
-| Restore a previous version | History → Restore | `restore_feed_ranking` | `feed_ranking` | versions | Requires external verification | API-feed, DB-feed, UI-feed | No history | Added | Same migration |
-| Experiments: run/stop, rollout, stats, status | Experiments panel | `update_distribution_experiment`, `get_distribution_experiment_stats` | `feed_ranking` | `distribution_experiments`, events | Requires external verification | API-feed, DB-feed, UI-feed | Stats always failed silently (wrong parameter name); unknown keys created experiments | Existing experiments only; stats errors shown; confirmation before starting or widening | Same migration |
+| Save (validated, atomic, versioned, reason, stale check) | Save bar → reason dialog | `save_feed_ranking` → `admin_save_feed_ranking` | `feed_ranking` (database re-checks `admin_has_permission`) | same + `feed_ranking_config_versions`, `admin_audit_log` | Working | API-feed, DB-feed (permission, atomicity, rollback on audit failure), UI-feed | Old RPCs checked `profiles.is_admin` (0 holders): nobody could save; partial saves possible | One transaction per save; the screen is read-only with a notice wherever the migration is missing | Migration `carefind_20270310_feed_ranking_admin.sql` applied 2026-12-09 and probed on the live database |
+| Restore a previous version | History → Restore | `restore_feed_ranking` | `feed_ranking` | versions | Working | API-feed, DB-feed, UI-feed | No history | Added | Same migration |
+| Experiments: run/stop, rollout, stats, status | Experiments panel | `update_distribution_experiment`, `get_distribution_experiment_stats` | `feed_ranking` | `distribution_experiments`, events | Working | API-feed, DB-feed, UI-feed | Stats always failed silently (wrong parameter name); unknown keys created experiments | Existing experiments only; stats errors shown; confirmation before starting or widening | Same migration |
 
 ## 3. Browser check
 
@@ -241,7 +241,6 @@ down the whole console; Feed ranking rendered a blank page when the server's ans
 
 | Area | What cannot be proved by the automated tests | How to verify |
 |---|---|---|
-| Feed ranking save, restore, experiments | The live database functions until `carefind_20270310_feed_ranking_admin.sql` is applied | Apply to a Supabase branch, sign in as a role with `feed_ranking`, save, restore, toggle an experiment |
 | Withdrawals check/refund, Run checks now | Paystack transfer status | A test-mode transfer in each state (pending, success, failed, reversed) |
 | Uploads (stories, promotions, live media) | Supabase Storage policies and real files | Upload from the admin console against a branch |
 | Credential documents | Signed URLs on the private bucket | Open a document from a pending verification |

@@ -1,7 +1,8 @@
 // Feed ranking: how the For You feed orders posts, its saved versions, and the experiments running on it. Needs the
 // `feed_ranking` permission (admin_users + role permissions, checked by the server on every action); profiles.is_admin
 // plays no part. Everything shown is what the feed engine actually reads (lib/feedRankingRules.js); stored values it
-// ignores are listed as such. Until carefind_20270310_feed_ranking_admin is applied the screen is read-only.
+// ignores are listed as such. Where carefind_20270310_feed_ranking_admin is missing (the server reports
+// migrationPending) the screen is read-only.
 import { Loading } from '../../../components/ui'
 import { AdminPageHeader, Notice, QueryError, RefreshButton, timeAgo } from '../ui'
 import { useAdminQuery } from '../hooks/useAdminQuery.js'
