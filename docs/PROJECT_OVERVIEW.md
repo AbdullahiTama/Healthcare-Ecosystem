@@ -188,6 +188,7 @@ and database migrations on PGlite. On 2026-11-02 CareHub had 304 test files and 
 | CareFind for guests (MED Market without an account), nearby-first medicine search, sharing links instead of files | [architecture/CareFind-Guest-Access-Nearby-Search-and-Link-Sharing.md](architecture/CareFind-Guest-Access-Nearby-Search-and-Link-Sharing.md) |
 | CareFind News and MED Market programme (2026-12): Phase 0 audit, six-phase plan, progress, decisions, test report | [carefind/CAREFIND_IMPLEMENTATION_PLAN.md](carefind/CAREFIND_IMPLEMENTATION_PLAN.md), [progress](carefind/CAREFIND_IMPLEMENTATION_PROGRESS.md), [decisions](carefind/CAREFIND_TECHNICAL_DECISIONS.md), [tests](carefind/CAREFIND_TEST_REPORT.md) |
 | CareFind SEO and AI search visibility: crawler pages, structured data, slug URLs, sitemaps, IndexNow | [architecture/SEO-and-AI-Search-Visibility.md](architecture/SEO-and-AI-Search-Visibility.md) |
+| Launch checklist for 2026-12-10: owner steps (scheduler, leaked passwords, backups), decisions, smoke test, launch-day monitoring, rollback | [launch/2026-12-10-launch-checklist.md](launch/2026-12-10-launch-checklist.md) |
 | Production readiness, performance | [architecture/Production-Readiness.md](architecture/Production-Readiness.md), [architecture/Performance-and-Resilience.md](architecture/Performance-and-Resilience.md) |
 | Linting | [architecture/Linting.md](architecture/Linting.md) |
 | Held draft migrations | [architecture/pending-migrations/README.md](architecture/pending-migrations/README.md) |

@@ -2,6 +2,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../config/supabaseClient'
 import { profileRepository } from './repositories/profileRepository'
+import { uploadMedia } from '../../lib/mediaUpload'
 import { useAuth } from '../../providers/AuthContext'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -354,14 +355,16 @@ function Profile() {
   async function postStory() {
     if (!sTitle.trim() && !sBody.trim() && !sImage) return
     setPostingStory(true)
+    // A photo that cannot be uploaded stops the post: the story is not published without it, and the composer keeps
+    // what the member wrote so they can choose another photo or remove it (CODE_AUDIT A98).
     let imageUrl = null
     if (sImage) {
-      const ext = sImage.name.split('.').pop()
-      const path = `user-${user.id}-${Date.now()}.${ext}`
-      const { error: upErr } = await supabase.storage.from('story-images').upload(path, sImage)
-      if (!upErr) {
-        const { data: urlData } = supabase.storage.from('story-images').getPublicUrl(path)
-        imageUrl = urlData.publicUrl
+      try {
+        imageUrl = await uploadMedia('story-images', sImage, 'storyImage', `user-${user.id}`)
+      } catch (error) {
+        setPostingStory(false)
+        showToast('Your story was not posted. ' + error.message, { type: 'error' })
+        return
       }
     }
     const expiresAt = new Date(Date.now() + 24 * 3600000).toISOString()

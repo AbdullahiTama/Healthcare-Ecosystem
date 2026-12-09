@@ -61,6 +61,14 @@ describe('check-subscription-expiry cron', () => {
     expect(h.inserts[0]).toMatchObject({ to_email: 'owner@a.test', template_key: 'subscription_expiry' })
   })
 
+  it('sets app and event_key, so the outbox quarantine trigger cannot park the reminder unsent', async () => {
+    // guard_email_outbox_quarantine() sets next_retry_at = infinity on a row missing app or event_key, and the sender
+    // only claims rows due now. Without event_key every reminder since 2026-10-31 sat in the outbox, never sent.
+    await call({ authorization: 'Bearer cron-secret' })
+    expect(h.inserts[0].app).toBe('carehub')
+    expect(h.inserts[0].event_key).toBe('subscription_expiry')
+  })
+
   it('asks only for main businesses, never branches', async () => {
     await call({ authorization: 'Bearer cron-secret' })
     expect(h.filters).toContainEqual(['is', 'businesses', 'parent_business_id', null])

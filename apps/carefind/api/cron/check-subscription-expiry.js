@@ -75,6 +75,10 @@ export default async function handler(req, res) {
             : due.templateStage === 'grace_last' ? 'Renew today: CareHub restrictions start tomorrow'
               : 'Your CareHub plan has expired',
         template_key: 'subscription_expiry',
+        // app and event_key must both be set: guard_email_outbox_quarantine() parks a row missing either one
+        // (next_retry_at = infinity), so it is never sent. Without event_key every reminder since 2026-10-31 was parked.
+        // event_key is the template key, as EmailService.enqueue() sets it; the idempotency key keeps reminders unique.
+        event_key: 'subscription_expiry',
         idempotency_key: reminderKey(biz.id, biz.plan_expires_at, due.stage),
         payload: {
           fullName: biz.owner_name || 'Business Owner',
