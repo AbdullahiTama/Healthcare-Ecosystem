@@ -121,7 +121,7 @@ role. Nothing the browser sends (role, permission map, localStorage) is trusted;
 | Create with preview; no story when the upload fails | "New story" | `create_story` | `stories` | `stories`, `story-images` bucket | Working (upload itself: Requires external verification) | API-content, UI-content | Long titles were silently cut | Refused with a message | Tests pass |
 | Edit title, body, image (keep/replace/remove), background, end time | "Edit" | `update_story` (platform stories only) | `stories` | `stories`, `admin_audit_log` | Working | API-content (conflict, whitelist, own-bucket images, audit), UI-content, `contentRules.test.js` | Missing | Added (Stage 4) | Tests pass |
 | End now / delete with confirmation | Editor / card | `update_story`, `delete_story` | `stories` | `stories` | Working | UI-content, API-content | None | n/a | Tests pass |
-| Public story integrity | n/a | migration `carefind_20270311_stories_promotions_hardening.sql` | n/a | RLS on `stories` | Requires external verification | DB-content | A100 (High): anyone can rewrite active stories | Fix prepared, **not applied** (needs owner approval) | PGlite reproduces before/after |
+| Public story integrity | n/a | migration `carefind_20270311_stories_promotions_hardening.sql` | n/a | RLS on `stories` | Working | DB-content | A100 (High): anyone could rewrite active stories | **Applied 2026-12-09** with owner approval | Probed live: anon UPDATE refused; views still counted |
 
 ### News (`news`)
 
@@ -143,7 +143,7 @@ role. Nothing the browser sends (role, permission map, localStorage) is trusted;
 |---|---|---|---|---|---|---|---|---|---|
 | List with active/expired (and scheduled) filters | Promotions section | `list_promotions` | `promotions` | `promotions` | Working | UI-content, API-content | None | n/a | Tests pass |
 | Create / edit (title, image, link, duration or end, preview) | "New promotion", "Edit" | `create_promotion`, `update_promotion` | `promotions` | `promotions`, `promo-images` bucket, `admin_audit_log` | Working | API-content (link validation, conflict, audit), UI-content | Editing missing | Added (Stage 4) | Tests pass |
-| Scheduled start | Editor "Starts" | `update_promotion` with `startsAt` | `promotions` | `promotions.starts_at` | Requires external verification | API-content (503 until the column exists), DB-content | No start column | Migration prepared, **not applied** | PGlite |
+| Scheduled start | Editor "Starts" | `update_promotion` with `startsAt` | `promotions` | `promotions.starts_at` | Working (reaches users with the next deploy, A48) | API-content, DB-content | No start column | Column and read policy **applied 2026-12-09** | Probed live: a scheduled promotion is hidden from the public until it starts |
 | Delete with confirmation | Row | `delete_promotion` | `promotions` | `promotions` | Working | UI-content | None | n/a | Tests pass |
 
 ### Businesses (`businesses`)
@@ -242,7 +242,6 @@ down the whole console; Feed ranking rendered a blank page when the server's ans
 | Area | What cannot be proved by the automated tests | How to verify |
 |---|---|---|
 | Feed ranking save, restore, experiments | The live database functions until `carefind_20270310_feed_ranking_admin.sql` is applied | Apply to a Supabase branch, sign in as a role with `feed_ranking`, save, restore, toggle an experiment |
-| Story integrity, promotion scheduling | Live RLS until `carefind_20270311_stories_promotions_hardening.sql` is applied | Apply to a branch; as anon, an UPDATE on `stories` must fail; `increment_story_view` must still count |
 | Withdrawals check/refund, Run checks now | Paystack transfer status | A test-mode transfer in each state (pending, success, failed, reversed) |
 | Uploads (stories, promotions, live media) | Supabase Storage policies and real files | Upload from the admin console against a branch |
 | Credential documents | Signed URLs on the private bucket | Open a document from a pending verification |

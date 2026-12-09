@@ -2,8 +2,9 @@
 -- CareFind stories and promotions: close the public UPDATE on stories, count story views through a narrow function,
 -- add promotion scheduling, and take the legacy promotion write path away from the API.
 -- CODE_AUDIT A100 (stories: anyone can rewrite any active story) and A101 (promotions: no scheduling; legacy writes).
--- Status: NOT APPLIED. Prepared 2026-12-08 on branch fix/carefind-admin-security-ux; awaiting the owner's approval.
---   A100 is exploitable on the live project today: apply soon after review.
+-- Status: APPLIED to the live project 2026-12-09 with the owner's approval (migration version 20261209062039).
+--   A Supabase branch was not available on the current plan; the live catalogue was checked read-only first, and the
+--   result was probed after applying (see CODE_AUDIT A100). Prepared 2026-12-08 on branch fix/carefind-admin-security-ux.
 --   Editing stories and promotions from the admin console works without this migration (service role); only
 --   scheduling a promotion's start waits for it (the console says so, and the server refuses a start, never drops it).
 -- Tested on PGlite: apps/carefind/src/test/feed/storiesPromotionsHardening.db.test.js

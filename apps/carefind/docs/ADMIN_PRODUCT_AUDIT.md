@@ -191,8 +191,9 @@ admin may not open shows a "no access" state, and a group with no permitted item
 
 ## 9. Outcome
 
-Implemented on `fix/carefind-admin-security-ux` (2026-12-08) and fast-forwarded into `main`. Not deployed (A48). The only
-live database change is the media-bucket migration in §8, applied with owner approval.
+Implemented on `fix/carefind-admin-security-ux` (2026-12-08) and fast-forwarded into `main`. Not deployed (A48). Live
+database changes, each applied with owner approval: the media-bucket migration in §8, and on 2026-12-09
+`carefind_20270311_stories_promotions_hardening` (A100, A101).
 
 ### 9.1 Security
 
@@ -269,8 +270,7 @@ by the component tests.
 See §8: account deletion and financial retention, the unit of `transactions.naira_amount`, whether claim approval should
 grant ownership, Sponsored Tasks, and an admin refund or cancel action for orders. The feed-ranking permission is settled in
 code (`feed_ranking`, A99); applying its migration (`carefind_20270310_feed_ranking_admin`) awaits the owner's approval.
-Also open: applying `carefind_20270311_stories_promotions_hardening` (A100, urgent: anyone can currently rewrite active
-stories), whether email test sends should be limited to the sending admin's own address (A102), and removing nine
+Applied 2026-12-09: `carefind_20270311_stories_promotions_hardening` (A100, A101). Also open: whether email test sends should be limited to the sending admin's own address (A102), and removing nine
 read-only shop and order actions that nothing calls (listed in `ADMIN_FUNCTIONALITY_MATRIX.md`).
 
 ## 10. Follow-up overhaul (Stages 1–6, 2026-12-08)
