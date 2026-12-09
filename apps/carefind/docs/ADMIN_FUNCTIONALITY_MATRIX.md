@@ -143,7 +143,7 @@ role. Nothing the browser sends (role, permission map, localStorage) is trusted;
 |---|---|---|---|---|---|---|---|---|---|
 | List with active/expired (and scheduled) filters | Promotions section | `list_promotions` | `promotions` | `promotions` | Working | UI-content, API-content | None | n/a | Tests pass |
 | Create / edit (title, image, link, duration or end, preview) | "New promotion", "Edit" | `create_promotion`, `update_promotion` | `promotions` | `promotions`, `promo-images` bucket, `admin_audit_log` | Working | API-content (link validation, conflict, audit), UI-content | Editing missing | Added (Stage 4) | Tests pass |
-| Scheduled start | Editor "Starts" | `update_promotion` with `startsAt` | `promotions` | `promotions.starts_at` | Working (reaches users with the next deploy, A48) | API-content, DB-content | No start column | Column and read policy **applied 2026-12-09** | Probed live: a scheduled promotion is hidden from the public until it starts |
+| Scheduled start | Editor "Starts" | `update_promotion` with `startsAt` | `promotions` | `promotions.starts_at` | Working (in production since 2026-12-09) | API-content, DB-content | No start column | Column and read policy **applied 2026-12-09** | Probed live: a scheduled promotion is hidden from the public until it starts |
 | Delete with confirmation | Row | `delete_promotion` | `promotions` | `promotions` | Working | UI-content | None | n/a | Tests pass |
 
 ### Businesses (`businesses`)

@@ -187,11 +187,11 @@ admin may not open shows a "no access" state, and a group with no permitted item
 | Public media buckets *(live)* | `story-images`, `promo-images` and `live-media` accept INSERT from the `public` role, which includes signed-out visitors; `story-images` and `promo-images` have no size or type limit. Anyone with the public anon key can upload files to CareFind's storage. | Migration `supabase/migrations/carefind_20270309_media_bucket_upload_hardening.sql`, **applied 2026-12-08** with owner approval and probed: uploads need a signed-in user; `story-images` takes images only (no SVG) up to 25 MB, wide enough for phone photos because the member story upload ignores upload errors (CODE_AUDIT A98); `promo-images` images up to 10 MB; `live-media` image, video and audio up to 100 MB. |
 | Order refunds and cancellations | The admin Orders drawer moves only fulfilment states (`update_shop_order_status`, transitions enforced in the database). Payment, refund, cancellation and dispute states belong to the payment flows and are not settable from the admin. | Kept as is. **Owner decision** whether admins need a refund or cancel action, which would have to go through the payment provider, not a status change. |
 | Feed ranking permission | The feed-ranking and experiment RPCs checked `profiles.is_admin`, not the admin console's `feed_ranking` permission (0 profiles hold it, so nobody could save), and the screen edited weight and pool names the feed engine never reads. | **Resolved in code 2026-12-08** (CODE_AUDIT A99): the screen edits the engine's real weights, diversity and pools through `/api/admin-auth` with the `feed_ranking` permission; service-role database functions re-check the role, validate, save atomically, keep a restorable version history and audit. The old RPCs lose member EXECUTE. Migration `carefind_20270310_feed_ranking_admin` **applied 2026-12-09** with the owner's approval and probed on the live database. |
-| Production | CareFind production deploys are frozen at 2026-10-21 (CODE_AUDIT A48). | This work reaches users only after A48 is resolved. |
+| Production | CareFind production deploys were frozen at 2026-10-21 (CODE_AUDIT A48). | Deploys resumed; this work went to production on 2026-12-09 (`a08d4b5a`). |
 
 ## 9. Outcome
 
-Implemented on `fix/carefind-admin-security-ux` (2026-12-08) and fast-forwarded into `main`. Not deployed (A48). Live
+Implemented on `fix/carefind-admin-security-ux` (2026-12-08) and fast-forwarded into `main`. Deployed to CareFind production 2026-12-09 (`a08d4b5a`). Live
 database changes, each applied with owner approval: the media-bucket migration in §8, and on 2026-12-09
 `carefind_20270311_stories_promotions_hardening` (A100, A101) and `carefind_20270310_feed_ranking_admin` (A99).
 

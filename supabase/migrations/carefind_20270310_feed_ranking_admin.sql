@@ -7,8 +7,8 @@
 --   A Supabase branch was not available on the current plan; the live catalogue was checked read-only first (function
 --   signatures, upsert keys, columns, 0 profiles with is_admin = true, so revoking the old RPCs broke nothing that
 --   worked), and the result was probed after applying (see CODE_AUDIT A99). Prepared 2026-12-08 on branch
---   fix/carefind-admin-security-ux. The console's save, restore and experiment controls reach administrators only once
---   the branch is deployed (A48); a role other than super_admin also needs `feed_ranking` granted in Teams & Roles.
+--   fix/carefind-admin-security-ux. The console's save, restore and experiment controls went to production on
+--   2026-12-09 (`a08d4b5a`); a role other than super_admin also needs `feed_ranking` granted in Teams & Roles.
 -- Tested on PGlite: apps/carefind/src/test/feed/feedRankingAdmin.db.test.js
 -- ─────────────────────────────────────────────────────────────────────────────
 --
