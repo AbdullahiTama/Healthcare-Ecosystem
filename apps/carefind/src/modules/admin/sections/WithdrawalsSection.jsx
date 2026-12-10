@@ -8,10 +8,10 @@
 // Amounts: `payout_kobo` is what the member's bank receives. The old screen showed coins × 200, which overstated every
 // payout (10 coins showed ₦2,000 against a real payout of ₦1,600).
 import { useState } from 'react'
-import { AlertTriangle, RefreshCw, Search } from 'lucide-react'
+import { AlertTriangle, Search } from 'lucide-react'
 import { Button, Card, DataTable, Empty, Pill, StatusBadge } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, FilterPills, timeAgo } from '../ui'
+import { AdminPageHeader, FilterPills, timeAgo, RefreshButton } from '../ui'
 import { callAdminAuth } from '../adminApi'
 import { useAdmin } from '../AdminContext.jsx'
 import { useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
@@ -98,7 +98,7 @@ export default function WithdrawalsSection() {
   return (
     <div>
       <AdminPageHeader title="Withdrawals" subtitle="Paid out automatically by Paystack. There is nothing to approve.">
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
 
       {status === 'open' && stuck > 0 && (

@@ -1,11 +1,10 @@
 // What members search for and what finds nothing, from the latest 300 searches (list_search_logs). Every figure says it
 // comes from those searches, so a count is never read as an all-time total.
 import { useMemo } from 'react'
-import { RefreshCw } from 'lucide-react'
-import { Button, Card, DataTable, Empty, ErrorState, Loading, Pill, StatCard } from '../../../components/ui'
+import { Card, DataTable, Empty, Loading, Pill, StatCard } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, timeAgo } from '../ui'
-import { describeQueryError, useAdminQuery } from '../hooks/useAdminQuery.js'
+import { AdminPageHeader, timeAgo, RefreshButton, QueryError } from '../ui'
+import { useAdminQuery } from '../hooks/useAdminQuery.js'
 
 // The most frequent terms, case and surrounding spaces ignored.
 export function tallyTerms(logs, limit) {
@@ -59,10 +58,10 @@ export default function SearchesSection() {
   return (
     <div>
       <AdminPageHeader title="Search insights" subtitle="From the latest 300 searches.">
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
       {isLoading && <Loading text="Loading searches…" />}
-      {!isLoading && error && (() => { const e = describeQueryError(error); return <ErrorState message={`Searches could not be loaded: ${e.message}`} onRetry={e.retryable ? () => refetch() : undefined} /> })()}
+      {!isLoading && error && <QueryError error={error} prefix="Searches could not be loaded:" onRetry={() => refetch()} />}
       {!isLoading && !error && logs.length === 0 && <Card><Empty message="No searches have been recorded yet." /></Card>}
       {!isLoading && !error && logs.length > 0 && (
         <>

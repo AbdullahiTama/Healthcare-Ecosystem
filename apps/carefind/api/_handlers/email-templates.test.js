@@ -80,7 +80,8 @@ describe('email-templates authentication', () => {
 
     expect(mock.getUser).toHaveBeenCalledTimes(1)
     expect(mock.from).toHaveBeenCalledWith('admin_users')
+    // Authenticated as the database admin, the empty create then fails validation (not authorisation).
     expect(res.statusCode).toBe(400)
-    expect(res.body.error).toBe('name, slug, subject and html_body are required')
+    expect(res.body).toMatchObject({ error: 'Name is required.', field: 'name' })
   })
 })

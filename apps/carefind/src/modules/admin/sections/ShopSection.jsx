@@ -7,11 +7,12 @@
 // A listing is live in the shop only when it is Active, not restricted, and its vendor is approved. Active and Paused
 // belong to the vendor; the admin's lever is the restriction flag, which hides a listing until it is lifted.
 import { useMemo, useState } from 'react'
+import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { Ban, CheckCircle, RotateCcw, ShieldOff } from 'lucide-react'
 import { Button, Card, DataTable, Empty, ErrorState, Loading, Pill } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminFilterBar, AdminPageHeader, FilterPills, timeAgo } from '../ui'
-import { useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
+import { AdminFilterBar, AdminPageHeader, FilterPills, RefreshButton, timeAgo } from '../ui'
+import { adminKey, useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
 import { useAdmin } from '../AdminContext.jsx'
 import ReasonDialog from '../components/ReasonDialog.jsx'
 
@@ -164,10 +165,15 @@ export default function ShopSection() {
   const [view, setView] = useState('applications')
   const { data } = useAdminQuery('list_ecommerce_applications')
   const waiting = (data?.data || []).filter((a) => WAITING.includes(a.status)).length
+  const qc = useQueryClient()
+  const viewKey = adminKey(view === 'applications' ? 'list_ecommerce_applications' : 'list_ecommerce_products_admin')
+  const refreshing = useIsFetching({ queryKey: viewKey }) > 0
 
   return (
     <div>
-      <AdminPageHeader title="Shop" subtitle="Seller applications and product listings." />
+      <AdminPageHeader title="Shop" subtitle="Seller applications and product listings.">
+        <RefreshButton busy={refreshing} onClick={() => qc.invalidateQueries({ queryKey: viewKey })} />
+      </AdminPageHeader>
       <div role="tablist" aria-label="Shop views" style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
         {[{ value: 'applications', label: `Seller applications${waiting ? ` (${waiting})` : ''}` }, { value: 'listings', label: 'Listings' }].map((t) => (
           <button key={t.value} role="tab" type="button" aria-selected={view === t.value} onClick={() => setView(t.value)} style={{ minHeight: 44, padding: '0 16px', borderRadius: 10, border: `1px solid ${view === t.value ? theme.tealDeep : theme.border}`, background: view === t.value ? theme.tealMist : theme.cardBg, color: view === t.value ? theme.tealDeep : theme.textMid, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>

@@ -15,6 +15,7 @@ import { supabase } from '../../config/supabaseClient'
 import '../../styles/tokens.css'
 import { Button, ErrorState, Loading } from '../../components/ui'
 import { theme } from '../../styles/theme'
+import ErrorBoundary from '../../components/ErrorBoundary.jsx'
 import { callAdminAuth } from './adminApi'
 import { AdminProvider } from './AdminContext.jsx'
 import AdminLayout from './AdminLayout.jsx'
@@ -152,9 +153,17 @@ function Console({ admin, permissions, onSignOut }) {
       {!allowed && <NoAccess sectionLabel={activeItem?.label} fallbackKey={fallbackKey} onOpen={openSection} />}
       {allowed && !Section && <ErrorState message="This section is not available in this version of the console." />}
       {Section && (
-        <Suspense fallback={<Loading text={`Loading ${activeItem.label}…`} />}>
-          <Section key={activeKey} onOpenSection={openSection} />
-        </Suspense>
+        // A section that fails to render shows its error here, inside the console, so the menu still works; the
+        // boundary logs it and reports it to Sentry.
+        <ErrorBoundary
+          key={activeKey}
+          name={`admin:${activeKey}`}
+          fallback={(err, reset) => <ErrorState message={`${activeItem.label} hit an unexpected error and could not be shown. ${err?.message || ''}`.trim()} onRetry={reset} />}
+        >
+          <Suspense fallback={<Loading text={`Loading ${activeItem.label}…`} />}>
+            <Section key={activeKey} onOpenSection={openSection} />
+          </Suspense>
+        </ErrorBoundary>
       )}
       <CommandPalette
         open={paletteOpen}

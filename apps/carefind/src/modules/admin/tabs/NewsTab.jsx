@@ -4,11 +4,11 @@
 // Data: /api/admin-auth list_news / get_news, which need the `news` admin permission (CAREFIND_TECHNICAL_DECISIONS.md,
 // D9). Pending stories are listed oldest first, so the queue is worked in the order it arrived.
 import { useEffect, useState } from 'react'
-import { ChevronRight, Newspaper, RefreshCw, Search } from 'lucide-react'
+import { ChevronRight, Newspaper, Search } from 'lucide-react'
 import { Card, CardSkeleton, Empty, ErrorState, Pill } from '@care-ecosystem/design-system/components/ui'
 import { theme } from '../../../styles/theme'
 import { useAdminNews } from '../../../hooks/queries'
-import { AdminPageHeader, FilterPills, timeAgo } from '../ui'
+import { AdminPageHeader, FilterPills, RefreshButton, timeAgo } from '../ui'
 import NewsReviewDetail from './news/NewsReviewDetail.jsx'
 import NewsCommentModeration from './news/NewsCommentModeration.jsx'
 import { NEWS_STATUS, authorName, formatDateTime } from './news/newsReviewLabels.js'
@@ -97,9 +97,7 @@ export default function NewsTab({ showToast, askConfirm }) {
   return (
     <div>
       <AdminPageHeader title="News" subtitle={counts.pending ? `${counts.pending} ${counts.pending === 1 ? 'story is' : 'stories are'} waiting for review` : 'No stories waiting for review'}>
-        <button type="button" onClick={() => refetch()} disabled={isFetching} style={{ ...pageBtn(false), display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <RefreshCw size={12} aria-hidden="true" /> {isFetching ? 'Refreshing…' : 'Refresh'}
-        </button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
 
       {viewSwitch}

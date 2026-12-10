@@ -3,10 +3,10 @@
 // removing the last active super admin, creating an account directly as super admin, editing or deleting system roles,
 // and deleting a role someone still holds. Granting super admin needs a second, explicit confirmation.
 import { useMemo, useState } from 'react'
-import { Plus, RefreshCw } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { Button, Card, DataTable, Empty, ErrorState, Input, Loading, Modal, Pill, Select } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, timeAgo } from '../ui'
+import { AdminPageHeader, timeAgo, RefreshButton } from '../ui'
 import { useAdmin } from '../AdminContext.jsx'
 import { describeQueryError, useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
 import { SUPER_ADMIN_ROLE } from '../lib/adminAccess.js'
@@ -241,7 +241,7 @@ export default function TeamsSection() {
   return (
     <div>
       <AdminPageHeader title="Teams & roles" subtitle={isSuperAdmin ? 'Staff accounts, teams and what each role can open.' : 'Staff accounts, teams and roles. Only a super admin can change them.'}>
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={refreshing} onClick={() => queries.forEach((q) => q.refetch())}>{refreshing ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={refreshing} onClick={() => queries.forEach((q) => q.refetch())} />
       </AdminPageHeader>
       <div role="tablist" aria-label="Teams and roles" style={{ display: 'flex', gap: 6, borderBottom: `1px solid ${theme.border}`, marginBottom: 16 }}>
         {TABS.map((t) => (

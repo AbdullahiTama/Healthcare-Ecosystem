@@ -88,6 +88,10 @@ The following actions are gated:
 
 - Each stage is sent once per plan period. Its `idempotency_key` (`plan_reminder:<business>:<expiry date>:<stage>`) is
   unique in `email_outbox`, so a re-run cannot send it twice.
+- Each row carries `app: 'carehub'` **and** `event_key: 'subscription_expiry'`. The trigger
+  `guard_email_outbox_quarantine()` parks any outbox row missing either one (`quarantine_reason = 'legacy_mapping_unproven'`,
+  `next_retry_at = infinity`), so it is never sent. Until 2026-12-09 the cron set no `event_key`, and all 77 reminders
+  queued from 2026-10-31 to 2026-12-08 were parked unsent (CODE_AUDIT A105). They stay parked: their stages are out of date.
 - One template, `subscription_expiry`, takes a `stage`.
 - Emails go to the owner of each active main business. Branches follow their main business.
 - Delivery depends on the email provider configuration (`RESEND_*` / Vault secrets), which was reported missing

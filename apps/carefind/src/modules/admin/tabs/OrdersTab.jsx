@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Search, RefreshCw } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { Card, Empty, Loading, ErrorState } from '@care-ecosystem/design-system/components/ui'
 import { StatusDot } from '../components/StatusDot'
-import { AdminPageHeader } from '../ui'
+import { AdminPageHeader, RefreshButton } from '../ui'
 import { useAdminOrders } from '../../../hooks/queries'
 
 // The statuses `shop_orders` actually allows. The old dropdown offered completed/pending/failed — values the table
@@ -66,13 +66,7 @@ export default function OrdersTab({ businesses = [], onOpenOrder }) {
   return (
     <div>
       <AdminPageHeader title="Orders" subtitle={count ? `${count} order${count === 1 ? '' : 's'}` : 'No orders match'}>
-        <button
-          onClick={() => refetch()}
-          disabled={isFetching}
-          style={{ minHeight: 44, padding: '0 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--panel)', color: 'var(--muted)', cursor: isFetching ? 'progress' : 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700 }}
-        >
-          <RefreshCw size={12} /> {isFetching ? 'Refreshing…' : 'Refresh'}
-        </button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>

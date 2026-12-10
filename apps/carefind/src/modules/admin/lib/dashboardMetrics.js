@@ -23,13 +23,25 @@ export const METRICS = {
   businesses_total: { label: 'Businesses', section: 'businesses' },
   businesses_visible: { label: 'Visible on CareFind', section: 'businesses' },
   posts_total: { label: 'Posts', section: 'posts' },
+  users_joined_7d: { label: 'Members joined', section: 'users' },
+  posts_7d: { label: 'Posts published', section: 'posts' },
+  businesses_added_7d: { label: 'Businesses added', section: 'businesses' },
 }
 
 export const DASHBOARD_GROUPS = [
   { id: 'attention', title: 'Needs attention', metrics: ['pending_reports', 'pending_verifications', 'pending_claims', 'pending_news', 'pending_shop_applications', 'orders_disputed', 'withdrawals_stuck', 'open_reconciliation_findings'] },
   { id: 'operations', title: 'In progress', metrics: ['orders_awaiting_fulfilment', 'withdrawals_in_flight', 'live_now', 'scheduled_shows'] },
   { id: 'platform', title: 'Platform', metrics: ['users_total', 'verified_professionals', 'businesses_total', 'businesses_visible', 'posts_total'] },
+  // Rows created in the last 7 days that still exist, counted by the server from created_at. No earlier period is
+  // stored, so no change or growth rate is shown.
+  { id: 'recent', title: 'Last 7 days', metrics: ['users_joined_7d', 'posts_7d', 'businesses_added_7d'] },
 ]
+
+// Every metric the admin may see that could not be read, for the dashboard's partial-failure notice.
+export function unavailableMetrics(metrics) {
+  if (!metrics) return []
+  return Object.keys(METRICS).filter((key) => metrics[key]?.error)
+}
 
 const valueOf = (metric) => (metric && typeof metric.value === 'number' ? metric.value : null)
 

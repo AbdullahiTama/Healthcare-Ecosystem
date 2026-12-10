@@ -69,7 +69,8 @@ subscription-expiry reminders). Deployment specifics: [apps/carefind/DEPLOYMENT.
   `src/modules/admin/lib/adminAccess.js` (deny by default, fail closed, `super_admin` holds every key). The client shows
   only what the server's `verify` grants and keeps nothing about the admin in the browser. Withdrawals are paid out
   automatically by Paystack; the admin can only check a payout and refund one that the server confirms did not go
-  through. Audit and design: [apps/carefind/docs/ADMIN_PRODUCT_AUDIT.md](../apps/carefind/docs/ADMIN_PRODUCT_AUDIT.md).
+  through. Audit and design: [apps/carefind/docs/ADMIN_PRODUCT_AUDIT.md](../apps/carefind/docs/ADMIN_PRODUCT_AUDIT.md);
+  every feature traced to its action, permission and tests: [ADMIN_FUNCTIONALITY_MATRIX.md](../apps/carefind/docs/ADMIN_FUNCTIONALITY_MATRIX.md).
 
 ## 5. Data and security model (Supabase project `szdybxmgmhndoytqanfb`, eu-west-1)
 
@@ -188,6 +189,7 @@ and database migrations on PGlite. On 2026-11-02 CareHub had 304 test files and 
 | CareFind News and MED Market programme (2026-12): Phase 0 audit, six-phase plan, progress, decisions, test report | [carefind/CAREFIND_IMPLEMENTATION_PLAN.md](carefind/CAREFIND_IMPLEMENTATION_PLAN.md), [progress](carefind/CAREFIND_IMPLEMENTATION_PROGRESS.md), [decisions](carefind/CAREFIND_TECHNICAL_DECISIONS.md), [tests](carefind/CAREFIND_TEST_REPORT.md) |
 | CareFind Shop demonstration catalogue (2026-12): 23 real Carefind pharmacy products listed with CC0 photos served from CareFind, how they were chosen, list and undo scripts | [architecture/Shop-Demo-Catalogue.md](architecture/Shop-Demo-Catalogue.md) |
 | CareFind SEO and AI search visibility: crawler pages, structured data, slug URLs, sitemaps, IndexNow | [architecture/SEO-and-AI-Search-Visibility.md](architecture/SEO-and-AI-Search-Visibility.md) |
+| Launch checklist for 2026-12-10: owner steps (scheduler, leaked passwords, backups), decisions, smoke test, launch-day monitoring, rollback | [launch/2026-12-10-launch-checklist.md](launch/2026-12-10-launch-checklist.md) |
 | Production readiness, performance | [architecture/Production-Readiness.md](architecture/Production-Readiness.md), [architecture/Performance-and-Resilience.md](architecture/Performance-and-Resilience.md) |
 | Linting | [architecture/Linting.md](architecture/Linting.md) |
 | Held draft migrations | [architecture/pending-migrations/README.md](architecture/pending-migrations/README.md) |

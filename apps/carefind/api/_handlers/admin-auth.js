@@ -8,6 +8,12 @@ import { settleWithdrawal } from '@care-ecosystem/shared-payments'
 import { applyWithdrawalResult } from '../_lib/withdrawalEffects.js'
 import { isKnownAction, sanitizePermissionInput, SUPER_ADMIN_ROLE } from '../../src/modules/admin/lib/adminAccess.js'
 import { canAdvanceOrder, FULFILMENT_RANK } from '../../src/modules/admin/lib/orderFulfilment.js'
+import { POST_EDIT_COLUMNS, sameVersion, validatePostEdit } from '../../src/modules/admin/lib/postEdit.js'
+import { effectiveConfig, REASON_RANGE, validateExperimentUpdate, validateRankingConfig } from '../../src/modules/admin/lib/feedRankingRules.js'
+import {
+  STORY_COLUMNS, STORY_EDITABLE, PROMOTION_EDITABLE, PROMOTION_LIMITS,
+  changedSince, diffRow, mergeEdit, validatePromotion, validateStory,
+} from '../../src/modules/admin/lib/contentRules.js'
 
 // A search term is interpolated into a PostgREST `.or(...)` filter string, whose grammar treats `,` `(` `)` and `.`
 // as structure. A raw term could therefore append an OR branch (or a whole extra condition) and read past the
@@ -79,6 +85,7 @@ async function handleRequest(req, res) {
 
   // Sensitive operations are audited here, with the actor taken from the verified session, never from the browser.
   // An audit failure is logged; the change it describes has already happened, so the response still reports it.
+  // Returns whether the entry was written, so an action can tell the admin when its trail is missing.
   async function audit(auditAction, targetTable, targetId, { before = null, after = null } = {}) {
     try {
       const { error } = await supabase.from('admin_audit_log').insert({
@@ -89,9 +96,14 @@ async function handleRequest(req, res) {
         before,
         after,
       })
-      if (error) console.error(`[admin-auth] audit ${auditAction} failed:`, error.message)
+      if (error) {
+        console.error(`[admin-auth] audit ${auditAction} failed:`, error.message)
+        return false
+      }
+      return true
     } catch (err) {
       console.error(`[admin-auth] audit ${auditAction} threw:`, err?.message || err)
+      return false
     }
   }
 
@@ -454,6 +466,106 @@ async function handleRequest(req, res) {
     return res.status(200).json({ success: true })
   }
 
+  // One post in full for the detail drawer: the post, its author's public profile, engagement counts, every report
+  // about it and its admin history. Each part that fails is returned as null and named in `unavailable`, so the
+  // drawer says what it could not load instead of showing an empty list or a zero.
+  if (action === 'get_post_detail') {
+    const { id } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'A valid post id is required.' })
+    const { data: post, error } = await supabase.from('posts')
+      .select('id, user_id, content, post_type, created_at, updated_at, image_url, image_urls, video_url, audio_url, theme, rating, view_count, repost_count, subscriber_only, is_premium, repost_of, repost_of_news, posted_as_type, posted_as_name, posted_as_title')
+      .eq('id', id).maybeSingle()
+    if (error) return serviceFailure(error)
+    if (!post) return res.status(404).json({ error: 'This post no longer exists.' })
+
+    const unavailable = []
+    const part = async (name, run) => {
+      try {
+        const out = await run()
+        if (out?.error) throw out.error
+        return out
+      } catch (err) {
+        console.error(`[admin-auth] get_post_detail ${name} failed:`, err?.message || err)
+        unavailable.push(name)
+        return null
+      }
+    }
+    const [author, reactions, comments, reports, history] = await Promise.all([
+      post.user_id ? part('author', () => supabase.from('profiles').select('id, full_name, display_name, avatar_url, is_verified, verification_label, specialty').eq('id', post.user_id).maybeSingle()) : null,
+      part('reactions', () => supabase.from('post_reactions').select('id', { count: 'exact', head: true }).eq('post_id', id)),
+      part('comments', () => supabase.from('post_comments').select('id', { count: 'exact', head: true }).eq('post_id', id)),
+      part('reports', () => supabase.from('reports').select('id, reporter_id, reason, status, created_at').eq('post_id', id).order('created_at', { ascending: false }).limit(50)),
+      part('history', () => supabase.from('admin_audit_log').select('id, actor_admin_id, action, before, after, created_at').eq('target_table', 'posts').eq('target_id', id).order('created_at', { ascending: false }).limit(50)),
+    ])
+    let actorNames = {}
+    if (history?.data?.length) {
+      const ids = [...new Set(history.data.map((h) => h.actor_admin_id).filter(Boolean))]
+      const names = await part('history_actors', () => supabase.from('admin_users').select('id, full_name, email').in('id', ids))
+      actorNames = Object.fromEntries((names?.data || []).map((a) => [a.id, a.full_name || a.email]))
+    }
+    return res.status(200).json({
+      data: {
+        post,
+        author: author?.data || null,
+        engagement: {
+          views: post.view_count ?? 0,
+          reposts: post.repost_count ?? 0,
+          reactions: reactions ? (reactions.count ?? 0) : null,
+          comments: comments ? (comments.count ?? 0) : null,
+        },
+        reports: reports ? reports.data || [] : null,
+        history: history ? (history.data || []).map((h) => ({ ...h, actor_name: actorNames[h.actor_admin_id] || 'Admin' })) : null,
+        unavailable,
+      },
+    })
+  }
+
+  // Edit a member's post: text, and removing images. The editable fields and their checks are shared with the editor
+  // (src/modules/admin/lib/postEdit.js); everything else on the post is refused.
+  //
+  // Stale edits: the editor sends the post's updated_at as it loaded it (null when the post has never been edited).
+  // The server refuses with 409 when the stored value differs, and the UPDATE itself is conditional on the value it
+  // read, so an edit that lands between this read and the write is not overwritten either. posts.updated_at is moved
+  // by the seo_touch_updated_at trigger whenever the content or images change.
+  if (action === 'update_post') {
+    const { id, changes } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'A valid post id is required.' })
+    if (!Object.prototype.hasOwnProperty.call(body, 'expectedUpdatedAt') || (body.expectedUpdatedAt !== null && typeof body.expectedUpdatedAt !== 'string')) {
+      return res.status(400).json({ error: 'Reload the post before editing it.' })
+    }
+    const { data: current, error: readError } = await supabase.from('posts').select(POST_EDIT_COLUMNS).eq('id', id).maybeSingle()
+    if (readError) return serviceFailure(readError)
+    if (!current) return res.status(404).json({ error: 'This post no longer exists.' })
+    if (!sameVersion(current.updated_at, body.expectedUpdatedAt)) {
+      return res.status(409).json({ error: 'This post was changed after you opened it. Reload it to see the latest version, then make your edit again.', current })
+    }
+    const checked = validatePostEdit(current, changes, { logger: console })
+    if (!checked.ok) return res.status(checked.status).json({ error: checked.error })
+
+    let update = supabase.from('posts').update(checked.patch).eq('id', id)
+    update = current.updated_at == null ? update.is('updated_at', null) : update.eq('updated_at', current.updated_at)
+    const { data: saved, error: writeError } = await update.select(POST_EDIT_COLUMNS)
+    if (writeError) return serviceFailure(writeError)
+    if (!saved?.length) {
+      return res.status(409).json({ error: 'This post was changed while you were saving. Reload it to see the latest version, then make your edit again.' })
+    }
+    const audited = await audit('post.update', 'posts', id, {
+      before: { ...checked.before, updated_at: current.updated_at },
+      after: { ...checked.after, updated_at: saved[0].updated_at },
+    })
+    // The author is told that staff changed their post, and where to see it. Best effort: the edit stands either way.
+    if (current.user_id) {
+      const { error: notifyError } = await supabase.from('notifications').insert({
+        recipient_id: current.user_id,
+        type: 'post_edited_by_admin',
+        message: 'A CareFind moderator edited your post. Open it to see the current version.',
+        link: `/post/${id}`,
+      })
+      if (notifyError) console.error('[admin-auth] post edit notification failed:', notifyError.message)
+    }
+    return res.status(200).json({ data: saved[0], audited })
+  }
+
   // A report is closed with an outcome: `dismissed` (the content stays) or `content_removed` (use delete_post, which
   // closes it this way). The legacy value `resolved` is still read as closed.
   if (action === 'resolve_report') {
@@ -729,29 +841,85 @@ async function handleRequest(req, res) {
 
   // ---- Promotions ----
 
+  // --- Promotions ---
+  // Rules: src/modules/admin/lib/contentRules.js (validatePromotion). Scheduling a start needs the starts_at column from
+  // supabase/migrations/carefind_20270311_stories_promotions_hardening.sql; until it is applied a start is refused, not
+  // dropped, and the list says scheduling is unavailable.
+  const PROMOTION_BASE_COLUMNS = 'id, title, image_url, link_url, created_at, expires_at'
+  const isMissingColumn = (e) => e?.code === '42703' || e?.code === 'PGRST204'
+  let promotionScheduling = null
+  async function hasPromotionScheduling() {
+    if (promotionScheduling !== null) return promotionScheduling
+    const { error } = await supabase.from('promotions').select('id, starts_at').limit(1)
+    if (error && !isMissingColumn(error)) throw error
+    promotionScheduling = !error
+    return promotionScheduling
+  }
+  const promotionColumns = (scheduling) => (scheduling ? `${PROMOTION_BASE_COLUMNS}, starts_at` : PROMOTION_BASE_COLUMNS)
+  const isOwnPromoImage = (u) => isOwnMediaUrl(u, 'promo-images')
+
   if (action === 'list_promotions') {
-    const { data, error } = await supabase.from('promotions').select('*').order('created_at', { ascending: false }).limit(200)
+    let scheduling
+    try { scheduling = await hasPromotionScheduling() } catch (err) { return serviceFailure(err) }
+    const { data, error } = await supabase.from('promotions').select(promotionColumns(scheduling)).order('created_at', { ascending: false }).limit(200)
     if (error) return res.status(500).json({ error: 'Could not load promotions.' })
-    return res.status(200).json({ data: data || [] })
+    return res.status(200).json({ data: data || [], scheduling })
   }
 
   if (action === 'create_promotion') {
-    const title = String(body.title || '').trim().slice(0, 140)
-    const { linkUrl, imageUrl } = body
-    const days = parseInt(body.days || '7', 10)
-    if (!title) return res.status(400).json({ error: 'title required' })
-    if (!Number.isInteger(days) || days < 1 || days > 90) return res.status(400).json({ error: 'Choose between 1 and 90 days.' })
-    if (linkUrl) {
-      let ok = false
-      try { ok = ['https:', 'http:'].includes(new URL(linkUrl).protocol) } catch { ok = false }
-      if (!ok) return res.status(400).json({ error: 'The link must be a web address starting with https://' })
+    let scheduling
+    try { scheduling = await hasPromotionScheduling() } catch (err) { return serviceFailure(err) }
+    // A run length in days (1-90, default 7) from the start, unless an end time is given.
+    let expiresAt = body.expiresAt ?? null
+    if (expiresAt === null) {
+      const days = body.days === undefined || body.days === null ? 7 : Number(body.days)
+      if (!Number.isInteger(days) || days < PROMOTION_LIMITS.minDays || days > PROMOTION_LIMITS.maxDays) return res.status(400).json({ error: 'Choose between 1 and 90 days.' })
+      const from = typeof body.startsAt === 'string' && !Number.isNaN(Date.parse(body.startsAt)) ? Math.max(Date.parse(body.startsAt), Date.now()) : Date.now()
+      expiresAt = new Date(from + days * 86400000).toISOString()
     }
-    if (imageUrl && !isOwnMediaUrl(imageUrl, 'promo-images')) return res.status(400).json({ error: 'The image must be uploaded through the panel.' })
-    const expiresAt = new Date(Date.now() + days * 86400000).toISOString()
-    const { data, error } = await supabase.from('promotions').insert({ title, link_url: linkUrl || null, image_url: imageUrl || null, expires_at: expiresAt }).select('id').maybeSingle()
+    const check = validatePromotion({ title: body.title ?? null, linkUrl: body.linkUrl ?? null, imageUrl: body.imageUrl ?? null, startsAt: body.startsAt ?? null, expiresAt }, { isOwnImage: isOwnPromoImage, scheduling })
+    if (!check.ok) return res.status(400).json({ error: check.error, field: check.field })
+    const { data, error } = await supabase.from('promotions').insert(check.row).select('id').maybeSingle()
     if (error) return serviceFailure(error)
-    await audit('promotion.create', 'promotions', data?.id || title, { after: { title, days } })
-    return res.status(200).json({ success: true })
+    const audited = await audit('promotion.create', 'promotions', data?.id || check.row.title, { after: check.row })
+    return res.status(200).json({ success: true, id: data?.id || null, audited })
+  }
+
+  // update_promotion: title, link, image (replace or remove), start (when scheduling exists) and end. The browser sends
+  // the values it showed (`expected`); if anyone changed the promotion since, nothing is written and the current values
+  // come back with a 409. The update itself is conditional on those values, so two saves cannot both win.
+  if (action === 'update_promotion') {
+    const { id, changes, expected } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'A valid promotion id is required.' })
+    let scheduling
+    try { scheduling = await hasPromotionScheduling() } catch (err) { return serviceFailure(err) }
+    const editable = scheduling ? PROMOTION_EDITABLE : Object.fromEntries(Object.entries(PROMOTION_EDITABLE).filter(([k]) => k !== 'startsAt'))
+    const columns = promotionColumns(scheduling)
+    const { data: current, error: readError } = await supabase.from('promotions').select(columns).eq('id', id).maybeSingle()
+    if (readError) return serviceFailure(readError)
+    if (!current) return res.status(404).json({ error: 'This promotion could not be found. It may have been deleted.' })
+    const tracked = Object.values(editable)
+    if (changedSince(current, expected, tracked).length) {
+      return res.status(409).json({ error: 'Someone changed this promotion after you opened it.', code: 'stale', current })
+    }
+    if (changes && Object.prototype.hasOwnProperty.call(changes, 'startsAt') && !scheduling) {
+      return res.status(503).json({ error: 'Scheduling a start needs a database update that has not been applied yet.', code: 'migration_pending' })
+    }
+    const merged = mergeEdit(current, changes, editable)
+    if (!merged.ok) return res.status(merged.status).json({ error: merged.error })
+    const datesChanged = ['startsAt', 'expiresAt'].some((k) => Object.prototype.hasOwnProperty.call(changes, k))
+    const check = validatePromotion(merged.merged, { isOwnImage: isOwnPromoImage, scheduling, checkDates: datesChanged })
+    if (!check.ok) return res.status(400).json({ error: check.error, field: check.field })
+    const patch = diffRow(current, check.row)
+    if (!Object.keys(patch).length) return res.status(200).json({ success: true, data: current, unchanged: true })
+    let q = supabase.from('promotions').update(patch).eq('id', id)
+    for (const c of tracked) q = current[c] === null || current[c] === undefined ? q.is(c, null) : q.eq(c, current[c])
+    const { data: rows, error } = await q.select(columns)
+    if (error) return serviceFailure(error)
+    if (!rows?.length) return res.status(409).json({ error: 'Someone changed this promotion after you opened it.', code: 'stale' })
+    const before = Object.fromEntries(Object.keys(patch).map((c) => [c, current[c] ?? null]))
+    const audited = await audit('promotion.update', 'promotions', id, { before, after: patch })
+    return res.status(200).json({ success: true, data: rows[0], audited })
   }
 
   if (action === 'delete_promotion') {
@@ -1129,7 +1297,7 @@ async function handleRequest(req, res) {
   if (action === 'list_stories') {
     const { data, error } = await supabase
       .from('stories')
-      .select('id, title, body, image_url, bg_color, created_at, expires_at, user_id, view_count, is_platform')
+      .select(STORY_COLUMNS)
       .eq('is_platform', true)
       .order('created_at', { ascending: false })
       .limit(100)
@@ -1137,21 +1305,45 @@ async function handleRequest(req, res) {
     return res.status(200).json({ data: data || [] })
   }
 
+  // create_story / update_story. Rules: src/modules/admin/lib/contentRules.js (validateStory). Only platform stories are
+  // managed here; members' own stories are theirs.
+  const isOwnStoryImage = (u) => isOwnMediaUrl(u, 'story-images')
+
   if (action === 'create_story') {
-    const title = body.title ? String(body.title).trim().slice(0, 140) : null
-    const text = body.body ? String(body.body).trim().slice(0, 600) : null
-    const { imageUrl } = body
-    const bgColor = typeof body.bgColor === 'string' && /^#[0-9a-f]{6}$/i.test(body.bgColor) ? body.bgColor : '#0f766e'
-    if (!title && !text && !imageUrl) return res.status(400).json({ error: 'title, body or imageUrl required' })
-    if (imageUrl && !isOwnMediaUrl(imageUrl, 'story-images')) return res.status(400).json({ error: 'The image must be uploaded through the panel.' })
-    const expiresAt = new Date(Date.now() + 24 * 3600000).toISOString()
-    const { data, error } = await supabase.from('stories').insert({
-      title, body: text, image_url: imageUrl || null,
-      bg_color: bgColor, is_platform: true, expires_at: expiresAt,
-    }).select('id').maybeSingle()
+    const check = validateStory({ title: body.title ?? null, body: body.body ?? null, imageUrl: body.imageUrl ?? null, bgColor: body.bgColor ?? null, expiresAt: body.expiresAt ?? null }, { isOwnImage: isOwnStoryImage })
+    if (!check.ok) return res.status(400).json({ error: check.error, field: check.field })
+    const { data, error } = await supabase.from('stories').insert({ ...check.row, is_platform: true }).select('id').maybeSingle()
     if (error) return serviceFailure(error)
-    await audit('story.create', 'stories', data?.id || 'story', { after: { title } })
-    return res.status(200).json({ success: true })
+    const audited = await audit('story.create', 'stories', data?.id || 'story', { after: { title: check.row.title, has_image: Boolean(check.row.image_url), expires_at: check.row.expires_at } })
+    return res.status(200).json({ success: true, id: data?.id || null, audited })
+  }
+
+  // update_story: title, text, background, image (keep, replace or remove) and end time, on a platform story. Same
+  // concurrency rule as update_promotion: `expected` must match what is stored, and the write is conditional on it.
+  if (action === 'update_story') {
+    const { id, changes, expected } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'A valid story id is required.' })
+    const { data: current, error: readError } = await supabase.from('stories').select(STORY_COLUMNS).eq('id', id).eq('is_platform', true).maybeSingle()
+    if (readError) return serviceFailure(readError)
+    if (!current) return res.status(404).json({ error: 'This story could not be found. It may have been deleted.' })
+    const tracked = Object.values(STORY_EDITABLE)
+    if (changedSince(current, expected, tracked).length) {
+      return res.status(409).json({ error: 'Someone changed this story after you opened it.', code: 'stale', current })
+    }
+    const merged = mergeEdit(current, changes, STORY_EDITABLE)
+    if (!merged.ok) return res.status(merged.status).json({ error: merged.error })
+    const check = validateStory(merged.merged, { isOwnImage: isOwnStoryImage, checkDates: Object.prototype.hasOwnProperty.call(changes, 'expiresAt') })
+    if (!check.ok) return res.status(400).json({ error: check.error, field: check.field })
+    const patch = diffRow(current, check.row)
+    if (!Object.keys(patch).length) return res.status(200).json({ success: true, data: current, unchanged: true })
+    let q = supabase.from('stories').update(patch).eq('id', id).eq('is_platform', true)
+    for (const c of tracked) q = current[c] === null || current[c] === undefined ? q.is(c, null) : q.eq(c, current[c])
+    const { data: rows, error } = await q.select(STORY_COLUMNS)
+    if (error) return serviceFailure(error)
+    if (!rows?.length) return res.status(409).json({ error: 'Someone changed this story after you opened it.', code: 'stale' })
+    const before = Object.fromEntries(Object.keys(patch).map((c) => [c, current[c] ?? null]))
+    const audited = await audit('story.update', 'stories', id, { before, after: patch })
+    return res.status(200).json({ success: true, data: rows[0], audited })
   }
 
   if (action === 'delete_story') {
@@ -1174,7 +1366,7 @@ async function handleRequest(req, res) {
     const { from, to } = pageParams(body, { defaultSize: 25, maxSize: 100 })
     let query = supabase
       .from('posts')
-      .select('id, content, post_type, created_at, user_id, image_url, image_urls, video_url, audio_url, theme, rating, view_count, subscriber_only', { count: 'exact' })
+      .select('id, content, post_type, created_at, updated_at, user_id, image_url, image_urls, video_url, audio_url, theme, rating, view_count, repost_count, subscriber_only, posted_as_name', { count: 'exact' })
       .order('created_at', { ascending: false })
       .range(from, to)
     if (type && type !== 'all') query = query.eq('post_type', String(type).slice(0, 40))
@@ -1183,7 +1375,22 @@ async function handleRequest(req, res) {
     if (search) query = query.ilike('content', `%${search}%`)
     const { data, error, count } = await query
     if (error) return res.status(500).json({ error: 'Could not load posts.' })
-    return res.status(200).json({ data: data || [], count: count ?? null })
+    // Authors' public names for the page, in one read. If it fails the posts are still listed and the panel says the
+    // names are missing, rather than showing every post as anonymous.
+    const authorIds = [...new Set((data || []).map((p) => p.user_id).filter(Boolean))]
+    let authors = {}
+    let authorsUnavailable = false
+    if (authorIds.length) {
+      const { data: profiles, error: authorError } = await supabase.from('profiles').select('id, full_name, display_name, is_verified').in('id', authorIds)
+      if (authorError) {
+        console.error('[admin-auth] list_posts author lookup failed:', authorError.message)
+        authorsUnavailable = true
+      } else {
+        authors = Object.fromEntries((profiles || []).map((p) => [p.id, { id: p.id, name: p.full_name || p.display_name || null, is_verified: Boolean(p.is_verified) }]))
+      }
+    }
+    const rows = (data || []).map((p) => ({ ...p, author: authors[p.user_id] || null }))
+    return res.status(200).json({ data: rows, count: count ?? null, authorsUnavailable })
   }
 
   if (action === 'list_user_profiles') {
@@ -1376,6 +1583,9 @@ async function handleRequest(req, res) {
   // permission, and each reports its own failure: { value } or { error } — a failed source is never shown as 0.
   if (action === 'get_dashboard_summary') {
     const head = (table) => supabase.from(table).select('id', { count: 'exact', head: true })
+    // "Last 7 days" counts are rows created in that window that still exist: a plain count from created_at, never a
+    // projected trend. Rows deleted since are not counted, and the labels say "added", not "growth".
+    const weekAgo = new Date(Date.now() - 7 * 24 * 3600000).toISOString()
     const defs = [
       ['users_total', 'users', () => head('profiles')],
       ['verified_professionals', 'users', () => head('profiles').eq('is_verified', true)],
@@ -1394,6 +1604,9 @@ async function handleRequest(req, res) {
       ['withdrawals_in_flight', 'withdrawals', () => head('withdrawal_requests').in('status', ['reserved', 'processing'])],
       ['withdrawals_stuck', 'withdrawals', () => head('withdrawal_requests').in('status', ['reserved', 'processing']).lt('created_at', new Date(Date.now() - 24 * 3600000).toISOString())],
       ['open_reconciliation_findings', 'reconciliation', () => head('reconciliation_findings').eq('status', 'open')],
+      ['users_joined_7d', 'users', () => head('profiles').gte('created_at', weekAgo)],
+      ['posts_7d', 'posts', () => head('posts').gte('created_at', weekAgo)],
+      ['businesses_added_7d', 'businesses', () => head('businesses').is('deleted_at', null).gte('created_at', weekAgo)],
     ]
     const allowed = defs.filter(([, key]) => permissions?.[key] === true)
     const results = await Promise.all(allowed.map(async ([metric, , run]) => {
@@ -1409,7 +1622,7 @@ async function handleRequest(req, res) {
         return [metric, { error: 'unavailable' }]
       }
     }))
-    return res.status(200).json({ metrics: Object.fromEntries(results), generatedAt: new Date().toISOString() })
+    return res.status(200).json({ metrics: Object.fromEntries(results), generatedAt: new Date().toISOString(), windowStart: weekAgo })
   }
 
   // --------------------------------------------------------------------
@@ -1997,6 +2210,164 @@ async function handleRequest(req, res) {
   }
 
   // ---- Audit log ----
+
+  // --- Feed ranking ---
+  // Needs `feed_ranking` (ADMIN_ACTIONS). Reads use the service role; every write goes through a database function that
+  // only the service role can call and that re-checks `feed_ranking` against admin_users + role permissions, validates,
+  // saves weights, diversity and pools in one transaction, records a version and writes the audit row. The rules (keys,
+  // ranges) come from the feed engine via src/modules/admin/lib/feedRankingRules.js and are checked here first.
+  // supabase/migrations/carefind_20270310_feed_ranking_admin.sql. profiles.is_admin plays no part.
+  const FEED_MIGRATION_PENDING = 'Feed ranking changes need a database update that has not been applied yet. The settings are read-only until it is.'
+  const isMissingRelation = (e) => e?.code === '42P01' || e?.code === 'PGRST205'
+  const isMissingFunction = (e) => e?.code === '42883' || e?.code === 'PGRST202'
+  const EXPERIMENT_KEY_RE = /^[A-Za-z0-9_-]{1,80}$/
+  const isVersionId = (v) => Number.isSafeInteger(v) && v > 0
+
+  // Messages raised by those functions are written for the admin (see the migration); anything else is logged and
+  // replaced with a generic message.
+  function sendFeedRankingError(error, what) {
+    const code = error?.code || ''
+    const message = error?.message || ''
+    let out
+    if (isMissingFunction(error)) out = { status: 503, error: FEED_MIGRATION_PENDING, code: 'migration_pending' }
+    else if (code === '42501') out = { status: 403, error: 'Your admin role does not allow changing the feed ranking.' }
+    else if (code === 'P0002') out = { status: 404, error: message || 'Not found.' }
+    else if (code === 'P0001' && /changed since you opened it/i.test(message)) out = { status: 409, error: message, code: 'stale' }
+    else if (code === 'P0001' || code === '22023') out = { status: 400, error: message }
+    else {
+      console.error(`[admin-auth] ${what} failed:`, code, message)
+      out = { status: 500, error: 'This could not be completed. Try again, and if it keeps failing, contact an operator.' }
+    }
+    return res.status(out.status).json(out.code ? { error: out.error, code: out.code } : { error: out.error })
+  }
+
+  async function readFeedRankingRows() {
+    const [cfg, pools] = await Promise.all([
+      supabase.from('feed_ranking_config').select('key, label, description, value, updated_at'),
+      supabase.from('candidate_generation_pools').select('pool, label, enabled, priority, limit_count, description, updated_at'),
+    ])
+    if (cfg.error || pools.error) return { error: cfg.error || pools.error }
+    return { configRows: cfg.data || [], poolRows: pools.data || [] }
+  }
+
+  if (action === 'get_feed_ranking') {
+    const [rows, experiments, versions] = await Promise.all([
+      readFeedRankingRows(),
+      supabase.from('content_distribution_experiments')
+        .select('key, label, description, enabled, rollout_pct, variant, config, start_at, end_at, updated_at').order('key'),
+      supabase.from('feed_ranking_config_versions')
+        .select('id, saved_by, reason, restored_from, created_at').order('id', { ascending: false }).limit(20),
+    ])
+    if (rows.error) return serviceFailure(rows.error)
+
+    // The version history exists once the migration is applied. Before that the screen is read-only; if the history
+    // cannot be read for another reason, saving is blocked too (the current version would be unknown).
+    let migrationPending = false
+    let historyUnavailable = false
+    let history = []
+    if (versions.error) {
+      if (isMissingRelation(versions.error)) migrationPending = true
+      else {
+        console.error('[admin-auth] get_feed_ranking history failed:', versions.error.code || '', versions.error.message)
+        historyUnavailable = true
+      }
+    } else history = versions.data || []
+    const saverIds = [...new Set(history.map((v) => v.saved_by).filter(Boolean))]
+    if (saverIds.length) {
+      const { data: admins, error: namesError } = await supabase.from('admin_users').select('id, full_name, email').in('id', saverIds)
+      if (namesError) console.error('[admin-auth] get_feed_ranking names failed:', namesError.message)
+      const names = Object.fromEntries((admins || []).map((a) => [a.id, a.full_name || a.email]))
+      history = history.map((v) => ({ ...v, saved_by_name: v.saved_by ? names[v.saved_by] || null : null }))
+    }
+
+    const effective = effectiveConfig(rows)
+    const stamps = [...rows.configRows, ...rows.poolRows].map((r) => r.updated_at).filter(Boolean).sort()
+    return res.status(200).json({
+      data: {
+        weights: effective.weights,
+        diversity: effective.diversity,
+        pools: effective.pools,
+        ignored: effective.ignored,
+        lastChangedAt: stamps.length ? stamps[stamps.length - 1] : null,
+        currentVersion: history.length ? history[0].id : null,
+        history,
+        historyUnavailable,
+        migrationPending,
+        experiments: experiments.error ? null : experiments.data || [],
+        experimentsUnavailable: Boolean(experiments.error),
+      },
+    })
+  }
+
+  if (action === 'save_feed_ranking') {
+    const { config, expectedVersion, reason } = body
+    if (!Object.prototype.hasOwnProperty.call(body, 'expectedVersion') || (expectedVersion !== null && !isVersionId(expectedVersion))) {
+      return res.status(400).json({ error: 'expectedVersion is required (null before the first save).' })
+    }
+    const checked = validateRankingConfig(config)
+    if (!checked.ok) return res.status(400).json({ error: 'Some settings are not valid.', fields: checked.errors })
+    const why = typeof reason === 'string' ? reason.trim() : ''
+    if (why.length < REASON_RANGE.min || why.length > REASON_RANGE.max) {
+      return res.status(400).json({ error: `Say why you are changing the ranking (${REASON_RANGE.min} to ${REASON_RANGE.max} characters).` })
+    }
+    // Before the first save, record the configuration the feed runs with now, so the first save can be undone.
+    let baseline = null
+    if (expectedVersion === null) {
+      const rows = await readFeedRankingRows()
+      if (rows.error) return serviceFailure(rows.error)
+      const e = effectiveConfig(rows)
+      baseline = { weights: e.weights, diversity: e.diversity, pools: e.pools }
+    }
+    const { data, error } = await supabase.rpc('admin_save_feed_ranking', {
+      p_admin_id: admin.id,
+      p_weights: checked.value.weights,
+      p_diversity: checked.value.diversity,
+      p_pools: checked.value.pools,
+      p_expected_version: expectedVersion,
+      p_reason: why,
+      p_baseline: baseline,
+    })
+    if (error) return sendFeedRankingError(error, 'save_feed_ranking')
+    return res.status(200).json({ success: true, data })
+  }
+
+  if (action === 'restore_feed_ranking') {
+    const { versionId, expectedVersion, reason } = body
+    if (!isVersionId(versionId) || !isVersionId(expectedVersion)) return res.status(400).json({ error: 'versionId and expectedVersion are required.' })
+    const why = typeof reason === 'string' ? reason.trim() : ''
+    if (why.length < REASON_RANGE.min || why.length > REASON_RANGE.max) {
+      return res.status(400).json({ error: `Say why you are restoring this version (${REASON_RANGE.min} to ${REASON_RANGE.max} characters).` })
+    }
+    const { data, error } = await supabase.rpc('admin_restore_feed_ranking', {
+      p_admin_id: admin.id, p_version_id: versionId, p_expected_version: expectedVersion, p_reason: why,
+    })
+    if (error) return sendFeedRankingError(error, 'restore_feed_ranking')
+    return res.status(200).json({ success: true, data })
+  }
+
+  if (action === 'update_distribution_experiment') {
+    const { key, enabled, rolloutPct, expectedUpdatedAt } = body
+    if (typeof key !== 'string' || !EXPERIMENT_KEY_RE.test(key)) return res.status(400).json({ error: 'A valid experiment key is required.' })
+    if (typeof expectedUpdatedAt !== 'string' || Number.isNaN(Date.parse(expectedUpdatedAt))) {
+      return res.status(400).json({ error: 'expectedUpdatedAt is required.' })
+    }
+    const checked = validateExperimentUpdate({ enabled, rolloutPct })
+    if (!checked.ok) return res.status(400).json({ error: checked.error })
+    const { data, error } = await supabase.rpc('admin_set_distribution_experiment', {
+      p_admin_id: admin.id, p_key: key, p_enabled: checked.value.enabled, p_rollout_pct: checked.value.rolloutPct,
+      p_expected_updated_at: expectedUpdatedAt,
+    })
+    if (error) return sendFeedRankingError(error, 'update_distribution_experiment')
+    return res.status(200).json({ success: true, data })
+  }
+
+  if (action === 'get_distribution_experiment_stats') {
+    const { key } = body
+    if (typeof key !== 'string' || !EXPERIMENT_KEY_RE.test(key)) return res.status(400).json({ error: 'A valid experiment key is required.' })
+    const { data, error } = await supabase.rpc('admin_distribution_experiment_stats', { p_admin_id: admin.id, p_key: key })
+    if (error) return sendFeedRankingError(error, 'get_distribution_experiment_stats')
+    return res.status(200).json({ data: data || [] })
+  }
 
   if (action === 'list_audit_logs') {
     const { target_type: filterTarget, dateFrom, dateTo } = body

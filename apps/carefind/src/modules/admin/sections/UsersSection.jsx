@@ -7,10 +7,10 @@
 //     refused (409 has_financial_history) and must be suspended instead; the reason is shown, not hidden.
 //   - Your own account and staff accounts cannot be suspended or deleted here, so those buttons are not offered.
 import { useState } from 'react'
-import { Download, RefreshCw } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { Button, Card, DataTable, Empty, ErrorState, Input, Loading, Modal, Pill, Select } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminFilterBar, AdminPageHeader, FilterPills, exportCSV, timeAgo } from '../ui'
+import { AdminFilterBar, AdminPageHeader, FilterPills, exportCSV, timeAgo, RefreshButton, DetailList, DetailRow, DetailHeading } from '../ui'
 import { useAdmin } from '../AdminContext.jsx'
 import { describeQueryError, useAdminMutation, useAdminQuery } from '../hooks/useAdminQuery.js'
 import { useDebouncedValue } from '../hooks/useDebouncedValue.js'
@@ -22,14 +22,6 @@ const SUSPEND_OPTIONS = [1, 3, 7, 14, 30, 90, 180, 365].map((d) => ({ value: Str
 const nameOf = (u) => u?.full_name || u?.display_name || 'Unnamed member'
 const fmt = (d) => (d ? new Date(d).toLocaleString() : 'Never')
 
-function Row({ label, children }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: `1px solid ${theme.hairline || theme.border}`, fontSize: 13 }}>
-      <span style={{ color: theme.textLight }}>{label}</span>
-      <span style={{ color: theme.textDark, textAlign: 'right', overflowWrap: 'anywhere' }}>{children}</span>
-    </div>
-  )
-}
 
 function SuspendDialog({ user, onClose }) {
   const { run, pending } = useAdminMutation()
@@ -122,23 +114,24 @@ function UserDrawer({ userId, onClose }) {
             {u.isSelf && <Pill label="You" type="teal" />}
           </div>
 
-          <h3 style={{ margin: '0 0 4px', fontSize: 13, fontWeight: 800, color: theme.textDark }}>Account</h3>
+          <DetailHeading>Account</DetailHeading>
           {u.accountUnavailable
             ? <p role="alert" style={{ fontSize: 12.5, color: theme.danger, margin: '0 0 12px' }}>The sign-in account could not be read, so email, last sign-in and suspension are not shown.</p>
             : (
-              <div style={{ marginBottom: 14 }}>
-                <Row label="Email">{u.account.email || 'Not set'}</Row>
-                <Row label="Joined">{fmt(u.account.created_at || u.created_at)}</Row>
-                <Row label="Last signed in">{fmt(u.account.last_sign_in_at)}</Row>
-                <Row label="Suspended until">{suspended ? fmt(u.account.banned_until) : 'Not suspended'}</Row>
-              </div>
+              <DetailList style={{ marginBottom: 14 }}>
+                <DetailRow label="Email">{u.account.email || 'Not set'}</DetailRow>
+                <DetailRow label="Joined">{fmt(u.account.created_at || u.created_at)}</DetailRow>
+                <DetailRow label="Last signed in">{fmt(u.account.last_sign_in_at)}</DetailRow>
+                <DetailRow label="Suspended until">{suspended ? fmt(u.account.banned_until) : 'Not suspended'}</DetailRow>
+              </DetailList>
             )}
-          <div style={{ marginBottom: 14 }}>
-            <Row label="Display name">{u.display_name || 'Not set'}</Row>
-            <Row label="Profession">{u.specialty || 'Not set'}</Row>
-            <Row label="Location">{u.location || 'Not set'}</Row>
-            {u.verificationRequest && <Row label="Verification request">{`${u.verificationRequest.status} · ${timeAgo(u.verificationRequest.created_at)}`}</Row>}
-          </div>
+          <DetailHeading>Profile</DetailHeading>
+          <DetailList style={{ marginBottom: 14 }}>
+            <DetailRow label="Display name">{u.display_name || 'Not set'}</DetailRow>
+            <DetailRow label="Profession">{u.specialty || 'Not set'}</DetailRow>
+            <DetailRow label="Location">{u.location || 'Not set'}</DetailRow>
+            {u.verificationRequest && <DetailRow label="Verification request">{`${u.verificationRequest.status} · ${timeAgo(u.verificationRequest.created_at)}`}</DetailRow>}
+          </DetailList>
 
           {protectedAccount && (
             <p style={{ fontSize: 12.5, color: theme.textMid, margin: '0 0 12px' }}>
@@ -211,7 +204,7 @@ export default function UsersSection() {
   return (
     <div>
       <AdminPageHeader title="Users" subtitle={data?.count != null ? `${data.count.toLocaleString()} member${data.count === 1 ? '' : 's'}${filtering ? ' match' : ''}.` : 'Member accounts.'}>
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
         <Button variant="outline" leftIcon={<Download size={14} />} disabled={!rows.length} onClick={exportPage}>Export this page</Button>
       </AdminPageHeader>
       <AdminFilterBar search={search} onSearch={(v) => { setSearch(v); setPage(1) }} searchPlaceholder="Search by name" searchLabel="Search members by name">

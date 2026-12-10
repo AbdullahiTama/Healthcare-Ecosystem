@@ -2,10 +2,9 @@
 // totals are drawn from 50 rows, because a total of a partial list reads as the platform's revenue and is not.
 // `naira_amount` is shown divided by 100, as the previous screen did; what that column holds for each transaction type
 // is an open question for the owner (docs/ADMIN_PRODUCT_AUDIT.md), so it is labelled "as recorded".
-import { RefreshCw } from 'lucide-react'
-import { Button, DataTable, Empty, Pill } from '../../../components/ui'
+import { DataTable, Empty, Pill } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { AdminPageHeader, timeAgo } from '../ui'
+import { AdminPageHeader, timeAgo, RefreshButton } from '../ui'
 import { useAdminQuery } from '../hooks/useAdminQuery.js'
 
 const TYPES = {
@@ -36,7 +35,7 @@ export default function RevenueSection() {
   return (
     <div>
       <AdminPageHeader title="Revenue" subtitle="The latest 50 wallet transactions. For payouts, see Withdrawals; for ledger checks, see Money checks.">
-        <Button variant="ghost" leftIcon={<RefreshCw size={14} />} disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Refreshing…' : 'Refresh'}</Button>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </AdminPageHeader>
       <DataTable
         rows={rows}

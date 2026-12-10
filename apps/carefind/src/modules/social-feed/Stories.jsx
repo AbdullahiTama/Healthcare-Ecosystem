@@ -8,6 +8,7 @@ import { Toast, useToast } from '../../components/ui'
 import StoryViewer from './components/StoryViewer.jsx'
 import { fetchViewedStoryIds, markStoriesViewed } from './storyViews.js'
 import { storyRepository } from './repositories/storyRepository'
+import { uploadMedia } from '../../lib/mediaUpload'
 
 // CareFind Stories — platform story first, then verified users, then by views.
 // Users with a completed profile can post their own (text + image, 24h).
@@ -162,14 +163,16 @@ function Stories(props, ref) {
   async function postStory() {
     if (!sTitle.trim() && !sBody.trim() && !sImage) return
     setPosting(true)
+    // A photo that cannot be uploaded stops the post: the story is not published without it, and the composer keeps
+    // what the member wrote so they can choose another photo or remove it (CODE_AUDIT A98).
     let imageUrl = null
     if (sImage) {
-      const ext = sImage.name.split('.').pop()
-      const path = `user-${user.id}-${Date.now()}.${ext}`
-      const { error: upErr } = await supabase.storage.from('story-images').upload(path, sImage)
-      if (!upErr) {
-        const { data: urlData } = supabase.storage.from('story-images').getPublicUrl(path)
-        imageUrl = urlData.publicUrl
+      try {
+        imageUrl = await uploadMedia('story-images', sImage, 'storyImage', `user-${user.id}`)
+      } catch (error) {
+        showToast('Your story was not posted. ' + error.message, { type: 'error' })
+        setPosting(false)
+        return
       }
     }
     const expiresAt = new Date(Date.now() + 24 * 3600000).toISOString()
