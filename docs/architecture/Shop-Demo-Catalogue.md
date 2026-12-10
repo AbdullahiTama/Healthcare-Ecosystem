@@ -137,7 +137,8 @@ The pharmacy can replace any photo in CareHub at any time; the new upload goes t
 
 ## 6. Applying and undoing
 
-1. Deploy CareFind with `apps/carefind/public/images/shop/` (a push to `main`).
+1. Deploy CareFind with `apps/carefind/public/images/shop/`. A push to `main` builds only a Preview of the Vercel
+   project `healthcare-ecosystem`; production moves when that Preview is promoted by hand (CODE_AUDIT A48).
 2. Check the 23 image URLs answer 200.
 3. Run `scripts/shop-catalogue/carefind-pharmacy-2026-12-list.sql` in the Supabase SQL editor. It commits only if all
    23 listings are Active with their image; a product that already had a listing is left untouched.
