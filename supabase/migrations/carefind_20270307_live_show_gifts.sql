@@ -1,7 +1,14 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- CareFind Live: gifts in live shows (CODE_AUDIT A86).
 -- Plan: docs/carefind/CAREFIND_IMPLEMENTATION_PLAN.md §6 Phase 6 (step 6d).
--- Status: NOT APPLIED. Needs the owner's approval.
+-- Status: APPLIED 2026-12-11 as version 20261211193958 with the owner's approval ("yes apply all the migrations"),
+--   without the outer begin/commit (apply_migration runs it in one transaction).
+--   Readiness (read-only, just before): one send_gift, the 7-argument one, EXECUTE authenticated and service_role, whose
+--   live body matched carefind_20270305's with comments and whitespace aside, so replacing it drops nothing; no
+--   gifts.live_show_id; live_shows has host_id and guest_id; 17 gifts. After: one send_gift (8 arguments), security
+--   definer, search_path public, EXECUTE authenticated and service_role only, live body md5 22bc16a0... (this file's);
+--   the foreign key ON DELETE SET NULL and the partial index present; 17 gifts, none changed. The deployed GiftPanel
+--   sends p_live_show_id only for a show, so other gifts call exactly as before.
 -- Tested on PGlite: apps/carefind/src/test/live/liveShowGifts.db.test.js
 -- Requires: carefind_20270305_news_engagement (applied), whose send_gift this replaces.
 -- ─────────────────────────────────────────────────────────────────────────────

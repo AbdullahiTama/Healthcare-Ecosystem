@@ -8,8 +8,13 @@
 -- Docs:  docs/architecture/Pharmacy-Clinical-Care.md
 -- Tests: apps/carefind/src/test/clinical-care/pharmacyClinicalCare.db.test.js (PGlite)
 --
--- Status: NOT YET APPLIED. Needs the owner's go-ahead. Release order: apply this migration, probe it live (section
--- PROBE below), then deploy the app (the app's Clinical Care screens call the functions created here).
+-- Status: APPLIED 2026-12-11 as version 20261211194205 with the owner's go-ahead ("yes apply all the migrations"); the
+--   statements from section 0 on, unchanged (this header left out). Readiness, re-read just before: exactly as listed
+--   under "Written against" below. After: the 8 rows signed (signed_at = created_at, revision 1); the four policies
+--   and the guard trigger; anon holds nothing on the new and changed tables; all eleven live function bodies
+--   byte-identical to this file. PROBE run live the same day and rolled back: every check as expected (results in
+--   scripts/db-tests/pharmacy-clinical-care-live-rollback-probe.sql). Release order kept: migration, probe, then the
+--   app (the app's Clinical Care screens call the functions created here).
 --
 -- Written against the live catalog read 2026-12-11 (read-only):
 -- * consultation_forms: 8 rows (3 pharmacy, from 1 business; 2 linked to a sale); columns id, business_id, client_id,
@@ -111,6 +116,9 @@
 --   base 1 again is DRAFT_CONFLICT; another member cannot see the draft; sign with nothing filled is
 --   CONSULT_INCOMPLETE; filled in, it signs and a PT- profile exists; a PATCH or DELETE of the signed row changes
 --   nothing; amend 'correction' without a reason is refused, with a reason it is kept; anon reads nothing.
+--   Script and its 2026-12-11 results: scripts/db-tests/pharmacy-clinical-care-live-rollback-probe.sql (28 checks;
+--   two member user ids instead of a staff member, since the QA pharmacy's expired plan refuses new staff and the
+--   probe does not bypass that guard; it also checks a replayed save, the old app's plain insert and delete_clients).
 -- ─────────────────────────────────────────────────────────────────────────────
 
 -- ── 0. The signed-in person's display name, for authorship stamps ─────────────

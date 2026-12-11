@@ -1,7 +1,15 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- CareFind News: a description for a story's main image (CODE_AUDIT A89).
 -- Plan: docs/carefind/CAREFIND_IMPLEMENTATION_PLAN.md §6 Phase 6 (step 6e).
--- Status: NOT APPLIED. Needs the owner's approval.
+-- Status: APPLIED 2026-12-11 as version 20261211194852 with the owner's approval ("yes apply all the migrations"),
+--   without the outer begin/commit (apply_migration runs it in one transaction).
+--   Readiness (read-only, just before): news_guard_write, news_record_revision, submit_news, get_my_news_draft and
+--   news_admin_review byte-identical to their carefind_20270304/20270306 bodies, update_my_news identical with comments
+--   and whitespace aside, so replacing them drops nothing; one signature each; no hero_image_alt; 6 stories.
+--   After: the column and its CHECK on news, the column on news_revisions; all seven function bodies byte-identical to
+--   this file; submit_news, update_my_news and get_my_news_draft EXECUTE authenticated, news_admin_review service_role
+--   only, the rest not callable by API roles; 6 stories, none changed. The deployed newsRepository sends
+--   p_hero_image_alt only with a description and retries without it on PGRST202, so it works on either side.
 -- Tested on PGlite: apps/carefind/src/test/news/newsHeroAlt.db.test.js
 -- Requires: carefind_20270304_news_contributors and carefind_20270306_news_seo (both applied); the functions below are
 --   their latest versions (live bodies compared with those files before writing this one) plus the description.

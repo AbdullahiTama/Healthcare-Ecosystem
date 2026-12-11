@@ -1,9 +1,11 @@
 # Pharmacy Clinical Care
 
-Status: phase **A1 built 2026-12-11** (this document), on `main` locally, **not yet released**. The database part,
-`supabase/migrations/carehub_20270307_pharmacy_clinical_care.sql`, is **not applied**: it needs the owner's go-ahead.
-Release order: apply the migration, run its probe (in its header), then push the app. The app's Clinical Care
-screens call functions the migration creates, so the app must not reach production first.
+Status: phase **A1 released 2026-12-11** (this document). The database part,
+`supabase/migrations/carehub_20270307_pharmacy_clinical_care.sql`, was applied with the owner's go-ahead (version
+20261211194205) and probed live, rolled back, with every check as expected
+(`scripts/db-tests/pharmacy-clinical-care-live-rollback-probe.sql`); then the app was pushed to `main`, which deploys
+it. That order matters: the app's Clinical Care screens call functions the migration creates, and the Consultations
+lists filter on its `status` column, so the app must never reach production before the migration.
 
 Request: Platform Development Update, Part A (CareHub: Pharmacy Clinical Care Upgrade), items 1 to 10.
 Related: [Hospital-Patient-and-Encounter-Foundation.md](Hospital-Patient-and-Encounter-Foundation.md) (the hospital's
@@ -179,8 +181,11 @@ Messages that must survive a navigation (completed, discarded, picked up) travel
 | `apps/carefind/src/test/clinical-care/pharmacyClinicalCare.db.test.js` (32, PGlite, live table shapes) | legacy rows signed; signed rows fixed; skincare insert stamped; drafts private, revisions, conflict, replay, keep-mine, discard, 2 MB cap; signing requirements, revision, stamps, foreign sale; profile numbering, baseline merge, allergy never erased; amendments append-only; `delete_clients` keeps `clinical`; idempotent re-run. Ten mutations of the migration, all caught. |
 | `clinical-care/__tests__/services.test.js` (23) | form model, prefill, sections, BMI, signing rules, charge lines, payload round trip, error messages, statuses, error classes, reconciliation, device copies (scope, TTL, sign-out, full storage) |
 | `clinical-care/__tests__/useConsultationAutosave.test.jsx` (10) | first save on choosing the patient, debounce, one save at a time, offline retry and online event, conflict and keep-mine, refused save, unmount, beforeunload, hidden tab, completed. Mutation-checked (always-overwrite, no unmount flush, no hidden-tab flush). |
-| `clinical-care/__tests__/ClinicalCare.test.jsx` (15) | tabs and keyboard, deep link, typing saves and Close, reopen and restore, conflict and Load the saved version, missing fields, signing, one sale reused on retry, discard, drafts list, Patient ID search, allergies, history, addendum, correction reason, Assign Patient ID, profile validation. Mutation-checked (random dispense ref, no save before signing, no missing-field check). |
+| `clinical-care/__tests__/ClinicalCare.test.jsx` (16) | tabs and keyboard, deep link, typing saves and Close, reopen and restore, Back does not bounce into the open draft, conflict and Load the saved version, missing fields, signing, one sale reused on retry, discard, drafts list, Patient ID search, allergies, history, addendum, correction reason, Assign Patient ID, profile validation. Mutation-checked (random dispense ref, no save before signing, no missing-field check, no Back check). |
 | `clinical-care/__tests__/patientRepository.test.js` (7), consultation repository (+service filter), print (+5), permissions (+2) | search and Patient ID, writes through functions only; type filter; new print fields, signer, addenda, signature and logo hardening; Clinical Care label and active state |
+| `scripts/db-tests/pharmacy-clinical-care-live-rollback-probe.sql` (live, rolled back; run 2026-12-11) | 28 checks on the live database as two members of the QA test pharmacy and as anon: revisions, replay, conflict, draft privacy, signing requirements and stale revision, Patient ID and profile merge, signed row unchangeable by author and owner, amendments, the deployed app's plain insert, `delete_clients` keeping the patient, anon refused. Results are in the script's header; nothing was kept. |
+
+Full CareHub suite on the released commit: 456 files, 4,725 tests, all passing (before this work: 452 files, 4,658).
 
 ### Manual test plan (after the migration is applied, on the QA test pharmacy)
 

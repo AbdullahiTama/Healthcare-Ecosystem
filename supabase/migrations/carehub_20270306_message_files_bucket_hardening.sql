@@ -1,6 +1,11 @@
 -- CareHub: message attachments bucket hardening (CODE_AUDIT A104, part of the A63 review)
 --
--- Status: NOT APPLIED. Written 2026-12-09; apply only with the owner's go-ahead.
+-- Status: APPLIED 2026-12-11 as version 20261211193928 with the owner's go-ahead ("yes apply all the migrations"),
+--   without its begin/commit and the verification queries at the end (apply_migration runs it in one transaction).
+--   Readiness (read-only, just before): bucket public, no size limit, 1 object; policies "message-files insert" and
+--   "message-files read" for anon and authenticated; 6 TRUNCATE grants on the three mailbox tables. After (the
+--   verification below): one INSERT policy for {authenticated}, no SELECT policy, limit 26214400, no TRUNCATE rows, the
+--   object kept. CareHub uploads through fetchWithSession (sbUpload), so signed-in attachments keep working.
 --
 -- Problem (read from the live project 2026-12-09, read-only):
 --   * Bucket `message-files` (attachments to the business mailbox, Messages in CareHub) is public, with no size or type
