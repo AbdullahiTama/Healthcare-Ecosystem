@@ -7,6 +7,11 @@ import { pagedQuery } from '../../../lib/pagedQuery'
 // hospital module owns a separate `consultations` table (patient_id-linked) so
 // the two workflows never share a table.
 //
+// Lifecycle (carehub_20270307): a consultation is a `draft` while it is being
+// written (saved progressively, visible only to its author) and `signed` once
+// completed (fixed; changed only by amendments). History reads ask for signed
+// consultations only; drafts are read through listMyDrafts / getById.
+//
 // Server-side filters mirror the shapes the UI already emits:
 //   clientId, type, query, from, to
 // `query` matches the client-name snapshot via ilike.
@@ -25,13 +30,17 @@ export function createConsultationRepository({
   clientRepository,
   saleRepository,
 } = {}) {
+  const rpc = (name, args) => request('rpc/' + name, { method: 'POST', body: JSON.stringify(args) })
+
   return {
-    // Paged: a single request is capped at 1000 rows by the server, which
+    // Completed consultations of the business. Paged: a single request is capped at 1000 rows by the server, which
     // silently dropped the rest.
     async getAll(businessId, filters = {}) {
-      let query = `consultation_forms?business_id=eq.${businessId}&order=consultation_date.desc,id.asc&select=*`
+      let query = `consultation_forms?business_id=eq.${businessId}&status=eq.signed&order=consultation_date.desc,id.asc&select=*`
       if (filters.clientId) query += `&client_id=eq.${filters.clientId}`
       if (filters.type) query += `&consultation_type=eq.${filters.type}`
+      // A pharmacy consultation type (data.type_of_consultation.selected contains it).
+      if (filters.service) query += `&data->type_of_consultation->selected=cs.${encodeURIComponent(JSON.stringify([String(filters.service)]))}`
       if (filters.query) query += `&client_name=ilike.*${encodeURIComponent(filters.query)}*`
       if (filters.from) query += `&consultation_date=gte.${filters.from}`
       if (filters.to) query += `&consultation_date=lte.${filters.to}`
@@ -47,27 +56,70 @@ export function createConsultationRepository({
       // Fallback: direct query scoped by client_id alone (legacy shape).
       // Used only when no client repository is injected — tests can verify
       // both paths.
-      return request(`consultation_forms?client_id=eq.${clientId}&order=consultation_date.desc&select=*`)
+      return request(`consultation_forms?client_id=eq.${clientId}&status=eq.signed&order=consultation_date.desc&select=*`)
     },
 
-    // Latest consultation for a client — used by POS to detect whether a
-    // client already has an active consultation.  Returns the most recent
-    // row or null.
+    // Latest completed consultation for a client — used by POS to tag sale lines
+    // recommended on it. Returns the most recent row or null.
     async getLatest(clientId, businessId) {
       const data = await this.getByClient(clientId, businessId)
       return Array.isArray(data) && data.length ? data[0] : null
     },
 
-    async create(data) {
-      return request('consultation_forms', { method: 'POST', body: JSON.stringify(data) })
+    // A patient's clinical record: their completed consultations and the caller's own drafts for them (the
+    // database shows a draft to its author only).
+    async getPatientConsultations(clientId, businessId) {
+      return pagedQuery(request, `consultation_forms?client_id=eq.${clientId}&business_id=eq.${businessId}&order=consultation_date.desc,created_at.desc,id.asc&select=*`)
     },
 
-    async update(id, data) {
-      return request(`consultation_forms?id=eq.${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(data),
-        prefer: 'return=minimal',
+    async getById(id) {
+      const rows = await request(`consultation_forms?id=eq.${id}&select=*`)
+      return Array.isArray(rows) && rows.length ? rows[0] : null
+    },
+
+    // The caller's drafts (the database returns only their own). Signatures stay out of the list.
+    async listMyDrafts(businessId) {
+      return request(`consultation_forms?business_id=eq.${businessId}&status=eq.draft&order=updated_at.desc&select=id,client_id,client_name,consultation_date,consultation_type,revision,updated_at,types:data->type_of_consultation`)
+    },
+
+    // Creates the draft with the id the app chose, or updates it. baseRevision: the revision the app last saw
+    // (0 for a new draft); null overwrites deliberately ("keep my version"). Returns { id, revision, ... }.
+    async saveDraft({ id, businessId, clientId, consultation_date, consultation_type, provider_name, recommended_products, data, baseRevision }) {
+      return rpc('save_consultation_draft', {
+        p_id: id, p_business_id: businessId, p_client_id: clientId, p_consultation_date: consultation_date || null,
+        p_consultation_type: consultation_type || 'pharmacy', p_provider_name: provider_name || '',
+        p_recommended_products: recommended_products || [], p_data: data || {},
+        p_base_revision: baseRevision === null ? null : (baseRevision ?? 0),
       })
+    },
+
+    // Completes the author's draft at the revision on screen; links the dispense sale if there is one.
+    async sign(id, revision, saleId = null) {
+      return rpc('sign_consultation_form', { p_id: id, p_revision: revision, p_sale_id: saleId })
+    },
+
+    // Discards the caller's own draft. Throws when nothing was removed (already gone, or not theirs).
+    async discardDraft(id) {
+      const rows = await request(`consultation_forms?id=eq.${id}&status=eq.draft`, { method: 'DELETE', prefer: 'return=representation' })
+      if (!Array.isArray(rows) || rows.length === 0) throw new Error('CONSULT_NOT_FOUND: that consultation draft was not found')
+      return rows[0]
+    },
+
+    // kind: 'addendum' | 'correction' (a correction needs a reason).
+    async amend(id, kind, body, reason = '') {
+      return rpc('amend_consultation_form', { p_id: id, p_kind: kind, p_body: body, p_reason: reason || '' })
+    },
+
+    async getAmendments(consultationIds = []) {
+      const ids = [...new Set(consultationIds.filter(Boolean))]
+      if (!ids.length) return []
+      return request(`consultation_form_amendments?consultation_id=in.(${ids.join(',')})&order=created_at.asc,id.asc&select=*`)
+    },
+
+    // Legacy write path, kept for the skincare form: a plain insert is a completed form (the database stamps the
+    // signer from the account).
+    async create(data) {
+      return request('consultation_forms', { method: 'POST', body: JSON.stringify(data) })
     },
   }
 }

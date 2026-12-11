@@ -190,9 +190,10 @@ export function createClientRepository(request = sbFetch) {
 
     // `consultation_forms` is the skincare/pharmacy consultation table. The
     // hospital module owns a separate `consultations` table keyed by patient_id
-    // — the two workflows never share a table.
+    // — the two workflows never share a table. History shows completed
+    // (signed) consultations only; drafts in progress belong to Clinical Care.
     async getConsultations(clientId, businessId) {
-      return request(`consultation_forms?client_id=eq.${clientId}&business_id=eq.${businessId}&order=consultation_date.desc&select=*`)
+      return request(`consultation_forms?client_id=eq.${clientId}&business_id=eq.${businessId}&status=eq.signed&order=consultation_date.desc&select=*`)
     },
   }
 }

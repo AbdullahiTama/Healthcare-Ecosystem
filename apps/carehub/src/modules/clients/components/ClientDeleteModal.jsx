@@ -9,6 +9,8 @@ export const CLIENT_KEPT_REASONS = {
   linked_records: 'is linked to other client records',
   // A patient with hospital visits (carehub_20270125_hospital_identity_and_workflow).
   hospital: 'has hospital visits',
+  // A patient with a pharmacy clinical record (Patient ID and clinical profile, carehub_20270307_pharmacy_clinical_care).
+  clinical: 'has a clinical record',
 }
 export const clientKeptText = (reasons) => (reasons || []).map((r) => CLIENT_KEPT_REASONS[r] || r).join(', ')
 

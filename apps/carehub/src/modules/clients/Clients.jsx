@@ -3,7 +3,7 @@ import { useKeyboardScanner, fieldSnapshot, restoreField } from '../../hooks/use
 import { Users, UserPlus, DollarSign, Search, Download, Upload, ShoppingCart, Calendar, Landmark, Clipboard, History, Pencil, Trash2, RotateCcw, Wallet } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { clientRepository, isDuplicateError } from './repositories'
-import { PHARMACY_TYPE_LABEL } from '../consultation/PharmacyForm'
+import { CONSULTATION_TYPE_LABEL as PHARMACY_TYPE_LABEL } from '../clinical-care/services/consultationForm'
 import { fmt, todayDate } from '../../lib/utils'
 import { getModulesForType, isManagerRole } from '../../lib/permissions'
 import { theme } from '../../styles/theme'

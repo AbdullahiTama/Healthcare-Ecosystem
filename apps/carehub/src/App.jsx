@@ -6,6 +6,7 @@ import { resolveAccountByEmail, getBusinessById } from './services/supabase'
 import { keepReachableLocation } from './lib/locationSwitch'
 import { clearAllDraftBackups } from './modules/adr/draftBackup'
 import { purgeUnsentReports } from './modules/live-activity/outbox/purge'
+import { clearAllConsultationBackups, hasUnsyncedConsultations } from './modules/clinical-care/services/deviceBackup'
 import AuthProvider from './providers/AuthProvider'
 import BuildUpdateWatcher from './components/layout/BuildUpdateWatcher'
 
@@ -92,16 +93,26 @@ let loggingOut = false
   // `keepUnsentReports` is for the forced sign-out of an expired session: field reports written offline
   // must survive it and send after the next sign-in. A deliberate sign-out (the Sign Out buttons pass a
   // click event, never this option) takes them off a shared device.
+  // Consultation drafts follow the same rule: their device copies (modules/clinical-care/services/deviceBackup.js)
+  // are removed by a deliberate sign-out and kept by a forced one. A copy holding changes that never reached the
+  // database is the only copy of that work, so a deliberate sign-out asks first instead of discarding it silently.
   const logout = async (options) => {
     if (loggingOut) return
+    const forced = !!(options && options.keepUnsentReports === true)
+    if (!forced) {
+      let unsynced = false
+      try { unsynced = hasUnsyncedConsultations() } catch (e) { /* storage unavailable: nothing kept */ }
+      if (unsynced && !window.confirm('A consultation has changes that are saved on this device only (they have not reached your account yet). Signing out deletes them. Sign out anyway?')) return
+    }
     loggingOut = true
     setAuth(null)
     localStorage.removeItem('carehub_auth')
     // ADR draft backups carry full patient/reporter rows: a shared device
     // must not retain them after sign-out. Never throws (logout proceeds).
     try { clearAllDraftBackups() } catch (e) {}
-    if (!(options && options.keepUnsentReports === true)) {
+    if (!forced) {
       try { await purgeUnsentReports() } catch (e) {}
+      try { clearAllConsultationBackups() } catch (e) { /* best effort: sign-out proceeds */ }
     }
     // scope 'local' revokes THIS device's session only. The default ('global')
     // revoked every session of the account, and shops commonly sign several
@@ -121,6 +132,7 @@ let loggingOut = false
     setAgent(null)
     localStorage.removeItem('carehub_agent_auth')
     try { clearAllDraftBackups() } catch (e) {}
+    try { clearAllConsultationBackups() } catch (e) { /* best effort: sign-out proceeds */ }
     try { await purgeUnsentReports() } catch (e) {}
     try { await authClient.auth.signOut({ scope: 'local' }) } catch (e) {}
     window.location.href = '/login'

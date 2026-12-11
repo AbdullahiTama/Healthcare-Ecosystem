@@ -5,6 +5,7 @@
 // never be injected raw).
 
 import { esc } from '../../lib/escape.js'
+import { CONSULTATION_TYPE_LABEL, bmi } from '../clinical-care/services/consultationForm.js'
 export { esc }
 
 // Printed value coercion for the consultation sheet. An absent value renders
@@ -30,8 +31,12 @@ export const section = (title, pairs) => {
   return '<div class="sec"><h3>' + esc(title) + '</h3><table>' + body + '</table></div>'
 }
 
+// Signatures are stored in the record's data, which its author can write. Only a drawn image (a PNG or JPEG data URL)
+// is ever placed in the page; anything else is left out rather than injected into the print window.
+export const isImageDataUrl = (v) => typeof v === 'string' && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v)
+
 export const sig = (dataUrl, name, date) => {
-  if (!dataUrl) return ''
+  if (!isImageDataUrl(dataUrl)) return ''
   return '<div class="sig"><img src="' + dataUrl + '" alt="signature" />' +
     '<div>' + esc(name || '') + (date ? '<br>' + esc(date) : '') + '</div></div>'
 }
@@ -39,7 +44,7 @@ export const sig = (dataUrl, name, date) => {
 // Business logo + name/address/phone header row, shared by both templates.
 export const brandHeader = (brand) => {
   const logo = brand?.logo_url
-    ? '<img src="' + brand.logo_url + '" alt="' + esc(brand.name || '') + '" style="height:44px;max-width:180px;object-fit:contain" onerror="this.style.display=\'none\'" />'
+    ? '<img src="' + esc(brand.logo_url) + '" alt="' + esc(brand.name || '') + '" style="height:44px;max-width:180px;object-fit:contain" onerror="this.style.display=\'none\'" />'
     : ''
   return '<div class="head">' + logo +
     '<div class="txt"><h1>' + esc(brand?.name || '') + '</h1>' +
@@ -172,41 +177,53 @@ export function printConsultation(c, brand) {
 
 // ── PHARMACY (community pharmacy) ────────────────────────────────────────────
 
-export function printPharmacyConsultation(c, brand) {
+const yesNo = (v) => (v === 'yes' ? 'Yes' : v === 'no' ? 'No' : '')
+const when = (iso) => (iso ? new Date(iso).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' }) : '')
+
+// Addenda and corrections made after signing (consultation_form_amendments). The signed record above them is printed
+// exactly as it was signed; these follow it, each with who made it and when.
+export const amendmentsSection = (amendments = []) => {
+  if (!amendments.length) return ''
+  return '<div class="sec"><h3>Addenda and corrections after signing</h3><table>' +
+    amendments.map((a) => '<tr><td class="k">' + esc(a.kind === 'correction' ? 'Correction' : 'Addendum') + '<br><span style="font-weight:400">' +
+      esc([a.author_name, when(a.created_at)].filter(Boolean).join(' · ')) + '</span></td><td>' + t(a.body) +
+      (a.kind === 'correction' && a.reason ? '<br><em>Reason: ' + t(a.reason) + '</em>' : '') + '</td></tr>').join('') +
+    '</table></div>'
+}
+
+// `options.amendments`: the record's addenda and corrections; `options.patientNo`: the patient's Patient ID.
+export function printPharmacyConsultation(c, brand, { amendments = [], patientNo = '' } = {}) {
   const d = parseData(c)
   const g = (k) => d[k] || {}
   const ci = g('client_info'), ty = g('type_of_consultation'), pc = g('presenting_complaint'),
-    mr = g('med_review'), mh = g('medical_history'), al = g('allergies'),
+    mr = g('med_review'), cr = g('chronic_review'), mh = g('medical_history'), al = g('allergies'),
     fe = g('female'), vt = g('vitals'), as = g('assessment'),
-    co = g('consent'), ph = g('pharmacist')
+    co = g('consent'), ph = g('pharmacist'), ch = g('charge')
 
   const prods = recProducts(c)
-  const medRows = Array.isArray(mr.rows) ? mr.rows : []
+  const medRows = Array.isArray(mr.rows) ? mr.rows.filter((r) => r && (r.drug || r.dose || r.frequency)) : []
   const types = ty.selected || []
-
-  const typeLabel = (k) => ({
-    new_symptom_otc: 'New Symptom / OTC Request',
-    medication_review: 'Medication Therapy Review',
-    chronic_disease: 'Chronic Disease Monitoring',
-    other: 'Other',
-  }[k] || k)
+  const body = bmi(ci.weight, ci.height)
+  const pregnancyLabel = fe.breastfeeding === undefined ? 'Pregnant / Breastfeeding' : 'Pregnant'
+  const signedBy = c.signed_by_name || c.provider_name || ''
 
   const html =
     '<html><head><title>Pharmacy consultation record for ' + esc(c.client_name || '') + '</title>' +
     '<style>' + STYLE + '</style></head><body>' +
     brandHeader(brand) +
-    '<h2>Pharmacy Consultation Form</h2>' +
-    '<div class="meta">Client: <strong>' + esc(c.client_name || '') + '</strong> · Date: ' + esc(c.consultation_date || 'Not recorded') + ' · Pharmacist: ' + esc(c.provider_name || 'Not recorded') + '</div>' +
+    '<h2>Pharmacy Consultation Record</h2>' +
+    '<div class="meta">Patient: <strong>' + esc(c.client_name || '') + '</strong>' + (patientNo ? ' · Patient ID: <strong>' + esc(patientNo) + '</strong>' : '') +
+    ' · Date: ' + esc(c.consultation_date || 'Not recorded') + ' · Pharmacist: ' + esc(c.provider_name || 'Not recorded') + '</div>' +
 
-    section('Client Information', [
-      ['Full Name', ci.full_name], ['Date of Birth', ci.dob], ['Age', ci.age],
+    section('Patient Information', [
+      ['Full Name', ci.full_name], ['Date of Birth', ci.dob], ['Age', ci.age], ['Sex', ci.gender],
       ['Phone', ci.phone], ['Email', ci.email], ['Address', ci.address],
-      ['Occupation', ci.occupation], ['Weight', ci.weight], ['Blood Group', ci.blood_group],
-      ['Date', ci.date],
+      ['Occupation', ci.occupation], ['Weight (kg)', ci.weight], ['Height (cm)', ci.height],
+      ['BMI', body ? body.value + ' (' + body.band + ')' : ''], ['Blood Group', ci.blood_group],
     ]) +
     section('Type of Consultation', [
-      ['Type', types.map(typeLabel)],
-      ['Other (specify)', ty.other_text],
+      ['Type', types.map((k) => CONSULTATION_TYPE_LABEL[k] || k)],
+      ['Service provided', ty.other_text],
     ]) +
     section('Presenting Complaint', [
       ['Symptom(s) described', pc.symptom], ['Duration', pc.duration],
@@ -214,7 +231,7 @@ export function printPharmacyConsultation(c, brand) {
       ['Self-treatment already tried', pc.self_treatment],
       ['Red-flag check', pc.red_flags],
     ]) +
-    '<div class="sec"><h3>Medication Therapy Review</h3>' +
+    '<div class="sec"><h3>Current Medications</h3>' +
     (medRows.length
       ? '<table><tr style="background:#f1f5f9"><td style="font-weight:700">Drug</td><td style="font-weight:700">Dose</td><td style="font-weight:700">Frequency</td><td style="font-weight:700">Prescriber</td><td style="font-weight:700">Indication</td><td style="font-weight:700">Start</td><td style="font-weight:700">Adherence</td></tr>' +
         medRows.map(r => '<tr><td>' + t(r.drug) + '</td><td>' + t(r.dose) + '</td><td>' + t(r.frequency) + '</td><td>' + t(r.prescriber) + '</td><td>' + t(r.indication) + '</td><td>' + t(r.start_date) + '</td><td>' + t(r.adherence) + '</td></tr>').join('') +
@@ -222,30 +239,36 @@ export function printPharmacyConsultation(c, brand) {
       : '<p class="none">None recorded</p>') +
     '</div>' +
     section('Medication Review Notes', [
-      ['Issues reported', mr.issues],
+      ['Medication-related problems', mr.issues],
       ['Drug interaction / duplication check', mr.interactions],
     ]) +
-    section('Medical History', [
-      ['Conditions', mh.selected], ['Other', mh.other],
+    section('Chronic Disease Review', [
+      ['Conditions reviewed', cr.conditions], ['Control', cr.control], ['Monitoring results', cr.readings],
+      ['Adherence', cr.adherence], ['Lifestyle advice', cr.lifestyle], ['Care plan', cr.plan],
+    ]) +
+    section('Medical and Surgical History', [
+      ['Conditions', mh.selected], ['Other', mh.other], ['Surgical history', mh.surgical],
     ]) +
     section('Allergies', [
-      ['None on file', al.none_on_file ? 'Yes' : ''],
+      ['No known allergies', al.none_on_file ? 'Yes' : ''],
       ['Drug allergies', al.drug_allergies], ['Food allergies', al.food_allergies],
       ['Other allergies', al.other_allergies],
     ]) +
-    section('For Female Clients', [
-      ['Pregnant / Breastfeeding', fe.pregnant === 'yes' ? 'Yes' : fe.pregnant === 'no' ? 'No' : ''],
+    section('Pregnancy and Breastfeeding', [
+      [pregnancyLabel, yesNo(fe.pregnant)], ['Breastfeeding', yesNo(fe.breastfeeding)],
     ]) +
-    section('Vitals', [
+    section('Vital Signs', [
       ['Blood Pressure', vt.bp], ['Blood Glucose (RBS/FBS)', vt.glucose],
-      ['Temperature', vt.temp], ['Pulse', vt.pulse],
+      ['Temperature', vt.temp], ['Pulse', vt.pulse], ['Respiratory Rate', vt.resp_rate],
+      ['Oxygen Saturation', vt.spo2 ? vt.spo2 + (String(vt.spo2).includes('%') ? '' : '%') : ''],
     ]) +
-    section('Pharmacist Assessment & Outcome', [
+    section('Assessment and Plan', [
       ['Assessment / problem identified', as.problem],
       ['Recommendation type', as.recommendation_type],
-      ['Counseling points given', as.counseling],
-      ['Referral', as.referral_yesno === 'yes' ? 'Yes: ' + t(as.referral_reason) : as.referral_yesno === 'no' ? 'No' : ''],
-      ['Follow-up needed', as.followup_yesno === 'yes' ? 'Yes: ' + t(as.followup_date) : as.followup_yesno === 'no' ? 'No' : ''],
+      ['Treatment provided', as.treatment_provided],
+      ['Counselling points given', as.counseling],
+      ['Referral', as.referral_yesno === 'yes' ? ['Yes', as.referral_to && 'to ' + as.referral_to, as.referral_reason].filter(Boolean).join(': ') : yesNo(as.referral_yesno)],
+      ['Follow-up', as.followup_yesno === 'yes' ? ['Yes', as.followup_date, as.followup_plan].filter(Boolean).join(': ') : yesNo(as.followup_yesno)],
     ]) +
     '<div class="sec"><h3>Products Recommended / Dispensed</h3>' +
     (prods.length
@@ -254,15 +277,21 @@ export function printPharmacyConsultation(c, brand) {
         '</table>'
       : '<p class="none">None recorded</p>') +
     '</div>' +
+    (ch.enabled ? section('Charges', [
+      ['Consultation fee', ch.fee_product_name ? ch.fee_product_name + ' · NGN ' + Number(ch.fee_amount || 0).toLocaleString() : ''],
+      ['Sale total', ch.sale_total ? 'NGN ' + Number(ch.sale_total).toLocaleString() : ''],
+    ]) : '') +
 
     '<div class="sec"><h3>Consent</h3><table>' +
-    row('I consent to this consultation and counseling and confirm the information above is accurate.', co.agreed ? 'Yes' : '', '') +
+    row('The patient consented to this consultation and counselling and confirmed the information above is accurate.', co.agreed ? 'Yes' : '', '') +
     '</table></div>' +
     '<div class="sigs">' +
-    '<div class="col"><div class="sec" style="margin-top:0"><h3>Client Signature</h3></div>' + sig(co.signature, ci.full_name, co.date) + '</div>' +
+    '<div class="col"><div class="sec" style="margin-top:0"><h3>Patient Signature</h3></div>' + sig(co.signature, ci.full_name || c.client_name, co.date) + '</div>' +
     '<div class="col"><div class="sec" style="margin-top:0"><h3>Pharmacist</h3></div>' + sig(ph.signature, ph.name, c.consultation_date) +
-    (ph.license ? '<div class="sig" style="margin-top:8px"><div>PCN License No: ' + esc(ph.license) + '</div></div>' : '') + '</div>' +
+    (ph.license ? '<div class="sig" style="margin-top:8px"><div>PCN Licence No: ' + esc(ph.license) + '</div></div>' : '') + '</div>' +
     '</div>' +
+    (signedBy ? '<div class="meta">Completed and signed by ' + esc(signedBy) + (c.signed_at ? ' on ' + esc(when(c.signed_at)) : '') + '.</div>' : '') +
+    amendmentsSection(amendments) +
 
     '<div class="foot">Generated by CareHub · ' + new Date().toLocaleDateString('en-NG', { dateStyle: 'medium' }) + '</div>' +
     '<script>window.onload = function(){ window.print() }</script>' +

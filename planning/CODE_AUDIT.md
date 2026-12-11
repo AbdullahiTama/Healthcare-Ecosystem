@@ -118,6 +118,8 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A103 | High (gate) / Low (reach) | Dependencies (CareFind, CareHub) | GHSA-2756-j7rr-9464 (Zip Slip, file write outside the target folder in `unzipper` <= 0.12.3) was published against `unzipper` 0.10.14, pulled in by `exceljs` 4.4.0 (its latest release, which still requires `unzipper ^0.10.11`). The audit gate failed both apps' CI on `main` on 2026-12-09. Reach is low: the flaw is in unzipper's extract-to-disk path, `exceljs` uses unzipper only in its streaming reader, and both apps read uploads with `xlsx.load` (JSZip) | **Fixed 2026-12-09** (`fix/unzipper-advisory`): npm `overrides` pins `unzipper ^0.12.5` (patched) in both apps; only unzipper's own dependency tree changed in the lockfiles. Checked: both audit gates pass; `xlsx.load` and the streaming `WorkbookReader` round-trip a workbook on 0.12.5; spreadsheet tests pass (CareFind 138, CareHub 1,266); both builds pass. Remove the override once `exceljs` ships a release on a patched unzipper |
 | A104 | High | CareHub Messages (attachments) | Bucket `message-files` is public with no size or type limit; its storage policies let anon and authenticated INSERT anything and SELECT (list) every object. Anyone with the public key, signed out included, can list and download every business's mailbox attachments and use the bucket as free file hosting. Live contents 2026-12-09: 1 object (2.3 MB, 2026-07-13). The mailbox tables also grant TRUNCATE to anon and authenticated (not reachable through PostgREST). Found 2026-12-09 while reviewing A63 | Open: migration `carehub_20270306_message_files_bucket_hardening` written, **not applied** (signed-in uploads only, no listing, 25 MB, TRUNCATE revoked; stored public links keep working). Needs the owner's go-ahead. Follow-up: make the bucket private and show attachments through `sbSignUrl()`. See §A63 |
 | A105 | High | CareHub plan reminders (email) | No subscription-expiry reminder has ever been delivered from the outbox. `apps/carefind/api/cron/check-subscription-expiry.js` inserted rows with `app` but no `event_key`, and `guard_email_outbox_quarantine()` parks such rows (`legacy_mapping_unproven`, `next_retry_at = infinity`). Live 2026-12-09: 77 `subscription_expiry` rows pending, 0 attempts, created 2026-10-31 to 2026-12-08 (74 carehub, 3 with no app); no other template is parked. Owners were not warned before expiry, grace or restriction. Found 2026-12-09 while preparing the launch checklist | **Fixed in code 2026-12-09:** the cron sets `event_key: 'subscription_expiry'`; test in `checkSubscriptionExpiry.test.js` fails without it. Takes effect at the first daily run after deploy. Open: owner decision on the 77 parked rows (leave parked is recommended: stale stages; a business now in grace or restricted gets its next stage's reminder only). See Plan-Limits-and-Expiry.md |
+| A106 | Medium | CareHub pharmacy clinical records (access) | A pharmacy has no clinical role model in the database: every member of the business, cashiers included, can read every patient's consultations and clinical profile (policies are by business membership). The hospital has one (`hospital_my_access`, service activation and clinical roles). Read from the live catalog 2026-12-11 | Open: proposal in §2 A106. Not widened by Clinical Care A1 (carehub_20270307 keeps reads exactly as they were). Needs an owner decision on which roles read clinical records |
+| A107 | Medium | CareHub consultation records (integrity) | `consultation_forms` had one `FOR ALL` policy for every member and no trigger: any member could rewrite or delete a completed consultation through the API, unrecorded; anon and authenticated held every privilege, TRUNCATE included. Consultations lived only in React state until the final Save, so leaving the form lost them. Read from the live catalog 2026-12-11 (8 rows, 3 pharmacy) | **Fixed in code 2026-12-11**, migration `carehub_20270307_pharmacy_clinical_care` **not applied** (needs the owner's go-ahead; release order migration → probe → app): drafts private to their author with revisions, signed records fixed, signer stamped from the account, amendments append-only and audited, anon revoked. 32 PGlite tests, 10 mutations caught. See Pharmacy-Clinical-Care.md |
 
 ## 2. Items
 
@@ -1033,6 +1035,33 @@ decided, the Owner; INSERT with `sender_staff_id` and `sender_name` set by a tri
 `current_staff_id_for_business(business_id)`; read receipts through a SECURITY DEFINER function limited to the caller's
 own recipient row; no client UPDATE of message text and no client DELETE. The repository (`apps/carehub/src/modules/messages/repositories/index.js`)
 needs no change for reads, since its queries are already business-scoped and RLS narrows them; `send()` stops sending the sender fields.
+
+### A106 and A107. Pharmacy clinical records: who reads them, and who could change them (Medium) — A107 fixed in code, A106 open
+
+**A107 (fixed in code 2026-12-11, migration not applied).** Before: `consultation_forms` had one policy, "consultation
+forms of own business", `FOR ALL` for `current_business_ids()` or `is_platform_admin()`, and no trigger. Any member could
+PATCH or DELETE a completed consultation through the API with no trace, and nothing was saved until the final Save.
+`carehub_20270307_pharmacy_clinical_care` adds the draft/signed lifecycle (revisions, author-only drafts, signing through
+`sign_consultation_form`, append-only amendments, audit) and revokes anon; the skincare form's plain insert is still a
+completed form. Tests: `apps/carefind/src/test/clinical-care/pharmacyClinicalCare.db.test.js` (32; ten mutations caught).
+Also removed: five unused helpers in `src/services/supabase.js` that read and patched `consultation_forms` unscoped.
+Close when the migration is applied and probed live.
+
+**A106 (open, needs an owner decision).** Who may read clinical records at a pharmacy is still "every member of the
+business". Proposal, following the hospital model:
+
+1. A `clinical` permission on roles (preset: Owner, Pharmacist; custom roles opt in in Staff → Roles), exposed by a
+   SECURITY DEFINER `pharmacy_my_clinical_access(business)` the app reads, as `hospital_my_access` is read.
+2. SELECT on `consultation_forms` (pharmacy rows), `pharmacy_patient_profiles` and `consultation_form_amendments`
+   limited to members with that permission; drafts stay author-only.
+3. The `consultation` module (Clinical Care) shown only to those members; POS keeps reading the latest signed
+   consultation's recommended products through a narrow function, not the whole record.
+4. Clinical record views audited (who opened which patient's record), as Hospital Phase 3 does.
+
+Decision needed: which preset roles read clinical records (today the Owner, Manager and Pharmacist presets have the
+`consultation` module, as do Therapist and Doctor; Receptionist and Cashier do not, but their members can still read
+the rows through the API), and whether the
+Owner always does.
 
 ## 3. Open items recorded in other audits
 

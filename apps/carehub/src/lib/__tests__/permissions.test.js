@@ -264,6 +264,15 @@ describe('module registry (business type → modules)', () => {
     expect(tuple('laboratory')[2]).toBe('Clients')
   })
 
+  it('presents the consultation module as Clinical Care at pharmacies only, under the same id roles already grant', () => {
+    const tuple = (type) => getModulesForType(type).find(([id]) => id === 'consultation')
+    expect(tuple('pharmacy')[2]).toBe('Clinical Care')
+    expect(tuple('skincare')[2]).toBe('Consultations')
+    expect(tuple('clinic')[2]).toBe('Consultations')
+    // A pharmacist's preset grant still reaches it.
+    expect(getNavItems('Pharmacist', 'pharmacy').map(([id, , label]) => [id, label])).toContainEqual(['consultation', 'Clinical Care'])
+  })
+
   it('produces the same nav tuples the legacy exported lists carried', () => {
     // Spot-check that the derived exports still match the pre-registry shapes.
     // Counts reflect wallet + mastercatalog + ecommerce + transfers being ALL_TYPES (added after initial registry) + discovery for enterprise + pv-tracker for enterprise.
@@ -479,6 +488,14 @@ describe('reports hub (EXPERIENCE.md §2 tab taxonomy)', () => {
     expect(isModuleActive('adr-reports', '/dashboard/reports/financial')).toBe(false)
     expect(isModuleActive('pos', '/dashboard/pos')).toBe(true)
     expect(isModuleActive('pos', '/dashboard/reports/financial')).toBe(false)
+  })
+
+  it('keeps Clinical Care active on every one of its sections', () => {
+    expect(isModuleActive('consultation', '/dashboard/consultation')).toBe(true)
+    expect(isModuleActive('consultation', '/dashboard/consultation/patients')).toBe(true)
+    expect(isModuleActive('consultation', '/dashboard/consultation/new')).toBe(true)
+    expect(isModuleActive('consultation', '/dashboard/consultations')).toBe(false)
+    expect(isModuleActive('clients', '/dashboard/consultation/patients')).toBe(false)
   })
 })
 

@@ -75,6 +75,7 @@ const ProceduresWorkspace = lazy(() => import('../../modules/hospital/extended/P
 const ReferralsWorkspace = lazy(() => import('../../modules/hospital/extended/ReferralsWorkspace'))
 const ChronicCareWorkspace = lazy(() => import('../../modules/hospital/extended/ChronicCareWorkspace'))
 const Consultation = lazy(() => import('../../modules/consultation/Consultation'))
+const ClinicalCare = lazy(() => import('../../modules/clinical-care/ClinicalCare'))
 const Overview = lazy(() => import('../../modules/overview/Overview'))
 const AdrReportPage = lazy(() => import('../../modules/adr/AdrReportPage'))
 const PvTracker = lazy(() => import('../../modules/adr/PvTracker'))
@@ -284,7 +285,15 @@ function BusinessDashboardContent() {
               <Route path='inventory' element={guard('inventory', <><TopBar title='Stock Management' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><StockManagement {...pageProps} /></div></>)} />
               <Route path='clients' element={guard('clients', <><TopBar title={brand?.business_type === 'hospital' ? 'Patients' : 'Clients'} brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Clients {...pageProps} /></div></>)} />
               <Route path='appointments' element={guard('appointments', <><TopBar title='Appointments' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Appointments {...pageProps} /></div></>)} />
-              <Route path='consultation' element={guard('consultation', <><TopBar title='Consultations' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Consultation {...pageProps} /></div></>)} />
+              {/* Pharmacies: Clinical Care, with its sections under consultation/<section>. Other verticals keep Consultations. */}
+              {bType === 'pharmacy' ? (
+                <>
+                  <Route path='consultation' element={guard('consultation', <ClinicalCare {...pageProps} staffId={staffUser?.id || null} />)} />
+                  <Route path='consultation/:section' element={guard('consultation', <><TopBar title='Clinical Care' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><ClinicalCare {...pageProps} staffId={staffUser?.id || null} /></div></>)} />
+                </>
+              ) : (
+                <Route path='consultation' element={guard('consultation', <><TopBar title='Consultations' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Consultation {...pageProps} /></div></>)} />
+              )}
               <Route path='expenses' element={guard('expenses', <><TopBar title='Expenses' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Expenses {...pageProps} /></div></>)} />
               <Route path='debts' element={guard('debts', <><TopBar title='Debts' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Debts {...pageProps} /></div></>)} />
               <Route path='wallet' element={guard('wallet', <><TopBar title='Wallet' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Wallet {...pageProps} /></div></>)} />

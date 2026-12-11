@@ -141,7 +141,7 @@ describe('clientRepository', () => {
     ['getSales', 'sales', { created_at: '2026-01-01' }],
     ['getAppointments', 'appointments', { date: '2026-01-01' }],
     ['getDebts', 'debts', { created_at: '2026-01-01' }],
-    ['getConsultations', 'consultation_forms', { consultation_date: '2026-01-01' }],
+    ['getConsultations', 'consultation_forms', { consultation_date: '2026-01-01', status: 'signed' }],
   ]
 
   history.forEach(([method, table, extra]) => {

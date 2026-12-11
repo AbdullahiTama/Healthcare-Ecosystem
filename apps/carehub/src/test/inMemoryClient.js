@@ -159,8 +159,10 @@ export function createInMemoryClient(seed = {}) {
       return options.prefer === 'return=minimal' ? [] : affected.map((r) => ({ ...r }))
     }
     if (method === 'DELETE') {
+      // As PostgREST: the deleted rows come back only with return=representation.
+      const removed = db[table].filter((r) => matches(r, params))
       db[table] = db[table].filter((r) => !matches(r, params))
-      return []
+      return String(options.prefer || '').includes('return=representation') ? removed.map((r) => ({ ...r })) : []
     }
     throw new Error('unsupported method ' + method)
   }

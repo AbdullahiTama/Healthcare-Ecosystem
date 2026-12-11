@@ -359,7 +359,10 @@ export const MODULES = {
   transfers: { label: 'Stock Transfers', icon: ArrowLeftRight, types: ALL_TYPES, section: 'operations' },
   clients: { label: 'Clients', icon: Users, types: ALL_TYPES, labelByType: { hospital: 'Patients', clinic: 'Patients' }, section: 'patients' },
   appointments: { label: 'Appointments', icon: Calendar, types: RETAIL_TYPES, section: 'operations' },
-  consultation: { label: 'Consultations', icon: Clipboard, types: CONSULT_TYPES, section: 'operations' },
+  // At a pharmacy the module is Clinical Care (modules/clinical-care): patient records, consultations that save
+  // themselves as drafts until signed, and the clinical sections. The id stays `consultation`, which roles and custom
+  // permissions already grant.
+  consultation: { label: 'Consultations', icon: Clipboard, types: CONSULT_TYPES, labelByType: { pharmacy: 'Clinical Care' }, section: 'operations' },
   expenses: { label: 'Expenses', icon: Receipt, types: ALL_TYPES, section: 'finance' },
   debts: { label: 'Debts', icon: Landmark, types: ALL_TYPES, section: 'finance' },
   purchases: { label: 'Purchases', icon: Truck, types: ALL_TYPES, section: 'operations' },
@@ -664,6 +667,10 @@ export function isModuleActive(id, pathname) {
   }
   if (id === 'pv-tracker') {
     return pathname.startsWith('/dashboard/reports/pv-tracker')
+  }
+  // Clinical Care's sections live under /dashboard/consultation/<section>.
+  if (id === 'consultation') {
+    return pathname === '/dashboard/consultation' || pathname.startsWith('/dashboard/consultation/')
   }
   return pathname.split('/').pop() === id
 }

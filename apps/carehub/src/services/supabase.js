@@ -381,31 +381,13 @@ export async function searchClients(businessId, query) {
 // once Clients.jsx migrated, so they were removed rather than left as unscoped
 // reads waiting to be reused.
 
-// CONSULTATIONS (skincare & pharmacy forms — 20260803_consultation_forms.sql).
-// One shared table `consultation_forms`, discriminated by consultation_type —
-// the hospital module owns `consultations` (patient_id-linked), so the two
-// workflows never share a table.
-// Filters are server-side; `query` matches the client-name snapshot.
-export async function getConsultations(businessId, filters = {}) {
-  let query = 'consultation_forms?business_id=eq.' + businessId + '&order=consultation_date.desc&select=*'
-  if (filters.clientId) query += '&client_id=eq.' + filters.clientId
-  if (filters.type) query += '&consultation_type=eq.' + filters.type
-  if (filters.query) query += '&client_name=ilike.*' + encodeURIComponent(filters.query) + '*'
-  if (filters.from) query += '&consultation_date=gte.' + filters.from
-  if (filters.to) query += '&consultation_date=lte.' + filters.to
-  return sbFetch(query)
-}
-// Kept (unlike its sales/appointments/debts siblings) because getLatestConsultation
-// below still wraps it for POS. Both filter on client_id alone — POS only ever
-// passes an id from its own business-scoped client list, so it is not a live
-// leak, but it should take a businessId when POS adopts the repository seam.
-export async function getConsultationsByClient(clientId) { return sbFetch('consultation_forms?client_id=eq.' + clientId + '&order=consultation_date.desc&select=*') }
-export async function getLatestConsultation(clientId) {
-  const data = await getConsultationsByClient(clientId)
-  return Array.isArray(data) && data.length ? data[0] : null
-}
-export async function addConsultation(data) { return sbFetch('consultation_forms', { method: 'POST', body: JSON.stringify(data) }) }
-export async function updateConsultation(id, data) { return sbFetch('consultation_forms?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(data), prefer: 'return=minimal' }) }
+// CONSULTATIONS (consultation_forms) are read and written only through
+// modules/consultation/repositories: since carehub_20270307 a form is a draft
+// (private to its author, saved by save_consultation_draft) or signed
+// (immutable, amended by addendum/correction), and the repository applies those
+// rules. The unscoped helpers that used to live here had no callers left and
+// would have mixed drafts into history or patched signed records, so they were
+// removed rather than left waiting to be reused.
 
 // DEMAND (out-of-stock book, customer requests, requisitions) lives in
 // modules/demand/repositories (demandRepository): edits and deletes go through

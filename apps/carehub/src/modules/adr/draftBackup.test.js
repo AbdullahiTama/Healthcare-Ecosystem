@@ -1,18 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { createDraftBackup, buildDraftSnapshot, isStale, scopeFor, DRAFT_BACKUP_TTL_MS, pruneExpired, clearAllDraftBackups } from './draftBackup.js'
-
 // Minimal in-memory storage the module accepts via injection.
-function memoryStorage() {
-  const map = new Map()
-  const storage = {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => map.set(k, String(v)),
-    removeItem: (k) => map.delete(k),
-  }
-  storage.key = (i) => [...map.keys()][i] ?? null
-  Object.defineProperty(storage, 'length', { get: () => map.size })
-  return storage
-}
+import { memoryStorage } from '../../test/memoryStorage.js'
+
 
 describe('draftBackup', () => {
   it('saves and loads a draft under the report- and scope-qualified key', () => {
