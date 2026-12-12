@@ -1,7 +1,8 @@
 # Pharmacy Clinical Care
 
-Status: phase **A1 released 2026-12-11**; phase **A2 built 2026-12-12, its migration not yet applied** (§9, which
-says what must happen before it is released). A1's database part,
+Status: phase **A1 released 2026-12-11**; phase **A2 released 2026-12-12** (§9: migration
+`carehub_20270309_pharmacy_vitals_follow_ups` applied with the owner's go-ahead as version 20261212074012, probed live
+and rolled back, then the app pushed). A1's database part,
 `supabase/migrations/carehub_20270307_pharmacy_clinical_care.sql`, was applied with the owner's go-ahead (version
 20261211194205) and probed live, rolled back, with every check as expected
 (`scripts/db-tests/pharmacy-clinical-care-live-rollback-probe.sql`); then the app was pushed to `main`, which deploys
@@ -32,7 +33,7 @@ Each phase ships with its migration, tests and documentation, and leaves the mod
 | Phase | Items | Content |
 |---|---|---|
 | **A1 (released 2026-12-11)** | 1, 2, 3, 4 | Clinical Care module with its eight sections; Patient Records (search by name, phone, Patient ID; one permanent clinical profile; chronological history); the upgraded consultation form; automatic saving and draft recovery in the database; signing; addenda and corrections; Clinical Reports register with print/PDF. |
-| **A2 (built 2026-12-12, §9)** | 5, 6 | Vital Signs Monitoring (readings over time from consultations, follow-ups and stand-alone monitoring visits; trends and graphs; out-of-range flags); Follow-ups and Appointments (from the follow-up a consultation sets or scheduled directly; upcoming, overdue, missed, completed; attendance, findings, progress, outcome; the next follow-up in the same step; reminders in the app). |
+| **A2 (released 2026-12-12, §9)** | 5, 6 | Vital Signs Monitoring (readings over time from consultations, follow-ups and stand-alone monitoring visits; trends and graphs; out-of-range flags); Follow-ups and Appointments (from the follow-up a consultation sets or scheduled directly; upcoming, overdue, missed, completed; attendance, findings, progress, outcome; the next follow-up in the same step; reminders in the app). |
 | A3 | 7 | Treatment programmes with per-session records: attending staff full name mandatory, flexible durations, statuses Scheduled / Completed / Missed / Delayed / Withheld / Cancelled, history never overwritten. |
 | A4 | 8, 9 | Medication Management (history, start/stop/modify with reasons, reconciliation, ADRs linked to Pharmacovigilance, drug-related problems, interventions); Chronic Disease Management (care plans, targets, reviews). |
 | A5 | 10 | Clinical reports by period, condition and service, with export; joins Part D's Save / Print / Share chooser and print preview. |
@@ -209,11 +210,23 @@ Drafts are unfinished clinical work: decide with the pharmacies before dropping 
 
 ## 9. Phase A2: Vital Signs Monitoring, Follow-ups and Appointments (items 5 and 6)
 
-Status: **built 2026-12-12; migration not yet applied.**
-`supabase/migrations/carehub_20270309_pharmacy_vitals_follow_ups.sql` needs the owner's go-ahead. It must be applied,
-and its rolled-back live probe run (`scripts/db-tests/pharmacy-vitals-follow-ups-live-rollback-probe.sql`), before the
-app reaches `main`. The reason: the Vital Signs and Follow-ups screens call functions the migration creates, and the
-consultation form sends vital-sign and follow-up fields that only the A2 `sign_consultation_form` checks and records.
+Status: **released 2026-12-12.** In this order, because the Vital Signs and Follow-ups screens call functions the
+migration creates, and the consultation form sends vital-sign and follow-up fields that only the A2
+`sign_consultation_form` checks and records:
+
+1. A read-only pre-flight on the live database: the two functions the migration redefines were unchanged since it was
+   written (md5 in its header), and none of its tables or functions existed.
+2. `supabase/migrations/carehub_20270309_pharmacy_vitals_follow_ups.sql` applied with the owner's go-ahead, as
+   version 20261212074012.
+3. Verified: all 23 function bodies on the live database identical to the file (md5 of each body, compared with the
+   same file applied in PGlite); execute rights, policies, triggers and row-level security as written. The backfill
+   made the 2 follow-ups the signed consultations set (due 2026-12-05 and 2026-12-09, both now overdue) and 2
+   consultation sessions (blood pressure 108/62, pulse and temperature; "First: Before Quantum: 193/109" left as
+   text), with no Patient ID and no audit rows.
+4. The rolled-back live probe (`scripts/db-tests/pharmacy-vitals-follow-ups-live-rollback-probe.sql`): 35 checks as
+   the QA pharmacy's owner, an outsider and anon, every one as expected; afterwards nothing was kept.
+5. The app pushed to `main`, which deploys it.
+
 The plan was written here before implementation (2026-12-11). This section is now the record, corrected where the
 build differs from the plan.
 
@@ -363,6 +376,10 @@ The migration header is the reference: policies, guard rules, error codes, rollb
   widely than clinical values should be. The probe checks this.
 - **Nothing is kept on the device.** If a save fails, the form stays open with what was typed, and the error says why.
 - **No new exposure:** the call link uses the phone number members already see in Clients. No secrets are involved.
+- **Known limits.** `service_role` (the server key, never in the app) keeps Supabase's default privileges on the new
+  tables, as on every table; the guard triggers stop its UPDATE and DELETE, but TRUNCATE does not fire row triggers.
+  The Supabase security advisor lists the six write functions as executable by signed-in users: by design, since
+  each checks membership itself; the internal helpers are not executable by API roles and are not listed.
 
 ### Files
 
@@ -386,7 +403,7 @@ The migration header is the reference: policies, guard rules, error codes, rollb
 | `clinical-care/__tests__/clinicalRecordsRepository.test.js` (7) | Reads scoped to the business, pages, and writes only through the functions with the ids the form chose |
 | `clinical-care/__tests__/services.test.js` (26, +3) | `signingProblem` mirrors `CONSULT_INVALID`, the follow-up date before the visit, old free text never checked |
 | `clinical-care/__tests__/ClinicalCare.test.jsx` (30, +14) | Record readings (latest, flag, trend); refusals before sending; entered in error; chart read by keyboard; recent visits. Consultation BP entry and the follow-up message; signing blocked by an impossible vital or an early follow-up date, with nothing charged. Due today and overdue; outcome with readings and next; missed rules; reschedule and cancel; schedule by search with a linked consultation; load error and retry; patient record cards. Mutation-checked: no check before signing, no check in Record readings, "did not attend" always offered, errors never revealed on Save, a dead ArrowLeft. Each was caught. |
-| `scripts/db-tests/pharmacy-vitals-follow-ups-live-rollback-probe.sql` (35 checks) | Run 2026-12-12 on PGlite with both migrations (QA ids swapped in): every check as expected. **To be run live after the migration is applied**, as the QA pharmacy's owner, an outsider and anon, rolled back. The expected results are in its header. |
+| `scripts/db-tests/pharmacy-vitals-follow-ups-live-rollback-probe.sql` (35 checks; live, rolled back; run 2026-12-12) | As the QA pharmacy's owner, an outsider and anon: recording, replay and conflict, impossible values and times, readings unchangeable, void with reason and once, Patient ID, schedule, replay, conflict, not-yet-due, reschedule, attended with readings and next, closed final, signing refused for an impossible vital and a missing follow-up date then signed with both recorded, `delete_clients` keeping the patient, audit without clinical text, outsider and anon refused. Every check as expected (also run first on PGlite with both migrations); nothing was kept. Results are in the script's header. |
 
 Full CareHub suite on the A2 commit: 459 files, 4,806 tests, all passing (before A2: 456 files, 4,725). The build
 passes. Lint adds no warnings. The screens were checked in a browser at 1,100 px and 390 px with fake data, with no

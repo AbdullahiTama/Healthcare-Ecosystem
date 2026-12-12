@@ -7,8 +7,13 @@
 -- Tests: apps/carefind/src/test/clinical-care/pharmacyVitalsFollowUps.db.test.js (PGlite, on top of carehub_20270307)
 -- Needs: carehub_20270307_pharmacy_clinical_care (applied 2026-12-11 as version 20261211194205).
 --
--- Status: NOT YET APPLIED. Needs the owner's go-ahead. Apply before the app that uses it (the app's Vital Signs and
---   Follow-ups screens call the functions created here, and its consultation form sends the new vital-sign fields).
+-- Status: APPLIED 2026-12-12 as version 20261212074012 with the owner's go-ahead, before the app that uses it (the
+--   app's Vital Signs and Follow-ups screens call the functions created here, and its consultation form sends the new
+--   vital-sign fields). Read-only pre-flight first: both md5s below unchanged, none of the new objects present.
+--   Verified after applying: all 23 function bodies identical to this file (md5 of prosrc, compared with PGlite);
+--   execute rights, policies, triggers and RLS as written; backfill made 2 follow-ups (due 2026-12-05 and 2026-12-09)
+--   and 2 consultation sessions (5 readings), no Patient ID, no audit rows. Probed live the same day, rolled back:
+--   35 checks, every one as expected, nothing kept (results in the probe script's header).
 --
 -- Written against the live catalog read 2026-12-11 (read-only):
 -- * None of the tables or functions created here exist.

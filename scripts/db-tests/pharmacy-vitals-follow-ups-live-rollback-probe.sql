@@ -7,6 +7,12 @@
 -- Staff cannot be added to the QA pharmacy (its plan has expired), and the probe does not bypass that guard: the
 -- member checks run as the owner, the outsider checks as an account that belongs to no business.
 --
+-- Run 2026-12-12 on the live database, right after the migration was applied (version 20261212074012): every
+-- result below came back as expected (07, 08 and 22 as 42501: authenticated holds no UPDATE or DELETE on the tables,
+-- and the guard triggers stand behind that); audit actions follow_up.attended, follow_up.rescheduled,
+-- follow_up.scheduled, vitals.recorded, vitals.voided with no clinical text. Afterwards: no probe patient, and the
+-- table counts unchanged (2 sessions, 5 readings, 2 follow-ups, 0 profiles, 8 consultations, 0 audit rows).
+--
 -- Expected:
 --   01 recorded {readings 2, replayed false, staff stamped}  02 replay → replayed true  03 same id, other values → VITALS_CONFLICT
 --   04 pulse 760 → VITALS_INVALID  05 future time → VITALS_INVALID  06 80/120 → VITALS_INVALID
