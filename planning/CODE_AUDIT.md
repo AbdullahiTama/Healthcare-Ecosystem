@@ -120,6 +120,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A105 | High | CareHub plan reminders (email) | No subscription-expiry reminder has ever been delivered from the outbox. `apps/carefind/api/cron/check-subscription-expiry.js` inserted rows with `app` but no `event_key`, and `guard_email_outbox_quarantine()` parks such rows (`legacy_mapping_unproven`, `next_retry_at = infinity`). Live 2026-12-09: 77 `subscription_expiry` rows pending, 0 attempts, created 2026-10-31 to 2026-12-08 (74 carehub, 3 with no app); no other template is parked. Owners were not warned before expiry, grace or restriction. Found 2026-12-09 while preparing the launch checklist | **Fixed in code 2026-12-09:** the cron sets `event_key: 'subscription_expiry'`; test in `checkSubscriptionExpiry.test.js` fails without it. Takes effect at the first daily run after deploy. Open: owner decision on the 77 parked rows (leave parked is recommended: stale stages; a business now in grace or restricted gets its next stage's reminder only). See Plan-Limits-and-Expiry.md |
 | A106 | Medium | CareHub pharmacy clinical records (access) | A pharmacy has no clinical role model in the database: every member of the business, cashiers included, can read every patient's consultations and clinical profile (policies are by business membership). The hospital has one (`hospital_my_access`, service activation and clinical roles). Read from the live catalog 2026-12-11 | Open: proposal in §2 A106. Not widened by Clinical Care A1 (carehub_20270307 keeps reads exactly as they were). Needs an owner decision on which roles read clinical records |
 | A107 | Medium | CareHub consultation records (integrity) | `consultation_forms` had one `FOR ALL` policy for every member and no trigger: any member could rewrite or delete a completed consultation through the API, unrecorded; anon and authenticated held every privilege, TRUNCATE included. Consultations lived only in React state until the final Save, so leaving the form lost them. Read from the live catalog 2026-12-11 (8 rows, 3 pharmacy) | **Closed 2026-12-11**: migration `carehub_20270307_pharmacy_clinical_care` applied (version 20261211194205, the owner's go-ahead), probed live and rolled back (28 checks, all as expected), then the app released: drafts private to their author with revisions, signed records fixed, signer stamped from the account, amendments append-only and audited, anon revoked. 32 PGlite tests, 10 mutations caught. See Pharmacy-Clinical-Care.md |
+| A108 | Medium | CareHub Appointments (production defect) | Confirm and Complete fail for every booking. `confirm_appointment` writes `appointments.confirmed_at` and `complete_appointment_and_release` reads `amount`; neither column exists (`carehub_20260828_business_services` was only partly applied). The repository's fallback PATCH (`apps/carehub/src/modules/appointments/repositories/index.js`) sends `confirmed_at` or `completed_at`, which do not exist either, so both buttons end in an error. Verified 2026-12-12: rolled-back probe on the QA pharmacy (42703 for both functions) and the live columns. 15 bookings, all unpaid, newest 2026-08-27, so no held money is waiting | Open: needs its own fix (it touches the wallet release); see the section below |
 
 ## 2. Items
 
@@ -1074,7 +1075,8 @@ business". Proposal, following the hospital model:
 1. A `clinical` permission on roles (preset: Owner, Pharmacist; custom roles opt in in Staff → Roles), exposed by a
    SECURITY DEFINER `pharmacy_my_clinical_access(business)` the app reads, as `hospital_my_access` is read.
 2. SELECT on `consultation_forms` (pharmacy rows), `pharmacy_patient_profiles` and `consultation_form_amendments`
-   limited to members with that permission; drafts stay author-only.
+   (and, from phase A2, `pharmacy_vital_sessions`, `pharmacy_vital_readings` and `pharmacy_follow_ups`) limited to
+   members with that permission, and the A2 write functions to the same members; drafts stay author-only.
 3. The `consultation` module (Clinical Care) shown only to those members; POS keeps reading the latest signed
    consultation's recommended products through a narrow function, not the whole record.
 4. Clinical record views audited (who opened which patient's record), as Hospital Phase 3 does.
@@ -1083,6 +1085,26 @@ Decision needed: which preset roles read clinical records (today the Owner, Mana
 `consultation` module, as do Therapist and Doctor; Receptionist and Cashier do not, but their members can still read
 the rows through the API), and whether the
 Owner always does.
+
+### A108. CareHub Appointments: Confirm and Complete fail in production (Medium) — open
+
+**Evidence (2026-12-12).** Found while reading `appointments` for Pharmacy Clinical Care phase A2, which does not use it.
+A DO block on the QA test pharmacy, as its owner and rolled back, called both functions on a booking of its own:
+`confirm_appointment` failed with 42703 (`confirmed_at` does not exist), and `complete_appointment_and_release` with
+42703 (`amount` does not exist). Read-only on the live catalog: the table has
+`status` and `payment_status` but no `confirmed_at`, `completed_at` or `amount`. The app's fallback, taken when the error
+says "does not exist", PATCHes `confirmed_at` or `completed_at`, so it fails too and the error reaches the screen.
+
+**Impact.** Staff cannot confirm or complete a booking in CareHub. Today there are 15 bookings, all unpaid, the newest
+from 2026-08-27, so no held payment is waiting to be released; a paid online booking would be, and its funds would stay
+held.
+
+**Fix (to be planned on its own).** Compare `carehub_20260828_business_services` with the live catalog section by section;
+add the missing columns, or change both functions to the columns that exist, in a migration with a PGlite test on the live
+table shape and a rolled-back live probe (confirm, complete with and without a held payment, wrong business, anon).
+Remove the PATCH fallback from the repository: it hides a missing migration and could mark a paid booking completed without
+releasing its funds. Pharmacy Clinical Care follow-ups stay separate from bookings until this is fixed
+(Pharmacy-Clinical-Care.md §9).
 
 ## 3. Open items recorded in other audits
 

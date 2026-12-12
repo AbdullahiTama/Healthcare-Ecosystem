@@ -36,7 +36,7 @@ export function fakeConsultations({ rows = [], amendments = [] } = {}) {
       if (!row) throw new Error('Supabase error (404): CONSULT_NOT_FOUND: gone')
       if (row.revision !== revision) throw new Error('Supabase error (409): DRAFT_CONFLICT: changed')
       Object.assign(row, { status: 'signed', revision: row.revision + 1, sale_id: saleId, signed_by_name: 'Pharm. Ade', signed_at: '2026-12-11T10:05:00Z' })
-      return { id, status: 'signed', revision: row.revision, signed_by_name: 'Pharm. Ade', patient_no: 'PT-00001' }
+      return { id, status: 'signed', revision: row.revision, signed_by_name: 'Pharm. Ade', patient_no: 'PT-00001', follow_up_id: row.data?.assessment?.followup_yesno === 'yes' ? 'fu-new' : null }
     }),
     discardDraft: vi.fn(async (id) => {
       const i = db.rows.findIndex((r) => r.id === id && r.status === 'draft')
@@ -86,5 +86,77 @@ export function completeData(overrides = {}) {
     consent: { agreed: true, date: '2026-12-11', signature: '' },
     pharmacist: { name: 'Pharm. Ade', license: 'PCN/123', signature: '' },
     ...overrides,
+  }
+}
+
+// Vital signs as carehub_20270309 keeps them: a session per visit with its readings; a replayed session id answers
+// as recorded; readings are never changed, only marked entered in error once, with a reason.
+export function fakeVitals({ sessions = [], patients = [] } = {}) {
+  const db = { sessions: sessions.map((s) => ({ ...s, readings: (s.readings || []).map((r) => ({ session_id: s.id, measured_at: s.measured_at, ...r })) })), next: 1 }
+  const withClient = (s) => ({ ...s, client: patients.find((p) => p.id === s.client_id) || null })
+  return {
+    db,
+    listForPatient: vi.fn(async (clientId) => db.sessions.filter((s) => s.client_id === clientId)
+      .sort((a, b) => new Date(b.measured_at) - new Date(a.measured_at)).map((s) => ({ ...s, readings: s.readings.map((r) => ({ ...r })) }))),
+    recent: vi.fn(async () => db.sessions.map(withClient)),
+    record: vi.fn(async ({ sessionId, clientId, measuredAt, readings, notes }) => {
+      const existing = db.sessions.find((s) => s.id === sessionId)
+      if (existing) return { ...existing, replayed: true }
+      const session = {
+        id: sessionId, client_id: clientId, business_id: 'biz', measured_at: measuredAt, source: 'reading', notes: notes || '', recorded_by_name: 'Pharm. Ade',
+        readings: readings.map((r) => ({ id: 'r' + db.next++, session_id: sessionId, client_id: clientId, measured_at: measuredAt, label: '', unit: '', context: '', value2: null, ...r, value: Number(r.value), ...(r.value2 ? { value2: Number(r.value2) } : {}), voided_at: null })),
+      }
+      db.sessions.push(session)
+      return { ...session, replayed: false }
+    }),
+    voidReading: vi.fn(async (id, reason) => {
+      const r = db.sessions.flatMap((s) => s.readings).find((x) => x.id === id)
+      if (!r) throw new Error('Supabase error (404): VITALS_NOT_FOUND: that reading was not found')
+      if (r.voided_at) throw new Error('Supabase error (409): VITALS_VOIDED: already')
+      Object.assign(r, { voided_at: '2026-12-12T10:30:00Z', voided_by_name: 'Pharm. Ade', void_reason: reason })
+      return { ...r }
+    }),
+  }
+}
+
+// Follow-ups as carehub_20270309 keeps them: only a scheduled one moves, closes or is cancelled; a missed one can still
+// be attended; missed only once due; the next follow-up is linked to the one it continues.
+export function fakeFollowUps({ rows = [], patients = [], today = '2026-12-12' } = {}) {
+  const db = { rows: rows.map((r) => ({ reschedule_count: 0, condition: '', findings: '', progress: '', outcome: '', note: '', due_time: null, created_at: '2026-12-01T09:00:00Z', ...r })) }
+  const find = (id) => db.rows.find((r) => r.id === id)
+  const withClient = (r) => ({ ...r, client: patients.find((p) => p.id === r.client_id) || null })
+  const insert = (id, clientId, d) => {
+    const row = { id, client_id: clientId, status: 'scheduled', reschedule_count: 0, condition: '', findings: '', progress: '', outcome: '', note: '', due_time: null, created_by_name: 'Pharm. Ade', created_at: today + 'T10:00:00Z', previous_follow_up_id: null, consultation_id: null, ...d }
+    db.rows.push(row)
+    return row
+  }
+  return {
+    db,
+    listForBusiness: vi.fn(async () => db.rows.map(withClient)),
+    listForPatient: vi.fn(async (clientId) => db.rows.filter((r) => r.client_id === clientId).map(withClient)),
+    schedule: vi.fn(async (id, clientId, details) => (find(id) ? { ...find(id), replayed: true } : { ...insert(id, clientId, details), replayed: false })),
+    reschedule: vi.fn(async (id, date, time) => {
+      const r = find(id)
+      if (r.status !== 'scheduled') throw new Error('Supabase error (409): FOLLOWUP_CLOSED: only a scheduled follow-up can be moved')
+      Object.assign(r, { due_date: date, due_time: time || null, reschedule_count: r.reschedule_count + 1 })
+      return { ...r, replayed: false }
+    }),
+    recordOutcome: vi.fn(async (id, kind, details, { readings = null, next = null } = {}) => {
+      const r = find(id)
+      if (kind === 'attended' && !['scheduled', 'missed'].includes(r.status)) throw new Error('Supabase error (409): FOLLOWUP_CLOSED: closed')
+      if (kind === 'missed' && r.status !== 'scheduled') throw new Error('Supabase error (409): FOLLOWUP_CLOSED: closed')
+      if (kind === 'missed' && r.due_date > today) throw new Error('Supabase error (409): FOLLOWUP_NOT_DUE: not due')
+      Object.assign(r, kind === 'attended'
+        ? { status: 'attended', attended_at: details.attended_at, findings: details.findings, progress: details.progress, outcome: details.outcome, closed_by_name: 'Pharm. Ade' }
+        : { status: 'missed', missed_at: today + 'T10:00:00Z', note: details.note, closed_by_name: 'Pharm. Ade' })
+      if (next) { const { id: nextId, ...d } = next; insert(nextId, r.client_id, { ...d, previous_follow_up_id: r.id, consultation_id: r.consultation_id }) }
+      return { ...r, replayed: false, next_follow_up_id: next?.id || null, vital_session_id: readings ? 'session' : null }
+    }),
+    cancel: vi.fn(async (id, reason) => {
+      const r = find(id)
+      if (r.status !== 'scheduled') throw new Error('Supabase error (409): FOLLOWUP_CLOSED: closed')
+      Object.assign(r, { status: 'cancelled', cancelled_at: today + 'T10:00:00Z', note: reason, closed_by_name: 'Pharm. Ade' })
+      return { ...r, replayed: false }
+    }),
   }
 }

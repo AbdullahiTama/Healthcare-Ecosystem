@@ -5,11 +5,12 @@ import { theme } from '../../styles/theme'
 import { Card, Pill, Avatar, Loading, Empty, ErrorState, TealBtn, GhostBtn, Modal, Sel, Inp, Textarea, Toggle } from '../../components/ui'
 import { Chips } from '../consultation/formParts'
 import { consultationRepository as defaultRepository } from '../consultation/repositories'
-import { patientRepository as defaultPatients } from './repositories'
+import { patientRepository as defaultPatients, vitalsRepository as defaultVitals, followUpRepository as defaultFollowUps } from './repositories'
 import { BLOOD_GROUPS, MEDICAL_OPTIONS, CONSULTATION_TYPE_LABEL, consultationErrorMessage } from './services/consultationForm'
 import PatientSearch from './components/PatientSearch'
 import ConsultationDetailModal from './components/ConsultationDetailModal'
 import RouteNotice from './components/RouteNotice'
+import { VitalsCard, FollowUpsCard } from './components/PatientClinicalCards'
 
 const { navy, gray500, gray600, border, danger } = theme
 const h2 = { fontSize: 15, fontWeight: 800, color: navy, margin: 0 }
@@ -28,12 +29,12 @@ function ageFrom(dob) {
 // Patient Records: one permanent clinical record per patient. Find them by name, phone or Patient ID; their record
 // shows who they are, their clinical baseline (allergies first) and every consultation in date order, with the
 // pharmacist's own drafts for them marked as drafts.
-export default function PatientRecords({ brand, showToast = () => {}, repository = defaultRepository, patients = defaultPatients }) {
+export default function PatientRecords({ brand, showToast = () => {}, repository = defaultRepository, patients = defaultPatients, vitals = defaultVitals, followUps = defaultFollowUps }) {
   const [params, setParams] = useSearchParams()
   const patientId = params.get('patient')
   if (patientId) {
     return <PatientRecord key={patientId} brand={brand} clientId={patientId} consultationId={params.get('consultation')}
-      repository={repository} patients={patients} showToast={showToast}
+      repository={repository} patients={patients} vitals={vitals} followUps={followUps} showToast={showToast}
       onBack={() => setParams({})} onCloseConsultation={() => setParams({ patient: patientId }, { replace: true })} />
   }
   return (
@@ -45,7 +46,7 @@ export default function PatientRecords({ brand, showToast = () => {}, repository
   )
 }
 
-function PatientRecord({ brand, clientId, consultationId, repository, patients, showToast, onBack, onCloseConsultation }) {
+function PatientRecord({ brand, clientId, consultationId, repository, patients, vitals, followUps, showToast, onBack, onCloseConsultation }) {
   const navigate = useNavigate()
   const [state, setState] = useState('loading') // loading | ready | missing | error
   const [client, setClient] = useState(null)
@@ -174,6 +175,9 @@ function PatientRecord({ brand, clientId, consultationId, repository, patients, 
         {profile?.updated_by_name && <div style={{ fontSize: 11.5, color: gray500, marginTop: 10 }}>Last updated by {profile.updated_by_name}{profile.updated_at ? ' on ' + when(profile.updated_at) : ''}.</div>}
         <div style={{ fontSize: 11.5, color: gray500, marginTop: 6 }}>Completed consultations add to this profile; they never erase an allergy already recorded.</div>
       </Card>
+
+      <VitalsCard brand={brand} client={client} vitals={vitals} />
+      <FollowUpsCard brand={brand} client={client} followUps={followUps} patients={patients} consultations={repository} showToast={showToast} />
 
       <Card style={{ padding: 18 }}>
         <h2 style={{ ...h2, marginBottom: 10 }}>Clinical history</h2>

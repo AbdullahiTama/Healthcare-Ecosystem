@@ -2,6 +2,7 @@ import { Children } from 'react'
 import { theme } from '../../styles/theme'
 import { Pill } from '../../components/ui'
 import { CONSULTATION_TYPE_LABEL, bmi } from '../clinical-care/services/consultationForm'
+import { consultationVitalsText } from '../clinical-care/services/vitals'
 
 // Read-only views of a stored consultation, shared by the Consultations page (skincare and other verticals) and
 // Clinical Care (pharmacy). Every field is optional: a section with nothing filled in is not drawn, so consultations
@@ -231,8 +232,8 @@ export function PharmacyDetail({ d, recProducts }) {
       </DSec>
 
       <DSec title='Vital Signs'>
-        <DRow label='Blood Pressure' value={vt.bp} />
-        <DRow label='Blood Glucose' value={vt.glucose} />
+        <DRow label='Blood Pressure' value={consultationVitalsText(vt).bp} />
+        <DRow label='Blood Glucose' value={consultationVitalsText(vt).glucose} />
         <DRow label='Temperature' value={vt.temp} />
         <DRow label='Pulse' value={vt.pulse} />
         <DRow label='Respiratory Rate' value={vt.resp_rate} />

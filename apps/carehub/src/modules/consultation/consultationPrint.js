@@ -6,6 +6,7 @@
 
 import { esc } from '../../lib/escape.js'
 import { CONSULTATION_TYPE_LABEL, bmi } from '../clinical-care/services/consultationForm.js'
+import { consultationVitalsText } from '../clinical-care/services/vitals.js'
 export { esc }
 
 // Printed value coercion for the consultation sheet. An absent value renders
@@ -258,7 +259,7 @@ export function printPharmacyConsultation(c, brand, { amendments = [], patientNo
       [pregnancyLabel, yesNo(fe.pregnant)], ['Breastfeeding', yesNo(fe.breastfeeding)],
     ]) +
     section('Vital Signs', [
-      ['Blood Pressure', vt.bp], ['Blood Glucose (RBS/FBS)', vt.glucose],
+      ['Blood Pressure', consultationVitalsText(vt).bp], ['Blood Glucose', consultationVitalsText(vt).glucose],
       ['Temperature', vt.temp], ['Pulse', vt.pulse], ['Respiratory Rate', vt.resp_rate],
       ['Oxygen Saturation', vt.spo2 ? vt.spo2 + (String(vt.spo2).includes('%') ? '' : '%') : ''],
     ]) +

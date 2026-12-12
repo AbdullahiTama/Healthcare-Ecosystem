@@ -8,6 +8,8 @@ import { patientRepository } from './repositories'
 import { CLINICAL_SECTIONS, DEFAULT_SECTION, sectionBySlug } from './sections'
 import PatientRecords from './PatientRecords'
 import NewConsultation from './NewConsultation'
+import VitalSigns from './VitalSigns'
+import FollowUps from './FollowUps'
 import ConsultationDetailModal from './components/ConsultationDetailModal'
 
 const { navy, gray500, gray600, border, tealDeep } = theme
@@ -63,6 +65,8 @@ export default function ClinicalCare(props) {
       <div role='tabpanel' id='clinical-panel' aria-labelledby={'clinical-tab-' + current.slug}>
         {current.slug === 'patients' && <PatientRecords {...props} />}
         {current.slug === 'new' && <NewConsultation {...props} />}
+        {current.slug === 'vitals' && <VitalSigns {...props} />}
+        {current.slug === 'follow-ups' && <FollowUps {...props} />}
         {current.slug === 'reports' && <ClinicalReports {...props} />}
         {!current.ready && <PlannedSection section={current} />}
       </div>

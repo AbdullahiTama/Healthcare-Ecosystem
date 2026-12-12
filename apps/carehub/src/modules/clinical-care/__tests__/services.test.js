@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   emptyConsultation, prefillFromPatient, visibleSections, asksPregnancy, bmi, missingForSigning, chargeLines, linesTotal,
-  toDraftPayload, fromRow, finalizeForSigning, consultationErrorMessage, CONSULTATION_TYPE_LABEL,
+  toDraftPayload, fromRow, finalizeForSigning, consultationErrorMessage, CONSULTATION_TYPE_LABEL, signingProblem,
 } from '../services/consultationForm.js'
 import { SAVE_STATUS, isPending, classifySaveError, reconcileDraft, contentKey } from '../services/autosave.js'
 import { createDeviceBackup, backupScope, clearAllConsultationBackups, hasUnsyncedConsultations, DRAFT_TTL_MS } from '../services/deviceBackup.js'
@@ -73,6 +73,11 @@ describe('consultation form model', () => {
     expect(missingForSigning(c, client)).toEqual([])
     c.data.pharmacist.license = '   '
     expect(missingForSigning(c, client)).toEqual(['licence number'])
+    c.data.pharmacist.license = 'PCN/1'
+    c.data.assessment.followup_yesno = 'yes'
+    expect(missingForSigning(c, client)).toEqual(['follow-up date'])
+    c.data.assessment.followup_date = '2026-12-20'
+    expect(missingForSigning(c, client)).toEqual([])
   })
 
   it('charges the fee product and the dispensed products only when charging is on', () => {
@@ -96,7 +101,7 @@ describe('consultation form model', () => {
     expect(payload.data).toBe(c.data)
     // A row saved before the upgrade: the new keys are filled, what it stored is kept.
     const old = fromRow({ consultation_date: '2026-08-01', data: { vitals: { bp: '120/80' }, female: { pregnant: 'no' } } })
-    expect(old.data.vitals).toEqual({ bp: '120/80', glucose: '', temp: '', pulse: '', resp_rate: '', spo2: '' })
+    expect(old.data.vitals).toEqual({ bp: '120/80', bp_systolic: '', bp_diastolic: '', glucose: '', glucose_unit: '', glucose_context: '', temp: '', pulse: '', resp_rate: '', spo2: '' })
     expect(old.data.chronic_review.conditions).toEqual([])
     expect(old.consultation_date).toBe('2026-08-01')
   })
@@ -119,6 +124,8 @@ describe('consultation form model', () => {
     expect(consultationErrorMessage(e('CONSULT_NOT_AUTHOR: x'))).toMatch(/Only the pharmacist who started/)
     expect(consultationErrorMessage(e('CONSULT_INVALID: "no known allergies" cannot be set'))).toMatch(/No known allergies/)
     expect(consultationErrorMessage(e('CONSULT_TOO_LARGE: x'))).toMatch(/signatures/)
+    expect(consultationErrorMessage(e('CONSULT_INVALID: vital signs: Pulse: must be between 20 and 250 bpm'))).toBe('Correct the vital signs: Pulse: must be between 20 and 250 bpm.')
+    expect(consultationErrorMessage(e('CONSULT_INVALID: the follow-up date must be on or after the consultation date'))).toMatch(/on or after the consultation date/)
     expect(consultationErrorMessage(e('something else'), 'Fallback.')).toBe('Fallback.')
   })
 
@@ -232,5 +239,33 @@ describe('device copies of drafts', () => {
     const storage = memoryStorage()
     storage.setItem('carehub_consult_draft_a:bad', '{not json')
     expect(createDeviceBackup(storage).list('a')).toEqual([])
+  })
+})
+
+describe('values that stop signing (mirrors CONSULT_INVALID, carehub_20270309)', () => {
+  const content = (vitals = {}, assessment = {}, clientInfo = {}) => {
+    const c = emptyConsultation({ today: '2026-12-10' })
+    Object.assign(c.data.vitals, vitals)
+    Object.assign(c.data.assessment, assessment)
+    Object.assign(c.data.client_info, clientInfo)
+    return c
+  }
+
+  it('is empty for nothing typed, valid numbers, and old free-text blood pressure', () => {
+    expect(signingProblem(content())).toBe('')
+    expect(signingProblem(content({ bp_systolic: '128', bp_diastolic: '84', pulse: '76', glucose: '5.4', glucose_unit: 'mmol/L', glucose_context: 'fasting' }, {}, { weight: '70', height: '170' }))).toBe('')
+    expect(signingProblem(content({ bp: 'First: Before Quantum: 193/109' }))).toBe('')
+    expect(signingProblem(content({ glucose_unit: 'mg/dL' }))).toBe('')
+  })
+
+  it('names each impossible value, including old glucose text that has no unit', () => {
+    expect(signingProblem(content({ pulse: '760', bp_systolic: '120' }))).toBe('Correct the vital signs: Blood pressure: Enter the diastolic pressure; Pulse: Must be between 20 and 250 bpm.')
+    expect(signingProblem(content({ glucose: 'RBS: 84' }))).toMatch(/Blood glucose: Choose mmol\/L or mg\/dL/)
+    expect(signingProblem(content({}, {}, { weight: '0' }))).toMatch(/Weight: Must be between 0.5 and 350 kg/)
+  })
+
+  it('refuses a follow-up date before the consultation', () => {
+    expect(signingProblem(content({}, { followup_yesno: 'yes', followup_date: '2026-12-01' }))).toMatch(/before the consultation date/)
+    expect(signingProblem(content({}, { followup_yesno: 'yes', followup_date: '2026-12-10' }))).toBe('')
   })
 })

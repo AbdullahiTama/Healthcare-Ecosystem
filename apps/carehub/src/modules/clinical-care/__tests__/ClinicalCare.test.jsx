@@ -1,17 +1,17 @@
 // Clinical Care, as the pharmacist uses it: the sections, starting a consultation that saves itself, coming back to
 // it after leaving or losing the connection, a version saved elsewhere, completing and signing (with and without a
-// sale), discarding, and the patient's record with its history and addenda.
+// sale), discarding, the patient's record with its history and addenda, vital signs monitoring and follow-ups.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { memoryStorage } from '../../../test/memoryStorage.js'
-import { fakeConsultations, fakePatients, completeData } from './fakes.js'
+import { fakeConsultations, fakePatients, fakeVitals, fakeFollowUps, completeData } from './fakes.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const h = vi.hoisted(() => ({ saleCreate: vi.fn(), location: null }))
+const h = vi.hoisted(() => ({ saleCreate: vi.fn(), location: null, props: null }))
 vi.mock('../../pos/repositories', () => ({ saleRepository: { create: h.saleCreate } }))
 
 import ClinicalCare from '../ClinicalCare.jsx'
@@ -28,6 +28,8 @@ const q = (sel) => document.body.querySelector(sel)
 const all = (sel) => [...document.body.querySelectorAll(sel)]
 const button = (text) => all('button').find((b) => b.textContent.trim() === text)
 const buttonStarting = (text) => all('button').find((b) => b.textContent.trim().startsWith(text))
+// The last button with this text: a dialog's own, after a row's button of the same name.
+const lastButton = (text) => all('button').filter((b) => b.textContent.trim() === text).pop()
 const hasText = (t) => document.body.textContent.includes(t)
 const advance = async (ms) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms) }) }
 async function click(el) {
@@ -53,7 +55,8 @@ async function renderAt(path, props = {}) {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
-  const pageProps = { brand: BRAND, products: [], staffName: 'Pharm. Ade', staffId: 'staff-1', showToast: vi.fn(), backup, ...props }
+  const pageProps = { brand: BRAND, products: [], staffName: 'Pharm. Ade', staffId: 'staff-1', showToast: vi.fn(), backup, vitals: fakeVitals(), followUps: fakeFollowUps(), ...props }
+  h.props = pageProps
   await act(async () => {
     root.render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -102,9 +105,9 @@ describe('Clinical Care', () => {
     expect(h.location.pathname).toBe('/dashboard/consultation/new')
     await act(async () => { q('[role="tablist"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })) })
     expect(h.location.pathname).toBe('/dashboard/consultation/reports')
-    await click(all('[role="tab"]').find((t) => t.textContent === 'Vital Signs Monitoring'))
+    await click(all('[role="tab"]').find((t) => t.textContent === 'Treatment and Procedures'))
     expect(hasText('Coming in a later update.')).toBe(true)
-    expect(hasText('Vital signs are recorded in each consultation')).toBe(true)
+    expect(hasText('A treatment or service provided can be recorded in a consultation')).toBe(true)
   })
 
   it('starts a consultation for the client a link names, and the draft is in the database before anything is pressed', async () => {
@@ -184,6 +187,41 @@ describe('Clinical Care', () => {
     await click(all('button').find((b) => b.textContent.includes('Complete and sign')))
     expect(q('[role="alert"]').textContent).toContain('Before completing, add: licence number, patient consent.')
     expect(repository.sign).not.toHaveBeenCalled()
+  })
+
+  it('will not complete with an impossible vital sign or a follow-up dated before the visit, and charges nothing', async () => {
+    const data = completeData({ charge: { enabled: true, fee_product_id: 'fee', dispense_ref: '', sale_id: null }, vitals: { pulse: '760' } })
+    const repository = fakeConsultations({ rows: [draftRow({ data })] })
+    await renderAt('/dashboard/consultation/new?draft=d1', { repository, patients: fakePatients({ patients: [ADA] }), products: [FEE] })
+    await click(all('button').find((b) => b.textContent.includes('Complete and sign')))
+    expect(q('[role="alert"]').textContent).toContain('Correct the vital signs: Pulse: Must be between 20 and 250 bpm.')
+    await typeInto(document.getElementById('consult-vitals-pulse'), '76')
+    const followUpYes = all('div').find((d) => d.textContent === 'Follow-up?').nextElementSibling.querySelector('button')
+    expect(followUpYes.textContent).toBe('Yes')
+    await click(followUpYes)
+    await click(all('button').find((b) => b.textContent.includes('Complete and sign')))
+    expect(q('[role="alert"]').textContent).toContain('Before completing, add: follow-up date.')
+    await typeInto(document.getElementById('follow-up-date'), '2026-12-01')
+    await click(all('button').find((b) => b.textContent.includes('Complete and sign')))
+    expect(q('[role="alert"]').textContent).toContain('The follow-up date is before the consultation date.')
+    expect(h.saleCreate).not.toHaveBeenCalled()
+    expect(repository.sign).not.toHaveBeenCalled()
+  })
+
+  it('enters blood pressure as two numbers in the consultation, and says where the follow-up went once signed', async () => {
+    const data = completeData({ assessment: { problem: 'BP check', products: [], followup_yesno: 'yes', followup_date: '2026-12-25', followup_plan: 'Recheck BP' } })
+    const repository = fakeConsultations({ rows: [draftRow({ data })] })
+    await renderAt('/dashboard/consultation/new?draft=d1', { repository, patients: fakePatients({ patients: [ADA] }) })
+    await typeInto(document.getElementById('consult-vitals-bp_systolic'), '150')
+    await act(async () => { document.getElementById('consult-vitals-bp_systolic').dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
+    expect(hasText('Enter the diastolic pressure.')).toBe(true)
+    await typeInto(document.getElementById('consult-vitals-bp_diastolic'), '95')
+    expect(hasText('Enter the diastolic pressure.')).toBe(false)
+    await click(all('button').find((b) => b.textContent.includes('Complete and sign')))
+    await click(all('button').filter((b) => b.textContent.trim() === 'Complete and sign').pop())
+    await advance(0)
+    expect(repository.db.rows[0].data.vitals).toMatchObject({ bp_systolic: '150', bp_diastolic: '95' })
+    expect(h.props.showToast.mock.calls.flat().join(' ') + document.body.textContent).toMatch(/Follow-up due (25 Dec 2026|Dec 25, 2026)\./)
   })
 
   it('completes and signs at the current revision, then opens the signed record in the patient file', async () => {
@@ -335,6 +373,236 @@ describe('Clinical Care', () => {
       await click(button('Save profile'))
       expect(hasText('"No known allergies" cannot be ticked while an allergy is recorded.')).toBe(true)
       expect(patients.updateProfile).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('Vital Signs Monitoring', () => {
+    beforeEach(() => { vi.setSystemTime(new Date('2026-12-12T10:00:00Z')) })
+    const session = (id, at, readings, extra = {}) => ({ id, client_id: 'c1', measured_at: at, source: 'reading', notes: '', recorded_by_name: 'Pharm. Bola', readings, ...extra })
+    const reading = (id, measure, value, extra = {}) => ({ id, measure, value, value2: null, unit: '', label: '', context: '', voided_at: null, ...extra })
+
+    it('records readings for a patient who came only to check them, then shows the latest with its flag and the trend', async () => {
+      const vitals = fakeVitals()
+      const showToast = vi.fn()
+      await renderAt('/dashboard/consultation/vitals?patient=c1', { patients: fakePatients({ patients: [ADA] }), vitals, showToast })
+      expect(hasText('No readings yet')).toBe(true)
+      await click(buttonStarting('Record readings'))
+      expect(hasText('Record readings: Ada Obi')).toBe(true)
+      await typeInto(document.getElementById('record-vitals-bp_systolic'), '150')
+      await typeInto(document.getElementById('record-vitals-bp_diastolic'), '95')
+      await typeInto(document.getElementById('record-vitals-pulse'), '72')
+      await typeInto(document.getElementById('record-vitals-weight'), '80')
+      await typeInto(document.getElementById('record-vitals-height'), '175')
+      expect(hasText('BMI 26.1 kg/m²')).toBe(true)
+      await click(button('Save readings'))
+      expect(vitals.record).toHaveBeenCalledTimes(1)
+      const sent = vitals.record.mock.calls[0][0]
+      expect(sent).toMatchObject({ clientId: 'c1', notes: '' })
+      expect(sent.sessionId).toMatch(/^[0-9a-f-]{36}$/)
+      expect(sent.readings).toEqual([
+        { measure: 'blood_pressure', value: '150', value2: '95' }, { measure: 'weight', value: '80' }, { measure: 'height', value: '175' }, { measure: 'pulse', value: '72' },
+      ])
+      expect(showToast).toHaveBeenCalledWith('Readings saved.', { type: 'success' })
+      const tiles = all('section[aria-label="Latest readings"] button')
+      expect(tiles.map((t) => t.querySelector('span').textContent)).toEqual(['Blood pressure', 'Weight', 'Height', 'BMI', 'Pulse'])
+      expect(tiles[0].textContent).toContain('150/95 mmHg')
+      expect(tiles[0].textContent).toContain('High')
+      expect(tiles[0].getAttribute('aria-pressed')).toBe('true')
+      expect(q('[role="group"][aria-label^="Blood pressure over time, 1 reading"]')).not.toBeNull()
+      expect(hasText('High systolic 140')).toBe(true)
+    })
+
+    it('refuses impossible values and an empty form before anything is sent', async () => {
+      const vitals = fakeVitals()
+      await renderAt('/dashboard/consultation/vitals?patient=c1', { patients: fakePatients({ patients: [ADA] }), vitals })
+      await click(buttonStarting('Record readings'))
+      await click(button('Save readings'))
+      expect(q('[role="alert"]').textContent).toBe('Enter at least one reading.')
+      await typeInto(document.getElementById('record-vitals-pulse'), '400')
+      await click(button('Save readings'))
+      expect(q('[role="alert"]').textContent).toBe('Correct the readings marked below.')
+      expect(document.getElementById('record-vitals-pulse').getAttribute('aria-invalid')).toBe('true')
+      expect(hasText('Must be between 20 and 250 bpm.')).toBe(true)
+      expect(vitals.record).not.toHaveBeenCalled()
+    })
+
+    it('marks a wrong reading entered in error with a reason; it stays in the history and leaves the trend', async () => {
+      const vitals = fakeVitals({ sessions: [
+        session('s1', '2026-11-01T09:00:00Z', [reading('r1', 'pulse', 72, { unit: 'bpm' })]),
+        session('s2', '2026-12-10T09:00:00Z', [reading('r2', 'pulse', 110, { unit: 'bpm' })]),
+      ] })
+      await renderAt('/dashboard/consultation/vitals?patient=c1', { patients: fakePatients({ patients: [ADA] }), vitals })
+      expect(all('section[aria-label="Latest readings"] button')[0].textContent).toContain('110 bpm')
+      await click(q('button[aria-label^="Mark Pulse 110 bpm"]'))
+      await click(button('Mark as entered in error'))
+      expect(hasText('Say why the reading is wrong.')).toBe(true)
+      expect(vitals.voidReading).not.toHaveBeenCalled()
+      await typeInto(document.getElementById('void-reason'), 'Typing error, 110 was 70')
+      await click(button('Mark as entered in error'))
+      expect(vitals.voidReading).toHaveBeenCalledWith('r2', 'Typing error, 110 was 70')
+      expect(hasText('Entered in error: Typing error, 110 was 70')).toBe(true)
+      expect(all('section[aria-label="Latest readings"] button')[0].textContent).toContain('72 bpm')
+    })
+
+    it('reads each value from the chart with the arrow keys', async () => {
+      const vitals = fakeVitals({ sessions: [
+        session('s1', '2026-11-01T09:00:00Z', [reading('r1', 'pulse', 72, { unit: 'bpm' })]),
+        session('s2', '2026-12-10T09:00:00Z', [reading('r2', 'pulse', 110, { unit: 'bpm' })]),
+      ] })
+      await renderAt('/dashboard/consultation/vitals?patient=c1', { patients: fakePatients({ patients: [ADA] }), vitals })
+      const chart = q('[role="group"][aria-label^="Pulse over time, 2 readings"]')
+      await act(async () => { chart.focus() })
+      const live = document.getElementById(chart.getAttribute('aria-describedby'))
+      expect(live.textContent).toContain('110 bpm, High')
+      await act(async () => { chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })) })
+      expect(live.textContent).toContain('72 bpm, Normal')
+      expect(hasText('Show the readings as a table')).toBe(true)
+    })
+
+    it('lists recent visits to open, and says when there are none', async () => {
+      await renderAt('/dashboard/consultation/vitals', { patients: fakePatients({ patients: [ADA] }), vitals: fakeVitals() })
+      expect(hasText('No readings recorded yet')).toBe(true)
+      if (root) await act(async () => root.unmount())
+      host.remove()
+      const vitals = fakeVitals({ patients: [ADA], sessions: [session('s1', '2026-12-10T09:00:00Z', [reading('r1', 'blood_pressure', 128, { value2: 84, unit: 'mmHg' })])] })
+      await renderAt('/dashboard/consultation/vitals', { patients: fakePatients({ patients: [ADA] }), vitals })
+      const visit = q('ul[aria-label="Recent visits, newest first"] button')
+      expect(visit.textContent).toContain('128/84 mmHg')
+      await click(visit)
+      expect(h.location.search).toBe('?patient=c1')
+    })
+  })
+
+  describe('Follow-ups and Appointments', () => {
+    beforeEach(() => { vi.setSystemTime(new Date('2026-12-12T10:00:00Z')) })
+    const fu = (id, due_date, extra = {}) => ({ id, client_id: 'c1', business_id: 'biz', due_date, status: 'scheduled', reason: 'Recheck BP', ...extra })
+
+    it('shows what is due today and overdue, and records attendance with findings, readings and the next follow-up in one step', async () => {
+      const followUps = fakeFollowUps({ patients: [ADA], rows: [fu('f1', '2026-12-12'), fu('f2', '2026-12-05', { reason: 'Review cough' }), fu('f3', '2026-11-01', { status: 'attended', attended_at: '2026-11-01T10:00:00Z', findings: 'Better' })] })
+      const showToast = vi.fn()
+      await renderAt('/dashboard/consultation/follow-ups', { followUps, showToast })
+      expect(q('[role="status"]').textContent).toMatch(/1 due today.*1 overdue/)
+      expect(all('[aria-pressed]').map((b) => b.textContent).filter((t) => /\(\d+\)$/.test(t))).toEqual(['Upcoming (1)', 'Overdue (1)', 'Missed (0)', 'Completed (1)', 'Cancelled (0)'])
+      expect(q('ul[aria-label="Upcoming follow-ups"]').textContent).toContain('Today')
+      expect(q('a[aria-label="Call Ada Obi"]').getAttribute('href')).toBe('tel:08031112222')
+      await click(q('button[aria-label="Record the outcome for Ada Obi"]'))
+      await click(button('Save outcome'))
+      expect(hasText('Record the findings or the outcome.')).toBe(true)
+      await typeInto(document.getElementById('outcome-findings'), 'BP 138/86, taking amlodipine daily')
+      await click(button('Improved'))
+      await click(q('button[role="switch"][aria-label="Readings taken at this visit"]'))
+      await typeInto(document.getElementById('outcome-vitals-pulse'), '70')
+      await click(q('button[role="switch"][aria-label="Schedule the next follow-up"]'))
+      await click(button('In 3 months'))
+      await click(button('Save outcome'))
+      expect(followUps.recordOutcome).toHaveBeenCalledTimes(1)
+      const [id, kind, details, extra] = followUps.recordOutcome.mock.calls[0]
+      expect([id, kind]).toEqual(['f1', 'attended'])
+      expect(details).toMatchObject({ findings: 'BP 138/86, taking amlodipine daily', progress: 'improved', outcome: '' })
+      expect(new Date(details.attended_at).toISOString()).toBe(details.attended_at)
+      expect(extra.readings).toEqual([{ measure: 'pulse', value: '70' }])
+      expect(extra.sessionId).toMatch(/^[0-9a-f-]{36}$/)
+      expect(extra.next).toMatchObject({ due_date: '2027-03-12', reason: 'Recheck BP' })
+      expect(showToast).toHaveBeenCalledWith('Attendance and outcome recorded. Next follow-up scheduled.', { type: 'success' })
+      expect(button('Completed (2)')).toBeTruthy()
+      expect(followUps.db.rows.find((r) => r.previous_follow_up_id === 'f1')).toMatchObject({ due_date: '2027-03-12', status: 'scheduled' })
+    })
+
+    it('marks missed only once due, and a missed follow-up can still be recorded as attended', async () => {
+      const followUps = fakeFollowUps({ patients: [ADA], rows: [fu('f1', '2026-12-20'), fu('f2', '2026-12-05')] })
+      await renderAt('/dashboard/consultation/follow-ups', { followUps })
+      await click(q('button[aria-label="Record the outcome for Ada Obi"]'))
+      expect(button('Did not attend')).toBeUndefined()
+      expect(hasText('It can be recorded as missed from its due date.')).toBe(true)
+      await click(lastButton('Cancel'))
+      expect(hasText('Cancel the follow-up:')).toBe(false)
+      await click(button('Overdue (1)'))
+      expect(h.location.search).toBe('?view=overdue')
+      await click(q('button[aria-label="Record the outcome for Ada Obi"]'))
+      await click(button('Did not attend'))
+      await typeInto(document.getElementById('outcome-note'), 'Phoned twice, no answer')
+      await click(button('Save outcome'))
+      expect(followUps.recordOutcome).toHaveBeenCalledWith('f2', 'missed', { note: 'Phoned twice, no answer' }, expect.objectContaining({ readings: null, next: null }))
+      await click(button('Missed (1)'))
+      expect(hasText('Phoned twice, no answer')).toBe(true)
+      await click(q('button[aria-label="Record as attended for Ada Obi"]'))
+      expect(hasText('Recorded as missed. Record it as attended if the patient came later.')).toBe(true)
+    })
+
+    it('reschedules, counting the move, and cancels only with a reason', async () => {
+      const followUps = fakeFollowUps({ patients: [ADA], rows: [fu('f1', '2026-12-14')] })
+      await renderAt('/dashboard/consultation/follow-ups', { followUps })
+      await click(q('button[aria-label="Reschedule the follow-up for Ada Obi"]'))
+      await click(lastButton('Reschedule'))
+      expect(hasText('Choose a different date or time.')).toBe(true)
+      await click(button('In 1 week'))
+      await click(lastButton('Reschedule'))
+      expect(followUps.reschedule).toHaveBeenCalledWith('f1', '2026-12-19', '')
+      expect(hasText('rescheduled 1 time')).toBe(true)
+      await click(q('button[aria-label="Cancel the follow-up for Ada Obi"]'))
+      await click(button('Cancel the follow-up'))
+      expect(hasText('Say why it is cancelled.')).toBe(true)
+      expect(followUps.cancel).not.toHaveBeenCalled()
+      await typeInto(document.getElementById('cancel-fu-reason'), 'Moved to another city')
+      await click(button('Cancel the follow-up'))
+      expect(followUps.cancel).toHaveBeenCalledWith('f1', 'Moved to another city')
+      expect(button('Cancelled (1)')).toBeTruthy()
+    })
+
+    it('schedules a follow-up for a patient found by search, linked to one of their consultations', async () => {
+      const followUps = fakeFollowUps({ patients: [ADA] })
+      const signed = draftRow({ id: 's1', status: 'signed', consultation_date: '2026-12-01' })
+      await renderAt('/dashboard/consultation/follow-ups', { followUps, patients: fakePatients({ patients: [ADA] }), repository: fakeConsultations({ rows: [signed] }) })
+      expect(hasText('No upcoming follow-ups')).toBe(true)
+      await click(buttonStarting('Schedule a follow-up'))
+      await typeInto(q('[role="dialog"] input[placeholder^="Name, phone number"], input[placeholder^="Name, phone number"]'), 'Ada')
+      await advance(400)
+      await click(q('button[aria-label^="Schedule a follow-up for Ada Obi"]'))
+      await click(button('In 2 weeks'))
+      await click(button('Schedule'))
+      expect(hasText('Give the reason.')).toBe(true)
+      await typeInto(document.getElementById('schedule-fu-reason'), 'Review cough')
+      const link = document.getElementById('schedule-fu-consultation')
+      await act(async () => { link.value = 's1'; link.dispatchEvent(new Event('change', { bubbles: true })) })
+      await click(button('Schedule'))
+      expect(followUps.schedule).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f-]{36}$/), 'c1', { due_date: '2026-12-26', reason: 'Review cough', consultation_id: 's1' })
+      expect(button('Upcoming (1)')).toBeTruthy()
+    })
+
+    it('says when the list cannot be loaded, and loads it on retry', async () => {
+      const followUps = fakeFollowUps({ patients: [ADA], rows: [fu('f1', '2026-12-14')] })
+      followUps.listForBusiness.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      await renderAt('/dashboard/consultation/follow-ups', { followUps })
+      expect(hasText('Follow-ups could not be loaded.')).toBe(true)
+      await click(buttonStarting('Try again') || buttonStarting('Retry'))
+      expect(button('Upcoming (1)')).toBeTruthy()
+    })
+  })
+
+  describe('the patient record', () => {
+    beforeEach(() => { vi.setSystemTime(new Date('2026-12-12T10:00:00Z')) })
+
+    it('shows the latest readings and the follow-ups, and schedules one for that patient without searching', async () => {
+      const vitals = fakeVitals({ sessions: [{ id: 's1', client_id: 'c1', measured_at: '2026-12-10T09:00:00Z', source: 'consultation', consultation_id: 'k1', readings: [{ id: 'r1', measure: 'blood_pressure', value: 128, value2: 84, unit: 'mmHg' }] }] })
+      const followUps = fakeFollowUps({ patients: [ADA], rows: [{ id: 'f1', client_id: 'c1', due_date: '2026-12-20', status: 'scheduled', reason: 'Recheck BP' }, { id: 'f0', client_id: 'c1', due_date: '2026-11-01', status: 'missed', reason: 'First review', missed_at: '2026-11-02T10:00:00Z' }] })
+      await renderAt('/dashboard/consultation/patients?patient=c1', { repository: fakeConsultations(), patients: fakePatients({ patients: [ADA] }), vitals, followUps })
+      expect(hasText('128/84 mmHg')).toBe(true)
+      expect(q('ul[aria-label="Scheduled follow-ups"]').textContent).toContain('Recheck BP')
+      expect(hasText('First review')).toBe(false)
+      await click(buttonStarting('Earlier follow-ups (1)'))
+      expect(hasText('First review')).toBe(true)
+      await click(buttonStarting('Schedule a follow-up'))
+      expect(hasText('Schedule a follow-up: Ada Obi')).toBe(true)
+      expect(q('input[placeholder^="Name, phone number"]')).toBeNull()
+    })
+
+    it('Record readings opens the form on the Vital Signs tab for that patient', async () => {
+      await renderAt('/dashboard/consultation/patients?patient=c1', { repository: fakeConsultations(), patients: fakePatients({ patients: [ADA] }) })
+      expect(hasText('No readings yet')).toBe(true)
+      await click(buttonStarting('Record readings'))
+      expect(h.location.pathname).toBe('/dashboard/consultation/vitals')
+      expect(h.location.search).toBe('?patient=c1')
+      expect(hasText('Record readings: Ada Obi')).toBe(true)
     })
   })
 })

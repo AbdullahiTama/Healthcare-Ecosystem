@@ -2,6 +2,8 @@ import { theme } from '../../styles/theme'
 import { Inp, Sel, Textarea, Toggle, TealBtn } from '../../components/ui'
 import SignaturePad from './SignaturePad'
 import { Chips, Pills, YesNo, SectionCard, ProductSearchPicker } from './formParts'
+import VitalsEntry from '../clinical-care/components/VitalsEntry'
+import { CONSULTATION_ENTRY_MEASURES, consultationVitalsErrors } from '../clinical-care/services/vitals'
 import {
   CONSULTATION_TYPES, CONSULTATION_TYPE_LABEL, SEVERITY_OPTIONS, RED_FLAG_OPTIONS, ADHERENCE_OPTIONS, ISSUE_OPTIONS,
   MEDICAL_OPTIONS, CHRONIC_CONDITIONS, CONTROL_OPTIONS, RECOMMENDATION_TYPES, BLOOD_GROUPS,
@@ -172,15 +174,14 @@ export default function PharmacyForm({ brand, products = [], content, onChange, 
         </SectionCard>
       )}
 
-      <SectionCard title='Vital signs' hint='Optional. Fill in the readings taken at this visit.'>
-        <div style={grid}>
-          <Inp label='Blood pressure (mmHg)' value={d.vitals.bp} onChange={(v) => set('vitals', 'bp', v)} placeholder='e.g. 120/80' />
-          <Inp label='Blood glucose' value={d.vitals.glucose} onChange={(v) => set('vitals', 'glucose', v)} placeholder='e.g. RBS 6.1 mmol/L' />
-          <Inp label='Temperature (°C)' value={d.vitals.temp} onChange={(v) => set('vitals', 'temp', v)} placeholder='e.g. 36.9' inputMode='decimal' />
-          <Inp label='Pulse (bpm)' value={d.vitals.pulse} onChange={(v) => set('vitals', 'pulse', v)} placeholder='e.g. 76' inputMode='numeric' />
-          <Inp label='Respiratory rate (/min)' value={d.vitals.resp_rate} onChange={(v) => set('vitals', 'resp_rate', v)} placeholder='e.g. 16' inputMode='numeric' />
-          <Inp label='Oxygen saturation (%)' value={d.vitals.spo2} onChange={(v) => set('vitals', 'spo2', v)} placeholder='e.g. 98' inputMode='numeric' />
-        </div>
+      <SectionCard title='Vital signs' hint="Optional. The readings taken at this visit; on completion they join the patient's vital-signs history and trends (weight and height above are included).">
+        <VitalsEntry entry={d.vitals} onField={(k, v) => set('vitals', k, v)} measures={CONSULTATION_ENTRY_MEASURES}
+          errors={consultationVitalsErrors(d)} idPrefix='consult-vitals' />
+        {String(d.vitals.bp || '').trim() && (
+          <div role='note' style={{ fontSize: 12, color: gray600, lineHeight: 1.6 }}>
+            Blood pressure written before this update: <strong>{d.vitals.bp}</strong>. It stays on the consultation as written. Enter the numbers above if it was measured again.
+          </div>
+        )}
       </SectionCard>
 
       <SectionCard title='Assessment and plan'>
@@ -224,10 +225,13 @@ export default function PharmacyForm({ brand, products = [], content, onChange, 
           <div style={fieldLabel}>Follow-up?</div>
           <YesNo value={d.assessment.followup_yesno} onChange={(v) => set('assessment', 'followup_yesno', v)} />
           {d.assessment.followup_yesno === 'yes' && (
-            <div style={{ ...grid, marginTop: 10 }}>
-              <Inp label='Follow-up date' type='date' value={d.assessment.followup_date} onChange={(v) => set('assessment', 'followup_date', v)} />
-              <Inp label='Follow-up plan' value={d.assessment.followup_plan || ''} onChange={(v) => set('assessment', 'followup_plan', v)} placeholder='e.g. recheck BP, review response' />
-            </div>
+            <>
+              <div style={{ ...grid, marginTop: 10 }}>
+                <Inp label='Follow-up date' type='date' required value={d.assessment.followup_date} min={content.consultation_date || undefined} onChange={(v) => set('assessment', 'followup_date', v)} />
+                <Inp label='Follow-up plan' value={d.assessment.followup_plan || ''} onChange={(v) => set('assessment', 'followup_plan', v)} placeholder='e.g. recheck BP, review response' />
+              </div>
+              <div style={{ fontSize: 11.5, color: gray500, marginTop: 6 }}>On completion the follow-up is added to Follow-ups and Appointments, where attendance and the outcome are recorded.</div>
+            </>
           )}
         </div>
       </SectionCard>

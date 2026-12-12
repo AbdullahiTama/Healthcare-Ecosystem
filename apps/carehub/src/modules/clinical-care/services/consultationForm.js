@@ -5,6 +5,7 @@
 // pharmacy form has saved since carehub_20260803, plus the new ones below). A draft restored from the database or
 // from the device is therefore the form exactly as it was typed, with no mapping step that could drop a field.
 // Old consultations keep reading correctly: every new key is optional on display.
+import { consultationVitalsErrors, MEASURES } from './vitals'
 
 export const CONSULTATION_TYPES = [
   // `new_symptom_otc` keeps its stored key (consultations saved before 2026-12 use it); it always meant a new symptom.
@@ -45,7 +46,9 @@ export function emptyConsultation({ staffName = '', today = isoDay() } = {}) {
       medical_history: { selected: [], other: '', surgical: '' },
       allergies: { none_on_file: false, drug_allergies: '', food_allergies: '', other_allergies: '' },
       female: { pregnant: '', breastfeeding: '' },
-      vitals: { bp: '', glucose: '', temp: '', pulse: '', resp_rate: '', spo2: '' },
+      // bp_systolic/bp_diastolic and glucose with its unit and context are numbers since phase A2 (signing records them as
+      // vital signs). `bp` is the free text of consultations before that: kept and shown as written, never converted.
+      vitals: { bp: '', bp_systolic: '', bp_diastolic: '', glucose: '', glucose_unit: '', glucose_context: '', temp: '', pulse: '', resp_rate: '', spo2: '' },
       assessment: {
         problem: '', recommendation_type: '', products: [], treatment_provided: '', counseling: '',
         referral_yesno: '', referral_to: '', referral_reason: '', followup_yesno: '', followup_date: '', followup_plan: '',
@@ -126,7 +129,23 @@ export function missingForSigning(content, client) {
   if (!String(d.pharmacist?.name || '').trim()) missing.push('pharmacist name')
   if (!String(d.pharmacist?.license || '').trim()) missing.push('licence number')
   if (d.consent?.agreed !== true) missing.push('patient consent')
+  if (d.assessment?.followup_yesno === 'yes' && !String(d.assessment?.followup_date || '').trim()) missing.push('follow-up date')
   return missing
+}
+
+// Values that stop signing although nothing is missing: an impossible vital sign, or a follow-up date before the
+// consultation. Mirrors sign_consultation_form's CONSULT_INVALID (carehub_20270309). Returns a sentence or ''.
+export function signingProblem(content) {
+  const d = content?.data || {}
+  const errors = consultationVitalsErrors(d)
+  const label = (k) => (k === 'weight' ? 'Weight' : k === 'height' ? 'Height' : MEASURES.find((m) => m.key === k)?.label || k)
+  const keys = Object.keys(errors)
+  if (keys.length) return 'Correct the vital signs: ' + keys.map((k) => label(k) + ': ' + errors[k].replace(/\.$/, '')).join('; ') + '.'
+  const fu = String(d.assessment?.followup_date || '')
+  if (d.assessment?.followup_yesno === 'yes' && fu && content.consultation_date && fu < content.consultation_date) {
+    return 'The follow-up date is before the consultation date.'
+  }
+  return ''
 }
 
 const isService = (p) => (p.cat || p.category) === 'Services'
@@ -206,6 +225,8 @@ export function consultationErrorMessage(error, fallback = 'Could not save the c
   if (/CONSULT_TOO_LARGE/.test(m)) return 'This consultation is too large to save. Clear and redraw the signatures, then try again.'
   if (/CONSULT_NOT_SIGNED/.test(m)) return 'Only a completed consultation can be amended.'
   if (/CONSULT_INVALID/.test(m) && /no known allergies/i.test(m)) return '"No known allergies" cannot be ticked while an allergy is recorded. Clear one of them.'
+  if (/CONSULT_INVALID: vital signs:/.test(m)) return 'Correct the vital signs: ' + m.split('CONSULT_INVALID: vital signs:')[1].trim().replace(/[".]+$/, '') + '.'
+  if (/CONSULT_INVALID/.test(m) && /follow-up date/i.test(m)) return 'The follow-up date must be on or after the consultation date.'
   if (/CONSULT_INVALID/.test(m)) return 'Some details were not accepted. Check them and try again.'
   if (/CONSULT_NOT_AUTHOR/.test(m)) return 'Only the pharmacist who started this draft can change or complete it.'
   if (/CONSULT_AUTH|Session expired/i.test(m)) return 'Your session has expired. Sign in again; your draft is kept on this device.'

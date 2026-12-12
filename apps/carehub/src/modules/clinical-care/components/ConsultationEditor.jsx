@@ -12,8 +12,9 @@ import { useConsultationAutosave } from '../useConsultationAutosave'
 import { deviceBackup as defaultBackup } from '../services/deviceBackup'
 import { isPending } from '../services/autosave'
 import {
-  missingForSigning, splitProducts, chargeLines, linesTotal, finalizeForSigning, consultationErrorMessage,
+  missingForSigning, signingProblem, splitProducts, chargeLines, linesTotal, finalizeForSigning, consultationErrorMessage,
 } from '../services/consultationForm'
+import { formatDueDate } from '../services/followUps'
 import SaveStatus from './SaveStatus'
 
 const { navy, gray500, gray600, border, danger } = theme
@@ -74,6 +75,9 @@ export default function ConsultationEditor({
     setProblem('')
     const missing = missingForSigning(content, client)
     if (missing.length) { setProblem('Before completing, add: ' + missing.join(', ') + '.'); return }
+    // Checked before anything is charged: the database refuses the same values when signing (CONSULT_INVALID).
+    const invalid = signingProblem(content)
+    if (invalid) { setProblem(invalid); return }
     if (content.data.charge?.enabled && !lines.length) {
       setProblem('Charging is turned on but there is nothing to charge. Choose a fee product, add dispensed products, or turn charging off.')
       return
@@ -120,7 +124,10 @@ export default function ConsultationEditor({
       backup.setOpen(scope, null)
       queryClient.invalidateQueries({ queryKey: ['clients', 'consults', client.id] })
       queryClient.invalidateQueries({ queryKey: ['clients', 'history', client.id] })
-      onCompleted?.(signed, 'Consultation completed and signed.' + (signed?.patient_no ? ' Patient ID ' + signed.patient_no + '.' : ''))
+      const followUp = signed?.follow_up_id && final.data.assessment?.followup_date
+        ? ' Follow-up due ' + formatDueDate({ due_date: final.data.assessment.followup_date }) + '.'
+        : ''
+      onCompleted?.(signed, 'Consultation completed and signed.' + (signed?.patient_no ? ' Patient ID ' + signed.patient_no + '.' : '') + followUp)
     } catch (e) {
       console.error('Clinical Care: completing a consultation failed:', e?.message)
       setProblem(consultationErrorMessage(e, e?.message && !/^Supabase error/.test(e.message)
