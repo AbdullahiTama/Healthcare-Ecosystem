@@ -60,7 +60,9 @@ Source requirement: "CareHub | Platform Development Update: Additional CareHub R
   Attendance, HR        │  staff_checkins (raw clock events) ─ shifts ─ attendance_days ─ corrections           │
                         │  leave_types ─ leave_ledger ─ leave_requests                                         │
                         └──────────────────────────────────────────────────────────────────────────────────────┘
- CareFind (apps/carefind)   public website renderer (/s/<slug>, later <slug>.<domain>), cart, checkout, accounts
+ CareFind (apps/carefind)   public website renderer by host (hosted address or own domain), cart, checkout, accounts
+ CareHub on manage.<own domain>  the same dashboard, white-labelled by host (Option 2)
+ business_domains            own domains per business: public site + dashboard, verified, provisioned through the host's API
  packages/shared-storefront  NEW: website templates + section components, used by CareHub preview AND CareFind render
  Paystack ── webhook ──▶ settle_payment_intent()  (unchanged)
  Attendance terminals ──▶ CareHub /api/attendance-terminal (signed, idempotent)  ──▶ record_terminal_clock_event()
@@ -84,7 +86,74 @@ Key architectural choices (each argued in its part):
 
 ## 4. Part A: Online Store and personal business websites
 
-### A.1 Channel visibility (requirement §3)
+### A.0 The two website options (owner clarification, 2026-12-12)
+
+When a business is onboarded it chooses how it wants to be online. Confirmed with the owner:
+
+| | **Option 1: Personal website** | **Option 2: Own-domain website** |
+|---|---|---|
+| Public address | Hosted by CareHub: `<business>.<hosted sites domain>` (D2) | The business's own domain, e.g. `www.mypharmacy.com` |
+| Features | Shop, ordering, payments, wallet, appointments, enquiries, promotions, reviews, customer accounts | **Exactly the same features** |
+| Design | Industry templates with branding (logo, colours, banners, content, sections) | The same templates with **more freedom**: extra pages, layout variants, fonts, freer colours (contrast-checked), navigation menu, CareHub branding removed |
+| Where the business manages everything | Its CareHub account at `app.carefindhub.com` | **On its own domain**: the full CareHub dashboard at `manage.mypharmacy.com`, showing the business's name, logo and colours; staff sign in there. `app.carefindhub.com` keeps working for the same accounts |
+| Domain | None needed | **Either** the business brings a domain it owns, **or** buys one through CareHub |
+| Catalogue, orders, payments, wallet, staff, HR | The one CareHub record | The same one CareHub record |
+
+Rules that follow from this:
+
+1. **One product, two presentations.** Both options run on the same code, database, catalogue, order table,
+   settlement engine and wallet. Option 2 = Option 1 + a custom domain + advanced customisation + a white-label
+   dashboard. Nothing is built twice; a feature added for one is available to both.
+2. **Every website always has its hosted address.** An own-domain business is live on its hosted address at once,
+   while DNS is set up, and the hosted address redirects to the custom domain once that is verified (one canonical
+   address for search engines).
+3. **The choice can be changed later**: "Decide later", Option 1 → Option 2 (upgrade, nothing re-uploaded, orders
+   and history kept) and Option 2 → Option 1 (domain detached, hosted address becomes canonical again).
+4. **Onboarding:** the existing registration flow (`register-business`, onboarding screens) gains one step,
+   "Your website": *Personal website*, *My own domain* (then *I have a domain* / *Buy a domain*), or *Decide later*.
+   The step records the choice and creates the draft website; it never blocks registration.
+
+#### How the own-domain option is served
+
+```
+www.mypharmacy.com     ──▶ CareFind Vercel project ── host → business_domains → render that business's website
+mypharmacy.com         ──▶ redirect to www (or the reverse, per business)
+manage.mypharmacy.com  ──▶ CareHub Vercel project  ── host → business_domains → white-label CareHub dashboard
+```
+
+- **Why `manage.` and not `/manage`:** a domain can be attached to only one Vercel project, and the public site and
+  the dashboard are two projects. A separate subdomain also gives the staff dashboard its own browser origin, so a
+  problem on the public site (for example injected content) cannot reach a signed-in staff session. `/manage` on the
+  public site simply redirects to `manage.`.
+- **`business_domains`** (new): `domain`, `business_id`, `purpose` (`public_site` / `dashboard`), `source`
+  (`brought` / `purchased`), `status` (`pending_dns` → `verifying` → `active` / `failed` / `removed`),
+  verification token, hosting-provider ids, `verified_at`, `last_checked_at`. Unique on `domain`. Written only by
+  server functions; a public `resolve_site_domain(host)` returns branding and the website id only, never anything
+  private.
+- **Provisioning (bring your own):** the business enters its domain → the server adds it to the right Vercel
+  project through the Vercel API (new server secret, never in the browser) → CareHub shows the exact DNS records to
+  create (with guides for common Nigerian and international registrars) → "Check now" plus a scheduled check verify
+  it → TLS is issued automatically by the host → status `active` → hosted address starts redirecting.
+- **Buying a domain through CareHub:** search and price, the business pays through the existing Paystack flow (new
+  intent purpose `domain_purchase` handled by the settlement engine, so a paid domain is bought exactly once and a
+  failed purchase is refunded), then the domain is registered through a registrar API and provisioned as above.
+  Renewal is yearly and charged in advance with reminders. **The domain is registered in the business's name and
+  can be transferred out on request**, so the business never loses its address if it leaves (D14). `.ng` / `.com.ng`
+  domains need a NiRA-accredited registrar; which registrar is used is a decision (D14).
+
+#### What the white-label dashboard needs (phase A6)
+
+| Need | Design |
+|---|---|
+| Branding by host | CareHub loads `resolve_site_domain(host)` at start: business name, logo, colours, favicon, and an installable app manifest (staff can install "My Pharmacy" on their phones, which suits attendance clocking) |
+| Only that business's people | After sign-in on a dashboard domain, the app and the API router check that the user is the owner or staff of that business (or its branches) and refuse others with a plain message. RLS remains the real data gate; this check stops the domain being used as a general login page |
+| Sign-in, invitations, password reset | Supabase Auth must accept each verified `manage.` domain as a redirect URL (added automatically through the Supabase Management API when the domain becomes active, removed when detached). Invitation and reset emails link to the business's dashboard domain instead of the global `CAREHUB_APP_URL` |
+| Email sender | Emails still send from CareHub's verified sending domain, with the business name as the display name. Sending from the business's own domain is a later option (needs per-business sender verification) |
+| Payments | Paystack callback URLs are allowed only for active `business_domains` and CareHub/CareFind origins (prevents an open redirect). The webhook is unchanged |
+| Security headers | Today both apps send `Strict-Transport-Security ... includeSubDomains; preload` on every host. That must not be sent for a business's domain (it would commit all of the business's other subdomains to HTTPS and request browser preload for a domain we do not own). Headers become host-conditional |
+| Branding removed, honestly | The dashboard and public site drop CareHub branding, but the customer sign-in, privacy notice and payment pages must still say who processes the data and payments (D13) |
+| Plan lapses | Defined behaviour (D15): the public site switches to a contact-only page (no new orders), open orders still complete, and the owner can always reach renewal |
+
 
 **Current state:** a listing is public on CareFind when `ecommerce_products.status = 'Active'` (plus approved
 vendor, stock > 0, not restricted). There is no notion of channel.
@@ -143,9 +212,11 @@ sanitised with the existing sanitiser; no raw HTML.
 permission `website.publish`), Unpublish, Update (new draft → publish). Platform admins can suspend a site (abuse,
 plan expiry) from the existing admin console.
 
-**Public address:** phase A2 serves `https://carefind.app/s/<slug>`, which needs no infrastructure change and is
-immediately shareable. Phase A4 adds `<slug>.<site domain>` subdomains (Vercel wildcard domain; see decision D2).
-Custom domains are phase A5 and depend on the hosting plan.
+**Public address:** the hosted address `<slug>.<hosted sites domain>` (one wildcard domain on the CareFind
+project; D2), with `https://carefind.app/s/<slug>` as a path fallback that needs no DNS change. Own domains are
+phase A4 (see A.0). The template schema has two levels: the standard set (Option 1) and the advanced set (Option 2:
+extra pages built from section blocks, layout variants, font pairs, navigation editing, no CareHub branding). The
+level is an entitlement checked on the server in `save_website_draft`, not a separate template system.
 
 **SEO:** server-rendered crawler pages and structured data reuse `docs/architecture/SEO-and-AI-Search-Visibility.md`
 tooling (LocalBusiness / Pharmacy / Hospital and Product schema), canonical URLs, a per-site sitemap, `noindex` on
@@ -179,20 +250,22 @@ anything unpublished or in preview.
 | Business information, contact, location map | `businesses` fields, `Maps.md` | A2 |
 | Product browsing and ordering | `shopRepository` (channel-filtered), CareFind cart/checkout | A3 |
 | Customer accounts and order history | CareFind accounts and `/orders` | A3 |
-| Promotions / discounts | `shop_promo_codes` (optionally scoped to channel) | A4 |
-| Reviews / testimonials | existing reviews, approved display only | A4 |
-| Service enquiries | new `website_enquiries` table → CareHub notification + messages inbox | A4 |
-| Appointment requests | existing appointments / booking flow | A4, after A108 is fixed |
+| Promotions / discounts | `shop_promo_codes` (optionally scoped to channel) | A3 |
+| Reviews / testimonials | existing reviews, approved display only | A3 |
+| Service enquiries | new `website_enquiries` table → CareHub notification + messages inbox | A3 |
+| Appointment requests | existing appointments / booking flow | A3, after A108 is fixed |
 
 ### A.5 Part A phases
 
 | Phase | Scope | Depends on |
 |---|---|---|
 | **A1** | Channel flags, `set_listing_channels`, CareFind RLS filter, Online Store selector + bulk action, `shop_orders.channel`, `create_shop_order(p_channel)`, Channel column/filter in orders | — |
-| **A2** | `business_websites`, versions, template registry, `shared-storefront` package with 5 templates, builder in CareHub (branding, sections, preview, publish/unpublish), public render at `/s/<slug>` (information pages, read-only catalogue) | A1 |
-| **A3** | Website cart and checkout through existing order + payment handlers, callback allowlist, customer accounts/order history on the site, channel in reconciliation views | A2 |
-| **A4** | Subdomains, SEO pages/sitemaps, enquiries, appointment requests, promotions, testimonials | A3, D2, A108 |
-| **A5** | Custom domains (verification, TLS, redirect) | D3 |
+| **A2** | Option 1 core: `business_websites`, versions, template registry, `shared-storefront` package with 5 templates, builder in CareHub (branding, sections, preview, publish/unpublish), hosted address, the onboarding "Your website" step, information pages and read-only catalogue | A1, D2 |
+| **A3** | Website commerce: cart and checkout through the existing order + payment handlers, callback allowlist, customer accounts and order history, promotions, testimonials, enquiries, appointment requests (after A108), SEO pages and sitemaps, channel in reconciliation views | A2, A108, SD-4 |
+| **A4** | Own domains, bring-your-own: `business_domains`, Vercel API provisioning, DNS guide and verification, TLS, canonical redirect, host-conditional security headers | A3, D3 |
+| **A5** | Advanced customisation for Option 2: extra pages, layout variants, fonts, navigation, branding removed | A2 |
+| **A6** | Business dashboard on its own domain: white-label CareHub at `manage.<domain>`, membership gate, Supabase redirect URLs automated, email links per domain, installable branded app | A4, D12, D13 |
+| **A7** | Buy a domain through CareHub: registrar integration, `domain_purchase` payment, renewals, transfer-out | A4, D14 |
 
 ---
 
@@ -409,7 +482,20 @@ owner's tree when the caller holds an HR key granted "all branches" by the owner
 new HR/attendance tables, so it does not widen access to sales, stock or any existing table. This is a deliberate,
 narrow widening and needs owner approval (D8).
 
-### 7.3 Isolation guarantees (tested for every table)
+### 7.3 Own domains and the white-label dashboard
+
+- A domain becomes `active` only after DNS proof of control; until then nothing is served on it. A detached or
+  lapsed domain is removed from the hosting project and from the Supabase redirect list in the same step.
+- Domain management (`website.domains`, new key) is owner-only by default: pointing a business at a domain, or
+  removing it, changes where its staff sign in.
+- Look-alike protection: domains resembling CareHub, CareFind or another active business are held for platform
+  review; every business site carries a "Report this site" link; platform admins can suspend a site or domain.
+- The membership gate on `manage.` domains, host-conditional security headers, and the Paystack callback allowlist
+  are described in A.0.
+- Customer accounts: one platform account works on every CareHub-powered site (D13). Each site's sign-in and privacy
+  notice must state this.
+
+### 7.4 Isolation guarantees (tested for every table)
 
 - A business can never read or write another business's websites, listings' channel flags, orders, payments,
   employees, attendance or payroll (cross-tenant PGlite tests for every table and function).
@@ -456,6 +542,7 @@ Consistent with the existing module convention (`components/`, `services/`, `rep
 |---|---|---|
 | Database | Every migration on PGlite with live table shapes: RLS per role, cross-tenant refusal, function authorisation, append-only guards, grant assertions; attendance calculation table-driven cases (overnight shifts, grace periods, breaks, duplicates, DST-free Lagos day); leave ledger balances; payroll rounding | `apps/carefind/src/test/*/*.db.test.js` |
 | Money | `create_shop_order` with channel (refuses hidden listings), website settlement end-to-end, replay/idempotency, callback allowlist; mutation gate extended to touched money code | `redTeam.db.test.js`, `shop-payment.engine.test.js`, shared-payments |
+| Domains & white-label | Host → business resolution (unknown, pending, removed, look-alike hosts); a stranger refused on another business's `manage.` domain; callback allowlist; host-conditional headers (no HSTS preload on business domains); Supabase redirect URL added on activation and removed on detach; Option 1 → 2 → 1 switching keeps catalogue, orders and history; `domain_purchase` settles once and refunds on registrar failure | handler tests, PGlite, Playwright against preview hosts |
 | Repositories | Recording transports; correct RPCs and filters | per module |
 | Services | Pure logic (template schema validation, report grouping, display formatting) | per module |
 | Components | Loading/error/empty states, permissions hiding, a11y roles | per module (`react-dom` + `act`) |
@@ -482,18 +569,21 @@ migration headers (problem, fix, security implications, rollback, status), an en
 |---|---|---|
 | 1 | **A1** Channel visibility + order channel | Small, high value, unblocks Part A, low risk (defaults preserve today's behaviour) |
 | 2 | **F0** Permission foundation | Needed by everything after it |
-| 3 | **A2** Website builder and public site (read-only catalogue) | Visible product for businesses |
-| 4 | **A3** Website checkout | Completes Part A's core |
-| 5 | **C1** Employees and org structure | Departments and badge codes feed attendance |
-| 6 | **B1** Clock events, shifts, devices | |
-| 7 | **B2** Calculation, exceptions, corrections | |
-| 8 | **C2** Leave and absence | Needs roster and attendance days |
-| 9 | **B3** Attendance views and exports | |
-| 10 | **A4** Subdomains, SEO, enquiries, appointments, promotions | After A108 fixed |
-| 11 | **C3** Recruitment, onboarding, offboarding, transfers | |
-| 12 | **C4** Compensation and payroll records | After D10 |
-| 13 | **C5, C6** Performance, training, relations, HR reports | |
-| 14 | **B4** Terminals; **A5** custom domains | Depend on hardware and hosting decisions |
+| 3 | **A2** Option 1 core: builder, templates, hosted address, onboarding step | Every business can be online |
+| 4 | **A3** Website commerce | Completes Option 1 |
+| 5 | **A4** Own domains (bring your own) | Starts Option 2; needs the hosting decision (D3) |
+| 6 | **A5** Advanced customisation | Completes Option 2's public site |
+| 7 | **C1** Employees and org structure | Departments and badge codes feed attendance |
+| 8 | **B1** Clock events, shifts, devices | |
+| 9 | **A6** Dashboard on the business's own domain | Largest security surface; built on a settled A4 |
+| 10 | **B2** Calculation, exceptions, corrections | |
+| 11 | **C2** Leave and absence | Needs roster and attendance days |
+| 12 | **B3** Attendance views and exports | |
+| 13 | **A7** Buy a domain through CareHub | After D14 |
+| 14 | **C3** Recruitment, onboarding, offboarding, transfers | |
+| 15 | **C4** Compensation and payroll records | After D10 |
+| 16 | **C5, C6** Performance, training, relations, HR reports | |
+| 17 | **B4** Attendance terminals | After D6 |
 
 Each phase is one branch of work, one or more migrations applied deliberately (never by pipeline), and a release.
 
@@ -504,8 +594,8 @@ Each phase is one branch of work, one or more migrations applied deliberately (n
 | ID | Decision | Recommendation |
 |---|---|---|
 | D1 | Commission on website orders: same as CareFind, lower, or none (subscription-based instead)? | Same rate initially; channel-aware so it can change later |
-| D2 | Website address: `carefind.app/s/<slug>` only, or also `<slug>.carefind.app` (or a separate domain such as a CareHub sites domain)? | Path URLs in A2; subdomains in A4 on a dedicated domain so a business site is not mistaken for CareFind itself |
-| D3 | Custom domains: in scope? Hosting plan allows programmatic domains? | Defer to A5 |
+| D2 | Hosted address for Option 1: `<business>.carefindhub.com`, `<business>.carefind.app`, or a dedicated sites domain? | A dedicated sites domain, so a business's page can never be mistaken for the CareHub sign-in at `app.carefindhub.com` or for CareFind itself; `carefind.app/s/<slug>` as fallback |
+| D3 | Hosting for own domains: Vercel's Hobby plan is for non-commercial use and limits domains per project. Move both projects to a paid plan (or another host) before A4? | Yes, before A4; confirm the plan's domain limits against expected business numbers |
 | D4 | Which plans include a website, HR and attendance? | Website on paid plans; HR/attendance tiered by headcount |
 | D5 | Clock events from unapproved devices or outside the geofence: refuse, or accept and flag? | Per-business setting, default accept-and-flag |
 | D6 | Which attendance terminal models (if any) are in use or planned? | Name them before B4 |
@@ -514,6 +604,11 @@ Each phase is one branch of work, one or more migrations applied deliberately (n
 | D9 | Salary payment out of the business wallet: in scope? | Not in this programme; records and payslips first |
 | D10 | Who confirms Nigerian statutory payroll rates (PAYE bands, pension, NHF, NSITF, ITF)? | A named adviser; statutory calculation off until confirmed |
 | D11 | Retention periods for applicants, exited employees, attendance location data | Propose in C1 with the privacy notice |
+| D12 | Dashboard address on own domains: `manage.<domain>` (recommended, separate origin) or another subdomain name? Should `app.carefindhub.com` stay available to those businesses? | `manage.`; keep `app.carefindhub.com` available |
+| D13 | Customer accounts on own-domain sites: one platform account across all sites and CareFind (recommended, with a clear notice), or separate accounts per business? Must "Powered by CareHub" appear anywhere? | One account, disclosed at sign-in and in the privacy notice; "Powered by" only on payment and privacy pages |
+| D14 | Buying domains: which registrar (including `.ng` / `.com.ng` through a NiRA-accredited registrar), who is the registrant (recommended: the business), price mark-up, renewal and what happens if renewal is unpaid | Business as registrant, transfer-out on request, renewal reminders at 60/30/7 days |
+| D15 | When a plan lapses: what happens to the website, the own domain and the white-label dashboard? | Public site contact-only (no new orders), open orders complete, owner can still renew; domain kept for a grace period |
+| D16 | Pricing: is Option 1 included in every paid plan, and Option 2 a higher tier or add-on (and is a purchased domain charged separately)? | Option 1 in paid plans; Option 2 a higher tier; domains at cost plus a fee |
 
 ---
 
@@ -522,7 +617,7 @@ Each phase is one branch of work, one or more migrations applied deliberately (n
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Scheduler not running in production (A49) | Missing clock-outs, leave accrual, HR reminders never generated | Fix A49 first, or run these in the existing daily cron step with a monitor |
-| Appointments Confirm/Complete fail (A108) | Website appointment requests unusable | Fix A108 before A4 |
+| Appointments Confirm/Complete fail (A108) | Website appointment requests unusable | Fix A108 before A3 |
 | Trusting customer-entered delivery distance (SD-4) | Website checkout inherits free-delivery abuse | Decide SD-4 before A3 |
 | Vercel Hobby limits (2 daily crons, one router) | No room for new crons or functions | All new endpoints go through the existing routers; jobs in the database scheduler |
 | Template content abuse (phishing, impersonation on a business site) | Reputational, legal | No custom HTML/scripts, admin suspend, report link on every site, published-only indexing |
@@ -530,8 +625,13 @@ Each phase is one branch of work, one or more migrations applied deliberately (n
 | Web-based device binding is not hardware attestation | Buddy punching remains possible | Geofence + device approval + manager review; terminals for stricter sites |
 | Payroll miscalculation | Legal and financial harm to businesses | Statutory config behind adviser sign-off, four-eyes approval, locked runs, payslip hash |
 | Sensitive HR data exposure | Privacy breach | Separate permission keys, private bucket with signed URLs, read audit, PGlite tests per role |
-| Scope size (≈14 phases) | Long programme; partial delivery | Each phase independently useful and releasable; Part A core first |
+| Scope size (17 phases) | Long programme; partial delivery | Each phase independently useful and releasable; Part A core first |
 | Migration drift (A3) | Applied state differs from repo | Each migration self-asserts its objects and grants; status header updated with evidence |
+| Hosting plan terms and domain limits | Option 2 cannot be offered at scale, or breaches hosting terms | D3 before A4 |
+| A business's domain used for phishing (fake CareHub sign-in) | Staff or customers give passwords to an attacker | DNS-verified activation, membership gate, look-alike review, report link, admin suspend |
+| DNS set-up is hard for many businesses | Option 2 stalls at "pending DNS" | Hosted address live from day one; step-by-step registrar guides; "Check now"; buy-through-CareHub option (A7) |
+| Supabase Auth redirect list grows with every domain | Limits or manual errors break sign-in on some domains | Automated add/remove with tests; confirm the project's limits before A6 |
+| Domain lapses after non-payment | Business loses its address and search ranking | Business is registrant, renewal reminders, grace period (D14, D15) |
 
 ---
 
@@ -539,5 +639,5 @@ Each phase is one branch of work, one or more migrations applied deliberately (n
 
 | Phase | Status |
 |---|---|
-| Plan | Awaiting owner approval and decisions D1–D11 |
-| A1–A5, F0, B1–B4, C1–C6 | Not started |
+| Plan | Owner clarified the two website options on 2026-12-12 (A.0). Awaiting approval and decisions D1–D16 |
+| A1–A7, F0, B1–B4, C1–C6 | Not started |
