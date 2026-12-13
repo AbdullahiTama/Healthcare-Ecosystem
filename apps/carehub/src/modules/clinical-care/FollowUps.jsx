@@ -4,7 +4,7 @@ import { CalendarCheck, Plus } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Card, Loading, Empty, ErrorState, TealBtn, GhostBtn, Sel } from '../../components/ui'
 import { todayDate } from '../../lib/utils'
-import { followUpRepository as defaultFollowUps, patientRepository as defaultPatients } from './repositories'
+import { followUpRepository as defaultFollowUps, patientRepository as defaultPatients, treatmentRepository as defaultTreatments } from './repositories'
 import { consultationRepository as defaultConsultations } from '../consultation/repositories'
 import { FOLLOW_UP_VIEWS, addInterval, viewOf, termOf, groupFollowUps, dueToday } from './services/followUps'
 import { FollowUpItem, FollowUpModals } from './components/FollowUpItem'
@@ -25,7 +25,7 @@ const EMPTY = {
 // Follow-ups and Appointments: what is due, overdue, missed and completed, with the outcome recorded in one step and
 // the next follow-up scheduled in the same step. Paid bookings stay in Appointments. Docs: Pharmacy-Clinical-Care.md §9.
 // repository: the consultations, to link one to a new follow-up (the same prop as Patient Records).
-export default function FollowUps({ brand, showToast = () => {}, followUps = defaultFollowUps, patients = defaultPatients, repository = defaultConsultations }) {
+export default function FollowUps({ brand, showToast = () => {}, followUps = defaultFollowUps, patients = defaultPatients, repository = defaultConsultations, treatments = defaultTreatments }) {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const today = todayDate()
@@ -117,7 +117,7 @@ export default function FollowUps({ brand, showToast = () => {}, followUps = def
         </Card>
       )}
 
-      <FollowUpModals modal={modal} brand={brand} today={today} followUps={followUps} patients={patients} consultations={repository}
+      <FollowUpModals modal={modal} brand={brand} today={today} followUps={followUps} patients={patients} consultations={repository} treatments={treatments}
         onClose={() => setModal(null)} onDone={done} />
     </div>
   )

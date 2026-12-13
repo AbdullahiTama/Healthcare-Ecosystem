@@ -38,7 +38,7 @@ export function createVitalsRepository({ request = sbFetch } = {}) {
 
 export function createFollowUpRepository({ request = sbFetch } = {}) {
   const rpc = (name, args) => request('rpc/' + name, { method: 'POST', body: JSON.stringify(args) })
-  const SELECT = `select=*,${PATIENT},consultation:consultation_forms(id,consultation_date)`
+  const SELECT = `select=*,${PATIENT},consultation:consultation_forms(id,consultation_date),programme:pharmacy_treatment_programmes(id,title,status)`
   return {
     // The business's follow-ups: every scheduled one, and those closed with a due date on or after closedSince
     // (YYYY-MM-DD), so the list stays bounded as years of history build up.
@@ -80,5 +80,58 @@ export function createFollowUpRepository({ request = sbFetch } = {}) {
   }
 }
 
+// ── Treatment and procedure programmes (carehub_20270310) ──────────────────────
+// Read through PostgREST (members of the patient's business; RLS) and written only through the database functions,
+// which check access, take the attending staff member's name from the staff list, keep every change and audit.
+const PROGRAMME_SELECT = `select=*,${PATIENT},sessions:pharmacy_treatment_sessions(*),changes:pharmacy_treatment_programme_changes(*),notes:pharmacy_treatment_session_notes(*)`
+
+export function createTreatmentRepository({ request = sbFetch } = {}) {
+  const rpc = (name, args) => request('rpc/' + name, { method: 'POST', body: JSON.stringify(args) })
+  return {
+    // The business's programmes: every active one, and those closed on or after closedSince (YYYY-MM-DD), so the list
+    // stays bounded as years of history build up. Each with its sessions, changes and notes.
+    async listForBusiness(businessId, { closedSince }) {
+      const [open, closed] = await Promise.all([
+        pagedQuery(request, `pharmacy_treatment_programmes?business_id=eq.${businessId}&status=eq.active&order=start_date.desc,id.asc&${PROGRAMME_SELECT}`),
+        pagedQuery(request, `pharmacy_treatment_programmes?business_id=eq.${businessId}&status=neq.active&closed_at=gte.${closedSince}&order=closed_at.desc,id.asc&${PROGRAMME_SELECT}`),
+      ])
+      return [...(open || []), ...(closed || [])]
+    },
+
+    async listForPatient(clientId, businessId) {
+      return pagedQuery(request, `pharmacy_treatment_programmes?client_id=eq.${clientId}&business_id=eq.${businessId}&order=start_date.desc,id.asc&${PROGRAMME_SELECT}`)
+    },
+
+    // Who can be recorded as attending: the active staff of the business (RLS lets members read their staff).
+    async listStaff(businessId) {
+      return request(`staff?business_id=eq.${businessId}&status=eq.active&order=full_name.asc&select=id,full_name,role,status`)
+    },
+
+    // id is chosen when the form opens, so a retried save never starts the programme twice.
+    async create(id, clientId, details) {
+      return rpc('create_treatment_programme', { p_id: id, p_client_id: clientId, p_details: details })
+    },
+
+    // status: completed | missed | delayed | withheld | cancelled (services/treatments sessionDetails builds details).
+    async recordSession(sessionId, status, details) {
+      return rpc('record_treatment_session', { p_session_id: sessionId, p_status: status, p_details: details })
+    },
+
+    async scheduleSession(id, programmeId, date, time = '') {
+      return rpc('schedule_treatment_session', { p_id: id, p_programme_id: programmeId, p_date: date, p_time: time || '' })
+    },
+
+    // action: modify | extend | discontinue | complete; revision: the one the screen shows (a stale one is refused).
+    async change(programmeId, revision, action, details, reason) {
+      return rpc('change_treatment_programme', { p_programme_id: programmeId, p_revision: revision, p_action: action, p_details: details || {}, p_reason: reason })
+    },
+
+    async addNote(id, sessionId, kind, text, reason = '') {
+      return rpc('add_treatment_session_note', { p_id: id, p_session_id: sessionId, p_kind: kind, p_text: text, p_reason: reason || '' })
+    },
+  }
+}
+
 export const vitalsRepository = createVitalsRepository()
 export const followUpRepository = createFollowUpRepository()
+export const treatmentRepository = createTreatmentRepository()

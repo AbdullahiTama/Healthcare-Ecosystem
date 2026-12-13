@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import { planSlots } from '../services/treatments.js'
 
 // Stand-ins for the Clinical Care repositories, with the database's rules that the screens depend on: drafts keep a
 // revision and refuse a stale one (save_consultation_draft), signing needs the current revision, a signed record is
@@ -157,6 +158,70 @@ export function fakeFollowUps({ rows = [], patients = [], today = '2026-12-12' }
       if (r.status !== 'scheduled') throw new Error('Supabase error (409): FOLLOWUP_CLOSED: closed')
       Object.assign(r, { status: 'cancelled', cancelled_at: today + 'T10:00:00Z', note: reason, closed_by_name: 'Pharm. Ade' })
       return { ...r, replayed: false }
+    }),
+  }
+}
+
+// Treatment programmes as carehub_20270310 keeps them: a finite every-N-days programme is planned in full; Completed
+// needs the confirmation and the attending staff member (named from the staff list); missed and withheld only once
+// due; a recorded session never changes; a change needs the current revision.
+export function fakeTreatments({ rows = [], patients = [], staff = [], today = '2026-12-12' } = {}) {
+  const db = { rows: rows.map((r) => ({ sessions: [], changes: [], notes: [], revision: 1, status: 'active', times: [], kind: 'treatment', medication: '', dose: '', route: '', instructions: '', prescriber: '', condition: '', ...r })) }
+  const find = (id) => db.rows.find((r) => r.id === id)
+  const withClient = (r) => ({ ...r, client: patients.find((p) => p.id === r.client_id) || null })
+  const err = (code, text) => new Error(`Supabase error (400): ${code}: ${text}`)
+  return {
+    db,
+    listForBusiness: vi.fn(async () => db.rows.map(withClient)),
+    listForPatient: vi.fn(async (clientId) => db.rows.filter((r) => r.client_id === clientId).map(withClient)),
+    listStaff: vi.fn(async () => staff),
+    create: vi.fn(async (id, clientId, d) => {
+      if (find(id)) return { ...find(id), replayed: true }
+      const total = d.ongoing ? null : d.total_sessions ?? null
+      const slots = d.schedule === 'manual' ? [{ planned_date: d.start_date, planned_time: d.times?.[0] || null }] : planSlots(d.start_date, d.interval_days, d.times, total ?? 1)
+      const row = { id, client_id: clientId, status: 'active', revision: 1, kind: d.kind, title: d.title, medication: d.medication || '', dose: d.dose || '', route: d.route || '',
+        schedule: d.schedule, interval_days: d.interval_days ?? null, times: d.times || [], start_date: d.start_date, total_sessions: total, instructions: d.instructions || '',
+        prescriber: d.prescriber || '', condition: d.condition || '', created_by_name: 'Pharm. Ade', changes: [{ id: id + '-c1', action: 'created', revision: 1 }], notes: [],
+        sessions: slots.map((s, i) => ({ id: `${id}-s${i + 1}`, sequence: i + 1, origin: 'plan', status: 'scheduled', ...s })) }
+      row.expected_end_date = total === null ? null : slots[slots.length - 1].planned_date
+      db.rows.push(row)
+      return { ...row, replayed: false }
+    }),
+    recordSession: vi.fn(async (sessionId, status, d) => {
+      const p = db.rows.find((r) => r.sessions.some((s) => s.id === sessionId))
+      const s = p.sessions.find((x) => x.id === sessionId)
+      if (s.status !== 'scheduled') throw err('TREATMENT_SESSION_CLOSED', 'this session has already been recorded')
+      if (status === 'completed' && !d.confirmed_performed) throw err('TREATMENT_UNCONFIRMED', 'confirm')
+      if (['missed', 'withheld'].includes(status) && s.planned_date > today) throw err('TREATMENT_NOT_DUE', 'not due')
+      const who = d.attending?.owner ? { attending_name: 'Kemi Ade', attending_is_owner: true } : d.attending ? { attending_name: staff.find((x) => x.id === d.attending.staff_id)?.full_name, attending_staff_id: d.attending.staff_id } : {}
+      Object.assign(s, { status, ...d, ...who, recorded_by_name: 'Pharm. Ade', recorded_at: today + 'T10:00:00Z' })
+      if (d.new_date) p.sessions.push({ id: d.replacement_id, sequence: p.sessions.length + 1, origin: 'replacement', status: 'scheduled', planned_date: d.new_date, planned_time: d.new_time || null })
+      return { session: s, programme: { ...p }, replayed: false }
+    }),
+    scheduleSession: vi.fn(async (id, programmeId, date, time) => {
+      const p = find(programmeId)
+      const session = { id, sequence: p.sessions.length + 1, origin: 'added', status: 'scheduled', planned_date: date, planned_time: time || null }
+      p.sessions.push(session)
+      return { session, programme: { ...p }, replayed: false }
+    }),
+    change: vi.fn(async (programmeId, revision, action, details, reason) => {
+      const p = find(programmeId)
+      if (revision !== p.revision) throw err('TREATMENT_STALE', 'changed since you opened it')
+      p.revision += 1
+      if (action === 'discontinue' || action === 'complete') {
+        Object.assign(p, { status: action === 'complete' ? 'completed' : 'discontinued', outcome: reason, closed_by_name: 'Pharm. Ade', closed_at: today + 'T10:00:00Z' })
+        p.sessions.filter((s) => s.status === 'scheduled').forEach((s) => Object.assign(s, { status: 'cancelled', reason: action === 'complete' ? 'Programme completed' : 'Programme discontinued' }))
+      }
+      if (action === 'extend' && details.add_sessions) p.total_sessions += details.add_sessions
+      if (action === 'modify') Object.assign(p, details)
+      p.changes.push({ id: `${programmeId}-c${p.revision}`, action: { modify: 'modified', extend: 'extended', discontinue: 'discontinued', complete: 'completed' }[action], revision: p.revision, reason, after: details, before: {} })
+      return { ...p }
+    }),
+    addNote: vi.fn(async (id, sessionId, kind, body, reason) => {
+      const p = db.rows.find((r) => r.sessions.some((s) => s.id === sessionId))
+      const n = { id, session_id: sessionId, kind, body, reason, author_name: 'Pharm. Ade', created_at: today + 'T10:00:00Z' }
+      p.notes.push(n)
+      return { ...n, replayed: false }
     }),
   }
 }

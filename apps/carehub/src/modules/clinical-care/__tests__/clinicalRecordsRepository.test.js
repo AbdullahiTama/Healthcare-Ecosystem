@@ -83,3 +83,37 @@ describe('followUpRepository', () => {
     ])
   })
 })
+
+describe('treatmentRepository', () => {
+  it('reads programmes with their sessions, changes and notes, bounded for closed ones, in pages', async () => {
+    const { createTreatmentRepository } = await import('../repositories/index.js')
+    const { calls, request } = recording()
+    const repo = createTreatmentRepository({ request })
+    await repo.listForBusiness('biz', { closedSince: '2026-06-13' })
+    await repo.listForPatient('c1', 'biz')
+    await repo.listStaff('biz')
+    expect(calls[0].path).toMatch(/^pharmacy_treatment_programmes\?business_id=eq\.biz&status=eq\.active&order=start_date\.desc,id\.asc&select=\*,client:clients/)
+    expect(calls[0].path).toContain('sessions:pharmacy_treatment_sessions(*),changes:pharmacy_treatment_programme_changes(*),notes:pharmacy_treatment_session_notes(*)')
+    expect(calls[1].path).toContain('status=neq.active&closed_at=gte.2026-06-13&order=closed_at.desc')
+    expect(calls[2].path).toMatch(/^pharmacy_treatment_programmes\?client_id=eq\.c1&business_id=eq\.biz&/)
+    expect(calls[3].path).toBe('staff?business_id=eq.biz&status=eq.active&order=full_name.asc&select=id,full_name,role,status')
+  })
+
+  it('writes only through the database functions, with the ids chosen by the form', async () => {
+    const { createTreatmentRepository } = await import('../repositories/index.js')
+    const { calls, request } = recording()
+    const repo = createTreatmentRepository({ request })
+    await repo.create('p1', 'c1', { title: 'x' })
+    await repo.recordSession('s1', 'missed', { reason: 'Away' })
+    await repo.scheduleSession('s2', 'p1', '2026-12-20')
+    await repo.change('p1', 3, 'discontinue', null, 'Reaction')
+    await repo.addNote('n1', 's1', 'addendum', 'Called patient')
+    expect(calls).toEqual([
+      { path: 'rpc/create_treatment_programme', method: 'POST', body: { p_id: 'p1', p_client_id: 'c1', p_details: { title: 'x' } } },
+      { path: 'rpc/record_treatment_session', method: 'POST', body: { p_session_id: 's1', p_status: 'missed', p_details: { reason: 'Away' } } },
+      { path: 'rpc/schedule_treatment_session', method: 'POST', body: { p_id: 's2', p_programme_id: 'p1', p_date: '2026-12-20', p_time: '' } },
+      { path: 'rpc/change_treatment_programme', method: 'POST', body: { p_programme_id: 'p1', p_revision: 3, p_action: 'discontinue', p_details: {}, p_reason: 'Reaction' } },
+      { path: 'rpc/add_treatment_session_note', method: 'POST', body: { p_id: 'n1', p_session_id: 's1', p_kind: 'addendum', p_text: 'Called patient', p_reason: '' } },
+    ])
+  })
+})

@@ -7,7 +7,7 @@ import { act } from 'react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { memoryStorage } from '../../../test/memoryStorage.js'
-import { fakeConsultations, fakePatients, fakeVitals, fakeFollowUps, completeData } from './fakes.js'
+import { fakeConsultations, fakePatients, fakeVitals, fakeFollowUps, fakeTreatments, completeData } from './fakes.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -17,6 +17,7 @@ vi.mock('../../pos/repositories', () => ({ saleRepository: { create: h.saleCreat
 import ClinicalCare from '../ClinicalCare.jsx'
 import { createDeviceBackup, backupScope } from '../services/deviceBackup'
 import { emptyConsultation } from '../services/consultationForm'
+import { formatSlot } from '../services/treatments'
 
 const BRAND = { id: 'biz', name: 'Pharm Tama', business_type: 'pharmacy' }
 const ADA = { id: 'c1', full_name: 'Ada Obi', phone: '08031112222', gender: 'Female', date_of_birth: '1990-02-01' }
@@ -55,7 +56,7 @@ async function renderAt(path, props = {}) {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
-  const pageProps = { brand: BRAND, products: [], staffName: 'Pharm. Ade', staffId: 'staff-1', showToast: vi.fn(), backup, vitals: fakeVitals(), followUps: fakeFollowUps(), ...props }
+  const pageProps = { brand: BRAND, products: [], staffName: 'Pharm. Ade', staffId: 'staff-1', showToast: vi.fn(), backup, vitals: fakeVitals(), followUps: fakeFollowUps(), treatments: fakeTreatments(), ...props }
   h.props = pageProps
   await act(async () => {
     root.render(
@@ -105,9 +106,9 @@ describe('Clinical Care', () => {
     expect(h.location.pathname).toBe('/dashboard/consultation/new')
     await act(async () => { q('[role="tablist"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })) })
     expect(h.location.pathname).toBe('/dashboard/consultation/reports')
-    await click(all('[role="tab"]').find((t) => t.textContent === 'Treatment and Procedures'))
+    await click(all('[role="tab"]').find((t) => t.textContent === 'Medication Management'))
     expect(hasText('Coming in a later update.')).toBe(true)
-    expect(hasText('A treatment or service provided can be recorded in a consultation')).toBe(true)
+    expect(hasText('Current medications are recorded in each consultation')).toBe(true)
   })
 
   it('starts a consultation for the client a link names, and the draft is in the database before anything is pressed', async () => {
@@ -576,6 +577,151 @@ describe('Clinical Care', () => {
       expect(hasText('Follow-ups could not be loaded.')).toBe(true)
       await click(buttonStarting('Try again') || buttonStarting('Retry'))
       expect(button('Upcoming (1)')).toBeTruthy()
+    })
+  })
+
+  describe('Treatment and Procedures', () => {
+    beforeEach(() => { vi.setSystemTime(new Date('2026-12-12T10:00:00Z')) })
+    const STAFF = [{ id: 'staff-1', full_name: 'Amina Bello', role: 'Pharmacist', status: 'active' }, { id: 'staff-2', full_name: 'Bisi Nurse', role: 'Nurse', status: 'active' }]
+    const select = async (id, value) => {
+      const el = document.getElementById(id)
+      await act(async () => { el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })) })
+    }
+    const course = (over = {}) => ({ id: 'p1', client_id: 'c1', title: 'Ceftriaxone injection', dose: '1 g', route: 'IM', schedule: 'interval', interval_days: 1, times: ['09:00'],
+      start_date: '2026-12-11', total_sessions: 5, expected_end_date: '2026-12-15', created_by_name: 'Pharm. Ade',
+      changes: [{ id: 'c1', action: 'created', revision: 1, created_at: '2026-12-11T09:00:00Z' }],
+      sessions: [['2026-12-11', 'completed'], ['2026-12-12', 'scheduled'], ['2026-12-13', 'scheduled'], ['2026-12-14', 'scheduled'], ['2026-12-15', 'scheduled']]
+        .map(([d, st], i) => ({ id: 's' + (i + 1), sequence: i + 1, origin: 'plan', status: st, planned_date: d, planned_time: '09:00:00',
+          ...(st === 'completed' ? { attending_name: 'Bisi Nurse', attending_designation: 'Nurse', treatment_performed: 'Ceftriaxone 1 g IM', performed_at: '2026-12-11T09:05:00Z', recorded_at: '2026-12-11T09:10:00Z', recorded_by_name: 'Pharm. Ade' } : {}) })),
+      ...over })
+
+    it('starts a programme of any length for a patient, showing the plan before it is saved', async () => {
+      const treatments = fakeTreatments({ patients: [ADA], staff: STAFF })
+      const showToast = vi.fn()
+      await renderAt('/dashboard/consultation/treatments', { treatments, patients: fakePatients({ patients: [ADA] }), repository: fakeConsultations(), showToast })
+      expect(hasText('No sessions due')).toBe(true)
+      await click(buttonStarting('Start a programme'))
+      await typeInto(q('input[placeholder^="Name, phone number"]'), 'Ada')
+      await advance(400)
+      await click(q('button[aria-label^="Start a programme for Ada Obi"]'))
+      await click(button('Start programme'))
+      expect(hasText('Name the treatment or procedure.')).toBe(true)
+      expect(treatments.create).not.toHaveBeenCalled()
+      await typeInto(document.getElementById('start-tx-title'), 'Dressing change')
+      await click(button('Alternate days'))
+      await typeInto(document.getElementById('start-tx-time-0'), '08:00')
+      await typeInto(document.getElementById('start-tx-total'), '7')
+      expect(q('[role="dialog"] [role="status"]').textContent).toBe('7 sessions · first ' + ['2026-12-12', '2026-12-14', '2026-12-16'].map((d) => formatSlot({ planned_date: d, planned_time: '08:00' })).join('; ') +
+        ' · last ' + formatSlot({ planned_date: '2026-12-24', planned_time: '08:00' }))
+      await click(button('Start programme'))
+      expect(treatments.create).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f-]{36}$/), 'c1', expect.objectContaining({
+        title: 'Dressing change', schedule: 'interval', interval_days: 2, times: ['08:00'], start_date: '2026-12-12', total_sessions: 7 }))
+      expect(treatments.create.mock.calls[0][2]).not.toHaveProperty('ongoing')
+      expect(showToast).toHaveBeenCalledWith('Programme started: 7 sessions planned.', { type: 'success' })
+      expect(h.location.search).toMatch(/^\?programme=/)
+      expect(hasText('Sessions (7)')).toBe(true)
+      expect(hasText('Alternate days at 08:00')).toBe(true)
+    })
+
+    it('records a due session as completed only when confirmed, with who attended chosen from the staff', async () => {
+      const treatments = fakeTreatments({ patients: [ADA], staff: STAFF, rows: [course()] })
+      const showToast = vi.fn()
+      await renderAt('/dashboard/consultation/treatments', { treatments, showToast })
+      expect(q('[role="status"]').textContent).toMatch(/1 session due.*1 active programme/)
+      await click(q('button[aria-label="Record session 2 for Ada Obi"]'))
+      // The signed-in staff member is the default; someone else can be chosen.
+      expect(document.getElementById('tx-session-attending').value).toBe('staff-1')
+      expect(document.getElementById('tx-session-designation').value).toBe('Pharmacist')
+      await select('tx-session-attending', 'staff-2')
+      expect(document.getElementById('tx-session-designation').value).toBe('Nurse')
+      await click(button('Record as completed'))
+      expect(hasText('Confirm that the treatment was actually performed.')).toBe(true)
+      expect(treatments.recordSession).not.toHaveBeenCalled()
+      await click(q('[role="dialog"] input[type="checkbox"]'))
+      await typeInto(document.getElementById('tx-session-site'), 'Left gluteal')
+      await click(button('Record as completed'))
+      const [id, status, details] = treatments.recordSession.mock.calls[0]
+      expect([id, status]).toEqual(['s2', 'completed'])
+      expect(details).toMatchObject({ confirmed_performed: true, attending: { staff_id: 'staff-2' }, designation: 'Nurse', treatment_performed: 'Ceftriaxone injection',
+        dose_administered: '1 g', site: 'Left gluteal', adverse_reaction: false })
+      expect(details).not.toHaveProperty('attending_name')
+      expect(showToast).toHaveBeenCalledWith('Session recorded as completed.', { type: 'success' })
+      expect(hasText('No sessions due')).toBe(true)
+    })
+
+    it('records a missed session with a make-up, never a missed future one, and a delay needs its date', async () => {
+      const treatments = fakeTreatments({ patients: [ADA], staff: STAFF, rows: [course()] })
+      await renderAt('/dashboard/consultation/treatments?programme=p1', { treatments })
+      expect(hasText('Ceftriaxone injection')).toBe(true)
+      expect(all('dd').map((d) => d.textContent).slice(0, 6)).toEqual(['5', '1', '4', '0', '0', '0'])
+      expect(q('button[aria-label="Record session 4 as missed"]')).toBeNull()
+      await click(q('button[aria-label="Delay session 4"]'))
+      await typeInto(document.getElementById('tx-session-reason'), 'Stock arrives Monday')
+      await click(button('Record as delayed'))
+      expect(hasText('Choose the date it is delayed to.')).toBe(true)
+      await click(lastButton('Cancel'))
+      await click(q('button[aria-label="Record session 2 as missed"]'))
+      await typeInto(document.getElementById('tx-session-reason'), 'Did not come')
+      await click(q('button[role="switch"][aria-label="Plan a make-up session"]'))
+      await typeInto(document.getElementById('tx-session-new-date'), '2026-12-16')
+      await click(button('Record as missed'))
+      const [, status, details] = treatments.recordSession.mock.calls[0]
+      expect(status).toBe('missed')
+      expect(details).toMatchObject({ reason: 'Did not come', new_date: '2026-12-16' })
+      expect(details.replacement_id).toMatch(/^[0-9a-f-]{36}$/)
+      expect(hasText('Sessions (6)')).toBe(true)
+      expect(hasText('Rescheduled')).toBe(true)
+    })
+
+    it('discontinues with the reason, keeping recorded sessions and the history, and adds a note to a recorded session', async () => {
+      const treatments = fakeTreatments({ patients: [ADA], staff: STAFF, rows: [course()] })
+      await renderAt('/dashboard/consultation/treatments?programme=p1', { treatments })
+      await click(q('button[aria-label="Add a note to session 1"]'))
+      await click(button('Correction'))
+      await typeInto(document.getElementById('tx-note-text'), 'Site was the right gluteal')
+      await click(lastButton('Add note'))
+      expect(hasText('Give the reason for the correction.')).toBe(true)
+      await typeInto(document.getElementById('tx-note-reason'), 'Wrong side entered')
+      await click(lastButton('Add note'))
+      expect(treatments.addNote).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f-]{36}$/), 's1', 'correction', 'Site was the right gluteal', 'Wrong side entered')
+      await click(button('Discontinue'))
+      expect(hasText('The 4 planned sessions will be cancelled.')).toBe(true)
+      await click(lastButton('Discontinue'))
+      expect(hasText('Give the reason.')).toBe(true)
+      await typeInto(document.getElementById('tx-change-reason'), 'Rash after second dose')
+      await click(lastButton('Discontinue'))
+      expect(treatments.change).toHaveBeenCalledWith('p1', 1, 'discontinue', {}, 'Rash after second dose')
+      expect(hasText('Discontinued')).toBe(true)
+      expect(hasText('Bisi Nurse, Nurse')).toBe(true)
+      expect(button('Record session')).toBeUndefined()
+      expect(button('Modify')).toBeUndefined()
+    })
+
+    it('says when the programmes cannot be loaded, and loads them on retry', async () => {
+      const treatments = fakeTreatments({ patients: [ADA] })
+      treatments.listForBusiness.mockRejectedValueOnce(new Error('Failed to fetch'))
+      await renderAt('/dashboard/consultation/treatments', { treatments })
+      expect(hasText('Treatment programmes could not be loaded.')).toBe(true)
+      await click(button('Try again') || buttonStarting('Retry'))
+      expect(hasText('No sessions due')).toBe(true)
+    })
+
+    it('shows the patient’s programmes on their record, opens one in place, and a follow-up can be part of one', async () => {
+      const treatments = fakeTreatments({ patients: [ADA], staff: STAFF, rows: [course(), course({ id: 'p0', title: 'Wound care', status: 'completed', outcome: 'Healed', closed_at: '2026-11-01T10:00:00Z', closed_by_name: 'Pharm. Ade', sessions: [] })] })
+      const followUps = fakeFollowUps({ patients: [ADA] })
+      await renderAt('/dashboard/consultation/patients?patient=c1', { repository: fakeConsultations(), patients: fakePatients({ patients: [ADA] }), treatments, followUps })
+      const list = q('ul[aria-label="Treatment programmes, active first"]')
+      expect([...list.querySelectorAll('li')].map((li) => li.textContent.includes('Ceftriaxone'))).toEqual([true, false])
+      await click(q('button[aria-label="Open the programme Ceftriaxone injection"]'))
+      expect(hasText('Sessions (5)')).toBe(true)
+      await click(button('Back to programmes'))
+      await click(buttonStarting('Schedule a follow-up'))
+      await advance(0)
+      await select('schedule-fu-programme', 'p1')
+      await click(button('In 2 weeks'))
+      await typeInto(document.getElementById('schedule-fu-reason'), 'Review after the course')
+      await click(button('Schedule'))
+      expect(followUps.schedule).toHaveBeenCalledWith(expect.any(String), 'c1', expect.objectContaining({ programme_id: 'p1' }))
     })
   })
 

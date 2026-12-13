@@ -47,10 +47,11 @@ const detailsOf = (f) => Object.fromEntries(Object.entries({
 // Schedule a follow-up. patient: given (from a record) or chosen here. previous: the follow-up this one continues
 // (its reason, condition and consultation carry over). consultations: the repository that lists the patient's
 // consultations, to link one; optional.
-export function ScheduleFollowUpModal({ show, businessId, patient: given = null, previous = null, today, followUps, patients, consultations, onClose, onSaved }) {
+export function ScheduleFollowUpModal({ show, businessId, patient: given = null, previous = null, today, followUps, patients, consultations, treatments = null, onClose, onSaved }) {
   const [patient, setPatient] = useState(given)
-  const [form, setForm] = useState({ due_date: '', due_time: '', reason: '', condition: '', consultation_id: '' })
+  const [form, setForm] = useState({ due_date: '', due_time: '', reason: '', condition: '', consultation_id: '', programme_id: '' })
   const [linkable, setLinkable] = useState([])
+  const [programmes, setProgrammes] = useState([])
   const [id, setId] = useState('')
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
@@ -59,7 +60,7 @@ export function ScheduleFollowUpModal({ show, businessId, patient: given = null,
   useEffect(() => {
     if (!show) return
     setPatient(given)
-    setForm({ due_date: '', due_time: '', reason: previous?.reason || '', condition: previous?.condition || '', consultation_id: previous?.consultation_id || '' })
+    setForm({ due_date: '', due_time: '', reason: previous?.reason || '', condition: previous?.condition || '', consultation_id: previous?.consultation_id || '', programme_id: previous?.programme_id || '' })
     setId(newUuid())
     setErrors({})
     setError('')
@@ -77,6 +78,17 @@ export function ScheduleFollowUpModal({ show, businessId, patient: given = null,
     return () => { live = false }
   }, [show, patient?.id, businessId, consultations, previous])
 
+  // The patient's active treatment programmes, to make the follow-up part of one (optional, as above).
+  useEffect(() => {
+    setProgrammes([])
+    if (!show || !patient?.id || !treatments || previous) return undefined
+    let live = true
+    treatments.listForPatient(patient.id, businessId)
+      .then((rows) => { if (live) setProgrammes((rows || []).filter((p) => p.status === 'active')) })
+      .catch((e) => console.warn('Clinical Care: treatment programmes to link failed to load:', e?.message))
+    return () => { live = false }
+  }, [show, patient?.id, businessId, treatments, previous])
+
   async function save() {
     const found = scheduleErrors(form, today)
     setErrors(found)
@@ -84,7 +96,7 @@ export function ScheduleFollowUpModal({ show, businessId, patient: given = null,
     if (Object.keys(found).length) return
     setSaving(true)
     try {
-      const details = { ...detailsOf(form), ...(form.consultation_id ? { consultation_id: form.consultation_id } : {}), ...(previous ? { previous_follow_up_id: previous.id } : {}) }
+      const details = { ...detailsOf(form), ...(form.consultation_id ? { consultation_id: form.consultation_id } : {}), ...(form.programme_id ? { programme_id: form.programme_id } : {}), ...(previous ? { previous_follow_up_id: previous.id } : {}) }
       onSaved(await followUps.schedule(id, patient.id, details))
     } catch (e) {
       console.error('Clinical Care: scheduling a follow-up failed:', e?.message)
@@ -117,6 +129,10 @@ export function ScheduleFollowUpModal({ show, businessId, patient: given = null,
                 value: r.id,
                 label: [r.consultation_date, (r.data?.type_of_consultation?.selected || []).map((k) => CONSULTATION_TYPE_LABEL[k]).filter(Boolean).join(', '), r.data?.assessment?.problem].filter(Boolean).join(' · ').slice(0, 90),
               }))} />
+          )}
+          {programmes.length > 0 && (
+            <Sel id='schedule-fu-programme' label='Part of a treatment programme (optional)' value={form.programme_id} onChange={(v) => setForm((f) => ({ ...f, programme_id: v }))}
+              placeholder='None' options={programmes.map((p) => ({ value: p.id, label: p.title + (p.condition ? ' · ' + p.condition : '') }))} />
           )}
           {!given && <GhostBtn onClick={() => setPatient(null)} disabled={saving}>Choose another patient</GhostBtn>}
           <div style={note}>Saved with your name. It shows under Upcoming until it is due, then under Overdue until attendance is recorded.</div>

@@ -1075,8 +1075,10 @@ business". Proposal, following the hospital model:
 1. A `clinical` permission on roles (preset: Owner, Pharmacist; custom roles opt in in Staff → Roles), exposed by a
    SECURITY DEFINER `pharmacy_my_clinical_access(business)` the app reads, as `hospital_my_access` is read.
 2. SELECT on `consultation_forms` (pharmacy rows), `pharmacy_patient_profiles` and `consultation_form_amendments`
-   (and, from phase A2, `pharmacy_vital_sessions`, `pharmacy_vital_readings` and `pharmacy_follow_ups`) limited to
-   members with that permission, and the A2 write functions to the same members; drafts stay author-only.
+   (and, from phase A2, `pharmacy_vital_sessions`, `pharmacy_vital_readings` and `pharmacy_follow_ups`; from phase A3,
+   the four `pharmacy_treatment_*` tables) limited to members with that permission, and the A2 and A3 write functions to
+   the same members; drafts stay author-only. The request's "authorised staff" for treatment programmes (item 7) is
+   this decision.
 3. The `consultation` module (Clinical Care) shown only to those members; POS keeps reading the latest signed
    consultation's recommended products through a narrow function, not the whole record.
 4. Clinical record views audited (who opened which patient's record), as Hospital Phase 3 does.

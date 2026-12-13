@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Activity, CalendarCheck, Plus } from 'lucide-react'
+import { Activity, CalendarCheck, Plus, Syringe } from 'lucide-react'
 import { theme } from '../../../styles/theme'
 import { Card, Loading, Empty, ErrorState, GhostBtn } from '../../../components/ui'
 import { todayDate } from '../../../lib/utils'
@@ -8,6 +8,9 @@ import { flattenSessions, latestBySeries, formatReading, flagFor, ageInYears } f
 import { groupFollowUps } from '../services/followUps'
 import { FollowUpItem, FollowUpModals } from './FollowUpItem'
 import { FlagBadge } from './VitalsEntry'
+import { sortProgrammes } from '../services/treatments'
+import { ProgrammeItem, ProgrammeView } from './TreatmentParts'
+import { TreatmentModals } from './TreatmentForms'
 
 const { navy, gray500, gray600, border } = theme
 const h2 = { fontSize: 15, fontWeight: 800, color: navy, margin: 0 }
@@ -69,7 +72,7 @@ export function VitalsCard({ brand, client, vitals }) {
 }
 
 // The patient record's follow-ups: open ones first with their actions, earlier ones on request.
-export function FollowUpsCard({ brand, client, followUps, patients, consultations, showToast }) {
+export function FollowUpsCard({ brand, client, followUps, patients, consultations, treatments = null, showToast }) {
   const [state, setState] = useState('loading')
   const [list, setList] = useState([])
   const [modal, setModal] = useState(null)
@@ -132,9 +135,84 @@ export function FollowUpsCard({ brand, client, followUps, patients, consultation
         </>
       )}
       <div style={{ fontSize: 11.5, color: gray500, marginTop: 10, borderTop: `1px solid ${border}`, paddingTop: 8 }}>All follow-ups of the pharmacy are in Clinical Care → Follow-ups and Appointments.</div>
-      <FollowUpModals modal={modal} brand={brand} today={today} followUps={followUps} patients={patients} consultations={consultations} patient={patient}
+      <FollowUpModals modal={modal} brand={brand} today={today} followUps={followUps} patients={patients} consultations={consultations} treatments={treatments} patient={patient}
         onClose={() => setModal(null)}
         onDone={(message) => { setModal(null); toast.current(message, { type: 'success' }); load({ quiet: true }) }} />
+    </Card>
+  )
+}
+
+// The patient record's treatment programmes: active ones first, each opened in place with its sessions and history,
+// and every earlier one (the record holds them all, however old).
+export function TreatmentsCard({ brand, client, treatments, patients, consultations, staffId = null, showToast }) {
+  const [state, setState] = useState('loading')
+  const [list, setList] = useState([])
+  const [staff, setStaff] = useState([])
+  const [openId, setOpenId] = useState(null)
+  const [modal, setModal] = useState(null)
+  const toast = useRef(showToast)
+  useEffect(() => { toast.current = showToast })
+  const today = todayDate()
+
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setState('loading')
+    try {
+      setList((await treatments.listForPatient(client.id, brand.id)) || [])
+      setState('ready')
+    } catch (e) {
+      console.error('Clinical Care: treatment programmes failed to load on the patient record:', e?.message)
+      if (!quiet) setState('error')
+      else toast.current('The programmes could not be refreshed. Check your connection.', { type: 'warning' })
+    }
+  }, [client.id, brand?.id, treatments])
+  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    let live = true
+    treatments.listStaff(brand.id)
+      .then((rows) => { if (live) setStaff(rows || []) })
+      .catch((e) => console.warn('Clinical Care: staff list failed to load:', e?.message))
+    return () => { live = false }
+  }, [brand?.id, treatments])
+
+  const sorted = useMemo(() => sortProgrammes(list, today), [list, today])
+  const open = openId ? list.find((p) => p.id === openId) : null
+  const patient = { id: client.id, full_name: client.full_name, phone: client.phone }
+
+  function done(message, programme) {
+    setModal(null)
+    toast.current(message, { type: 'success' })
+    if (programme?.id) {
+      setList((l) => (l.some((p) => p.id === programme.id) ? l.map((p) => (p.id === programme.id ? { ...p, ...programme } : p)) : [programme, ...l]))
+      if (modal?.kind === 'start') setOpenId(programme.id)
+    }
+    load({ quiet: true })
+  }
+
+  return (
+    <Card style={{ padding: 18 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        <h2 style={h2}>Treatments and procedures</h2>
+        <GhostBtn onClick={() => setModal({ kind: 'start' })} style={{ marginLeft: 'auto' }}>
+          <span style={iconLabel}><Plus size={13} aria-hidden='true' /> Start a programme</span>
+        </GhostBtn>
+      </div>
+      {state === 'loading' && <Loading text='Loading treatment programmes...' />}
+      {state === 'error' && <ErrorState message='Treatment programmes could not be loaded. Check your connection and try again.' onRetry={() => load()} />}
+      {state === 'ready' && list.length === 0 && (
+        <Empty icon={<Syringe size={32} color={theme.gray300} strokeWidth={1.5} />} title='No treatment programmes'
+          description='Programmes of repeated treatment or procedures appear here with every session recorded.' />
+      )}
+      {state === 'ready' && open && (
+        <ProgrammeView programme={{ ...open, client: patient }} today={today} onAction={setModal} onBack={() => setOpenId(null)} showPatient={false} />
+      )}
+      {state === 'ready' && !open && list.length > 0 && (
+        <ul aria-label='Treatment programmes, active first' style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {sorted.map((p) => <li key={p.id}><ProgrammeItem programme={p} today={today} onOpen={() => setOpenId(p.id)} /></li>)}
+        </ul>
+      )}
+      <div style={{ fontSize: 11.5, color: gray500, marginTop: 10, borderTop: `1px solid ${border}`, paddingTop: 8 }}>Sessions due across the pharmacy are in Clinical Care → Treatment and Procedures.</div>
+      <TreatmentModals modal={modal} brand={brand} today={today} treatments={treatments} patients={patients} consultations={consultations}
+        staff={staff} me={staffId || 'owner'} patient={patient} onClose={() => setModal(null)} onDone={done} />
     </Card>
   )
 }

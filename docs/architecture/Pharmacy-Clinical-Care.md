@@ -1,6 +1,7 @@
 # Pharmacy Clinical Care
 
-Status: phase **A1 released 2026-12-11**; phase **A2 released 2026-12-12** (§9: migration
+Status: phase **A1 released 2026-12-11**; phase **A2 released 2026-12-12**; phase **A3 built, awaiting its migration**
+(§10). A2 (§9: migration
 `carehub_20270309_pharmacy_vitals_follow_ups` applied with the owner's go-ahead as version 20261212074012, probed live
 and rolled back, then the app pushed). A1's database part,
 `supabase/migrations/carehub_20270307_pharmacy_clinical_care.sql`, was applied with the owner's go-ahead (version
@@ -453,3 +454,187 @@ carehub_20270307 and drops the functions. Keep the three tables: they hold clini
 | Upcoming, overdue, missed, completed | The views (plus Cancelled) |
 | Attendance, clinical findings, progress, outcomes | Record outcome |
 | Further appointments; short- and long-term | Next follow-up in the same step; quick intervals; chain; Term filter |
+
+## 10. Phase A3: Treatment and Procedures, repeated sessions (item 7)
+
+Status: **built and tested; migration `carehub_20270310_pharmacy_treatment_programmes` not yet applied.** The app's
+Treatments screens call functions that migration creates, and the follow-up lists read its `programme_id` column, so
+the migration must be applied (with the owner's go-ahead) and probed before the app is pushed. The plan below was
+written before the build and is kept as built; the differences are noted where they arose.
+
+### What was found (read 2026-12-13)
+
+| Finding | Consequence for A3 |
+|---|---|
+| Nothing records a course of treatment. A treatment given is a line of text in a consultation's Assessment and plan. | A programme and its sessions are new records of their own, linked to the patient, and optionally to the consultation that started them. |
+| The hospital records procedures (`hospital_procedures` and its events, observations and consents), but they hang off encounters and are read through hospital roles, as A2 found for follow-ups. | Not usable for pharmacy patients. A3 follows A2's pattern instead: tables readable by members, written only through functions. |
+| Staff are rows of `staff` (`full_name`, `role`, `status`), which every member of the business can read; the owner is `businesses.owner_name`. The signed-in person reaches Clinical Care as `staffId` and `staffName` (null for the owner). | The attending staff member is chosen from the business's active staff and its owner. The database takes the name from that row, never from the request. The person recording is stamped separately. |
+| A2 promised the follow-up's link to a treatment plan with A3 (item 6). | `pharmacy_follow_ups` gains `programme_id`; scheduling a follow-up can name one of the patient's active programmes. |
+
+### What A3 does
+
+**Treatment and Procedures tab** (`/dashboard/consultation/treatments`). It opens on **Due today**: the sessions
+planned for today or earlier and not yet recorded, across patients, longest waiting first, each with Record session.
+Then **Active** and **Completed and discontinued** (the last 180 days; the patient's record holds all of them).
+`?programme=<id>` opens a programme's page.
+
+**Starting a programme (A).** Patient (searched, or fixed when started from their record); treatment or procedure;
+medication, prescribed dose and route; the schedule; start date; duration; instructions; prescribed by (free text: it
+may be a doctor outside the pharmacy); condition; and optionally one of the patient's completed consultations. Before
+saving, the form shows how many sessions there will be, the first three and the last.
+
+**Schedule (B), nothing hard-coded.**
+
+- *Every N days*: Daily, Alternate days and Weekly as quick choices, or any number of days from 1 to 365, at up to six
+  times a day (twice daily is two times). Or *arranged one session at a time*: only the first is planned, each later
+  one when it is known (with an optional usual time).
+- Duration: a number of sessions (1 to 1,000); an end date (every-N-days only; the sessions it allows are counted, at
+  most 1,000); or **ongoing**, with no end.
+- A finite every-N-days programme has every session planned when it is created. An ongoing one always has its next
+  session planned: when it is recorded, the next is planned (after the last one, or from today if the last is long past).
+- One schedule function in the database (`pharmacy_treatment_slots`) plans the sessions; `services/treatments.js`
+  `planSlots` is the same rule for the preview, and the database test compares the two on nine schedules.
+
+**Sessions (C).** Every attendance is its own record, linked to the programme and the patient. Recording closes a
+planned session, once:
+
+- **Completed** needs the tick "I confirm this treatment or procedure was actually performed on the patient" (the
+  database refuses Completed without it), the date and time performed, the treatment or procedure performed, and **the
+  staff member who attended**, chosen from the business's active staff and its owner. It defaults to the person signed
+  in and can be changed for each session; the database stores the full name from the staff row (or the owner's name)
+  as it was then. The designation defaults to their role and can be edited. Medication, prescribed dose and dose given,
+  route and site start from the programme. Optional, behind one switch: instructions given to the patient,
+  observations, patient response and progress, clinical notes and the staff signature (drawn, PNG). An adverse
+  reaction needs its description.
+- **Missed** and **Withheld** need the reason and are offered only from the planned date; either can plan a make-up
+  session. Withheld can record who decided. **Delayed** needs the reason and the new date, and plans that session
+  (shown as Rescheduled, linked to the one it replaces). **Cancelled** needs the reason.
+- A recorded session never changes. Something to add or correct is a **note** beside it: an addendum, or a correction
+  with its reason, shown with the author and time.
+
+**The programme page (D).** Prescribed, completed, remaining, missed, delayed and withheld as figures, a progress bar,
+the treatment, dose, route, schedule, duration, start, expected end, next session, prescriber, condition, who started
+it, and (once closed) the outcome or the reason it was discontinued. It warns when planned sessions are overdue, and
+when fewer sessions are planned than remain (after a missed one without a make-up), with **Plan a session**. Then
+every session in order, with its status (in words and an icon), who attended, what was done, notes and actions; then
+the programme history.
+
+**Managing a programme (E).** Every change needs the revision the screen showed (another person's change in between is
+refused, never overwritten), a reason, and is kept in the programme history with what it was and what it became.
+
+- **Modify**: name, type, medication, dose, route, instructions, prescriber, condition and, for every-N-days
+  programmes, how often and the times, from a chosen date. A new schedule cancels the sessions still planned ("Replaced
+  by a programme change") and plans what remains on it; recorded sessions are untouched. The kind of schedule (every N
+  days, or one at a time) is fixed; the total is changed by Extend. *(Differs from the plan, which had Modify change
+  the total too: one place for it is clearer.)*
+- **Extend**: more sessions, a later end date, or ongoing.
+- **Discontinue** (reason) and **Record completion** (outcome) close the programme; sessions still planned are
+  cancelled with "Programme discontinued" or "Programme completed", and the form says how many first. *(The plan said
+  completion would need them cancelled deliberately; the form states it instead, as one step.)* A closed programme
+  cannot be reopened.
+
+**Follow-ups (item 6).** Scheduling a follow-up offers the patient's active programmes; the follow-up shows "part of
+the programme …", and the next follow-up scheduled with an outcome stays in it. *(The programme page does not yet list
+its follow-ups; the patient record shows both.)*
+
+**Patient record.** A Treatments and procedures card: the patient's programmes, active first, each opened in place with
+the full programme page; start one for the patient without searching.
+
+### Data model (carehub_20270310)
+
+| Table | Holds |
+|---|---|
+| `pharmacy_treatment_programmes` | Patient, business, kind, title, medication, dose, route, schedule (`interval` or `manual`), interval days, times, schedule anchor, start date, total sessions (null: ongoing), expected end date (kept from the planned sessions), instructions, prescriber, condition, consultation, status, revision, outcome, closed and created by and when |
+| `pharmacy_treatment_sessions` | Programme, patient, sequence, origin (`plan`, `added`, `replacement`, `ongoing`, `change`), the session it replaces, planned date and time, status, confirmation, performed at, treatment performed, medication, prescribed and given dose, route, site, attending staff id or owner, attending name and designation, signature, instructions given, observations, response, notes, adverse reaction, reason, recorded by and when |
+| `pharmacy_treatment_programme_changes` | Every change: action, revision, before, after, reason, author |
+| `pharmacy_treatment_session_notes` | Addenda and corrections (with reason) on recorded sessions |
+| `pharmacy_follow_ups.programme_id` | The programme a follow-up is part of |
+
+Check constraints carry the rules the screens show (Completed only with the confirmation, the time, the treatment and
+exactly one attending person; a reason for the other closed statuses; the signature a PNG or JPEG; lengths).
+
+Functions: `create_treatment_programme`, `record_treatment_session`, `schedule_treatment_session`,
+`change_treatment_programme`, `add_treatment_session_note`; internal helpers not executable by API roles. Every write
+takes an id chosen when the form opens, so a retried save is answered as it stands rather than repeated.
+
+### Security
+
+- **Adds, narrows nothing.** The four tables are readable by members of the patient's business; anon has nothing;
+  they are read-only to the API.
+- **Writes go only through SECURITY DEFINER functions**, which need a signed-in member of the patient's business,
+  refuse merged-away patients, treat another business's records as not found, and stamp who started, recorded,
+  changed or noted from the account. The attending staff member's name comes from the staff row (or the business's
+  owner name), so a request cannot record someone else's name; staff of another business, or inactive ones, are refused.
+- **History cannot be rewritten.** Guard triggers refuse, for every role: deleting programmes or sessions; changing a
+  recorded session; changing a closed programme; changing a programme except as the next revision; and changing or
+  deleting changes and notes.
+- **Who reads and records is unchanged** (A106): every member of the business. "Authorised staff" in the request is
+  that A106 decision, which will cover these tables with the others.
+- **Audit:** `treatment.created`, `.modified`, `.extended`, `.discontinued`, `.completed`, `.session_completed`
+  (and the other statuses), `.session_scheduled`, `.session_note`, with ids, dates, statuses and counts only, never
+  clinical text. The probe checks this.
+- **Known limits** as A2: `service_role` keeps Supabase's default privileges (guards stop UPDATE and DELETE, not
+  TRUNCATE); the advisor will list the five write functions as executable by signed-in users, by design.
+
+### Files
+
+| Area | Files |
+|---|---|
+| Section | `modules/clinical-care/Treatments.jsx`; wired in `ClinicalCare.jsx`, `sections.js` (ready), `PatientRecords.jsx` |
+| Components | `components/TreatmentForms.jsx` (start, record session, plan a session, modify, extend, discontinue, complete, note; `TreatmentModals`), `components/TreatmentParts.jsx` (badges, figures, list item, programme page), `PatientClinicalCards.jsx` (`TreatmentsCard`), `FollowUpForms.jsx` and `FollowUpItem.jsx` (programme link) |
+| Service (pure) | `services/treatments.js` (schedule, labels, figures, queue, form rules, details sent, errors) |
+| Repository | `repositories/clinicalRecords.js` (`createTreatmentRepository`; the follow-up select embeds the programme) |
+| Database | `supabase/migrations/carehub_20270310_pharmacy_treatment_programmes.sql`, `scripts/db-tests/pharmacy-treatments-live-rollback-probe.sql` |
+
+### Tests
+
+| Suite | What it pins |
+|---|---|
+| `apps/carefind/src/test/clinical-care/pharmacyTreatments.db.test.js` (21, PGlite, on A1 and A2) | The schedule equals `planSlots`; every kind of schedule and duration; refusals; members only; replay and conflict; direct writes refused and guards for every role; Completed only confirmed, with a real attending staff member named from the row; replay; missed, delayed, withheld, cancelled with reasons and make-ups; ongoing keeps its next; planning within the prescribed total; modify (history keeps only what changed; stale refused), a new schedule cancelling only planned sessions; extend three ways; discontinue and complete; notes; follow-up programme link; `delete_clients`; merged patients. Eight mutations of the migration, all caught. A1's 32 and A2's 22 tests also pass on top of A3. |
+| `clinical-care/__tests__/treatments.test.js` (19) | Schedule, counts to an end date, labels, figures, queue, due labels, sorting, form rules for each form, the details sent (attending as an id, never a name), error words |
+| `clinical-care/__tests__/clinicalRecordsRepository.test.js` (9, +2) | Reads scoped and paged; writes only through the functions with the ids the form chose |
+| `clinical-care/__tests__/ClinicalCare.test.jsx` (36, +6) | Start with the preview; record a due session (default and changed attending, confirmation required); missed with make-up, no missed for a future session, delay needs a date; correction note; discontinue; load error and retry; patient record card, programme opened in place, follow-up in a programme. Six UI mutations (no confirmation check, no default attending, missed always offered, programme link dropped, make-up id dropped, wrong revision sent), each caught. |
+| `scripts/db-tests/pharmacy-treatments-live-rollback-probe.sql` (32 checks; live, rolled back) | Run on PGlite with all three migrations: every check as expected and nothing kept. To be run live after the migration is applied. |
+
+### Manual test plan (after the migration is applied, on the QA test pharmacy)
+
+1. Treatment and Procedures: the empty states show. Start a programme: search a patient, "Ceftriaxone injection",
+   1 g IM, Daily at 09:00, 5 sessions → the preview reads 5 sessions with the first three and the last → Start. The
+   programme page shows 5 prescribed, 0 completed, 5 remaining and five planned sessions.
+2. Due today lists today's session. Record session: the attending staff member is you; choose another; Record as
+   completed without the tick → refused; tick → saved; the session shows who attended, the dose and the time.
+3. Tomorrow's session offers no Missed. Delay it without a date → refused; with a date → a Rescheduled session appears.
+4. Modify: Alternate days from tomorrow → planned sessions cancelled as "Replaced by a programme change", the
+   remaining planned on the new days; the completed session unchanged; the history shows the change.
+5. Extend by 2 → 7 prescribed. Add a correction to the completed session (reason required).
+6. Start an ongoing weekly programme → one session planned; record it → the next is planned.
+7. Schedule a follow-up for the patient, part of the programme → the follow-up shows the programme.
+8. Discontinue with a reason → planned sessions cancelled, recorded kept; no actions remain.
+9. Patient record: the Treatments card lists both, active first; Open programme shows the page in place.
+10. Phone width: the forms scroll, figures wrap, buttons wrap.
+
+### Rollback
+
+Roll the app back first (its screens call the functions, and the follow-up lists embed the programme). Then follow the
+migration header's ROLLBACK, which restores `pharmacy_follow_up_insert`, `guard_pharmacy_follow_up`,
+`record_pharmacy_follow_up_outcome` and `delete_clients` from carehub_20270309 and drops the functions. Keep the four
+tables and the column: they hold clinical records.
+
+### Review of the build against the request
+
+| Requirement (item 7) | Where |
+|---|---|
+| A. Programme: patient, treatment or procedure, medication and dose, route and frequency, start and expected end, total sessions or duration, instructions | Start a programme; programme columns; frequency is the schedule |
+| B. Any duration or number of sessions; daily, alternate-day, weekly, other; ongoing | Every 1 to 365 days at up to six times, or one at a time; sessions, end date or ongoing |
+| C. A separate record per attendance, linked to programme and patient's record | One session row each, with programme and client ids; the patient record's card |
+| C. Treatment performed; medication, prescribed and actual dose; route, site, exact date and time | Record session |
+| C. Attending staff full name mandatory; designation | Required for Completed; name from the staff row; designation from the role, editable |
+| C. Optional signature, daily instructions, observations, response and progress, notes | Optional section of Record session |
+| C. Adverse reactions; reasons for missed, delayed, withheld | Adverse reaction with details; reason required |
+| C. Attending staff not necessarily the prescriber or creator; may differ by day | Chosen per session; stored apart from creator, prescriber and recorder |
+| D. Instructions, start and expected end, prescribed, completed, remaining, missed, delayed, withheld, next, status | Programme page |
+| D. Scheduled, Completed, Missed, Delayed, Withheld, Cancelled; Completed only after confirmation | Session statuses; confirmation required by the database |
+| E. Review, modify, extend, discontinue, record completion | Programme actions |
+| E. Preserve previous sessions and changes; never overwrite | Recorded sessions fixed; changes and notes appended; replaced plans cancelled with the reason, never deleted |
+| Item 6: follow-ups linked to a treatment plan | `programme_id` on follow-ups |
+| Section 15: saved in the database | Every save is a database function call before the form closes |

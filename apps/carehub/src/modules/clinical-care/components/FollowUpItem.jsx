@@ -27,12 +27,12 @@ export function ViewBadge({ view }) {
 
 // The four forms, as one piece both the Follow-ups tab and the patient record open. patient: fixes the patient of a
 // new follow-up (from a record).
-export function FollowUpModals({ modal, brand, today, followUps, patients, consultations, patient = null, onClose, onDone }) {
+export function FollowUpModals({ modal, brand, today, followUps, patients, consultations, treatments = null, patient = null, onClose, onDone }) {
   const fu = modal?.followUp || null
   return (
     <>
       <ScheduleFollowUpModal show={modal?.kind === 'schedule'} businessId={brand?.id} patient={patient || (fu ? fu.client : null)} previous={fu}
-        today={today} followUps={followUps} patients={patients} consultations={consultations} onClose={onClose}
+        today={today} followUps={followUps} patients={patients} consultations={consultations} treatments={treatments} onClose={onClose}
         onSaved={(row) => onDone(row?.replayed ? 'That follow-up was already scheduled.' : 'Follow-up scheduled for ' + formatDueDate(row) + '.')} />
       <OutcomeModal followUp={modal?.kind === 'outcome' ? fu : null} today={today} followUps={followUps} onClose={onClose}
         onSaved={(row, kind) => onDone((kind === 'attended' ? 'Attendance and outcome recorded.' : 'Recorded as missed.') + (row?.next_follow_up_id ? ' Next follow-up scheduled.' : ''))} />
@@ -65,6 +65,7 @@ export function FollowUpItem({ followUp: fu, today, showPatient = false, onActio
         {[
           'Due ' + formatDueDate(fu),
           fu.consultation?.consultation_date && 'from the consultation of ' + formatDueDate({ due_date: fu.consultation.consultation_date }),
+          fu.programme?.title && 'part of the programme ' + fu.programme.title,
           fu.previous_follow_up_id && 'continues an earlier follow-up',
           fu.reschedule_count > 0 && `rescheduled ${fu.reschedule_count} time${fu.reschedule_count === 1 ? '' : 's'}`,
           fu.created_by_name && 'scheduled by ' + fu.created_by_name,
