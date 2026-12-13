@@ -11,6 +11,7 @@ import NewConsultation from './NewConsultation'
 import VitalSigns from './VitalSigns'
 import FollowUps from './FollowUps'
 import Treatments from './Treatments'
+import Medications from './Medications'
 import ConsultationDetailModal from './components/ConsultationDetailModal'
 
 const { navy, gray500, gray600, border, tealDeep } = theme
@@ -69,6 +70,7 @@ export default function ClinicalCare(props) {
         {current.slug === 'vitals' && <VitalSigns {...props} />}
         {current.slug === 'follow-ups' && <FollowUps {...props} />}
         {current.slug === 'treatments' && <Treatments {...props} />}
+        {current.slug === 'medications' && <Medications {...props} />}
         {current.slug === 'reports' && <ClinicalReports {...props} />}
         {!current.ready && <PlannedSection section={current} />}
       </div>

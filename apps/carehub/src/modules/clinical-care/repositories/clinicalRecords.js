@@ -132,6 +132,55 @@ export function createTreatmentRepository({ request = sbFetch } = {}) {
   }
 }
 
+// ── Medication Management (carehub_20270311) ─────────────────────────────────
+export function createMedicationRepository({ request = sbFetch } = {}) {
+  const rpc = (name, args) => request('rpc/' + name, { method: 'POST', body: JSON.stringify(args) })
+  return {
+    // The patient's medicines (each with its changes) and clinical medication records (each with its notes).
+    async listForPatient(clientId, businessId) {
+      const [medications, entries] = await Promise.all([
+        pagedQuery(request, `pharmacy_medications?client_id=eq.${clientId}&business_id=eq.${businessId}&order=start_date.desc,id.asc&select=*,changes:pharmacy_medication_changes(*)`),
+        pagedQuery(request, `pharmacy_medication_entries?client_id=eq.${clientId}&business_id=eq.${businessId}&order=entry_date.desc,created_at.desc,id.asc&select=*,notes:pharmacy_medication_entry_notes(*)`),
+      ])
+      return { medications: medications || [], entries: entries || [] }
+    },
+
+    // Drug-related problems and interventions still waiting for their outcome, across the business's patients.
+    async listOpenEntries(businessId) {
+      return pagedQuery(request, `pharmacy_medication_entries?business_id=eq.${businessId}&status=eq.open&order=created_at.asc,id.asc&select=*,${PATIENT}`)
+    },
+
+    // The business's Pharmacovigilance reports an adverse reaction can be linked to (the ADR module's own rules decide
+    // which the user may read; an empty list just means none can be linked here).
+    async listAdrReports(businessId) {
+      return request(`adr_reports?business_id=eq.${businessId}&order=created_at.desc&limit=200&select=report_id,report_number,status,created_at`)
+    },
+
+    // ids are chosen when the form opens, so a retried save never records twice.
+    async start(id, clientId, details) {
+      return rpc('start_medication', { p_id: id, p_client_id: clientId, p_details: details })
+    },
+
+    // action: modify | stop; revision: the one the screen shows (a stale one is refused).
+    async change(id, revision, action, details, reason) {
+      return rpc('change_medication', { p_id: id, p_revision: revision, p_action: action, p_details: details || {}, p_reason: reason })
+    },
+
+    async record(id, clientId, kind, details) {
+      return rpc('record_medication_entry', { p_id: id, p_client_id: clientId, p_kind: kind, p_details: details })
+    },
+
+    async close(entryId, outcome, detail = '') {
+      return rpc('close_medication_entry', { p_entry_id: entryId, p_outcome: outcome, p_detail: detail || '' })
+    },
+
+    async addNote(id, entryId, kind, text, reason = '') {
+      return rpc('add_medication_entry_note', { p_id: id, p_entry_id: entryId, p_kind: kind, p_text: text, p_reason: reason || '' })
+    },
+  }
+}
+
 export const vitalsRepository = createVitalsRepository()
 export const followUpRepository = createFollowUpRepository()
 export const treatmentRepository = createTreatmentRepository()
+export const medicationRepository = createMedicationRepository()

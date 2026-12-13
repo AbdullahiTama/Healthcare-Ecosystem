@@ -225,3 +225,73 @@ export function fakeTreatments({ rows = [], patients = [], staff = [], today = '
     }),
   }
 }
+
+// Medicines and clinical medication records as carehub_20270311 keeps them: a change needs the current revision and
+// is kept with what it was and became; a stopped medicine is final; drug-related problems and interventions are open
+// until their outcome is recorded, once; notes sit beside a record.
+export function fakeMedications({ medications = [], entries = [], patients = [], adrReports = [], today = '2026-12-12' } = {}) {
+  const db = {
+    medications: medications.map((m) => ({ status: 'active', revision: 1, source: 'reported', changes: [], strength: '', dose: '', frequency: '', route: '', duration: '', prescriber: '', indication: '', ...m })),
+    entries: entries.map((e) => ({ status: ['drp', 'intervention'].includes(e.kind) ? 'open' : 'recorded', medication_ids: [], details: {}, notes: [], entry_date: today, created_at: today + 'T09:00:00Z', ...e })),
+  }
+  const err = (code, text) => new Error(`Supabase error (400): ${code}: ${text}`)
+  const withClient = (e) => ({ ...e, client: patients.find((p) => p.id === e.client_id) || null })
+  const KEYS = ['strength', 'dose', 'frequency', 'route', 'duration', 'prescriber', 'indication']
+  return {
+    db,
+    listForPatient: vi.fn(async (clientId) => ({
+      medications: db.medications.filter((m) => m.client_id === clientId).map((m) => ({ ...m, changes: [...m.changes] })),
+      entries: db.entries.filter((e) => e.client_id === clientId).map((e) => ({ ...e, notes: [...e.notes] })),
+    })),
+    listOpenEntries: vi.fn(async () => db.entries.filter((e) => e.status === 'open').map(withClient)),
+    listAdrReports: vi.fn(async () => adrReports),
+    start: vi.fn(async (id, clientId, d) => {
+      const found = db.medications.find((m) => m.id === id)
+      if (found) return { ...found, replayed: true }
+      if (d.consultation_row_id && db.medications.some((m) => m.consultation_id === d.consultation_id && m.consultation_row_id === d.consultation_row_id)) {
+        throw err('MEDICATION_LINK', 'this consultation medicine is already on the list')
+      }
+      const m = { id, client_id: clientId, status: 'active', revision: 1, ...Object.fromEntries(KEYS.map((k) => [k, ''])), ...d,
+        created_by_name: 'Pharm. Ade', changes: [{ id: id + '-c1', action: 'started', revision: 1, effective_date: d.start_date, author_name: 'Pharm. Ade', created_at: today + 'T10:00:00Z' }] }
+      db.medications.push(m)
+      return { ...m, replayed: false }
+    }),
+    change: vi.fn(async (id, revision, action, details, reason) => {
+      const m = db.medications.find((x) => x.id === id)
+      if (!m) throw err('MEDICATION_NOT_FOUND', 'not found')
+      if (m.status !== 'active') throw err('MEDICATION_STOPPED', 'stopped')
+      if (revision !== m.revision) throw err('MEDICATION_STALE', 'changed since you opened it')
+      m.revision += 1
+      if (action === 'stop') {
+        Object.assign(m, { status: 'stopped', stop_date: details.stop_date || today, stop_reason: reason })
+        m.changes.push({ id: `${id}-c${m.revision}`, action: 'stopped', revision: m.revision, effective_date: m.stop_date, reason, author_name: 'Pharm. Ade', created_at: today + 'T10:00:00Z' })
+      } else {
+        const before = {}, after = {}
+        for (const k of KEYS) if (k in details) { before[k] = m[k]; after[k] = details[k]; m[k] = details[k] }
+        m.changes.push({ id: `${id}-c${m.revision}`, action: 'modified', revision: m.revision, effective_date: details.effective_date || today, before, after, reason, author_name: 'Pharm. Ade', created_at: today + 'T10:00:00Z' })
+      }
+      return { ...m }
+    }),
+    record: vi.fn(async (id, clientId, kind, d) => {
+      const found = db.entries.find((e) => e.id === id)
+      if (found) return { ...found, replayed: true }
+      const { summary, entry_date, medication_ids, consultation_id, programme_id, adr_report_id, ...details } = d
+      const e = { id, client_id: clientId, kind, summary, entry_date: entry_date || today, medication_ids: medication_ids || [], consultation_id: consultation_id || null,
+        programme_id: programme_id || null, adr_report_id: adr_report_id || null, details, status: ['drp', 'intervention'].includes(kind) ? 'open' : 'recorded',
+        notes: [], author_name: 'Pharm. Ade', created_at: today + 'T10:00:00Z' }
+      db.entries.push(e)
+      return { ...e, replayed: false }
+    }),
+    close: vi.fn(async (entryId, outcome, detail) => {
+      const e = db.entries.find((x) => x.id === entryId)
+      if (e.status !== 'open') throw err('MEDICATION_ENTRY_CLOSED', 'already recorded')
+      Object.assign(e, { status: 'closed', outcome, outcome_detail: detail, outcome_by_name: 'Pharm. Ade', outcome_at: today + 'T11:00:00Z' })
+      return { ...e, replayed: false }
+    }),
+    addNote: vi.fn(async (id, entryId, kind, body, reason) => {
+      const n = { id, entry_id: entryId, kind, body, reason, author_name: 'Pharm. Ade', created_at: today + 'T12:00:00Z' }
+      db.entries.find((e) => e.id === entryId).notes.push(n)
+      return { ...n, replayed: false }
+    }),
+  }
+}

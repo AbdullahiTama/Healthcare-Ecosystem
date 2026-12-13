@@ -81,6 +81,7 @@ export function createPatientRepository({ request = sbFetch } = {}) {
 export const patientRepository = createPatientRepository()
 
 export {
-  createVitalsRepository, createFollowUpRepository, createTreatmentRepository, vitalsRepository, followUpRepository, treatmentRepository,
+  createVitalsRepository, createFollowUpRepository, createTreatmentRepository, createMedicationRepository,
+  vitalsRepository, followUpRepository, treatmentRepository, medicationRepository,
   embeddedPatientNo,
 } from './clinicalRecords'

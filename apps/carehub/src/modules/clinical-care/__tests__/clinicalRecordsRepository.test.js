@@ -117,3 +117,37 @@ describe('treatmentRepository', () => {
     ])
   })
 })
+
+describe('medicationRepository', () => {
+  it('reads the patient’s medicines with their changes and records with their notes, and the open records with the patient', async () => {
+    const { createMedicationRepository } = await import('../repositories/index.js')
+    const { calls, request } = recording()
+    const repo = createMedicationRepository({ request })
+    const result = await repo.listForPatient('c1', 'biz')
+    await repo.listOpenEntries('biz')
+    await repo.listAdrReports('biz')
+    expect(result).toEqual({ medications: expect.any(Array), entries: expect.any(Array) })
+    expect(calls[0].path).toMatch(/^pharmacy_medications\?client_id=eq\.c1&business_id=eq\.biz&order=start_date\.desc,id\.asc&select=\*,changes:pharmacy_medication_changes\(\*\)/)
+    expect(calls[1].path).toMatch(/^pharmacy_medication_entries\?client_id=eq\.c1&business_id=eq\.biz&.*select=\*,notes:pharmacy_medication_entry_notes\(\*\)/)
+    expect(calls[2].path).toMatch(/^pharmacy_medication_entries\?business_id=eq\.biz&status=eq\.open&order=created_at\.asc,id\.asc&select=\*,client:clients/)
+    expect(calls[3].path).toBe('adr_reports?business_id=eq.biz&order=created_at.desc&limit=200&select=report_id,report_number,status,created_at')
+  })
+
+  it('writes only through the database functions, with the ids chosen by the form', async () => {
+    const { createMedicationRepository } = await import('../repositories/index.js')
+    const { calls, request } = recording()
+    const repo = createMedicationRepository({ request })
+    await repo.start('m1', 'c1', { drug_name: 'Amlodipine' })
+    await repo.change('m1', 2, 'stop', null, 'Ankle swelling')
+    await repo.record('e1', 'c1', 'drp', { summary: 'x' })
+    await repo.close('e1', 'resolved')
+    await repo.addNote('n1', 'e1', 'correction', 'Dose was 10 mg', 'Typo')
+    expect(calls).toEqual([
+      { path: 'rpc/start_medication', method: 'POST', body: { p_id: 'm1', p_client_id: 'c1', p_details: { drug_name: 'Amlodipine' } } },
+      { path: 'rpc/change_medication', method: 'POST', body: { p_id: 'm1', p_revision: 2, p_action: 'stop', p_details: {}, p_reason: 'Ankle swelling' } },
+      { path: 'rpc/record_medication_entry', method: 'POST', body: { p_id: 'e1', p_client_id: 'c1', p_kind: 'drp', p_details: { summary: 'x' } } },
+      { path: 'rpc/close_medication_entry', method: 'POST', body: { p_entry_id: 'e1', p_outcome: 'resolved', p_detail: '' } },
+      { path: 'rpc/add_medication_entry_note', method: 'POST', body: { p_id: 'n1', p_entry_id: 'e1', p_kind: 'correction', p_text: 'Dose was 10 mg', p_reason: 'Typo' } },
+    ])
+  })
+})

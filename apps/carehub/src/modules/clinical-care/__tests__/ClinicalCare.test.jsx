@@ -7,7 +7,7 @@ import { act } from 'react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { memoryStorage } from '../../../test/memoryStorage.js'
-import { fakeConsultations, fakePatients, fakeVitals, fakeFollowUps, fakeTreatments, completeData } from './fakes.js'
+import { fakeConsultations, fakePatients, fakeVitals, fakeFollowUps, fakeTreatments, fakeMedications, completeData } from './fakes.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -56,7 +56,7 @@ async function renderAt(path, props = {}) {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
-  const pageProps = { brand: BRAND, products: [], staffName: 'Pharm. Ade', staffId: 'staff-1', showToast: vi.fn(), backup, vitals: fakeVitals(), followUps: fakeFollowUps(), treatments: fakeTreatments(), ...props }
+  const pageProps = { brand: BRAND, products: [], staffName: 'Pharm. Ade', staffId: 'staff-1', showToast: vi.fn(), backup, vitals: fakeVitals(), followUps: fakeFollowUps(), treatments: fakeTreatments(), medications: fakeMedications(), ...props }
   h.props = pageProps
   await act(async () => {
     root.render(
@@ -106,9 +106,9 @@ describe('Clinical Care', () => {
     expect(h.location.pathname).toBe('/dashboard/consultation/new')
     await act(async () => { q('[role="tablist"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })) })
     expect(h.location.pathname).toBe('/dashboard/consultation/reports')
-    await click(all('[role="tab"]').find((t) => t.textContent === 'Medication Management'))
+    await click(all('[role="tab"]').find((t) => t.textContent === 'Chronic Disease Management'))
     expect(hasText('Coming in a later update.')).toBe(true)
-    expect(hasText('Current medications are recorded in each consultation')).toBe(true)
+    expect(hasText('Choose "Chronic disease review" in a new consultation')).toBe(true)
   })
 
   it('starts a consultation for the client a link names, and the draft is in the database before anything is pressed', async () => {
@@ -722,6 +722,228 @@ describe('Clinical Care', () => {
       await typeInto(document.getElementById('schedule-fu-reason'), 'Review after the course')
       await click(button('Schedule'))
       expect(followUps.schedule).toHaveBeenCalledWith(expect.any(String), 'c1', expect.objectContaining({ programme_id: 'p1' }))
+    })
+  })
+
+  describe('Medication Management', () => {
+    beforeEach(() => { vi.setSystemTime(new Date('2026-12-12T10:00:00Z')) })
+    const select = async (id, value) => {
+      const el = document.getElementById(id)
+      await act(async () => { el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })) })
+    }
+    const amlo = (over = {}) => ({ id: 'm1', client_id: 'c1', drug_name: 'Amlodipine', strength: '5 mg', dose: '1 tablet', frequency: 'Once daily', route: 'Oral',
+      indication: 'Hypertension', start_date: '2026-11-01', source: 'reported', changes: [{ id: 'm1-c1', action: 'started', revision: 1, effective_date: '2026-11-01', author_name: 'Pharm. Ade', created_at: '2026-11-01T09:00:00Z' }], ...over })
+    const page = (props) => renderAt('/dashboard/consultation/medications?patient=c1', { patients: fakePatients({ patients: [ADA] }), repository: fakeConsultations(), ...props })
+
+    it('adds a medicine to the patient’s list, refusing it without the medicine or a future start, and keeps it in the database', async () => {
+      const medications = fakeMedications({ patients: [ADA] })
+      const showToast = vi.fn()
+      await page({ medications, showToast })
+      expect(hasText('Medications: Ada Obi')).toBe(true)
+      expect(hasText('No current medicines')).toBe(true)
+      expect(hasText('No medication records')).toBe(true)
+      await click(buttonStarting('Add a medicine'))
+      await typeInto(document.getElementById('med-start'), '2026-12-13')
+      await click(button('Add medicine'))
+      expect(hasText('Enter the medicine.')).toBe(true)
+      expect(hasText('The start date cannot be in the future.')).toBe(true)
+      expect(medications.start).not.toHaveBeenCalled()
+      await typeInto(document.getElementById('med-drug'), 'Amlodipine')
+      await typeInto(document.getElementById('med-strength'), '5 mg')
+      await typeInto(document.getElementById('med-frequency'), 'Once daily')
+      await typeInto(document.getElementById('med-start'), '2026-12-01')
+      await click(button('Prescription'))
+      // The connection drops: the form says so and keeps what was entered; the retry is the same save (same id).
+      medications.start.mockRejectedValueOnce(new Error('Failed to fetch'))
+      await click(button('Add medicine'))
+      expect(hasText('The medication record could not be saved. Check your connection and try again.')).toBe(true)
+      expect(document.getElementById('med-drug').value).toBe('Amlodipine')
+      await click(button('Add medicine'))
+      expect(medications.start.mock.calls[1][0]).toBe(medications.start.mock.calls[0][0])
+      expect(medications.start).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f-]{36}$/), 'c1',
+        { drug_name: 'Amlodipine', strength: '5 mg', frequency: 'Once daily', start_date: '2026-12-01', source: 'prescription' })
+      expect(showToast).toHaveBeenCalledWith('Medicine added.', { type: 'success' })
+      expect(medications.db.medications).toHaveLength(1)
+      expect(q('section[aria-label="Current medicines"]').textContent).toContain('Amlodipine 5 mg · Once daily')
+      expect(hasText('Current medicines (1)')).toBe(true)
+    })
+
+    it('offers a signed consultation’s medicines once, prefilled and linked to the row', async () => {
+      const repository = fakeConsultations({ rows: [{ id: 'k1', client_id: 'c1', status: 'signed', consultation_date: '2026-12-10',
+        data: { med_review: { rows: [{ id: 7, drug: 'Metformin', dose: '500 mg', frequency: 'Twice daily' }] } } },
+      { id: 'k2', client_id: 'c1', status: 'draft', data: { med_review: { rows: [{ id: 1, drug: 'Ibuprofen' }] } } }] })
+      const medications = fakeMedications({ patients: [ADA] })
+      await page({ medications, repository })
+      const offered = q('section[aria-label="Medicines in consultations, not on the list"]')
+      expect(offered.textContent).toContain('Metformin · 500 mg · Twice daily')
+      expect(offered.textContent).not.toContain('Ibuprofen')
+      await click(q('button[aria-label="Add Metformin to the list"]'))
+      expect(document.getElementById('med-drug').value).toBe('Metformin')
+      expect(document.getElementById('med-start').value).toBe('2026-12-10')
+      expect(hasText('From the consultation of 2026-12-10')).toBe(true)
+      await click(button('Add medicine'))
+      expect(medications.start.mock.calls[0][2]).toMatchObject({ drug_name: 'Metformin', source: 'consultation', consultation_id: 'k1', consultation_row_id: '7' })
+      expect(q('section[aria-label="Medicines in consultations, not on the list"]')).toBeNull()
+    })
+
+    it('modifies with the reason and only what changed, keeps the history, and says when someone else changed it first', async () => {
+      const medications = fakeMedications({ patients: [ADA], medications: [amlo()] })
+      await page({ medications })
+      await click(q('button[aria-label="Modify Amlodipine"]'))
+      await click(button('Save change'))
+      expect(hasText('Change at least one detail.')).toBe(true)
+      expect(hasText('Give the reason for the change.')).toBe(true)
+      await typeInto(document.getElementById('med-mod-strength'), '10 mg')
+      await typeInto(document.getElementById('med-change-reason'), 'BP not controlled')
+      // Someone else changed it after this page loaded.
+      medications.db.medications[0].revision = 2
+      await click(button('Save change'))
+      expect(hasText('This medicine was changed by someone else since you opened it.')).toBe(true)
+      medications.db.medications[0].revision = 1
+      await click(button('Save change'))
+      expect(medications.change).toHaveBeenLastCalledWith('m1', 1, 'modify', { strength: '10 mg', effective_date: '2026-12-12' }, 'BP not controlled')
+      expect(hasText('Amlodipine 10 mg · 1 tablet')).toBe(true)
+      expect(hasText('changed 1 time')).toBe(true)
+      await click(q('button[aria-label="History of Amlodipine"]'))
+      const history = q('ol[aria-label="History of Amlodipine"]').textContent
+      expect(history).toContain('Started')
+      expect(history).toContain('Strength: 5 mg → 10 mg (BP not controlled)')
+    })
+
+    it('stops a medicine with the reason, moving it to previous medicines with no further changes', async () => {
+      const medications = fakeMedications({ patients: [ADA], medications: [amlo()] })
+      const showToast = vi.fn()
+      await page({ medications, showToast })
+      await click(q('button[aria-label="Stop Amlodipine"]'))
+      await typeInto(document.getElementById('med-stop-date'), '2026-10-01')
+      await click(button('Stop medicine'))
+      expect(hasText('Choose a date from the start of the medicine up to today.')).toBe(true)
+      expect(hasText('Give the reason it was stopped.')).toBe(true)
+      await typeInto(document.getElementById('med-stop-date'), '2026-12-11')
+      await typeInto(document.getElementById('med-change-reason'), 'Ankle swelling')
+      await click(button('Stop medicine'))
+      expect(medications.change).toHaveBeenCalledWith('m1', 1, 'stop', { stop_date: '2026-12-11' }, 'Ankle swelling')
+      expect(showToast).toHaveBeenCalledWith('Medicine stopped.', { type: 'success' })
+      expect(hasText('No current medicines')).toBe(true)
+      const previous = q('section[aria-label="Previous medicines"]').textContent
+      expect(previous).toContain('stopped: Ankle swelling')
+      expect(q('button[aria-label="Modify Amlodipine"]')).toBeNull()
+      expect(q('button[aria-label="Stop Amlodipine"]')).toBeNull()
+    })
+
+    it('records a reconciliation, needing the sources and a note for each discrepancy', async () => {
+      const medications = fakeMedications({ patients: [ADA], medications: [amlo(), amlo({ id: 'm2', drug_name: 'Simvastatin', strength: '20 mg', dose: '', frequency: 'At night', route: '', changes: [] })] })
+      await page({ medications })
+      await click(buttonStarting('Reconciliation'))
+      expect(hasText('Medication reconciliation: Ada Obi')).toBe(true)
+      await click(all('[role="dialog"] li').find((li) => li.textContent.startsWith('Simvastatin')).querySelector('button'))
+      await click(all('[role="dialog"] li').find((li) => li.textContent.startsWith('Amlodipine')).querySelectorAll('button')[1])
+      await click(button('Save record'))
+      expect(hasText('Choose the sources checked.')).toBe(true)
+      expect(hasText('Describe the discrepancy.')).toBe(true)
+      expect(hasText('Write the outcome of the reconciliation.')).toBe(true)
+      await click(button('Patient'))
+      await click(button('Prescription'))
+      await typeInto(q('[role="dialog"] input[id^="rec-note-"]'), 'Takes it at night')
+      await typeInto(document.getElementById('entry-summary'), 'List matches apart from timing')
+      await click(button('Save record'))
+      const [, clientId, kind, details] = medications.record.mock.calls[0]
+      expect([clientId, kind]).toEqual(['c1', 'reconciliation'])
+      expect(details).toEqual({ summary: 'List matches apart from timing', entry_date: '2026-12-12', sources: ['patient', 'prescription'],
+        items: [{ medication_id: 'm2', status: 'confirmed' }, { medication_id: 'm1', status: 'discrepancy', note: 'Takes it at night' }] })
+      expect(hasText('2 medicines checked · 1 discrepancy')).toBe(true)
+      expect(hasText('Discrepancy, Amlodipine: Takes it at night')).toBe(true)
+    })
+
+    it('records an adverse reaction against a medicine, linking a Pharmacovigilance report, and shows it with the allergies', async () => {
+      const medications = fakeMedications({ patients: [ADA], medications: [amlo()], adrReports: [{ report_id: 'r1', report_number: 'ADR-0007', status: 'submitted', created_at: '2026-12-11T10:00:00Z' }] })
+      await page({ medications })
+      await click(buttonStarting('Adverse reaction'))
+      await click(button('Save record'))
+      expect(hasText('Choose the suspected medicine, or name it.')).toBe(true)
+      await click(button('Amlodipine 5 mg · 1 tablet · Once daily · Oral'))
+      await typeInto(document.getElementById('adr-reaction'), 'Ankle swelling')
+      await select('adr-severity', 'moderate')
+      await select('adr-action', 'stopped')
+      await select('adr-report', 'r1')
+      await typeInto(document.getElementById('entry-summary'), 'Swelling of both ankles after two weeks')
+      await click(button('Save record'))
+      expect(medications.record.mock.calls[0][3]).toEqual({ summary: 'Swelling of both ankles after two weeks', entry_date: '2026-12-12', medication_ids: ['m1'],
+        reaction: 'Ankle swelling', severity: 'moderate', action: 'stopped', adr_report_id: 'r1' })
+      expect(q('section[aria-label="Adverse drug reactions"]').textContent).toContain('Ankle swelling · Moderate · Amlodipine')
+      expect(q('section[aria-label="Adverse drug reactions"]').textContent).toContain('reported to Pharmacovigilance')
+    })
+
+    it('a drug-related problem stays open until its outcome is recorded, once, and a note can follow', async () => {
+      const medications = fakeMedications({ patients: [ADA], medications: [amlo()] })
+      await page({ medications })
+      await click(buttonStarting('Drug-related problem'))
+      await select('drp-category', 'safety')
+      await typeInto(document.getElementById('entry-summary'), 'Dose too high for age')
+      await click(button('Save record'))
+      expect(medications.record.mock.calls[0][2]).toBe('drp')
+      expect(hasText('Open')).toBe(true)
+      await click(button('Record outcome'))
+      await click(button('Save outcome'))
+      expect(hasText('Choose the outcome.')).toBe(true)
+      await select('outcome', 'resolved')
+      await typeInto(document.getElementById('outcome-detail'), 'Prescriber reduced the dose')
+      await click(button('Save outcome'))
+      expect(medications.close).toHaveBeenCalledWith(medications.db.entries[0].id, 'resolved', 'Prescriber reduced the dose')
+      expect(hasText('Outcome: Prescriber reduced the dose')).toBe(true)
+      expect(button('Record outcome')).toBeUndefined()
+      await click(button('Add note'))
+      await click(button('Correction'))
+      await typeInto(document.getElementById('med-note-body'), 'Problem was the frequency')
+      await click(lastButton('Add note'))
+      expect(hasText('Give the reason for the correction.')).toBe(true)
+      await typeInto(document.getElementById('med-note-reason'), 'Wrong detail entered')
+      await click(lastButton('Add note'))
+      expect(medications.addNote).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f-]{36}$/), medications.db.entries[0].id, 'correction', 'Problem was the frequency', 'Wrong detail entered')
+      expect(hasText('Correction: Problem was the frequency (reason: Wrong detail entered)')).toBe(true)
+    })
+
+    it('the tab lists the problems and interventions waiting for an outcome, and records one there', async () => {
+      const medications = fakeMedications({ patients: [ADA], entries: [{ id: 'e1', client_id: 'c1', kind: 'intervention', summary: 'Advised dose reduction', details: { type: 'dose_change', recipient: 'prescriber' } }] })
+      const showToast = vi.fn()
+      await renderAt('/dashboard/consultation/medications', { medications, patients: fakePatients({ patients: [ADA] }), showToast })
+      const list = q('ul[aria-label="Problems and interventions waiting for an outcome, oldest first"]')
+      expect(list.textContent).toContain('Ada Obi')
+      expect(list.textContent).toContain('Pharmacist intervention')
+      await click(q('button[aria-label="Record the outcome for Ada Obi"]'))
+      await select('outcome', 'accepted')
+      await click(button('Save outcome'))
+      expect(medications.close).toHaveBeenCalledWith('e1', 'accepted', '')
+      expect(showToast).toHaveBeenCalledWith('Outcome recorded.', { type: 'success' })
+      expect(hasText('Nothing waiting')).toBe(true)
+    })
+
+    it('says when the medicines or the patient cannot be loaded, loads them on retry, and a merged patient is not found', async () => {
+      const medications = fakeMedications({ patients: [ADA] })
+      medications.listForPatient.mockRejectedValueOnce(new Error('Failed to fetch'))
+      await page({ medications })
+      expect(hasText('The medicines could not be loaded.')).toBe(true)
+      await click(button('Try again') || buttonStarting('Retry'))
+      expect(hasText('No current medicines')).toBe(true)
+      await act(async () => root.unmount())
+      host.remove()
+      await page({ medications, patients: fakePatients({ patients: [{ ...ADA, merged_into_client_id: 'c9' }] }) })
+      expect(hasText('Patient not found')).toBe(true)
+      await act(async () => root.unmount())
+      host.remove()
+      const patients = fakePatients({ patients: [ADA] })
+      patients.getPatient.mockRejectedValueOnce(new Error('Failed to fetch'))
+      await page({ medications, patients })
+      expect(hasText('The patient could not be loaded.')).toBe(true)
+      await click(button('Try again') || buttonStarting('Retry'))
+      expect(hasText('Medications: Ada Obi')).toBe(true)
+    })
+
+    it('the patient record shows the medicines in place', async () => {
+      const medications = fakeMedications({ patients: [ADA], medications: [amlo()] })
+      await renderAt('/dashboard/consultation/patients?patient=c1', { repository: fakeConsultations(), patients: fakePatients({ patients: [ADA] }), medications })
+      expect(q('section[aria-label="Current medicines"]').textContent).toContain('Amlodipine 5 mg')
+      expect(q('button[aria-label="Stop Amlodipine"]')).not.toBeNull()
     })
   })
 

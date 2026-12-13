@@ -20,6 +20,8 @@ export const BAYO = 'c0000000-0000-4000-8000-000000000002'
 export const FOREIGN = 'c0000000-0000-4000-8000-000000000009' // a patient of the other business
 export const LEGACY = 'd0000000-0000-4000-8000-000000000001' // a consultation saved before the migration
 export const DRAFT = 'e0000000-0000-4000-8000-000000000001'
+export const ADR_REPORT = 'ad000000-0000-4000-8000-000000000001' // an ADR report of the pharmacy
+export const FOREIGN_ADR_REPORT = 'ad000000-0000-4000-8000-000000000009' // one of the other business
 export const DRAFT2 = 'e0000000-0000-4000-8000-000000000002'
 export const SALE = 'f0000000-0000-4000-8000-000000000001'
 export const FOREIGN_SALE = 'f0000000-0000-4000-8000-000000000009'
@@ -133,6 +135,10 @@ export async function startDatabase(migrations = []) {
       with check (business_id in (select current_business_ids()) or is_platform_admin());
     insert into consultation_forms (id, business_id, client_id, client_name, consultation_type, provider_name, created_at)
       values ('${LEGACY}', '${BIZ}', '${ADA}', 'Ada Obi', 'pharmacy', 'Old Pharmacist', '2026-11-01 10:00+00');
+
+    -- Live adr_reports (2026-12-13), the columns A4.1 reads: a report belongs to a business.
+    create table adr_reports (report_id uuid primary key default gen_random_uuid(), business_id uuid, report_number text);
+    insert into adr_reports (report_id, business_id, report_number) values ('${ADR_REPORT}', '${BIZ}', 'ADR-0001'), ('${FOREIGN_ADR_REPORT}', '${OTHER}', 'ADR-0009');
 
     grant all on clients, consultation_forms, sales, audit_log to anon, authenticated, service_role;
   `)

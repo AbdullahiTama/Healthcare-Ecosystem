@@ -35,8 +35,8 @@ Each phase ships with its migration, tests and documentation, and leaves the mod
 |---|---|---|
 | **A1 (released 2026-12-11)** | 1, 2, 3, 4 | Clinical Care module with its eight sections; Patient Records (search by name, phone, Patient ID; one permanent clinical profile; chronological history); the upgraded consultation form; automatic saving and draft recovery in the database; signing; addenda and corrections; Clinical Reports register with print/PDF. |
 | **A2 (released 2026-12-12, §9)** | 5, 6 | Vital Signs Monitoring (readings over time from consultations, follow-ups and stand-alone monitoring visits; trends and graphs; out-of-range flags); Follow-ups and Appointments (from the follow-up a consultation sets or scheduled directly; upcoming, overdue, missed, completed; attendance, findings, progress, outcome; the next follow-up in the same step; reminders in the app). |
-| A3 | 7 | Treatment programmes with per-session records: attending staff full name mandatory, flexible durations, statuses Scheduled / Completed / Missed / Delayed / Withheld / Cancelled, history never overwritten. |
-| A4 | 8, 9 | Medication Management (history, start/stop/modify with reasons, reconciliation, ADRs linked to Pharmacovigilance, drug-related problems, interventions); Chronic Disease Management (care plans, targets, reviews). |
+| **A3 (released 2026-12-13, §10)** | 7 | Treatment programmes with per-session records: attending staff full name mandatory, flexible durations, statuses Scheduled / Completed / Missed / Delayed / Withheld / Cancelled, history never overwritten. |
+| A4 (§11) | 8, 9 | Medication Management (history, start/stop/modify with reasons, reconciliation, ADRs linked to Pharmacovigilance, drug-related problems, interventions); Chronic Disease Management (care plans, targets, reviews). |
 | A5 | 10 | Clinical reports by period, condition and service, with export; joins Part D's Save / Print / Share chooser and print preview. |
 
 Until a section is built its tab says what it will hold and where the same information is recorded today
@@ -648,3 +648,175 @@ tables and the column: they hold clinical records.
 | E. Preserve previous sessions and changes; never overwrite | Recorded sessions fixed; changes and notes appended; replaced plans cancelled with the reason, never deleted |
 | Item 6: follow-ups linked to a treatment plan | `programme_id` on follow-ups |
 | Section 15: saved in the database | Every save is a database function call before the form closes |
+
+## 11. Phase A4: Medication Management and Chronic Disease Management (items 9 and 8)
+
+Status: **A4.1 built and tested 2026-12-13; its migration is not yet applied (needs the owner's go-ahead). A4.2
+planned.** Delivered in two steps, each with its own migration, tests, probe and release,
+because the chronic care plan links to the medication list and its reviews record interventions the same way:
+
+- **A4.1 Medication Management** (item 9), `carehub_20270311_pharmacy_medications`.
+- **A4.2 Chronic Disease Management** (item 8), `carehub_20270312_pharmacy_chronic_care`.
+
+### What was found (read 2026-12-13)
+
+| Finding | Consequence for A4 |
+|---|---|
+| Current medications live only inside each consultation (`data.med_review.rows`: drug, dose, frequency, prescriber, indication, start date, adherence) with its issues and interactions. 1 of the 8 signed consultations has rows. | No list of what a patient takes now, and no record of when or why a medicine was stopped or changed. A4.1 adds the list; a consultation's rows can be added to it in one step (linked to that consultation), never silently. |
+| Pharmacovigilance (ADR) reports (`adr_reports`) belong to the business and identify the patient only as free text (`patient_identifier`); there is no client link, and a report is created from the ADR module. | A4.1 records the reaction in the patient's clinical record and **links** it to the business's ADR report by choice (report number), never copies or edits the report. The Pharmacovigilance module is unchanged. |
+| The hospital has medication administration, discharge medicines and care plans (`care_plan_items`), all keyed by the hospital `patient_id` and read through hospital roles, as A2 found for follow-ups. | Not usable for pharmacy patients; A4 follows A2 and A3: tables readable by members, written only through functions. |
+| The profile's `medical_conditions` (a list of names, set from the consultation's medical history) is the only chronic record; 1 profile has some. A consultation's chronic review (control, readings, adherence, lifestyle, plan) is free text. | A4.2 adds one record per diagnosed condition with its care plan, targets and reviews; the profile list is shown beside it and the condition is added to it when recorded, so the two do not disagree. |
+| Blood pressure and glucose are already numeric vital signs (A2) with trends and flags. | A4.2 reuses them: the condition page charts them against the condition's own targets; a review can record readings, which become vital signs like any other. |
+
+### A4.1: Medication Management (item 9)
+
+**Medication tab** (`/dashboard/consultation/medications`): find a patient (or arrive from their record), then their
+medication page; and a business-wide list of **open drug-related problems and interventions** awaiting an outcome.
+
+**Medication list.** Each medicine the patient takes or took is one record: drug name, strength, dose, frequency,
+route, duration, prescriber, indication, start date, source (reported by the patient, dispensed here, prescription,
+hospital discharge, from a consultation), and optional links to one of the patient's signed consultations and
+treatment programmes. Shown as **Current** and **Previous** (stopped), each with its history.
+
+- **Start**: a new record (start date required; it may be in the past).
+- **Modify**: dose, frequency, route, strength, duration, prescriber or indication, with the date it took effect and
+  the reason (both required). The change is kept with what it was and what it became; the record shows the current
+  values.
+- **Stop**: the date and the reason (required). A stopped medicine moves to Previous; it is never deleted.
+- Every change needs the revision the screen showed (someone else's change in between is refused, as in A3).
+- **From a consultation**: the medication rows of the patient's signed consultations that are not yet on the list are
+  offered; adding one makes a record linked to that consultation (each row once).
+
+**Clinical medication records** (append-only, each with who and when, linked to the patient and optionally to one of
+their medicines, a consultation or a treatment programme):
+
+| Kind | Holds |
+|---|---|
+| Medication reconciliation | Sources checked (patient, prescription, hospital discharge, other pharmacy, carer), each current medicine marked confirmed or a discrepancy with a note, the outcome. Changes found are made with Modify or Stop (the screen offers them). |
+| Adherence assessment | Rating (Always / Sometimes Misses / Often Misses, as the consultation uses), barriers, the medicine(s), plan. |
+| Adverse drug reaction | Suspected medicine (from the list, current or previous, or named), reaction, onset date, severity (mild, moderate, severe, life-threatening), action taken (none, dose reduced, stopped, treated, other), outcome (recovered, recovering, not recovered, unknown, fatal), and optionally the linked ADR report. Shown first, in red, on the patient's medication page (also on the patient record). |
+| Drug-related problem | Category (indication, effectiveness, safety, adherence, interaction, other), description, medicine(s), recommendation. Open until its outcome is recorded (resolved, partly resolved, not resolved, not accepted), once. |
+| Potential interaction | The medicines, the interaction, its severity, the management. |
+| Pharmacist intervention | What was done (counselling, dose change advised, stop advised, new medicine advised, referral, contacted the prescriber, other), to whom (patient, carer, prescriber, other), the description; open until the outcome is recorded (accepted, declined, no response), once. |
+| Therapy review | The medicines reviewed, findings, recommendations, next review date. |
+
+A recorded entry never changes except that an open problem or intervention gets its outcome once; a later correction
+or addendum is a note beside it (as for treatment sessions).
+
+**Patient record.** A Medications card holding the full medication page in place (adverse reactions first, then
+medicines from consultations not yet on the list, current, previous, and the records), with every action.
+
+### A4.1 as built
+
+**Data model (carehub_20270311).** `pharmacy_medications` (one row per medicine; `status` active | stopped;
+`revision`; a consultation row is unique per consultation), `pharmacy_medication_changes` (started, modified with
+`before` and `after` of only what changed, stopped; one per revision), `pharmacy_medication_entries` (`kind`, `summary`,
+`details` validated per kind, `medication_ids`, links, `status` recorded | open | closed with the outcome),
+`pharmacy_medication_entry_notes` (addendum | correction with the reason). Functions: `start_medication`,
+`change_medication` (modify | stop), `record_medication_entry`, `close_medication_entry`, `add_medication_entry_note`.
+Each takes an id the form chose when it opened: a retry after a lost reply is answered as saved (`replayed`), while
+the same id with any other detail is refused (`MEDICATION_CONFLICT`). A start's replay is compared with its 'started'
+history entry, so it is still recognised after a later Modify. Dates: a start or change from the medicine's start up
+to today (one day of grace for time zones); a next review from today on.
+
+**Found while testing, and fixed before release.** The live-probe dry run showed that the first version answered a
+start with the same id but a different dose as a replay (it compared only the name and start date), and the record
+function compared only the summary. Both now compare every detail; PGlite tests and four mutations pin it. The screen
+tests found that `Date.parse` accepts 30 February; the form's date check now round-trips the date.
+
+**Files**
+
+| Area | Files |
+|---|---|
+| Section | `modules/clinical-care/Medications.jsx` (tab: patient search, problems and interventions waiting for an outcome, `?patient=` page); wired in `ClinicalCare.jsx`, `sections.js` (ready), `PatientRecords.jsx` (Medications card) |
+| Components | `components/PatientMedications.jsx` (the patient's page, shared by the tab and the record), `components/MedicationForms.jsx` (add, modify, stop, record of each kind, outcome, note) |
+| Service (pure) | `services/medications.js` (options, form rules, details sent, lines, error words) |
+| Repository | `repositories/clinicalRecords.js` (`createMedicationRepository`) |
+| Database | `supabase/migrations/carehub_20270311_pharmacy_medications.sql`, `scripts/db-tests/pharmacy-medications-live-rollback-probe.sql` |
+
+**Tests**
+
+| Suite | What it pins |
+|---|---|
+| `apps/carefind/src/test/clinical-care/pharmacyMedications.db.test.js` (14, PGlite, on A1 to A3) | Start and its refusals; members only; replay and conflict on any detail (and a late replay after a change); the consultation row once, only from a signed consultation of the patient; modify (history keeps only what changed; stale refused; nothing changed refused); stop is final; guards for every role; records of every kind with their validation and links (other patients' medicines, consultations, programmes and other businesses' ADR reports refused); replay and conflict for records; the outcome once; notes; RLS; `delete_clients` keeps the patient; merged patients. Fourteen mutations of the migration, all caught. A1 to A3's tests also pass with the harness change (an `adr_reports` table). |
+| `clinical-care/__tests__/medications.test.js` (13) | Lines, current and previous order, form rules (dates, limits, each kind's needs), the details sent, consultation rows offered once, change text, open records and reactions order, error words |
+| `clinical-care/__tests__/clinicalRecordsRepository.test.js` (11, +2) | Reads scoped and paged; writes only through the functions with the ids the form chose |
+| `clinical-care/__tests__/ClinicalCare.test.jsx` (46, +10) | Add (validation, a lost connection keeps the form and retries with the same id), a consultation's medicine added once and linked, modify with stale refused and the history, stop to Previous with no further actions, reconciliation with discrepancies, adverse reaction with a Pharmacovigilance link shown first, a problem's outcome once and a correction, the tab's waiting list, load errors (medicines and patient) and retry, a merged patient not found, the patient record. Twelve UI mutations (wrong revision, stop date dropped, reason not required, discrepancy note not required, Stop offered for a stopped medicine, outcome offered twice, a new id on retry, merged patient shown, correction reason not required, no reload after saving, signed check dropped in the service, patient retry not reloading), each caught. |
+| `scripts/db-tests/pharmacy-medications-live-rollback-probe.sql` (28 checks; live, rolled back) | Dry-run on PGlite with all four migrations: every check as expected and nothing kept. To be run live after the migration is applied. |
+
+Full CareHub suite: 461 files, 4,858 tests pass (was 460 and 4,833); the build and lint pass.
+
+**Manual test plan (after the migration is applied, on the QA test pharmacy)**
+
+1. Medication Management: "Nothing waiting" shows. Search a patient and open their medicines: the empty states show.
+2. Add a medicine: no name and a future date → both refused; Amlodipine 5 mg once daily, started last month,
+   Prescription → it is under Current medicines.
+3. Modify: change nothing → refused; strength 10 mg with a reason → the line reads 10 mg, "changed 1 time"; History
+   shows Started and "Strength: 5 mg → 10 mg (reason)".
+4. With the page open in two tabs, modify in one, then in the other → "changed by someone else"; reload works.
+5. Stop with a reason → it moves to Previous with the reason; no Modify or Stop remain.
+6. For a patient with a signed consultation with medication rows: "In consultations, not on the list" offers each row;
+   Add to the list prefills it; once added it is no longer offered.
+7. Record a reconciliation (sources required; a discrepancy needs its note), an adherence assessment, an adverse
+   reaction (it shows first in red; link a Pharmacovigilance report when the business has one), an interaction (two
+   medicines, or one and a named one), a therapy review.
+8. Record a drug-related problem → Open; it appears on the tab's waiting list; record its outcome there → closed with
+   the outcome; no second outcome is offered. Add a correction (reason required).
+9. Patient record: the Medications card shows the same page with every action.
+10. Phone width: the lists wrap, the forms scroll, the buttons wrap.
+
+**Rollback.** Roll the app back first (its screens call the functions). Then follow the migration header's ROLLBACK
+(drop the five functions and the helpers). Keep the four tables: they hold clinical records.
+
+**Review of the build against the request**
+
+| Requirement (item 9) | Where |
+|---|---|
+| Current and previous medicines | Current and Previous medicines on the patient's page |
+| Drug name, strength, dose, frequency, route, duration, prescriber, indication, start date | Add a medicine; the medicine's columns |
+| Changes, discontinuations and the reasons; history never overwritten | Modify and Stop, each with the date and reason; the changes table, never updated or deleted |
+| Medication reconciliation | Reconciliation record: sources and each current medicine confirmed or a discrepancy |
+| Adherence | Adherence assessment record (the consultation's ratings) |
+| Adverse drug reactions | Adverse reaction record, linked by choice to a Pharmacovigilance report, shown first |
+| Drug-related problems, interactions, interventions and their outcomes | Problem, interaction and intervention records; outcomes once; the tab's waiting list |
+| Therapy reviews | Therapy review record with the next review date |
+| Linked to the patient's record, consultations and treatment plans | The patient record's card; consultation, programme and consultation-row links |
+| Section 15: saved in the database | Every save is a database function call before the form closes |
+
+### A4.2: Chronic Disease Management (item 8)
+
+**Chronic tab** (`/dashboard/consultation/chronic`): **Reviews due** (conditions whose next review is today or
+earlier, across patients), then the business's patients with active chronic conditions; a condition's page.
+
+**Condition record.** One per diagnosed condition of the patient: condition (hypertension, diabetes, asthma,
+cardiovascular disease, sickle cell disease, epilepsy, thyroid disorder, chronic kidney disease, other named), diagnosed
+date and by whom, baseline (readings and notes at enrolment), status (active, in remission, resolved), and the **care
+and monitoring plan**: targets (blood pressure systolic and diastolic, fasting and random glucose, HbA1c, peak flow,
+weight, other written targets), what is monitored and how often, the review interval and the next review date, and
+the patient's agreed goals. Plan changes need a reason and are kept with before and after (as for programmes).
+
+**Reviews.** A review records: date; readings (blood pressure, glucose, weight and the rest, saved as vital signs
+linked to the review); control (well, partly, poorly controlled); adherence; symptoms; lifestyle; education and
+counselling given; pharmacist interventions (made in A4.1's form, linked to the condition); referral (to whom, why);
+outcome; and the next review date (defaulting to the plan's interval). Appended, never changed; notes beside it.
+
+**Longitudinal view.** The condition page shows blood pressure and glucose over time against the condition's targets
+(A2's charts and table view), the reviews in order, the medicines whose indication is this condition (A4.1), its
+interventions and referrals, its follow-ups and treatment programmes.
+
+**Patient record.** A Chronic conditions card with each condition's control at the last review and the next review.
+
+### Security (both steps)
+
+As A1 to A3: tables readable by members of the patient's business only (RLS through `current_business_ids()`), only
+SELECT granted to `authenticated`; every write through a `security definer` function that checks the caller is a member
+of the patient's business, stamps who and when from the session (never from the request), and writes an audit row
+without clinical text. Guard triggers refuse updates and deletes the functions do not make, for every role. A linked ADR
+report must belong to the same business; the link stores its id only, so reading the report still follows the ADR
+module's own rules. Nothing is opened to anon.
+
+### Tests (both steps)
+
+PGlite tests of each migration on top of A1 to A3 (members only, every validation, history kept, stale revisions
+refused, guards, links to other patients refused, merged patients); mutation checks of the migration; service and
+screen tests; a rolled-back live probe after applying; the full CareHub suite, build and lint.
