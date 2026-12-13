@@ -11,10 +11,15 @@
 -- Needs: carehub_20270307_pharmacy_clinical_care (version 20261211194205) and carehub_20270309_pharmacy_vitals_follow_ups
 --   (version 20261212074012).
 --
--- Status: NOT YET APPLIED. Needs the owner's go-ahead. Apply before the app that uses it (the app's Treatments screens
---   call the functions created here, and its follow-up lists embed the programme).
---   Tested on PGlite (21 tests, eight mutations caught; the A1 and A2 tests pass on top of it; the live probe's 32 checks
---   as expected there). Before applying, re-check the four md5s below against the live functions.
+-- Status: APPLIED 2026-12-13 as version 20261213201550 with the owner's go-ahead, before the app that uses it (the
+--   app's Treatments screens call the functions created here, and its follow-up lists embed the programme).
+--   Read-only pre-flight first: the four md5s below unchanged, none of the new objects present.
+--   Verified after applying: all 20 function bodies identical to this file (md5 of prosrc, compared with PGlite);
+--   execute rights (the five public functions, delete_clients and record_pharmacy_follow_up_outcome for authenticated;
+--   none for anon; the helpers for neither), the four tables with RLS and only their member SELECT policy, SELECT only
+--   for authenticated, the four guard triggers, and pharmacy_follow_ups.programme_id as written. Probed live the same
+--   day, rolled back: 32 checks, every one as expected, nothing kept (results in the probe script's header).
+--   Tested before on PGlite (21 tests, eight mutations caught; the A1 and A2 tests pass on top of it).
 --
 -- Written against the live catalog read 2026-12-13 (read-only):
 -- * None of the tables or functions created here exist; pharmacy_follow_ups has no programme_id.

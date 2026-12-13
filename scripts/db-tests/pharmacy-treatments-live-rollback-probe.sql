@@ -8,8 +8,12 @@
 -- attending staff member is an existing active staff member of the QA pharmacy when it has one, else its owner (by
 -- the business's owner name); 00 says which. The outsider checks run as an account that belongs to no business.
 --
--- Not yet run live: the migration is not applied. Run 2026-12-13 on PGlite (with the harness pharmacy and owner in
--- place of the QA ones, carehub_20270307, 20270309 and 20270310 applied): every check as expected, nothing kept.
+-- Run 2026-12-13 on the live database, right after the migration was applied (version 20261213201550): every result
+-- below came back as expected (00 staff: the QA pharmacy's active staff member attended; 19 and 20 as 42501:
+-- authenticated holds no UPDATE or DELETE on the tables, and the guard triggers stand behind that); audit actions
+-- treatment.created, .discontinued, .extended, .modified, .session_completed, .session_missed, .session_note with no
+-- clinical text. Afterwards: no probe patient, 0 programmes, 0 sessions, 2 follow-ups, 0 treatment audit rows.
+-- Dry-run before on PGlite (the harness pharmacy and owner in place of the QA ones): the same results.
 --
 -- Expected:
 --   00 attending: staff or owner (and the name it was recorded under came from that row)

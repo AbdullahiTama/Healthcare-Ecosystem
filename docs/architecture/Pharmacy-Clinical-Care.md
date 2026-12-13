@@ -1,6 +1,6 @@
 # Pharmacy Clinical Care
 
-Status: phase **A1 released 2026-12-11**; phase **A2 released 2026-12-12**; phase **A3 built, awaiting its migration**
+Status: phase **A1 released 2026-12-11**; phase **A2 released 2026-12-12**; phase **A3 released 2026-12-13**
 (§10). A2 (§9: migration
 `carehub_20270309_pharmacy_vitals_follow_ups` applied with the owner's go-ahead as version 20261212074012, probed live
 and rolled back, then the app pushed). A1's database part,
@@ -450,17 +450,27 @@ carehub_20270307 and drops the functions. Keep the three tables: they hold clini
 
 | Requirement (item 6) | Where |
 |---|---|
-| Dates, times and reasons, linked to consultation, condition or treatment plan | Follow-up columns. The treatment-plan link is added with A3's programmes table, which does not exist yet. |
+| Dates, times and reasons, linked to consultation, condition or treatment plan | Follow-up columns. The treatment-plan link came with A3: `programme_id`, one of the patient's programmes (§10). |
 | Upcoming, overdue, missed, completed | The views (plus Cancelled) |
 | Attendance, clinical findings, progress, outcomes | Record outcome |
 | Further appointments; short- and long-term | Next follow-up in the same step; quick intervals; chain; Term filter |
 
 ## 10. Phase A3: Treatment and Procedures, repeated sessions (item 7)
 
-Status: **built and tested; migration `carehub_20270310_pharmacy_treatment_programmes` not yet applied.** The app's
-Treatments screens call functions that migration creates, and the follow-up lists read its `programme_id` column, so
-the migration must be applied (with the owner's go-ahead) and probed before the app is pushed. The plan below was
-written before the build and is kept as built; the differences are noted where they arose.
+Status: **released 2026-12-13.** In this order, because the app's Treatments screens call functions the migration
+creates and the follow-up lists read its `programme_id` column:
+
+1. A read-only pre-flight on the live database: the four functions the migration redefines (`delete_clients`,
+   `guard_pharmacy_follow_up`, `pharmacy_follow_up_insert`, `record_pharmacy_follow_up_outcome`) were unchanged since
+   A2, and none of the new objects existed.
+2. `carehub_20270310_pharmacy_treatment_programmes` applied with the owner's go-ahead (version 20261213201550). All 20
+   function bodies were identical to PGlite's (md5 of prosrc); execute rights, RLS, policies, triggers and the new
+   column were as written.
+3. The live rolled-back probe (`scripts/db-tests/pharmacy-treatments-live-rollback-probe.sql`): 32 checks, every
+   one as expected, nothing kept.
+4. The app pushed.
+
+The plan below was written before the build and is kept as built; the differences are noted where they arose.
 
 ### What was found (read 2026-12-13)
 
