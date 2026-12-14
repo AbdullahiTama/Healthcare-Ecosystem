@@ -7,7 +7,9 @@
 -- The signed consultation is made the way the app makes one (save_consultation_draft, then sign_consultation_form, as
 -- the owner); no guard is bypassed. The outsider checks run as an account that belongs to no business.
 --
--- NOT YET RUN on the live database (the migration is not applied yet).
+-- Run 2026-12-14 on the live database, right after the migration was applied (version 20261214103317): all 21 results
+-- below came back as expected (6 audit rows, no clinical text). Afterwards: no probe patient or consultation, and 0
+-- clinical_report audit rows.
 -- Dry-run 2026-12-14 on PGlite (the harness pharmacy and owner in place of the QA ones, audit_log granted SELECT only to
 -- authenticated as live): every result below as expected, and nothing kept (0 probe patients, consultations, audit rows).
 --

@@ -37,7 +37,7 @@ Each phase ships with its migration, tests and documentation, and leaves the mod
 | **A2 (released 2026-12-12, §9)** | 5, 6 | Vital Signs Monitoring (readings over time from consultations, follow-ups and stand-alone monitoring visits; trends and graphs; out-of-range flags); Follow-ups and Appointments (from the follow-up a consultation sets or scheduled directly; upcoming, overdue, missed, completed; attendance, findings, progress, outcome; the next follow-up in the same step; reminders in the app). |
 | **A3 (released 2026-12-13, §10)** | 7 | Treatment programmes with per-session records: attending staff full name mandatory, flexible durations, statuses Scheduled / Completed / Missed / Delayed / Withheld / Cancelled, history never overwritten. |
 | A4 (§11; A4.1 and A4.2 released 2026-12-14) | 8, 9 | Medication Management (history, start/stop/modify with reasons, reconciliation, ADRs linked to Pharmacovigilance, drug-related problems, interventions); Chronic Disease Management (care plans, targets, reviews). |
-| A5 (§12; A5.1 built, not yet released) | 10 | A5.1: the patient's clinical report (whole history, chosen parts or a period) and the shared preview with Print, Save PDF and Share (Part D). A5.2: clinical reports by period, condition and service, with export. |
+| A5 (§12; A5.1 released 2026-12-14) | 10 | A5.1: the patient's clinical report (whole history, chosen parts or a period) and the shared preview with Print, Save PDF and Share (Part D). A5.2: clinical reports by period, condition and service, with export. |
 
 Until a section is built its tab says what it will hold and where the same information is recorded today
 (`modules/clinical-care/sections.js`), never an empty page.
@@ -937,8 +937,7 @@ screen tests; a rolled-back live probe after applying; the full CareHub suite, b
 
 ## 12. Phase A5: Clinical Reports and PDF export (item 10, with Part D's Save, Print and Share)
 
-Status: **A5.1 built, not yet released** (`carehub_20270313_pharmacy_clinical_reports` not yet applied; the app is not
-pushed until it is). Delivered in two steps,
+Status: **A5.1 released 2026-12-14** (`carehub_20270313_pharmacy_clinical_reports` applied and probed live). A5.2 next. Delivered in two steps,
 as A4 was:
 
 - **A5.1 Patient clinical reports** (item 10): the patient's complete history, chosen sections or a date range, as a
@@ -1063,9 +1062,16 @@ an audit row, with a warning in the log. Skincare records print as before.
 | `clinical-care/__tests__/clinicalReport.test.js` (13) | Choice rules, reading only the chosen parts, signed only, amendments in batches, a missing patient, each part's content and order, the period, entered-in-error readings, empty parts, record counts, file name, error words |
 | `src/lib/__tests__/consultationPrint.test.js` (22, 2 updated) | The print page now built from the shared document (title, Patient ID) |
 | `clinical-care/__tests__/ClinicalCare.test.jsx` (59, +6) | The report from the patient record (all parts, recorded first, then saved, printed and shared with the same scope; the preparer's name); chosen parts and dates (refused before anything is read when none or reversed; only those parts read; out-of-period records left out); no report when the audit fails, and Try again; a merged patient; the Reports tab, with the owner named; the consultation preview with Share unavailable. Eight UI mutations (no audit, audit not awaited, steps not recorded, the period ignored, validation skipped, every part read, the consultation not recorded, its steps not recorded), each caught. |
-| `scripts/db-tests/pharmacy-clinical-reports-live-rollback-probe.sql` (21 checks; live, rolled back) | Dry-run on PGlite (audit_log SELECT-only for authenticated, as live): 21 of 21 as expected, nothing kept. To be run live right after applying. |
+| `scripts/db-tests/pharmacy-clinical-reports-live-rollback-probe.sql` (21 checks; live, rolled back) | Dry-run on PGlite (audit_log SELECT-only for authenticated, as live): 21 of 21 as expected, nothing kept. Then run live on 2026-12-14 right after applying: 21 of 21 as expected, nothing kept. |
 
 Full CareHub suite: 465 files, 4,924 tests pass (was 462 and 4,887).
+
+**Release (2026-12-14).** Pre-flight (read-only): A1 to A4.2 applied, the function not present, its dependencies in
+place, `audit_log` SELECT-only for `authenticated`. Applied as version 20261214103317. Verified: the function's md5
+identical to PGlite; SECURITY DEFINER with `search_path public, pg_temp`; execute for `authenticated` and
+`service_role`, none for `anon`; `audit_log` grants unchanged. Live probe: 21 of 21 as expected, nothing kept (0 probe
+patients and consultations, 0 `clinical_report` audit rows). Security advisors: only the known
+`authenticated_security_definer_function_executable` WARN names the function (it is the intended write path).
 
 **Security.** No change to who reads what: a report holds only records the member can already read (RLS
 unchanged; A106 stays the open decision). What is new is the trail: a report cannot be shown until its production is
@@ -1075,7 +1081,7 @@ logo is fetched only from an http(s) address and embedded only as a small PNG or
 CareHub's control once on the device: every page's footer marks it "Confidential clinical record", and the audit row
 says who took it.
 
-**Manual test plan (after the migration is applied, on the QA test pharmacy)**
+**Manual test plan (on the QA test pharmacy)**
 
 1. Patient record → Clinical report: every part ticked, the whole history. Clear → Prepare → "Choose at least one
    part". Records within dates with the start after the end → refused.
