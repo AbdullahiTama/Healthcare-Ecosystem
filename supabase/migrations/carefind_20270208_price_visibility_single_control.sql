@@ -1,5 +1,5 @@
 -- ─────────────────────────────────────────────────────────────────────────────
--- carefind_20270208_price_visibility_single_control
+-- carefind_20270208_price_visibility_single_control (applied and probed live 2026-12-14)
 -- Platform update Part B (item 11): docs/architecture/CareFind-Price-Visibility.md.
 --
 -- WHY

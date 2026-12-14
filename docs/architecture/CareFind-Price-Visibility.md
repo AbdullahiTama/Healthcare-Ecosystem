@@ -1,7 +1,8 @@
 # CareFind price visibility: one setting
 
-2026-12-14. Platform update, Part B (item 11). CODE_AUDIT A110. Status: **built and tested in code; migration
-`carefind_20270208` not yet applied live.** Owner decisions B-1 and B-2 taken on 2026-12-14 (below).
+2026-12-14. Platform update, Part B (item 11). CODE_AUDIT A110. Status: **released 2026-12-14.** Code on `main`;
+migration `carefind_20270208` applied and probed live the same day (below). Owner decisions B-1 and B-2 taken on
+2026-12-14.
 
 ## Requirement
 
@@ -173,6 +174,19 @@ to change.
 - Updated tests whose fixtures had a shop product with no `price`: real rows always carry one, and a missing price now
   means "hidden".
 - The SEO test now expects a product with the retired toggle off to show its price.
+
+### Live probe (2026-12-14, after applying `carefind_20270208`)
+
+| Check | Before | After |
+|---|---|---|
+| Rows in `carefind_products` | 14,455 | 14,455 (unchanged) |
+| Prices sent for businesses whose setting is OFF | 5,836 | **0** |
+| Products at businesses whose setting is ON, priced and shown although their retired toggle is off | 0 | 336 (2 of the 338 are not in the view: unlisted or prescription) |
+| Prescription medicines with a price | 0 | 0 |
+| Personal sellers' listings priced (no business setting) | 6 | 6 |
+| Columns, in order; SELECT grants for anon and authenticated | — | unchanged |
+| Anonymous read of the view | — | 14,455 rows, 7,630 priced (= 13,466 − 5,836) |
+| `search_carefind_products` as anon (reads the view) | — | returns results |
 
 ### Left open (CODE_AUDIT)
 
