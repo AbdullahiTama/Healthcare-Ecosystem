@@ -392,7 +392,7 @@ export default function ProductDetail() {
                 <Card style={{ padding:8, textAlign:'center' }}>
                   <div style={{ height:80, borderRadius:8, background: r.image_url ? `url(${r.image_url}) center/cover` : theme.tealMist }} />
                   <div style={{ fontSize:12, fontWeight:700, color:theme.navy, marginTop:6, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{r.name}</div>
-                  {/* No price here: get_product_recommendations does not apply the seller's price setting (CODE_AUDIT A110); the item's own page does. */}
+                  {/* No price here: get_product_recommendations does not apply the seller's price setting (CODE_AUDIT A111); the item's own page does. */}
                   {r.relationship_type === 'frequently_bought_together' && (
                     <div style={{ fontSize:10, color:theme.success, marginTop:4, fontWeight:600 }}>Frequently bought together</div>
                   )}

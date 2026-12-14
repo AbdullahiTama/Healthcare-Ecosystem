@@ -12,6 +12,7 @@ const repo = vi.hoisted(() => ({
 vi.mock('./repositories', () => ({ staffRepository: repo, staffActivityRepository: { get: vi.fn(async () => []) }, ACTIVITY_LIMIT: 1000 }))
 
 import Staff from './Staff.jsx'
+import { typeConfirmWord, confirmWordInput } from '../../test/confirmWord'
 
 const BRAND = { id: 'biz-1', name: 'Pharm Tama', business_type: 'pharmacy' }
 let host, root
@@ -40,7 +41,13 @@ describe('Staff ▸ remove', () => {
     const dialog = document.querySelector('[role="dialog"], [role="alertdialog"]')
     expect(dialog.textContent).toContain('signed out for good')
     expect(dialog.textContent).toContain('stay in your records under their name')
-    await act(async () => [...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Remove').click())
+    // One tap on Remove does nothing until REMOVE is typed.
+    const removeBtn = () => [...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Remove')
+    expect(removeBtn().disabled).toBe(true)
+    await act(async () => removeBtn().click())
+    expect(repo.remove).not.toHaveBeenCalled()
+    await act(async () => typeConfirmWord('REMOVE'))
+    await act(async () => removeBtn().click())
     await settle()
     expect(repo.remove).toHaveBeenCalledWith('s1')
     expect(document.body.textContent).toContain('Ada Cashier has been removed')
@@ -52,6 +59,8 @@ describe('Staff ▸ remove', () => {
     await act(async () => button(/^Revoke$/).click())
     const dialog = document.querySelector('[role="dialog"], [role="alertdialog"]')
     expect(dialog.textContent).toContain('Revoke this invitation?')
+    // Revoking can be redone by inviting again, so it is confirmed without typing.
+    expect(confirmWordInput('REMOVE')).toBeNull()
     await act(async () => [...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Revoke').click())
     await settle()
     expect(repo.remove).toHaveBeenCalledWith('s2')
@@ -63,6 +72,7 @@ describe('Staff ▸ remove', () => {
     await mount()
     await act(async () => button(/^Remove$/).click())
     const dialog = document.querySelector('[role="dialog"], [role="alertdialog"]')
+    await act(async () => typeConfirmWord('REMOVE'))
     await act(async () => [...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Remove').click())
     await settle()
     expect(document.body.textContent).toContain('Only the business owner can remove a staff member who manages staff.')

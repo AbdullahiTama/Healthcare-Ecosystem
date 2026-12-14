@@ -366,7 +366,7 @@ export default function Territories({ brand }) {
       <ConfirmDialog show={!!territoryToDelete} onClose={() => setTerritoryToDelete(null)} onConfirm={remove}
         title={'Delete "' + (territoryToDelete ? territoryToDelete.name : '') + '"?'}
         consequence={'This permanently removes the territory' + (territoryToDelete && repsFor(territoryToDelete.id).length > 0 ? ' and unassigns the ' + repsFor(territoryToDelete.id).length + ' rep(s) currently covering it' : '') + '. This cannot be undone.'}
-        confirmLabel="Delete" />
+        confirmLabel="Delete" confirmWord="DELETE" />
       </div>
     </>
   )

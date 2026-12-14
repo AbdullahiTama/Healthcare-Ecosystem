@@ -21,7 +21,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A4 | Medium | Security | Supabase security advisor: 2 errors and several actionable warnings | **Reviewed 2026-11-23**: `carehub_20270204_security_advisor_a4` fixes grant drift (anyone could inflate purchase patterns, write views under another customer, read others' browsing history; any user could read marketplace revenue), 3 search_paths, 1 trigger grant; applied and probed live 2026-11-23. Rest accepted with reasons; owner step: leaked-password protection; follow-up: `adr_icsr_missing`. See Security-Advisor-Baseline.md |
 | A5 | Medium | Quality | React hook rules are not linted | **Closed 2026-12-02** for hook order: `eslint-plugin-react-hooks` 5.2.0 in both apps, `rules-of-hooks` an error (one deliberate, explained exception in `useQueryParamAction`), `exhaustive-deps` a warning (104 CareHub, 75 CareFind) to triage module by module. See Linting.md §7 |
 | A6 | Medium | Data model | `plan_catalog` and `business_subscriptions` are unused mirrors; the Plan Catalog screen edits prices checkout ignores | Open: owner decision |
-| A7 | Low | Admin | Hard delete of a business is selectable again | Open: owner decision |
+| A7 | Low | Admin | Hard delete of a business is selectable again | Open: owner decision. Since 2026-12-14 (A109) the Delete business dialog needs DELETE typed; a reason and an audit entry are still missing |
 | A8 | Low | Tooling | CodeRabbit reviews never run on PRs to `main` | Open |
 | A9 | Low | Debt | About 600 `no-unused-vars` warnings | Open, tracked in Linting.md |
 | A12 | High | POS (production defect) | Re-holding an edited held sale is refused (`permission denied for table sales`); duplicate held sales; carts lost when leaving the POS | **Closed 2026-11-02**: grant live, app deployed and in use; owner review of 4 double-charged pairs pending |
@@ -121,10 +121,11 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A106 | Medium | CareHub pharmacy clinical records (access) | A pharmacy has no clinical role model in the database: every member of the business, cashiers included, can read every patient's consultations and clinical profile (policies are by business membership). The hospital has one (`hospital_my_access`, service activation and clinical roles). Read from the live catalog 2026-12-11 | Open: proposal in §2 A106. Not widened by Clinical Care A1 (carehub_20270307 keeps reads exactly as they were); A2 to A4.2 follow the same rule for their new records (medication and chronic care records included). A5.1 (clinical reports) reads only what a member can already read, and every report produced, saved, printed or shared is now recorded in the audit log (`log_clinical_report`), so copies out of the record can be traced while A106 is open. Needs an owner decision on which roles read clinical records |
 | A107 | Medium | CareHub consultation records (integrity) | `consultation_forms` had one `FOR ALL` policy for every member and no trigger: any member could rewrite or delete a completed consultation through the API, unrecorded; anon and authenticated held every privilege, TRUNCATE included. Consultations lived only in React state until the final Save, so leaving the form lost them. Read from the live catalog 2026-12-11 (8 rows, 3 pharmacy) | **Closed 2026-12-11**: migration `carehub_20270307_pharmacy_clinical_care` applied (version 20261211194205, the owner's go-ahead), probed live and rolled back (28 checks, all as expected), then the app released: drafts private to their author with revisions, signed records fixed, signer stamped from the account, amendments append-only and audited, anon revoked. 32 PGlite tests, 10 mutations caught. See Pharmacy-Clinical-Care.md |
 | A108 | Medium | CareHub Appointments (production defect) | Confirm and Complete fail for every booking. `confirm_appointment` writes `appointments.confirmed_at` and `complete_appointment_and_release` reads `amount`; neither column exists (`carehub_20260828_business_services` was only partly applied). The repository's fallback PATCH (`apps/carehub/src/modules/appointments/repositories/index.js`) sends `confirmed_at` or `completed_at`, which do not exist either, so both buttons end in an error. Verified 2026-12-12: rolled-back probe on the QA pharmacy (42703 for both functions) and the live columns. 15 bookings, all unpaid, newest 2026-08-27, so no held money is waiting | Open: needs its own fix (it touches the wallet release); see the section below |
-| A109 | Medium | CareFind price visibility (platform update item 11) | "Show product prices on CareFind" did not decide alone: a per-product toggle hid 338 prices at a business whose setting was ON, the shop (cards, product page, wishlist, price filter and sort) ignored the setting, and the public view sent the prices of businesses that had hidden them. CareHub Settings also kept the old value in the signed-in session after a save, so the page read it back wrong and a second save reverted it | Fixed in code 2026-12-14 (CareFind-Price-Visibility.md): one rule in `lib/priceVisibility.js` on every surface, per-product toggles retired (decision B-1), unpriced shop items offer the seller instead of the cart (B-2), Settings updates the session. Migration `carefind_20270208` (the view applies the setting): **not yet applied** |
-| A110 | Low | CareFind shop recommendations | `get_product_recommendations` fails on every call (42804: it returns `products.price`, numeric, as integer), so "You may also like" never shows. It also reads `products` directly, so it applies neither the prescription rule nor the seller's price setting, and the screen divided a naira price by 100 | Open. The price was taken off the strip (2026-12-14) so it cannot bypass the setting once repaired; the fix returns the price through `carefind_products` |
-| A111 | Low | CareFind checkout (price setting) | `create_shop_order` does not check the seller's price setting: an item put in a cart before the seller hid prices can still be bought at its stored price. The screens no longer offer Add to cart for such items | Open: a server check in `create_shop_order` (financial function: its own migration, PGlite test and the financial mutation gate) |
-| A112 | Low | CareFind personal listings | A personal seller who turns "Show price on listing" off saves the product with no price, and the public view leaves out every unpriced product that is not a prescription medicine, so the listing never appears. Live 2026-12-14: none of the 6 personal listings is affected | Open: owner decision, list "Ask for price" personal listings, or require a price |
+| A109 | High | CareHub Staff (production defect, access) | Activate failed for every staff member at every business ("Could not update status"): `guard_staff_writes` runs as the caller and called `staff_email_conflict()`, which C21 closed to `authenticated` on purpose, so a deactivation could not be undone from the app. Deactivate itself ran from one tap with no confirmation, and the screen hid the database's error. Found 2026-12-14 when a Mekron Pharmacy Limited staff member was deactivated by accident (Postgres logs: 50 "permission denied" in 4 minutes). The PGlite test used the default PUBLIC grant, not the live one | **Closed 2026-12-14**: `carehub_20270314_staff_reactivation` applied with owner approval (version 20261214173050) and probed live; Activate works again. Staff member restored live the same day (audited). App: Deactivate needs DEACTIVATE typed, Remove needs REMOVE, permanent deletes need DELETE (Sensitive-Action-Confirmation.md), deployed 17:11 UTC; see the section below |
+| A110 | Medium | CareFind price visibility (platform update item 11) | "Show product prices on CareFind" did not decide alone: a per-product toggle hid 338 prices at a business whose setting was ON, the shop (cards, product page, wishlist, price filter and sort) ignored the setting, and the public view sent the prices of businesses that had hidden them. CareHub Settings also kept the old value in the signed-in session after a save, so the page read it back wrong and a second save reverted it | Fixed in code 2026-12-14 (CareFind-Price-Visibility.md): one rule in `lib/priceVisibility.js` on every surface, per-product toggles retired (decision B-1), unpriced shop items offer the seller instead of the cart (B-2), Settings updates the session. Migration `carefind_20270208` (the view applies the setting): **not yet applied** |
+| A111 | Low | CareFind shop recommendations | `get_product_recommendations` fails on every call (42804: it returns `products.price`, numeric, as integer), so "You may also like" never shows. It also reads `products` directly, so it applies neither the prescription rule nor the seller's price setting, and the screen divided a naira price by 100 | Open. The price was taken off the strip (2026-12-14) so it cannot bypass the setting once repaired; the fix returns the price through `carefind_products` |
+| A112 | Low | CareFind checkout (price setting) | `create_shop_order` does not check the seller's price setting: an item put in a cart before the seller hid prices can still be bought at its stored price. The screens no longer offer Add to cart for such items | Open: a server check in `create_shop_order` (financial function: its own migration, PGlite test and the financial mutation gate) |
+| A113 | Low | CareFind personal listings | A personal seller who turns "Show price on listing" off saves the product with no price, and the public view leaves out every unpriced product that is not a prescription medicine, so the listing never appears. Live 2026-12-14: none of the 6 personal listings is affected | Open: owner decision, list "Ask for price" personal listings, or require a price |
 
 ## 2. Items
 
@@ -1112,16 +1113,59 @@ Remove the PATCH fallback from the repository: it hides a missing migration and 
 releasing its funds. Pharmacy Clinical Care follow-ups stay separate from bookings until this is fixed
 (Pharmacy-Clinical-Care.md §9).
 
-### A109. CareFind price visibility: one setting (Medium) — fixed in code 2026-12-14, migration not yet applied
+### A109. CareHub Staff: Activate failed everywhere; Deactivate ran from one tap (High) — closed 2026-12-14
+
+**Evidence (2026-12-14).** A Mekron Pharmacy Limited staff member was deactivated by an accidental tap (PATCH 204 at
+16:28:08 UTC); every Activate after it returned 403, 50 times by 16:32. The Postgres log for each:
+`permission denied for function staff_email_conflict`. Read-only on the live catalog: `guard_staff_writes()` is
+SECURITY INVOKER (it tells server code from the browser by `current_user`), and when a status changes to `active` it
+calls `staff_email_conflict()`, whose EXECUTE is `postgres` and `service_role` only. C21
+(`c21_1_staff_columns_and_helpers`, 2026-10-09) revoked it from `authenticated` on purpose: given any email, it says
+whether it is a business login or staff anywhere. So reactivation has failed for everyone since C21. Deactivate
+worked because the check runs only on the way to `active`. The screen showed a fixed "Could not update status" and
+dropped the database's message. The PGlite test (`staffOffboarding.db.test.js`) created the function with the default
+PUBLIC grant and had no test of a reactivation that should succeed, so it could not see the defect.
+
+**Done 2026-12-14.**
+- The staff member was restored directly in the database, at the owner's request: one UPDATE, guarded by the same
+  conflict check the guard runs (no conflict), with a `staff.reactivated` row in `audit_log` (`actor_type` system,
+  reason in `metadata`). Verified: status active, and `current_business_ids()` evaluated as that person returns the
+  business. No other staff member anywhere is inactive (4 pending invitations only).
+- `carehub_20270314_staff_reactivation` (not yet applied): `staff_reactivation_conflict(staff_id)`, SECURITY DEFINER,
+  answers only for a staff member the caller may manage (`can_manage_staff_as`) and refuses everyone else alike;
+  EXECUTE authenticated only. `guard_staff_writes` is the live definition with that one call changed.
+  `staff_email_conflict` stays closed. PGlite: the test now uses the live C21 grants; 18 tests; two mutations caught.
+- App: Deactivate opens a dialog stating what the person loses and keeps and needs DEACTIVATE typed; Activate is
+  confirmed; the database's refusal is shown and logged. `ConfirmDialog` gained `confirmWord`, used for Remove staff
+  (REMOVE) and permanent deletes (DELETE): roles, appointments, Demand records, stock batches, territories, locations,
+  and in the admin console businesses, moderated posts and plans
+  ([Sensitive-Action-Confirmation.md](../docs/architecture/Sensitive-Action-Confirmation.md)).
+
+**Closed 2026-12-14.** `carehub_20270314_staff_reactivation` applied with the owner's go-ahead (version
+20261214173050) and probed live on a QA business, rolled back: the Owner deactivates and reactivates; a business-login
+email is still refused; outsiders, unknown ids and anon are refused alike; `staff_email_conflict` stays closed. Catalog,
+advisor and probe details are in the migration's Status line. The confirmation step reached production at 17:11 UTC
+(Vercel, `0088b24`). Before it did, at 16:53, the same staff member was deactivated again by one tap on the old button and
+Activate failed again until the migration was applied: the case for both halves of this fix. They were reactivated
+again after it, at the owner's request, through `guard_staff_writes` as the Owner's request would go (accepted), with a
+second `staff.reactivated` row in `audit_log`; verified that sign-in finds the active record and the business is
+reachable under RLS.
+
+**Same defect elsewhere? Checked 2026-12-14, none.** Read-only on the live catalog: every SECURITY INVOKER trigger
+function in `public` whose source calls, by name, a `public` function that `authenticated` may not execute. One match:
+`guard_staff_writes` → `staff_email_conflict`. Limit: direct calls only; a closed function reached through another
+invoker helper would not show.
+
+### A110. CareFind price visibility: one setting (Medium) — fixed in code 2026-12-14, migration not yet applied
 
 Platform update Part B (item 11). Root causes, the plan, the two owner decisions and the build are in
 [CareFind-Price-Visibility.md](../docs/architecture/CareFind-Price-Visibility.md). It is closed once `carefind_20270208` is
 applied and probed live.
 
-### A110–A112. Found during A109 (Low) — open
+### A111–A113. Found during A110 (Low) — open
 
-See the summary rows. All three are outside Part B's scope and none exposes a hidden price today: A110's function
-never returns, A111 needs a cart filled before the setting changed, and A112 affects no live listing.
+See the summary rows. All three are outside Part B's scope and none exposes a hidden price today: A111's function
+never returns, A112 needs a cart filled before the setting changed, and A113 affects no live listing.
 
 ## 3. Open items recorded in other audits
 
@@ -1139,6 +1183,7 @@ Not re-verified in this review; see each document for evidence and status.
 
 | Item | Closed in |
 |---|---|
+| A109: staff Activate failed for every business; Deactivate and other irreversible actions ran from one tap | `carehub_20270314_staff_reactivation` (applied and probed live), typed confirmations in `ConfirmDialog` (2026-12-14) |
 | A98: member story photo upload errors ignored, story posted without its photo | `src/lib/mediaUpload.js`, `Stories.jsx`, `Profile.jsx` (2026-12-09) |
 | A87, A88, A90: news comments in one request; dead recommendations component; feed article posts flattened for crawlers | CareFind Phase 6 (2026-12-06), in code on `main`; live after A48 |
 | A73 B10: crawler pages flattened news stories (headings and images lost) | CareFind Phase 5 (2026-12-06), in code on `main`; live after A48 |

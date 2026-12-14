@@ -1,6 +1,6 @@
 # CareFind price visibility: one setting
 
-2026-12-14. Platform update, Part B (item 11). CODE_AUDIT A109. Status: **built and tested in code; migration
+2026-12-14. Platform update, Part B (item 11). CODE_AUDIT A110. Status: **built and tested in code; migration
 `carefind_20270208` not yet applied live.** Owner decisions B-1 and B-2 taken on 2026-12-14 (below).
 
 ## Requirement
@@ -123,7 +123,7 @@ The legacy `show_price_on_carefind` is replaced by `show_prices` in the CareFind
 | Surface | Change |
 |---|---|
 | Shop cards (`marketplace/ProductCard`, shop variant) | Price through `shopPriceKobo`. When hidden: "Ask for price", plus Call and WhatsApp for the seller in place of Add to cart. |
-| Shop product page (`shop/ProductDetail`) | Same. When hidden: the quantity and Add to cart give way to "Call seller" and "WhatsApp seller", or "View the seller" if there is no contact. The recommendations strip shows no price (A110). |
+| Shop product page (`shop/ProductDetail`) | Same. When hidden: the quantity and Add to cart give way to "Call seller" and "WhatsApp seller", or "View the seller" if there is no contact. The recommendations strip shows no price (A111). |
 | Wishlist | Price through `shopPriceKobo`. No Add button when hidden. |
 | Shop price filter and sort | A hidden-price item is left out of a price range and goes last in a price sort. |
 | Shop reads (`shopRepository`) | The seller embed carries `show_prices`, `phone` and `whatsapp`. The product details carry `whatsapp`. |
@@ -176,7 +176,7 @@ to change.
 
 ### Left open (CODE_AUDIT)
 
-- **A110:** the recommendations function fails on every call, so the strip never shows.
-- **A111:** checkout does not check the setting for an item already in a cart.
-- **A112:** personal sellers' "Ask for price" listings never appear.
+- **A111:** the recommendations function fails on every call, so the strip never shows.
+- **A112:** checkout does not check the setting for an item already in a cart.
+- **A113:** personal sellers' "Ask for price" listings never appear.
 - `products.show_price` stays in the table, unread. Dropping it is a later cleanup.

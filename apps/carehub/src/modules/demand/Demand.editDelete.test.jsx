@@ -16,6 +16,7 @@ vi.mock('./repositories', () => ({ demandRepository: repo }))
 vi.mock('../../hooks/queries', () => ({ useClients: () => ({ data: [{ id: 'c1', full_name: 'Ada', phone: '0801' }], isLoading: false, isError: false }) }))
 
 import Demand from './Demand.jsx'
+import { typeConfirmWord } from '../../test/confirmWord'
 
 const OUT = [
   { id: 'o1', business_id: 'b', product_id: 'p1', product_name: 'Amoxil 500mg', quantity_needed: '20 packs', target_price: 1200, notes: '', status: 'pending', created_at: '2026-12-01' },
@@ -89,6 +90,9 @@ describe('Demand: edit and delete', () => {
 
     await click(button('Delete Amoxil 500mg'))
     const confirm = all('button').filter((b) => b.textContent.trim() === 'Delete' && !b.getAttribute('aria-label')).pop()
+    // A delete cannot be undone, so one tap does nothing until DELETE is typed.
+    expect(confirm.disabled).toBe(true)
+    await act(async () => typeConfirmWord('DELETE'))
     await click(confirm)
     expect(repo.deleteRecord).toHaveBeenCalledWith('out_of_stock', 'o1')
     expect(repo.getOutOfStock).toHaveBeenCalledTimes(2)
@@ -146,6 +150,7 @@ describe('Demand: edit and delete', () => {
     repo.deleteRecord.mockRejectedValue(new Error('Supabase error (400): DEMAND_LOCKED: this record is fulfilled'))
     await render()
     await click(button('Delete Amoxil 500mg'))
+    await act(async () => typeConfirmWord('DELETE'))
     await click(all('button').filter((b) => b.textContent.trim() === 'Delete' && !b.getAttribute('aria-label')).pop())
     expect(text()).toContain('kept as history and cannot be changed or deleted')
     expect(repo.getOutOfStock).toHaveBeenCalledTimes(2)

@@ -224,7 +224,7 @@ export default function Warehouses({ brand }) {
       <ConfirmDialog show={!!locationToDelete} onClose={() => setLocationToDelete(null)} onConfirm={remove}
         title={'Delete "' + (locationToDelete ? locationToDelete.name : '') + '"?'}
         consequence="This permanently removes the location record. This cannot be undone."
-        confirmLabel="Delete" />
+        confirmLabel="Delete" confirmWord="DELETE" />
       </div>
     </>
   )

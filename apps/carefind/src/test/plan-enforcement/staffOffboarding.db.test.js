@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url'
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 120000 })
 const MIGRATION = readFileSync(fileURLToPath(new URL('../../../../../supabase/migrations/carehub_20261219_staff_offboarding_and_scope.sql', import.meta.url)), 'utf8')
+const REACTIVATION = readFileSync(fileURLToPath(new URL('../../../../../supabase/migrations/carehub_20270314_staff_reactivation.sql', import.meta.url)), 'utf8')
+let preFixActivate
 
 const B = { main: 'c0000000-0000-4000-8000-000000000001', branch: 'c0000000-0000-4000-8000-000000000002', other: 'c0000000-0000-4000-8000-000000000003' }
 const U = { minted: 'd0000000-0000-4000-8000-000000000001', personal: 'd0000000-0000-4000-8000-000000000002', mgr: 'd0000000-0000-4000-8000-000000000003', owner: 'd0000000-0000-4000-8000-000000000009' }
@@ -133,6 +135,19 @@ beforeAll(async () => {
         SELECT child.id, child.parent_business_id, child.branch_depth_limit, visible.depth + 1 FROM businesses child
          INNER JOIN visible ON child.parent_business_id = visible.id WHERE visible.depth < visible.branch_depth_limit)
       SELECT DISTINCT id FROM visible $$;
+    -- The C21 grants exactly as live (c21_1_staff_columns_and_helpers). staff_email_conflict is closed to
+    -- authenticated: with the default PUBLIC grant this test could not see that Activate failed (A109).
+    revoke all on function is_platform_admin_email(text) from public, anon;
+    revoke all on function is_business_owner_email(text, uuid) from public, anon;
+    revoke all on function is_staff_owner_level(text, uuid) from public, anon;
+    revoke all on function can_manage_staff_as(text, uuid) from public, anon;
+    revoke all on function role_grants_staff_management(uuid, text) from public, anon;
+    revoke all on function staff_email_conflict(uuid, text, uuid) from public, anon, authenticated;
+    grant execute on function is_platform_admin_email(text) to authenticated;
+    grant execute on function is_business_owner_email(text, uuid) to authenticated;
+    grant execute on function is_staff_owner_level(text, uuid) to authenticated;
+    grant execute on function can_manage_staff_as(text, uuid) to authenticated;
+    grant execute on function role_grants_staff_management(uuid, text) to authenticated;
     create function guard_staff_writes() returns trigger language plpgsql as $$ begin if tg_op = 'DELETE' then return old; end if; return new; end $$;
     create trigger guard_staff_writes before insert or delete or update on staff for each row execute function guard_staff_writes();
     do $$ declare t text; begin foreach t in array array['businesses','staff','sales','staff_checkins'] loop
@@ -161,6 +176,7 @@ beforeAll(async () => {
       ('${B.main}', 'Mgr Admin', 'mgr@x.com', 'Staff Admin', '${U.mgr}', now() - interval '1 hour'),
       ('${B.main}', 'Peer', 'peer@x.com', 'Cashier', null, now());
     insert into staff (business_id, full_name, email, role, status) values ('${B.main}', 'Became Owner', 'OtherOwner@x.com', 'Cashier', 'inactive');
+    insert into staff (business_id, full_name, email, role, status) values ('${B.main}', 'Paused Pharmacist', 'paused@x.com', 'Pharmacist', 'inactive');
     insert into sales (business_id, total) values ('${B.branch}', 100);
   `)
   const cashier = await staffId('cashier@x.com')
@@ -192,6 +208,10 @@ beforeAll(async () => {
     insert into rep_peer_entries (staff_id, peer_staff_id, peer_name) values ('${cashier}', null, null), ('${peer}', '${cashier}', 'Ada Cashier');
   `)
   await db.exec(MIGRATION)
+  // Before carehub_20270314: the Owner presses Activate on a deactivated staff member with no conflict at all.
+  preFixActivate = await as('owner@x.com', (q) => q(`update staff set status = 'active' where email = 'paused@x.com'`))
+    .then(() => 'succeeded', (e) => e.message)
+  await db.exec(REACTIVATION)
 })
 
 describe('remove_staff_member', () => {
@@ -297,5 +317,58 @@ describe('a staff member belongs to one business', () => {
   it('a staff record whose email is a business login cannot be reactivated', async () => {
     const id = await staffId('OtherOwner@x.com')
     await expect(as('owner@x.com', (q) => q(`update staff set status = 'active' where id = $1`, [id]))).rejects.toThrow(/business owner's CareHub login/)
+  })
+})
+
+describe('reactivating a staff member (carehub_20270314, CODE_AUDIT A109)', () => {
+  const status = async (email) => (await one('select status from staff where email = $1', [email]))?.status
+  const setStatus = (actor, email, s) => as(actor, (q) => q('update staff set status = $1 where email = $2', [s, email]))
+
+  it('before the fix, Activate was refused for everyone: the guard ran a function authenticated may not execute', () => {
+    expect(preFixActivate).toMatch(/permission denied for function staff_email_conflict/)
+  })
+
+  it('plain staff, outsiders and the person themselves still cannot reactivate', async () => {
+    await expect(setStatus('peer@x.com', 'paused@x.com', 'active')).rejects.toThrow(/do not have permission/)
+    // another business's owner does not even see the row (RLS): nothing changes
+    expect(await setStatus('otherowner@x.com', 'paused@x.com', 'active')).toEqual([])
+    expect(await status('paused@x.com')).toBe('inactive')
+  })
+
+  it('the Owner reactivates a deactivated staff member, who can reach the business again', async () => {
+    await setStatus('owner@x.com', 'paused@x.com', 'active')
+    expect(await status('paused@x.com')).toBe('active')
+    const sees = await as('paused@x.com', (q) => q('select id from businesses'))
+    expect(sees.map((b) => b.id)).toEqual([B.main])
+  })
+
+  it('a staff manager can deactivate and reactivate a plain staff member; nobody can change their own status', async () => {
+    await setStatus('mgr@x.com', 'paused@x.com', 'inactive')
+    expect(await status('paused@x.com')).toBe('inactive')
+    await setStatus('mgr@x.com', 'paused@x.com', 'active')
+    expect(await status('paused@x.com')).toBe('active')
+    await expect(setStatus('mgr@x.com', 'mgr@x.com', 'inactive')).rejects.toThrow(/your own staff membership/)
+  })
+
+  it('an invitation still cannot be activated by hand', async () => {
+    await db.exec(`insert into staff (business_id, full_name, email, role, status) values ('${B.main}', 'Invitee', 'invitee@x.com', 'Cashier', 'invited')`)
+    await expect(setStatus('owner@x.com', 'invitee@x.com', 'active')).rejects.toThrow(/only when the invitee accepts/)
+  })
+
+  it('staff_email_conflict stays closed; the new check answers only for staff the caller manages', async () => {
+    const paused = await staffId('paused@x.com')
+    const conflicting = await staffId('OtherOwner@x.com')
+    const check = (actor, id) => as(actor, async (q) => (await q('select staff_reactivation_conflict($1) c', [id]))[0].c)
+
+    await expect(as('owner@x.com', (q) => q(`select staff_email_conflict($1, 'anyone@x.com', null)`, [B.other]))).rejects.toThrow(/permission denied/)
+    expect(await check('owner@x.com', paused)).toBeNull()
+    expect(await check('owner@x.com', conflicting)).toMatch(/business owner's CareHub login/)
+    expect(await check('mgr@x.com', conflicting)).toMatch(/business owner's CareHub login/)
+    // outsiders, plain staff and unknown ids get the same refusal, so it cannot be used to probe emails
+    await expect(check('otherowner@x.com', conflicting)).rejects.toThrow(/do not have permission/)
+    await expect(check('peer@x.com', conflicting)).rejects.toThrow(/do not have permission/)
+    await expect(check('owner@x.com', 'e0000000-0000-4000-8000-000000000000')).rejects.toThrow(/do not have permission/)
+    await db.query('set role anon')
+    try { await expect(db.query('select staff_reactivation_conflict($1)', [paused])).rejects.toThrow(/permission denied/) } finally { await db.query('reset role') }
   })
 })
