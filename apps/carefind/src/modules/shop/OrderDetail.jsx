@@ -15,13 +15,15 @@ import { ArrowLeft, Package, Clock, CheckCircle, Truck, MapPin, MessageSquare, S
 import { STATUS_CONFIG, TRACKING_STEPS, getEstimatedDelivery, formatOrderAddress } from './orderConstants'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import OrderStepsVertical from './OrderStepsVertical'
-import { buildInvoiceHtml } from './invoice'
+import { invoiceDocument } from './invoice'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 import { useCart } from './CartProvider'
 import DeliveryTrackingMap from '../../components/shop/DeliveryTrackingMap'
 import VendorRating from './VendorRating'
 import OrderProgressBar from './OrderProgressBar'
 
-export default function OrderDetail() {
+// documentActions: the invoice preview's PDF and device actions (tests replace them).
+export default function OrderDetail({ documentActions } = {}) {
   const { orderId } = useParams()
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -54,6 +56,7 @@ export default function OrderDetail() {
   const [copiedLink, setCopiedLink] = useState(false)
   const [paymentJustConfirmed, setPaymentJustConfirmed] = useState(false)
   const [existingRating, setExistingRating] = useState(null)
+  const [invoice, setInvoice] = useState(null)
 
   function handleReorder() {
     if (!order || !order.order_items) return
@@ -74,14 +77,14 @@ export default function OrderDetail() {
     }
   }
 
-  function handleDownloadInvoice() {
+  // The invoice is shown in full first; printing, saving as a PDF and sharing are chosen in the preview.
+  function handleShowInvoice() {
     if (!order) return
-    const invoiceHtml = buildInvoiceHtml(order)
-    const blob = new Blob([invoiceHtml], { type: 'text/html;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const newWindow = window.open(url, '_blank')
-    if (newWindow) {
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    try {
+      setInvoice(invoiceDocument(order))
+    } catch (err) {
+      console.error('Invoice could not be prepared:', err)
+      setActionError('The invoice could not be prepared. Please try again.')
     }
   }
 
@@ -328,6 +331,7 @@ export default function OrderDetail() {
 
   return (
     <div style={{ maxWidth: 800, margin: '0 auto', padding: '24px 16px' }}>
+      {invoice && <DocumentPreview show document={invoice} actions={documentActions} onClose={() => setInvoice(null)} />}
       <button
         onClick={() => navigate('/orders')}
         style={{
@@ -393,10 +397,11 @@ export default function OrderDetail() {
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <Button
-                onClick={handleDownloadInvoice}
+                onClick={handleShowInvoice}
                 variant="secondary"
                 size="sm"
-                leftIcon={<Download size={14} />}
+                leftIcon={<Download size={14} aria-hidden="true" />}
+                aria-label="Invoice: view, then print, save or share"
               >
                 Invoice
               </Button>

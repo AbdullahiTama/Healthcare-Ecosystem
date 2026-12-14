@@ -32,12 +32,15 @@ export default defineConfig({
   // live outside apps/carehub and have no local node_modules) resolve it via
   // its ESM entry — the same entry existing tests already exercise.
   resolve: {
+    // Imported by packages/shared-documents, which has no node_modules: resolved from this app's.
+    dedupe: ['pdfmake'],
     alias: {
       'lucide-react': path.resolve(__dirname, 'node_modules/lucide-react'),
       '@supabase/supabase-js': path.resolve(__dirname, 'node_modules/@supabase/supabase-js'),
       'resend': path.resolve(__dirname, 'node_modules/resend'),
       '@care-ecosystem/design-system/components': path.resolve(__dirname, '../../packages/design-system/src/components'),
       '@care-ecosystem/design-system': path.resolve(__dirname, '../../packages/design-system/src/theme.js'),
+      '@care-ecosystem/shared-documents': path.resolve(__dirname, '../../packages/shared-documents/src'),
     },
   },
 })

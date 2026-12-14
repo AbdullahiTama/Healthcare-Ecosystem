@@ -1,10 +1,10 @@
-import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
 import { formatDistance, calculateDistance } from './locationService.js';
+import { pdfFileName } from '../../../lib/documents';
 
 /**
  * Export Service
- * Handles exporting business data to CSV, Excel, PDF, and JSON
+ * Handles exporting business data to CSV, Excel and JSON files, and the list as a document (PDF): the document is
+ * shown in full first, then printed, saved as a PDF or shared (Part D, docs/architecture/Document-Handling.md).
  *
  * Excel export is handled server-side via /api/excel-export to avoid
  * bundling the xlsx library in the browser.
@@ -152,60 +152,39 @@ export async function toExcel(businesses, options = {}) {
 }
 
 /**
- * Export to PDF
+ * The list as a document (packages/shared-documents): the same fields and labels as the CSV and Excel files, laid out
+ * landscape so a dozen columns fit. Every value is escaped by the renderer.
  */
-export function toPDF(businesses, options = {}) {
+export function directoryListDocument(businesses, options = {}) {
   const {
     fields = DEFAULT_FIELDS,
     referenceLocation = null,
-    filename = 'businesses',
-    title = 'Business Directory Export',
+    title = 'Business Directory',
+    generatedAt = new Date().toISOString(),
   } = options;
 
   const transformed = transformForExport(businesses, fields, referenceLocation);
   const labels = fields.map((f) => FIELD_LABELS[f] || f);
+  const wide = new Set(['name', 'address']);
 
-  // Create PDF
-  const doc = new jsPDF('l', 'mm', 'a4'); // Landscape
-
-  // Add title
-  doc.setFontSize(18);
-  doc.text(title, 14, 22);
-
-  // Add metadata
-  doc.setFontSize(10);
-  doc.text(`Generated: ${new Date().toLocaleDateString()}`, 14, 30);
-  doc.text(`Total Records: ${businesses.length}`, 14, 36);
-
-  // Add table
-  const tableData = transformed.map((row) => labels.map((label) => String(row[label] || '')));
-
-  doc.autoTable({
-    head: [labels],
-    body: tableData,
-    startY: 42,
-    styles: {
-      fontSize: 8,
-      cellPadding: 2,
-    },
-    headStyles: {
-      fillColor: [59, 130, 246],
-      textColor: 255,
-      fontStyle: 'bold',
-    },
-    alternateRowStyles: {
-      fillColor: [248, 250, 252],
-    },
-    columnStyles: labels.reduce((acc, label, index) => {
-      acc[index] = { cellWidth: 'auto' };
-      return acc;
-    }, {}),
-  });
-
-  // Save PDF
-  doc.save(`${filename}.pdf`);
-
-  return { success: true, count: businesses.length };
+  return {
+    title,
+    fileName: pdfFileName('business-directory', generatedAt.slice(0, 10)),
+    orientation: 'landscape',
+    brand: { name: 'CareFind', details: 'Business Directory', logoUrl: '' },
+    subject: [['Records', businesses.length.toLocaleString()]],
+    generatedAt,
+    blocks: [
+      {
+        type: 'table',
+        head: labels,
+        rows: transformed.map((row) => labels.map((label) => String(row[label] ?? ''))),
+        align: fields.map((f) => (f === 'distance' ? 'right' : 'left')),
+        widths: fields.map((f) => (wide.has(f) ? '*' : 'auto')),
+      },
+      businesses.length ? null : { type: 'text', tone: 'muted', text: 'No businesses match these filters.' },
+    ].filter(Boolean),
+  };
 }
 
 /**
@@ -248,8 +227,6 @@ export function exportBusinesses(businesses, format, options = {}) {
     case 'excel':
     case 'xlsx':
       return toExcel(businesses, options);
-    case 'pdf':
-      return toPDF(businesses, options);
     case 'json':
       return toJSON(businesses, options);
     default:
@@ -273,7 +250,7 @@ export function generateExportTemplate(format, options = {}) {
 export default {
   toCSV,
   toExcel,
-  toPDF,
+  directoryListDocument,
   toJSON,
   exportBusinesses,
   generateExportTemplate,

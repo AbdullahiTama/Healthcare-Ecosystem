@@ -10,7 +10,8 @@ import BusinessForm from './components/BusinessForm';
 import BusinessDetails from './components/BusinessDetails';
 import VerificationBadge from './components/VerificationBadge';
 import { useBusinessExport } from './hooks';
-import { exportBusinesses } from './services/exportService';
+import { directoryListDocument } from './services/exportService';
+import DocumentPreview from '../../components/documents/DocumentPreview';
 
 export default function BusinessListTab({
   searchHook,
@@ -18,6 +19,7 @@ export default function BusinessListTab({
   onEdit,
   onDelete,
   onError,
+  documentActions,
 }) {
   const {
     query,
@@ -39,6 +41,7 @@ export default function BusinessListTab({
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingBusiness, setEditingBusiness] = useState(null);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [preview, setPreview] = useState(null);
 
   // Load initial data
   useEffect(() => {
@@ -74,6 +77,12 @@ export default function BusinessListTab({
 
   const handleExport = async (format) => {
     try {
+      // PDF: the list is shown in full first; printing, saving and sharing are chosen in the preview.
+      if (format === 'pdf') {
+        setPreview(directoryListDocument(results));
+        setShowExportMenu(false);
+        return;
+      }
       await exportData(results, format, {
         filename: `businesses_${new Date().toISOString().split('T')[0]}`,
       });
@@ -147,6 +156,7 @@ export default function BusinessListTab({
 
   return (
     <div style={styles.container}>
+      {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)} />}
       {/* Search and Filters */}
       <Card style={styles.searchCard}>
         <form onSubmit={handleSearch} style={styles.searchForm}>

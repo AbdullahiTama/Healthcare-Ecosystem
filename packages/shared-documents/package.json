@@ -1,0 +1,22 @@
+{
+  "name": "@care-ecosystem/shared-documents",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Printable documents for CareHub + CareFind: one model drawn as HTML (preview, print) and PDF (save, share), and the preview with Print, Save PDF and Share. Product-neutral: each app binds its own name.",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./model": "./src/model.js",
+    "./html": "./src/html.js",
+    "./pdf": "./src/pdf.js",
+    "./fileActions": "./src/fileActions.js",
+    "./escape": "./src/escape.js",
+    "./DocumentPreview": "./src/DocumentPreview.jsx"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "lucide-react": ">=0.400.0",
+    "pdfmake": ">=0.3"
+  }
+}

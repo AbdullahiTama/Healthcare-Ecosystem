@@ -9,12 +9,15 @@ export default defineConfig({
     'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('test-anon-key'),
   },
   resolve: {
+    // Imported by packages/shared-documents, which has no node_modules: resolved from this app's.
+    dedupe: ['pdfmake'],
     alias: {
       'lucide-react': path.resolve(__dirname, 'node_modules/lucide-react'),
       '@supabase/supabase-js': path.resolve(__dirname, 'node_modules/@supabase/supabase-js'),
       'resend': path.resolve(__dirname, 'node_modules/resend'),
       '@care-ecosystem/design-system/components': path.resolve(__dirname, '../../packages/design-system/src/components'),
       '@care-ecosystem/design-system': path.resolve(__dirname, '../../packages/design-system/src/theme.js'),
+      '@care-ecosystem/shared-documents': path.resolve(__dirname, '../../packages/shared-documents/src'),
     },
   },
   test: {

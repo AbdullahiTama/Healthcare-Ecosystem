@@ -44,7 +44,7 @@ export {
 export {
   toCSV,
   toExcel,
-  toPDF,
+  directoryListDocument,
   toJSON,
   exportBusinesses,
 } from './services/exportService.js';

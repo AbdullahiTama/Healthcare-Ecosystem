@@ -24,12 +24,15 @@ export default defineConfig(({ command }) => ({
   ],
   define: command === 'build' ? { __BUILD_ID__: JSON.stringify(BUILD_ID) } : {},
   resolve: {
+    // Imported by packages/shared-documents, which has no node_modules: resolved from this app's.
+    dedupe: ['pdfmake'],
     alias: {
       'lucide-react': path.resolve(__dirname, 'node_modules/lucide-react/dist/cjs/lucide-react.js'),
       '@supabase/supabase-js': path.resolve(__dirname, 'node_modules/@supabase/supabase-js'),
       'resend': path.resolve(__dirname, 'node_modules/resend'),
       '@care-ecosystem/design-system/components': path.resolve(__dirname, '../../packages/design-system/src/components'),
       '@care-ecosystem/design-system': path.resolve(__dirname, '../../packages/design-system/src/theme.js'),
+      '@care-ecosystem/shared-documents': path.resolve(__dirname, '../../packages/shared-documents/src'),
     },
   },
   build: {
