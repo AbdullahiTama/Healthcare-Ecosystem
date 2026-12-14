@@ -1,6 +1,6 @@
 import { useBreakpoint } from '../../../hooks/useBreakpoint';
 import { CardSkeleton, Empty, ErrorState } from '../../../components/ui';
-import { formatDistance, haversineMeters, businessCoords } from '../../utils/marketplace.js';
+import { formatDistance, distanceMeters, businessCoords } from '../../utils/marketplace.js';
 import BusinessCard from '../../business-directory/components/BusinessCard';
 
 // The list half of the radius-discovery view (the map half is ResultsMap).
@@ -69,12 +69,8 @@ export default function ResultsList({
           if (typeof business.distance_m === 'number' && Number.isFinite(business.distance_m)) {
             distance = formatDistance(business.distance_m);
           } else {
-            const bc = businessCoords(business);
-            if (bc && referenceLocation) {
-              distance = formatDistance(
-                haversineMeters(referenceLocation.latitude, referenceLocation.longitude, bc.lat, bc.lng),
-              );
-            }
+            const from = referenceLocation && { lat: referenceLocation.latitude, lng: referenceLocation.longitude };
+            distance = formatDistance(distanceMeters(from, businessCoords(business)));
           }
         }
 

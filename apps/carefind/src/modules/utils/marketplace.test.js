@@ -10,6 +10,8 @@ import {
   haversineMeters,
   formatDistance,
   distanceLabel,
+  validCoords,
+  distanceMeters,
   saleTypeColor,
   SALE_TYPES,
   unitsForSaleType,
@@ -72,107 +74,148 @@ describe('shopPriceKobo (online-shop items)', () => {
   })
 })
 
-describe('productCoords', () => {
-  it('prefers the product’s own coordinates (latitude/longitude)', () => {
-    expect(productCoords({ latitude: 6.5, longitude: 3.3, businesses: { latitude: 1, longitude: 1 } }))
-      .toEqual({ lat: 6.5, lng: 3.3 })
-  })
-
-  it('prefers the product’s own coordinates (lat/lng naming)', () => {
-    expect(productCoords({ lat: 6.5, lng: 3.3, businesses: { lat: 1, lng: 1 } }))
-      .toEqual({ lat: 6.5, lng: 3.3 })
-  })
-
-  it('falls back to the business coordinates (latitude/longitude)', () => {
-    expect(productCoords({ latitude: null, longitude: null, businesses: { latitude: 9.0, longitude: 7.5 } }))
+describe('productCoords (a business product is where its business is)', () => {
+  it('uses the business location for a business product, never a copy on the product', () => {
+    expect(productCoords({ business_id: 'b1', latitude: 6.5, longitude: 3.3, businesses: { latitude: 9.0, longitude: 7.5 } }))
       .toEqual({ lat: 9.0, lng: 7.5 })
+    expect(productCoords({ lat: 6.5, lng: 3.3, businesses: { lat: 9.0, lng: 7.5 } })).toEqual({ lat: 9.0, lng: 7.5 })
   })
 
-  it('falls back to the business coordinates (lat/lng naming — live DB shape)', () => {
-    expect(productCoords({ latitude: null, longitude: null, businesses: { lat: 9.0, lng: 7.5 } }))
-      .toEqual({ lat: 9.0, lng: 7.5 })
+  it('has no location when the business has none (or is hidden), even if the product carries coordinates', () => {
+    expect(productCoords({ business_id: 'b1', latitude: 6.5, longitude: 3.3, businesses: null })).toBeNull()
+    expect(productCoords({ business_id: 'b1', latitude: 6.5, longitude: 3.3, businesses: { lat: 0, lng: 0 } })).toBeNull()
   })
 
-  it('returns null when neither product nor business has coordinates', () => {
+  it('uses its own location for a personal listing (no business)', () => {
+    expect(productCoords({ business_id: null, latitude: 6.5, longitude: 3.3 })).toEqual({ lat: 6.5, lng: 3.3 })
+    expect(productCoords({ business_id: null, latitude: 0, longitude: 0 })).toBeNull()
+  })
+
+  it('returns null for nothing', () => {
     expect(productCoords({})).toBeNull()
     expect(productCoords(null)).toBeNull()
   })
 })
 
+describe('validCoords: the same rule as the database valid_coordinates()', () => {
+  it.each([
+    [6.5, 3.4, { lat: 6.5, lng: 3.4 }],
+    ['6.5244', '3.3792', { lat: 6.5244, lng: 3.3792 }], // Postgres numeric arrives as a string
+    [0, 3.4, { lat: 0, lng: 3.4 }], // on the equator: a real place
+    [-33.86, 151.21, { lat: -33.86, lng: 151.21 }],
+    [0, 0, null], // the old registration placeholder
+    ['0', '0', null],
+    [null, 3.4, null],
+    [6.5, undefined, null],
+    ['', '', null],
+    ['abc', 3.4, null],
+    [NaN, 3.4, null],
+    [Infinity, 3.4, null],
+    [90.0001, 3.4, null],
+    [6.5, -180.5, null],
+  ])('(%s, %s)', (lat, lng, expected) => {
+    expect(validCoords(lat, lng)).toEqual(expected)
+  })
+})
+
 describe('coordsFrom / businessCoords', () => {
-  it('coalesces lat/lng into the canonical shape', () => {
+  it('reads either naming convention into one shape', () => {
     expect(coordsFrom({ lat: 6.1, lng: 3.4 })).toEqual({ lat: 6.1, lng: 3.4 })
     expect(coordsFrom({ latitude: 6.1, longitude: 3.4 })).toEqual({ lat: 6.1, lng: 3.4 })
-    expect(coordsFrom({ lat: 6.1, lng: 3.4, latitude: 7.7, longitude: 4.5 })).toEqual({ lat: 7.7, lng: 4.5 })
+    expect(coordsFrom({ lat: '6.1', lng: '3.4' })).toEqual({ lat: 6.1, lng: 3.4 })
   })
 
-  it('prefers latitude/longitude over lat/lng when both are present', () => {
-    expect(coordsFrom({ lat: 6.1, lng: 3.4, latitude: 9.9, longitude: 8.8 }))
-      .toEqual({ lat: 9.9, lng: 8.8 })
+  it('prefers a valid latitude/longitude, and skips a (0, 0) pair for the other', () => {
+    expect(coordsFrom({ lat: 6.1, lng: 3.4, latitude: 9.9, longitude: 8.8 })).toEqual({ lat: 9.9, lng: 8.8 })
+    // The live split pharmacies before carefind_20270209: (0, 0) in lat/lng, the real place in latitude/longitude.
+    expect(coordsFrom({ lat: 0, lng: 0, latitude: 6.6018, longitude: 3.3515 })).toEqual({ lat: 6.6018, lng: 3.3515 })
+    expect(coordsFrom({ lat: 6.5, lng: 3.4, latitude: 0, longitude: 0 })).toEqual({ lat: 6.5, lng: 3.4 })
   })
 
-  it('returns null for rows without usable coordinates', () => {
+  it('returns null for rows without a usable location', () => {
     expect(coordsFrom({})).toBeNull()
     expect(coordsFrom(null)).toBeNull()
     expect(coordsFrom({ lat: null, lng: null })).toBeNull()
+    expect(coordsFrom({ lat: 0, lng: 0 })).toBeNull()
+    expect(coordsFrom({ lat: 6.5, lng: null })).toBeNull()
     expect(businessCoords({ lat: 6.5, lng: 3.4 })).toEqual({ lat: 6.5, lng: 3.4 })
     expect(businessCoords(null)).toBeNull()
   })
 })
 
-describe('haversineMeters', () => {
-  it('returns ~0 for the same coordinates', () => {
-    expect(haversineMeters(6.5, 3.4, 6.5, 3.4)).toBeLessThan(1)
+describe('haversineMeters against an independent reference', () => {
+  // Reference: PostGIS ST_Distance on geography (WGS 84 ellipsoid), measured on the live database 2026-12-14.
+  // Haversine uses a sphere (radius 6,371 km). The ellipsoid's north-south radius of curvature near 6.5° N is about
+  // 6,337 km, so short north-south distances in Nigeria read up to about 0.55% long (54 m at 10 km, under 1 m at
+  // 100 m): below phone GPS accuracy and the 0.1 km display. The bound is that measured error, not a looser one.
+  it.each([
+    ['Yaba, 100 m north', [6.5095, 3.3711, 6.5104, 3.3711], 99.5],
+    ['Yaba to Ikeja', [6.5095, 3.3711, 6.6018, 3.3515], 10435.0],
+    ['Yaba to Lekki', [6.5095, 3.3711, 6.4474, 3.5440], 20320.7],
+    ['Lagos to Abuja', [6.5244, 3.3792, 9.0765, 7.3986], 525514.8],
+    ['Lagos to Kano', [6.5244, 3.3792, 12.0022, 8.5920], 833584.3],
+  ])('%s', (_name, [a, b, c, d], reference) => {
+    const m = haversineMeters(a, b, c, d)
+    expect(Math.abs(m - reference) / reference).toBeLessThan(0.006)
   })
 
-  it('approximates 1 arc-minute of latitude (~1852 m) between two close points', () => {
-    const meters = haversineMeters(6, 3, 6.016667, 3)
-    expect(meters).toBeGreaterThan(1700)
-    expect(meters).toBeLessThan(2000)
+  it('is symmetric and zero for the same point', () => {
+    expect(haversineMeters(6.5, 3.4, 6.5, 3.4)).toBe(0)
+    expect(haversineMeters(6.5244, 3.3792, 9.0765, 7.3986)).toBe(haversineMeters(9.0765, 7.3986, 6.5244, 3.3792))
   })
 
-  it('returns a realistic distance for a Lagos–Abuja pair (~560 km)', () => {
-    const km = haversineMeters(6.5244, 3.3792, 9.0765, 7.3986) / 1000
-    expect(km).toBeGreaterThan(500)
-    expect(km).toBeLessThan(650)
+  it('stays finite for antipodal points (rounding cannot push asin past 1)', () => {
+    expect(Number.isFinite(haversineMeters(0, 0.0001, 0, -179.9999))).toBe(true)
   })
 })
 
-describe('formatDistance', () => {
-  it('formats sub-kilometre distances in metres without a space', () => {
-    expect(formatDistance(820)).toBe('820m away')
-    expect(formatDistance(0)).toBe('0m away')
+describe('distanceMeters', () => {
+  it('is null unless both sides are a usable location: never a default distance', () => {
+    const yaba = { lat: 6.5095, lng: 3.3711 }
+    expect(distanceMeters(null, yaba)).toBeNull()
+    expect(distanceMeters(yaba, null)).toBeNull()
+    expect(distanceMeters({ lat: 0, lng: 0 }, yaba)).toBeNull()
+    expect(distanceMeters(yaba, { lat: 0, lng: 0 })).toBeNull()
+    expect(distanceMeters(yaba, { lat: 6.6018, lng: 3.3515 })).toBeCloseTo(haversineMeters(6.5095, 3.3711, 6.6018, 3.3515), 6)
+  })
+})
+
+describe('formatDistance (kilometres)', () => {
+  it.each([
+    [0, 'Under 0.1 km away'],
+    [99, 'Under 0.1 km away'],
+    [100, '0.1 km away'],
+    [820, '0.8 km away'],
+    [2449, '2.4 km away'],
+    [2450, '2.5 km away'],
+    [9949, '9.9 km away'],
+    [9950, '10 km away'],
+    [15000, '15 km away'],
+    [525514.8, '526 km away'],
+    [1234567, '1,235 km away'],
+  ])('%s m is "%s"', (m, label) => {
+    expect(formatDistance(m)).toBe(label)
   })
 
-  it('formats kilometre distances to one decimal below 10 km without a space', () => {
-    expect(formatDistance(2400)).toBe('2.4km away')
-    expect(formatDistance(850)).toBe('850m away')
-  })
-
-  it('formats large distances as whole kilometres', () => {
-    expect(formatDistance(15000)).toBe('15km away')
-  })
-
-  it('returns null for missing or invalid meters', () => {
-    expect(formatDistance(null)).toBeNull()
-    expect(formatDistance(undefined)).toBeNull()
-    expect(formatDistance(NaN)).toBeNull()
-    expect(formatDistance(Infinity)).toBeNull()
+  it('returns null for missing or invalid metres', () => {
+    for (const v of [null, undefined, NaN, Infinity, -1, '500']) expect(formatDistance(v)).toBeNull()
   })
 })
 
 describe('distanceLabel', () => {
-  const product = { latitude: 6.5, longitude: 3.4 }
-  const userAt = { lat: 6.5, lng: 3.4 }
+  const personal = { business_id: null, latitude: 6.5104, longitude: 3.3711 }
+  const userAt = { lat: 6.5095, lng: 3.3711 }
 
   it('returns null without a product location or user location', () => {
     expect(distanceLabel(null, userAt)).toBeNull()
-    expect(distanceLabel(product, null)).toBeNull()
-    expect(distanceLabel(product, { lat: null, lng: null })).toBeNull()
+    expect(distanceLabel(personal, null)).toBeNull()
+    expect(distanceLabel(personal, { lat: null, lng: null })).toBeNull()
+    expect(distanceLabel(personal, { lat: 0, lng: 0 })).toBeNull()
   })
 
-  it('produces a short distance label for nearby listings', () => {
-    expect(distanceLabel(product, userAt)).toMatch(/m away|km away/)
+  it('labels in kilometres from the right location', () => {
+    expect(distanceLabel(personal, userAt)).toBe('0.1 km away')
+    expect(distanceLabel({ business_id: 'b', businesses: { lat: 6.6018, lng: 3.3515 } }, userAt)).toBe('10 km away')
   })
 })
 

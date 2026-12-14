@@ -13,7 +13,7 @@
 // The database applies the same rule to medicine search (search_carefind_products, carefind_20270207); this module is
 // used where the whole list is already in the browser (MED Market) and as the fallback when that function is missing.
 
-import { haversineMeters } from '../modules/utils/marketplace.js'
+import { distanceMeters } from './geo.js'
 
 // 0: name / generic name starts with the query; 1: contains it; 2: category only; 3: no match (or no query: 0).
 export function matchTier(query, { name, genericName, category } = {}) {
@@ -27,14 +27,10 @@ export function matchTier(query, { name, genericName, category } = {}) {
   return 3
 }
 
-const validCoords = (c) => !!c && Number.isFinite(Number(c.lat)) && Number.isFinite(Number(c.lng))
-  && Math.abs(Number(c.lat)) <= 90 && Math.abs(Number(c.lng)) <= 180
-
-// Distance in metres, or null when either side has no usable location.
+// Distance in metres, or null when either side has no usable location (lib/geo.js: the (0, 0) placeholder and
+// out-of-range values are not locations).
 export function distanceBetween(userCoords, coords) {
-  if (!validCoords(userCoords) || !validCoords(coords)) return null
-  const d = haversineMeters(Number(userCoords.lat), Number(userCoords.lng), Number(coords.lat), Number(coords.lng))
-  return Number.isFinite(d) ? d : null
+  return distanceMeters(userCoords, coords)
 }
 
 // Returns a new array ordered by the rule above. `pick(row)` gives

@@ -12,6 +12,7 @@ import { notifyReview } from '../../services/reviewNotifications.js'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
 import { useGeolocation } from '../../hooks/useGeolocation'
+import LocationNotice from '../../components/LocationNotice'
 import { canShowPrice, noPriceLabel, distanceLabel, coordsFrom } from '../utils/marketplace'
 import AppShell from '../../components/layout/AppShell.jsx'
 import { StickySidebar, SidebarSection } from '../../components/layout/SidebarSection.jsx'
@@ -584,7 +585,8 @@ function BusinessProfile() {
   const [comment, setComment] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const toast = useToast()
-  const { coords: userCoords } = useGeolocation()
+  const geo = useGeolocation()
+  const userCoords = geo.coords
 
   async function loadAll() {
     setLoading(true)
@@ -681,9 +683,8 @@ function BusinessProfile() {
   }))
 
   // Google Maps link for the Directions button: the business-supplied map URL
-  // wins; otherwise fall back to the exact GPS coordinates set in Settings
-  // (lat/lng is the live shape, latitude/longitude is the legacy shape);
-  // without either, the button is not rendered.
+  // wins; otherwise the location saved in CareHub Settings (lib/geo.js: a valid
+  // pair only, never the old (0, 0) placeholder); without either, no button.
   const bizCoords = coordsFrom(biz)
   const mapHref = biz.maps_link
     || (bizCoords
@@ -891,6 +892,9 @@ function BusinessProfile() {
             <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 12px 0' }}>
               Available Products
             </p>
+            {bizCoords
+              ? <LocationNotice location={geo} />
+              : <p role="note" style={{ fontSize: 12, color: theme.textMid, margin: '0 0 12px 0' }}>This business has not set its location yet, so no distance is shown.</p>}
             {filteredProducts.length === 0 ? (
               <p style={{ fontSize: 12.5, color: theme.textLight, margin: '0 0 16px 0' }}>No matching products</p>
             ) : (

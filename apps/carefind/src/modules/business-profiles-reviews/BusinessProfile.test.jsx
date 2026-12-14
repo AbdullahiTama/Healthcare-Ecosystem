@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 
@@ -58,7 +58,8 @@ vi.mock('../../config/supabaseClient', () => ({ supabase: mockSupabase.supabase 
 vi.mock('../../providers/AuthContext', () => ({ useAuth: () => ({ user: null }) }))
 vi.mock('../../hooks/useBreakpoint', () => ({ useBreakpoint: () => ({ isMobile: true }) }))
 vi.mock('../../hooks/useHeaderIdentity', () => ({ useHeaderIdentity: () => ({ myUsername: '', myAvatar: null, unreadNotifs: 0 }) }))
-vi.mock('../../hooks/useGeolocation', () => ({ useGeolocation: () => ({ coords: null }) }))
+const geoState = vi.hoisted(() => ({ value: { coords: null } }))
+vi.mock('../../hooks/useGeolocation', () => ({ useGeolocation: () => geoState.value }))
 vi.mock('../../services/reviewNotifications.js', () => ({ notifyReview: vi.fn(() => Promise.resolve({ sent: true })) }))
 vi.mock('../../components/layout/AppShell.jsx', () => ({ default: ({ children }) => <div>{children}</div> }))
 vi.mock('../../components/layout/SidebarSection.jsx', () => ({
@@ -351,5 +352,48 @@ describe('BusinessProfile — title, canonical and readable URL', () => {
   it('the bare id still opens it', async () => {
     renderProfile(`/business/${ID}`)
     expect(await screen.findAllByText('MedPlus Pharmacy')).not.toHaveLength(0)
+  })
+})
+
+describe('BusinessProfile: distance and location notices (Part C)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockSupabase.data.tables.businesses = []
+    mockSupabase.data.tables.products = []
+    mockSupabase.data.tables.business_services = []
+    mockSupabase.data.tables.reviews = []
+    mockSupabase.data.tables.profiles = []
+    mockSupabase.data.tables.service_availability = []
+    global.fetch = fetchMock
+  })
+  afterEach(() => { geoState.value = { coords: null } })
+
+  it('shows the distance in km from the business location when the position is known', async () => {
+    geoState.value = { status: 'ready', coords: { lat: 6.5009, lng: 3.3 }, accuracy: 10 }
+    mockSupabase.data.tables.businesses = [makeBiz({ id: 'b1' })]
+    mockSupabase.data.tables.products = [makeProduct({ id: 'p1', name: 'Vitamin C', price: 500 })]
+    renderProfile()
+    expect(await screen.findByText('0.1 km away')).toBeInTheDocument()
+    expect(screen.getAllByText('Directions').length).toBeGreaterThan(0) // from the saved location
+  })
+
+  it('denied location: says why and shows no distance', async () => {
+    geoState.value = { status: 'denied', coords: null, retry: vi.fn() }
+    mockSupabase.data.tables.businesses = [makeBiz({ id: 'b1' })]
+    mockSupabase.data.tables.products = [makeProduct({ id: 'p1', name: 'Vitamin C', price: 500 })]
+    renderProfile()
+    expect(await screen.findByText(/Location is off for CareFind, so distances are hidden/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.queryByText(/km away/)).not.toBeInTheDocument()
+  })
+
+  it('a business at the old (0, 0) placeholder has no location: a note, no distance, no Directions to the sea', async () => {
+    geoState.value = { status: 'ready', coords: { lat: 6.5095, lng: 3.3711 }, accuracy: 10 }
+    mockSupabase.data.tables.businesses = [makeBiz({ id: 'b1', lat: 0, lng: 0 })]
+    mockSupabase.data.tables.products = [makeProduct({ id: 'p1', name: 'Vitamin C', price: 500, businesses: { show_prices: true, lat: 0, lng: 0 } })]
+    renderProfile()
+    expect(await screen.findByText('This business has not set its location yet, so no distance is shown.')).toBeInTheDocument()
+    expect(screen.queryByText(/km away/)).not.toBeInTheDocument()
+    expect(screen.queryAllByText('Directions')).toHaveLength(0)
   })
 })

@@ -112,6 +112,14 @@ describe('POST /api/register-business', () => {
       expect(h.rpc.mock.calls[0][1].p_business).toMatchObject({ lat: 6.4474, lng: 3.4359 })
     })
 
+    it('accepts null coordinates (the form sends them when no location is given) and forwards no location', async () => {
+      const res = await call({ ...valid, lat: null, lng: null })
+      expect(res.statusCode).toBe(200)
+      const sent = h.rpc.mock.calls[0][1].p_business
+      expect(sent).not.toHaveProperty('lat')
+      expect(sent).not.toHaveProperty('lng')
+    })
+
     it('requires visible_on_carefind to be a boolean', async () => {
       await rejects({ ...valid, visible_on_carefind: 'yes' }, 'Invalid visible_on_carefind')
       expect((await call({ ...valid, visible_on_carefind: false })).statusCode).toBe(200)

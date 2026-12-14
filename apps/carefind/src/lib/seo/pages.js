@@ -9,6 +9,7 @@
 import { SITE_NAME, COUNTRY, CURRENCY, absolute } from './site.js'
 import { businessPath, professionalPath, newsPath, postPath, medicinePath, medicineName } from './slugs.js'
 import { canShowPrice, isRxRestricted } from '../priceVisibility.js'
+import { coordsFrom } from '../geo.js'
 import { plainTextFromContent, titleFromContent, truncate } from '../openGraph.js'
 import { articleAuthors, bylineText } from '../newsAuthors.js'
 import { newsSeo, cleanSeoText } from './newsSeo.js'
@@ -33,11 +34,8 @@ export const businessType = (t) => BUSINESS_TYPES[String(t || '').toLowerCase()]
 
 export const naira = (n) => '₦' + Number(n).toLocaleString('en-NG', { maximumFractionDigits: 2 })
 const place = (r) => [r?.city, r?.state].filter(Boolean).join(', ')
-const coords = (r) => {
-  const lat = r?.latitude ?? r?.lat
-  const lng = r?.longitude ?? r?.lng
-  return lat != null && lng != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) ? { lat: Number(lat), lng: Number(lng) } : null
-}
+// The map point: the same location rule as the screens (lib/geo.js), so (0, 0) is never published as a place.
+const coords = (r) => coordsFrom(r)
 const httpUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : null)
 const pageTitle = (t) => truncate(t, 70)
 const isPublicBusiness = (b) => !!b && b.status === 'active' && b.visible_on_carefind !== false && !b.deleted_at

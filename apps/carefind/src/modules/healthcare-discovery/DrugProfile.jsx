@@ -12,6 +12,7 @@ import { notifyReview } from '../../services/reviewNotifications.js'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
 import { useGeolocation } from '../../hooks/useGeolocation'
+import LocationNotice from '../../components/LocationNotice'
 import AppShell from '../../components/layout/AppShell.jsx'
 import { StickySidebar, SidebarSection } from '../../components/layout/SidebarSection.jsx'
 import { getSentimentSummary } from '../business-profiles-reviews/sentiment'
@@ -32,7 +33,8 @@ function DrugProfile() {
   const navigate = useNavigate()
   const { isMobile } = useBreakpoint()
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
-  const { coords: userCoords } = useGeolocation()
+  const geo = useGeolocation()
+  const userCoords = geo.coords
   const [products, setProducts] = useState([])
   const [reviews, setReviews] = useState([])
   const [reviewers, setReviewers] = useState({})
@@ -379,6 +381,7 @@ function DrugProfile() {
         <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 12px 0' }}>
           Where to buy
         </p>
+        <LocationNotice location={geo} />
         <div style={isMobile
           ? { display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 24 }
           : { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 10, marginBottom: 24 }}>

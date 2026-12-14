@@ -7,6 +7,7 @@ import { Card, Inp, Sel, TealBtn, DarkBtn, GhostBtn, Toggle, useToast, Toast, Lo
 import { DARK, businessName } from '../../lib/utils'
 import { BUSINESS_TYPES, NIG_STATES } from '../../config/constants'
 import { theme } from '../../styles/theme'
+import { checkBusinessLocation } from '../../lib/businessLocation'
 
 const { tealDeep, fontDisplay, bg, navy, gray600, gray400, border } = theme
 
@@ -42,10 +43,13 @@ export default function Register() {
   const STEPS = ['Business Info', 'Contact & Location', 'Owner Info', 'Terms', 'Review']
   const f = (k, v) => setData(p => ({ ...p, [k]: v }))
 
+  // The GPS pair is optional; when given it must be a real location (lib/businessLocation.js). Never (0, 0).
+  const locationCheck = checkBusinessLocation(data.lat, data.lng)
+
   const canNext = () => {
     if (step === 1) return data.businessName && data.state && data.address && data.phone && data.businessEmail
       && (data.businessType !== 'manufacturer_importer' || !!data.operatingModel)
-    if (step === 2) return data.whatsapp && data.businessHours
+    if (step === 2) return data.whatsapp && data.businessHours && !locationCheck.error
     if (step === 3) return data.firstName && data.lastName && data.ownerEmail && data.ownerPhone
     if (step === 4) return data.agreedTerms
     return true
@@ -68,8 +72,9 @@ export default function Register() {
         business_type: data.businessType || 'skincare',
         hours: data.businessHours || '',
         maps_link: data.mapsLink || '',
-        lat: parseFloat(data.lat) || 0,
-        lng: parseFloat(data.lng) || 0,
+        // No location is saved as none (null), never as the (0, 0) placeholder CareFind used to measure from.
+        lat: locationCheck.value ? locationCheck.value.lat : null,
+        lng: locationCheck.value ? locationCheck.value.lng : null,
         website: data.website || '',
         visible_on_carefind: data.visibleOnCareFind !== false,
         referral_code_used: referralInput,
@@ -209,9 +214,12 @@ export default function Register() {
               <CInp label='Business Hours' value={data.businessHours} onChange={v => f('businessHours', v)} placeholder='e.g. Mon-Sat 8am-8pm' required />
               <CInp label='Google Maps Link (optional)' value={data.mapsLink} onChange={v => f('mapsLink', v)} placeholder='Paste Google Maps URL' />
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <CInp label='GPS Latitude (optional)' value={data.lat} onChange={v => f('lat', v)} placeholder='e.g. 6.4474' />
-                <CInp label='GPS Longitude (optional)' value={data.lng} onChange={v => f('lng', v)} placeholder='e.g. 3.4359' />
+                <CInp label='GPS Latitude (optional)' value={data.lat} onChange={v => f('lat', v)} placeholder='e.g. 6.4474' inputMode='decimal' aria-describedby={locationCheck.error ? 'register-location-error' : undefined} />
+                <CInp label='GPS Longitude (optional)' value={data.lng} onChange={v => f('lng', v)} placeholder='e.g. 3.4359' inputMode='decimal' aria-describedby={locationCheck.error ? 'register-location-error' : undefined} />
               </div>
+              {locationCheck.error && (
+                <div id='register-location-error' role='alert' style={{ fontSize: '12px', color: theme.danger, fontWeight: '600', marginTop: '-6px' }}>{locationCheck.error}</div>
+              )}
               <Toggle label='List my business on CareFind' desc='Patients can find your business and products through CareFind' value={data.visibleOnCareFind !== false} onChange={v => f('visibleOnCareFind', v)} />
             </div>
           )}

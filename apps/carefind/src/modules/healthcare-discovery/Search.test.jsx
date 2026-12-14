@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithQueryClient as render } from '../../test/renderWithQueryClient.jsx'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
@@ -71,7 +71,8 @@ vi.mock('../../config/supabaseClient', () => ({ supabase: mockSupabase.supabase 
 vi.mock('../../providers/AuthContext', () => ({ useAuth: () => ({ user: null }) }))
 vi.mock('../../hooks/useBreakpoint', () => ({ useBreakpoint: () => ({ isMobile: true }) }))
 vi.mock('../../hooks/useHeaderIdentity', () => ({ useHeaderIdentity: () => ({ myUsername: '', myAvatar: null, unreadNotifs: 0 }) }))
-vi.mock('../../hooks/useGeolocation', () => ({ useGeolocation: () => ({ coords: null }) }))
+const geoState = vi.hoisted(() => ({ value: { coords: null } }))
+vi.mock('../../hooks/useGeolocation', () => ({ useGeolocation: () => geoState.value }))
 vi.mock('../shop/CartProvider', () => ({ useCart: () => ({ count: 0 }) }))
 vi.mock('../utils/contactLeads.js', () => ({ recordContactLead: vi.fn() }))
 vi.mock('../utils/sellerLookup.js', () => ({
@@ -484,5 +485,54 @@ describe('Search — Products tab featured rail', () => {
 
     expect(await screen.findByText('Trending Now')).toBeInTheDocument()
     expect(screen.getAllByText('Paracetamol 500mg').length).toBeGreaterThan(0)
+  })
+})
+
+describe('Search: distances and location notices (Part C)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockSupabase.data.tables.businesses = []
+    mockSupabase.data.tables.promotions = []
+    mockSupabase.data.tables.products = []
+    mockSupabase.data.tables.search_logs = []
+    if (typeof sessionStorage !== 'undefined') sessionStorage.clear()
+    global.fetch = fetchMock
+  })
+  afterEach(() => { geoState.value = { coords: null } })
+
+  const renderTab = (tab) => render(
+    <MemoryRouter initialEntries={[`/search?tab=${tab}`]}>
+      <Search />
+    </MemoryRouter>
+  )
+
+  it('shows a facility distance in km; none for a facility at the old (0, 0) placeholder', async () => {
+    geoState.value = { status: 'ready', coords: { lat: 6.5009, lng: 3.3 }, accuracy: 10 }
+    mockSupabase.data.tables.businesses = [
+      makeBusiness({ id: 'b1', name: 'Near Facility' }),
+      makeBusiness({ id: 'b2', name: 'Placeholder Facility', lat: 0, lng: 0 }),
+    ]
+    renderTab('businesses')
+    expect(await screen.findByText('Near Facility')).toBeInTheDocument()
+    expect(screen.getAllByText(/km away/)).toHaveLength(1)
+    expect(screen.getByText(/0\.1 km away/)).toBeInTheDocument()
+  })
+
+  it('denied location: the notice explains it, with Try again, and no distance is shown', async () => {
+    const retry = vi.fn()
+    geoState.value = { status: 'denied', coords: null, retry }
+    mockSupabase.data.tables.businesses = [makeBusiness({ id: 'b1', name: 'Near Facility' })]
+    renderTab('businesses')
+    expect(await screen.findByText('Near Facility')).toBeInTheDocument()
+    expect(screen.getByText(/Location is off for CareFind, so distances are hidden/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(retry).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/km away/)).not.toBeInTheDocument()
+  })
+
+  it('GPS off: says to turn location on', async () => {
+    geoState.value = { status: 'unavailable', coords: null, retry: vi.fn() }
+    renderTab('businesses')
+    expect(await screen.findByText(/Check that location \(GPS\) is on/)).toBeInTheDocument()
   })
 })

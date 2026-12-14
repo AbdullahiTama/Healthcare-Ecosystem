@@ -14,6 +14,13 @@ vi.setConfig({ testTimeout: 60000, hookTimeout: 240000 })
 const uid = (email) => USERS[email]
 const lit = (s) => `'${String(s).replace(/'/g, "''")}'`
 const inHours = (h) => new Date(Date.now() + h * 3600 * 1000).toISOString()
+// Soon, but still today in Lagos (UTC+1, no daylight saving): arrival refuses an appointment on a later day, so
+// "in 30 minutes" failed every night from 23:30 to midnight. Capped one second before Lagos midnight.
+const soonTodayInLagos = () => {
+  const lagosNow = new Date(Date.now() + 3600 * 1000)
+  const lagosMidnight = Date.UTC(lagosNow.getUTCFullYear(), lagosNow.getUTCMonth(), lagosNow.getUTCDate() + 1) - 3600 * 1000
+  return new Date(Math.min(Date.now() + 0.5 * 3600 * 1000, lagosMidnight - 1000)).toISOString()
+}
 const one = async (act, who, sql) => {
   const r = await act(who, sql)
   if (r.error) throw new Error(r.error)
@@ -78,7 +85,7 @@ describe('appointments: booking, moving, cancelling, arrival, check-in, missed, 
   })
 
   it('arrival and check-in open the visit; the appointment completes when the visit closes', async () => {
-    const a = (await one(act, RECEPTION, `select hospital_book_appointment('${BIZ}', '${chi}', ${j({ starts_at: inHours(0.5), clinician_staff_id: doctorStaff })}) r`)).r
+    const a = (await one(act, RECEPTION, `select hospital_book_appointment('${BIZ}', '${chi}', ${j({ starts_at: soonTodayInLagos(), clinician_staff_id: doctorStaff })}) r`)).r
     expect((await act(NURSE, `select hospital_mark_arrived('${a.id}')`)).error).toMatch(/cannot change this appointment/)
     expect((await one(act, RECEPTION, `select hospital_mark_arrived('${a.id}') r`)).r.status).toBe('arrived')
     const c = (await one(act, RECEPTION, `select hospital_check_in_appointment('${a.id}') r`)).r

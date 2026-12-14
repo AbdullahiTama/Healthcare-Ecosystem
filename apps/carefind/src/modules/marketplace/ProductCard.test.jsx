@@ -94,7 +94,7 @@ describe('ProductCard (shop)', () => {
 
     it('shows the seller type and the distance when the buyer’s location is known', () => {
       mount({ userCoords: { lat: 6.51, lng: 3.4 } })
-      expect(screen.getByText('Pharmacy • 1.1km away')).toBeInTheDocument()
+      expect(screen.getByText('Pharmacy • 1.1 km away')).toBeInTheDocument()
     })
 
     it('shows just the type when the buyer’s location is unknown', () => {

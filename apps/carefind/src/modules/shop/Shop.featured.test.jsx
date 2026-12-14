@@ -95,6 +95,6 @@ describe('Shop featured products', () => {
   it('shows how far each seller is when the buyer’s location is known', async () => {
     mount({ userCoords: { lat: 6.51, lng: 3.4 } })
     await ready()
-    expect(screen.getAllByText('Pharmacy • 1.1km away').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Pharmacy • 1.1 km away').length).toBeGreaterThan(0)
   })
 })
