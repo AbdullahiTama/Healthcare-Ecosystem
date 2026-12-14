@@ -6,7 +6,19 @@
 -- Docs:  docs/architecture/Staff-Membership.md (Reactivation); planning/CODE_AUDIT.md A109
 -- Tests: apps/carefind/src/test/plan-enforcement/staffOffboarding.db.test.js (PGlite, with the live grants)
 --
--- Status: NOT YET APPLIED. Apply only with the owner's go-ahead.
+-- Status: APPLIED 2026-12-14 as version 20261214173050 with the owner's go-ahead (statements unchanged; the live
+-- guard still had md5 0f6123ae… just before). Afterwards: guard_staff_writes SECURITY INVOKER, md5 e7aef0f7…, calls
+-- staff_reactivation_conflict(old.id) and no longer staff_email_conflict; staff_reactivation_conflict SECURITY DEFINER,
+-- md5 13f217f5…, EXECUTE postgres, authenticated, service_role (not anon); staff_email_conflict still not executable by
+-- authenticated; three triggers on staff as before. Advisors: one new finding, authenticated_security_definer_function_
+-- executable for staff_reactivation_conflict (intended: the guard runs as authenticated and must call it; it checks the
+-- caller itself), not in the anon list. Live probe on Test Manufacturer Company — QA (plan active; one DO block that
+-- raised at the end; afterwards no probe rows): the owner activated, deactivated and reactivated a probe staff row (1
+-- row each, ends active); a probe row whose email is Test Pharmacy — QA's login was refused ("This email is a business
+-- owner's CareHub login…"); the helper returned null to the owner; staff_email_conflict as authenticated: permission
+-- denied; another business's owner got "You do not have permission to manage staff…" for that row and for an unknown
+-- id alike, and its UPDATE touched 0 rows; anon: permission denied. (Test Pharmacy — QA itself was not usable: its plan
+-- has expired, so staff_enforce_plan refuses new staff rows.)
 --
 -- Written against the live catalog read 2026-12-14 (read-only): guard_staff_writes() md5 0f6123ae… (the definition in
 -- carehub_20261219_staff_offboarding_and_scope §5, CRLF line endings), SECURITY INVOKER; staff_email_conflict(uuid,

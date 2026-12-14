@@ -45,10 +45,12 @@ gives everyone else the same refusal whether or not the id exists.
 the guard called `staff_email_conflict()` directly, so every Activate since C21 failed with "permission denied" (shown
 as "Could not update status. Please try again."). A Mekron Pharmacy Limited staff member deactivated by an accidental tap
 was reactivated directly in the database the same day, after the same conflict check (none), with a `staff.reactivated`
-row in `audit_log`. No other staff member anywhere was inactive.
+row in `audit_log`. No other staff member anywhere was inactive. At 16:53 UTC the same person was deactivated again
+by one tap: the confirmation step reached production only at 17:11 (Vercel deploy of `0088b24`), and Activate was
+refused again until the fix was applied.
 
-**Status of `carehub_20270314_staff_reactivation`: not yet applied.** Until it is, Activate still fails in the app;
-a reactivation needs the same database step as on 2026-12-14.
+**Status of `carehub_20270314_staff_reactivation`: applied 2026-12-14** (version 20261214173050) and probed live; the
+result is in the migration's Status line. Activate works in the app again.
 
 ## Removal (`remove_staff_member`, carehub_20261219)
 
@@ -115,10 +117,11 @@ Verified the same day:
   - Mutations: the old direct call fails 3 tests; dropping the permission check fails 1.
 - CareHub `src/modules/staff/Staff.status.test.jsx` (7 tests): Deactivate and Activate confirmations, the database's
   refusal shown and logged, only the Owner sees the buttons. `Staff.remove.test.jsx`: Remove needs REMOVE typed.
-- After applying the migration, probe live in a rolled-back transaction: as a business Owner, deactivate and
-  reactivate one of their staff (succeeds); reactivate a staff row whose email is a business login (refused with the
-  business-login message); call `staff_reactivation_conflict` as another business's owner (refused); call
-  `staff_email_conflict` as `authenticated` (permission denied).
+- Live probe, run 2026-12-14 after applying (rolled back, on a QA business whose plan is active; a business with an
+  expired plan cannot take the probe's staff rows): as its Owner, deactivate and reactivate a staff row (succeeds);
+  reactivate a row whose email is a business login (refused with the business-login message); call
+  `staff_reactivation_conflict` as another business's owner, with that row and with an unknown id (same refusal); call
+  `staff_email_conflict` as `authenticated` and the helper as `anon` (permission denied). All passed.
 - Unit: `src/modules/staff/repositories/index.test.js` and `src/modules/staff/Staff.remove.test.jsx` (remove, revoke,
   refusal shown in plain words).
 - Manual, after applying the migration:
