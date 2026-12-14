@@ -3,7 +3,10 @@ import { FileDown, Lock, PlusCircle } from 'lucide-react'
 import { theme } from '../../../styles/theme'
 import { Modal, Pill, TealBtn, GhostBtn, Avatar, Loading, Sel, Textarea } from '../../../components/ui'
 import { PharmacyDetail, SkincareDetail, parseConsultationData } from '../../consultation/ConsultationDetailParts'
-import { printConsultation, printPharmacyConsultation } from '../../consultation/consultationPrint'
+import { printConsultation } from '../../consultation/consultationPrint'
+import { pharmacyConsultationDocument } from '../../consultation/consultationDocument'
+import DocumentPreview from '../../../components/documents/DocumentPreview'
+import { clinicalReportRepository as defaultReports } from '../repositories'
 import { consultationRepository as defaultRepository } from '../../consultation/repositories'
 import { consultationErrorMessage } from '../services/consultationForm'
 
@@ -12,12 +15,16 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medi
 
 // A completed consultation, read-only. A signed record is never edited (the database refuses it); what was missed or
 // wrong is added after it as an addendum or a correction (with its reason), each recorded with who made it and when,
-// and shown and printed after the record.
-export default function ConsultationDetailModal({ consultation, brand, patientNo = '', onClose, repository = defaultRepository }) {
+// and shown and printed after the record. A pharmacy record is shown in full as a document first, then printed, saved
+// as a PDF or shared (each recorded through log_clinical_report, as the patient's clinical report is).
+export default function ConsultationDetailModal({ consultation, brand, patientNo = '', onClose, repository = defaultRepository, reports = defaultReports, previewActions }) {
   const c = consultation
   const [amendments, setAmendments] = useState([])
   const [state, setState] = useState('loading') // loading | ready | error
   const [adding, setAdding] = useState(false)
+  const [preview, setPreview] = useState(null)
+  const [opening, setOpening] = useState(false)
+  const [printError, setPrintError] = useState('')
 
   const load = useCallback(async () => {
     if (!c?.id) return
@@ -31,13 +38,30 @@ export default function ConsultationDetailModal({ consultation, brand, patientNo
     }
   }, [c?.id, repository])
 
-  useEffect(() => { setAdding(false); load() }, [load])
+  useEffect(() => { setAdding(false); setPreview(null); setPrintError(''); load() }, [load])
 
   if (!c) return null
   const d = parseConsultationData(c)
   const recProducts = Array.isArray(c.recommended_products) ? c.recommended_products : []
   const isPharmacy = c.consultation_type === 'pharmacy'
-  const print = () => (isPharmacy ? printPharmacyConsultation(c, brand, { amendments, patientNo }) : printConsultation(c, brand))
+  const scope = { kind: 'consultation', sections: ['consultations'], consultation_id: c.id }
+
+  // The record as a document, after its production is recorded (none recorded, none shown). A consultation saved
+  // before patients had records (no client) cannot be recorded against a patient; it is shown as before.
+  async function openDocument() {
+    if (!isPharmacy) { printConsultation(c, brand); return }
+    setOpening(true)
+    setPrintError('')
+    try {
+      if (c.client_id) await reports.log(c.client_id, 'generated', scope)
+      else console.warn('Clinical Care: a consultation without a patient was printed without an audit row:', c.id)
+      setPreview(pharmacyConsultationDocument(c, brand, { amendments, patientNo }))
+    } catch (e) {
+      console.error('Clinical Care: recording the consultation document failed:', e?.message)
+      setPrintError(consultationErrorMessage(e, 'The record could not be prepared. Check your connection and try again.'))
+    }
+    setOpening(false)
+  }
 
   return (
     <Modal show={!!c} onClose={onClose} title={'Consultation: ' + (c.client_name || '')} wide
@@ -46,8 +70,8 @@ export default function ConsultationDetailModal({ consultation, brand, patientNo
           <GhostBtn onClick={() => setAdding(true)} disabled={adding} style={{ flex: 1, padding: 12 }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><PlusCircle size={14} aria-hidden='true' /> Addendum or correction</span>
           </GhostBtn>
-          <TealBtn onClick={print} style={{ flex: 1, padding: 12 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><FileDown size={14} aria-hidden='true' /> Print / PDF</span>
+          <TealBtn onClick={openDocument} disabled={opening || (isPharmacy && state !== 'ready')} aria-busy={opening || undefined} style={{ flex: 1, padding: 12 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><FileDown size={14} aria-hidden='true' /> {opening ? 'Preparing…' : isPharmacy ? 'Print, save or share' : 'Print / PDF'}</span>
           </TealBtn>
         </>
       }>
@@ -70,6 +94,7 @@ export default function ConsultationDetailModal({ consultation, brand, patientNo
         </span>
       </div>
 
+      {printError && <div role='alert' style={{ fontSize: 13, color: danger, marginBottom: 12 }}>{printError}</div>}
       {isPharmacy ? <PharmacyDetail d={d} recProducts={recProducts} /> : <SkincareDetail d={d} recProducts={recProducts} />}
 
       <section aria-labelledby='amendments-title' style={{ marginTop: 18 }}>
@@ -100,6 +125,10 @@ export default function ConsultationDetailModal({ consultation, brand, patientNo
             onSaved={(row) => { setAdding(false); setAmendments((list) => [...list, row]) }} />
         )}
       </section>
+      {preview && (
+        <DocumentPreview show document={preview} actions={previewActions} onClose={() => setPreview(null)}
+          onAction={(step) => (c.client_id ? reports.log(c.client_id, step, scope) : undefined)} />
+      )}
     </Modal>
   )
 }

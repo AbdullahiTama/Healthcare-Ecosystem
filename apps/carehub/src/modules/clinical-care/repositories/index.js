@@ -82,6 +82,7 @@ export const patientRepository = createPatientRepository()
 
 export {
   createVitalsRepository, createFollowUpRepository, createTreatmentRepository, createMedicationRepository, createChronicRepository,
-  vitalsRepository, followUpRepository, treatmentRepository, medicationRepository, chronicRepository,
+  createClinicalReportRepository,
+  vitalsRepository, followUpRepository, treatmentRepository, medicationRepository, chronicRepository, clinicalReportRepository,
   embeddedPatientNo,
 } from './clinicalRecords'

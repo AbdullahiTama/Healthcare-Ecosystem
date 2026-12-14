@@ -7,7 +7,7 @@ import { act } from 'react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { memoryStorage } from '../../../test/memoryStorage.js'
-import { fakeConsultations, fakePatients, fakeVitals, fakeFollowUps, fakeTreatments, fakeMedications, fakeChronic, completeData } from './fakes.js'
+import { fakeConsultations, fakePatients, fakeVitals, fakeFollowUps, fakeTreatments, fakeMedications, fakeChronic, completeData, fakeReports, fakePreviewActions } from './fakes.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -1156,6 +1156,134 @@ describe('Clinical Care', () => {
       expect(h.location.pathname).toBe('/dashboard/consultation/vitals')
       expect(h.location.search).toBe('?patient=c1')
       expect(hasText('Record readings: Ada Obi')).toBe(true)
+    })
+  })
+
+  describe('clinical reports', () => {
+    beforeEach(() => { vi.setSystemTime(new Date('2026-12-12T10:00:00Z')) })
+    const signed = draftRow({ id: 's1', status: 'signed', revision: 3, consultation_date: '2026-12-01', signed_by_name: 'Pharm. Ade', signed_at: '2026-12-01T10:00:00Z',
+      data: completeData({ assessment: { problem: 'Missed doses', products: [] } }) })
+    const sessions = [{ id: 'v1', client_id: 'c1', measured_at: '2026-12-10T09:00:00Z', source: 'standalone', recorded_by_name: 'Pharm. Ade', readings: [{ id: 'r1', measure: 'blood_pressure', value: 128, value2: 84, unit: 'mmHg' }] }]
+    const profiles = { c1: { client_id: 'c1', patient_no: 'PT-00001', drug_allergies: 'Penicillin', medical_conditions: [] } }
+    const setup = (over = {}) => ({
+      repository: fakeConsultations({ rows: [signed] }), patients: fakePatients({ patients: [ADA], profiles }), vitals: fakeVitals({ sessions }),
+      followUps: fakeFollowUps({ patients: [ADA] }), treatments: fakeTreatments({ patients: [ADA] }), medications: fakeMedications({ patients: [ADA] }),
+      chronic: fakeChronic({ patients: [ADA] }), reports: fakeReports(), previewActions: fakePreviewActions(), staffName: 'Pharm. Ade', ...over,
+    })
+    const preview = () => q('iframe[title^="Preview of"]')
+
+    it('prepares the whole record from the patient file, records it first, then records each save, print and share', async () => {
+      const props = setup()
+      await renderAt('/dashboard/consultation/patients?patient=c1', props)
+      await click(buttonStarting('Clinical report'))
+      expect(hasText('Clinical report: Ada Obi')).toBe(true)
+      expect(all('input[name="report-section"]').every((c) => c.checked)).toBe(true)
+      expect(props.reports.log).not.toHaveBeenCalled()
+      await click(buttonStarting('Prepare report'))
+      expect(props.reports.log).toHaveBeenCalledTimes(1)
+      const [clientId, action, scope] = props.reports.log.mock.calls[0]
+      expect([clientId, action]).toEqual(['c1', 'generated'])
+      expect(scope).toMatchObject({ kind: 'patient', sections: ['profile', 'consultations', 'vitals', 'follow_ups', 'treatments', 'medications', 'chronic'] })
+      expect(scope.from).toBeUndefined()
+      expect(scope.records).toBeGreaterThan(0)
+      const html = preview().getAttribute('srcdoc')
+      expect(html).toContain('PT-00001')
+      expect(html).toContain('Missed doses')
+      expect(html).toContain('128/84')
+      expect(html).toContain('Prepared by Pharm. Ade.')
+      expect(html).not.toContain('<script')
+      expect(preview().getAttribute('sandbox')).toBe('')
+      await click(buttonStarting('Save PDF'))
+      expect(props.previewActions.save).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^clinical-report-pt-00001-2026-12-12\.pdf$/))
+      expect(hasText('The PDF was saved to your device.')).toBe(true)
+      await click(buttonStarting('Print'))
+      await click(buttonStarting('Share'))
+      expect(props.reports.log.mock.calls.map((c) => c[1])).toEqual(['generated', 'saved', 'printed', 'shared'])
+      // Each step names the same report; the record count belongs to producing it.
+      expect(props.reports.log.mock.calls.slice(1).map((c) => c[2])).toEqual(Array(3).fill({ kind: 'patient', sections: scope.sections }))
+    })
+
+    it('includes only the chosen parts and period, and refuses no parts or dates the wrong way round before reading anything', async () => {
+      const props = setup()
+      await renderAt('/dashboard/consultation/patients?patient=c1', props)
+      await click(buttonStarting('Clinical report'))
+      await click(button('Clear'))
+      await click(buttonStarting('Prepare report'))
+      expect(hasText('Choose at least one part')).toBe(true)
+      expect(props.reports.log).not.toHaveBeenCalled()
+      await click(q('input[name="report-section"][value="consultations"]'))
+      await click(q('input[name="report-section"][value="vitals"]'))
+      await click(q('input[name="report-period"][value="range"]'))
+      await typeInto(document.getElementById('report-from'), '2026-12-05')
+      await typeInto(document.getElementById('report-to'), '2026-11-01')
+      const reads = props.repository.getPatientConsultations.mock.calls.length
+      await click(buttonStarting('Prepare report'))
+      expect(props.reports.log).not.toHaveBeenCalled()
+      expect(props.repository.getPatientConsultations.mock.calls.length).toBe(reads)
+      await typeInto(document.getElementById('report-from'), '2026-11-01')
+      await typeInto(document.getElementById('report-to'), '2026-12-05')
+      const cardReads = [props.followUps.listForPatient.mock.calls.length, props.chronic.listForPatient.mock.calls.length, props.treatments.listForPatient.mock.calls.length]
+      await click(buttonStarting('Prepare report'))
+      expect(props.reports.log).toHaveBeenCalledWith('c1', 'generated', { kind: 'patient', sections: ['consultations', 'vitals'], from: '2026-11-01', to: '2026-12-05', records: 1 })
+      const html = preview().getAttribute('srcdoc')
+      expect(html).toContain('Missed doses')
+      expect(html).not.toContain('128/84')
+      expect(html).toContain('Nothing recorded in this period.')
+      // Only the chosen parts are read for the report (the patient file's own cards read theirs before it).
+      expect([props.followUps.listForPatient.mock.calls.length, props.chronic.listForPatient.mock.calls.length, props.treatments.listForPatient.mock.calls.length]).toEqual(cardReads)
+    })
+
+    it('shows no report when its production could not be recorded, and says so', async () => {
+      const props = setup({ reports: fakeReports({ fail: 'Supabase error (500): boom' }) })
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      await renderAt('/dashboard/consultation/patients?patient=c1', props)
+      await click(buttonStarting('Clinical report'))
+      await click(buttonStarting('Prepare report'))
+      expect(preview()).toBeNull()
+      expect(props.previewActions.createPdf).not.toHaveBeenCalled()
+      expect(all('[role="alert"]').some((a) => a.textContent.includes('The report could not be prepared'))).toBe(true)
+      props.reports.state.fail = null
+      await click(buttonStarting('Prepare report'))
+      expect(preview()).not.toBeNull()
+    })
+
+    it('says a merged or missing patient was not found, recording nothing', async () => {
+      const props = setup()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      await renderAt('/dashboard/consultation/patients?patient=c1', props)
+      props.patients.getPatient.mockResolvedValue(null)
+      await click(buttonStarting('Clinical report'))
+      await click(buttonStarting('Prepare report'))
+      expect(hasText('This patient was not found. They may have been merged into another record.')).toBe(true)
+      expect(props.reports.log).not.toHaveBeenCalled()
+    })
+
+    it('the Reports tab finds a patient and prepares their report, which names the owner when the owner prepares it', async () => {
+      // An owner has no staff record (no staffId): the report names the business's owner.
+      const props = setup({ staffId: null, staffName: '', brand: { ...BRAND, owner_name: 'Pharm. Kemi Ade' } })
+      await renderAt('/dashboard/consultation/reports', props)
+      expect(hasText('Patient clinical report')).toBe(true)
+      await typeInto(q('input[placeholder^="Name, phone number"]'), 'Ada')
+      await advance(400)
+      await click(q('button[aria-label^="Prepare the clinical report of Ada Obi"]'))
+      await click(buttonStarting('Prepare report'))
+      expect(props.reports.log).toHaveBeenCalledWith('c1', 'generated', expect.objectContaining({ kind: 'patient' }))
+      expect(preview().getAttribute('srcdoc')).toContain('Clinical Report')
+      expect(preview().getAttribute('srcdoc')).toContain('Prepared by Pharm. Kemi Ade.')
+    })
+
+    it('a signed consultation is recorded, then shown in full before Print, Save PDF or Share; Share says when the browser cannot', async () => {
+      const props = setup({ previewActions: fakePreviewActions({ canShare: false }) })
+      await renderAt('/dashboard/consultation/patients?patient=c1&consultation=s1', props)
+      await click(buttonStarting('Print, save or share'))
+      expect(props.reports.log).toHaveBeenCalledWith('c1', 'generated', { kind: 'consultation', sections: ['consultations'], consultation_id: 's1' })
+      expect(preview().getAttribute('srcdoc')).toContain('Pharmacy Consultation Record')
+      expect(props.previewActions.print).not.toHaveBeenCalled()
+      expect(button('Share').disabled).toBe(true)
+      expect(hasText('Sharing files is not available in this browser.')).toBe(true)
+      await click(buttonStarting('Print'))
+      expect(props.previewActions.print).toHaveBeenCalledTimes(1)
+      expect(props.reports.log).toHaveBeenLastCalledWith('c1', 'printed', { kind: 'consultation', sections: ['consultations'], consultation_id: 's1' })
     })
   })
 })

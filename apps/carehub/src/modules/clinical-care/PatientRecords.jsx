@@ -5,7 +5,7 @@ import { theme } from '../../styles/theme'
 import { Card, Pill, Avatar, Loading, Empty, ErrorState, TealBtn, GhostBtn, Modal, Sel, Inp, Textarea, Toggle } from '../../components/ui'
 import { Chips } from '../consultation/formParts'
 import { consultationRepository as defaultRepository } from '../consultation/repositories'
-import { patientRepository as defaultPatients, vitalsRepository as defaultVitals, followUpRepository as defaultFollowUps, treatmentRepository as defaultTreatments, medicationRepository as defaultMedications, chronicRepository as defaultChronic } from './repositories'
+import { patientRepository as defaultPatients, vitalsRepository as defaultVitals, followUpRepository as defaultFollowUps, treatmentRepository as defaultTreatments, medicationRepository as defaultMedications, chronicRepository as defaultChronic, clinicalReportRepository as defaultReports } from './repositories'
 import { BLOOD_GROUPS, MEDICAL_OPTIONS, CONSULTATION_TYPE_LABEL, consultationErrorMessage } from './services/consultationForm'
 import PatientSearch from './components/PatientSearch'
 import ConsultationDetailModal from './components/ConsultationDetailModal'
@@ -13,6 +13,7 @@ import RouteNotice from './components/RouteNotice'
 import { VitalsCard, FollowUpsCard, TreatmentsCard } from './components/PatientClinicalCards'
 import PatientMedications from './components/PatientMedications'
 import PatientChronic from './components/PatientChronic'
+import ClinicalReportModal from './components/ClinicalReportModal'
 import { todayDate } from '../../lib/utils'
 
 const { navy, gray500, gray600, border, danger } = theme
@@ -32,12 +33,12 @@ function ageFrom(dob) {
 // Patient Records: one permanent clinical record per patient. Find them by name, phone or Patient ID; their record
 // shows who they are, their clinical baseline (allergies first) and every consultation in date order, with the
 // pharmacist's own drafts for them marked as drafts.
-export default function PatientRecords({ brand, staffId = null, showToast = () => {}, repository = defaultRepository, patients = defaultPatients, vitals = defaultVitals, followUps = defaultFollowUps, treatments = defaultTreatments, medications = defaultMedications, chronic = defaultChronic }) {
+export default function PatientRecords({ brand, staffId = null, staffName = '', showToast = () => {}, repository = defaultRepository, patients = defaultPatients, vitals = defaultVitals, followUps = defaultFollowUps, treatments = defaultTreatments, medications = defaultMedications, chronic = defaultChronic, reports = defaultReports, previewActions }) {
   const [params, setParams] = useSearchParams()
   const patientId = params.get('patient')
   if (patientId) {
     return <PatientRecord key={patientId} brand={brand} clientId={patientId} consultationId={params.get('consultation')}
-      repository={repository} patients={patients} vitals={vitals} followUps={followUps} treatments={treatments} medications={medications} chronic={chronic} staffId={staffId} showToast={showToast}
+      repository={repository} patients={patients} vitals={vitals} followUps={followUps} treatments={treatments} medications={medications} chronic={chronic} reports={reports} previewActions={previewActions} staffId={staffId} staffName={staffName} showToast={showToast}
       onBack={() => setParams({})} onCloseConsultation={() => setParams({ patient: patientId }, { replace: true })} />
   }
   return (
@@ -49,7 +50,7 @@ export default function PatientRecords({ brand, staffId = null, showToast = () =
   )
 }
 
-function PatientRecord({ brand, clientId, consultationId, repository, patients, vitals, followUps, treatments, medications, chronic, staffId, showToast, onBack, onCloseConsultation }) {
+function PatientRecord({ brand, clientId, consultationId, repository, patients, vitals, followUps, treatments, medications, chronic, reports, previewActions, staffId, staffName, showToast, onBack, onCloseConsultation }) {
   const navigate = useNavigate()
   const [state, setState] = useState('loading') // loading | ready | missing | error
   const [client, setClient] = useState(null)
@@ -58,6 +59,7 @@ function PatientRecord({ brand, clientId, consultationId, repository, patients, 
   const [open, setOpen] = useState(null)
   const [editing, setEditing] = useState(false)
   const [assigning, setAssigning] = useState(false)
+  const [reporting, setReporting] = useState(false)
 
   const load = useCallback(async () => {
     setState('loading')
@@ -132,9 +134,14 @@ function PatientRecord({ brand, clientId, consultationId, repository, patients, 
                   </>}
             </div>
           </div>
-          <TealBtn onClick={() => navigate('/dashboard/consultation/new?client=' + client.id)}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><ClipboardPlus size={14} aria-hidden='true' /> New consultation</span>
-          </TealBtn>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <GhostBtn onClick={() => setReporting(true)}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><FileText size={14} aria-hidden='true' /> Clinical report</span>
+            </GhostBtn>
+            <TealBtn onClick={() => navigate('/dashboard/consultation/new?client=' + client.id)}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><ClipboardPlus size={14} aria-hidden='true' /> New consultation</span>
+            </TealBtn>
+          </div>
         </div>
         <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px 16px', margin: '16px 0 0' }}>
           {[
@@ -226,8 +233,12 @@ function PatientRecord({ brand, clientId, consultationId, repository, patients, 
       </Card>
 
       {open && (
-        <ConsultationDetailModal consultation={open} brand={brand} patientNo={profile?.patient_no || ''} repository={repository}
-          onClose={() => { setOpen(null); if (consultationId) onCloseConsultation() }} />
+        <ConsultationDetailModal consultation={open} brand={brand} patientNo={profile?.patient_no || ''} repository={repository} reports={reports}
+          previewActions={previewActions} onClose={() => { setOpen(null); if (consultationId) onCloseConsultation() }} />
+      )}
+      {reporting && (
+        <ClinicalReportModal show brand={brand} patient={client} staffName={staffName} today={todayDate()} previewActions={previewActions}
+          repos={{ patients, consultations: repository, vitals, followUps, treatments, medications, chronic, reports }} onClose={() => setReporting(false)} />
       )}
       <ProfileEditor show={editing} profile={profile} client={client} patients={patients}
         onClose={() => setEditing(false)}

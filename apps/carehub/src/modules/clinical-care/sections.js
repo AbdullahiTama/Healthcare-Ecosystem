@@ -17,7 +17,7 @@ export const CLINICAL_SECTIONS = [
   { slug: 'chronic', label: 'Chronic Disease Management',
     description: 'Hypertension, diabetes, asthma, heart disease and other long-term conditions: the care plan and targets, reviews, and progress over time.' },
   { slug: 'reports', label: 'Clinical Reports',
-    description: 'Every completed consultation, searchable by patient, type and date, with print and PDF export.' },
+    description: 'A patient’s complete clinical history, chosen parts or a period as a report to print, save as a PDF or share; and every completed consultation, searchable by patient, type and date.' },
 ]
 
 export const DEFAULT_SECTION = 'patients'

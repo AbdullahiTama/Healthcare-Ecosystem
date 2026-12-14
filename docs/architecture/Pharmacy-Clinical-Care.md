@@ -37,7 +37,7 @@ Each phase ships with its migration, tests and documentation, and leaves the mod
 | **A2 (released 2026-12-12, §9)** | 5, 6 | Vital Signs Monitoring (readings over time from consultations, follow-ups and stand-alone monitoring visits; trends and graphs; out-of-range flags); Follow-ups and Appointments (from the follow-up a consultation sets or scheduled directly; upcoming, overdue, missed, completed; attendance, findings, progress, outcome; the next follow-up in the same step; reminders in the app). |
 | **A3 (released 2026-12-13, §10)** | 7 | Treatment programmes with per-session records: attending staff full name mandatory, flexible durations, statuses Scheduled / Completed / Missed / Delayed / Withheld / Cancelled, history never overwritten. |
 | A4 (§11; A4.1 and A4.2 released 2026-12-14) | 8, 9 | Medication Management (history, start/stop/modify with reasons, reconciliation, ADRs linked to Pharmacovigilance, drug-related problems, interventions); Chronic Disease Management (care plans, targets, reviews). |
-| A5 | 10 | Clinical reports by period, condition and service, with export; joins Part D's Save / Print / Share chooser and print preview. |
+| A5 (§12; A5.1 built, not yet released) | 10 | A5.1: the patient's clinical report (whole history, chosen parts or a period) and the shared preview with Print, Save PDF and Share (Part D). A5.2: clinical reports by period, condition and service, with export. |
 
 Until a section is built its tab says what it will hold and where the same information is recorded today
 (`modules/clinical-care/sections.js`), never an empty page.
@@ -934,3 +934,176 @@ module's own rules. Nothing is opened to anon.
 PGlite tests of each migration on top of A1 to A3 (members only, every validation, history kept, stale revisions
 refused, guards, links to other patients refused, merged patients); mutation checks of the migration; service and
 screen tests; a rolled-back live probe after applying; the full CareHub suite, build and lint.
+
+## 12. Phase A5: Clinical Reports and PDF export (item 10, with Part D's Save, Print and Share)
+
+Status: **A5.1 built, not yet released** (`carehub_20270313_pharmacy_clinical_reports` not yet applied; the app is not
+pushed until it is). Delivered in two steps,
+as A4 was:
+
+- **A5.1 Patient clinical reports** (item 10): the patient's complete history, chosen sections or a date range, as a
+  readable report shown in full on screen first, then **Print**, **Save PDF** or **Share** (Part D, item 13). The
+  same preview and the same three actions replace the single consultation's print. The preview and the actions are
+  one shared component, built so Part D (receipts, requisitions, demand documents, other reports; item 14) reuses it
+  rather than starting again.
+- **A5.2 Practice reports** (the "by period, condition and service" row of §2): counts and lists across the
+  pharmacy's patients (consultations by type, conditions under review and their control, programmes and sessions,
+  follow-up attendance) for a chosen period, exported the same way and to Excel.
+
+### What was found (read 2026-12-14)
+
+| Finding | Consequence for A5 |
+|---|---|
+| Clinical Reports lists signed consultations; each prints through `window.open` + `document.write` + `window.print()` (`consultation/consultationPrint.js`), which opens the print dialog straight away. CareHub has no PDF library: "PDF" means the browser's print dialog, so there is no file to save or attach. This is the problem Part D describes, and it holds across the app (requisitions, receipts, statements). | A real PDF is needed for Save and Share. **pdfmake** (MIT, 0.3.16) was chosen with the owner on 2026-12-14 over rendering HTML to images (unselectable text, large files, lines cut at page breaks) and over a hand-written PDF writer (limited fonts, no images). It is loaded only when a document is made, as its own chunk, so no page gets heavier. |
+| Every record type already has a repository read for one patient (`listForPatient` for vital signs, follow-ups, programmes, medicines and chronic conditions; consultations and their amendments; the profile). | The report is assembled from those reads in the app: nothing new to read, nothing a member cannot already see (RLS unchanged, CODE_AUDIT A106 unchanged). |
+| The pharmacy consultation's printed sections are written inline as HTML in `printPharmacyConsultation`. | They become one list of sections (data), drawn by the new preview, the PDF and the report, so a consultation reads the same everywhere and its field list exists once. |
+| `audit_log`: `authenticated` holds SELECT only; rows are written by SECURITY DEFINER functions. Nothing records that a clinical record was copied out. | A small migration adds `log_clinical_report`; the report is not shown until its audit row is written. |
+| About fifteen modules each have their own `createObjectURL` download helper. | The shared file actions (save, share, print) are written once here; moving the other modules onto them is Part D. |
+
+### A5.1 plan
+
+**Shared document layer** (`src/lib/documents/`, `src/components/documents/`):
+
+- A document is data: a title, the business header (name, address, phone, logo), the subject line (patient, Patient
+  ID), and blocks: headings, label and value rows, tables, paragraphs, notes, signatures (drawn images only, as the
+  print checks today). Empty rows are dropped, never printed as blanks.
+- Two renderers of the same document: HTML for the on-screen preview and for Print (escaped, no scripts in the
+  preview), and a pdfmake definition for the PDF (page numbers, the business and patient on every page, generated
+  date). Both are pure functions and tested as such; the PDF bytes are checked to be a PDF.
+- **DocumentPreview**: the whole document on screen first, scrollable, on a phone too; at the bottom Print, Save PDF
+  and Share, clearly labelled. Nothing prints or downloads until one is chosen.
+  - Save PDF: the system "Save as" where the browser offers one (choose the folder), otherwise the normal download.
+  - Share: the device's share sheet with the PDF itself attached (WhatsApp, email and others) where the browser can
+    share files; elsewhere the button says sharing files is not available on this browser and to save the PDF and
+    attach it. The PDF is made while the preview opens, so Share answers the tap at once (browsers refuse a share
+    that comes long after the tap).
+  - Print: the device's print dialog for the document.
+  - Loading while the PDF is made, an error with retry if it cannot be, each action's outcome said in words.
+
+**Patient clinical report** (`services/clinicalReport.js`, `components/ClinicalReportModal.jsx`):
+
+- Chosen from the patient record ("Clinical report") and from the Clinical Reports tab (find the patient).
+- Sections, all ticked by default: Patient summary (demographics, Patient ID, blood group, conditions, surgical
+  history, allergies first), Consultations (signed only, each with its addenda and corrections), Vital signs (with
+  readings entered in error marked so, never hidden), Follow-ups, Treatment programmes and their sessions, Medicines
+  (current and previous with changes and reasons) and medication records (reconciliation, adherence, reactions,
+  problems, interventions with their outcomes), Chronic conditions (plan, targets, reviews).
+- Date range: the whole history by default, or from and to; records are kept when their own date falls in the range
+  (the summary always describes the patient now).
+- Each section in chronological order, oldest first, for handover; every record shows who recorded or signed it and
+  when (staff authentication).
+- Drafts are never in a report. A patient merged away is not found.
+- Audit: `generated` (with the sections, range and number of records) before the preview shows; `saved`, `printed`
+  or `shared` when chosen. If the first cannot be written, no report is shown.
+
+**Migration** `carehub_20270313_pharmacy_clinical_reports`: `log_clinical_report(client, action, scope)` only (see
+its header). No table, no change to who reads what.
+
+**Not in A5.1:** practice reports (A5.2); moving receipts, requisitions and other documents onto the shared preview
+(Part D, item 14).
+
+### A5.1 as built
+
+**Data model (carehub_20270313).** No table. `log_clinical_report(client, action, scope)` (SECURITY DEFINER,
+`search_path public, pg_temp`): the caller must be a member of the patient's business
+(`pharmacy_clinical_member_client`; a patient merged away is refused); `action` is generated, saved, printed or
+shared; `scope` may hold only `kind` (patient | consultation), `sections` (known keys, stored once each in the
+report's order), `from` and `to` (real dates, in order), `consultation_id` (a consultation report only, and then a
+**signed** consultation of that patient and business, else `REPORT_NOT_FOUND`) and `records` (a whole number). Anything
+else is `REPORT_INVALID`. It writes one `audit_log` row: `clinical_report.<action>`, target the patient, actor and
+actor type from the account, metadata the scope only (never clinical text). Execute for `authenticated` and
+`service_role`; none for `anon`. `audit_log` itself stays SELECT-only for `authenticated`.
+
+**Shared document layer (Part D).** `lib/documents/model.js` (a document is data: title, business header, subject,
+blocks: heading, record, fields, table, text, signatures; empty rows and blocks are dropped), `html.js` (the preview
+and print page; everything escaped, no scripts, a logo only from an http(s) address), `pdf.js` (pdfmake, loaded only
+when a document is made, as its own chunk: A4, the business and title on every page after the first, "Page x of y",
+the generated date; the logo is embedded only when it is a PNG or JPEG under 2 MB, fetched within 4 seconds, else
+left out), `fileActions.js` (Save: the system Save-as where offered, else a download; Share: the device's share sheet
+with the PDF attached where the browser can share files; Print: a print window of the same HTML, with no access back
+to CareHub). `components/documents/DocumentPreview.jsx`: the whole document in a sandboxed frame, then Print, Save
+PDF and Share; the PDF is made as the preview opens ("Preparing the PDF…", an error with Try again; Print works
+meanwhile); Share is disabled with the reason where the browser cannot share files; every outcome is said in words
+in a live region. A failure to record a step is logged and never shown as the step failing (the file is already on
+the device).
+
+**Patient clinical report.** "Clinical report" on the patient record, and "Patient clinical report" (find the
+patient) on the Clinical Reports tab, open `ClinicalReportModal`: the parts (all ticked; Select all and Clear) and the
+period (the whole history, or records within dates). Nothing is read until the choice is valid. "Prepare report"
+reads only the chosen parts (`loadReportData`; medicines are also read for chronic care), builds the document
+(`buildClinicalReport`: each part oldest first, each record with who recorded or signed it, readings entered in error
+marked with the reason and who, drafts never included, an empty part saying so), records `generated` with the scope
+and record count, and only then shows the preview. Saving, printing and sharing are each recorded with the same
+scope. The report names who prepared it: the member's own name, or the owner's (an owner has no staff record).
+
+**The signed consultation.** "Print, save or share" (pharmacy records) records `generated` for that consultation,
+then shows the same preview of `pharmacyConsultationDocument` (every section of the form, the signatures, the signer
+and the addenda and corrections with their reasons). The old print page is built from the same document
+(`printPharmacyConsultation` now renders it), so a consultation reads the same everywhere and its field list exists
+once (`consultation/consultationDocument.js`). A record saved before patients existed (no patient) is shown without
+an audit row, with a warning in the log. Skincare records print as before.
+
+**Files**
+
+| Area | Files |
+|---|---|
+| Shared (Part D) | `src/lib/documents/{model,html,pdf,fileActions}.js`, `src/components/documents/DocumentPreview.jsx`; `pdfmake` in `apps/carehub/package.json` |
+| Consultation document | `modules/consultation/consultationDocument.js` (new), `consultationPrint.js` and `ConsultationDetailParts.jsx` (now use it) |
+| Report | `modules/clinical-care/services/clinicalReport.js`, `components/ClinicalReportModal.jsx`; wired in `PatientRecords.jsx`, `ClinicalCare.jsx` (Reports tab, the preparer's name), `components/ConsultationDetailModal.jsx`, `sections.js` |
+| Repository | `repositories/clinicalRecords.js` (`createClinicalReportRepository`) |
+| Database | `supabase/migrations/carehub_20270313_pharmacy_clinical_reports.sql`, `scripts/db-tests/pharmacy-clinical-reports-live-rollback-probe.sql` |
+
+**Tests**
+
+| Suite | What it pins |
+|---|---|
+| `apps/carefind/src/test/clinical-care/pharmacyClinicalReports.db.test.js` (6, PGlite, on A1 to A4.2) | One audit row per step with the actor from the account and the scope only, sections once and in order; every member can log (A106 unchanged); unknown actions, keys, sections, kinds, dates and counts refused with nothing written; a consultation report needs a signed consultation of that patient; other businesses, merged patients, signed-out callers and anon refused. Eleven mutations of the migration, all caught. |
+| `src/lib/documents/documents.test.js` (11) | Dropping empty content, file names, escaping and no scripts, the logo rule, the PDF definition, a real PDF (starts `%PDF-`), save, share and print outcomes |
+| `src/components/documents/DocumentPreview.test.jsx` (7) | Nothing happens until chosen; each outcome in words and its audit step; the PDF error and retry; Share disabled with the reason; a failed audit step not shown as a failed action |
+| `clinical-care/__tests__/clinicalReport.test.js` (13) | Choice rules, reading only the chosen parts, signed only, amendments in batches, a missing patient, each part's content and order, the period, entered-in-error readings, empty parts, record counts, file name, error words |
+| `src/lib/__tests__/consultationPrint.test.js` (22, 2 updated) | The print page now built from the shared document (title, Patient ID) |
+| `clinical-care/__tests__/ClinicalCare.test.jsx` (59, +6) | The report from the patient record (all parts, recorded first, then saved, printed and shared with the same scope; the preparer's name); chosen parts and dates (refused before anything is read when none or reversed; only those parts read; out-of-period records left out); no report when the audit fails, and Try again; a merged patient; the Reports tab, with the owner named; the consultation preview with Share unavailable. Eight UI mutations (no audit, audit not awaited, steps not recorded, the period ignored, validation skipped, every part read, the consultation not recorded, its steps not recorded), each caught. |
+| `scripts/db-tests/pharmacy-clinical-reports-live-rollback-probe.sql` (21 checks; live, rolled back) | Dry-run on PGlite (audit_log SELECT-only for authenticated, as live): 21 of 21 as expected, nothing kept. To be run live right after applying. |
+
+Full CareHub suite: 465 files, 4,924 tests pass (was 462 and 4,887).
+
+**Security.** No change to who reads what: a report holds only records the member can already read (RLS
+unchanged; A106 stays the open decision). What is new is the trail: a report cannot be shown until its production is
+recorded, and each copy that leaves CareHub (saved, printed, shared) is recorded with who and what scope. The preview
+frame is sandboxed with no scripts and everything in it escaped; the print window has no access back to CareHub; the
+logo is fetched only from an http(s) address and embedded only as a small PNG or JPEG. A saved or shared PDF is outside
+CareHub's control once on the device: every page's footer marks it "Confidential clinical record", and the audit row
+says who took it.
+
+**Manual test plan (after the migration is applied, on the QA test pharmacy)**
+
+1. Patient record → Clinical report: every part ticked, the whole history. Clear → Prepare → "Choose at least one
+   part". Records within dates with the start after the end → refused.
+2. Whole history → Prepare: the report shows the patient summary (allergies), consultations with addenda, readings,
+   follow-ups, programmes, medicines and chronic conditions, each oldest first with who recorded it, and "Prepared by"
+   your name (the owner's name when signed in as the owner).
+3. Save PDF: on Chrome or Edge on a computer, the Save-as dialog (choose the folder); elsewhere the PDF downloads.
+   Open it: A4 pages, page numbers, the business on each page.
+4. Share on a phone: the share sheet with the PDF attached (WhatsApp, email). On a computer browser that cannot,
+   Share is disabled with the reason.
+5. Print: the print dialog with the same report.
+6. Records within one month: records outside it are gone; empty parts say "Nothing recorded in this period."
+7. Signed consultation → Print, save or share: the full record in the preview, the same three actions.
+8. In the SQL editor, `audit_log` has `clinical_report.generated`, `.saved`, `.printed`, `.shared` rows for the patient
+   with the scope and no clinical text.
+9. Phone width: the choice form and the preview scroll; the three buttons wrap.
+
+**Rollback.** Roll the app back first (its report screens call the function). Then follow the migration header's
+ROLLBACK (drop the function). The audit rows stay: they record what was exported.
+
+**Review of the build against the request**
+
+| Requirement | Where |
+|---|---|
+| Item 10: clinical reports of the patient's history, with export | The patient clinical report: whole history, chosen parts or a period, as a PDF |
+| Part D item 13: preview before printing; Print, Save PDF and Share chosen by the user | DocumentPreview; nothing prints or downloads before a choice |
+| Save to a chosen location | The system Save-as where the browser offers it, else the normal download |
+| Share the PDF itself (WhatsApp, email) | The device's share sheet with the file, where supported; said plainly where not |
+| Item 14: the same across documents | One shared component; moving receipts, requisitions and other documents is Part D's next step |
+| Section 15: verified, saved in the database | Each report and each copy recorded through `log_clinical_report` before it is shown; tested on PGlite and to be probed live |
+| A5.2: practice reports by period, condition and service | Next step |

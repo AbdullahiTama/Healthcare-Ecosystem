@@ -217,8 +217,22 @@ export function createChronicRepository({ request = sbFetch } = {}) {
   }
 }
 
+// ── Clinical reports (carehub_20270313) ──────────────────────────────────────
+// The report is built from the reads above; producing it and saving, printing or sharing it are recorded through
+// log_clinical_report (an audit row with the report's scope, never clinical text).
+export function createClinicalReportRepository({ request = sbFetch } = {}) {
+  const rpc = (name, args) => request('rpc/' + name, { method: 'POST', body: JSON.stringify(args) })
+  return {
+    // action: generated | saved | printed | shared. scope: { kind, sections, from, to, consultation_id, records }.
+    async log(clientId, action, scope) {
+      return rpc('log_clinical_report', { p_client_id: clientId, p_action: action, p_scope: scope })
+    },
+  }
+}
+
 export const vitalsRepository = createVitalsRepository()
 export const followUpRepository = createFollowUpRepository()
 export const treatmentRepository = createTreatmentRepository()
 export const medicationRepository = createMedicationRepository()
 export const chronicRepository = createChronicRepository()
+export const clinicalReportRepository = createClinicalReportRepository()

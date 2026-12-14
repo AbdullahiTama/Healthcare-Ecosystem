@@ -154,7 +154,7 @@ describe('printConsultation / printPharmacyConsultation', () => {
       { name: 'Pharm' }
     )
     expect(written).toContain('Pharmacy Consultation Record')
-    expect(written).toContain('<html><head><title>Pharmacy consultation record for Jane')
+    expect(written).toContain('<title>Pharmacy Consultation Record · Jane</title>')
     expect(written).toContain('Jane')
   })
 
@@ -176,7 +176,7 @@ describe('printConsultation / printPharmacyConsultation', () => {
       { name: 'Pharm' },
       { patientNo: 'PT-00012', amendments: [{ kind: 'correction', body: 'BP was 150/95', reason: 'Typed wrongly', author_name: 'Ade Bello', created_at: '2026-12-02T09:00:00Z' }] },
     )
-    expect(written).toContain('Patient ID: <strong>PT-00012</strong>')
+    expect(written).toContain('Patient ID: <b>PT-00012</b>')
     expect(written).toContain('Chronic disease review')
     expect(written).toContain('Acute symptoms / minor ailment')
     expect(written).toContain('Poorly controlled')

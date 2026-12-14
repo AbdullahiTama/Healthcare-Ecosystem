@@ -10,9 +10,7 @@ import { consultationVitalsText } from '../clinical-care/services/vitals'
 
 const { tealDeep, navy, gray500, gray400, bg } = theme
 
-export const parseConsultationData = (r) => {
-  try { return typeof r?.data === 'string' ? JSON.parse(r.data) : (r?.data || {}) } catch (e) { return {} }
-}
+export { parseConsultationData } from './consultationDocument.js'
 
 const yesNo = (v) => (v === 'yes' ? 'Yes' : v === 'no' ? 'No' : '')
 

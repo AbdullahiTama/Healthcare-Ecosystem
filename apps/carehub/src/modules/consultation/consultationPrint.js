@@ -5,8 +5,8 @@
 // never be injected raw).
 
 import { esc } from '../../lib/escape.js'
-import { CONSULTATION_TYPE_LABEL, bmi } from '../clinical-care/services/consultationForm.js'
-import { consultationVitalsText } from '../clinical-care/services/vitals.js'
+import { renderDocumentHtml } from '../../lib/documents/html.js'
+import { pharmacyConsultationDocument, parseConsultationData, recommendedProducts } from './consultationDocument.js'
 export { esc }
 
 // Printed value coercion for the consultation sheet. An absent value renders
@@ -83,26 +83,17 @@ const STYLE =
   '.foot{margin-top:28px;font-size:11px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:10px}' +
   '@media print{body{padding:16px}}'
 
-const parseData = (c) => {
-  try { return typeof c.data === 'string' ? JSON.parse(c.data) : (c.data || {}) } catch (e) { return {} }
-}
-
-const recProducts = (c) => {
-  if (Array.isArray(c.recommended_products)) return c.recommended_products
-  try { return JSON.parse(c.recommended_products || '[]') } catch (e) { return [] }
-}
-
 // ── SKINCARE & AESTHETIC ─────────────────────────────────────────────────────
 
 export function printConsultation(c, brand) {
-  const d = parseData(c)
+  const d = parseConsultationData(c)
   const g = (k) => d[k] || {}
   const ci = g('client_info'), ec = g('emergency_contact'), sc = g('skin_concerns'),
     sh = g('skin_history'), rt = g('routine'), mh = g('medical_history'),
     al = g('allergies'), ls = g('lifestyle'), fe = g('female'),
     co = g('consent'), as = g('assessment')
 
-  const prods = recProducts(c)
+  const prods = recommendedProducts(c)
 
   const html =
     '<html><head><title>Consultation record for ' + esc(c.client_name || '') + '</title>' +
@@ -178,125 +169,10 @@ export function printConsultation(c, brand) {
 
 // ── PHARMACY (community pharmacy) ────────────────────────────────────────────
 
-const yesNo = (v) => (v === 'yes' ? 'Yes' : v === 'no' ? 'No' : '')
-const when = (iso) => (iso ? new Date(iso).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' }) : '')
-
-// Addenda and corrections made after signing (consultation_form_amendments). The signed record above them is printed
-// exactly as it was signed; these follow it, each with who made it and when.
-export const amendmentsSection = (amendments = []) => {
-  if (!amendments.length) return ''
-  return '<div class="sec"><h3>Addenda and corrections after signing</h3><table>' +
-    amendments.map((a) => '<tr><td class="k">' + esc(a.kind === 'correction' ? 'Correction' : 'Addendum') + '<br><span style="font-weight:400">' +
-      esc([a.author_name, when(a.created_at)].filter(Boolean).join(' · ')) + '</span></td><td>' + t(a.body) +
-      (a.kind === 'correction' && a.reason ? '<br><em>Reason: ' + t(a.reason) + '</em>' : '') + '</td></tr>').join('') +
-    '</table></div>'
-}
-
+// The legacy print of the Consultations module: the same record as the Clinical Care preview
+// (consultationDocument.js), printed straight away. Clinical Care shows the record first and offers Print, Save PDF
+// and Share (components/documents/DocumentPreview.jsx); the other print templates move there in Part D.
 // `options.amendments`: the record's addenda and corrections; `options.patientNo`: the patient's Patient ID.
 export function printPharmacyConsultation(c, brand, { amendments = [], patientNo = '' } = {}) {
-  const d = parseData(c)
-  const g = (k) => d[k] || {}
-  const ci = g('client_info'), ty = g('type_of_consultation'), pc = g('presenting_complaint'),
-    mr = g('med_review'), cr = g('chronic_review'), mh = g('medical_history'), al = g('allergies'),
-    fe = g('female'), vt = g('vitals'), as = g('assessment'),
-    co = g('consent'), ph = g('pharmacist'), ch = g('charge')
-
-  const prods = recProducts(c)
-  const medRows = Array.isArray(mr.rows) ? mr.rows.filter((r) => r && (r.drug || r.dose || r.frequency)) : []
-  const types = ty.selected || []
-  const body = bmi(ci.weight, ci.height)
-  const pregnancyLabel = fe.breastfeeding === undefined ? 'Pregnant / Breastfeeding' : 'Pregnant'
-  const signedBy = c.signed_by_name || c.provider_name || ''
-
-  const html =
-    '<html><head><title>Pharmacy consultation record for ' + esc(c.client_name || '') + '</title>' +
-    '<style>' + STYLE + '</style></head><body>' +
-    brandHeader(brand) +
-    '<h2>Pharmacy Consultation Record</h2>' +
-    '<div class="meta">Patient: <strong>' + esc(c.client_name || '') + '</strong>' + (patientNo ? ' · Patient ID: <strong>' + esc(patientNo) + '</strong>' : '') +
-    ' · Date: ' + esc(c.consultation_date || 'Not recorded') + ' · Pharmacist: ' + esc(c.provider_name || 'Not recorded') + '</div>' +
-
-    section('Patient Information', [
-      ['Full Name', ci.full_name], ['Date of Birth', ci.dob], ['Age', ci.age], ['Sex', ci.gender],
-      ['Phone', ci.phone], ['Email', ci.email], ['Address', ci.address],
-      ['Occupation', ci.occupation], ['Weight (kg)', ci.weight], ['Height (cm)', ci.height],
-      ['BMI', body ? body.value + ' (' + body.band + ')' : ''], ['Blood Group', ci.blood_group],
-    ]) +
-    section('Type of Consultation', [
-      ['Type', types.map((k) => CONSULTATION_TYPE_LABEL[k] || k)],
-      ['Service provided', ty.other_text],
-    ]) +
-    section('Presenting Complaint', [
-      ['Symptom(s) described', pc.symptom], ['Duration', pc.duration],
-      ['Severity', pc.severity], ['Associated symptoms', pc.associated],
-      ['Self-treatment already tried', pc.self_treatment],
-      ['Red-flag check', pc.red_flags],
-    ]) +
-    '<div class="sec"><h3>Current Medications</h3>' +
-    (medRows.length
-      ? '<table><tr style="background:#f1f5f9"><td style="font-weight:700">Drug</td><td style="font-weight:700">Dose</td><td style="font-weight:700">Frequency</td><td style="font-weight:700">Prescriber</td><td style="font-weight:700">Indication</td><td style="font-weight:700">Start</td><td style="font-weight:700">Adherence</td></tr>' +
-        medRows.map(r => '<tr><td>' + t(r.drug) + '</td><td>' + t(r.dose) + '</td><td>' + t(r.frequency) + '</td><td>' + t(r.prescriber) + '</td><td>' + t(r.indication) + '</td><td>' + t(r.start_date) + '</td><td>' + t(r.adherence) + '</td></tr>').join('') +
-        '</table>'
-      : '<p class="none">None recorded</p>') +
-    '</div>' +
-    section('Medication Review Notes', [
-      ['Medication-related problems', mr.issues],
-      ['Drug interaction / duplication check', mr.interactions],
-    ]) +
-    section('Chronic Disease Review', [
-      ['Conditions reviewed', cr.conditions], ['Control', cr.control], ['Monitoring results', cr.readings],
-      ['Adherence', cr.adherence], ['Lifestyle advice', cr.lifestyle], ['Care plan', cr.plan],
-    ]) +
-    section('Medical and Surgical History', [
-      ['Conditions', mh.selected], ['Other', mh.other], ['Surgical history', mh.surgical],
-    ]) +
-    section('Allergies', [
-      ['No known allergies', al.none_on_file ? 'Yes' : ''],
-      ['Drug allergies', al.drug_allergies], ['Food allergies', al.food_allergies],
-      ['Other allergies', al.other_allergies],
-    ]) +
-    section('Pregnancy and Breastfeeding', [
-      [pregnancyLabel, yesNo(fe.pregnant)], ['Breastfeeding', yesNo(fe.breastfeeding)],
-    ]) +
-    section('Vital Signs', [
-      ['Blood Pressure', consultationVitalsText(vt).bp], ['Blood Glucose', consultationVitalsText(vt).glucose],
-      ['Temperature', vt.temp], ['Pulse', vt.pulse], ['Respiratory Rate', vt.resp_rate],
-      ['Oxygen Saturation', vt.spo2 ? vt.spo2 + (String(vt.spo2).includes('%') ? '' : '%') : ''],
-    ]) +
-    section('Assessment and Plan', [
-      ['Assessment / problem identified', as.problem],
-      ['Recommendation type', as.recommendation_type],
-      ['Treatment provided', as.treatment_provided],
-      ['Counselling points given', as.counseling],
-      ['Referral', as.referral_yesno === 'yes' ? ['Yes', as.referral_to && 'to ' + as.referral_to, as.referral_reason].filter(Boolean).join(': ') : yesNo(as.referral_yesno)],
-      ['Follow-up', as.followup_yesno === 'yes' ? ['Yes', as.followup_date, as.followup_plan].filter(Boolean).join(': ') : yesNo(as.followup_yesno)],
-    ]) +
-    '<div class="sec"><h3>Products Recommended / Dispensed</h3>' +
-    (prods.length
-      ? '<table><tr style="background:#f1f5f9"><td style="font-weight:700">Product</td><td style="font-weight:700">Qty</td><td style="font-weight:700">Source</td></tr>' +
-        prods.map(p => '<tr><td>' + t(p.name) + '</td><td>' + t(p.qty) + '</td><td>' + t(p.source === 'dispensed' ? 'Dispensed' : 'Recommended') + '</td></tr>').join('') +
-        '</table>'
-      : '<p class="none">None recorded</p>') +
-    '</div>' +
-    (ch.enabled ? section('Charges', [
-      ['Consultation fee', ch.fee_product_name ? ch.fee_product_name + ' · NGN ' + Number(ch.fee_amount || 0).toLocaleString() : ''],
-      ['Sale total', ch.sale_total ? 'NGN ' + Number(ch.sale_total).toLocaleString() : ''],
-    ]) : '') +
-
-    '<div class="sec"><h3>Consent</h3><table>' +
-    row('The patient consented to this consultation and counselling and confirmed the information above is accurate.', co.agreed ? 'Yes' : '', '') +
-    '</table></div>' +
-    '<div class="sigs">' +
-    '<div class="col"><div class="sec" style="margin-top:0"><h3>Patient Signature</h3></div>' + sig(co.signature, ci.full_name || c.client_name, co.date) + '</div>' +
-    '<div class="col"><div class="sec" style="margin-top:0"><h3>Pharmacist</h3></div>' + sig(ph.signature, ph.name, c.consultation_date) +
-    (ph.license ? '<div class="sig" style="margin-top:8px"><div>PCN Licence No: ' + esc(ph.license) + '</div></div>' : '') + '</div>' +
-    '</div>' +
-    (signedBy ? '<div class="meta">Completed and signed by ' + esc(signedBy) + (c.signed_at ? ' on ' + esc(when(c.signed_at)) : '') + '.</div>' : '') +
-    amendmentsSection(amendments) +
-
-    '<div class="foot">Generated by CareHub · ' + new Date().toLocaleDateString('en-NG', { dateStyle: 'medium' }) + '</div>' +
-    '<script>window.onload = function(){ window.print() }</script>' +
-    '</body></html>'
-
-  openPrintWindow(html)
+  openPrintWindow(renderDocumentHtml(pharmacyConsultationDocument(c, brand, { amendments, patientNo })))
 }

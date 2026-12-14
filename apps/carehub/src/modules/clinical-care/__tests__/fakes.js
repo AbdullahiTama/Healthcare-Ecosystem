@@ -369,3 +369,28 @@ export function fakeChronic({ conditions = [], patients = [], vitals = null, tod
     }),
   }
 }
+
+// The audit of clinical reports (log_clinical_report): every call recorded, and a failure can be switched on to
+// show that no report is shown when its production could not be recorded.
+export function fakeReports({ fail = null } = {}) {
+  const state = { fail, logged: [] }
+  return {
+    state,
+    log: vi.fn(async (clientId, action, scope) => {
+      if (state.fail) throw new Error(state.fail)
+      state.logged.push({ clientId, action, scope })
+      return { logged: true, action }
+    }),
+  }
+}
+
+// The PDF and device actions of DocumentPreview: no real PDF, file picker, share sheet or window.
+export function fakePreviewActions({ canShare = true, save = 'saved', share = 'shared', print = 'opened' } = {}) {
+  return {
+    createPdf: vi.fn(async () => new Blob(['%PDF-1.7'], { type: 'application/pdf' })),
+    save: vi.fn(async () => save),
+    share: vi.fn(async () => share),
+    print: vi.fn(() => print),
+    canShare: vi.fn(() => canShare),
+  }
+}
