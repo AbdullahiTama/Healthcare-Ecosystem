@@ -96,6 +96,11 @@ const KNOWN_SUBJECT_OFFENDERS = {
   // left this list) into one shared module. Its five literal subjects are the same ones those handlers carried, so
   // this is six offenders becoming one, not six being fixed.
   'packages/shared-payments/src/effects.js': 'batch 3: move onto the catalog',
+  // Recorded 2026-12-14. Not a new offender: the subscription-expiry cron has written its outbox rows with literal,
+  // server-built subjects (one per reminder stage; nothing caller controlled) since it was written. It became visible
+  // on 2026-12-09, when a comment naming EmailService.enqueue() made the file match the producer scan; this workflow
+  // only runs on changes under packages/, so the first run after that was 2026-12-14.
+  'apps/carefind/api/cron/check-subscription-expiry.js': 'batch 3: move onto the catalog; subjects are server built per stage',
 }
 
 // Files that build an email message and hand it to a callback the app wires to enqueue, so they never call enqueue
