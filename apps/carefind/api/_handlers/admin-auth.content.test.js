@@ -14,7 +14,11 @@ import handler from './admin-auth.js'
 const call = (action, body) => callAdmin(handler, action, body)
 const ID = 'e0000000-0000-4000-8000-00000000000e'
 const BUCKET = (b, n = 'a.jpg') => `https://test.supabase.co/storage/v1/object/public/${b}/${n}`
-const inHours = (h) => new Date(Date.now() + h * 3600000).toISOString()
+// One reference time for the whole file: a fixture built twice (the stored row and the "expected" snapshot sent with
+// an edit) must have identical times, or the handler rightly answers 409 (changed since read). Reading the clock on
+// every call made that depend on the millisecond not ticking between the two builds.
+const NOW = Date.now()
+const inHours = (h) => new Date(NOW + h * 3600000).toISOString()
 const auditRows = () => writesTo('admin_audit_log').flatMap((c) => opArgs(c, 'insert').map(([row]) => row))
 
 const storyRow = (over = {}) => ({ id: ID, title: 'Vaccination week', body: 'Free shots at clinics', image_url: BUCKET('story-images'), bg_color: '#0f766e', created_at: inHours(-4), expires_at: inHours(20), user_id: null, view_count: 12, is_platform: true, ...over })
