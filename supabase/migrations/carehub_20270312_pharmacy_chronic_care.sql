@@ -12,8 +12,8 @@
 -- Needs: carehub_20270307 (version 20261211194205), carehub_20270309 (version 20261212074012), carehub_20270310
 --   (version 20261213201550) and carehub_20270311 (version 20261214021455).
 --
--- Status: NOT YET APPLIED. Needs the owner's go-ahead. Apply before the app that uses it (its Chronic Disease
---   Management screens call the functions created here).
+-- Status: APPLIED 2026-12-14 as version 20261214100037 with the owner's go-ahead, before the app that uses it (its
+--   Chronic Disease Management screens call the functions created here).
 --
 -- Written against the live catalog read 2026-12-14 (read-only):
 -- * None of the tables or functions created here exist.

@@ -6,8 +6,10 @@
 --
 -- The outsider checks run as an account that belongs to no business.
 --
--- Status: NOT YET RUN on the live database (the migration is not applied yet).
--- Dry-run on PGlite (the harness pharmacy and owner in place of the QA ones): every result below as expected.
+-- Run 2026-12-14 on the live database, right after the migration was applied (version 20261214100037): every result
+-- below came back as expected; audit actions chronic.condition_recorded, .plan_changed, .review_note, .review_recorded,
+-- .status_changed with no clinical text. Afterwards: no probe patient, 0 conditions, reviews and chronic audit rows.
+-- Dry-run before on PGlite (the harness pharmacy and owner in place of the QA ones): the same results.
 --
 -- Expected:
 --   01 recorded {revision 1, status active, created_by stamped, baseline readings saved as source 'reading',

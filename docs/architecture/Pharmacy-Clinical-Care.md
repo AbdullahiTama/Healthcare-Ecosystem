@@ -36,7 +36,7 @@ Each phase ships with its migration, tests and documentation, and leaves the mod
 | **A1 (released 2026-12-11)** | 1, 2, 3, 4 | Clinical Care module with its eight sections; Patient Records (search by name, phone, Patient ID; one permanent clinical profile; chronological history); the upgraded consultation form; automatic saving and draft recovery in the database; signing; addenda and corrections; Clinical Reports register with print/PDF. |
 | **A2 (released 2026-12-12, §9)** | 5, 6 | Vital Signs Monitoring (readings over time from consultations, follow-ups and stand-alone monitoring visits; trends and graphs; out-of-range flags); Follow-ups and Appointments (from the follow-up a consultation sets or scheduled directly; upcoming, overdue, missed, completed; attendance, findings, progress, outcome; the next follow-up in the same step; reminders in the app). |
 | **A3 (released 2026-12-13, §10)** | 7 | Treatment programmes with per-session records: attending staff full name mandatory, flexible durations, statuses Scheduled / Completed / Missed / Delayed / Withheld / Cancelled, history never overwritten. |
-| A4 (§11; A4.1 released 2026-12-14; A4.2 built, not yet released) | 8, 9 | Medication Management (history, start/stop/modify with reasons, reconciliation, ADRs linked to Pharmacovigilance, drug-related problems, interventions); Chronic Disease Management (care plans, targets, reviews). |
+| A4 (§11; A4.1 and A4.2 released 2026-12-14) | 8, 9 | Medication Management (history, start/stop/modify with reasons, reconciliation, ADRs linked to Pharmacovigilance, drug-related problems, interventions); Chronic Disease Management (care plans, targets, reviews). |
 | A5 | 10 | Clinical reports by period, condition and service, with export; joins Part D's Save / Print / Share chooser and print preview. |
 
 Until a section is built its tab says what it will hold and where the same information is recorded today
@@ -652,8 +652,8 @@ tables and the column: they hold clinical records.
 ## 11. Phase A4: Medication Management and Chronic Disease Management (items 9 and 8)
 
 Status: **A4.1 released 2026-12-14** (carehub_20270311 applied as version 20261214021455 and probed live; see
-"A4.1 as built"). **A4.2 built, not yet released**: its migration carehub_20270312 is not applied yet (see "A4.2 as
-built"); the app must not reach production before it. Delivered in two steps, each with its own migration, tests, probe and release,
+"A4.1 as built"). **A4.2 released 2026-12-14** (carehub_20270312 applied as version 20261214100037 and probed live; see
+"A4.2 as built"). Delivered in two steps, each with its own migration, tests, probe and release,
 because the chronic care plan links to the medication list and its reviews record interventions the same way:
 
 - **A4.1 Medication Management** (item 9), `carehub_20270311_pharmacy_medications`.
@@ -873,11 +873,18 @@ starting list is the reviews due rather than every patient with a condition.
 | `clinical-care/__tests__/chronic.test.js` (20) | Names, targets (ranges, the pair, words, chart lines in mg/dL too, within or above), form rules for condition, plan, status and review, details sent, change text, due state, ordering, trends, error words |
 | `clinical-care/__tests__/clinicalRecordsRepository.test.js` (13, +2) | Reads scoped and paged; writes only through the functions with the ids the form chose |
 | `clinical-care/__tests__/ClinicalCare.test.jsx` (53, +7; the planned-section check removed with the placeholder) | Add a condition (validation, a lost connection retried with the same ids, readings saved, latest against target, a duplicate refused), a review with readings, adherence, counselling, a linked record and a referral (and a note), a plan change with stale refused and the history, resolving, the reviews-due list and opening a condition from it, load errors and retry (conditions, readings, reviews due), the patient record card refreshing the profile. Twelve UI mutations (Record review offered when resolved, a new id on retry, a wrong revision, the due window, the profile not refreshed, referral reason not required, the blood pressure pair, targets not drawn, the condition not opened from the list, readings not reloaded after a review, the duplicate check, resolved listed as open), each caught. |
-| `scripts/db-tests/pharmacy-chronic-care-live-rollback-probe.sql` (27 checks; live, rolled back) | Dry-run on PGlite with all five migrations: 27 of 27 as expected, nothing kept. To be run live right after applying. |
+| `scripts/db-tests/pharmacy-chronic-care-live-rollback-probe.sql` (27 checks; live, rolled back) | Dry-run on PGlite with all five migrations, then run live on 2026-12-14 right after applying: 27 of 27 as expected and nothing kept. |
+
+**Release (2026-12-14).** Pre-flight (read-only): A1 to A4.1 applied, none of the new objects present, every
+dependency in place. Applied as version 20261214100037. Verified: the 11 functions' md5 identical to PGlite; execute
+for authenticated on the four public functions only, none for anon; RLS, one SELECT policy and SELECT-only grants on
+each of the four tables, nothing for anon; the four guard triggers. Live probe: 27 of 27 as expected, nothing kept
+(0 probe patients, conditions, reviews and chronic audit rows). Security advisors: only the known
+`authenticated_security_definer_function_executable` WARN names the new functions (they are the intended write path).
 
 Full CareHub suite: 462 files, 4,887 tests pass (was 461 and 4,858); the build and lint pass.
 
-**Manual test plan (after the migration is applied, on the QA test pharmacy)**
+**Manual test plan (on the QA test pharmacy)**
 
 1. Chronic Disease Management: "No reviews due" shows. Search a patient: "No chronic conditions" shows.
 2. Add a condition: none chosen → refused. Hypertension, readings 162/98, a systolic target alone → refused; 140/90,
