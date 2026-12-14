@@ -17,7 +17,8 @@ import {
   toReportRows, filterOptions, parseDbTime, cashierKey, expectedCash,
 } from './salesReport'
 import { useBusinessToday } from '../../hooks/useBusinessToday'
-import { exportSalesReportXlsx, printSalesReport } from './salesReportExport'
+import { exportSalesReportXlsx, salesReportDocument } from './salesReportExport'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { useAuthUserId, useSalesReportData, useInvalidateSalesReport } from './useSalesReportData'
 import SaleDetailModal from './SaleDetailModal'
@@ -47,7 +48,8 @@ const shortTime = (d) => (d ? d.toLocaleString('en-NG', { timeZone: BUSINESS_TZ,
 // only the sales and payments they handled. That is a screen rule — the
 // database lets any member read the business's sales — recorded as a
 // follow-up in docs/architecture/POS-Sales-Report.md.
-export default function SalesReport({ brand, role, perms, staffName }) {
+// documentActions: the report preview's PDF and device actions (tests replace them).
+export default function SalesReport({ brand, role, perms, staffName, documentActions }) {
   const navigate = useNavigate()
   const { isMobile } = useBreakpoint()
   const { msg: toastMsg, type: toastType, show: showToast } = useToast()
@@ -71,6 +73,8 @@ export default function SalesReport({ brand, role, perms, staffName }) {
   const sliceOf = (n) => { const w = pageWindow(n, listPage, listSize); return [w.start, w.end] }
   const [openSaleId, setOpenSaleId] = useState(null)
   const [exporting, setExporting] = useState(false)
+  // The report shown in full before it is printed, saved or shared (Part D).
+  const [preview, setPreview] = useState(null)
   // Search: narrows the lists only (totals and exports keep covering the whole
   // period and filters). Deferred so typing stays smooth on a long list.
   const [query, setQuery] = useState('')
@@ -171,7 +175,10 @@ export default function SalesReport({ brand, role, perms, staffName }) {
   })
 
   function printReport() {
-    try { printSalesReport(exportInput()) } catch (e) { showToast(e.message, { type: 'warning' }) }
+    try { setPreview(salesReportDocument(exportInput())) } catch (e) {
+      console.error('[sales report] document failed:', e)
+      showToast('Could not prepare the report. Please try again.', { type: 'error' })
+    }
   }
 
   // The export audit record is written before the file is saved; a refusal
@@ -226,7 +233,7 @@ export default function SalesReport({ brand, role, perms, staffName }) {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <ShiftControl brand={brand} userId={userId} showToast={showToast} onChange={invalidate} />
-          <button onClick={printReport} disabled={!view} style={btn}><Printer size={14} /> Print / PDF</button>
+          <button onClick={printReport} disabled={!view} style={btn}><Printer size={14} aria-hidden='true' /> Print, save or share</button>
           {(role === 'Owner' || perms?.canExportReports) && (
             <button onClick={exportExcel} disabled={!view || exporting} aria-busy={exporting} style={{ ...btn, opacity: exporting ? 0.7 : 1, cursor: exporting ? 'wait' : 'pointer' }}>
               <FileSpreadsheet size={14} /> {exporting ? 'Exporting…' : 'Excel'}
@@ -397,6 +404,7 @@ export default function SalesReport({ brand, role, perms, staffName }) {
       <SaleDetailModal show={!!openSaleId} sale={openSaleId ? (data?.salesById[openSaleId] || lookupById[openSaleId] || null) : null} onClose={() => setOpenSaleId(null)}
         shiftsById={view?.shiftsById} brand={brand} settings={settings} clients={clientsQuery.data || []} ledgerAvailable={!!data?.ledgerAvailable}
         showToast={showToast} onChanged={invalidate} />
+      {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)} />}
       <Toast msg={toastMsg} type={toastType} />
     </div>
   )

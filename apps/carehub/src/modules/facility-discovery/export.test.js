@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { exportToCSV, buildPdfHtml, buildExportRows, createExportJob } from './export.js'
+import { exportToCSV, facilityListDocument, buildExportRows, createExportJob } from './export.js'
+import { renderDocumentHtml } from '../../lib/documents/html'
 
 describe('facility discovery export (matrix row: Export)', () => {
   const sample = [
@@ -29,12 +30,15 @@ describe('facility discovery export (matrix row: Export)', () => {
     expect(csv).toContain('Category')
   })
 
-  it('buildPdfHtml includes criteria/date/count/table', () => {
-    const html = buildPdfHtml(sample, filters)
-    expect(html).toContain('Criteria')
-    expect(html).toContain('Lagos')
-    expect(html).toContain('Count: 2')
+  it('the list document includes criteria/date/count/table and the source attribution', () => {
+    const doc = facilityListDocument(sample, filters, { generatedAt: '2026-12-14T10:00:00Z' })
+    expect(doc.subject).toEqual([['Criteria', 'Mode: state | State: Lagos | Sort: distance'], ['Count', '2']])
+    expect(doc.fileName).toBe('facilities-2026-12-14.pdf')
+    const html = renderDocumentHtml(doc)
     expect(html).toContain('<table>')
+    expect(html).toContain('14 Dec 2026')
+    expect(html).toContain('OpenStreetMap contributors')
+    expect(renderDocumentHtml(facilityListDocument([{ ...sample[0], name: '<b>X</b>' }]))).toContain('&lt;b&gt;X&lt;/b&gt;')
     expect(html).toContain('LUTH')
     expect(html).toContain('HealthPlus')
   })

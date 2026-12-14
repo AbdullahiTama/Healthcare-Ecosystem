@@ -1,8 +1,9 @@
 // Extended hospital services (carehub_20270220): the pure rules the screens use before asking the database.
 import { describe, it, expect } from 'vitest'
+import { renderDocumentHtml } from '../../../lib/documents/html'
 import {
   inpatientTabs, admissionActions, admissionRequestProblem, transferProblem, freeBeds, chartableReason, administrationProblem,
-  summaryProblems, summaryPayload, procedureActions, scheduleProblem, checklistProblem, referralActions, referralProblem,
+  summaryProblems, summaryPayload, dischargeSummaryDocument, procedureActions, scheduleProblem, checklistProblem, referralActions, referralProblem,
   entryProblem, registerItems, registerKey, registerShapeProblem, registerDefinition, REGISTER_EXAMPLES, checklistShapeProblem, procedureRequestProblem,
 } from './extended.js'
 
@@ -74,6 +75,28 @@ describe('discharge summary', () => {
     expect(p.items).toEqual([{ kind: 'procedure', role: null, description: 'Drain', detail: null, source_id: null }])
     expect(p.medications).toHaveLength(1)
     expect(p.medications[0]).toMatchObject({ prescription_item_id: 'i', decision: 'stop', reason: 'done' })
+  })
+
+  const SIGNED = { id: 's1', status: 'signed', signed_at: '2026-12-10T09:00:00Z', signed_by_name: 'Dr Dayo', hospital_course: 'Improved', instructions: 'Rest', follow_up_plan: 'None needed',
+    items: [{ id: 'i1', kind: 'diagnosis', role: 'principal', description: 'Pneumonia' }, { id: 'i2', kind: 'procedure', description: 'Chest drain', detail: 'Left' }],
+    medications: [{ id: 'm1', source: 'ward', medicine_name: 'Ceftriaxone', decision: 'stop', reason: 'Course complete' }],
+    addenda: [{ id: 'x1', kind: 'correction', created_at: '2026-12-11T09:00:00Z', author_name: 'Dr Dayo', body: 'Follow-up in 1 week', reason: 'Clinic asked' }] }
+  const ADMISSION = { patient_name: 'Ada <Obi>', reg_no: 'IP-1', ward: 'Ward A', bed: 'A1', admitted_at: '2026-12-01T09:00:00Z', discharged_at: '2026-12-10T12:00:00Z', discharge_destination: 'home', attending_name: 'Dr Dayo' }
+
+  it('the summary document names the patient and stay, and carries every part of the summary', () => {
+    const doc = dischargeSummaryDocument(SIGNED, { admission: ADMISSION, brand: { name: 'St Luke' }, generatedAt: '2026-12-14T10:00:00Z' })
+    expect(doc.fileName).toBe('discharge-summary-ada-obi-ip-1-2026-12-10.pdf')
+    expect(doc.subject).toEqual([['Patient', 'Ada <Obi>'], ['Visit', 'IP-1'], ['Ward', 'Ward A · A1']])
+    const html = renderDocumentHtml(doc)
+    for (const t of ['Ada &lt;Obi&gt;', 'Pneumonia (principal)', 'Chest drain · Left', 'Improved', 'Ceftriaxone', 'Reason: Course complete', 'Correction', 'Reason: Clinic asked', 'Signed by']) expect(html).toContain(t)
+    expect(html).not.toContain('has not been signed')
+  })
+
+  it('a summary that is not signed says so and carries no signature', () => {
+    const html = renderDocumentHtml(dischargeSummaryDocument({ ...SIGNED, status: 'draft', addenda: [], medications: [] }, { admission: ADMISSION }))
+    expect(html).toContain('This summary has not been signed by a doctor.')
+    expect(html).toContain('No medicines were reconciled.')
+    expect(html).not.toContain('class="sigs"')
   })
 })
 

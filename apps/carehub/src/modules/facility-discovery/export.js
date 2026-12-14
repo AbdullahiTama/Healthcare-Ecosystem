@@ -1,6 +1,8 @@
-// Facility Discovery export — filter-aware CSV (+Excel) and PDF
-// Criteria/date/count/table with name/category/address/LGA/State/phone/distance/source
-// Large sets as background job with progress; respects provider export restrictions
+// Facility Discovery export — filter-aware CSV and the list document (lib/documents/model.js), each with the
+// criteria, date, count and a table of name/category/address/LGA/State/phone/distance/source. The document is shown in
+// full first, then printed, saved as a PDF or shared (Part D, docs/architecture/Document-Handling.md).
+// Large sets are prepared as a background job with progress; respects provider export restrictions
+import { brandHeader, pdfFileName } from '../../lib/documents/model'
 
 function csvEscape(v) {
   const s = v == null ? '' : String(v)
@@ -76,49 +78,26 @@ export function downloadCSV(facilities, filters = {}) {
   URL.revokeObjectURL(url)
 }
 
-export function buildPdfHtml(facilities, filters = {}) {
-  const criteria = formatCriteria(filters)
-  const date = new Date().toLocaleDateString('en-NG', { year: 'numeric', month: 'long', day: 'numeric' })
+const LIST_COLUMNS = [['name', 'Name'], ['category', 'Category'], ['address', 'Address'], ['lga', 'LGA'], ['state', 'State'],
+  ['phone', 'Phone'], ['distance', 'Distance'], ['source', 'Source']]
+export const SOURCE_ATTRIBUTION = 'Source attribution: OSM © OpenStreetMap contributors, CareFind internal, Google Places (where licensed). Respect provider export restrictions.'
+
+// Landscape, so the address column keeps its width; the source attribution is part of the document.
+export function facilityListDocument(facilities, filters = {}, { brand = null, generatedAt = new Date().toISOString() } = {}) {
   const rows = buildExportRows(facilities)
-  const rowsHtml = rows.map(function (r) {
-    return '<tr>' +
-      '<td>' + escapeHtml(r.name) + '</td>' +
-      '<td>' + escapeHtml(r.category) + '</td>' +
-      '<td>' + escapeHtml(r.address) + '</td>' +
-      '<td>' + escapeHtml(r.lga) + '</td>' +
-      '<td>' + escapeHtml(r.state) + '</td>' +
-      '<td>' + escapeHtml(r.phone) + '</td>' +
-      '<td>' + escapeHtml(r.distance) + '</td>' +
-      '<td>' + escapeHtml(r.source) + '</td>' +
-      '</tr>'
-  }).join('')
-  return '<!doctype html><html><head><meta charset="utf-8"><title>Facility Export</title>' +
-    '<style>body{font-family:system-ui, -apple-system, sans-serif; padding:24px; color:#1a2b3c} h1{font-size:20px; margin:0 0 8px} .meta{font-size:12px; color:#5a6a7a; margin-bottom:12px} table{width:100%; border-collapse:collapse; font-size:11px} th,td{border:1px solid #d9e2ec; padding:6px 8px; text-align:left} th{background:#f1f5f9; font-weight:800; text-transform:uppercase; font-size:10px} </style>' +
-    '</head><body>' +
-    '<h1>CareHub Facility Discovery Export</h1>' +
-    '<div class="meta">Criteria: ' + escapeHtml(criteria) + '<br>Date: ' + escapeHtml(date) + ' &nbsp;|&nbsp; Count: ' + facilities.length + '</div>' +
-    '<table><thead><tr><th>Name</th><th>Category</th><th>Address</th><th>LGA</th><th>State</th><th>Phone</th><th>Distance</th><th>Source</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>' +
-    '<p style="font-size:10px;color:#8a9ab0;margin-top:16px">Source attribution: OSM © OpenStreetMap contributors, CareFind internal, Google Places (where licensed). Respect provider export restrictions.</p>' +
-    '</body></html>'
-}
-
-function escapeHtml(s) {
-  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
-}
-
-export function exportToPDF(facilities, filters = {}) {
-  const html = buildPdfHtml(facilities, filters)
-  const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const iframe = document.createElement('iframe')
-  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
-  iframe.src = url
-  document.body.appendChild(iframe)
-  iframe.onload = function () {
-    setTimeout(function () {
-      try { iframe.contentWindow.print() } catch (e) { window.open(url, '_blank') }
-      setTimeout(function () { document.body.removeChild(iframe); URL.revokeObjectURL(url) }, 1000)
-    }, 300)
+  return {
+    title: 'Facility Discovery',
+    fileName: pdfFileName('facilities', generatedAt.slice(0, 10)),
+    orientation: 'landscape',
+    brand: brandHeader(brand),
+    subject: [['Criteria', formatCriteria(filters)], ['Count', String(facilities.length)]],
+    generatedAt,
+    blocks: [
+      { type: 'table', head: LIST_COLUMNS.map(([, h]) => h), rows: rows.map((r) => LIST_COLUMNS.map(([k]) => r[k])),
+        align: LIST_COLUMNS.map(([k]) => (k === 'distance' ? 'right' : 'left')), widths: LIST_COLUMNS.map(([k]) => (k === 'name' || k === 'address' ? '*' : 'auto')) },
+      rows.length ? null : { type: 'text', tone: 'muted', text: 'No facilities match these criteria.' },
+      { type: 'text', tone: 'muted', text: SOURCE_ATTRIBUTION },
+    ].filter(Boolean),
   }
 }
 
@@ -140,17 +119,4 @@ export function createExportJob(facilities, filters, onProgress) {
     }
     step()
   })
-}
-
-export async function exportWithBackground(facilities, filters, opts = {}) {
-  if (facilities.length > 1000) {
-    // Large set — background job with progress
-    const job = await createExportJob(facilities, filters, opts.onProgress)
-    if (opts.format === 'pdf') exportToPDF(job.facilities, filters)
-    else downloadCSV(job.facilities, filters)
-    return job
-  }
-  if (opts.format === 'pdf') exportToPDF(facilities, filters)
-  else downloadCSV(facilities, filters)
-  return { total: facilities.length, status: 'complete' }
 }

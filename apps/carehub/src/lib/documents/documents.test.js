@@ -101,6 +101,20 @@ describe('PDF', () => {
     expect(renderDocumentHtml(DOC)).not.toContain('landscape')
   })
 
+  it('a table can right-align its amount columns and set PDF column widths; cells keep their line breaks', () => {
+    const doc = { ...DOC, blocks: [{ type: 'table', head: ['Item', 'Amount'], rows: [['Paracetamol\nRecorded by Ada', '₦500']], align: ['left', 'right'], widths: ['*', 'auto'] }] }
+    const table = documentPdfDefinition(doc).content.find((n) => n.stack?.[1]?.table).stack[1].table
+    expect(table.widths).toEqual(['*', 'auto'])
+    expect(table.body[0].map((c) => c.alignment)).toEqual(['left', 'right'])
+    expect(table.body[1][0].text).toBe('Paracetamol\nRecorded by Ada')
+    const html = renderDocumentHtml(doc)
+    expect(html).toContain('<th class="r">Amount</th>')
+    expect(html).toContain('<td class="r">₦500</td>')
+    expect(html).toContain('white-space:pre-line')
+    const plain = documentPdfDefinition({ ...DOC, blocks: [{ type: 'table', head: ['A', 'B'], rows: [['1', '2']] }] }).content.find((n) => n.stack?.[1]?.table).stack[1].table
+    expect(plain.widths).toEqual(['*', '*'])
+  })
+
   it('makes a real PDF file', async () => {
     const blob = await createDocumentPdf(DOC, { loadLogo: async () => '' })
     expect(blob.type).toBe('application/pdf')

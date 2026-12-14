@@ -11,6 +11,7 @@ vi.mock('../repositories', () => {
     getCategories: async () => [{ id: 'c-ph', name: 'Pharmacy', business_id: null }],
     getSubcategories: async () => [],
     list: async (...a) => { calls.push(['list', ...a]); return listRows },
+    listAll: async (...a) => { calls.push(['listAll', ...a]); return listRows },
     getBatches: async (...a) => { calls.push(['getBatches', ...a]); return [] },
     getDedupIndexRows: async () => [],
     searchWithinBox: async () => [],
@@ -85,6 +86,25 @@ describe('BusinessDirectory in platform mode (admin console, platform admin with
     expect(tabs()).toContain('Import')
     expect(tabs()).not.toContain('Suggestions')
     expect(tabs()).not.toContain('Map')
+  })
+
+  it('PDF shows the whole filtered list first (landscape); nothing prints or downloads until chosen', async () => {
+    listRows = [{ id: 'p1', name: 'Allen <Avenue> Pharmacy', address: '12 Allen Ave', phone: '0801', is_active: true, verification_status: 'verified', data_source: 'manual', business_id: 'B1' }]
+    const actions = { createPdf: vi.fn(async () => new Blob(['%PDF'])), save: vi.fn(), share: vi.fn(), print: vi.fn(), canShare: () => false }
+    const open = vi.spyOn(window, 'open')
+    await mount(<BusinessDirectory brand={{ id: 'B1', name: 'Acme' }} perms={{ canManageDirectory: true }} documentActions={actions} />)
+    await act(async () => { host.querySelector('button[aria-label="PDF: view the list, then print, save or share"]').click() })
+    await flush()
+    expect(calls.some((c) => c[0] === 'listAll' && c[1] === 'B1')).toBe(true)
+    const frame = document.body.querySelector('iframe[title="Preview of Business Directory"]')
+    const html = frame.getAttribute('srcdoc')
+    for (const t of ['Acme', 'Allen &lt;Avenue&gt; Pharmacy', '12 Allen Ave', '@page{size:A4 landscape']) expect(html).toContain(t)
+    expect(open).not.toHaveBeenCalled()
+    expect(actions.print).not.toHaveBeenCalled()
+    open.mockRestore()
+    await act(async () => { [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save PDF').click() })
+    await flush()
+    expect(actions.save).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^business-directory-\d{4}-\d{2}-\d{2}\.pdf$/))
   })
 
   it('a business added from the map is saved as external with its OpenStreetMap reference', async () => {

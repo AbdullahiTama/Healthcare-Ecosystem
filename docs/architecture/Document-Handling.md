@@ -1,6 +1,6 @@
 # Document handling: preview first, then Print, Save PDF or Share (Part D)
 
-Platform Development Update, Part D, items 13 and 14. Status: **D1 released** (2026-12-14, commit 55180b2; no migration). **D2a released** (2026-12-14: skincare consultation, ADR documents; no migration). **D2b being built.**
+Platform Development Update, Part D, items 13 and 14. Status: **D1 released** (2026-12-14, commit 55180b2; no migration). **D2a released** (2026-12-14: skincare consultation, ADR documents; no migration). **D2b released** (2026-12-14: lists, statements, sales report, discharge summary; no migration). D3 (CareFind) next.
 
 ## 1. The requirement
 
@@ -195,3 +195,37 @@ audited), `adr/documents.test.js` (escaping of analytics text, empty sections, n
 earlier NAFDAC assertions now run on the documents), `AdrReportsList.document.test.jsx` and `AdrReportsAdmin.test.jsx`
 (shown first; recorded on save or print, not on opening), `documents.test.js` (landscape). Mutation checks by hand:
 skincare audit guard, record-on-open, landscape rule — each caught.
+
+### D2b as built (2026-12-14)
+
+The table model gained two options used by every statement and list: `align` (per column, `'right'` for amounts; the
+HTML cell gets `class="r"`, the PDF cell `alignment: 'right'`) and `widths` (PDF column widths). Cells keep their line
+breaks (`white-space: pre-line`), so a second line (who recorded an entry, a territory, a medicine's source) reads as
+it does on screen.
+
+| Document | Builder | Entry point | Notes |
+| --- | --- | --- | --- |
+| Client account statement | `clients/clientStatementExport.js` (`clientStatementDocument`) | Client account, "Print, save or share" | Summary or detailed, as chosen on screen; opening and closing balance rows in the transactions table. |
+| Sales report | `pos/salesReportExport.js` (`salesReportDocument`), landscape | Sales report, "Print, save or share" | The same filtered rows as the screen and the Excel file; the estimate warning when figures are estimated; still no cost, profit or margin. Printing was not audited and is not now (the Excel export keeps its audit row). |
+| Representative statement | `representatives/services/statementExport.js` (`statementDocument`) | Rep statement, "Print, save or share" | Summary or detailed view; who recorded and approved each entry under its description. |
+| Transaction register | same file (`registerDocument`), landscape | Transaction register, "Print, save or share" | Every matching entry (read in chunks, as the spreadsheet), not just the page shown; pending and rejected entries listed, not counted; the "first rows only" warning when the register is capped. A failure to read every entry now shows an alert (it was only logged). |
+| Business directory list | `business-directory/services/exportService.js` (`directoryListDocument`), landscape | Business Directory, "PDF" | `exportRows` makes files only (CSV, Excel, JSON); `buildPrintHtml` and `printAsPdf` are gone. |
+| Facility discovery list | `facility-discovery/export.js` (`facilityListDocument`), landscape | Facility Discovery, "PDF" | Criteria and count in the subject; the source attribution is part of the document. `buildPdfHtml`, `exportToPDF` and the unused `exportWithBackground` are gone. |
+| Admin ledger statement | `lib/carefindhubExports.js` (`ledgerStatementDocument`, `withRunningBalance`) | Admin dashboard, Ledger, "Print, save or share" | The running balance is one function for the screen, the CSV and the document; closing balance stated. `buildStatementHtml` (with its `<script>window.print()</script>`), `openPrintWindow` and the unquoted CSV fallback are gone. The consolidated "Bulk export" CSV now goes through `toCsv` (quoted, formula-like text opens as text). |
+| Discharge summary | `hospital/services/extended.js` (`dischargeSummaryDocument(summary, { admission, brand })`) | Signed discharge summary, "Print, save or share" | The summary row does not name the patient, so the admission supplies patient, visit, ward and bed, admission and discharge dates, destination and attending; the facility comes from the business. Diagnoses, procedures, referrals, follow-up, course, instructions, medicines with decisions and reasons, addenda and corrections, signed by and when. Replaces `window.print()` of the whole app page. |
+
+**Security.** Each list and statement was a raw HTML string in a print window of CareHub's own origin; each is now a
+document whose every value is escaped and shown in a sandboxed frame (no scripts). The admin statement's embedded
+script is gone. Nothing new is stored and no permission changes: each document is built from data the screen already
+holds for that user.
+
+**Tests:** `documents.test.js` (alignment and widths), `clientStatementExport.test.js`, `Clients.account.test.jsx`,
+`salesReportExport.test.js`, `SalesReport.test.jsx`, `ledger.test.js`, `RepStatement.document.test.jsx`,
+`TransactionRegister.paging.test.jsx` (the document holds all 450 entries), `exportService.test.js`,
+`platformMode.test.jsx` (directory PDF), `facility-discovery/export.test.js`, `FacilityDiscovery.document.test.jsx`,
+`carefindhubExports.test.js`, `LedgerUnifiedPanel.document.test.jsx` (statement and the quoted bulk CSV),
+`extended.test.js` and `ExtendedServices.test.jsx` (discharge summary). Each entry point: shown first, nothing printed
+until chosen, Save PDF file name. Mutation checks by hand: the statement view ignored, the discharge summary without
+its admission — each caught. A search for `window.print`, `document.write`, `printAsPdf` and `openPrintWindow` now
+finds only the preview's own print action; the issued hospital result reports are unchanged (above).
+

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { buildCsv, buildJson, buildXlsx, buildPrintHtml, toExportRow, neutraliseFormula, EXPORT_COLUMNS } from '../services/exportService'
+import { buildCsv, buildJson, buildXlsx, directoryListDocument, toExportRow, neutraliseFormula, exportRows, EXPORT_COLUMNS } from '../services/exportService'
+import { renderDocumentHtml } from '../../../lib/documents/html'
 
 const row = toExportRow({
   name: 'Alpha, "The" Pharmacy', address: '12 Rd', state: 'Lagos', phone: '+234 803 111 2222', email: 'a@b.co', website: 'https://a.ng',
@@ -46,9 +47,21 @@ describe('export', () => {
     expect(ws.getRow(2).getCell(1).value).toBe('Alpha, "The" Pharmacy')
   })
 
-  it('PDF/print HTML escapes user text', () => {
-    const html = buildPrintHtml([{ ...row, name: '<script>alert(1)</script>' }], { title: 'T <b>' })
+  it('the list document escapes user text and is laid out landscape', () => {
+    const html = renderDocumentHtml(directoryListDocument([{ ...row, name: '<script>alert(1)</script>' }], { title: 'T <b>' }))
     expect(html).not.toContain('<script>')
     expect(html).toContain('&lt;script&gt;')
+    expect(html).toContain('T &lt;b&gt;')
+    expect(html).toContain('@page{size:A4 landscape')
+  })
+
+  it('the list document names its file by date and says when nothing matches', () => {
+    const doc = directoryListDocument([], { generatedAt: '2026-12-14T10:00:00Z' })
+    expect(doc.fileName).toBe('business-directory-2026-12-14.pdf')
+    expect(doc.blocks.at(-1)).toMatchObject({ type: 'text', text: 'No records match these filters.' })
+  })
+
+  it('exportRows makes files only: the PDF comes from the preview', async () => {
+    await expect(exportRows('pdf', [row])).rejects.toThrow('Unknown export format: pdf')
   })
 })

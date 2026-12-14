@@ -7,7 +7,8 @@ import { FACILITY_CATEGORY } from '../../lib/geo.js'
 import { FACILITY_FILTERS } from '../../lib/places.js'
 import { NIGERIA_STATES, getLgasForState, normalizeState } from '../../lib/nigeriaGeo.js'
 import { discoverFacilities, VERIFICATION_LEVEL, FACILITY_SOURCE } from '../../lib/facilityDiscovery.js'
-import { downloadCSV, exportToPDF, createExportJob } from './export.js'
+import { downloadCSV, facilityListDocument, createExportJob } from './export.js'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray200, gray100, border, success, successBg, warning, warningBg, info, infoBg, bg, danger } = theme
 
@@ -50,7 +51,8 @@ const SORT_OPTIONS = [
   { value: 'updated', label: 'Updated' },
 ]
 
-export default function FacilityDiscovery({ brand }) {
+// documentActions: the list preview's PDF and device actions (tests replace them).
+export default function FacilityDiscovery({ brand, documentActions }) {
   const { msg, type, show: showToast } = useToast()
   const [mode, setMode] = useState('state')
   const [stateSel, setStateSel] = useState('')
@@ -72,6 +74,7 @@ export default function FacilityDiscovery({ brand }) {
   const [error, setError] = useState(null)
   const [unavailable, setUnavailable] = useState([])
   const [exporting, setExporting] = useState(false)
+  const [preview, setPreview] = useState(null)
   const [exportProgress, setExportProgress] = useState(null)
   const searchIdRef = useRef(0)
 
@@ -162,13 +165,12 @@ export default function FacilityDiscovery({ brand }) {
       if (total > 1000) {
         // Large as background job with progress
         await createExportJob(facilities, filters, function (prog) { setExportProgress(prog) })
-        if (format === 'pdf') exportToPDF(facilities, filters)
-        else downloadCSV(facilities, filters)
-        showToast('Export complete (' + total + ' rows)', { type: 'success' })
-      } else {
-        if (format === 'pdf') exportToPDF(facilities, filters)
-        else downloadCSV(facilities, filters)
-        showToast('Exported ' + facilities.length + ' rows', { type: 'success' })
+      }
+      // PDF: the list is shown in full first; printing, saving and sharing are chosen in the preview.
+      if (format === 'pdf') setPreview(facilityListDocument(facilities, filters, { brand }))
+      else {
+        downloadCSV(facilities, filters)
+        showToast(total > 1000 ? 'Export complete (' + total + ' rows)' : 'Exported ' + facilities.length + ' rows', { type: 'success' })
       }
     } catch (e) {
       showToast('Export failed: ' + e.message, { type: 'error' })
@@ -182,6 +184,7 @@ export default function FacilityDiscovery({ brand }) {
 
   return (
     <>
+      {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)} />}
       <PageHeader
         title="Facility Discovery"
         description="Find health facilities across Nigeria by state, local government area, city or nationwide, including businesses in the CareHub directory. Results from every source are merged, duplicates removed and ranked."
@@ -307,7 +310,7 @@ export default function FacilityDiscovery({ brand }) {
             </button>
             <button onClick={() => handleExport('pdf')} disabled={exporting || facilities.length === 0}
               style={{ border: `1px solid ${tealDeep}`, background: tealMist, color: tealDeep, borderRadius: '8px', padding: '9px 14px', fontSize: '12px', fontWeight: '700', cursor: facilities.length===0||exporting?'not-allowed':'pointer', opacity: facilities.length===0||exporting?0.5:1, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-              <Download size={14} /> PDF
+              <Download size={14} aria-hidden='true' /> PDF
             </button>
           </div>
           {gps && <div style={{ fontSize: '11px', color: gray500, marginTop: '8px' }}>GPS: {gps.lat.toFixed(5)}, {gps.lng.toFixed(5)}</div>}

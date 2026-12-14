@@ -69,3 +69,24 @@ describe('safe CSV for admin exports', async () => {
     expect(fileSlug('')).toBe('record')
   })
 })
+
+describe('ledger statement document', async () => {
+  const { ledgerStatementDocument, withRunningBalance } = await import('../carefindhubExports.js')
+  const { renderDocumentHtml } = await import('../documents/html.js')
+  const lines = [{ date: '2026-01-01', description: 'Sale <b>', type: 'wallet', amount: 100 }, { date: '2026-01-02', description: 'Payout', type: 'payout', amount: -30 }]
+
+  it('keeps the running balance in one place', () => {
+    expect(withRunningBalance(lines).map((l) => l.balance)).toEqual([100, 70])
+    expect(withRunningBalance(null)).toEqual([])
+  })
+  it('draws every line with its balance and the closing balance, escaped, with no script', () => {
+    const doc = ledgerStatementDocument({ type: 'business', name: 'Acme <Ltd>' }, lines, { generatedAt: '2026-12-14T10:00:00Z' })
+    expect(doc.fileName).toBe('statement-acme-ltd-2026-12-14.pdf')
+    const html = renderDocumentHtml(doc)
+    for (const t of ['Acme &lt;Ltd&gt;', 'Sale &lt;b&gt;', '100.00', '-30.00', 'Closing balance: 70.00']) expect(html).toContain(t)
+    expect(html).not.toContain('<script')
+  })
+  it('says when there are no transactions', () => {
+    expect(renderDocumentHtml(ledgerStatementDocument({ type: 'agent', full_name: 'Bola' }, []))).toContain('No transactions.')
+  })
+})

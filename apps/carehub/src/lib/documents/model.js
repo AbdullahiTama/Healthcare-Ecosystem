@@ -17,7 +17,9 @@
 //     { type: 'heading', text }                              a part of the document (Consultations)
 //     { type: 'record', title, meta }                        one record within it (date and kind; who and when)
 //     { type: 'fields', title, rows: [[label, value]] }      label and value rows; empty values are left out
-//     { type: 'table', title, head: [..], rows: [[..]] }     a table; a row with only empty cells is left out
+//     { type: 'table', title, head: [..], rows: [[..]], align, widths }   a table; a row with only empty cells is left out;
+//                                                            align: per column 'left' | 'right' (amounts); widths: PDF
+//                                                            column widths (pdfmake: '*', 'auto' or points), else equal
 //     { type: 'text', text, tone }                           a paragraph; tone 'muted' | 'warning' | undefined
 //     { type: 'signatures', items: [{ label, image, name, date }] }   drawn signatures (PNG or JPEG data URLs only)
 //   ],

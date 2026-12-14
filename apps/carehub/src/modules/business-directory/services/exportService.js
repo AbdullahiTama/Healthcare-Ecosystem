@@ -1,8 +1,9 @@
 // ── BusinessExportService ─────────────────────────────────────────────────────
-// CSV, Excel, JSON and PDF (browser print-to-PDF, matching the project's other
-// document.write print templates) for directory rows / discovery results.
+// CSV, Excel and JSON files, and the directory list document (lib/documents/model.js), for directory rows and
+// discovery results. The document is shown in full first, then printed, saved as a PDF or shared (Part D,
+// docs/architecture/Document-Handling.md).
 
-import { esc } from '../../../lib/escape'
+import { brandHeader, pdfFileName } from '../../../lib/documents/model'
 import { formatDistance } from './distance'
 
 export const EXPORT_COLUMNS = [
@@ -85,17 +86,26 @@ export async function buildXlsx(rows, columns = EXPORT_COLUMNS, { sheetName = 'B
   return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 }
 
-export function buildPrintHtml(rows, { title = 'Business Directory Export', subtitle = '' } = {}) {
-  const cols = ['name', 'category', 'address', 'phone', 'email', 'website', 'distance', 'verification']
-  const heads = { name: 'Business', category: 'Category', address: 'Address', phone: 'Phone', email: 'Email', website: 'Website', distance: 'Distance', verification: 'Status' }
-  const cell = (r, k) => (k === 'distance' ? esc(r.distance === '' ? '' : formatDistance(Number(r.distance))) : esc(r[k]))
-  return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' +
-    'body{font-family:Arial,sans-serif;font-size:11px;color:#182722;margin:24px}h1{font-size:16px;margin:0 0 4px}p{margin:0 0 12px;color:#5B6B63}' +
-    'table{border-collapse:collapse;width:100%}th,td{border:1px solid #d6d3c8;padding:5px 6px;text-align:left;vertical-align:top}th{background:#E3EEE8}' +
-    '</style></head><body><h1>' + esc(title) + '</h1><p>' + esc(subtitle) + ' · ' + rows.length + ' record(s) · ' + esc(new Date().toLocaleString('en-NG')) + '</p>' +
-    '<table><thead><tr>' + cols.map((k) => '<th>' + heads[k] + '</th>').join('') + '</tr></thead><tbody>' +
-    rows.map((r) => '<tr>' + cols.map((k) => '<td>' + cell(r, k) + '</td>').join('') + '</tr>').join('') +
-    '</tbody></table></body></html>'
+// The list as a document: the columns a reader needs on paper (coordinates and data source stay in the files),
+// laid out landscape so the address and contact columns keep their width.
+const LIST_COLUMNS = [['name', 'Business'], ['category', 'Category'], ['address', 'Address'], ['phone', 'Phone'], ['email', 'Email'],
+  ['website', 'Website'], ['distance', 'Distance'], ['verification', 'Status']]
+
+export function directoryListDocument(rows, { title = 'Business Directory', brand = null, baseName = 'business-directory', generatedAt = new Date().toISOString() } = {}) {
+  const cell = (r, k) => (k === 'distance' ? (r.distance === '' || r.distance == null ? '' : formatDistance(Number(r.distance))) : r[k])
+  return {
+    title,
+    fileName: pdfFileName(baseName, generatedAt.slice(0, 10)),
+    orientation: 'landscape',
+    brand: brandHeader(brand),
+    subject: [['Records', rows.length.toLocaleString()]],
+    generatedAt,
+    blocks: [
+      { type: 'table', head: LIST_COLUMNS.map(([, h]) => h), rows: rows.map((r) => LIST_COLUMNS.map(([k]) => cell(r, k))),
+        align: LIST_COLUMNS.map(([k]) => (k === 'distance' ? 'right' : 'left')), widths: LIST_COLUMNS.map(([k]) => (k === 'name' || k === 'address' ? '*' : 'auto')) },
+      rows.length ? null : { type: 'text', tone: 'muted', text: 'No records match these filters.' },
+    ].filter(Boolean),
+  }
 }
 
 /** Trigger a browser download for a string or Blob. */
@@ -111,21 +121,11 @@ export function downloadBlob(content, fileName, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** Open the print dialog (user picks "Save as PDF"). */
-export function printAsPdf(html) {
-  const w = window.open('', '_blank')
-  if (!w) throw new Error('Pop-up blocked. Allow pop-ups for this site to export PDF.')
-  w.document.write(html)
-  w.document.close()
-  w.focus()
-  setTimeout(() => w.print(), 300)
-}
-
-export async function exportRows(format, rows, { baseName = 'businesses', title, subtitle, columns = EXPORT_COLUMNS } = {}) {
+// Files only: the PDF is made from directoryListDocument in the document preview.
+export async function exportRows(format, rows, { baseName = 'businesses', columns = EXPORT_COLUMNS } = {}) {
   const stamp = new Date().toISOString().slice(0, 10)
   if (format === 'csv') downloadBlob(buildCsv(rows, columns), `${baseName}-${stamp}.csv`, 'text/csv;charset=utf-8')
   else if (format === 'json') downloadBlob(buildJson(rows), `${baseName}-${stamp}.json`, 'application/json')
   else if (format === 'xlsx') downloadBlob(await buildXlsx(rows, columns), `${baseName}-${stamp}.xlsx`)
-  else if (format === 'pdf') printAsPdf(buildPrintHtml(rows, { title, subtitle }))
   else throw new Error('Unknown export format: ' + format)
 }

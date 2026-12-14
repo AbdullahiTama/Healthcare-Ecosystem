@@ -15,6 +15,9 @@ const thinRows = {
   paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 3, paddingBottom: () => 3,
 }
 
+// A column's alignment in a table block (amounts right-aligned).
+const align = (b, i) => (b.align?.[i] === 'right' ? 'right' : 'left')
+
 function blockContent(b) {
   switch (b.type) {
     case 'heading':
@@ -36,8 +39,11 @@ function blockContent(b) {
           {
             table: {
               headerRows: b.head.length ? 1 : 0,
-              widths: (b.head.length ? b.head : b.rows[0]).map(() => '*'),
-              body: [...(b.head.length ? [b.head.map((h) => ({ text: h, style: 'th' }))] : []), ...b.rows.map((r) => r.map((c) => ({ text: c })))],
+              widths: (b.head.length ? b.head : b.rows[0]).map((_, i) => b.widths?.[i] || '*'),
+              body: [
+                ...(b.head.length ? [b.head.map((h, i) => ({ text: h, style: 'th', alignment: align(b, i) }))] : []),
+                ...b.rows.map((r) => r.map((c, i) => ({ text: c, alignment: align(b, i) }))),
+              ],
             },
             layout: thinRows,
           },

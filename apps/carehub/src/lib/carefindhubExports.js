@@ -1,3 +1,5 @@
+import { pdfFileName } from './documents/model'
+
 // Business export helpers — spec section 3 Export columns
 // Columns: business name, owner name, owner email, category, state, plan, status, date onboarded
 // Preferred XLSX, CSV acceptable as first pass. This module does CSV now and exposes
@@ -83,37 +85,48 @@ export function downloadCsv(filename, csv) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+// Ledger line items with their running balance, in the order given: the one calculation behind the statement CSV,
+// the statement document and the screen.
+export function withRunningBalance(lineItems) {
+  let balance = 0
+  return (lineItems || []).map((it) => {
+    const amount = Number(it.amount || 0)
+    balance += amount
+    return { ...it, amount, balance }
+  })
+}
+
 // Ledger statement CSV: line items with running balance
 export function toLedgerCsv(entity, lineItems) {
   const headers = ['Date', 'Description', 'Type', 'Amount', 'Balance']
   const lines = [headers.map(escapeCsvValue).join(',')]
-  let bal = 0
-  for (const it of lineItems) {
-    const amt = Number(it.amount || 0)
-    bal += amt
-    lines.push([it.date || '', it.description || '', it.type || '', amt.toFixed(2), bal.toFixed(2)].map(escapeCsvValue).join(','))
+  for (const it of withRunningBalance(lineItems)) {
+    lines.push([it.date || '', it.description || '', it.type || '', it.amount.toFixed(2), it.balance.toFixed(2)].map(escapeCsvValue).join(','))
   }
   return lines.join('\n')
 }
 
-// Build a printable statement HTML for window.open + print (reuse CareHub pattern)
-export function buildStatementHtml(entity, lineItems) {
-  let bal = 0
-  const rows = lineItems.map(it => {
-    const amt = Number(it.amount || 0)
-    bal += amt
-    return `<tr><td>${escapeHtml(it.date || '')}</td><td>${escapeHtml(it.description || '')}</td><td>${escapeHtml(it.type || '')}</td><td style="text-align:right">${amt.toFixed(2)}</td><td style="text-align:right">${bal.toFixed(2)}</td></tr>`
-  }).join('')
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Statement - ${escapeHtml(entity?.name || entity?.email || '')}</title><style>body{font-family:system-ui;padding:24px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #e2e8f0;padding:8px 10px;font-size:13px}th{background:#f1f5f9;text-align:left}h1{font-size:18px;margin:0}p{color:#64748b;font-size:13px}</style></head><body><h1>Statement</h1><p>Entity: ${escapeHtml(entity?.name || entity?.email || entity?.full_name || '')} • Generated ${new Date().toLocaleString('en-NG')}</p><table><thead><tr><th>Date</th><th>Description</th><th>Type</th><th style="text-align:right">Amount</th><th style="text-align:right">Balance</th></tr></thead><tbody>${rows || '<tr><td colspan=5 style="text-align:center;color:#94a3b8">No transactions</td></tr>'}</tbody></table><script>window.print()</script></body></html>`
-}
+const n2 = (n) => Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-function escapeHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') }
-
-export function openPrintWindow(html) {
-  const w = window.open('', '_blank')
-  if (!w) return false
-  w.document.open()
-  w.document.write(html)
-  w.document.close()
-  return true
+// A business's or agent's ledger statement as a document (lib/documents/model.js): shown in full first, then printed,
+// saved as a PDF or shared (Part D, docs/architecture/Document-Handling.md).
+export function ledgerStatementDocument(entity, lineItems, { generatedAt = new Date().toISOString() } = {}) {
+  const name = entity?.name || entity?.full_name || entity?.email || ''
+  const rows = withRunningBalance(lineItems)
+  const closing = rows.length ? rows[rows.length - 1].balance : 0
+  return {
+    title: 'Ledger Statement',
+    fileName: pdfFileName('statement', name || 'entity', generatedAt.slice(0, 10)),
+    brand: { name: 'CareHub platform', details: '', logoUrl: '' },
+    subject: [['Entity', name], ['Type', entity?.type === 'agent' ? 'Agent' : 'Business']],
+    generatedAt,
+    blocks: [
+      { type: 'table', head: ['Date', 'Description', 'Type', 'Amount', 'Balance'], align: ['left', 'left', 'left', 'right', 'right'],
+        widths: ['auto', '*', 'auto', 'auto', 'auto'],
+        rows: rows.map((it) => [it.date || '', it.description || '', it.type || '', n2(it.amount), n2(it.balance)]) },
+      rows.length
+        ? { type: 'text', text: `Closing balance: ${n2(closing)}` }
+        : { type: 'text', tone: 'muted', text: 'No transactions.' },
+    ],
+  }
 }

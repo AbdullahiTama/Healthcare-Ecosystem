@@ -9,9 +9,14 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const ENTRIES = Array.from({ length: 450 }, (_, i) => ({ id: 'e' + i, entry_no: 'RL-' + String(i).padStart(3, '0'), entry_type: 'supply', status: 'posted',
   entry_date: '2026-11-01', debit: 100, credit: 0, representative_name: 'Ada Obi', rep_code: 'REP-001', lines: [] }))
 const repo = vi.hoisted(() => ({ register: vi.fn(), searchProducts: vi.fn(async () => []) }))
-const exp = vi.hoisted(() => ({ printRegister: vi.fn(), exportRegisterXlsx: vi.fn(async () => {}) }))
+const exp = vi.hoisted(() => ({ registerDocument: vi.fn(), exportRegisterXlsx: vi.fn(async () => {}) }))
 vi.mock('../repositories', () => ({ representativesRepository: repo }))
-vi.mock('../services/statementExport', () => exp)
+// The real register document is drawn; only the call is watched.
+vi.mock('../services/statementExport', async (actual) => {
+  const real = await actual()
+  exp.registerDocument.mockImplementation(real.registerDocument)
+  return { ...real, ...exp }
+})
 vi.mock('../useProductSearch', () => ({ useProductSearch: () => ({ results: [], searching: false }) }))
 
 import TransactionRegister from '../TransactionRegister.jsx'
@@ -56,9 +61,17 @@ describe('Transaction Register pages', () => {
   })
 
   it('Print and Spreadsheet cover every matching entry, not just the page', async () => {
-    await act(async () => { btn('Print / PDF').click() })
+    const open = vi.spyOn(window, 'open')
+    await act(async () => { btn('Print, save or share').click() })
     await settle()
-    expect(exp.printRegister.mock.calls[0][0].entries).toHaveLength(450)
+    expect(exp.registerDocument.mock.calls[0][0].entries).toHaveLength(450)
+    // The register is shown in full first (landscape); nothing prints until the user chooses to.
+    const frame = document.body.querySelector('iframe[title="Preview of Representative transactions"]')
+    expect(frame.getAttribute('srcdoc')).toContain('RL-449')
+    expect(frame.getAttribute('srcdoc')).toContain('@page{size:A4 landscape')
+    expect(open).not.toHaveBeenCalled()
+    open.mockRestore()
+    await act(async () => { [...document.body.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Close' || b.textContent.trim() === 'Close')?.click() })
     await act(async () => { btn('Spreadsheet').click() })
     await settle()
     expect(exp.exportRegisterXlsx.mock.calls[0][0].entries).toHaveLength(450)

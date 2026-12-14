@@ -4,7 +4,8 @@ import { theme } from '../../styles/theme'
 import { Card, Loading, Empty, ErrorState, Inp, GhostBtn, TealBtn, Modal, Pill } from '../../components/ui'
 import { representativesRepository } from './repositories'
 import { defaultPeriod, validPeriod, summaryRows, detailRows, positionText, money, entryTypeLabel, repLedgerError } from './services/ledger'
-import { exportStatementXlsx, printStatement } from './services/statementExport'
+import { exportStatementXlsx, statementDocument } from './services/statementExport'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 
 const { navy, gray500, gray600, border, danger, tealDeep } = theme
 const log = (what, e) => console.error(`[representatives] statement ${what}:`, e)
@@ -12,7 +13,8 @@ const log = (what, e) => console.error(`[representatives] statement ${what}:`, e
 // The Representative Account Statement: opening balance brought forward, every posted entry in the period with a
 // running balance, and the closing balance carried forward. Summary and Detailed are two views of the same result.
 // A representative sees their own; ledger viewers see anyone's; managers may reverse an entry from here.
-export default function RepStatement({ repId, title, onBack, canManage = false, showToast }) {
+// documentActions: the statement preview's PDF and device actions (tests replace them).
+export default function RepStatement({ repId, title, onBack, canManage = false, showToast, documentActions }) {
   const [period, setPeriod] = useState(defaultPeriod)
   const [view, setView] = useState('detailed')
   const [state, setState] = useState({ status: 'loading', statement: null, error: '' })
@@ -20,6 +22,7 @@ export default function RepStatement({ repId, title, onBack, canManage = false, 
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState('')
+  const [preview, setPreview] = useState(null)
   const reverseKey = useRef(null)
 
   const load = useCallback(async () => {
@@ -42,8 +45,9 @@ export default function RepStatement({ repId, title, onBack, canManage = false, 
   async function exportXlsx() {
     try { await exportStatementXlsx(st, { view }) } catch (e) { log('export', e); showToast?.('The spreadsheet could not be created. Please try again.', { type: 'error' }) }
   }
-  function print() {
-    try { printStatement(st, { view }) } catch (e) { log('print', e); showToast?.(e.message || 'Could not open the print view.', { type: 'error' }) }
+  // The statement is shown in full first; printing, saving as a PDF and sharing are chosen in the preview.
+  function showDocument() {
+    try { setPreview(statementDocument(st, { view })) } catch (e) { log('document', e); showToast?.('The statement could not be prepared. Please try again.', { type: 'error' }) }
   }
   function openReverse(entry) { setReversing(entry); setReason(''); setFormError(''); reverseKey.current = representativesRepository.newRequestKey() }
   async function reverse() {
@@ -66,10 +70,11 @@ export default function RepStatement({ repId, title, onBack, canManage = false, 
 
   return (
     <div>
+      {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)} />}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
         {onBack && <GhostBtn onClick={onBack} aria-label='Back to representatives'><ArrowLeft size={14} aria-hidden='true' /> Back</GhostBtn>}
         <h2 style={{ margin: 0, fontSize: '18px', color: navy, flex: '1 1 auto' }}>{title || 'Account statement'}</h2>
-        <GhostBtn onClick={print} disabled={!st}><Printer size={14} aria-hidden='true' /> Print / PDF</GhostBtn>
+        <GhostBtn onClick={showDocument} disabled={!st}><Printer size={14} aria-hidden='true' /> Print, save or share</GhostBtn>
         <GhostBtn onClick={exportXlsx} disabled={!st}><FileSpreadsheet size={14} aria-hidden='true' /> Spreadsheet</GhostBtn>
       </div>
 

@@ -25,7 +25,8 @@ import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { Command } from 'cmdk'
 import commandScore from 'command-score'
 import { PLATFORM_PERMISSIONS, PLATFORM_NAV, normalizePlatformPermissions, navCatalogueFor, buildPlatformPermissions } from '../../lib/platformPermissions'
-import { downloadCsv, buildStatementHtml, openPrintWindow, toCsv, recordToCsv, exportStamp, fileSlug } from '../../lib/carefindhubExports'
+import { downloadCsv, ledgerStatementDocument, withRunningBalance, toCsv, recordToCsv, exportStamp, fileSlug } from '../../lib/carefindhubExports'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 import RecordFields, { flattenSections } from './shared/RecordFields'
 import { useAuditedExport } from './shared/AuditedExport'
 import { businessSections, BUSINESS_FULL_EXPORT_COLUMNS } from './businesses/businessRecord'
@@ -1053,8 +1054,10 @@ function TeamPlatformPanel() {
 }
 
 // ── Ledger (spec §7) ──────────────────────────────────────────────────────
-function LedgerUnifiedPanel() {
+// documentActions: the statement preview's PDF and device actions (tests replace them).
+export function LedgerUnifiedPanel({ documentActions } = {}) {
   const { msg, type, show: showToast } = useToast()
+  const [preview, setPreview] = useState(null)
   const [query, setQuery] = useState('')
   const [businesses, setBusinesses] = useState([])
   const [agents, setAgents] = useState([])
@@ -1083,26 +1086,21 @@ function LedgerUnifiedPanel() {
     } catch(e){ showToast(e.message,{type:'error'}) }
     setLoading(false)
   }
+  // The statement is shown in full first; printing, saving as a PDF and sharing are chosen in the preview.
   const exportSingle = () => {
     if (!selected) return
-    const html = buildStatementHtml(selected, lines)
-    const ok = openPrintWindow(html)
-    if (!ok) {
-      const csv = `Statement for ${selected.name}\nDate,Description,Type,Amount,Balance\n` + lines.map((it,i)=> {
-        let bal=0; for(let j=0;j<=i;j++) bal+=Number(lines[j].amount||0)
-        return `${it.date},${it.description},${it.type},${it.amount},${bal}`
-      }).join('\n')
-      downloadCsv(`statement_${selected.name}_${new Date().toISOString().slice(0,10)}.csv`, csv)
-    }
-    showToast('Statement opened (PDF print).',{type:'info'})
+    try { setPreview(ledgerStatementDocument(selected, lines)) } catch (e) { console.error('[admin] ledger statement:', e); showToast('The statement could not be prepared. Please try again.', { type: 'error' }) }
   }
+  // Names and descriptions are typed by businesses, so the consolidated file goes through toCsv (quoted, and a cell
+  // that starts like a formula opens as text).
   const exportBulk = async () => {
-    let csv = 'Entity,Date,Description,Type,Amount\n'
+    const rows = []
     for (const b of (Array.isArray(businesses)?businesses:[]).slice(0,5)) {
       const l = await getLedgerForEntity({type:'business',id:b.id}).catch(()=>[])
-      for (const it of (l||[])) csv += `${b.name},${it.date},${it.description},${it.type},${it.amount}\n`
+      for (const it of (l||[])) rows.push({ entity: b.name, ...it })
     }
-    downloadCsv(`ledger_bulk_${new Date().toISOString().slice(0,10)}.csv`, csv)
+    const csv = toCsv([{ label: 'Entity', key: 'entity' }, { label: 'Date', key: 'date' }, { label: 'Description', key: 'description' }, { label: 'Type', key: 'type' }, { label: 'Amount', key: 'amount' }], rows)
+    downloadCsv(`ledger_bulk_${exportStamp()}.csv`, csv)
     showToast('Bulk exported (consolidated).',{type:'info'})
   }
   return (
@@ -1136,20 +1134,21 @@ function LedgerUnifiedPanel() {
         <Card style={{ padding:16, background: 'var(--panel)', border: '1px solid var(--border)' }}>
           <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:8 }}>
             <div style={{ fontWeight:800, color: 'var(--fg)' }}>Statement for {selected.name} ({selected.type})</div>
-            <GhostBtn onClick={exportSingle}><FileText size={13} style={{ marginRight:6 }} />Export single (PDF print)</GhostBtn>
+            <GhostBtn onClick={exportSingle}><FileText size={13} aria-hidden='true' style={{ marginRight:6 }} />Print, save or share</GhostBtn>
           </div>
           {loading ? <Loading /> : lines.length===0 ? <div style={{ fontSize:12, color: 'var(--muted)', padding:12, textAlign:'center' }}>No transactions. The underlying financial sources are authoritative.</div> : (
             <div style={{ overflowX:'auto', marginTop:10 }}>
               <table style={{ width:'100%', borderCollapse:'collapse', fontSize:13 }}>
                 <thead><tr style={{ background: 'var(--hairline)' }}><th style={{ textAlign:'left', padding:'8px', border:'1px solid var(--border)', color: 'var(--muted)' }}>Date</th><th style={{ textAlign:'left', padding:'8px', border:'1px solid var(--border)', color: 'var(--muted)' }}>Description</th><th style={{ padding:'8px', border:'1px solid var(--border)', color: 'var(--muted)' }}>Type</th><th style={{ textAlign:'right', padding:'8px', border:'1px solid var(--border)', color: 'var(--muted)' }}>Amount</th><th style={{ textAlign:'right', padding:'8px', border:'1px solid var(--border)', color: 'var(--muted)' }}>Balance</th></tr></thead>
                 <tbody>
-                  {(() => { let bal=0; return lines.map((it,i)=>{ bal+=Number(it.amount||0); return <tr key={i}><td style={{ padding:'8px', border:'1px solid var(--border)', color: 'var(--fg)' }}>{it.date}</td><td style={{ padding:'8px', border:'1px solid var(--border)', color: 'var(--fg)' }}>{it.description}</td><td style={{ padding:'8px', border:'1px solid var(--border)', textAlign:'center' }}><Pill label={it.type} type="gray" /></td><td style={{ padding:'8px', border:'1px solid var(--border)', textAlign:'right', color: 'var(--fg)', fontFamily: 'var(--font-mono)' }}>{fmt(it.amount)}</td><td style={{ padding:'8px', border:'1px solid var(--border)', textAlign:'right', fontWeight:700, color: 'var(--fg)', fontFamily: 'var(--font-mono)' }}>{fmt(bal)}</td></tr> }) })()}
+                  {withRunningBalance(lines).map((it,i)=> <tr key={i}><td style={{ padding:'8px', border:'1px solid var(--border)', color: 'var(--fg)' }}>{it.date}</td><td style={{ padding:'8px', border:'1px solid var(--border)', color: 'var(--fg)' }}>{it.description}</td><td style={{ padding:'8px', border:'1px solid var(--border)', textAlign:'center' }}><Pill label={it.type} type="gray" /></td><td style={{ padding:'8px', border:'1px solid var(--border)', textAlign:'right', color: 'var(--fg)', fontFamily: 'var(--font-mono)' }}>{fmt(it.amount)}</td><td style={{ padding:'8px', border:'1px solid var(--border)', textAlign:'right', fontWeight:700, color: 'var(--fg)', fontFamily: 'var(--font-mono)' }}>{fmt(it.balance)}</td></tr>)}
                 </tbody>
               </table>
             </div>
           )}
         </Card>
       )}
+      {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)} />}
       <Toast msg={msg} type={type} />
     </div>
   )

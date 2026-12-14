@@ -19,14 +19,14 @@ import DischargeSummary from './DischargeSummary'
 // no clinical content; every action is decided again by the database.
 // docs/architecture/Hospital-Extended-Services.md
 
-export default function InpatientWorkspace({ businessId, modules = [], isOwner = false, repository = hospitalRepository }) {
+export default function InpatientWorkspace({ businessId, brand, modules = [], isOwner = false, repository = hospitalRepository }) {
   const tabs = inpatientTabs(modules)
   const [tab, setTab] = useState(tabs[0]?.key || 'patients')
   const [open, setOpen] = useState(null)
   const toast = useToast()
   const notify = (m, o) => toast.show(m, o)
   if (!tabs.length) return <Empty message='Wards & Inpatients is for reception, nursing and doctors of a hospital with inpatient services.' />
-  const props = { businessId, modules, isOwner, repository, notify }
+  const props = { businessId, brand, modules, isOwner, repository, notify }
   return (
     <div>
       <h1 style={{ fontSize: 20, fontWeight: 900, color: theme.navy, margin: 0 }}>Wards &amp; Inpatients</h1>
@@ -219,7 +219,7 @@ function BedBoard({ businessId, modules, repository, notify, onOpen }) {
   )
 }
 
-function AdmissionDetail({ admissionId, onBack, businessId, modules, isOwner, repository, notify }) {
+function AdmissionDetail({ admissionId, onBack, businessId, brand, modules, isOwner, repository, notify }) {
   const adm = useLoad(() => repository.admission(admissionId), admissionId, { label: 'Admission' })
   const [panel, setPanel] = useState('')
   const a = adm.data
@@ -257,7 +257,7 @@ function AdmissionDetail({ admissionId, onBack, businessId, modules, isOwner, re
             <ActionForm kind={panel} a={a} businessId={businessId} repository={repository} notify={notify} onDone={refresh} onCancel={() => setPanel('')} />
           )}
           {panel === 'chart' && <MedicationChart admissionId={a.id} repository={repository} notify={notify} />}
-          {panel === 'summary' && <DischargeSummary admissionId={a.id} modules={modules} repository={repository} notify={notify} onChange={adm.reload} />}
+          {panel === 'summary' && <DischargeSummary admissionId={a.id} admission={a} brand={brand} modules={modules} repository={repository} notify={notify} onChange={adm.reload} />}
           <Card style={{ padding: 16 }}>
             <h2 style={{ ...sectionTitle, margin: 0 }}>Beds and transfers</h2>
             {(a.beds || []).length === 0 && (a.transfers || []).length === 0 && <div style={muted}>No bed allocated yet.</div>}

@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import ExcelJS from 'exceljs'
-import { buildSalesReportXlsx, buildSalesReportHtml, summaryLines } from './salesReportExport'
+import { buildSalesReportXlsx, salesReportDocument, summaryLines } from './salesReportExport'
+import { renderDocumentHtml } from '../../lib/documents/html'
+
+// The report document as the preview and the printer see it.
+const buildSalesReportHtml = (input) => renderDocumentHtml(salesReportDocument(input))
 
 const summary = {
   totalSales: 105000, discounts: 200, transactions: 3, outstanding: 30000, credit: { count: 1, amount: 30000 },
@@ -63,6 +67,12 @@ describe('buildSalesReportHtml', () => {
   })
   it('flags estimated money figures', () => {
     expect(buildSalesReportHtml({ rows, summary: { ...summary, estimated: true }, meta })).toMatch(/estimated/i)
+  })
+  it('is a landscape document named after the business and the day', () => {
+    const doc = salesReportDocument({ rows, summary, meta })
+    expect(doc.orientation).toBe('landscape')
+    expect(doc.fileName).toBe('sales-report-ada-pharmacy-2026-10-21.pdf')
+    expect(html).toContain('<td class="r">₦100,000</td>')
   })
   it('has an explicit empty state', () => {
     expect(buildSalesReportHtml({ rows: [], summary, meta })).toContain('No sales match')

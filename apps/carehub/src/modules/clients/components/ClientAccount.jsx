@@ -5,7 +5,8 @@ import { useClientAccount } from '../../../hooks/queries'
 import { fmt, todayDate } from '../../../lib/utils'
 import { theme } from '../../../styles/theme'
 import { buildClientLedger, clientStatement, accountSummary, summaryLines } from '../clientLedger'
-import { exportClientStatementXlsx, printClientStatement, periodText } from '../clientStatementExport'
+import { exportClientStatementXlsx, clientStatementDocument, periodText } from '../clientStatementExport'
+import DocumentPreview from '../../../components/documents/DocumentPreview'
 import { Pager, pageWindow, PAGE_SIZE_OPTIONS } from '@care-ecosystem/design-system/components/ui'
 
 const { navy, gray400, gray500, gray600, gray100, border, danger, dangerBg, success, tealDeep, tealMist, warning, warningBg, bg } = theme
@@ -31,11 +32,14 @@ function presets(today) {
 // returns and recorded debts (clientLedger.js); quotations are proposals and never appear here. `position` is the
 // client's position from the open debts (clientPositions), used to check the account agrees with Debt Management.
 // Docs: docs/architecture/Client-Account.md.
-export default function ClientAccount({ brand, client, position, canExport, showToast }) {
+// documentActions: the statement preview's PDF and device actions (tests replace them).
+export default function ClientAccount({ brand, client, position, canExport, showToast, documentActions }) {
   const q = useClientAccount(client?.id, brand?.id)
   const today = todayDate()
   const [range, setRange] = useState({ preset: 'all', from: '', to: '' })
   const [view, setView] = useState('detailed')
+  // The statement shown in full before it is printed, saved or shared (Part D).
+  const [preview, setPreview] = useState(null)
   // The page shown and its rows per page (Pager: 25, 50, 100, 200, a custom number or All; owner review 2026-12-01).
   const [listPage, setListPage] = useState(0)
   const [listSize, setListSize] = useState(PAGE)
@@ -66,13 +70,17 @@ export default function ClientAccount({ brand, client, position, canExport, show
     }
   }
   function print() {
-    try { printClientStatement(st, who) } catch (e) { showToast?.(e?.message || 'Could not open the statement for printing.', { type: 'error' }) }
+    try { setPreview(clientStatementDocument(st, who)) } catch (e) {
+      console.error('[clients] statement document failed:', e)
+      showToast?.('Could not prepare the statement. Please try again.', { type: 'error' })
+    }
   }
   const setPreset = (key) => { const p = presets(today).find(([k]) => k === key); setRange({ preset: key, from: p[2], to: p[3] }); setListPage(0) }
   const statusTone = summary.status.status === 'owes' ? { bg: dangerBg, fg: danger } : summary.status.status === 'credit' ? { bg: tealMist, fg: tealDeep } : { bg, fg: success }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)} />}
       {/* A. Financial summary */}
       <section aria-label='Financial summary'>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 8 }}>
@@ -134,7 +142,7 @@ export default function ClientAccount({ brand, client, position, canExport, show
             {canExport && !rangeError && (
               <div style={{ display: 'flex', gap: 6 }}>
                 <GhostBtn onClick={exportXlsx} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '6px 11px' }}><FileSpreadsheet size={13} aria-hidden='true' /> Excel</GhostBtn>
-                <GhostBtn onClick={print} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '6px 11px' }}><Printer size={13} aria-hidden='true' /> PDF / Print</GhostBtn>
+                <GhostBtn onClick={print} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '6px 11px' }}><Printer size={13} aria-hidden='true' /> Print, save or share</GhostBtn>
               </div>
             )}
           </div>

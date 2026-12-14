@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { toLines, positiveAmount, positionText, summaryRows, detailRows, describeEntry, validPeriod, defaultPeriod, repLedgerError, stockPlan, auditTrail, registerRows, registerFilterText } from '../services/ledger'
-import { buildStatementHtml, buildRegisterHtml } from '../services/statementExport'
+import { statementDocument, registerDocument } from '../services/statementExport'
+import { renderDocumentHtml } from '../../../lib/documents/html'
+
+const buildStatementHtml = (st, opts) => renderDocumentHtml(statementDocument(st, opts))
+const buildRegisterHtml = (reg, company) => renderDocumentHtml(registerDocument(reg, company))
 
 const P = (id, name) => ({ id, name })
 const STATEMENT = {
@@ -73,7 +77,9 @@ describe('statement views', () => {
     expect(html).toContain('Closing balance carried forward')
     expect(html).toContain('Amoxil &lt;500&gt;')
     expect(html).not.toContain('Amoxil <500>')
-    expect(buildStatementHtml(STATEMENT, { view: 'summary' })).not.toContain('<h2>Transactions</h2>')
+    expect(buildStatementHtml(STATEMENT)).toContain('<h3>Transactions</h3>')
+    expect(buildStatementHtml(STATEMENT, { view: 'summary' })).not.toContain('<h3>Transactions</h3>')
+    expect(statementDocument(STATEMENT).fileName).toBe('rep-statement-rep-001-2026-11-01-2026-11-30.pdf')
   })
 })
 
@@ -138,6 +144,9 @@ describe('the transaction register and its audit trail', () => {
     expect(html).not.toContain('Lagos <Mainland>')
     expect(html).toContain('Total of 2 posted entries (0 awaiting approval and 1 rejected are listed but not counted)')
     expect(html).toContain('Rejected by Mrs Owner (Wrong rep)')
+    expect(html).toContain('@page{size:A4 landscape')
+    expect(registerDocument(REGISTER, 'Zenith').fileName).toBe('representative-transactions-2026-11-01-2026-11-30.pdf')
+    expect(buildRegisterHtml({ ...REGISTER, has_more: true }, 'Z')).toContain('Only the first rows are included')
   })
   it('statement rows carry who recorded and approved each entry', () => {
     const rows = detailRows({ entries: [{ ...STATEMENT.entries[0], created_by_name: 'Musa', decided_by_name: 'Mrs Owner' }, { ...STATEMENT.entries[1], created_by_name: 'Musa', decided_by_name: 'Musa' }] })

@@ -135,6 +135,21 @@ describe('SalesReport page', () => {
     expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Sales2'])
   })
 
+  it('Print, save or share shows the report first (landscape, the filtered sales); nothing prints until chosen', async () => {
+    state.query = loaded()
+    const open = vi.spyOn(window, 'open')
+    const host = await render()
+    await act(async () => { [...host.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Print, save or share').click() })
+    // (The selector engine mishandles '&' in an attribute value, so the frame is found by its title.)
+    const frame = [...document.body.querySelectorAll('iframe')].find((f) => f.title === 'Preview of Sales & Accounts Report')
+    expect(frame.getAttribute('sandbox')).toBe('')
+    const html = frame.getAttribute('srcdoc')
+    for (const t of ['Ada Pharmacy', 'TXN-1', 'TXN-2', 'Bola', '@page{size:A4 landscape']) expect(html).toContain(t)
+    expect(html.slice(html.indexOf('</style>'))).not.toMatch(/\b(cost|profit|margin)\b/i)
+    expect(open).not.toHaveBeenCalled()
+    open.mockRestore()
+  })
+
   it('no profit or cost figure appears anywhere on the page', async () => {
     state.query = loaded()
     const host = await render()

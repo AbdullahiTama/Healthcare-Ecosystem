@@ -25,7 +25,8 @@ export const DOCUMENT_STYLE =
   '.sec{margin-top:8px;break-inside:avoid;page-break-inside:avoid}' +
   '.sec h3{font-size:10.5px;text-transform:uppercase;letter-spacing:0.5px;color:#64748b;background:#f1f5f9;padding:6px 10px;margin:0;border-radius:6px}' +
   'table{width:100%;border-collapse:collapse;font-size:12.5px}' +
-  'td,th{padding:5px 10px;border-bottom:1px solid #e2e8f0;vertical-align:top;text-align:left}' +
+  'td,th{padding:5px 10px;border-bottom:1px solid #e2e8f0;vertical-align:top;text-align:left;white-space:pre-line}' +
+  'td.r,th.r{text-align:right;white-space:nowrap}' +
   'th{font-size:11px;color:#475569;background:#f8fafc}' +
   'td.k{width:38%;color:#64748b;font-weight:700}' +
   'p.text{margin:8px 0}' +
@@ -43,6 +44,9 @@ export const DOCUMENT_STYLE =
 // A wide document (a list with many columns): the page turns, on screen and on paper.
 export const LANDSCAPE_STYLE = 'body{max-width:1100px}table{font-size:11.5px}td,th{padding:4px 6px}@page{size:A4 landscape;margin:12mm}'
 
+// A right-aligned column (amounts) of a table block.
+const alignClass = (b, i) => (b.align?.[i] === 'right' ? ' class="r"' : '')
+
 const safeLogo = (url) => (typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '')
 
 function blockHtml(b) {
@@ -56,8 +60,8 @@ function blockHtml(b) {
         b.rows.map(([l, v]) => '<tr><td class="k">' + esc(l) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table></div>'
     case 'table':
       return '<div class="sec">' + (b.title ? '<h3>' + esc(b.title) + '</h3>' : '') + '<table>' +
-        (b.head.length ? '<thead><tr>' + b.head.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead>' : '') +
-        '<tbody>' + b.rows.map((r) => '<tr>' + r.map((c) => '<td>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>'
+        (b.head.length ? '<thead><tr>' + b.head.map((h, i) => '<th' + alignClass(b, i) + '>' + esc(h) + '</th>').join('') + '</tr></thead>' : '') +
+        '<tbody>' + b.rows.map((r) => '<tr>' + r.map((c, i) => '<td' + alignClass(b, i) + '>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>'
     case 'text':
       return '<p class="text' + (b.tone === 'muted' || b.tone === 'warning' ? ' ' + b.tone : '') + '">' + esc(valueText(b.text)) + '</p>'
     case 'signatures':

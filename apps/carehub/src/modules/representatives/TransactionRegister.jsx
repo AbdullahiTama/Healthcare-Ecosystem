@@ -5,7 +5,8 @@ import { Card, Loading, Empty, ErrorState, Inp, Sel, GhostBtn, Pill } from '../.
 import { representativesRepository } from './repositories'
 import { useProductSearch } from './useProductSearch'
 import { defaultPeriod, validPeriod, money, registerRows, REGISTER_TYPES, repLedgerError } from './services/ledger'
-import { exportRegisterXlsx, printRegister } from './services/statementExport'
+import { exportRegisterXlsx, registerDocument } from './services/statementExport'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 import { fetchServerPage, serverListTotal } from '../../lib/serverPaging'
 import { Pager } from '@care-ecosystem/design-system/components/ui'
 
@@ -20,7 +21,8 @@ const CHUNK = 500
 // across its representatives, filtered by representative, type, product, territory and date, with who recorded,
 // approved, rejected or reversed each one. Ledger viewers only; the database checks again. Figures come from
 // rep_ledger_register unchanged, so the screen, the printout and the spreadsheet agree.
-export default function TransactionRegister({ companyId, companyName, representatives = [], territories = [] }) {
+// documentActions: the register preview's PDF and device actions (tests replace them).
+export default function TransactionRegister({ companyId, companyName, representatives = [], territories = [], documentActions }) {
   const [filters, setFilters] = useState(() => ({ ...defaultPeriod(), representativeId: '', entryType: '', territoryId: '', product: null }))
   const [state, setState] = useState({ status: 'loading', register: null, error: '' })
   // The page shown and its rows per page; a page being read keeps the current rows on screen. `exporting`: print or
@@ -29,6 +31,8 @@ export default function TransactionRegister({ companyId, companyName, representa
   const [listSize, setListSize] = useState(PAGE)
   const [pageLoading, setPageLoading] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [preview, setPreview] = useState(null)
+  const [exportError, setExportError] = useState('')
   const loadSeq = useRef(0)
   const [productSearch, setProductSearch] = useState('')
   const [pickingProduct, setPickingProduct] = useState(false)
@@ -81,10 +85,14 @@ export default function TransactionRegister({ companyId, companyName, representa
   async function withEveryEntry(action) {
     if (exporting) return
     setExporting(true)
+    setExportError('')
     try {
       const { register } = await readRegister(0, 'all')
       await action(register)
-    } catch (e) { log('export', e) } finally { setExporting(false) }
+    } catch (e) {
+      log('export', e)
+      setExportError(repLedgerError(e, "We couldn't prepare every matching entry. Please try again."))
+    } finally { setExporting(false) }
   }
 
   const reg = state.register
@@ -93,6 +101,7 @@ export default function TransactionRegister({ companyId, companyName, representa
 
   return (
     <div>
+      {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)} />}
       <Card style={{ padding: 16, marginBottom: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, alignItems: 'end' }}>
           <Inp id='register-from' label='From' type='date' value={filters.from} onChange={(v) => set('from', v)} />
@@ -132,9 +141,10 @@ export default function TransactionRegister({ companyId, companyName, representa
           </div>
         )}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-          <GhostBtn onClick={() => withEveryEntry((r) => printRegister(r, companyName))} disabled={!reg || exporting}><Printer size={14} aria-hidden='true' /> {exporting ? 'Preparing…' : 'Print / PDF'}</GhostBtn>
+          <GhostBtn onClick={() => withEveryEntry((r) => setPreview(registerDocument(r, companyName)))} disabled={!reg || exporting}><Printer size={14} aria-hidden='true' /> {exporting ? 'Preparing…' : 'Print, save or share'}</GhostBtn>
           <GhostBtn onClick={() => withEveryEntry((r) => exportRegisterXlsx(r, companyName))} disabled={!reg || exporting}><FileSpreadsheet size={14} aria-hidden='true' /> Spreadsheet</GhostBtn>
         </div>
+        {exportError && <div role='alert' style={{ color: danger, fontSize: '13px', marginTop: 8 }}>{exportError}</div>}
       </Card>
 
       {state.status === 'loading' && <Loading text='Loading transactions…' />}

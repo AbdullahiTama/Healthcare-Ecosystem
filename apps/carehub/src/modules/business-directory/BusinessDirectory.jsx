@@ -17,7 +17,8 @@ import BusinessProfile from './components/BusinessProfile'
 import ImportWizard from './components/ImportWizard'
 import CategoryManager from './components/CategoryManager'
 import { createDedupIndex, addToIndex, classify, findDuplicatePairs, buildMergePatch, pairKey } from './services/deduplication'
-import { toExportRow, exportRows } from './services/exportService'
+import { toExportRow, exportRows, directoryListDocument } from './services/exportService'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 
 const { navy, gray500, gray600, border, tealDeep, danger } = theme
 const PAGE_SIZE = 50
@@ -35,7 +36,8 @@ function readAuth() {
  * Reading is open to anyone who can reach the page; writes need
  * `perms.canManageDirectory`, enforced again by the database (RLS).
  */
-export default function BusinessDirectory({ brand, perms, platformMode = false }) {
+// documentActions: the list preview's PDF and device actions (tests replace them).
+export default function BusinessDirectory({ brand, perms, platformMode = false, documentActions }) {
   const repo = directoryRepository
   const businessId = brand?.id
   // platformMode (mounted in the admin area, which only platform admins reach) manages the
@@ -66,6 +68,7 @@ export default function BusinessDirectory({ brand, perms, platformMode = false }
   const [mapReload, setMapReload] = useState(0)
   const [confirm, setConfirm] = useState(null)
   const [exporting, setExporting] = useState(false)
+  const [preview, setPreview] = useState(null)
 
   const [dupPairs, setDupPairs] = useState(null)
   const [dupProgress, setDupProgress] = useState(null)
@@ -150,9 +153,13 @@ export default function BusinessDirectory({ brand, perms, platformMode = false }
     try {
       const all = await repo.listAll(scopeId, debounced)
       if (!all.length) { showToast('Nothing to export for these filters.', { type: 'warning' }); setExporting(false); return }
-      await exportRows(format, all.map((r) => toExportRow(r, lookups.categoryName(r.category_id), lookups.subcategoryName(r.subcategory_id))),
-        { baseName: 'business-directory', title: 'Business Directory', subtitle: brand?.name })
-      showToast(`Exported ${all.length.toLocaleString()} record(s)`, { type: 'success' })
+      const rows = all.map((r) => toExportRow(r, lookups.categoryName(r.category_id), lookups.subcategoryName(r.subcategory_id)))
+      // PDF: the list is shown in full first; printing, saving and sharing are chosen in the preview.
+      if (format === 'pdf') setPreview(directoryListDocument(rows, { brand }))
+      else {
+        await exportRows(format, rows, { baseName: 'business-directory' })
+        showToast(`Exported ${all.length.toLocaleString()} record(s)`, { type: 'success' })
+      }
     } catch (e) { showToast('Could not export: ' + e.message, { type: 'error' }) }
     setExporting(false)
   }
@@ -219,6 +226,7 @@ export default function BusinessDirectory({ brand, perms, platformMode = false }
   return (
     <div style={{ padding: 24, maxWidth: 1200 }}>
       <Toast msg={msg} type={type} actionLabel={actionLabel} onAction={onAction} />
+      {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)} />}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
         <div>
           <h1 style={{ fontSize: 18, fontWeight: 900, color: navy, margin: 0 }}>Business Directory</h1>
@@ -262,7 +270,7 @@ export default function BusinessDirectory({ brand, perms, platformMode = false }
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }}>
               <span style={{ fontSize: 12, color: gray600, fontWeight: 700 }}>Export these results:</span>
               {[['csv', 'CSV'], ['xlsx', 'Excel'], ['pdf', 'PDF'], ['json', 'JSON']].map(([f, l]) => (
-                <GhostBtn key={f} disabled={exporting} onClick={() => doExport(f)} style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}><Download size={13} aria-hidden='true' />{l}</GhostBtn>
+                <GhostBtn key={f} disabled={exporting} onClick={() => doExport(f)} aria-label={f === 'pdf' ? 'PDF: view the list, then print, save or share' : undefined} style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}><Download size={13} aria-hidden='true' />{l}</GhostBtn>
               ))}
             </div>
           </Card>

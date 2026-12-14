@@ -4,14 +4,17 @@ import { theme } from '../../../styles/theme'
 import { Card, Input, Select, Textarea, TealBtn, GhostBtn, Pill, Loading, Empty, ErrorState } from '../../../components/ui'
 import { hospitalErrorMessage } from '../services'
 import { shortTime } from '../services/radiology'
-import { ITEM_KINDS, MED_SOURCES, MED_DECISIONS, label, summaryProblems, summaryPayload } from '../services/extended'
+import { ITEM_KINDS, MED_SOURCES, MED_DECISIONS, label, summaryProblems, summaryPayload, dischargeSummaryDocument } from '../services/extended'
+import DocumentPreview from '../../../components/documents/DocumentPreview'
 import { useLoad, sectionTitle, muted, grid } from '../nursing/shared'
 
 // The discharge summary of a stay (carehub_20270220): diagnoses, procedures, referrals, follow-up, the course in
 // hospital, instructions and the medication reconciliation (every medicine prescribed during the stay is decided).
 // A doctor drafts and signs it; once signed it never changes and corrections are addenda. Nursing reads it.
+// A signed summary is shown as a document first, then printed, saved as a PDF or shared (Part D): admission names the
+// patient, visit and stay on it, brand the facility; documentActions are the preview's actions (tests replace them).
 
-export default function DischargeSummary({ admissionId, modules = [], repository, notify, onChange }) {
+export default function DischargeSummary({ admissionId, admission, brand, modules = [], repository, notify, onChange, documentActions }) {
   const doc = useLoad(() => repository.dischargeSummary(admissionId), admissionId, { label: 'Discharge summary' })
   const [busy, setBusy] = useState(false)
   const doctor = modules.includes('doctor')
@@ -35,7 +38,7 @@ export default function DischargeSummary({ admissionId, modules = [], repository
     )
   }
   if (s.status === 'draft' && doctor) return <Editor summary={s} repository={repository} notify={notify} onSaved={() => { doc.reload(); onChange?.() }} />
-  return <SignedView summary={s} doctor={doctor} repository={repository} notify={notify} onChange={doc.reload} />
+  return <SignedView summary={s} doctor={doctor} repository={repository} notify={notify} onChange={doc.reload} admission={admission} brand={brand} documentActions={documentActions} />
 }
 
 function Editor({ summary, repository, notify, onSaved }) {
@@ -128,8 +131,15 @@ function Editor({ summary, repository, notify, onSaved }) {
   )
 }
 
-function SignedView({ summary: s, doctor, repository, notify, onChange }) {
+function SignedView({ summary: s, doctor, repository, notify, onChange, admission, brand, documentActions }) {
   const [add, setAdd] = useState(null)
+  const [preview, setPreview] = useState(null)
+  function showDocument() {
+    try { setPreview(dischargeSummaryDocument(s, { admission, brand })) } catch (e) {
+      console.error('[Discharge] document failed', e)
+      notify('The summary could not be prepared. Try again.', { type: 'error' })
+    }
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const by = (k) => s.items.filter((i) => i.kind === k)
@@ -152,12 +162,13 @@ function SignedView({ summary: s, doctor, repository, notify, onChange }) {
   }
   return (
     <Card style={{ padding: 16 }}>
+      {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)} />}
       <article aria-label='Discharge summary'>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
           <h2 style={{ ...sectionTitle, margin: 0 }}>Discharge summary</h2>
           <span style={{ display: 'flex', gap: 6 }}>
             <Pill label={s.status === 'signed' ? `Signed ${shortTime(s.signed_at)} by ${s.signed_by_name}` : 'Draft (a doctor signs it)'} type={s.status === 'signed' ? 'green' : 'amber'} />
-            {s.status === 'signed' && <GhostBtn onClick={() => window.print()}><Printer size={13} aria-hidden='true' /> Print</GhostBtn>}
+            {s.status === 'signed' && <GhostBtn onClick={showDocument}><Printer size={13} aria-hidden='true' /> Print, save or share</GhostBtn>}
           </span>
         </div>
         {[['diagnosis', 'Diagnoses'], ['procedure', 'Procedures'], ['referral', 'Referrals'], ['follow_up', 'Follow-up']].map(([k, t]) => by(k).length > 0 && (

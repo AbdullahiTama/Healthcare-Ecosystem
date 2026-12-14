@@ -222,6 +222,24 @@ describe('discharge summary', () => {
     expect(button('Add an addendum')).toBeUndefined()
     expect(text()).toMatch(/Ceftriaxone/)
   })
+
+  it('a signed summary is shown as a document naming the patient first; nothing prints until chosen', async () => {
+    const signed = { ...draft, status: 'signed', signed_at: now, signed_by_name: 'Dr Dayo', instructions: 'Rest <at home>',
+      medications: [{ ...draft.medications[0], decision: 'continue', id: 'x' }], items: [{ ...draft.items[0], id: 'y' }] }
+    const r = { dischargeSummary: vi.fn(async () => ({ summary: signed })) }
+    const actions = { createPdf: vi.fn(async () => new Blob(['%PDF'])), save: vi.fn(), share: vi.fn(), print: vi.fn(), canShare: () => false }
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    await mount(<DischargeSummary admissionId='a1' admission={ADMITTED} brand={{ name: 'St Luke Hospital' }} modules={['triage']} repository={r} notify={() => {}} documentActions={actions} />)
+    await click(button('Print, save or share'))
+    const html = document.body.querySelector('iframe[title="Preview of Discharge Summary"]').getAttribute('srcdoc')
+    for (const t of ['St Luke Hospital', 'Ada Obi', 'IP-1', 'Pneumonia (principal)', 'Rest &lt;at home&gt;', 'Ceftriaxone', 'Signed by']) expect(html).toContain(t)
+    expect(print).not.toHaveBeenCalled()
+    expect(actions.print).not.toHaveBeenCalled()
+    await act(async () => { [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save PDF').click() })
+    await settle()
+    expect(actions.save).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^discharge-summary-ada-obi-ip-1-\d{4}-\d{2}-\d{2}\.pdf$/))
+    print.mockRestore()
+  })
 })
 
 describe('procedures', () => {

@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { buildClientLedger, clientStatement } from './clientLedger'
-import { buildClientStatementHtml, buildClientStatementXlsx, positionLine, periodText } from './clientStatementExport'
+import { clientStatementDocument, buildClientStatementXlsx, positionLine, periodText } from './clientStatementExport'
+import { renderDocumentHtml } from '../../lib/documents/html'
+
+const buildClientStatementHtml = (st, opts) => renderDocumentHtml(clientStatementDocument(st, opts))
 
 const ledger = buildClientLedger({
   sales: [{ id: 's1', txn_no: 'TXN-1', created_at: '2026-10-01T09:00:00', total: 10000, amount_paid: 4000, balance: 6000, items: '[]' }],
@@ -24,17 +27,19 @@ describe('client statement exports', () => {
     expect(html).toContain('Detailed Account Statement')
     expect(html).toContain('Ada &lt;Obi&gt;')
     expect(html).not.toContain('Ada <Obi>')
-    expect(html).toContain('Period: 2026-10-01 to 2026-10-31')
-    expect(html).toContain('Opening balance brought forward</td><td class="n">1,000.00')
+    expect(html).toContain('Period: <b>2026-10-01 to 2026-10-31</b>')
+    expect(html).toContain('Opening balance brought forward</td><td class="r"></td><td class="r"></td><td class="r">1,000.00')
     expect(html).toContain('TXN-1')
-    expect(html).toContain('Closing balance carried forward</td><td class="n">7,000.00')
+    expect(html).toContain('Closing balance carried forward</td><td class="r"></td><td class="r"></td><td class="r">7,000.00')
+    expect(clientStatementDocument(st, { ...who, view: 'detailed' }).fileName).toBe('detailed-statement-ada-obi-2026-10-01-2026-10-31.pdf')
     expect(html).toContain('Client owes us ₦7,000.00')
   })
 
   it('summary HTML has no transaction table', () => {
     const html = buildClientStatementHtml(clientStatement(ledger), { ...who, view: 'summary' })
     expect(html).toContain('Summary Account Statement')
-    expect(html).not.toContain('<h2>Transactions</h2>')
+    expect(html).not.toContain('>Transactions</h3>')
+    expect(html).toContain('>Summary</h3>')
   })
 
   it('Excel has the summary sheet and, for the detailed view, the transactions with balances', async () => {

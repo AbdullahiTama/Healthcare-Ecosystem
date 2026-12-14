@@ -2,6 +2,7 @@
 // before asking the database (which decides every rule again). Pure functions for the inpatient, procedure,
 // referral, chronic care and setup screens.
 // docs/architecture/Hospital-Extended-Services.md
+import { brandHeader, documentDate, pdfFileName } from '../../../lib/documents/model'
 
 const str = (v) => (v == null ? '' : String(v)).trim()
 const list = (v) => (Array.isArray(v) ? v : [])
@@ -163,6 +164,49 @@ export function summaryPayload(draft = {}) {
       prescription_item_id: m.prescription_item_id || null, source: m.source, medicine_name: str(m.medicine_name), dose: t(m.dose), route: t(m.route),
       frequency: t(m.frequency), duration: t(m.duration), decision: m.decision || null, reason: t(m.reason), instructions: t(m.instructions),
     })),
+  }
+}
+
+/**
+ * The signed discharge summary as a document (lib/documents/model.js), shown in full first and then printed, saved as
+ * a PDF or shared (Part D, docs/architecture/Document-Handling.md). The summary itself does not name the patient, so
+ * the admission it belongs to supplies who, where and when; a printed summary must identify its patient.
+ */
+export function dischargeSummaryDocument(summary, { admission = {}, brand = null, generatedAt = new Date().toISOString() } = {}) {
+  const s = summary || {}
+  const a = admission || {}
+  const by = (k) => list(s.items).filter((i) => i.kind === k)
+  const itemText = (i) => `${str(i.description)}${i.role === 'principal' ? ' (principal)' : ''}${str(i.detail) ? ` · ${str(i.detail)}` : ''}`
+  const signed = s.status === 'signed'
+  return {
+    title: 'Discharge Summary',
+    fileName: pdfFileName('discharge-summary', a.patient_name || 'patient', a.reg_no || a.source_reg_no, (s.signed_at || generatedAt).slice(0, 10)),
+    brand: brandHeader(brand),
+    subject: [['Patient', a.patient_name], ['Visit', a.reg_no || a.source_reg_no], ['Ward', [a.ward || a.requested_ward, a.bed].filter(Boolean).join(' · ')]],
+    generatedAt,
+    blocks: [
+      { type: 'fields', title: 'Stay', rows: [
+        ['Admitted', documentDate(a.admitted_at)],
+        ['Discharged', a.discharged_at ? `${documentDate(a.discharged_at)}${a.discharge_destination ? ` · ${label(DESTINATIONS, a.discharge_destination)}` : ''}` : ''],
+        ['Attending', a.attending_name],
+        ['Status', signed ? `Signed ${documentDate(s.signed_at)} by ${str(s.signed_by_name)}` : 'Draft (not signed)'],
+      ] },
+      signed ? null : { type: 'text', tone: 'warning', text: 'This summary has not been signed by a doctor.' },
+      ...[['diagnosis', 'Diagnoses'], ['procedure', 'Procedures'], ['referral', 'Referrals'], ['follow_up', 'Follow-up']]
+        .filter(([k]) => by(k).length).map(([k, t]) => ({ type: 'table', title: t, head: [], rows: by(k).map((i) => [itemText(i)]) })),
+      { type: 'fields', title: 'Course and instructions', rows: [['Course in hospital', s.hospital_course], ['Instructions', s.instructions], ['Follow-up plan', s.follow_up_plan]] },
+      list(s.medications).length
+        ? { type: 'table', title: 'Medicines', head: ['Medicine', 'Decision', 'Detail'], widths: ['*', 'auto', '*'],
+          rows: list(s.medications).map((m) => [`${str(m.medicine_name)}\n${label(MED_SOURCES, m.source)}`, m.decision ? label(MED_DECISIONS, m.decision) : 'Not decided',
+            [m.dose, m.route, m.frequency, m.duration, m.reason && `Reason: ${m.reason}`, m.instructions].filter(Boolean).join(' · ')]) }
+        : { type: 'text', tone: 'muted', text: 'No medicines were reconciled.' },
+      list(s.addenda).length
+        ? { type: 'table', title: 'Addenda and corrections', head: ['When', 'Kind', 'By', 'Text'], widths: ['auto', 'auto', 'auto', '*'],
+          rows: list(s.addenda).map((x) => [documentDate(x.created_at), x.kind === 'correction' ? 'Correction' : 'Addendum', x.author_name,
+            `${str(x.body)}${str(x.reason) ? `\nReason: ${str(x.reason)}` : ''}`]) }
+        : null,
+      signed ? { type: 'signatures', items: [{ label: 'Signed by', name: s.signed_by_name, date: documentDate(s.signed_at) }] } : null,
+    ].filter(Boolean),
   }
 }
 

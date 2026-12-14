@@ -10,7 +10,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const repo = vi.hoisted(() => ({ getAll: vi.fn(), getAccountRecords: vi.fn(), getSales: vi.fn(async () => []), getAppointments: vi.fn(async () => []), getDebts: vi.fn(async () => []), getConsultations: vi.fn(async () => []) }))
 const debts = vi.hoisted(() => ({ getOpen: vi.fn(), create: vi.fn() }))
-const exporter = vi.hoisted(() => ({ exportClientStatementXlsx: vi.fn(async () => {}), printClientStatement: vi.fn() }))
+const exporter = vi.hoisted(() => ({ exportClientStatementXlsx: vi.fn(async () => {}) }))
 vi.mock('./repositories', () => ({ clientRepository: repo, isDuplicateError: () => false }))
 vi.mock('../debts/repositories', () => ({ debtRepository: debts }))
 vi.mock('./clientStatementExport', async (orig) => ({ ...(await orig()), ...exporter }))
@@ -113,8 +113,15 @@ describe('Client Account', () => {
     const [st, opts] = exporter.exportClientStatementXlsx.mock.calls[0]
     expect(st).toMatchObject({ from: '2026-10-01', to: '2026-10-31', opening: 1000, closing: 7000 })
     expect(opts).toMatchObject({ view: 'detailed', client: expect.objectContaining({ full_name: 'Ada Obi' }), business: expect.objectContaining({ name: 'Pharm Tama' }) })
-    await click(btn((b) => b.textContent.includes('PDF'), dialog()))
-    expect(exporter.printClientStatement).toHaveBeenCalledTimes(1)
+    const open = vi.spyOn(window, 'open')
+    await click(btn((b) => b.textContent.includes('Print, save or share'), dialog()))
+    // The statement shown is the one in the preview, before anything is printed.
+    const html = document.body.querySelector('iframe[title^="Preview of Detailed Account Statement"]').getAttribute('srcdoc')
+    expect(html).toContain('Ada Obi')
+    expect(html).toContain('2026-10-01 to 2026-10-31')
+    expect(html).toContain('7,000.00')
+    expect(open).not.toHaveBeenCalled()
+    open.mockRestore()
   })
 
   it('no export without permission; with canExportReports, yes', async () => {
