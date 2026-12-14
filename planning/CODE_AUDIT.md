@@ -1142,7 +1142,10 @@ PUBLIC grant and had no test of a reactivation that should succeed, so it could 
 email is still refused; outsiders, unknown ids and anon are refused alike; `staff_email_conflict` stays closed. Catalog,
 advisor and probe details are in the migration's Status line. The confirmation step reached production at 17:11 UTC
 (Vercel, `0088b24`). Before it did, at 16:53, the same staff member was deactivated again by one tap on the old button and
-Activate failed again until the migration was applied: the case for both halves of this fix.
+Activate failed again until the migration was applied: the case for both halves of this fix. They were reactivated
+again after it, at the owner's request, through `guard_staff_writes` as the Owner's request would go (accepted), with a
+second `staff.reactivated` row in `audit_log`; verified that sign-in finds the active record and the business is
+reachable under RLS.
 
 **Same defect elsewhere? Checked 2026-12-14, none.** Read-only on the live catalog: every SECURITY INVOKER trigger
 function in `public` whose source calls, by name, a `public` function that `authenticated` may not execute. One match:

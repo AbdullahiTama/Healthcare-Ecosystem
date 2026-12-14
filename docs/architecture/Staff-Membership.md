@@ -47,7 +47,8 @@ as "Could not update status. Please try again."). A Mekron Pharmacy Limited staf
 was reactivated directly in the database the same day, after the same conflict check (none), with a `staff.reactivated`
 row in `audit_log`. No other staff member anywhere was inactive. At 16:53 UTC the same person was deactivated again
 by one tap: the confirmation step reached production only at 17:11 (Vercel deploy of `0088b24`), and Activate was
-refused again until the fix was applied.
+refused again until the fix was applied. After it was, they were reactivated at the owner's request through
+`guard_staff_writes` itself (the Activate path, every rule checked), with a second `staff.reactivated` audit row.
 
 **Status of `carehub_20270314_staff_reactivation`: applied 2026-12-14** (version 20261214173050) and probed live; the
 result is in the migration's Status line. Activate works in the app again.
