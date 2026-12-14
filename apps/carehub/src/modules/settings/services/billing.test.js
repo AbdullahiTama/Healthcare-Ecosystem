@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
-import { attemptStatus, buildReceiptHtml, confirmPlanPayment, methodLabel, usageMeters } from './billing'
+import { attemptStatus, confirmPlanPayment, methodLabel, subscriptionReceiptDocument, usageMeters } from './billing'
+import { renderDocumentHtml } from '../../../lib/documents/html'
+
+const buildReceiptHtml = (payment, business) => renderDocumentHtml(subscriptionReceiptDocument(payment, business))
 
 const payment = {
   id: 'p1', receipt_number: 'CH-2026-000007', reference: 'ch_plan_x', plan: 'basic', months: 12, amount: 50000, currency: 'NGN',
@@ -9,7 +12,9 @@ const payment = {
 
 describe('receipt', () => {
   it('shows the receipt number, plan, period, method, references and amount', () => {
-    const html = buildReceiptHtml(payment, { name: 'Ada Pharmacy', email: 'ada@x.com', city: 'Ikeja', state: 'Lagos' })
+    const doc = subscriptionReceiptDocument(payment, { name: 'Ada Pharmacy', email: 'ada@x.com', city: 'Ikeja', state: 'Lagos' })
+    expect(doc.fileName).toBe('carehub-receipt-ch-2026-000007.pdf')
+    const html = renderDocumentHtml(doc)
     for (const s of ['CH-2026-000007', 'Basic plan — 12 months', 'Paystack (card / bank)', 'ch_plan_x', '6647230774', '₦50,000', 'Ada Pharmacy', 'Ikeja, Lagos', 'PAID']) {
       expect(html).toContain(s)
     }

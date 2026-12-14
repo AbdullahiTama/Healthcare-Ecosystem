@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { valueText, drawableBlocks, pdfFileName, brandHeader, isImageDataUrl } from './model.js'
 import { renderDocumentHtml } from './html.js'
-import { documentPdfDefinition, createDocumentPdf, logoDataUrl } from './pdf.js'
+import { documentPdfDefinition, createDocumentPdf, logoDataUrl, printableText, withPrintableText } from './pdf.js'
 import { savePdf, sharePdf, printHtml, canShareFiles, downloadBlob } from './fileActions.js'
 
 const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
@@ -172,5 +172,23 @@ describe('Save PDF, Share and Print', () => {
     expect(w.print).toHaveBeenCalledTimes(1)
     expect(printHtml('<html/>', { win: { open: () => null } })).toBe('blocked')
     vi.useRealTimers()
+  })
+})
+
+describe('text the PDF font can draw', () => {
+  it('drops emoji and what joins them, tidying only the spaces they leave', () => {
+    expect(printableText('💊 Paracetamol')).toBe('Paracetamol')
+    expect(printableText('Pharm 🏥 Tama')).toBe('Pharm Tama')
+    expect(printableText('👨‍⚕️ Dr Ade ✔️')).toBe('Dr Ade')
+    expect(printableText('🇳🇬 Lagos')).toBe('Lagos')
+    expect(printableText('₦1,500 · 2 × 500 — Ada')).toBe('₦1,500 · 2 × 500 — Ada')
+    expect(printableText('  keep  spaces  ')).toBe('  keep  spaces  ')
+    expect(printableText(12)).toBe(12)
+  })
+
+  it('applies to every text of a definition but never to images, QR targets or drawings', () => {
+    const line = { type: 'line', x1: 0 }
+    expect(withPrintableText({ text: '💊 A', qr: 'https://x/💊', image: 'data:x', canvas: [line], stack: [{ text: ['💊 B', { text: 'C 🏥' }] }], fontSize: 8 }))
+      .toEqual({ text: 'A', qr: 'https://x/💊', image: 'data:x', canvas: [line], stack: [{ text: ['B', { text: 'C' }] }], fontSize: 8 })
   })
 })

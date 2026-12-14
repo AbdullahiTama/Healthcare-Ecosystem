@@ -31,11 +31,13 @@ const REQS = [
 ]
 
 let host, root
+// No real PDF or device here: the requisition preview's actions are stand-ins.
+const DOC_ACTIONS = { createPdf: vi.fn(async () => new Blob(['%PDF-1.7'], { type: 'application/pdf' })), save: vi.fn(async () => 'saved'), share: vi.fn(async () => 'shared'), print: vi.fn(() => 'opened'), canShare: () => true }
 async function render(role = 'Owner', perms = { canDelete: true }) {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
-  await act(async () => { root.render(<Demand brand={{ id: 'b', name: 'Pharm' }} role={role} perms={perms} products={[{ id: 'p1', name: 'Amoxil 500mg' }]} />) })
+  await act(async () => { root.render(<Demand brand={{ id: 'b', name: 'Pharm' }} role={role} perms={perms} products={[{ id: 'p1', name: 'Amoxil 500mg' }]} documentActions={DOC_ACTIONS} />) })
   await act(async () => {})
 }
 const all = (sel) => [...document.body.querySelectorAll(sel)]
@@ -147,5 +149,37 @@ describe('Demand: edit and delete', () => {
     await click(all('button').filter((b) => b.textContent.trim() === 'Delete' && !b.getAttribute('aria-label')).pop())
     expect(text()).toContain('kept as history and cannot be changed or deleted')
     expect(repo.getOutOfStock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Demand: requisition document (Part D)', () => {
+  it('View shows the requisition in full first; nothing is printed or saved until chosen', async () => {
+    const open = vi.spyOn(window, 'open')
+    await render()
+    await click(tab('Requisitions'))
+    await click(button('Requisition to MedSupply: view, print, save or share'))
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    const frame = document.body.querySelector('iframe[title^="Preview of Requisition"]')
+    expect(frame.getAttribute('sandbox')).toBe('')
+    const html = frame.getAttribute('srcdoc')
+    for (const t of ['MedSupply', 'Panadol', '10 pack', '₦5,000', 'urgent', 'Pharm']) expect(html).toContain(t)
+    expect(open).not.toHaveBeenCalled()
+    expect(DOC_ACTIONS.print).not.toHaveBeenCalled()
+    expect(DOC_ACTIONS.save).not.toHaveBeenCalled()
+    await click(button('Save PDF'))
+    expect(DOC_ACTIONS.save).toHaveBeenCalledWith(expect.any(Blob), 'requisition-medsupply-2026-12-03.pdf')
+    await click(button('Print'))
+    expect(DOC_ACTIONS.print).toHaveBeenCalledWith(html)
+    open.mockRestore()
+  })
+
+  it('a supplier name typed as markup is shown as text in the preview', async () => {
+    repo.getRequisitions.mockResolvedValue([{ ...REQS[0], supplier_name: '<img src=x onerror=alert(1)>' }])
+    await render()
+    await click(tab('Requisitions'))
+    await click(button('Requisition to <img src=x onerror=alert(1)>: view, print, save or share'))
+    const html = document.body.querySelector('iframe[title^="Preview of Requisition"]').getAttribute('srcdoc')
+    expect(html).not.toContain('<img src=x')
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
   })
 })

@@ -5,7 +5,9 @@ import { act } from 'react'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const repo = vi.hoisted(() => ({ getBillingOverview: vi.fn() }))
-const billing = vi.hoisted(() => ({ confirmPlanPayment: vi.fn(), printReceipt: vi.fn(() => true) }))
+const billing = vi.hoisted(() => ({ confirmPlanPayment: vi.fn() }))
+// No real PDF or device: the receipt preview's actions are stand-ins.
+const DOC_ACTIONS = vi.hoisted(() => ({ createPdf: vi.fn(async () => new Blob(['%PDF-1.7'], { type: 'application/pdf' })), save: vi.fn(async () => 'saved'), share: vi.fn(async () => 'shared'), print: vi.fn(() => 'opened'), canShare: () => true }))
 vi.mock('../repositories', () => ({ settingsRepository: repo }))
 vi.mock('../services/billing', async (orig) => ({ ...(await orig()), ...billing }))
 
@@ -22,12 +24,12 @@ const overview = (over = {}) => ({
 let host, root, toast, onRenewed
 async function mount() {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
-  await act(async () => { root.render(<BillingHistory businessId='b1' reloadKey={0} onRenewed={onRenewed} showToast={toast} />) })
+  await act(async () => { root.render(<BillingHistory businessId='b1' reloadKey={0} onRenewed={onRenewed} showToast={toast} documentActions={DOC_ACTIONS} />) })
   await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
 }
-const button = (re) => [...document.querySelectorAll('button')].find((b) => re.test(b.textContent))
+const button = (re) => [...document.querySelectorAll('button')].find((b) => re.test(b.textContent.trim()))
 
-beforeEach(() => { repo.getBillingOverview.mockReset(); billing.confirmPlanPayment.mockReset(); billing.printReceipt.mockClear(); toast = vi.fn(); onRenewed = vi.fn() })
+beforeEach(() => { repo.getBillingOverview.mockReset(); billing.confirmPlanPayment.mockReset(); Object.values(DOC_ACTIONS).forEach((f) => f.mockClear?.()); toast = vi.fn(); onRenewed = vi.fn() })
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); document.body.innerHTML = '' })
 
 describe('BillingHistory', () => {
@@ -41,13 +43,25 @@ describe('BillingHistory', () => {
     expect(host.textContent).toContain('Not completed')
   })
 
-  it('opens a receipt and prints it', async () => {
+  it('a receipt is shown in full first; Print and Save PDF use exactly that receipt', async () => {
     repo.getBillingOverview.mockResolvedValue(overview())
+    const open = vi.spyOn(window, 'open')
     await mount()
-    await act(async () => button(/^View receipt$/).click())
-    expect(document.querySelector('[role="dialog"]').textContent).toContain('Paystack transaction ID')
-    await act(async () => button(/^Print receipt$/).click())
-    expect(billing.printReceipt).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), expect.objectContaining({ name: 'Ada Pharmacy' }))
+    expect([...document.querySelectorAll('button')].filter((b) => /receipt/i.test(b.getAttribute('aria-label') || ''))).toHaveLength(1)
+    await act(async () => { document.querySelector('button[aria-label="Receipt CH-2026-000001: view, print, save or share"]').click() })
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    const frame = document.querySelector('iframe[title^="Preview of Subscription receipt"]')
+    expect(frame.getAttribute('sandbox')).toBe('')
+    const html = frame.getAttribute('srcdoc')
+    for (const t of ['CH-2026-000001', 'Paystack transaction ID', '99', 'Ada Pharmacy', '₦5,000', 'PAID']) expect(html).toContain(t)
+    expect(open).not.toHaveBeenCalled()
+    expect(DOC_ACTIONS.print).not.toHaveBeenCalled()
+    await act(async () => button(/^Print$/).click())
+    expect(DOC_ACTIONS.print).toHaveBeenCalledWith(html)
+    await act(async () => button(/^Save PDF$/).click())
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    expect(DOC_ACTIONS.save).toHaveBeenCalledWith(expect.any(Blob), 'carehub-receipt-ch-2026-000001.pdf')
+    open.mockRestore()
   })
 
   it('"Check payment" confirms with Paystack, tells the parent and reloads', async () => {

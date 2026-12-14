@@ -2,18 +2,21 @@ import { useEffect, useState } from 'react'
 import { Printer, Receipt, RefreshCw } from 'lucide-react'
 import { settingsRepository } from './repositories'
 import {
-  attemptStatus, confirmPlanPayment, formatDate, formatDateTime, formatNaira, methodLabel, periodLabel, planLabel,
-  printReceipt, usageMeters,
+  attemptStatus, confirmPlanPayment, formatDate, formatDateTime, formatNaira, periodLabel, planLabel,
+  subscriptionReceiptDocument, usageMeters,
 } from './services/billing'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 import { theme } from '../../styles/theme'
-import { Empty, ErrorState, GhostBtn, Loading, Modal, Pill, TealBtn } from '../../components/ui'
+import { Empty, ErrorState, GhostBtn, Loading, Pill, TealBtn } from '../../components/ui'
 
-const { navy, gray600, gray500, gray400, gray100, border, tealDeep, success, warning, danger } = theme
+const { navy, gray600, gray500, gray400, gray100, border, success, warning, danger } = theme
 
 // Subscription usage, payment history, receipts and unconfirmed attempts for the Owner (Settings → Billing).
 // Data: business_billing_overview (Owner-only in the database). `reloadKey` changes when the parent has just renewed
-// the plan; `onRenewed(newExpiry)` tells the parent when "Check payment" renews it here.
-export default function BillingHistory({ businessId, reloadKey, onRenewed, showToast }) {
+// the plan; `onRenewed(newExpiry)` tells the parent when "Check payment" renews it here. A receipt opens in the
+// document preview: shown in full first, then printed, saved as a PDF or shared (Part D). `documentActions` replaces
+// the preview's PDF and device actions in tests.
+export default function BillingHistory({ businessId, reloadKey, onRenewed, showToast, documentActions }) {
   const [overview, setOverview] = useState(null)
   const [state, setState] = useState('loading') // loading | ready | error
   const [receipt, setReceipt] = useState(null)
@@ -49,10 +52,6 @@ export default function BillingHistory({ businessId, reloadKey, onRenewed, showT
         : 'Could not check this payment: ' + e.message, { type: 'error' })
     }
     setChecking(null)
-  }
-
-  function print(payment) {
-    if (!printReceipt(payment, overview?.business)) showToast('Allow pop-ups for this site to print the receipt.', { type: 'warning' })
   }
 
   if (state === 'loading') return <Loading text='Loading billing history…' />
@@ -110,8 +109,8 @@ export default function BillingHistory({ businessId, reloadKey, onRenewed, showT
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
-                <GhostBtn onClick={() => setReceipt(p)} aria-label={`View receipt ${p.receipt_number}`}>View receipt</GhostBtn>
-                <GhostBtn onClick={() => print(p)} aria-label={`Print receipt ${p.receipt_number}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><Printer size={14} aria-hidden='true' /> Print</GhostBtn>
+                <GhostBtn onClick={() => setReceipt(subscriptionReceiptDocument(p, overview.business))} aria-label={`Receipt ${p.receipt_number}: view, print, save or share`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><Printer size={14} aria-hidden='true' /> Receipt</GhostBtn>
               </div>
             </li>
           ))}
@@ -150,30 +149,7 @@ export default function BillingHistory({ businessId, reloadKey, onRenewed, showT
         </>
       )}
 
-      <Modal show={!!receipt} onClose={() => setReceipt(null)} title={receipt ? `Receipt ${receipt.receipt_number}` : 'Receipt'}
-        footer={<><GhostBtn onClick={() => setReceipt(null)} style={{ flex: 1, padding: '12px' }}>Close</GhostBtn><TealBtn onClick={() => print(receipt)} style={{ flex: 1, padding: '12px' }}>Print receipt</TealBtn></>}>
-        {receipt && (
-          <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'minmax(110px, 40%) 1fr', rowGap: '10px', columnGap: '12px', fontSize: '13px' }}>
-            {[
-              ['Status', <Pill key='s' label='Paid' type='green' />],
-              ['Amount', <strong key='a'>{formatNaira(receipt.amount)}</strong>],
-              ['Plan', `${planLabel(receipt.plan)} · ${periodLabel(receipt.months)}`],
-              ['Service period', `${formatDate(receipt.period_start)} – ${formatDate(receipt.period_end)}`],
-              ['Paid on', formatDateTime(receipt.paid_at)],
-              ['Method', methodLabel(receipt.payment_method)],
-              ['Reference', receipt.reference],
-              ...(receipt.provider_transaction_id ? [['Paystack transaction ID', receipt.provider_transaction_id]] : []),
-              ['Billed to', overview.business?.name],
-            ].map(([k, v]) => (
-              <div key={k} style={{ display: 'contents' }}>
-                <dt style={{ color: gray500 }}>{k}</dt>
-                <dd style={{ margin: 0, color: navy, wordBreak: 'break-all' }}>{v}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        <p style={{ fontSize: '11px', color: gray400, marginTop: '14px' }}>Quote the receipt number <span style={{ color: tealDeep, fontWeight: 700 }}>{receipt?.receipt_number}</span> if you contact support about this payment.</p>
-      </Modal>
+      {receipt && <DocumentPreview show document={receipt} actions={documentActions} onClose={() => setReceipt(null)} />}
     </section>
   )
 }

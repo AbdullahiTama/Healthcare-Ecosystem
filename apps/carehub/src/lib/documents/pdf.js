@@ -118,6 +118,29 @@ export function documentPdfDefinition(doc, { logo = '' } = {}) {
   }
 }
 
+// The PDF's font (Roboto) has no emoji: a product named "💊 Paracetamol" would print a missing-glyph box. Every text in
+// a definition loses its emoji, their joiners and variation selectors before the PDF is made (the preview and the
+// printed page keep them).
+// An alternation, not one character class, so each piece is matched on its own (no-misleading-character-class).
+const UNPRINTABLE = /\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|[\u{1F3FB}-\u{1F3FF}]|\u{FE0E}|\u{FE0F}|\u{200D}|\u{20E3}/gu
+export function printableText(value) {
+  if (typeof value !== 'string') return value
+  const stripped = value.replace(UNPRINTABLE, '')
+  if (stripped === value) return value
+  // Only the spaces the removal left behind are tidied: "💊 Paracetamol" → "Paracetamol", "Pharm 🏥 Tama" → "Pharm Tama".
+  return stripped.replace(/ {2,}/g, ' ').replace(/^ (?=\S)/, /^\s/.test(value) ? ' ' : '').replace(/(?<=\S) $/, /\s$/.test(value) ? ' ' : '')
+}
+export function withPrintableText(node) {
+  if (Array.isArray(node)) return node.map(withPrintableText)
+  if (!node || typeof node !== 'object') return typeof node === 'string' ? printableText(node) : node
+  const out = {}
+  for (const [k, v] of Object.entries(node)) {
+    // Images, QR targets and canvas drawings are not text.
+    out[k] = k === 'image' || k === 'qr' || k === 'canvas' ? v : withPrintableText(v)
+  }
+  return out
+}
+
 // pdfmake, loaded on first use with its font; one instance for the session.
 let engine = null
 export function loadPdfEngine() {
@@ -156,5 +179,5 @@ export async function logoDataUrl(url, { fetchImpl = globalThis.fetch, timeoutMs
 // The document as a PDF Blob (application/pdf).
 export async function createDocumentPdf(doc, { loadEngine = loadPdfEngine, loadLogo = logoDataUrl } = {}) {
   const [pdfMake, logo] = await Promise.all([loadEngine(), loadLogo(doc.brand?.logoUrl)])
-  return pdfMake.createPdf(documentPdfDefinition(doc, { logo })).getBlob()
+  return pdfMake.createPdf(withPrintableText(documentPdfDefinition(doc, { logo }))).getBlob()
 }

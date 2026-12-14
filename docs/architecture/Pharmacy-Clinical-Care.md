@@ -937,7 +937,7 @@ screen tests; a rolled-back live probe after applying; the full CareHub suite, b
 
 ## 12. Phase A5: Clinical Reports and PDF export (item 10, with Part D's Save, Print and Share)
 
-Status: **A5.1 released 2026-12-14** (`carehub_20270313_pharmacy_clinical_reports` applied and probed live). A5.2 next. Delivered in two steps,
+Status: **A5.1 released 2026-12-14** (`carehub_20270313_pharmacy_clinical_reports` applied and probed live). A5.2 dropped by the owner 2026-12-14 (see below). Planned in two steps,
 as A4 was:
 
 - **A5.1 Patient clinical reports** (item 10): the patient's complete history, chosen sections or a date range, as a
@@ -947,7 +947,8 @@ as A4 was:
   rather than starting again.
 - **A5.2 Practice reports** (the "by period, condition and service" row of §2): counts and lists across the
   pharmacy's patients (consultations by type, conditions under review and their control, programmes and sessions,
-  follow-up attendance) for a chosen period, exported the same way and to Excel.
+  follow-up attendance) for a chosen period, exported the same way and to Excel. **Dropped 2026-12-14:** this was
+  a planning addition, not in the Platform Development Update; the owner chose Part D next. Item 10 is delivered by A5.1.
 
 ### What was found (read 2026-12-14)
 
@@ -1110,6 +1111,6 @@ ROLLBACK (drop the function). The audit rows stay: they record what was exported
 | Part D item 13: preview before printing; Print, Save PDF and Share chosen by the user | DocumentPreview; nothing prints or downloads before a choice |
 | Save to a chosen location | The system Save-as where the browser offers it, else the normal download |
 | Share the PDF itself (WhatsApp, email) | The device's share sheet with the file, where supported; said plainly where not |
-| Item 14: the same across documents | One shared component; moving receipts, requisitions and other documents is Part D's next step |
+| Item 14: the same across documents | One shared component; receipts, invoices, requisitions and the subscription receipt moved onto it in Part D step D1 ([Document-Handling.md](Document-Handling.md)) |
 | Section 15: verified, saved in the database | Each report and each copy recorded through `log_clinical_report` before it is shown; tested on PGlite and to be probed live |
-| A5.2: practice reports by period, condition and service | Next step |
+| A5.2: practice reports by period, condition and service | Dropped by the owner 2026-12-14 (a planning addition, not a requirement) |

@@ -1,4 +1,5 @@
-// Held sales: an invoice for the customer, and the customer record linked so the sale counts in their history.
+// Held sales: an invoice for the customer, shown in full first and printed, saved or shared only when chosen (Part D),
+// and the customer record linked so the sale counts in their history.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
@@ -23,6 +24,8 @@ vi.mock('./repositories', async (orig) => {
 })
 vi.mock('../debts/repositories', () => ({ debtRepository: { recordUnderpayment: vi.fn(async () => ({})) } }))
 vi.mock('../consultation/repositories', () => ({ consultationRepository: { getLatest: vi.fn(async () => null) } }))
+// No real PDF in these tests: the preview's PDF is a stand-in.
+vi.mock('./receiptPdf.js', () => ({ createReceiptPdf: vi.fn(async () => new Blob(['%PDF-1.7'], { type: 'application/pdf' })) }))
 
 import POS from './POS.jsx'
 
@@ -37,31 +40,35 @@ const HELD = { id: 'h1', txn_no: 'HLD-1', client_name: 'Ada Obi', is_on_hold: tr
 let host, root, printWin
 const buttons = () => [...document.body.querySelectorAll('button')]
 const button = (text) => buttons().find((b) => b.textContent.trim() === text)
+const hasText = (t) => document.body.textContent.includes(t)
 async function click(el) { await act(async () => { el.click() }); await act(async () => { await new Promise((r) => setTimeout(r, 0)) }) }
 async function mount() {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
   await act(async () => {
-    root.render(<MemoryRouter><POS brand={BRAND} products={PRODUCTS} setProducts={vi.fn()} role='Owner' perms={{ canEditPrice: true }} /></MemoryRouter>)
+    root.render(<MemoryRouter><POS brand={BRAND} products={PRODUCTS} setProducts={vi.fn()} role='Owner' perms={{ canEditPrice: true }} receiptActions={ACTIONS} /></MemoryRouter>)
   })
 }
 const tab = (name) => buttons().find((b) => b.textContent.trim().startsWith(name) && b.getAttribute('role') !== 'radio')
 const written = () => printWin.document.write.mock.calls.map((c) => c[0]).join('')
+const preview = () => document.body.querySelector('iframe[title^="Preview of Invoice"]')
+const ACTIONS = { save: vi.fn(async () => 'saved'), share: vi.fn(async () => 'shared'), canShare: () => true }
 
 beforeEach(() => {
   h.open = [HELD]; h.clients = [{ id: 'c-ada', full_name: 'Ada Obi' }]
   h.saleCreate.mockReset().mockResolvedValue({ queued: false })
   h.updateHeld.mockReset().mockResolvedValue(undefined)
-  printWin = { document: { write: vi.fn(), close: vi.fn() }, focus: vi.fn(), print: vi.fn(), close: vi.fn() }
+  printWin = { document: { open: vi.fn(), write: vi.fn(), close: vi.fn() }, focus: vi.fn(), print: vi.fn(), close: vi.fn() }
   vi.spyOn(window, 'open').mockReturnValue(printWin)
 })
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks() })
 
 describe('Held sale invoice', () => {
-  it('a held sale prints as an invoice: amount due, not paid, no payment method', async () => {
+  it('a held sale opens as an invoice, shown first: amount due, not paid, no payment method; Print prints that', async () => {
     await mount()
     await click(tab('Held'))
-    await click(buttons().find((b) => b.getAttribute('aria-label')?.startsWith('Print invoice for Ada Obi')))
-    const html = written()
+    await click(buttons().find((b) => b.getAttribute('aria-label')?.startsWith('Invoice for Ada Obi')))
+    expect(window.open).not.toHaveBeenCalled()
+    const html = preview().getAttribute('srcdoc')
     expect(html).toContain('<title>Invoice</title>')
     expect(html).toContain('INVOICE')
     expect(html).toContain('HLD-1')
@@ -73,31 +80,38 @@ describe('Held sale invoice', () => {
     expect(html).toContain('Note: back in 30 min')
     expect(html).not.toContain('Receipt:')
     expect(html).not.toContain('Change')
+    expect(preview().getAttribute('sandbox')).toBe('')
+    await click(button('Print'))
+    expect(written()).toBe(html)
+    expect(hasText('The print dialog was opened.')).toBe(true)
   })
 
-  it('Hold & print invoice saves the held sale with its customer record, then prints', async () => {
+  it('Hold & show invoice saves the held sale with its customer record, then shows its invoice', async () => {
     h.open = []
     await mount()
     await click(button('Add'))
     const name = document.body.querySelector('input[list="pos-clients"]')
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(name, 'ada obi'); name.dispatchEvent(new Event('input', { bubbles: true })) })
     await click(document.body.querySelector('button.pos-hold'))
-    await click(button('Hold & print invoice'))
+    await click(button('Hold & show invoice'))
     expect(h.saleCreate).toHaveBeenCalledTimes(1)
     const saved = h.saleCreate.mock.calls[0][1]
     expect(saved).toMatchObject({ is_on_hold: true, client_id: 'c-ada', amount_paid: 0, total: 1200 })
-    expect(written()).toContain('INVOICE')
-    expect(written()).toContain(saved.txn_no)
+    expect(window.open).not.toHaveBeenCalled()
+    expect(preview().getAttribute('srcdoc')).toContain('INVOICE')
+    expect(preview().getAttribute('srcdoc')).toContain(saved.txn_no)
+    await click(button('Save PDF'))
+    expect(ACTIONS.save).toHaveBeenCalledWith(expect.any(Blob), 'invoice-' + saved.txn_no.toLowerCase() + '.pdf')
   })
 
-  it('if the held sale is refused, no invoice is printed', async () => {
+  it('if the held sale is refused, no invoice is shown or printed', async () => {
     h.open = []
     h.saleCreate.mockRejectedValue(new Error('Supabase error (400): price'))
     await mount()
     await click(button('Add'))
     await click(document.body.querySelector('button.pos-hold'))
-    await click(button('Hold & print invoice'))
-    expect(printWin.close).toHaveBeenCalled()
-    expect(printWin.document.write).not.toHaveBeenCalled()
+    await click(button('Hold & show invoice'))
+    expect(preview()).toBeNull()
+    expect(window.open).not.toHaveBeenCalled()
   })
 })

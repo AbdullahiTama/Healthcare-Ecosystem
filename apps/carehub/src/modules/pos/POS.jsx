@@ -23,9 +23,8 @@ import { clientRepository } from '../clients/repositories'
 import { consultationRepository } from '../consultation/repositories'
 import { fmt, genId, todayDate, nowStr } from '../../lib/utils'
 import { clientsById, withCurrentClientNames } from '../../lib/clientNames'
-import { buildReceiptHtml, buildReceiptQrDataUrl, saleToReceipt, heldSaleToInvoice } from './receiptPrint'
-import { buildReceiptEscpos } from './receiptEscpos'
-import { EscposTransferError, getPairedPrinters, isEscposUsbSupported, printEscpos, requestPrinter } from './escposUsb'
+import { saleToReceipt, heldSaleToInvoice } from './receiptPrint'
+import ReceiptPreview from './ReceiptPreview'
 import { theme } from '../../styles/theme'
 import { Card, Modal, ConfirmDialog, Pill, GhostBtn, TealBtn, DarkBtn, Inp, Sel, Avatar, Toast, useToast, Empty, ErrorState, Loading, Skeleton } from '../../components/ui'
 import { CatalogStatusBanner, loadingLabel } from '../inventory/components/CatalogStatus'
@@ -187,7 +186,8 @@ function CostLine({ price, cost }) {
   )
 }
 
-function POSInner({ brand, products, setProducts, role, perms, catalog }) {
+// receiptActions: DocumentPreview's PDF and device actions for the receipt preview (tests replace them).
+function POSInner({ brand, products, setProducts, role, perms, catalog, receiptActions }) {
   // Catalog load state from BusinessDashboard (inventory/hooks/useProductCatalog.js).
   const catalogStatus = catalog?.status || 'ready'
   const [view, setView] = useState('pos') // pos | held | recent | credit
@@ -262,7 +262,8 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
   // A held sale chosen while another sale is in the cart, waiting for the
   // cashier to confirm the cart may be replaced.
   const [pendingResume, setPendingResume] = useState(null)
-  const [printing, setPrinting] = useState(false)
+  // The receipt or invoice open in the preview (Print, Save PDF, Share): nothing prints before it is chosen there.
+  const [preview, setPreview] = useState(null)
   const [charging, setCharging] = useState(false)
   // Holding is guarded twice: `holding` drives the buttons, and the ref stops a
   // second tap that arrives before React has re-rendered them as disabled.
@@ -724,8 +725,8 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
     } finally { setCharging(false) }
   }
 
-  // Holds the cart. With `withInvoice`, prints an invoice for the customer once the held sale is saved: the print
-  // window is opened first, inside the click, so the browser does not block it as a pop-up.
+  // Holds the cart. With `withInvoice`, shows the customer's invoice once the held sale is saved, to print, save as a
+  // PDF or share.
   async function holdSale(withInvoice = false) {
     if (!cart.length) return
     if (holdingRef.current) return
@@ -741,8 +742,6 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
 
   async function holdCart(withInvoice) {
     const txnNo = genId('HLD')
-    const invoiceWindow = withInvoice ? openPrintWindow() : null
-    if (withInvoice && !invoiceWindow) return
     const clientName = client || 'Walk-in'
     const clientId = resolveClientId(clientName)
     const editing = resumedSale
@@ -781,16 +780,15 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
         setQueueTick(t => t + 1)
       }
     } catch (e) {
-      invoiceWindow?.close()
       if (editing) reportHeldSaveFailure(e, editing)
       return
     }
-    if (invoiceWindow) {
-      printInvoice({
+    if (withInvoice) {
+      setPreview({
         kind: 'invoice', id: editing ? editing.txn_no : txnNo, client: clientName, items: cart,
         subtotal: sub, disc: discAmt, total, amtPaid: 0, balance: total, date: new Date().toISOString(),
         note: holdNote || editing?.notes || '',
-      }, invoiceWindow)
+      })
     }
     showToast(editing ? 'Held sale updated.' : 'Sale held. Resume it from Held Sales.', { type: 'success' })
     setShowHoldModal(false)
@@ -854,64 +852,8 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
 
   function newSale() { setReceipt(null); clearDraft(); setRestoreSeen(false); setPriceMode('retail') }
 
-  // Universal fallback path: render an HTML page and let the browser/OS
-  // rasterize it via the system print dialog. Always works, but thermal
-  // printers print softer than with raw commands.
-  function openPrintWindow() {
-    const w = window.open('', '_blank', 'width=400,height=700')
-    if (!w) showToast('The pop-up was blocked. Allow pop-ups for this site, then print again.', { type: 'warning' })
-    return w
-  }
-
-  async function legacyPrint(r, win = null) {
-    const w = win || openPrintWindow()
-    if (!w) return
-    // An invoice carries no QR code: it is not proof of payment.
-    const qrDataUrl = r.kind === 'invoice' ? null : await buildReceiptQrDataUrl(r, settings || {})
-    w.document.write(buildReceiptHtml({ receipt: r, business: brand || {}, settings: settings || {}, qrDataUrl }))
-    w.document.close()
-    setTimeout(() => { w.focus(); w.print() }, 400)
-  }
-
-  // Invoices print through the browser dialog, on A4 or the receipt printer alike: a customer may need it on paper
-  // to pay or for approval, and it must never be mistaken for a receipt.
-  function printInvoice(r, win = null) {
-    legacyPrint({ ...r, kind: 'invoice' }, win)
-  }
-
-  // ESC/POS-first. Pairing persists per-origin via navigator.usb.getDevices(),
-  // so only the first print ever shows a device picker. The transferOut
-  // failure contract prevents a second (browser) print after bytes reached
-  // the hardware.
-  async function printReceipt(r) {
-    if (!isEscposUsbSupported()) { legacyPrint(r); return }
-    try {
-      let device = (await getPairedPrinters())[0]
-      if (!device) device = await requestPrinter()
-      if (!device) { legacyPrint(r); return }
-      const bytes = buildReceiptEscpos({ receipt: r, business: brand || {}, settings: settings || {} })
-      setPrinting(true)
-      showToast('Sending to printer…', { type: 'info' })
-      try {
-        await printEscpos(bytes, device)
-        showToast('Receipt printed', { type: 'success' })
-      } catch (e) {
-        console.error('ESC/POS print failed:', e)
-        if (e instanceof EscposTransferError || e?.sent) {
-          showToast('The printer accepted the job but stopped partway through printing it. Check the printer and try again.', { type: 'error' })
-        } else {
-          showToast('Direct printing is unavailable, so the browser print dialog is opening instead.', { type: 'warning' })
-          legacyPrint(r)
-        }
-      } finally {
-        setPrinting(false)
-      }
-    } catch (e) {
-      console.error('ESC/POS setup failed:', e)
-      legacyPrint(r)
-      setPrinting(false)
-    }
-  }
+  // The receipt preview, in every view that can open a receipt or an invoice.
+  const receiptPreview = <ReceiptPreview receipt={preview} business={brand} settings={settings} actions={receiptActions} onClose={() => setPreview(null)} />
 
   function startScan() {
     if ('BarcodeDetector' in window) {
@@ -1001,15 +943,16 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
           </div>
         </div>
         <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <button onClick={() => printReceipt(receipt)} disabled={printing} aria-busy={printing || undefined}
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '12px', borderRadius: theme.radius.md, border: 'none', background: tealDeep, color: 'white', fontWeight: '800', fontSize: '14px', cursor: printing ? 'wait' : 'pointer', opacity: printing ? 0.65 : 1 }}>
-            <Printer size={15} /> {printing ? 'Sending…' : 'Print receipt'}
+          <button onClick={() => setPreview(receipt)}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '12px', borderRadius: theme.radius.md, border: 'none', background: tealDeep, color: 'white', fontWeight: '800', fontSize: '14px', cursor: 'pointer' }}>
+            <ReceiptText size={15} aria-hidden='true' /> View receipt
           </button>
           <button onClick={newSale} style={{ padding: '12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: gray600, fontWeight: '700', cursor: 'pointer' }}>
             + New sale
           </button>
         </div>
       </Card>
+      {receiptPreview}
       <Toast msg={toastMsg} type={toastType} actionLabel={toastActionLabel} onAction={toastOnAction} />
     </div>
   )
@@ -1052,8 +995,8 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
                   {s._queued
                     ? <span style={{ fontSize: '11.5px', color: gray500, maxWidth: 180, textAlign: 'right' }}>Can be opened once it has synced.</span>
                     : <TealBtn onClick={() => resumeHeld(s)} style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 6 }}><Play size={13} /> Open &amp; edit</TealBtn>}
-                  <GhostBtn onClick={() => printInvoice(heldSaleToInvoice(s))} aria-label={'Print invoice for ' + (s.client_name || 'Walk-in') + ', ' + fmt(s.total)}
-                    style={{ padding: '8px 14px', display: 'flex', alignItems: 'center', gap: 6 }}><Printer size={13} aria-hidden='true' /> Print invoice</GhostBtn>
+                  <GhostBtn onClick={() => setPreview(heldSaleToInvoice(s))} aria-label={'Invoice for ' + (s.client_name || 'Walk-in') + ', ' + fmt(s.total)}
+                    style={{ padding: '8px 14px', display: 'flex', alignItems: 'center', gap: 6 }}><Printer size={13} aria-hidden='true' /> Invoice</GhostBtn>
                 </div>
               </div>
             </Card>
@@ -1064,6 +1007,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
         title='Replace the current sale?'
         consequence={'The current sale has ' + cart.length + (cart.length === 1 ? ' product' : ' products') + (resumedSale ? ' (unsaved changes to held sale ' + resumedSale.txn_no + ')' : '') + '. Opening this held sale clears it from the cart. To keep it, cancel and hold it first.'}
         confirmLabel='Open held sale' danger={false} />
+      {receiptPreview}
       <Toast msg={toastMsg} type={toastType} actionLabel={toastActionLabel} onAction={toastOnAction} />
     </div>
   )
@@ -1098,8 +1042,8 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
                     <div style={{ fontSize: '16px', fontWeight: '900', color: tealDeep }}>{fmt(s.total)}</div>
                     {s.is_credit && <Pill label='Credit' type='amber' />}
                   </div>
-                  <button onClick={() => printReceipt(saleToReceipt(s))} disabled={printing} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: gray600, fontWeight: '600', fontSize: '12px', cursor: printing ? 'wait' : 'pointer', opacity: printing ? 0.6 : 1 }}>
-                    <Printer size={12} /> {printing ? 'Sending…' : 'Reprint'}
+                  <button onClick={() => setPreview(saleToReceipt(s))} aria-label={'Receipt ' + s.txn_no + ': view, print, save or share'} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: gray600, fontWeight: '600', fontSize: '12px', cursor: 'pointer' }}>
+                    <Printer size={12} aria-hidden='true' /> Reprint
                   </button>
                 </div>
               </div>
@@ -1109,7 +1053,8 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
         })()}
       </div>
       <SaleDetailModal show={!!detailSale} sale={detailSale} onClose={() => setDetailSale(null)} brand={brand} settings={settings}
-        readOnly ledgerAvailable clients={clients} showToast={showToast} />
+        readOnly ledgerAvailable clients={clients} showToast={showToast} receiptActions={receiptActions} />
+      {receiptPreview}
       <Toast msg={toastMsg} type={toastType} actionLabel={toastActionLabel} onAction={toastOnAction} />
     </div>
   )
@@ -1121,6 +1066,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
       <div style={{ flex: 1, overflowY: 'auto', padding: '20px' }}>
         <CreditCollections brand={brand} creditSales={creditSales} clients={clients} role={role} perms={perms} loading={loadingOpen} error={openError} onRetry={() => refetchOpen()} showToast={showToast} />
       </div>
+      {receiptPreview}
       <Toast msg={toastMsg} type={toastType} actionLabel={toastActionLabel} onAction={toastOnAction} />
     </div>
   )
@@ -1577,7 +1523,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
       {/* Hold modal */}
       <Modal show={showHoldModal} onClose={() => { if (!holding) setShowHoldModal(false) }} title={resumedSale ? 'Save held sale' : 'Hold sale'}
         footer={<><GhostBtn onClick={() => setShowHoldModal(false)} disabled={holding} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn>
-          <GhostBtn onClick={() => holdSale(true)} disabled={holding} aria-busy={holding || undefined} style={{ flex: 1, padding: '12px', opacity: holding ? 0.6 : 1 }}>Hold &amp; print invoice</GhostBtn>
+          <GhostBtn onClick={() => holdSale(true)} disabled={holding} aria-busy={holding || undefined} style={{ flex: 1, padding: '12px', opacity: holding ? 0.6 : 1 }}>Hold &amp; show invoice</GhostBtn>
           <TealBtn onClick={() => holdSale()} disabled={holding} aria-busy={holding || undefined} style={{ flex: 1, padding: '12px', opacity: holding ? 0.6 : 1 }}>{holding ? 'Saving…' : resumedSale ? 'Save changes' : 'Hold sale'}</TealBtn></>}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div style={{ padding: '12px', borderRadius: theme.radius.md, background: bg, fontSize: '13px', color: gray600 }}>
@@ -1609,6 +1555,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog }) {
         </div>
       </Modal>
 
+      {receiptPreview}
       <Toast msg={toastMsg} type={toastType} actionLabel={toastActionLabel} onAction={toastOnAction} />
     </div>
   )

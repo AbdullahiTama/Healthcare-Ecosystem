@@ -3,15 +3,17 @@ import {
   ClipboardList, PackageX, MessageSquare, FileText, Plus, Printer, CheckCircle, Search, X, Zap,
 } from 'lucide-react'
 import { demandRepository } from './repositories'
-import { savedLines, badCostLines, lineTotal, requisitionTotal, toSavedLine, NO_COST } from './requisitionLines'
+import { savedLines, badCostLines, lineTotal, requisitionTotal, toSavedLine } from './requisitionLines'
 import {
   OUT_OF_STOCK, CUSTOMER_REQUEST, REQUISITION, isEditable, canDeleteDemand, lockedReason, isStaleRefusal, demandErrorMessage,
   normName, outOfStockForm, outOfStockFields, customerRequestForm, customerRequestFields, requisitionForm, deleteLabel,
 } from './demandRecords'
 import DemandRowActions from './components/DemandRowActions'
+import { requisitionDocument, requisitionItems, parseQty } from './requisitionDocument'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 import { useClients } from '../../hooks/queries'
 import ClientsLoadNote from '../clients/components/ClientsLoadNote'
-import { fmt, nowStr } from '../../lib/utils'
+import { fmt } from '../../lib/utils'
 import { theme } from '../../styles/theme'
 import { Card, StatCard, SectionHead, Modal, ConfirmDialog, Pill, Inp, Textarea, GhostBtn, TealBtn, Loading, Empty, ErrorState, useToast, Toast } from '../../components/ui'
 
@@ -30,9 +32,9 @@ const TABS = [
   ['reqs', FileText, 'Requisitions'],
 ]
 
-const parseQty = v => { const n = parseFloat(String(v).replace(/,/g, '')); return isFinite(n) ? n : 0 }
 
-export default function Demand({ brand, role, perms, products }) {
+// documentActions: DocumentPreview's PDF and device actions for the requisition preview (tests replace them).
+export default function Demand({ brand, role, perms, products, documentActions }) {
   const [tab, setTab] = useState('out')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -69,6 +71,8 @@ export default function Demand({ brand, role, perms, products }) {
 
   // Delete confirmation: { kind, record } while asking.
   const [deleteTarget, setDeleteTarget] = useState(null)
+  // The requisition shown in full before it is printed, saved or shared (Part D).
+  const [reqPreview, setReqPreview] = useState(null)
   const [deleting, setDeleting] = useState(false)
   const canDelete = canDeleteDemand(role, perms)
 
@@ -296,47 +300,8 @@ export default function Demand({ brand, role, perms, products }) {
 
   // `items` is an array from the normalized read; legacy string payloads
   // (pre-fix saves) are parsed defensively.
-  const reqItemsOf = r => (Array.isArray(r?.items) ? r.items : (() => { try { return JSON.parse(r?.items || '[]') } catch (e) { return [] } })())
+  const reqItemsOf = requisitionItems
   const reqTotalOf = r => requisitionTotal(reqItemsOf(r), parseQty).total
-
-  function printRequisition(r) {
-    const items = reqItemsOf(r)
-    const rows = items.map((i, idx) => (
-      '<tr>' +
-      '<td>' + (idx + 1) + '</td>' +
-      '<td>' + (i.product_name || '') + '</td>' +
-      '<td>' + (i.quantity || '') + ' ' + (i.unit || '') + '</td>' +
-      '<td align="right">' + (lineTotal(i, parseQty) == null ? NO_COST : fmt(i.cost)) + '</td>' +
-      '<td align="right">' + (lineTotal(i, parseQty) == null ? NO_COST : fmt(lineTotal(i, parseQty))) + '</td>' +
-      '</tr>'
-    )).join('')
-    const w = window.open('', '_blank', 'width=760,height=600')
-    w.document.write(
-      '<html><head><title>Requisition ' + r.supplier_name + '</title>' +
-      '<style>body{font-family:Arial,Helvetica,sans-serif;padding:32px;color:#0f172a}' +
-      'h1{font-size:22px;margin:0}h2{font-size:16px;color:#555;font-weight:600;margin:4px 0 0}' +
-      '.meta{margin:20px 0;font-size:13px;color:#555}' +
-      'table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}' +
-      'th{background:#f1f5f9;text-align:left;padding:9px 10px;font-size:11px;text-transform:uppercase;letter-spacing:0.4px;color:#64748b}' +
-      'td{padding:8px 10px;border-bottom:1px solid #e2e8f0}' +
-      '.total{font-size:14px;font-weight:700;margin-top:14px}' +
-      '.notes{margin-top:18px;font-size:12px;color:#555}' +
-      '.print{margin-top:26px;text-align:right}' +
-      '</style></head><body>' +
-      '<h1>Requisition</h1><h2>' + (brand?.name || '') + '</h2>' +
-      '<div class="meta">Supplier: <strong>' + (r.supplier_name || '') + '</strong><br/>Date: ' + (r.created_at ? new Date(r.created_at).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' }) : nowStr()) + '<br/>Status: ' + r.status + '</div>' +
-      '<table><thead><tr><th>#</th><th>Product</th><th>Quantity</th><th align="right">Unit Cost</th><th align="right">Total</th></tr></thead><tbody>' +
-      rows +
-      '</tbody></table>' +
-      '<div class="total">Grand Total: ' + fmt(reqTotalOf(r)) + '</div>' +
-      (r.note ? '<div class="notes">Notes: ' + r.note + '</div>' : '') +
-      '<div class="print"><em>Generated by CareHub</em></div>' +
-      '<script>window.onload = function(){ window.print() }</script>' +
-      '</body></html>'
-    )
-    w.document.close()
-    setTimeout(() => { w.focus(); w.print() }, 500)
-  }
 
   const deleteText = deleteTarget ? deleteLabel(deleteTarget.kind, deleteTarget.record, deleteTarget.kind === REQUISITION ? reqItemsOf(deleteTarget.record).length : 0) : null
 
@@ -497,7 +462,7 @@ export default function Demand({ brand, role, perms, products }) {
                             <DemandRowActions name={'the requisition to ' + r.supplier_name} editable={isEditable(REQUISITION, r)} canDelete={canDelete}
                               busy={deleting} lockedReason={lockedReason(REQUISITION, r)}
                               onEdit={() => openEditReqs(r)} onDelete={() => setDeleteTarget({ kind: REQUISITION, record: r })}>
-                              <button onClick={() => printRequisition(r)} title='Print or save as PDF' style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: theme.radius.sm, border: `1px solid ${border}`, background: 'white', color: gray600, fontWeight: '700', fontSize: '11px', cursor: 'pointer' }}><Printer size={12} /> PDF</button>
+                              <button onClick={() => setReqPreview(requisitionDocument(r, brand))} aria-label={'Requisition to ' + r.supplier_name + ': view, print, save or share'} style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: theme.radius.sm, border: `1px solid ${border}`, background: 'white', color: gray600, fontWeight: '700', fontSize: '11px', cursor: 'pointer' }}><Printer size={12} aria-hidden='true' /> View</button>
                               {r.status !== 'sent' && <button onClick={() => markSent(r)} style={{ padding: '6px 12px', borderRadius: theme.radius.sm, border: 'none', background: tealDeep, color: 'white', fontWeight: '700', fontSize: '11px', cursor: 'pointer' }}>Mark sent</button>}
                             </DemandRowActions>
                           </td>
@@ -649,6 +614,7 @@ export default function Demand({ brand, role, perms, products }) {
       <ConfirmDialog show={!!deleteTarget} onClose={() => { if (!deleting) setDeleteTarget(null) }} onConfirm={confirmDelete}
         title={deleteText?.title || ''} consequence={deleteText?.consequence || ''} confirmLabel={deleting ? 'Deleting...' : 'Delete'} />
 
+      {reqPreview && <DocumentPreview show document={reqPreview} actions={documentActions} onClose={() => setReqPreview(null)} />}
       <Toast msg={msg} type={type} actionLabel={actionLabel} onAction={onAction} />
     </div>
   )

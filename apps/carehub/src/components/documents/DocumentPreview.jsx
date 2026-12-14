@@ -8,6 +8,12 @@ import { canShareFiles, pdfFile, printHtml, savePdf, sharePdf } from '../../lib/
 
 const { gray600, danger, success, border } = theme
 
+const FAILED = {
+  save: 'The PDF could not be saved. Try again.',
+  share: 'The PDF could not be shared. Try again, or save it and attach it.',
+  print: 'The document could not be printed. Try again.',
+}
+
 const DEFAULT_ACTIONS = { createPdf: createDocumentPdf, save: savePdf, share: sharePdf, print: printHtml, canShare: canShareFiles }
 
 // What each outcome means to the person, and which audit step it is (onAction).
@@ -16,6 +22,8 @@ const OUTCOMES = {
   downloaded: ['The PDF was saved to your downloads.', 'saved'],
   shared: ['The PDF was shared.', 'shared'],
   opened: ['The print dialog was opened.', 'printed'],
+  printed: ['Sent to the printer.', 'printed'],
+  fellback: ['The printer could not be used, so the print dialog was opened instead.', 'printed'],
   cancelled: ['Nothing was saved or sent.', null],
   blocked: ['Your browser blocked the print window. Allow pop-ups for CareHub and try again.', null],
   unsupported: ['This browser cannot share files. Save the PDF, then attach it in WhatsApp, email or another app.', null],
@@ -24,13 +32,16 @@ const OUTCOMES = {
 // A printable document shown in full first, then Print, Save PDF or Share, chosen by the person. Nothing prints,
 // downloads or shares before that (Platform Development Update, Part D). The PDF is made as the preview opens, so
 // Save and Share answer the tap at once.
-//   document  the document (lib/documents/model.js)
+//   document  the document (lib/documents/model.js), drawn as HTML and PDF here; or
+//   prepared  a document already prepared elsewhere (a receipt, with its own layout and printer):
+//             { title, fileName, html, createPdf: () => Promise<Blob>, print?: (html) => outcome | Promise<outcome> }
 //   onAction  called with 'saved' | 'printed' | 'shared' once that happened (for the audit trail); its failure is
 //             logged, never shown as the action failing
 //   actions   the PDF and device actions (tests replace them)
-export default function DocumentPreview({ show, onClose, document: doc, onAction = () => {}, actions = DEFAULT_ACTIONS }) {
+export default function DocumentPreview({ show, onClose, document: model, prepared, onAction = () => {}, actions = DEFAULT_ACTIONS }) {
   const a = { ...DEFAULT_ACTIONS, ...actions }
-  const html = useMemo(() => (doc ? renderDocumentHtml(doc) : ''), [doc])
+  const doc = useMemo(() => prepared || (model ? { title: model.title, fileName: model.fileName, html: renderDocumentHtml(model), model } : null), [prepared, model])
+  const html = doc?.html || ''
   const [pdf, setPdf] = useState({ status: 'idle', blob: null })
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState('')
@@ -42,7 +53,8 @@ export default function DocumentPreview({ show, onClose, document: doc, onAction
     if (!show || !doc) return undefined
     let live = true
     setPdf({ status: 'building', blob: null })
-    createPdf.current(doc)
+    Promise.resolve()
+      .then(() => (doc.model ? createPdf.current(doc.model) : doc.createPdf()))
       .then((blob) => { if (live) setPdf({ status: 'ready', blob }) })
       .catch((e) => {
         console.error('Documents: the PDF could not be made:', e?.message)
@@ -73,22 +85,13 @@ export default function DocumentPreview({ show, onClose, document: doc, onAction
       settle(await fn())
     } catch (e) {
       console.error('Documents: ' + kind + ' failed:', e?.message)
-      setMessage({ tone: 'error', text: kind === 'share' ? 'The PDF could not be shared. Try again, or save it and attach it.' : 'The PDF could not be saved. Try again.' })
+      setMessage({ tone: 'error', text: e?.userMessage || FAILED[kind] })
     } finally {
       setBusy('')
     }
   }
 
-  const print = () => {
-    if (busy) return
-    setMessage(null)
-    try {
-      settle(a.print(html))
-    } catch (e) {
-      console.error('Documents: print failed:', e?.message)
-      setMessage({ tone: 'error', text: 'The print dialog could not be opened. Try again.' })
-    }
-  }
+  const print = () => run('print', () => (doc.print || a.print)(html))
   const save = () => run('save', () => a.save(pdf.blob, fileName))
   const share = () => run('share', () => a.share(pdf.blob, fileName, doc.title))
 
@@ -97,7 +100,7 @@ export default function DocumentPreview({ show, onClose, document: doc, onAction
   const footer = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
       <div role='group' aria-label='What to do with this document' style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <GhostBtn onClick={print} disabled={Boolean(busy)} style={btn}><Printer size={15} aria-hidden='true' /> Print</GhostBtn>
+        <GhostBtn onClick={print} disabled={Boolean(busy)} aria-busy={busy === 'print' || undefined} style={btn}><Printer size={15} aria-hidden='true' /> {busy === 'print' ? 'Printing…' : 'Print'}</GhostBtn>
         <TealBtn onClick={save} disabled={pdfNotReady || Boolean(busy)} aria-busy={busy === 'save' || undefined} style={btn}>
           <Download size={15} aria-hidden='true' /> {busy === 'save' ? 'Saving…' : 'Save PDF'}
         </TealBtn>

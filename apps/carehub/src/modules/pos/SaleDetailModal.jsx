@@ -7,7 +7,8 @@ import { fmt } from '../../lib/utils'
 import { paymentRepository, saleRepository } from './repositories'
 import { draftLines, addLine, editTotals, validateEdit, toPayload, describeCorrection } from './saleEdit'
 import { parseItems, parseDbTime, saleReceived, saleOutstanding, saleRefunded, paymentStatus, methodLabel, shiftLabel, METHODS } from './salesReport'
-import { saleToReceipt, buildReceiptHtml, buildReceiptQrDataUrl } from './receiptPrint'
+import { saleToReceipt } from './receiptPrint'
+import ReceiptPreview from './ReceiptPreview'
 import { returnedByProduct, returnableItems, clampQty, suggestedRefund, returnsPayload, describeReturned } from './refundReturns'
 import { intentKey } from '../../lib/intentKey'
 
@@ -35,10 +36,11 @@ const KIND_LABEL = { sale: 'Paid at the till', collection: 'Repayment', refund: 
 // `onChanged`: after any change. `onStockChanged`: after a change that moved stock in the database (an edit, a delete,
 // or a refund that returned items; repayments and money-only refunds do not), so the caller can refresh the product
 // catalog the Inventory figures use.
-export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, brand, settings, readOnly = false, canCorrect = false, ledgerAvailable, products = [], clients = [], showToast, onChanged, onStockChanged }) {
+export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, brand, settings, readOnly = false, canCorrect = false, ledgerAvailable, products = [], clients = [], showToast, onChanged, onStockChanged, receiptActions }) {
   const [payments, setPayments] = useState(null)
   const [history, setHistory] = useState(null)
   const [action, setAction] = useState(null) // null | 'collect' | 'refund' | 'edit' | 'delete'
+  const [receiptOpen, setReceiptOpen] = useState(null) // the receipt in the preview
   const [lines, setLines] = useState([])
   const [discount, setDiscount] = useState('')
   const [customer, setCustomer] = useState('')
@@ -96,7 +98,7 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
     return () => { live = false }
   }, [show, saleId, refundedSoFar, canCorrect, ledgerAvailable, brand?.id])
 
-  useEffect(() => { setAction(null); setAmount(''); setMethod('Cash'); setReason(''); setPicks({}); setAmountTouched(false) }, [sale?.id, show])
+  useEffect(() => { setAction(null); setReceiptOpen(null); setAmount(''); setMethod('Cash'); setReason(''); setPicks({}); setAmountTouched(false) }, [sale?.id, show])
 
   if (!sale) return null
   const items = parseItems(sale.items)
@@ -150,15 +152,8 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
     }
   }
 
-  async function reprint() {
-    const w = window.open('', '_blank', 'width=400,height=700')
-    if (!w) { showToast('The pop-up was blocked. Allow pop-ups for this site, then try again.', { type: 'warning' }); return }
-    const r = saleToReceipt({ ...sale, client_name: savedName })
-    const qrDataUrl = await buildReceiptQrDataUrl(r, settings || {})
-    w.document.write(buildReceiptHtml({ receipt: r, business: brand || {}, settings: settings || {}, qrDataUrl }))
-    w.document.close()
-    setTimeout(() => { w.focus(); w.print() }, 400)
-  }
+  // The receipt shown in full, then printed (the thermal printer first), saved as a PDF or shared.
+  const reprint = () => setReceiptOpen(saleToReceipt({ ...sale, client_name: savedName }))
 
   async function submitEdit() {
     const problem = validateEdit(lines, discount, sale, reason)
@@ -402,6 +397,7 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
           )}
         </div>
       )}
+      <ReceiptPreview receipt={receiptOpen} business={brand} settings={settings} actions={receiptActions} onClose={() => setReceiptOpen(null)} />
     </Modal>
   )
 }

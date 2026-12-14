@@ -157,4 +157,54 @@ describe('DocumentPreview', () => {
     expect(hasText('The PDF was saved to your downloads.')).toBe(true)
     expect(console.error).toHaveBeenCalledWith('Documents: recording the saved step failed:', 'offline')
   })
+
+  describe('a prepared document (its own layout, PDF and printer, as a receipt)', () => {
+    const prepared = (over = {}) => ({
+      title: 'Receipt', fileName: 'receipt-txn-1.pdf', html: '<!DOCTYPE html><html><body><p>TOTAL ₦1,500</p></body></html>',
+      createPdf: vi.fn(async () => BLOB), print: vi.fn(async () => 'printed'), ...over,
+    })
+
+    it('shows its own page, makes its own PDF and saves it under its own name', async () => {
+      const doc = prepared()
+      const actions = fakeActions()
+      await render({ document: undefined, prepared: doc, actions })
+      const frame = document.body.querySelector('iframe')
+      expect(frame.getAttribute('srcdoc')).toBe(doc.html)
+      expect(frame.getAttribute('title')).toBe('Preview of Receipt')
+      expect(doc.createPdf).toHaveBeenCalledTimes(1)
+      expect(actions.createPdf).not.toHaveBeenCalled()
+      expect(doc.print).not.toHaveBeenCalled()
+      await act(async () => { button('Save PDF').click() })
+      await flush()
+      expect(actions.save).toHaveBeenCalledWith(BLOB, 'receipt-txn-1.pdf')
+    })
+
+    it('prints with its own printer, waiting for it, and records the step once sent', async () => {
+      const sent = deferred()
+      const doc = prepared({ print: vi.fn(() => sent.promise) })
+      const actions = fakeActions()
+      const onAction = vi.fn()
+      await render({ document: undefined, prepared: doc, actions, onAction })
+      await act(async () => { button('Print').click() })
+      expect(doc.print).toHaveBeenCalledWith(doc.html)
+      expect(actions.print).not.toHaveBeenCalled()
+      expect(all('button').find((b) => b.textContent.trim() === 'Printing…').getAttribute('aria-busy')).toBe('true')
+      expect(button('Save PDF').disabled).toBe(true)
+      await act(async () => { sent.resolve('printed') })
+      await flush()
+      expect(hasText('Sent to the printer.')).toBe(true)
+      expect(onAction).toHaveBeenCalledWith('printed')
+    })
+
+    it('says when it could not print, and records nothing', async () => {
+      const doc = prepared({ print: vi.fn(async () => { throw new Error('usb') }) })
+      const onAction = vi.fn()
+      await render({ document: undefined, prepared: doc, actions: fakeActions(), onAction })
+      await act(async () => { button('Print').click() })
+      await flush()
+      expect(hasText('The document could not be printed. Try again.')).toBe(true)
+      expect(onAction).not.toHaveBeenCalled()
+      expect(button('Print').disabled).toBe(false)
+    })
+  })
 })
