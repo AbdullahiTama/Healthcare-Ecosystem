@@ -11,8 +11,11 @@
 -- Needs: carehub_20270307 (version 20261211194205), carehub_20270309 (version 20261212074012) and carehub_20270310
 --   (version 20261213201550).
 --
--- Status: NOT YET APPLIED. Needs the owner's go-ahead. Apply before the app that uses it (its Medication Management
---   screens call the functions created here).
+-- Status: APPLIED 2026-12-14 as version 20261214021455 with the owner's go-ahead, before the app that uses it.
+--   Verified after applying: md5(prosrc) of all 13 functions identical to PGlite; execute for authenticated only on
+--   the five public functions (none for anon); four tables with RLS, one SELECT policy each, SELECT only for
+--   authenticated, nothing for anon; the four guard triggers. The rolled-back live probe: all 28 checks as expected,
+--   nothing kept. Advisors: only the known authenticated_security_definer_function_executable WARN names them.
 --
 -- Written against the live catalog read 2026-12-13 (read-only):
 -- * None of the tables or functions created here exist. adr_reports(report_id) belongs to a business (business_id).

@@ -9,8 +9,11 @@
 -- probed against a report of another business when one exists (13 says 'none' otherwise). The outsider checks run as
 -- an account that belongs to no business.
 --
--- NOT YET RUN on the live database (the migration is not applied). Dry-run on PGlite (the harness pharmacy and owner
--- in place of the QA ones): every result as expected below.
+-- Run 2026-12-14 on the live database, right after the migration was applied (version 20261214021455): every result
+-- below came back as expected (13 MEDICATION_LINK: a report of another business existed and was refused); audit
+-- actions medication.entry_adr, .entry_closed, .entry_drp, .entry_note, .modified, .started, .stopped with no clinical
+-- text. Afterwards: no probe patient, 0 medicines, changes, records, notes, programmes and medication audit rows.
+-- Dry-run before on PGlite (the harness pharmacy and owner in place of the QA ones): the same results.
 --
 -- Expected:
 --   01 started {revision 1, status active, created_by stamped, 1 change 'started'}  02 replay → replayed true

@@ -36,7 +36,7 @@ Each phase ships with its migration, tests and documentation, and leaves the mod
 | **A1 (released 2026-12-11)** | 1, 2, 3, 4 | Clinical Care module with its eight sections; Patient Records (search by name, phone, Patient ID; one permanent clinical profile; chronological history); the upgraded consultation form; automatic saving and draft recovery in the database; signing; addenda and corrections; Clinical Reports register with print/PDF. |
 | **A2 (released 2026-12-12, §9)** | 5, 6 | Vital Signs Monitoring (readings over time from consultations, follow-ups and stand-alone monitoring visits; trends and graphs; out-of-range flags); Follow-ups and Appointments (from the follow-up a consultation sets or scheduled directly; upcoming, overdue, missed, completed; attendance, findings, progress, outcome; the next follow-up in the same step; reminders in the app). |
 | **A3 (released 2026-12-13, §10)** | 7 | Treatment programmes with per-session records: attending staff full name mandatory, flexible durations, statuses Scheduled / Completed / Missed / Delayed / Withheld / Cancelled, history never overwritten. |
-| A4 (§11) | 8, 9 | Medication Management (history, start/stop/modify with reasons, reconciliation, ADRs linked to Pharmacovigilance, drug-related problems, interventions); Chronic Disease Management (care plans, targets, reviews). |
+| A4 (§11; A4.1 released 2026-12-14) | 8, 9 | Medication Management (history, start/stop/modify with reasons, reconciliation, ADRs linked to Pharmacovigilance, drug-related problems, interventions); Chronic Disease Management (care plans, targets, reviews). |
 | A5 | 10 | Clinical reports by period, condition and service, with export; joins Part D's Save / Print / Share chooser and print preview. |
 
 Until a section is built its tab says what it will hold and where the same information is recorded today
@@ -651,8 +651,8 @@ tables and the column: they hold clinical records.
 
 ## 11. Phase A4: Medication Management and Chronic Disease Management (items 9 and 8)
 
-Status: **A4.1 built and tested 2026-12-13; its migration is not yet applied (needs the owner's go-ahead). A4.2
-planned.** Delivered in two steps, each with its own migration, tests, probe and release,
+Status: **A4.1 released 2026-12-14** (carehub_20270311 applied as version 20261214021455 and probed live; see
+"A4.1 as built"). **A4.2 planned.** Delivered in two steps, each with its own migration, tests, probe and release,
 because the chronic care plan links to the medication list and its reviews record interventions the same way:
 
 - **A4.1 Medication Management** (item 9), `carehub_20270311_pharmacy_medications`.
@@ -742,7 +742,14 @@ tests found that `Date.parse` accepts 30 February; the form's date check now rou
 | `clinical-care/__tests__/medications.test.js` (13) | Lines, current and previous order, form rules (dates, limits, each kind's needs), the details sent, consultation rows offered once, change text, open records and reactions order, error words |
 | `clinical-care/__tests__/clinicalRecordsRepository.test.js` (11, +2) | Reads scoped and paged; writes only through the functions with the ids the form chose |
 | `clinical-care/__tests__/ClinicalCare.test.jsx` (46, +10) | Add (validation, a lost connection keeps the form and retries with the same id), a consultation's medicine added once and linked, modify with stale refused and the history, stop to Previous with no further actions, reconciliation with discrepancies, adverse reaction with a Pharmacovigilance link shown first, a problem's outcome once and a correction, the tab's waiting list, load errors (medicines and patient) and retry, a merged patient not found, the patient record. Twelve UI mutations (wrong revision, stop date dropped, reason not required, discrepancy note not required, Stop offered for a stopped medicine, outcome offered twice, a new id on retry, merged patient shown, correction reason not required, no reload after saving, signed check dropped in the service, patient retry not reloading), each caught. |
-| `scripts/db-tests/pharmacy-medications-live-rollback-probe.sql` (28 checks; live, rolled back) | Dry-run on PGlite with all four migrations: every check as expected and nothing kept. To be run live after the migration is applied. |
+| `scripts/db-tests/pharmacy-medications-live-rollback-probe.sql` (28 checks; live, rolled back) | Dry-run on PGlite with all four migrations, then run live on 2026-12-14 right after applying: every check as expected and nothing kept. |
+
+**Release (2026-12-14).** Pre-flight (read-only): A1 to A3 applied, none of the new objects present, `adr_reports`
+keyed by `report_id`. Applied as version 20261214021455. Verified: the 13 functions' md5 identical to PGlite; execute
+for authenticated on the five public functions only, none for anon; RLS, one SELECT policy and SELECT-only grants on
+each of the four tables, nothing for anon; the four guard triggers. Live probe: 28 of 28 as expected, nothing kept
+(0 probe patients, medicines, records, notes, programmes and medication audit rows). Security advisors: only the known
+`authenticated_security_definer_function_executable` WARN names the new functions (they are the intended write path).
 
 Full CareHub suite: 461 files, 4,858 tests pass (was 460 and 4,833); the build and lint pass.
 
