@@ -7,7 +7,10 @@ import { adrReportRepository as defaultRepository } from '../../../modules/adr/r
 import { ADR_FORM } from '../../../modules/adr/formEngine'
 import { ADR_MODULE_TYPES, ADR_MODULE_TYPE_LABELS } from '../../../modules/adr/types'
 import { sourceBadge, logBulkExport } from '../../../modules/adr/pvWorkflow'
-import { caseBodyHtml, buildPdfHtml, buildE2bXml, buildAdrCsv, csvRowsFromCases, buildBulkPdfHtml, openPrintView, downloadTextFile, exportFilename, BULK_PDF_CAP } from '../../../modules/adr/exports'
+import { buildE2bXml, buildAdrCsv, csvRowsFromCases, downloadTextFile, exportFilename } from '../../../modules/adr/exports'
+import { adrCaseDocument, adrBulkDocument, BULK_PDF_CAP } from '../../../modules/adr/documents'
+import { renderDocumentHtml } from '../../../lib/documents/html'
+import DocumentPreview from '../../../components/documents/DocumentPreview'
 import { exportStamp } from '../../../lib/carefindhubExports'
 import RecordFields from '../shared/RecordFields'
 import { useAuditedExport } from '../shared/AuditedExport'
@@ -17,10 +20,11 @@ import { useAuditedExport } from '../shared/AuditedExport'
 //
 // Access: gated by the 'Compliance' permission here; the database is the boundary (can_access_adr_report_row lets
 // platform admins read every case). The full case contains patient and reporter details, so:
-//   * the case body is the shared print fragment (caseBodyHtml, escaped) shown in a sandboxed iframe that cannot run
-//     scripts, so reporter-typed text can never execute in the admin console;
-//   * every export asks for a reason and is written to export_logs before the file is made, and each exported case
-//     also gets an 'exported' event on its own timeline (adr_log_event), as exports from the Hub do;
+//   * the case is the shared NAFDAC document (modules/adr/documents.js, escaped) shown in a sandboxed iframe that cannot
+//     run scripts, so reporter-typed text can never execute in the admin console; the PDF is the same document;
+//   * every export asks for a reason and is written to export_logs before the document is shown or the file made, and
+//     each exported case also gets an 'exported' event on its own timeline (adr_log_event), as exports from the Hub do:
+//     for a file at once, for a document when it is printed, saved or shared (the step is recorded);
 //   * the CSV leaves out reporter identity (includeReporter: false) pending the privacy lead's ruling on reporter
 //     masking (docs/architecture/ADR-Privacy-Security-Audit.md). The PDF matches what the reporting business prints.
 
@@ -54,14 +58,11 @@ function bundleOf(full, fallback) {
   }
 }
 
-// The full case rendered from the shared print fragment, isolated: sandbox without allow-scripts means nothing in
-// it can run; allow-same-origin only lets this frame measure its height so it never scrolls inside the sheet.
-const CASE_DOC_STYLE = `body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#182722;margin:0;padding:4px 2px;line-height:1.5;font-size:13px;background:#fff}
-h2{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#0E6F5A;margin:18px 0 6px;border-bottom:1px solid #ECEAE0;padding-bottom:4px}
-table{width:100%;border-collapse:collapse;margin-bottom:6px}th{text-align:left;width:40%;color:#5B6B63;font-weight:600;vertical-align:top;padding:3px 8px 3px 0}
-td{vertical-align:top;padding:3px 0;overflow-wrap:anywhere}p{margin:4px 0;color:#5B6B63}`
+// The full case, as the NAFDAC document, isolated: sandbox without allow-scripts means nothing in it can run;
+// allow-same-origin only lets this frame measure its height so it never scrolls inside the sheet.
+const CASE_ORG = 'CareHub platform'
 export function caseDocument(bundle) {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${CASE_DOC_STYLE}</style></head><body>${caseBodyHtml(bundle)}</body></html>`
+  return renderDocumentHtml(adrCaseDocument(bundle, { orgName: CASE_ORG }))
 }
 
 function CaseFrame({ html, title }) {
@@ -73,8 +74,9 @@ function CaseFrame({ html, title }) {
   return <iframe ref={ref} title={title} sandbox="allow-same-origin" srcDoc={html} onLoad={measure} style={{ width: '100%', height, border: '1px solid var(--border)', borderRadius: 10, background: '#fff' }} />
 }
 
-function ReportDetail({ summary, businessName, repository, onClose, requestExport, showToast }) {
+function ReportDetail({ summary, businessName, repository, onClose, requestExport, showToast, documentActions }) {
   const [full, setFull] = useState(null)
+  const [preview, setPreview] = useState(null)
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
@@ -95,13 +97,13 @@ function ReportDetail({ summary, businessName, repository, onClose, requestExpor
   const report = full || summary
   const bundle = full ? bundleOf(full, summary) : null
   const number = numberOf(report)
-  const logCase = (format) => logBulkExport((id, t, meta) => repository.logEvent(id, t, meta), [report.report_id], { format, via: 'platform-admin' })
+  const logCase = (format, extra = {}) => logBulkExport((id, t, meta) => repository.logEvent(id, t, meta), [report.report_id], { format, via: 'platform-admin', ...extra })
     .then(({ failed }) => { if (failed) showToast('The file was produced, but the case timeline could not record the export.', { type: 'warning' }) })
 
   const exportPdf = () => requestExport({
     exportType: 'admin.adr_report.pdf', label: number, rowCount: 1, format: 'printable PDF',
     note: 'Includes patient and reporter details, exactly as the reporting business prints them.',
-    run: async () => { if (!openPrintView(buildPdfHtml(bundle))) throw new Error('Your browser blocked the print window. Allow pop-ups for this site.'); await logCase('pdf') },
+    run: async () => { setPreview(adrCaseDocument(bundle, { orgName: CASE_ORG })) },
   })
   const exportXml = () => requestExport({
     exportType: 'admin.adr_report.e2b.xml', label: number, rowCount: 1, format: 'E2B XML',
@@ -119,6 +121,7 @@ function ReportDetail({ summary, businessName, repository, onClose, requestExpor
   const photos = (full?.adr_evidence_photos || []).filter(p => safeUrl(p.evidence_photo_file))
   const source = sourceBadge(report.report_source)
   return (
+    <>
     <Sheet show onClose={onClose} title={number} footer={full && (
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%' }}>
         <GhostBtn onClick={exportPdf} style={{ flex: '1 1 120px' }}><Printer size={13} style={{ marginRight: 6 }} aria-hidden="true" />PDF</GhostBtn>
@@ -164,16 +167,22 @@ function ReportDetail({ summary, businessName, repository, onClose, requestExpor
           )}
       </div>
     </Sheet>
+    {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)}
+      onAction={(step) => logCase('pdf', { step })} />}
+    </>
   )
 }
 
-export default function AdrReportsAdmin({ repository = defaultRepository, businesses = [] }) {
+// documentActions: the document preview's PDF and device actions (tests replace them).
+export default function AdrReportsAdmin({ repository = defaultRepository, businesses = [], documentActions }) {
   const [rows, setRows] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [filters, setFilters] = useState({ search: '', status: '', source: '', moduleType: '' })
   const [selectedId, setSelectedId] = useState(null)
   const [preparing, setPreparing] = useState(false)
+  // The combined document, shown first; recorded on each case when printed, saved or shared (Part D).
+  const [bulk, setBulk] = useState(null)
   const { msg, type, show: showToast } = useToast()
   const { requestExport, exportDialog } = useAuditedExport({ onExported: () => showToast('Export recorded and produced.', { type: 'success' }) })
   const { isMobile } = useBreakpoint()
@@ -207,7 +216,7 @@ export default function AdrReportsAdmin({ repository = defaultRepository, busine
     }
     return out
   }
-  const logAll = (bundles, format) => logBulkExport((id, t, meta) => repository.logEvent(id, t, meta), bundles.map(b => b.report.report_id), { format, via: 'platform-admin', total: list.length })
+  const logAll = (bundles, format, extra = {}) => logBulkExport((id, t, meta) => repository.logEvent(id, t, meta), bundles.map(b => b.report.report_id), { format, via: 'platform-admin', total: list.length, ...extra })
   const runWithProgress = async (fn) => { setPreparing(true); try { await fn() } finally { setPreparing(false) } }
 
   const exportCsv = () => requestExport({
@@ -225,8 +234,7 @@ export default function AdrReportsAdmin({ repository = defaultRepository, busine
     note: list.length > BULK_PDF_CAP ? `The PDF holds the first ${BULK_PDF_CAP} of ${list.length} reports. Use CSV for the full set.` : 'Includes patient and reporter details.',
     run: () => runWithProgress(async () => {
       const bundles = await loadBundles(BULK_PDF_CAP)
-      if (!openPrintView(buildBulkPdfHtml({ cases: bundles, filtersLabel: filtersLabel || 'All submitted', orgName: 'CareHub platform', cap: BULK_PDF_CAP }))) throw new Error('Your browser blocked the print window. Allow pop-ups for this site.')
-      await logAll(bundles, 'bulk-pdf')
+      setBulk({ document: adrBulkDocument({ cases: bundles, filtersLabel: filtersLabel || 'All submitted', orgName: CASE_ORG, cap: BULK_PDF_CAP }), bundles })
     }),
   })
 
@@ -313,7 +321,12 @@ export default function AdrReportsAdmin({ repository = defaultRepository, busine
           </>
         )}
 
-      <ReportDetail summary={selected} businessName={selected ? nameOf.get(selected.business_id) : null} repository={repository} onClose={() => setSelectedId(null)} requestExport={requestExport} showToast={showToast} />
+      <ReportDetail summary={selected} businessName={selected ? nameOf.get(selected.business_id) : null} repository={repository} onClose={() => setSelectedId(null)} requestExport={requestExport} showToast={showToast} documentActions={documentActions} />
+      {bulk && <DocumentPreview show document={bulk.document} actions={documentActions} onClose={() => setBulk(null)}
+        onAction={async (step) => {
+          const { failed } = await logAll(bulk.bundles, 'bulk-pdf', { step })
+          if (failed) showToast('The document left CareHub, but some case timelines could not record the export.', { type: 'warning' })
+        }} />}
       {exportDialog}
       <Toast msg={msg} type={type} />
     </div>

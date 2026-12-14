@@ -1,6 +1,6 @@
 # Document handling: preview first, then Print, Save PDF or Share (Part D)
 
-Platform Development Update, Part D, items 13 and 14. Status: **D1 built** (2026-12-14; no migration). D2 next.
+Platform Development Update, Part D, items 13 and 14. Status: **D1 released** (2026-12-14, commit 55180b2; no migration). **D2a released** (2026-12-14: skincare consultation, ADR documents; no migration). **D2b being built.**
 
 ## 1. The requirement
 
@@ -116,3 +116,82 @@ preparation), `POS.receiptPreview.test.jsx` (after a sale, Recent, sale details)
 print rules (10/10) and the entry points (each caught) were run by hand.
 
 **Follow-ups:** the ESC/POS bytes onto `receiptContent`; D2 and D3 as planned above.
+
+### D2 design (2026-12-14)
+
+Read before planning: `consultation/consultationPrint.js`, `adr/exports.js` and its four callers,
+`business-directory/services/exportService.js`, `facility-discovery/export.js`, `lib/carefindhubExports.js` with
+`AdminDashboard.jsx`, `hospital/results/ReportDocuments.jsx`, `hospital/extended/DischargeSummary.jsx`.
+
+**Found while reading:**
+
+- `buildAnalyticsHtml` (ADR analytics) does not escape the organisation name, the filter and period labels or the
+  reaction terms, and writes them into a window of CareHub's own origin (the same class of problem the requisition had).
+- The admin statement carries `<script>window.print()</script>` and, when the pop-up is blocked, silently downloads a
+  CSV whose cells are not quoted (a description with a comma shifts the columns; a formula is not neutralised).
+- The discharge summary's Print calls `window.print()` on the whole app page: the navigation, buttons and the
+  addendum form print with it.
+- Every one prints at once, with no preview, and none can be saved as a real PDF or shared.
+
+**Design.** Each becomes a document of the shared model (lib/documents/model.js) built by a pure function next to the
+data it describes, and its button opens `DocumentPreview`. The model gains one option, `orientation: 'landscape'`,
+for the wide lists (the HTML page and the PDF both turn).
+
+| Document | Builder | Entry point(s) |
+| --- | --- | --- |
+| Skincare consultation | `skincareConsultationDocument(c, brand)` in `consultation/consultationDocument.js`, beside the pharmacy one | Consultations ("Export PDF" becomes "View"), Clinical Care's consultation detail (already a preview for pharmacy) |
+| ADR case | `adrCaseDocument(bundle)` with `adrCaseBlocks` in `adr/exports.js` | Report page, PV case detail, admin case (its review frame also renders this document, so the case reads the same on screen and on paper) |
+| ADR bulk export | `adrBulkDocument({ cases, filtersLabel, orgName, cap })` (same 200-case cap and truncation note) | Own reports list, PV Tracker, admin compliance |
+| PV analytics | `adrAnalyticsDocument({ figures, … })` (escaping fixed) | PV Tracker |
+| Business directory list | `directoryListDocument(rows, { title, subtitle })`, landscape | Business Directory, "PDF" |
+| Facility discovery list | `facilityListDocument(facilities, filters)`, landscape, with the source attribution | Facility Discovery, "PDF" |
+| Admin statement | `statementDocument(entity, lines)` (running balance) | Admin dashboard statement; the unquoted CSV fallback goes |
+| Discharge summary (signed) | `dischargeSummaryDocument(summary, brand)` (diagnoses, procedures, referrals, follow-up, course, instructions, medicines, addenda; signed by and when) | Signed discharge summary, "Print" becomes "View" |
+| Client account statement | `clients/clientStatementExport.js` (found while building D2: it prints through the directory's `printAsPdf`) | Client account |
+| Sales report | `pos/salesReportExport.js` (same) | Sales report |
+| Representative statement and transaction register | `representatives/services/statementExport.js` (same) | Rep statement, Transaction register |
+
+**Released in two parts.** D2a: the skincare consultation and the ADR documents. D2b: the directory and discovery
+lists, the admin statement, the client statement, the sales report, the representative statement and register, and
+the discharge summary (the four statements and reports above were found while building D2a: they print through the
+directory's `printAsPdf`, not `window.open` directly, so the first inventory missed them; a search for every print
+path now finds no others).
+
+**Audit.** Every ADR document export (the Hub's report page and combined export, the PV Tracker's case, combined and
+analytics documents, the admin console's case and combined documents) today records an `exported` event on each case
+when the print window opens. It is now recorded when the document is printed, saved or shared (the preview's
+`onAction`), with the step (`printed`, `saved`, `shared`) in the event's metadata, so the record says what actually left
+CareHub; each step is recorded. The admin console still writes its `export_logs` row, with the reason, before the
+document is shown. File downloads (E2B XML, CSV) are recorded as before. Nothing else is audited today and nothing new
+is added.
+
+**Not changed: issued hospital result reports.** These are stored HTML, fingerprinted at issue, shown in a sandboxed
+frame first, and every print is recorded before it prints (print, then reprint). Making a PDF of them would mean either
+rebuilding them from the data (which their design forbids: "printed exactly as issued") or drawing the stored HTML as
+an image. They keep "Print / Save as PDF" through the browser; a real PDF of the issued document is an owner decision
+(see the report to the owner, 2026-12-14).
+
+**Large lists.** A directory or facility export can hold thousands of rows. The preview is HTML (fast); the PDF is made
+when the preview opens, as for every document, and shows "Preparing the PDF…" until it is ready. The CSV and Excel
+exports remain the way to take the full data elsewhere.
+
+**Tests.** Each builder: what it shows, empty values left out, escaping of typed text (supplier-style malicious names in
+ADR fields, directory names, statement descriptions, the analytics terms). Each entry point: opens the preview, prints
+nothing until chosen, Save PDF file name. Admin: the export event is recorded on save, print and share, not on opening.
+Landscape: the PDF definition's orientation and the HTML page rule. Removed print-window functions have their tests
+replaced by the builders' tests.
+
+### D2a as built (2026-12-14)
+
+| Piece | Where | Notes |
+| --- | --- | --- |
+| Landscape documents | `lib/documents/pdf.js`, `html.js`, `model.js` | `orientation: 'landscape'`: the PDF page turns and the header rule runs its width; the HTML page gets `@page{size:A4 landscape}`. For the wide lists of D2b. |
+| Skincare consultation | `consultation/consultationDocument.js` (`skincareConsultationDocument`) | Consultations' "Print, save or share" and Clinical Care's consultation detail open it. No audit row for skincare records, as before; pharmacy records keep theirs. `consultationPrint.js` and its print window are gone. |
+| ADR case, combined export, PV analytics | `adr/documents.js` (`adrCaseDocument`, `adrBulkDocument`, `adrAnalyticsDocument`, `BULK_PDF_CAP`) | Report page, PV case detail, own-reports list, PV Tracker (combined and analytics), admin compliance (case and combined). The admin console's on-screen case frame renders the same document. `exports.js` keeps the E2B XML and CSV only; its print-window builders and `openPrintView` are gone. The analytics report's unescaped text is fixed. |
+| Audit on the step | every ADR document entry point | The `exported` case event is written when the document is printed, saved or shared, with `step`; the admin `export_logs` row (with its reason) is still written before the document is shown. |
+
+**Tests:** `consultationDocument.test.js`, `Consultation.document.test.jsx` (both screens; skincare not audited, pharmacy
+audited), `adr/documents.test.js` (escaping of analytics text, empty sections, numbering, cap), `exports.test.js` (the
+earlier NAFDAC assertions now run on the documents), `AdrReportsList.document.test.jsx` and `AdrReportsAdmin.test.jsx`
+(shown first; recorded on save or print, not on opening), `documents.test.js` (landscape). Mutation checks by hand:
+skincare audit guard, record-on-open, landscape rule — each caught.

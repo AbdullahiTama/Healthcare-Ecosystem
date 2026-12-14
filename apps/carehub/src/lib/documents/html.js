@@ -40,6 +40,9 @@ export const DOCUMENT_STYLE =
   '@media print{body{padding:0}}' +
   '@page{margin:14mm}'
 
+// A wide document (a list with many columns): the page turns, on screen and on paper.
+export const LANDSCAPE_STYLE = 'body{max-width:1100px}table{font-size:11.5px}td,th{padding:4px 6px}@page{size:A4 landscape;margin:12mm}'
+
 const safeLogo = (url) => (typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '')
 
 function blockHtml(b) {
@@ -72,7 +75,8 @@ export function renderDocumentHtml(doc) {
   const logo = safeLogo(brand.logoUrl)
   const subject = (doc.subject || []).map(([l, v]) => [valueText(l), valueText(v)]).filter(([l, v]) => l && v)
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-    '<title>' + esc(doc.title + (subject.length ? ' · ' + subject[0][1] : '')) + '</title><style>' + DOCUMENT_STYLE + '</style></head><body>' +
+    '<title>' + esc(doc.title + (subject.length ? ' · ' + subject[0][1] : '')) + '</title><style>' + DOCUMENT_STYLE +
+    (doc.orientation === 'landscape' ? LANDSCAPE_STYLE : '') + '</style></head><body>' +
     '<div class="head">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : '') +
     '<div><h1>' + esc(brand.name) + '</h1>' + (brand.details ? '<p>' + esc(brand.details) + '</p>' : '') + '</div></div>' +
     '<div class="title">' + esc(doc.title) + '</div>' +

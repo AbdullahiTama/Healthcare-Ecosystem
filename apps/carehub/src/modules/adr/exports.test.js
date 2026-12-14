@@ -1,9 +1,16 @@
 import { describe, it, expect } from 'vitest'
 import {
-  buildE2bXml, buildPdfHtml, exportFilename,
-  buildAdrCsv, buildBulkPdfHtml, buildAnalyticsHtml, E2B_FORMAT_NOTE,
+  buildE2bXml, exportFilename,
+  buildAdrCsv, E2B_FORMAT_NOTE,
   csvRowsFromCases,
 } from './exports.js'
+import { adrCaseDocument, adrBulkDocument, adrAnalyticsDocument } from './documents.js'
+import { renderDocumentHtml } from '../../lib/documents/html.js'
+
+// The printable ADR documents (documents.js) as the preview and the printer see them: escaped HTML.
+const buildPdfHtml = (bundle) => { const doc = adrCaseDocument(bundle); return doc ? renderDocumentHtml(doc) : '' }
+const buildBulkPdfHtml = (opts) => renderDocumentHtml(adrBulkDocument(opts))
+const buildAnalyticsHtml = (opts) => renderDocumentHtml(adrAnalyticsDocument(opts))
 import { logBulkExport } from './pvWorkflow.js'
 
 describe('logBulkExport', () => {

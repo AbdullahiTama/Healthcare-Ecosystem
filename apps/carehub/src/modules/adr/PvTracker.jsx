@@ -6,7 +6,9 @@ import { adrValidation } from './validation'
 import { getDeadlineStatus } from './services'
 import { bucketTrackerCounts, sourceBadge, companyStatusLabel, allowedCompanyTransitions, logBulkExport } from './pvWorkflow'
 import { theme } from '../../styles/theme'
-import { buildAdrCsv, buildBulkPdfHtml, buildAnalyticsHtml, csvRowsFromCases, downloadTextFile, openPrintView, BULK_PDF_CAP } from './exports'
+import { buildAdrCsv, csvRowsFromCases, downloadTextFile } from './exports'
+import { adrBulkDocument, adrAnalyticsDocument, BULK_PDF_CAP } from './documents'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 import { outcomeCounts, topReactionTerms, suppressCounts } from './analytics'
 import PvAnalytics from './PvAnalytics'
 import { Card, Loading, Empty, ErrorState, Button, useToast } from '../../components/ui'
@@ -167,7 +169,8 @@ export function filterTrackerCases(cases, f) {
   })
 }
 
-export default function PvTracker({ brand }) {
+// documentActions: the document preview's PDF and device actions (tests replace them).
+export default function PvTracker({ brand, documentActions }) {
   const navigate = useNavigate()
   const { show: showToast } = useToast()
   const [cases, setCases] = useState(null)
@@ -209,8 +212,15 @@ export default function PvTracker({ brand }) {
   const visible = useMemo(() => filterTrackerCases(cases || [], filters), [cases, filters])
   const [exporting, setExporting] = useState(false)
 
-  const logExport = (ids, format) =>
-    logBulkExport((id, type, meta) => adrReportRepository.logEvent(id, type, meta), ids, { format, via: 'pv-tracker', filters: activeFilterLabel })
+  const logExport = (ids, format, extra = {}) =>
+    logBulkExport((id, type, meta) => adrReportRepository.logEvent(id, type, meta), ids, { format, via: 'pv-tracker', filters: activeFilterLabel, ...extra })
+  // A document shown first (combined export or analytics): { document, ids, format }. Its export is recorded on each
+  // case when it is printed, saved or shared (Part D), not when it is opened.
+  const [docPreview, setDocPreview] = useState(null)
+  async function recordDocument(step) {
+    const { failed } = await logExport(docPreview.ids, docPreview.format, { step })
+    if (failed > 0) showToast(`The document left CareHub, but ${failed} audit events failed to record.`, { type: 'warning' })
+  }
 
   async function handleExportCsv() {
     if (visible.length === 0) return
@@ -236,9 +246,10 @@ export default function PvTracker({ brand }) {
         reactions: c.adr_reactions || [], reactionExpected: c.reaction_expected ?? null,
       }))
       const shown = bundles.slice(0, BULK_PDF_CAP)
-      openPrintView(buildBulkPdfHtml({ cases: bundles, filtersLabel: activeFilterLabel, orgName: brand?.name || '', cap: BULK_PDF_CAP }))
-      const { failed } = await logExport(shown.map((b) => b.report.report_id), 'bulk-pdf')
-      showToast(failed > 0 ? `PDF opened, but ${failed} audit events failed to record.` : 'Combined PDF opened and audit-logged.', { type: failed > 0 ? 'warning' : 'success' })
+      setDocPreview({
+        document: adrBulkDocument({ cases: bundles, filtersLabel: activeFilterLabel, orgName: brand?.name || '', cap: BULK_PDF_CAP }),
+        ids: shown.map((b) => b.report.report_id), format: 'bulk-pdf',
+      })
     } catch (e) {
       showToast('PDF export failed: ' + (e?.message || 'unknown error'), { type: 'error' })
     } finally {
@@ -256,8 +267,10 @@ export default function PvTracker({ brand }) {
       outcomes: outcomeCounts(mapped),
       terms: suppressCounts(topReactionTerms(mapped, 10)),
     }
-    openPrintView(buildAnalyticsHtml({ figures, filtersLabel: activeFilterLabel, periodLabel: 'Last 6 months', orgName: brand?.name || '' }))
-    logExport(visible.map((c) => c.report_id), 'analytics').catch(() => {})
+    setDocPreview({
+      document: adrAnalyticsDocument({ figures, filtersLabel: activeFilterLabel, periodLabel: 'Last 6 months', orgName: brand?.name || '' }),
+      ids: visible.map((c) => c.report_id), format: 'analytics',
+    })
   }
 
   const activeFilterLabel = useMemo(() => {
@@ -366,6 +379,8 @@ export default function PvTracker({ brand }) {
       ) : (
         <TrackerList cases={visible} onOpen={(id) => navigate(`/dashboard/reports/pv-tracker/${id}`)} />
       )}
+      {docPreview && <DocumentPreview show document={docPreview.document} actions={documentActions} onClose={() => setDocPreview(null)}
+        onAction={(step) => recordDocument(step)} />}
     </div>
   )
 }

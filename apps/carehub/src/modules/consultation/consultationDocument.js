@@ -1,7 +1,7 @@
 // ── A pharmacy consultation as a document ─────────────────────────────────────
 // The one list of what a pharmacy consultation record shows, as document blocks (lib/documents/model.js). Drawn by
-// the consultation's own preview (Print, Save PDF, Share), by the patient's clinical report, and by the legacy print
-// (consultationPrint.printPharmacyConsultation), so a consultation reads the same wherever it is printed.
+// the consultation's own preview (Print, Save PDF, Share), by the patient's clinical report, and by the Consultations
+// screen's preview, so a consultation reads the same wherever it is printed.
 import { CONSULTATION_TYPE_LABEL, bmi } from '../clinical-care/services/consultationForm.js'
 import { consultationVitalsText } from '../clinical-care/services/vitals.js'
 import { brandHeader, documentDate, pdfFileName } from '../../lib/documents/model.js'
@@ -118,5 +118,68 @@ export function pharmacyConsultationDocument(c, brand, { amendments = [], patien
     subject: [['Patient', c.client_name], ['Patient ID', patientNo], ['Date', c.consultation_date || 'Not recorded'], ['Pharmacist', c.provider_name || 'Not recorded']],
     generatedAt,
     blocks: pharmacyConsultationBlocks(c, { amendments }),
+  }
+}
+
+// ── A skincare and aesthetic consultation as a document ───────────────────────
+// The same sections as the skincare form, in its order (Part D: shown first, then Print, Save PDF or Share).
+export function skincareConsultationBlocks(c) {
+  const d = parseConsultationData(c)
+  const g = (k) => d[k] || {}
+  const ci = g('client_info'), ec = g('emergency_contact'), sc = g('skin_concerns'), sh = g('skin_history'),
+    rt = g('routine'), mh = g('medical_history'), al = g('allergies'), ls = g('lifestyle'), fe = g('female'),
+    co = g('consent'), as = g('assessment')
+  const prods = recommendedProducts(c).map((p) => p?.name).filter(Boolean)
+  const hadFacial = sh.had_facial === 'yes' ? 'Yes' + (sh.facial_date ? ' (' + sh.facial_date + ')' : '') : sh.had_facial === 'no' ? 'No' : ''
+  return [
+    { type: 'fields', title: 'Client information', rows: [
+      ['Full name', ci.full_name], ['Date of birth', ci.dob], ['Age', ci.age], ['Phone', ci.phone], ['Email', ci.email],
+      ['Address', ci.address], ['Occupation', ci.occupation], ['Date', ci.date],
+    ] },
+    { type: 'fields', title: 'Emergency contact', rows: [['Name', ec.name], ['Relationship', ec.relationship], ['Phone', ec.phone]] },
+    { type: 'fields', title: 'Skin concerns', rows: [['Concerns', sc.selected], ['Other', sc.other]] },
+    { type: 'fields', title: 'Skin history', rows: [
+      ['Skin type', sh.skin_type], ['Current symptoms', sh.symptoms], ['Had a facial before?', hadFacial],
+      ['Past treatments', sh.past_treatments], ['Other treatments', sh.other_treatment],
+    ] },
+    { type: 'fields', title: 'Current skincare routine', rows: [
+      ['Cleanser', rt.cleanser], ['Toner', rt.toner], ['Serum', rt.serum], ['Moisturizer', rt.moisturizer],
+      ['Sunscreen', rt.sunscreen], ['Exfoliant', rt.exfoliant], ['Other products', rt.other],
+    ] },
+    { type: 'fields', title: 'Medical history', rows: [['Conditions', mh.selected], ['Other', mh.other]] },
+    { type: 'fields', title: 'Allergies', rows: [['Allergies', al.selected], ['Specify', al.specify]] },
+    { type: 'fields', title: 'Lifestyle', rows: [
+      ['Water intake', ls.water], ['Sleep', ls.sleep], ['Stress level', ls.stress], ['Smoker', yesNo(ls.smoker)],
+      ['Sunscreen use', ls.sunscreen_frequency],
+    ] },
+    { type: 'fields', title: 'For female clients', rows: [
+      ['Pregnant / breastfeeding', yesNo(fe.pregnant)], ['On hormonal contraceptives', yesNo(fe.contraceptives)],
+    ] },
+    { type: 'fields', title: 'Therapist assessment', rows: [
+      ['Skin type', as.skin_type], ['Skin condition', as.skin_condition], ['Fitzpatrick skin type', as.fitzpatrick],
+      ['Treatment recommended', as.treatment_recommended], ['Homecare plan', as.homecare_plan],
+      ['Facial / other care recommendations', as.facial_care_recommendations], ['Instructions', as.instructions],
+    ] },
+    prods.length
+      ? { type: 'fields', title: 'Products recommended', rows: [['Products', prods]] }
+      : { type: 'text', tone: 'muted', text: 'Products recommended: none recorded.' },
+    { type: 'fields', title: 'Consent', rows: [
+      ['I consent to the consultation and treatment plan and confirm the information above is accurate.', co.agreed ? 'Yes' : ''],
+    ] },
+    { type: 'signatures', items: [
+      { label: 'Client', image: co.signature, name: ci.full_name || c.client_name, date: co.date },
+      { label: 'Therapist', image: as.therapist_signature, name: as.therapist_name, date: c.consultation_date },
+    ] },
+  ]
+}
+
+export function skincareConsultationDocument(c, brand, { generatedAt = new Date().toISOString() } = {}) {
+  return {
+    title: 'Skin & Aesthetic Consultation',
+    fileName: pdfFileName('skincare-consultation', c.client_name, c.consultation_date),
+    brand: brandHeader(brand),
+    subject: [['Client', c.client_name], ['Date', c.consultation_date || 'Not recorded'], ['Therapist', c.provider_name || 'Not recorded']],
+    generatedAt,
+    blocks: skincareConsultationBlocks(c),
   }
 }

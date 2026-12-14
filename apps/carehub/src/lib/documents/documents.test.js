@@ -90,6 +90,17 @@ describe('PDF', () => {
     expect(JSON.stringify(documentPdfDefinition(DOC, { logo: 'https://x' }).content)).not.toContain('https://x')
   })
 
+  it('a wide list turns the page: landscape in the PDF and in the printed HTML; portrait otherwise', () => {
+    const wide = documentPdfDefinition({ ...DOC, orientation: 'landscape' })
+    expect(wide.pageOrientation).toBe('landscape')
+    expect(wide.content[1].canvas[0].x2).toBeCloseTo(761.89, 1)
+    const tall = documentPdfDefinition(DOC)
+    expect(tall.pageOrientation).toBe('portrait')
+    expect(tall.content[1].canvas[0].x2).toBeCloseTo(515.28, 1)
+    expect(renderDocumentHtml({ ...DOC, orientation: 'landscape' })).toContain('@page{size:A4 landscape')
+    expect(renderDocumentHtml(DOC)).not.toContain('landscape')
+  })
+
   it('makes a real PDF file', async () => {
     const blob = await createDocumentPdf(DOC, { loadLogo: async () => '' })
     expect(blob.type).toBe('application/pdf')

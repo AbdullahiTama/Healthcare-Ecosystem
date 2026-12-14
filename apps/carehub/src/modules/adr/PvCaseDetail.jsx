@@ -2,8 +2,10 @@ import { useState, useEffect, useRef } from 'react'
 import { adrReportRepository } from './repositories'
 import { adrValidation } from './validation'
 import { getDeadlineStatus } from './services'
-import { buildE2bXml, buildPdfHtml, openPrintView, downloadTextFile, exportFilename, buildAdrCsv, csvRowsFromCases, E2B_FORMAT_NOTE } from './exports'
+import { buildE2bXml, downloadTextFile, exportFilename, buildAdrCsv, csvRowsFromCases, E2B_FORMAT_NOTE } from './exports'
 import { companyStatusLabel } from './pvWorkflow'
+import { adrCaseDocument } from './documents'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 import { CaseHeader, WorkflowActions } from './PvTracker.jsx'
 import { theme } from '../../styles/theme'
 import { Card, Loading, ErrorState, Button, useToast } from '../../components/ui'
@@ -61,9 +63,12 @@ const line = (label, value) => (
   </p>
 )
 
-export default function PvCaseDetail({ brand, reportId }) {
+// documentActions: the document preview's PDF and device actions (tests replace them).
+export default function PvCaseDetail({ brand, reportId, documentActions }) {
   const { show: showToast } = useToast()
   const [kase, setKase] = useState(null)
+  // The NAFDAC document, shown first; the export is recorded when it is printed, saved or shared (Part D).
+  const [preview, setPreview] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [followupMsg, setFollowupMsg] = useState('')
@@ -153,8 +158,7 @@ export default function PvCaseDetail({ brand, reportId }) {
   }
 
   function exportNafdac() {
-    openPrintView(buildPdfHtml({ report: kase, products: kase.adr_products, meds: kase.adr_concomitant_meds, reactions: kase.adr_reactions, reactionExpected: kase.reaction_expected }))
-    adrReportRepository.logEvent(reportId, 'exported', { format: 'nafdac-print', via: 'pv-tracker' }).catch(() => {})
+    setPreview(adrCaseDocument({ report: kase, products: kase.adr_products, meds: kase.adr_concomitant_meds, reactions: kase.adr_reactions, reactionExpected: kase.reaction_expected }, { orgName: brand?.name }))
   }
 
   function exportCsv() {
@@ -301,6 +305,8 @@ export default function PvCaseDetail({ brand, reportId }) {
         <CaseExportBar onCsv={exportCsv} onPrint={exportNafdac} onE2b={exportE2b} />
         <p style={{ fontSize: 12.5, color: theme.textLight }}>Exports contain only the data your role may access, and every export is recorded in the audit log. The E2B file is preparation only and is not a regulatory submission.</p>
       </Section>
+      {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)}
+        onAction={(step) => adrReportRepository.logEvent(reportId, 'exported', { format: 'nafdac-print', via: 'pv-tracker', step }).catch(() => {})} />}
     </div>
   )
 }

@@ -8,7 +8,9 @@ import CompanySelector, { describeRoute } from './CompanySelector'
 import { sourceBadge } from './pvWorkflow'
 import { adrValidation, normalizeChildRow } from './validation'
 import { ADR_FORM } from './formEngine'
-import { buildPdfHtml, buildE2bXml, openPrintView, downloadTextFile, exportFilename, buildAdrCsv, csvRowsFromCases, E2B_FORMAT_NOTE } from './exports'
+import { buildE2bXml, downloadTextFile, exportFilename, buildAdrCsv, csvRowsFromCases, E2B_FORMAT_NOTE } from './exports'
+import { adrCaseDocument } from './documents'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 import { draftBackup, buildDraftSnapshot, isStale, scopeFor, pruneExpired } from './draftBackup'
 import { ADR_MODULE_TYPES, REPORT_STATUS, REACTION_SEVERITY_LABELS, REACTION_OUTCOME_LABELS, ACTION_TAKEN_LABELS, DECHALLENGE_LABELS, RECHALLENGE_LABELS, CAUSALITY_LABELS, EVIDENCE_PHOTO_TYPE_LABELS, QUALIFICATION_LABELS, PATIENT_GENDER_LABELS, PATIENT_AGE_GROUP_LABELS } from './types'
 import { theme } from '../../styles/theme'
@@ -47,11 +49,14 @@ function fmtDateTime(d) {
   return new Date(d).toLocaleString('en-NG', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-export default function AdrReportPage({ reportId }) {
+// documentActions: the document preview's PDF and device actions (tests replace them).
+export default function AdrReportPage({ reportId, documentActions }) {
   const navigate = useNavigate()
   const { msg, type, show: showToast } = useToast()
 
   const [loading, setLoading] = useState(true)
+  // The NAFDAC document, shown in full before it is printed, saved or shared (Part D).
+  const [preview, setPreview] = useState(null)
   const [error, setError] = useState(false)
   const [report, setReport] = useState(null)
   const [products, setProducts] = useState([])
@@ -348,18 +353,19 @@ export default function AdrReportPage({ reportId }) {
   }
 
   // Industry reports export as an E2B ICSR XML file; the other module types
-  // export as a printable NAFDAC document (browser Print -> Save as PDF).
+  // open the NAFDAC document in the preview (Print, Save PDF, Share).
   // The E2B file is regulatory preparation only (see E2B_FORMAT_NOTE) —
   // never a validated submission.
+  // The 'exported' event is appended when the file leaves CareHub: at once for
+  // the XML download, and for the document when it is printed, saved or
+  // shared. Best-effort: the export itself is never blocked by the log write.
+  const logExported = (meta) => adrReportRepository.logEvent(report.report_id, 'exported', meta)
+    .then(() => loadEvents())
+    .catch(() => {})
+
   function handleExport() {
     if (!report) return
     const aggregate = { report, products, meds, reactions, reactionExpected }
-
-    // Append an audit event (best-effort — the export itself must never be
-    // blocked by the log write).
-    adrReportRepository.logEvent(report.report_id, 'exported', { format: isIndustry ? 'e2b' : 'pdf' })
-      .then(() => loadEvents())
-      .catch(() => {})
 
     if (isIndustry) {
       const xml = buildE2bXml(aggregate)
@@ -367,13 +373,13 @@ export default function AdrReportPage({ reportId }) {
         showToast('Could not build the E2B export', { type: 'error' })
         return
       }
+      logExported({ format: 'e2b' })
       downloadTextFile(exportFilename(report, 'xml'), xml)
       showToast('E2B XML downloaded', { type: 'success' })
       return
     }
 
-    const html = buildPdfHtml(aggregate)
-    if (html) openPrintView(html)
+    setPreview(adrCaseDocument(aggregate, { orgName: report.reporter_facility_name }))
   }
 
   function handleExportCsv() {
@@ -609,6 +615,8 @@ export default function AdrReportPage({ reportId }) {
         onConfirm={handleArchive}
       />
 
+      {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)}
+        onAction={(step) => logExported({ format: 'pdf', step })} />}
       <Toast msg={msg} type={type} />
     </div>
   )

@@ -1,29 +1,16 @@
-import { ADR_FORM } from './formEngine'
-import { sourceBadge } from './pvWorkflow'
 import { csvCell as safeCsvCell } from '../../lib/carefindhubExports'
-import {
-  ADR_MODULE_TYPES,
-  ACTION_TAKEN_LABELS,
-  CAUSALITY_LABELS,
-  DECHALLENGE_LABELS,
-  QUALIFICATION_LABELS,
-  REACTION_OUTCOME_LABELS,
-  REACTION_SEVERITY_LABELS,
-  RECHALLENGE_LABELS,
-  PATIENT_GENDER_LABELS,
-  PATIENT_AGE_GROUP_LABELS,
-} from './types'
+import { CAUSALITY_LABELS, RECHALLENGE_LABELS } from './types'
 
 /**
  * ADR export services (Phase 2, Item 2).
  *
- * Two transports, both pure and unit-testable:
- *  - NAFDAC PDF: a self-contained printable HTML document (browser print ->
- *    Save as PDF). Used by pharmacy / hospital / skincare.
- *  - E2B XML: an ICH E2B-flavoured XML message for the industry module.
+ * Data transports, pure and unit-testable: the E2B XML message for the
+ * industry module and the CSV exports. The printable documents (NAFDAC case,
+ * combined export, analytics) are documents of the shared model in
+ * documents.js, shown in the document preview (Part D).
  *
- * The DOM-only steps (opening the print window, downloading a file) are kept
- * behind two tiny wrappers so every builder stays testable in isolation.
+ * The one DOM step (downloading a file) is kept behind a tiny wrapper so every
+ * builder stays testable in isolation.
  */
 
 // ── XML helpers ───────────────────────────────────────────────────────────────
@@ -215,153 +202,7 @@ export function buildE2bXml({ report, products = [], reactions = [] }) {
   )
 }
 
-// ── NAFDAC PDF (print HTML) ───────────────────────────────────────────────────
-
-// Every value typed by a reporter (including the public, unauthenticated form) is escaped before it reaches a print
-// document: openPrintView writes it into a window that shares the app's origin, so unescaped markup would run there.
-function escapeHtml(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
-function row(name, value) {
-  if (value === undefined || value === null || value === '') return ''
-  return `<tr><th>${name}</th><td>${escapeHtml(value)}</td></tr>`
-}
-
-function fmtExportDate(value) {
-  if (!value) return ''
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return String(value)
-  return d.toLocaleDateString('en-NG', { year: 'numeric', month: 'long', day: 'numeric' })
-}
-
-/**
- * Builds a self-contained HTML document formatted for NAFDAC submission. The
- * browser's Print -> Save as PDF is the delivery mechanism (no server renderer
- * is involved). Module-aware: includes the industry / skincare / hospital
- * detail sections that apply to the report's module type.
- */
-/**
- * Case body fragment shared by the single-case document and the bulk export.
- * Sections only (no doctype/head); the callers add their own title/meta/cover.
- * Reporter identity rows are included verbatim — callers must only pass rows
- * the reader may see (masked view data for companies, own rows for Hub).
- */
-export function caseBodyHtml({ report, products = [], meds = [], reactions = [], reactionExpected = null }) {
-  if (!report) return ''
-
-  const moduleType = report.module_type || ADR_MODULE_TYPES.COMMUNITY_PHARMACY
-  const isIndustry = moduleType === ADR_MODULE_TYPES.INDUSTRY
-  const isSkincare = moduleType === ADR_MODULE_TYPES.SKINCARE
-  const isHospital = moduleType === ADR_MODULE_TYPES.HOSPITAL
-  const terminology = ADR_FORM.getTerminology(moduleType)
-
-  const seriousnessOf = r =>
-    ['seriousness_death', 'seriousness_life_threatening', 'seriousness_hospitalization',
-      'seriousness_disability', 'seriousness_congenital_anomaly', 'seriousness_other_medically_important']
-      .filter(k => r[k])
-      .map(k => k.replace(/^seriousness_/, '').replace(/_/g, ' '))
-      .join(', ')
-
-  const reactionsHtml = reactions.length === 0
-    ? '<p>None recorded</p>'
-    : reactions.map(r => (
-        `<table>${row('Reaction', r.reaction_description)}${row('Onset', r.onset_date)}${row('Duration', r.duration)}` +
-        `${row('Severity', r.severity && REACTION_SEVERITY_LABELS[r.severity])}${row('Outcome', r.outcome && REACTION_OUTCOME_LABELS[r.outcome])}` +
-        `${row('Action taken', r.action_taken && ACTION_TAKEN_LABELS[r.action_taken])}${row('Causality', r.causality_assessment && CAUSALITY_LABELS[r.causality_assessment])}` +
-        `${row('De-challenge', r.dechallenge_result && DECHALLENGE_LABELS[r.dechallenge_result])}${row('Re-challenge', r.rechallenge_result && RECHALLENGE_LABELS[r.rechallenge_result])}` +
-        `${row('Seriousness', seriousnessOf(r))}</table>`
-      )).join('')
-
-  const productsHtml = products.length === 0
-    ? '<p>None recorded</p>'
-    : products.map(p => (
-        `<table>${row('Brand', p.product_brand_name)}${row('Generic', p.product_generic_name)}${row('Manufacturer', p.manufacturer)}` +
-        `${row('Batch/lot', p.batch_lot_number)}${row('Expiry', p.expiry_date)}${row('Dose', p.dose)}${row('Route', p.route)}${row('Indication', p.indication)}</table>`
-      )).join('')
-
-  const medsHtml = meds.length === 0
-    ? '<p>None recorded</p>'
-    : `<table>${meds.map(m => `<tr><th>${escapeHtml(m.name)}</th><td>${escapeHtml(m.dose || '')}</td></tr>`).join('')}</table>`
-
-  const expectedHtml = reactionExpected === null
-    ? ''
-    : row('Expected / Unexpected', reactionExpected ? 'Expected' : 'Unexpected')
-
-  const industryHtml = isIndustry
-    ? `<div class="section"><h2>Regulatory details</h2><table>${row('Batch/lot', report.batch_lot_number)}${row('Causality', report.causality_assessment && CAUSALITY_LABELS[report.causality_assessment])}${row('Naranjo', report.naranjo_score)}${row('Case narrative', report.case_narrative_summary)}${row('Distribution notes', report.distribution_batch_trace_notes)}${row('New safety signal', report.new_safety_signal ? 'Yes' : 'No')}</table></div>`
-    : ''
-
-  const skincareHtml = isSkincare
-    ? `<div class="section"><h2>Cosmetic details</h2><table>${row('Application site', report.application_site)}${row('Reaction type', report.cosmetic_reaction_type)}${row('Onset timing', report.onset_timing)}${row('Resolution status', report.resolution_status)}${row('Discontinued use', report.discontinued_use === null ? '' : report.discontinued_use ? 'Yes' : 'No')}</table></div>`
-    : ''
-
-  const hospitalHtml = isHospital
-    ? `<div class="section"><h2>Clinical details</h2><table>${row('Ward/department', report.ward_department)}${row('Attending physician', report.attending_physician)}${row('Lab investigation notes', report.lab_investigation_notes)}${row('Comorbidities', report.comorbidities)}${row('ICU admission', report.icu_admission ? 'Yes' : 'No')}${row('Treatment given', report.treatment_given_for_reaction)}${row('Lab attachment', report.lab_attachment_url)}${row('Discharge summary', report.discharge_summary_attachment_url)}</table></div>`
-    : ''
-
-  return (
-    `<div class="section"><h2>Reporter</h2><table>
-      ${row('Name', report.reporter_name)}${row('Qualification', report.reporter_qualification && QUALIFICATION_LABELS[report.reporter_qualification])}
-      ${row('Facility', report.reporter_facility_name)}${row('Phone', report.reporter_phone)}${row('Email', report.reporter_email)}
-      ${row('License', report.reporter_license_number)}</table></div>
-
-    <div class="section"><h2>Patient</h2><table>
-      ${row('Identifier', report.patient_identifier)}${row('Age', report.patient_age)}
-      ${row('DOB', report.patient_dob)}${row('Age group', report.patient_age_group && PATIENT_AGE_GROUP_LABELS[report.patient_age_group])}
-      ${row('Gender', report.patient_gender && PATIENT_GENDER_LABELS[report.patient_gender])}${row('Weight (kg)', report.patient_weight_kg)}
-      ${row('Medical history', report.patient_medical_history)}</table></div>
-
-    <div class="section"><h2>Suspect products</h2>${productsHtml}</div>
-
-    <div class="section"><h2>Concomitant medications</h2>${medsHtml}</div>
-
-    <div class="section"><h2>${terminology.adrLabel}</h2>
-      <table>${expectedHtml}</table>
-      ${reactionsHtml}</div>
-
-    ${industryHtml}${skincareHtml}${hospitalHtml}
-
-    <div class="section"><h2>Deadline</h2><table>${row('Submission deadline', fmtExportDate(report.submission_deadline))}</table></div>`
-  )
-}
-
-/**
- * Builds a self-contained HTML document formatted for NAFDAC submission. The
- * browser's Print -> Save as PDF is the delivery mechanism (no server renderer
- * is involved). Module-aware: includes the industry / skincare / hospital
- * detail sections that apply to the report's module type.
- */
-export function buildPdfHtml({ report, products = [], meds = [], reactions = [], reactionExpected = null }) {
-  if (!report) return ''
-  const moduleType = report.module_type || ADR_MODULE_TYPES.COMMUNITY_PHARMACY
-
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${ADR_FORM.formatReportNumber(report.report_number)}</title>
-    <style>
-      body { font-family: Georgia, serif; color: #182722; margin: 40px; line-height: 1.5; }
-      h1 { font-size: 20px; margin: 0 0 4px; } .meta { color: #8B978F; font-size: 12px; margin-bottom: 24px; }
-      h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #0E6F5A; margin: 28px 0 8px; border-bottom: 1px solid #ECEAE0; padding-bottom: 4px; }
-      table { width: 100%; border-collapse: collapse; font-size: 13px; }
-      th { text-align: left; width: 210px; color: #5B6B63; font-weight: 600; vertical-align: top; padding: 3px 0; }
-      td { vertical-align: top; padding: 3px 0; }
-      .section { page-break-inside: avoid; }
-    </style></head><body>
-    <h1>${ADR_FORM.formatReportNumber(report.report_number)}</h1>
-    <div class="meta">${ADR_FORM.getModuleTitle(moduleType)} · Status: ${ADR_FORM.getStatusLabel(report.status)} · Source: ${sourceBadge(report.report_source).label} · Generated ${new Date().toLocaleString('en-NG')}</div>
-
-    ${caseBodyHtml({ report, products, meds, reactions, reactionExpected })}
-    </body></html>`
-}
-
-// ── Bulk + analytics + CSV exports (Phase 7) ────────────────────────────────
-
-// Hard cap for the combined print document: large sets export as CSV while
-// the PDF states exactly what was included and what was left out.
-export const BULK_PDF_CAP = 200
+// ── CSV exports (Phase 7) ─────────────────────────────────────────────────────
 
 // Shared with the admin exports: quotes as needed and neutralises spreadsheet formulas in reporter-typed text.
 const csvCell = safeCsvCell
@@ -439,80 +280,7 @@ export function buildAdrCsv(rows, { includeReporter = false } = {}) {
   return lines
 }
 
-// Combined print document: cover summary (org, timestamp, selected/total
-// counts, filters, truncation note) plus one sourced case section each.
-// `cases` are { report, products, meds, reactions, reactionExpected } bundles
-// the caller assembled from data it may read — builders never fetch.
-export function buildBulkPdfHtml({ cases, filtersLabel = 'All', orgName = '', cap = BULK_PDF_CAP, generatedAt = new Date() } = {}) {
-  const list = Array.isArray(cases) ? cases : []
-  const shown = list.slice(0, Math.max(cap, 0))
-  const truncated = list.length - shown.length
-  const cover =
-    `<h1>ADR case export: ${escapeHtml(orgName || 'CareHub')}</h1>` +
-    `<div class="meta">Generated ${generatedAt.toLocaleString('en-NG')} · ` +
-    `${shown.length} of ${list.length} cases selected · Filters: ${escapeHtml(filtersLabel)}</div>` +
-    (list.length === 0
-      ? `<div class="section"><p>No cases matched the selected filters. Nothing was exported.</p></div>`
-      : '') +
-    (truncated > 0
-      ? `<div class="section"><p><strong>Note:</strong> this document is truncated to the first ${shown.length} cases ` +
-        `(${truncated} further case${truncated === 1 ? ' is' : 's are'} available. Export as CSV for the full set).</p></div>`
-      : '')
-  const body = shown.map(({ report, products = [], meds = [], reactions = [], reactionExpected = null }) => (
-    `<h1>${ADR_FORM.formatReportNumber(report.report_number)}</h1>` +
-    `<div class="meta">Source: ${sourceBadge(report.report_source).label} · Status: ${ADR_FORM.getStatusLabel(report.status)}</div>` +
-    caseBodyHtml({ report, products, meds, reactions, reactionExpected })
-  )).join('<hr>')
-  return (
-    `<!doctype html><html><head><meta charset="utf-8"><title>ADR case export</title>` +
-    `<style>body { font-family: Georgia, serif; color: #182722; margin: 40px; line-height: 1.5; }` +
-    `h1 { font-size: 20px; margin: 24px 0 4px; } .meta { color: #8B978F; font-size: 12px; margin-bottom: 16px; }` +
-    `h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #0E6F5A; margin: 20px 0 8px; border-bottom: 1px solid #ECEAE0; padding-bottom: 4px; }` +
-    `table { width: 100%; border-collapse: collapse; font-size: 13px; }` +
-    `th { text-align: left; width: 210px; color: #5B6B63; font-weight: 600; vertical-align: top; padding: 3px 0; }` +
-    `td { vertical-align: top; padding: 3px 0; } .section { page-break-inside: avoid; }</style></head><body>` +
-    cover + body + `</body></html>`
-  )
-}
-
-// Printable analytics report mirroring the Tracker figures (tables, not chart
-// images): disclaimer, period, filters, denominators and suppression states.
-export function buildAnalyticsHtml({ figures, filtersLabel = 'All', periodLabel = '', orgName = '', generatedAt = new Date() } = {}) {
-  const f = figures || {}
-  const outcomes = f.outcomes || {}
-  const terms = f.terms || []
-  const trow = (label, value) => `<tr><th>${label}</th><td>${value}</td></tr>`
-  return (
-    `<!doctype html><html><head><meta charset="utf-8"><title>PV analytics report</title>` +
-    `<style>body { font-family: Georgia, serif; color: #182722; margin: 40px; line-height: 1.5; }` +
-    `h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #0E6F5A; margin: 20px 0 8px; border-bottom: 1px solid #ECEAE0; padding-bottom: 4px; }` +
-    `.meta { color: #8B978F; font-size: 12px; margin-bottom: 16px; }` +
-    `table { width: 100%; border-collapse: collapse; font-size: 13px; }` +
-    `th { text-align: left; color: #5B6B63; font-weight: 600; padding: 3px 0; }` +
-    `td { padding: 3px 0; }</style></head><body>` +
-    `<h1>PV analytics report: ${orgName || 'CareHub'}</h1>` +
-    `<div class="meta">Generated ${generatedAt.toLocaleString('en-NG')} · ${periodLabel} · Filters: ${filtersLabel} · n = ${f.total ?? 0} authorized cases</div>` +
-    `<p>These figures describe <strong>reports of suspected reactions</strong>. They do not establish that any product caused any outcome. ` +
-    `Small groups are suppressed for privacy; unknown values are never imputed.</p>` +
-    `<h2>Serious reports</h2><table>${trow('Serious', f.serious ?? 0)}${trow('Denominator (cases)', f.total ?? 0)}</table>` +
-    `<h2>Outcomes</h2><table>${Object.entries(outcomes).map(([o, c]) => trow(o, c)).join('')}</table>` +
-    `<h2>Most reported reactions</h2><table>${terms.map(t => trow(t.label, t.suppressed ? 'suppressed for privacy' : t.count)).join('') || trow('Terms', 'No data')}</table>` +
-    `</body></html>`
-  )
-}
-
-// ── DOM wrappers (used by the form page; kept tiny so builders stay pure) ────
-
-/** Opens the printable document in a new window and triggers the print dialog. */
-export function openPrintView(html) {
-  const w = window.open('', '_blank', 'width=900,height=700')
-  if (!w) return false
-  w.document.write(html)
-  w.document.close()
-  w.focus()
-  setTimeout(() => w.print(), 300)
-  return true
-}
+// ── DOM wrapper (kept tiny so builders stay pure) ─────────────────────────────
 
 /** Triggers a browser download for a generated file (e.g. the E2B XML). */
 export function downloadTextFile(filename, content, mimeType = 'application/xml') {

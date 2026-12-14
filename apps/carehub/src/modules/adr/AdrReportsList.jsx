@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, Plus } from 'lucide-react'
 import { adrReportRepository, getModuleTypeFromBusinessType } from './repositories'
 import { ADR_FORM } from './formEngine'
-import { buildAdrCsv, buildBulkPdfHtml, csvRowsFromCases, downloadTextFile, openPrintView, BULK_PDF_CAP } from './exports'
+import { buildAdrCsv, csvRowsFromCases, downloadTextFile } from './exports'
+import { adrBulkDocument, BULK_PDF_CAP } from './documents'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 import { sourceBadge, logBulkExport } from './pvWorkflow'
 import AdrReportsAnalytics from './AdrReportsAnalytics'
 import { theme } from '../../styles/theme'
@@ -17,7 +19,8 @@ function fmtDate(d) {
   return new Date(d).toLocaleDateString('en-NG', { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
-export default function AdrReportsList({ brand, embedded = false }) {
+// documentActions: the document preview's PDF and device actions (tests replace them).
+export default function AdrReportsList({ brand, embedded = false, documentActions }) {
   const navigate = useNavigate()
   const { auth } = useAuth()
   const { msg: toastMsg, type: toastType, show: showToast } = useToast()
@@ -26,6 +29,8 @@ export default function AdrReportsList({ brand, embedded = false }) {
   const [error, setError] = useState(null)
   const [creating, setCreating] = useState(false)
   const [exporting, setExporting] = useState(false)
+  // The combined document, shown first; each case's export is recorded when it is printed, saved or shared (Part D).
+  const [bulk, setBulk] = useState(null)
 
   useEffect(() => { load() }, [brand?.id])
 
@@ -83,13 +88,11 @@ export default function AdrReportsList({ brand, embedded = false }) {
     setExporting(true)
     try {
       const { bundles, total } = await loadBundles()
-      openPrintView(buildBulkPdfHtml({ cases: bundles, filtersLabel: 'All own reports', orgName: brand?.name || '', cap: BULK_PDF_CAP }))
-      const { failed } = await logBulkExport(
-        (id, type, meta) => adrReportRepository.logEvent(id, type, meta),
-        bundles.map((b) => b.report.report_id),
-        { format: 'bulk-pdf', via: 'hub-list', total }
-      )
-      showToast(failed > 0 ? `PDF opened, but ${failed} audit events failed.` : `Combined PDF opened (${bundles.length} of ${total}) and audit-logged.`, { type: failed > 0 ? 'warning' : 'success' })
+      setBulk({
+        document: adrBulkDocument({ cases: bundles, filtersLabel: 'All own reports', orgName: brand?.name || '', cap: BULK_PDF_CAP }),
+        ids: bundles.slice(0, BULK_PDF_CAP).map((b) => b.report.report_id),
+        total,
+      })
     } catch (e) {
       showToast('PDF export failed: ' + (e?.message || 'unknown error'), { type: 'error' })
     } finally {
@@ -214,6 +217,11 @@ export default function AdrReportsList({ brand, embedded = false }) {
         </div>
       )}
 
+      {bulk && <DocumentPreview show document={bulk.document} actions={documentActions} onClose={() => setBulk(null)}
+        onAction={async (step) => {
+          const { failed } = await logBulkExport((id, type, meta) => adrReportRepository.logEvent(id, type, meta), bulk.ids, { format: 'bulk-pdf', via: 'hub-list', total: bulk.total, step })
+          if (failed > 0) showToast(`The document left CareHub, but ${failed} case timeline entries could not be recorded.`, { type: 'warning' })
+        }} />}
       <Toast msg={toastMsg} type={toastType} />
     </div>
   )

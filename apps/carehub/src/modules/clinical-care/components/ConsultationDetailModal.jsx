@@ -3,8 +3,7 @@ import { FileDown, Lock, PlusCircle } from 'lucide-react'
 import { theme } from '../../../styles/theme'
 import { Modal, Pill, TealBtn, GhostBtn, Avatar, Loading, Sel, Textarea } from '../../../components/ui'
 import { PharmacyDetail, SkincareDetail, parseConsultationData } from '../../consultation/ConsultationDetailParts'
-import { printConsultation } from '../../consultation/consultationPrint'
-import { pharmacyConsultationDocument } from '../../consultation/consultationDocument'
+import { pharmacyConsultationDocument, skincareConsultationDocument } from '../../consultation/consultationDocument'
 import DocumentPreview from '../../../components/documents/DocumentPreview'
 import { clinicalReportRepository as defaultReports } from '../repositories'
 import { consultationRepository as defaultRepository } from '../../consultation/repositories'
@@ -49,7 +48,8 @@ export default function ConsultationDetailModal({ consultation, brand, patientNo
   // The record as a document, after its production is recorded (none recorded, none shown). A consultation saved
   // before patients had records (no client) cannot be recorded against a patient; it is shown as before.
   async function openDocument() {
-    if (!isPharmacy) { printConsultation(c, brand); return }
+    // Other consultation types are not clinical-care records: shown as a document, with no audit row (as before).
+    if (!isPharmacy) { setPreview(skincareConsultationDocument(c, brand)); return }
     setOpening(true)
     setPrintError('')
     try {
@@ -71,7 +71,7 @@ export default function ConsultationDetailModal({ consultation, brand, patientNo
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><PlusCircle size={14} aria-hidden='true' /> Addendum or correction</span>
           </GhostBtn>
           <TealBtn onClick={openDocument} disabled={opening || (isPharmacy && state !== 'ready')} aria-busy={opening || undefined} style={{ flex: 1, padding: 12 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><FileDown size={14} aria-hidden='true' /> {opening ? 'Preparing…' : isPharmacy ? 'Print, save or share' : 'Print / PDF'}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><FileDown size={14} aria-hidden='true' /> {opening ? 'Preparing…' : 'Print, save or share'}</span>
           </TealBtn>
         </>
       }>
@@ -127,7 +127,7 @@ export default function ConsultationDetailModal({ consultation, brand, patientNo
       </section>
       {preview && (
         <DocumentPreview show document={preview} actions={previewActions} onClose={() => setPreview(null)}
-          onAction={(step) => (c.client_id ? reports.log(c.client_id, step, scope) : undefined)} />
+          onAction={(step) => (isPharmacy && c.client_id ? reports.log(c.client_id, step, scope) : undefined)} />
       )}
     </Modal>
   )

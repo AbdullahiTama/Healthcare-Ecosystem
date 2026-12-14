@@ -6,19 +6,23 @@ import { SectionHead, Modal, Pill, TealBtn, GhostBtn, Avatar, useToast, Toast } 
 import ConsultationForm from './ConsultationForm'
 import ConsultationRegister from './ConsultationRegister'
 import { PharmacyDetail, SkincareDetail, parseConsultationData } from './ConsultationDetailParts'
-import { printConsultation, printPharmacyConsultation } from './consultationPrint'
+import { pharmacyConsultationDocument, skincareConsultationDocument } from './consultationDocument'
+import DocumentPreview from '../../components/documents/DocumentPreview'
 import { useClients } from '../../hooks/queries'
 
 const { navy, gray500, bg } = theme
 
 // Consultations for the skincare, clinic, aesthetic, spa and haircare verticals. Pharmacies use Clinical Care
 // (modules/clinical-care), which keeps the pharmacy consultation as a draft that saves itself until it is signed.
-export default function Consultation({ brand, products, staffName }) {
+// A consultation opens as a document first (Print, Save PDF, Share; Part D). `documentActions` replaces the preview's
+// PDF and device actions in tests.
+export default function Consultation({ brand, products, staffName, documentActions }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const [selected, setSelected] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [formClient, setFormClient] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [preview, setPreview] = useState(null)
   // Shared, cached client list (React Query): one download for every page that
   // picks a client, instead of each page fetching all clients and hiding failures.
   const { data: clients = [] } = useClients(brand?.id)
@@ -70,7 +74,10 @@ export default function Consultation({ brand, products, staffName }) {
         footer={selected ? (
           <>
             <GhostBtn onClick={() => openNewVisit()} style={{ flex: 1, padding: '12px' }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Repeat size={14} /> New visit</span></GhostBtn>
-            <TealBtn onClick={() => (selected.consultation_type === 'pharmacy' ? printPharmacyConsultation(selected, brand) : printConsultation(selected, brand))} style={{ flex: 1, padding: '12px' }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><FileDown size={14} /> Export PDF</span></TealBtn>
+            <TealBtn onClick={() => setPreview((selected.consultation_type === 'pharmacy' ? pharmacyConsultationDocument : skincareConsultationDocument)(selected, brand))}
+              aria-label={'Consultation record for ' + selected.client_name + ': view, print, save or share'} style={{ flex: 1, padding: '12px' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><FileDown size={14} aria-hidden='true' /> Print, save or share</span>
+            </TealBtn>
           </>
         ) : null}>
         {selected && (
@@ -94,6 +101,7 @@ export default function Consultation({ brand, products, staffName }) {
         )}
       </Modal>
 
+      {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)} />}
       <Toast msg={msg} type={type} actionLabel={actionLabel} onAction={onAction} />
     </div>
   )
