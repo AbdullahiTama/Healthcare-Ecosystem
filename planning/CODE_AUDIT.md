@@ -21,7 +21,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A4 | Medium | Security | Supabase security advisor: 2 errors and several actionable warnings | **Reviewed 2026-11-23**: `carehub_20270204_security_advisor_a4` fixes grant drift (anyone could inflate purchase patterns, write views under another customer, read others' browsing history; any user could read marketplace revenue), 3 search_paths, 1 trigger grant; applied and probed live 2026-11-23. Rest accepted with reasons; owner step: leaked-password protection; follow-up: `adr_icsr_missing`. See Security-Advisor-Baseline.md |
 | A5 | Medium | Quality | React hook rules are not linted | **Closed 2026-12-02** for hook order: `eslint-plugin-react-hooks` 5.2.0 in both apps, `rules-of-hooks` an error (one deliberate, explained exception in `useQueryParamAction`), `exhaustive-deps` a warning (104 CareHub, 75 CareFind) to triage module by module. See Linting.md §7 |
 | A6 | Medium | Data model | `plan_catalog` and `business_subscriptions` are unused mirrors; the Plan Catalog screen edits prices checkout ignores | Open: owner decision |
-| A7 | Low | Admin | Hard delete of a business is selectable again | Open: owner decision |
+| A7 | Low | Admin | Hard delete of a business is selectable again | Open: owner decision. Since 2026-12-14 (A109) the Delete business dialog needs DELETE typed; a reason and an audit entry are still missing |
 | A8 | Low | Tooling | CodeRabbit reviews never run on PRs to `main` | Open |
 | A9 | Low | Debt | About 600 `no-unused-vars` warnings | Open, tracked in Linting.md |
 | A12 | High | POS (production defect) | Re-holding an edited held sale is refused (`permission denied for table sales`); duplicate held sales; carts lost when leaving the POS | **Closed 2026-11-02**: grant live, app deployed and in use; owner review of 4 double-charged pairs pending |
@@ -121,6 +121,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A106 | Medium | CareHub pharmacy clinical records (access) | A pharmacy has no clinical role model in the database: every member of the business, cashiers included, can read every patient's consultations and clinical profile (policies are by business membership). The hospital has one (`hospital_my_access`, service activation and clinical roles). Read from the live catalog 2026-12-11 | Open: proposal in §2 A106. Not widened by Clinical Care A1 (carehub_20270307 keeps reads exactly as they were); A2 to A4.2 follow the same rule for their new records (medication and chronic care records included). A5.1 (clinical reports) reads only what a member can already read, and every report produced, saved, printed or shared is now recorded in the audit log (`log_clinical_report`), so copies out of the record can be traced while A106 is open. Needs an owner decision on which roles read clinical records |
 | A107 | Medium | CareHub consultation records (integrity) | `consultation_forms` had one `FOR ALL` policy for every member and no trigger: any member could rewrite or delete a completed consultation through the API, unrecorded; anon and authenticated held every privilege, TRUNCATE included. Consultations lived only in React state until the final Save, so leaving the form lost them. Read from the live catalog 2026-12-11 (8 rows, 3 pharmacy) | **Closed 2026-12-11**: migration `carehub_20270307_pharmacy_clinical_care` applied (version 20261211194205, the owner's go-ahead), probed live and rolled back (28 checks, all as expected), then the app released: drafts private to their author with revisions, signed records fixed, signer stamped from the account, amendments append-only and audited, anon revoked. 32 PGlite tests, 10 mutations caught. See Pharmacy-Clinical-Care.md |
 | A108 | Medium | CareHub Appointments (production defect) | Confirm and Complete fail for every booking. `confirm_appointment` writes `appointments.confirmed_at` and `complete_appointment_and_release` reads `amount`; neither column exists (`carehub_20260828_business_services` was only partly applied). The repository's fallback PATCH (`apps/carehub/src/modules/appointments/repositories/index.js`) sends `confirmed_at` or `completed_at`, which do not exist either, so both buttons end in an error. Verified 2026-12-12: rolled-back probe on the QA pharmacy (42703 for both functions) and the live columns. 15 bookings, all unpaid, newest 2026-08-27, so no held money is waiting | Open: needs its own fix (it touches the wallet release); see the section below |
+| A109 | High | CareHub Staff (production defect, access) | Activate failed for every staff member at every business ("Could not update status"): `guard_staff_writes` runs as the caller and called `staff_email_conflict()`, which C21 closed to `authenticated` on purpose, so a deactivation could not be undone from the app. Deactivate itself ran from one tap with no confirmation, and the screen hid the database's error. Found 2026-12-14 when a Mekron Pharmacy Limited staff member was deactivated by accident (Postgres logs: 50 "permission denied" in 4 minutes). The PGlite test used the default PUBLIC grant, not the live one | Staff member restored live 2026-12-14 (audited); `carehub_20270314_staff_reactivation` written and PGlite-tested, **not yet applied**; app: Deactivate needs DEACTIVATE typed, Remove needs REMOVE, permanent deletes need DELETE (Sensitive-Action-Confirmation.md); see the section below |
 
 ## 2. Items
 
@@ -1107,6 +1108,43 @@ table shape and a rolled-back live probe (confirm, complete with and without a h
 Remove the PATCH fallback from the repository: it hides a missing migration and could mark a paid booking completed without
 releasing its funds. Pharmacy Clinical Care follow-ups stay separate from bookings until this is fixed
 (Pharmacy-Clinical-Care.md §9).
+
+### A109. CareHub Staff: Activate failed everywhere; Deactivate ran from one tap (High) — open until applied
+
+**Evidence (2026-12-14).** A Mekron Pharmacy Limited staff member was deactivated by an accidental tap (PATCH 204 at
+16:28:08 UTC); every Activate after it returned 403, 50 times by 16:32. The Postgres log for each:
+`permission denied for function staff_email_conflict`. Read-only on the live catalog: `guard_staff_writes()` is
+SECURITY INVOKER (it tells server code from the browser by `current_user`), and when a status changes to `active` it
+calls `staff_email_conflict()`, whose EXECUTE is `postgres` and `service_role` only. C21
+(`c21_1_staff_columns_and_helpers`, 2026-10-09) revoked it from `authenticated` on purpose: given any email, it says
+whether it is a business login or staff anywhere. So reactivation has failed for everyone since C21. Deactivate
+worked because the check runs only on the way to `active`. The screen showed a fixed "Could not update status" and
+dropped the database's message. The PGlite test (`staffOffboarding.db.test.js`) created the function with the default
+PUBLIC grant and had no test of a reactivation that should succeed, so it could not see the defect.
+
+**Done 2026-12-14.**
+- The staff member was restored directly in the database, at the owner's request: one UPDATE, guarded by the same
+  conflict check the guard runs (no conflict), with a `staff.reactivated` row in `audit_log` (`actor_type` system,
+  reason in `metadata`). Verified: status active, and `current_business_ids()` evaluated as that person returns the
+  business. No other staff member anywhere is inactive (4 pending invitations only).
+- `carehub_20270314_staff_reactivation` (not yet applied): `staff_reactivation_conflict(staff_id)`, SECURITY DEFINER,
+  answers only for a staff member the caller may manage (`can_manage_staff_as`) and refuses everyone else alike;
+  EXECUTE authenticated only. `guard_staff_writes` is the live definition with that one call changed.
+  `staff_email_conflict` stays closed. PGlite: the test now uses the live C21 grants; 18 tests; two mutations caught.
+- App: Deactivate opens a dialog stating what the person loses and keeps and needs DEACTIVATE typed; Activate is
+  confirmed; the database's refusal is shown and logged. `ConfirmDialog` gained `confirmWord`, used for Remove staff
+  (REMOVE) and permanent deletes (DELETE): roles, appointments, Demand records, stock batches, territories, locations,
+  and in the admin console businesses, moderated posts and plans
+  ([Sensitive-Action-Confirmation.md](../docs/architecture/Sensitive-Action-Confirmation.md)).
+
+**To close.** Apply `carehub_20270314_staff_reactivation` with the owner's go-ahead, then run the rolled-back live probe in
+[Staff-Membership.md](../docs/architecture/Staff-Membership.md) (Test plan) and record it in the migration's Status line.
+Until then, a reactivation needs the database step used on 2026-12-14.
+
+**Same defect elsewhere? Checked 2026-12-14, none.** Read-only on the live catalog: every SECURITY INVOKER trigger
+function in `public` whose source calls, by name, a `public` function that `authenticated` may not execute. One match:
+`guard_staff_writes` → `staff_email_conflict`. Limit: direct calls only; a closed function reached through another
+invoker helper would not show.
 
 ## 3. Open items recorded in other audits
 
