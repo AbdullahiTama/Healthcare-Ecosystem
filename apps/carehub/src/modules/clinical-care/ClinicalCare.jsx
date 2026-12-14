@@ -1,8 +1,6 @@
 import { useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Clock } from 'lucide-react'
 import { theme } from '../../styles/theme'
-import { Card } from '../../components/ui'
 import ConsultationRegister from '../consultation/ConsultationRegister'
 import { patientRepository } from './repositories'
 import { CLINICAL_SECTIONS, DEFAULT_SECTION, sectionBySlug } from './sections'
@@ -12,9 +10,10 @@ import VitalSigns from './VitalSigns'
 import FollowUps from './FollowUps'
 import Treatments from './Treatments'
 import Medications from './Medications'
+import Chronic from './Chronic'
 import ConsultationDetailModal from './components/ConsultationDetailModal'
 
-const { navy, gray500, gray600, border, tealDeep } = theme
+const { gray600, border, tealDeep } = theme
 const BASE = '/dashboard/consultation'
 
 // Clinical Care: the pharmacy's clinical workspace, one module in the main menu with its sections as tabs
@@ -71,8 +70,8 @@ export default function ClinicalCare(props) {
         {current.slug === 'follow-ups' && <FollowUps {...props} />}
         {current.slug === 'treatments' && <Treatments {...props} />}
         {current.slug === 'medications' && <Medications {...props} />}
+        {current.slug === 'chronic' && <Chronic {...props} />}
         {current.slug === 'reports' && <ClinicalReports {...props} />}
-        {!current.ready && <PlannedSection section={current} />}
       </div>
     </div>
   )
@@ -99,21 +98,5 @@ function ClinicalReports({ brand }) {
         emptyText='No completed consultations yet.' newLabel='Start a consultation' />
       {open && <ConsultationDetailModal consultation={open} brand={brand} patientNo={patientNo} onClose={() => setOpen(null)} />}
     </div>
-  )
-}
-
-function PlannedSection({ section }) {
-  return (
-    <Card style={{ padding: 22 }}>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-        <Clock size={22} color={tealDeep} aria-hidden='true' style={{ flexShrink: 0, marginTop: 2 }} />
-        <div>
-          <h2 style={{ fontSize: 16, fontWeight: 800, color: navy, margin: '0 0 6px' }}>{section.label}</h2>
-          <p style={{ fontSize: 13, color: gray600, margin: '0 0 10px', lineHeight: 1.6 }}>{section.description}</p>
-          <p style={{ fontSize: 13, color: gray600, margin: '0 0 10px', lineHeight: 1.6 }}><strong>Coming in a later update.</strong></p>
-          {section.today && <p style={{ fontSize: 12.5, color: gray500, margin: 0, lineHeight: 1.6 }}>Until then: {section.today}</p>}
-        </div>
-      </div>
-    </Card>
   )
 }

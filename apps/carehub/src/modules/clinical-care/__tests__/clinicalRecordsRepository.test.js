@@ -151,3 +151,33 @@ describe('medicationRepository', () => {
     ])
   })
 })
+
+describe('chronicRepository', () => {
+  it('reads the patient’s conditions with their changes and reviews, and the business’s reviews due with the patient', async () => {
+    const { createChronicRepository } = await import('../repositories/index.js')
+    const { calls, request } = recording()
+    const repo = createChronicRepository({ request })
+    await repo.listForPatient('c1', 'biz')
+    await repo.listDue('biz', '2026-12-21')
+    expect(calls[0].path).toMatch(/^pharmacy_chronic_conditions\?client_id=eq\.c1&business_id=eq\.biz&order=created_at\.asc,id\.asc&select=\*,changes:pharmacy_chronic_condition_changes\(\*\),reviews:pharmacy_chronic_reviews\(\*,notes:pharmacy_chronic_review_notes\(\*\)\)/)
+    expect(calls[1].path).toMatch(/^pharmacy_chronic_conditions\?business_id=eq\.biz&status=neq\.resolved&next_review_date=lte\.2026-12-21&order=next_review_date\.asc,id\.asc&select=.*client:clients/)
+  })
+
+  it('writes only through the database functions, with the ids chosen by the form', async () => {
+    const { createChronicRepository } = await import('../repositories/index.js')
+    const { calls, request } = recording()
+    const repo = createChronicRepository({ request })
+    await repo.record('k1', 'c1', { condition: 'diabetes', review_interval_days: 90 })
+    await repo.change('k1', 2, 'status', { status: 'resolved' }, 'Diet controlled')
+    await repo.change('k1', 3, 'plan', null, 'x')
+    await repo.review('r1', 'k1', { control: 'well' })
+    await repo.addNote('n1', 'r1', 'addendum', 'Seen with daughter')
+    expect(calls).toEqual([
+      { path: 'rpc/record_chronic_condition', method: 'POST', body: { p_id: 'k1', p_client_id: 'c1', p_details: { condition: 'diabetes', review_interval_days: 90 } } },
+      { path: 'rpc/change_chronic_condition', method: 'POST', body: { p_id: 'k1', p_revision: 2, p_action: 'status', p_details: { status: 'resolved' }, p_reason: 'Diet controlled' } },
+      { path: 'rpc/change_chronic_condition', method: 'POST', body: { p_id: 'k1', p_revision: 3, p_action: 'plan', p_details: {}, p_reason: 'x' } },
+      { path: 'rpc/record_chronic_review', method: 'POST', body: { p_id: 'r1', p_condition_id: 'k1', p_details: { control: 'well' } } },
+      { path: 'rpc/add_chronic_review_note', method: 'POST', body: { p_id: 'n1', p_review_id: 'r1', p_kind: 'addendum', p_text: 'Seen with daughter', p_reason: '' } },
+    ])
+  })
+})

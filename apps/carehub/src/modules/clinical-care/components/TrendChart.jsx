@@ -3,7 +3,7 @@ import { theme } from '../../../styles/theme'
 import { GLUCOSE_CONTEXT_LABEL, flagFor, formatReading, inUnit, referenceLines } from '../services/vitals'
 
 // A line chart of one measure over time: one axis; blood pressure as two lines (systolic and diastolic); dashed
-// reference lines at the flag thresholds, each named with its value; points on every reading; a crosshair and tooltip
+// reference lines at the flag thresholds and dotted lines at the patient's targets, each named with its value; points on every reading; a crosshair and tooltip
 // that follow the pointer, and the arrow keys when the chart has focus (Home and End jump to the ends), with the
 // reading announced. The readings table beside it is the table view.
 //
@@ -47,7 +47,9 @@ function useWidth(ref, fallback = 640) {
   return width
 }
 
-export default function TrendChart({ measure, label, series, unit = '', ageYears = null, sex = '' }) {
+// targets: the patient's own targets for this measure (a chronic condition's plan), [{ value, label }], drawn as dotted
+// lines; one at the same value as a reference line takes its place.
+export default function TrendChart({ measure, label, series, unit = '', ageYears = null, sex = '', targets = [] }) {
   const wrapRef = useRef(null)
   const width = Math.max(280, useWidth(wrapRef))
   const [active, setActive] = useState(null)
@@ -60,6 +62,8 @@ export default function TrendChart({ measure, label, series, unit = '', ageYears
     ? [{ name: 'Systolic', get: (r) => Number(r.value) }, { name: 'Diastolic', get: (r) => Number(r.value2) }]
     : [{ name: label, get: value }]
   const refs = referenceLines(measure, { unit, ageYears, sex, contexts: [...new Set(series.map((r) => r.context).filter(Boolean))] })
+    .filter((r) => !targets.some((g) => g.value === r.value))
+    .concat(targets.map((g) => ({ ...g, target: true })))
 
   const times = series.map((r) => new Date(r.measured_at).getTime())
   const t0 = Math.min(...times)
@@ -134,8 +138,8 @@ export default function TrendChart({ measure, label, series, unit = '', ageYears
           ))}
           {refs.map((r) => (
             <g key={r.label}>
-              <line x1={M.left} x2={M.left + plotW} y1={y(r.value)} y2={y(r.value)} stroke={TEXT} strokeWidth={1.5} strokeDasharray='5 4' />
-              <text x={M.left + plotW + 6} y={y(r.value)} dy='0.32em' fontSize={10.5} fill={TEXT}>{r.label}</text>
+              <line x1={M.left} x2={M.left + plotW} y1={y(r.value)} y2={y(r.value)} stroke={TEXT} strokeWidth={1.5} strokeDasharray={r.target ? '2 3' : '5 4'} style={r.target ? { stroke: theme.tealDeep } : undefined} />
+              <text x={M.left + plotW + 6} y={y(r.value)} dy='0.32em' fontSize={10.5} fill={TEXT} style={r.target ? { fill: theme.tealDeep, fontWeight: 700 } : undefined}>{r.label}</text>
             </g>
           ))}
           {lines.map((l, li) => {

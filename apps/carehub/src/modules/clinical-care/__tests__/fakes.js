@@ -295,3 +295,77 @@ export function fakeMedications({ medications = [], entries = [], patients = [],
     }),
   }
 }
+
+// Chronic disease management (carehub_20270312) in memory. vitals: a fakeVitals whose sessions receive the readings
+// saved with a condition or a review, as the database writes them as vital signs.
+export function fakeChronic({ conditions = [], patients = [], vitals = null, today = '2026-12-14' } = {}) {
+  const db = {
+    conditions: conditions.map((c) => ({ condition_label: '', diagnosed_date: null, diagnosed_by: '', baseline_notes: '', baseline_session_id: null, status: 'active',
+      targets: {}, monitoring: '', goals: '', review_interval_days: 30, last_review_date: null, last_control: '', revision: 1, created_by_name: 'Pharm. Ade',
+      created_at: today + 'T09:00:00Z', updated_at: today + 'T09:00:00Z', changes: [{ id: c.id + '-c1', action: 'created', revision: 1, author_name: 'Pharm. Ade', created_at: today + 'T09:00:00Z' }],
+      reviews: [], ...c })),
+  }
+  const err = (code, text) => new Error(`Supabase error (400): ${code}: ${text}`)
+  const withClient = (c) => ({ ...c, client: patients.find((p) => p.id === c.client_id) || null })
+  const copy = (c) => ({ ...c, changes: [...c.changes], reviews: c.reviews.map((r) => ({ ...r, notes: [...r.notes] })) })
+  const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10) }
+  const saveReadings = (clientId, d) => {
+    if (!d.readings?.length) return null
+    if (vitals) {
+      vitals.db.sessions.push({ id: d.vital_session_id, client_id: clientId, measured_at: today + 'T10:00:00Z', source: 'reading', notes: 'Recorded at a chronic care visit',
+        readings: d.readings.map((r, i) => ({ id: `${d.vital_session_id}-${i}`, session_id: d.vital_session_id, measured_at: today + 'T10:00:00Z', label: '', unit: '', context: '', value2: null,
+          ...r, value: Number(r.value), ...(r.value2 ? { value2: Number(r.value2) } : {}), voided_at: null })) })
+    }
+    return d.vital_session_id
+  }
+  const PLAN = ['condition_label', 'diagnosed_date', 'diagnosed_by', 'targets', 'monitoring', 'review_interval_days', 'next_review_date', 'goals']
+  return {
+    db,
+    listForPatient: vi.fn(async (clientId) => db.conditions.filter((c) => c.client_id === clientId).map(copy)),
+    listDue: vi.fn(async (_biz, until) => db.conditions.filter((c) => c.status !== 'resolved' && c.next_review_date <= until).map(withClient)),
+    record: vi.fn(async (id, clientId, d) => {
+      const found = db.conditions.find((c) => c.id === id)
+      if (found) return { ...copy(found), replayed: true }
+      if (db.conditions.some((c) => c.client_id === clientId && c.status !== 'resolved' && c.condition === d.condition
+        && (c.condition_label || '').toLowerCase() === (d.condition_label || '').toLowerCase())) throw err('CHRONIC_DUPLICATE', 'already on the list')
+      const { readings: _r, vital_session_id: _s, ...rest } = d
+      const c = { id, client_id: clientId, condition_label: '', diagnosed_date: null, diagnosed_by: '', baseline_notes: '', targets: {}, monitoring: '', goals: '', ...rest,
+        status: 'active', revision: 1, last_review_date: null, last_control: '', next_review_date: d.next_review_date || addDays(today, d.review_interval_days),
+        baseline_session_id: saveReadings(clientId, d), created_by_name: 'Pharm. Ade', created_at: today + 'T10:00:00Z', updated_at: today + 'T10:00:00Z',
+        changes: [{ id: id + '-c1', action: 'created', revision: 1, author_name: 'Pharm. Ade', created_at: today + 'T10:00:00Z' }], reviews: [] }
+      db.conditions.push(c)
+      return { ...copy(c), replayed: false }
+    }),
+    change: vi.fn(async (id, revision, action, details, reason) => {
+      const c = db.conditions.find((x) => x.id === id)
+      if (!c) throw err('CHRONIC_NOT_FOUND', 'not found')
+      if (revision !== c.revision) throw err('CHRONIC_STALE', 'changed since you opened it')
+      if (action === 'plan' && c.status === 'resolved') throw err('CHRONIC_RESOLVED', 'resolved')
+      const before = {}, after = {}
+      for (const k of action === 'plan' ? PLAN : ['status']) if (k in details) { before[k] = c[k]; after[k] = details[k]; c[k] = details[k] }
+      c.revision += 1
+      c.changes.push({ id: `${id}-c${c.revision}`, action: action === 'plan' ? 'plan_changed' : 'status_changed', revision: c.revision, before, after, reason,
+        author_name: 'Pharm. Ade', created_at: today + 'T11:00:00Z' })
+      return copy(c)
+    }),
+    review: vi.fn(async (id, conditionId, d) => {
+      const c = db.conditions.find((x) => x.id === conditionId)
+      const found = c?.reviews.find((r) => r.id === id)
+      if (found) return { ...found, replayed: true }
+      if (c.status === 'resolved') throw err('CHRONIC_RESOLVED', 'resolved')
+      const { readings: _r, vital_session_id: _s, ...rest } = d
+      const r = { id, condition_id: conditionId, client_id: c.client_id, review_date: today, adherence: '', symptoms: '', lifestyle: '', education: '', interventions: '',
+        medication_entry_ids: [], referral_to: '', referral_reason: '', outcome: '', ...rest, vital_session_id: saveReadings(c.client_id, d),
+        next_review_date: d.next_review_date || addDays(d.review_date || today, c.review_interval_days), notes: [], author_name: 'Pharm. Ade', created_at: today + 'T12:00:00Z' }
+      c.reviews.push(r)
+      if (!c.last_review_date || r.review_date >= c.last_review_date) Object.assign(c, { last_review_date: r.review_date, last_control: r.control, next_review_date: r.next_review_date })
+      return { ...r, replayed: false }
+    }),
+    addNote: vi.fn(async (id, reviewId, kind, body, reason) => {
+      const r = db.conditions.flatMap((c) => c.reviews).find((x) => x.id === reviewId)
+      const n = { id, review_id: reviewId, kind, body, reason, author_name: 'Pharm. Ade', created_at: today + 'T13:00:00Z' }
+      r.notes.push(n)
+      return { ...n, replayed: false }
+    }),
+  }
+}

@@ -5,13 +5,14 @@ import { theme } from '../../styles/theme'
 import { Card, Pill, Avatar, Loading, Empty, ErrorState, TealBtn, GhostBtn, Modal, Sel, Inp, Textarea, Toggle } from '../../components/ui'
 import { Chips } from '../consultation/formParts'
 import { consultationRepository as defaultRepository } from '../consultation/repositories'
-import { patientRepository as defaultPatients, vitalsRepository as defaultVitals, followUpRepository as defaultFollowUps, treatmentRepository as defaultTreatments, medicationRepository as defaultMedications } from './repositories'
+import { patientRepository as defaultPatients, vitalsRepository as defaultVitals, followUpRepository as defaultFollowUps, treatmentRepository as defaultTreatments, medicationRepository as defaultMedications, chronicRepository as defaultChronic } from './repositories'
 import { BLOOD_GROUPS, MEDICAL_OPTIONS, CONSULTATION_TYPE_LABEL, consultationErrorMessage } from './services/consultationForm'
 import PatientSearch from './components/PatientSearch'
 import ConsultationDetailModal from './components/ConsultationDetailModal'
 import RouteNotice from './components/RouteNotice'
 import { VitalsCard, FollowUpsCard, TreatmentsCard } from './components/PatientClinicalCards'
 import PatientMedications from './components/PatientMedications'
+import PatientChronic from './components/PatientChronic'
 import { todayDate } from '../../lib/utils'
 
 const { navy, gray500, gray600, border, danger } = theme
@@ -31,12 +32,12 @@ function ageFrom(dob) {
 // Patient Records: one permanent clinical record per patient. Find them by name, phone or Patient ID; their record
 // shows who they are, their clinical baseline (allergies first) and every consultation in date order, with the
 // pharmacist's own drafts for them marked as drafts.
-export default function PatientRecords({ brand, staffId = null, showToast = () => {}, repository = defaultRepository, patients = defaultPatients, vitals = defaultVitals, followUps = defaultFollowUps, treatments = defaultTreatments, medications = defaultMedications }) {
+export default function PatientRecords({ brand, staffId = null, showToast = () => {}, repository = defaultRepository, patients = defaultPatients, vitals = defaultVitals, followUps = defaultFollowUps, treatments = defaultTreatments, medications = defaultMedications, chronic = defaultChronic }) {
   const [params, setParams] = useSearchParams()
   const patientId = params.get('patient')
   if (patientId) {
     return <PatientRecord key={patientId} brand={brand} clientId={patientId} consultationId={params.get('consultation')}
-      repository={repository} patients={patients} vitals={vitals} followUps={followUps} treatments={treatments} medications={medications} staffId={staffId} showToast={showToast}
+      repository={repository} patients={patients} vitals={vitals} followUps={followUps} treatments={treatments} medications={medications} chronic={chronic} staffId={staffId} showToast={showToast}
       onBack={() => setParams({})} onCloseConsultation={() => setParams({ patient: patientId }, { replace: true })} />
   }
   return (
@@ -48,7 +49,7 @@ export default function PatientRecords({ brand, staffId = null, showToast = () =
   )
 }
 
-function PatientRecord({ brand, clientId, consultationId, repository, patients, vitals, followUps, treatments, medications, staffId, showToast, onBack, onCloseConsultation }) {
+function PatientRecord({ brand, clientId, consultationId, repository, patients, vitals, followUps, treatments, medications, chronic, staffId, showToast, onBack, onCloseConsultation }) {
   const navigate = useNavigate()
   const [state, setState] = useState('loading') // loading | ready | missing | error
   const [client, setClient] = useState(null)
@@ -178,6 +179,11 @@ function PatientRecord({ brand, clientId, consultationId, repository, patients, 
         <div style={{ fontSize: 11.5, color: gray500, marginTop: 6 }}>Completed consultations add to this profile; they never erase an allergy already recorded.</div>
       </Card>
 
+      <Card style={{ padding: 18 }}>
+        <h2 style={{ ...h2, marginBottom: 10 }}>Chronic care</h2>
+        <PatientChronic brand={brand} client={client} today={todayDate()} chronic={chronic} vitals={vitals} medications={medications} showToast={showToast}
+          onChanged={() => patients.getProfile(clientId).then(setProfile).catch((e) => console.warn('Clinical Care: profile failed to refresh:', e?.message))} />
+      </Card>
       <Card style={{ padding: 18 }}>
         <h2 style={{ ...h2, marginBottom: 10 }}>Medications</h2>
         <PatientMedications brand={brand} client={client} today={todayDate()} medications={medications} consultations={repository} treatments={treatments} showToast={showToast} />

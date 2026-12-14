@@ -7,7 +7,7 @@ import { act } from 'react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { memoryStorage } from '../../../test/memoryStorage.js'
-import { fakeConsultations, fakePatients, fakeVitals, fakeFollowUps, fakeTreatments, fakeMedications, completeData } from './fakes.js'
+import { fakeConsultations, fakePatients, fakeVitals, fakeFollowUps, fakeTreatments, fakeMedications, fakeChronic, completeData } from './fakes.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -56,7 +56,7 @@ async function renderAt(path, props = {}) {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
-  const pageProps = { brand: BRAND, products: [], staffName: 'Pharm. Ade', staffId: 'staff-1', showToast: vi.fn(), backup, vitals: fakeVitals(), followUps: fakeFollowUps(), treatments: fakeTreatments(), medications: fakeMedications(), ...props }
+  const pageProps = { brand: BRAND, products: [], staffName: 'Pharm. Ade', staffId: 'staff-1', showToast: vi.fn(), backup, vitals: fakeVitals(), followUps: fakeFollowUps(), treatments: fakeTreatments(), medications: fakeMedications(), chronic: fakeChronic(), ...props }
   h.props = pageProps
   await act(async () => {
     root.render(
@@ -96,7 +96,7 @@ describe('Clinical Care', () => {
     vi.useRealTimers()
   })
 
-  it('shows its eight sections as tabs that arrow keys move between, and says what the planned ones will hold', async () => {
+  it('shows its eight sections as tabs that arrow keys move between', async () => {
     await renderAt('/dashboard/consultation/patients', { repository: fakeConsultations(), patients: fakePatients() })
     const tabs = all('[role="tab"]')
     expect(tabs.map((t) => t.textContent)).toEqual(['Patient Records', 'New Consultation', 'Vital Signs Monitoring', 'Follow-ups and Appointments', 'Treatment and Procedures', 'Medication Management', 'Chronic Disease Management', 'Clinical Reports'])
@@ -106,9 +106,6 @@ describe('Clinical Care', () => {
     expect(h.location.pathname).toBe('/dashboard/consultation/new')
     await act(async () => { q('[role="tablist"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })) })
     expect(h.location.pathname).toBe('/dashboard/consultation/reports')
-    await click(all('[role="tab"]').find((t) => t.textContent === 'Chronic Disease Management'))
-    expect(hasText('Coming in a later update.')).toBe(true)
-    expect(hasText('Choose "Chronic disease review" in a new consultation')).toBe(true)
   })
 
   it('starts a consultation for the client a link names, and the draft is in the database before anything is pressed', async () => {
@@ -944,6 +941,194 @@ describe('Clinical Care', () => {
       await renderAt('/dashboard/consultation/patients?patient=c1', { repository: fakeConsultations(), patients: fakePatients({ patients: [ADA] }), medications })
       expect(q('section[aria-label="Current medicines"]').textContent).toContain('Amlodipine 5 mg')
       expect(q('button[aria-label="Stop Amlodipine"]')).not.toBeNull()
+    })
+  })
+
+  describe('Chronic Disease Management', () => {
+    beforeEach(() => { vi.setSystemTime(new Date('2026-12-14T10:00:00Z')) })
+    const select = async (id, value) => {
+      const el = document.getElementById(id)
+      if (!el) throw new Error('select not found: ' + id)
+      await act(async () => { el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })) })
+    }
+    const htn = (over = {}) => ({ id: 'k1', client_id: 'c1', condition: 'hypertension', diagnosed_date: '2024-03-01', review_interval_days: 30,
+      next_review_date: '2027-01-13', targets: { bp_systolic_max: 140, bp_diastolic_max: 90 }, monitoring: 'BP at every visit', goals: 'Below 140/90', ...over })
+    const page = (props) => renderAt('/dashboard/consultation/chronic?patient=c1', { patients: fakePatients({ patients: [ADA] }), repository: fakeConsultations(), ...props })
+
+    it('adds a condition with its baseline readings and plan, refusing what the database would refuse, and keeps it in the database', async () => {
+      const vitals = fakeVitals()
+      const chronic = fakeChronic({ patients: [ADA], vitals })
+      const showToast = vi.fn()
+      await page({ chronic, vitals, showToast })
+      expect(hasText('Chronic care: Ada Obi')).toBe(true)
+      expect(hasText('No chronic conditions')).toBe(true)
+      await click(buttonStarting('Add a chronic condition'))
+      await click(button('Add condition'))
+      expect(hasText('Choose the condition.')).toBe(true)
+      expect(chronic.record).not.toHaveBeenCalled()
+      await select('chronic-condition', 'hypertension')
+      await typeInto(document.getElementById('chronic-baseline-bp_systolic'), '162')
+      await typeInto(document.getElementById('chronic-baseline-bp_diastolic'), '98')
+      await typeInto(document.getElementById('chronic-plan-bp_systolic_max'), '140')
+      await click(button('Add condition'))
+      expect(hasText('Give both the systolic and the diastolic target.')).toBe(true)
+      expect(chronic.record).not.toHaveBeenCalled()
+      await typeInto(document.getElementById('chronic-plan-bp_diastolic_max'), '90')
+      await typeInto(document.getElementById('chronic-baseline'), 'On amlodipine since diagnosis')
+      await select('chronic-plan-interval', '90')
+      // The connection drops: the form says so and keeps what was entered; the retry is the same save (same ids).
+      chronic.record.mockRejectedValueOnce(new Error('Failed to fetch'))
+      await click(button('Add condition'))
+      expect(hasText('The chronic care record could not be saved. Check your connection and try again.')).toBe(true)
+      await click(button('Add condition'))
+      const [first, second] = chronic.record.mock.calls
+      expect(second[0]).toBe(first[0])
+      expect(second[2].vital_session_id).toBe(first[2].vital_session_id)
+      expect(second[2]).toMatchObject({ condition: 'hypertension', review_interval_days: 90, baseline_notes: 'On amlodipine since diagnosis',
+        targets: { bp_systolic_max: 140, bp_diastolic_max: 90 }, readings: [{ measure: 'blood_pressure' }], vital_session_id: expect.stringMatching(/^[0-9a-f-]{36}$/) })
+      expect(showToast).toHaveBeenCalledWith('Condition added.', { type: 'success' })
+      expect(chronic.db.conditions).toHaveLength(1)
+      expect(vitals.db.sessions).toHaveLength(1)
+      const card = q('section[aria-label="Chronic conditions"]').textContent
+      expect(card).toContain('Hypertension')
+      expect(card).toContain('Blood pressure below 140/90 mmHg')
+      expect(card).toContain('every 3 months reviews')
+      expect(q('[aria-label="Latest readings for Hypertension"]').textContent).toContain('162/98 mmHg · Above target')
+      // A second open record of the same condition is refused here, as in the database.
+      await click(buttonStarting('Add a chronic condition'))
+      await select('chronic-condition', 'hypertension')
+      await click(button('Add condition'))
+      expect(hasText('This condition is already on the patient’s list.')).toBe(true)
+      expect(chronic.record).toHaveBeenCalledTimes(2)
+    })
+
+    it('records a review with readings, adherence, counselling, a linked medication record and a referral, and the condition follows it', async () => {
+      const vitals = fakeVitals()
+      const chronic = fakeChronic({ patients: [ADA], vitals, conditions: [htn()] })
+      const medications = fakeMedications({ patients: [ADA], entries: [{ id: 'e1', client_id: 'c1', kind: 'adherence', summary: 'Misses evening doses', entry_date: '2026-12-10' }] })
+      await page({ chronic, vitals, medications })
+      await click(q('button[aria-label="Record a review of Hypertension"]'))
+      await click(button('Save review'))
+      expect(hasText('Choose how well the condition is controlled.')).toBe(true)
+      await select('review-control', 'partly')
+      await click(button('Sometimes Misses'))
+      await typeInto(document.getElementById('review-bp_systolic'), '148')
+      await typeInto(document.getElementById('review-bp_diastolic'), '92')
+      await typeInto(document.getElementById('review-education'), 'Explained why doses matter')
+      await typeInto(document.getElementById('review-referral-to'), 'Dr Okafor')
+      await click(button('Save review'))
+      expect(hasText('Give the reason for the referral.')).toBe(true)
+      expect(chronic.review).not.toHaveBeenCalled()
+      await typeInto(document.getElementById('review-referral-reason'), 'Above target for three months')
+      await click(buttonStarting('Adherence assessment, '))
+      await click(button('Save review'))
+      expect(chronic.review).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f-]{36}$/), 'k1', expect.objectContaining({
+        control: 'partly', adherence: 'Sometimes Misses', review_date: '2026-12-14', education: 'Explained why doses matter', medication_entry_ids: ['e1'],
+        referral_to: 'Dr Okafor', referral_reason: 'Above target for three months', readings: [expect.objectContaining({ measure: 'blood_pressure' })] }))
+      const card = q('section[aria-label="Chronic conditions"]').textContent
+      expect(card).toContain('Partly controlled')
+      expect(card).toContain('last reviewed')
+      expect(q('[aria-label="Latest readings for Hypertension"]').textContent).toContain('148/92 mmHg · Above target')
+      await click(q('button[aria-label="Show the details of Hypertension"]'))
+      // The condition's own targets are drawn on its chart, in place of the general 140/90 lines.
+      const chart = q('section[aria-label="Blood pressure trend"]').textContent
+      expect(chart).toContain('Target 140')
+      expect(chart).toContain('Target 90')
+      expect(chart).not.toContain('High systolic 140')
+      expect(hasText('Linked: Adherence assessment of')).toBe(true)
+      expect(hasText('Referred to: Dr Okafor: Above target for three months')).toBe(true)
+      await click(q('button[aria-label^="Add a note to the review of"]'))
+      await typeInto(document.getElementById('chronic-note-body'), 'Daughter will remind her')
+      await click(lastButton('Add note'))
+      expect(chronic.addNote).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f-]{36}$/), chronic.db.conditions[0].reviews[0].id, 'addendum', 'Daughter will remind her', '')
+      expect(hasText('Addendum: Daughter will remind her')).toBe(true)
+    })
+
+    it('changes the plan with the reason and only what changed, says when someone else changed it first, and keeps the history', async () => {
+      const chronic = fakeChronic({ patients: [ADA], conditions: [htn()] })
+      await page({ chronic })
+      await click(q('button[aria-label="Show the details of Hypertension"]'))
+      await click(q('button[aria-label="Change the plan of Hypertension"]'))
+      await click(button('Save change'))
+      expect(hasText('Give the reason for the change.')).toBe(true)
+      await select('plan-interval', '14')
+      await typeInto(document.getElementById('plan-reason'), 'Not at target')
+      chronic.db.conditions[0].revision = 2
+      await click(button('Save change'))
+      expect(hasText('This condition was changed by someone else since you opened it.')).toBe(true)
+      chronic.db.conditions[0].revision = 1
+      await click(button('Save change'))
+      expect(chronic.change).toHaveBeenLastCalledWith('k1', 1, 'plan', { review_interval_days: 14 }, 'Not at target')
+      expect(q('ol[aria-label="History of Hypertension"]').textContent).toContain('Review: monthly → every 2 weeks (Not at target)')
+    })
+
+    it('resolves a condition with the reason; a resolved condition takes no reviews or plan changes', async () => {
+      const chronic = fakeChronic({ patients: [ADA], conditions: [htn()] })
+      await page({ chronic })
+      await click(q('button[aria-label="Show the details of Hypertension"]'))
+      await click(q('button[aria-label="Change the status of Hypertension"]'))
+      await select('status-new', 'resolved')
+      await click(button('Save status'))
+      expect(hasText('Give the reason for the change.')).toBe(true)
+      await typeInto(document.getElementById('status-reason'), 'Normal off treatment for a year')
+      await click(button('Save status'))
+      expect(chronic.change).toHaveBeenCalledWith('k1', 1, 'status', { status: 'resolved' }, 'Normal off treatment for a year')
+      expect(hasText('No chronic conditions')).toBe(true)
+      expect(q('section[aria-label="Resolved conditions"]').textContent).toContain('Hypertension')
+      expect(q('button[aria-label="Record a review of Hypertension"]')).toBeNull()
+      expect(q('button[aria-label="Change the plan of Hypertension"]')).toBeNull()
+    })
+
+    it('opens on the reviews overdue or due soon across patients, and opens the condition from there', async () => {
+      const chronic = fakeChronic({ patients: [ADA], conditions: [htn({ next_review_date: '2026-12-01' }),
+        htn({ id: 'k2', condition: 'diabetes', next_review_date: '2026-12-20', targets: {} }), htn({ id: 'k3', condition: 'asthma', next_review_date: '2027-03-01' })] })
+      await renderAt('/dashboard/consultation/chronic', { chronic, patients: fakePatients({ patients: [ADA] }) })
+      expect(chronic.listDue).toHaveBeenCalledWith('biz', '2026-12-28')
+      const list = q('ul[aria-label="Chronic care reviews due, overdue first"]').textContent
+      expect(list.indexOf('Hypertension')).toBeLessThan(list.indexOf('Diabetes'))
+      expect(list).toContain('Overdue since')
+      expect(list).not.toContain('Asthma')
+      await click(q('button[aria-label="Open Diabetes of Ada Obi"]'))
+      expect(h.location.search).toBe('?patient=c1&condition=k2')
+      expect(q('button[aria-label="Hide the details of Diabetes"]')).not.toBeNull()
+      expect(hasText('Care plan')).toBe(true)
+    })
+
+    it('says when the conditions, the readings or the reviews due cannot be loaded, and loads them on retry', async () => {
+      const vitals = fakeVitals()
+      const chronic = fakeChronic({ patients: [ADA], conditions: [htn()] })
+      chronic.listForPatient.mockRejectedValueOnce(new Error('Failed to fetch'))
+      vitals.listForPatient.mockRejectedValueOnce(new Error('Failed to fetch'))
+      await page({ chronic, vitals })
+      expect(hasText('The chronic conditions could not be loaded.')).toBe(true)
+      await click(button('Try again') || buttonStarting('Retry'))
+      expect(hasText('Hypertension')).toBe(true)
+      await click(q('button[aria-label="Show the details of Hypertension"]'))
+      expect(hasText('The readings could not be loaded.')).toBe(true)
+      await click(button('Try again') || buttonStarting('Retry'))
+      expect(hasText('No readings yet.')).toBe(true)
+      await act(async () => root.unmount())
+      host.remove()
+      chronic.listDue.mockRejectedValueOnce(new Error('Failed to fetch'))
+      await renderAt('/dashboard/consultation/chronic', { chronic, patients: fakePatients({ patients: [ADA] }) })
+      expect(hasText('The reviews due could not be loaded.')).toBe(true)
+      await click(button('Try again') || buttonStarting('Retry'))
+      expect(hasText('No reviews due')).toBe(true)
+    })
+
+    it('the patient record shows the chronic conditions in place, and the profile’s conditions after one is added', async () => {
+      const chronic = fakeChronic({ patients: [ADA] })
+      const patients = fakePatients({ patients: [ADA] })
+      await renderAt('/dashboard/consultation/patients?patient=c1', { repository: fakeConsultations(), patients, chronic })
+      expect(hasText('Chronic care')).toBe(true)
+      expect(hasText('No chronic conditions')).toBe(true)
+      const before = patients.getProfile.mock.calls.length
+      await click(buttonStarting('Add a chronic condition'))
+      await select('chronic-condition', 'diabetes')
+      await click(button('Add condition'))
+      expect(chronic.record).toHaveBeenCalledTimes(1)
+      expect(patients.getProfile.mock.calls.length).toBe(before + 1)
+      expect(q('section[aria-label="Chronic conditions"]').textContent).toContain('Diabetes')
     })
   })
 

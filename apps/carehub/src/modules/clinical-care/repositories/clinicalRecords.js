@@ -180,7 +180,45 @@ export function createMedicationRepository({ request = sbFetch } = {}) {
   }
 }
 
+// ── Chronic disease management (carehub_20270312) ────────────────────────────
+const CHRONIC_SELECT = 'select=*,changes:pharmacy_chronic_condition_changes(*),reviews:pharmacy_chronic_reviews(*,notes:pharmacy_chronic_review_notes(*))'
+
+export function createChronicRepository({ request = sbFetch } = {}) {
+  const rpc = (name, args) => request('rpc/' + name, { method: 'POST', body: JSON.stringify(args) })
+  return {
+    // The patient's conditions, resolved ones included, each with its changes and its reviews (each with its notes).
+    async listForPatient(clientId, businessId) {
+      return pagedQuery(request, `pharmacy_chronic_conditions?client_id=eq.${clientId}&business_id=eq.${businessId}&order=created_at.asc,id.asc&${CHRONIC_SELECT}`)
+    },
+
+    // The business's open conditions whose next review is on or before `until` (YYYY-MM-DD), overdue first.
+    async listDue(businessId, until) {
+      return pagedQuery(request, `pharmacy_chronic_conditions?business_id=eq.${businessId}&status=neq.resolved&next_review_date=lte.${until}` +
+        `&order=next_review_date.asc,id.asc&select=id,client_id,condition,condition_label,status,next_review_date,last_review_date,last_control,review_interval_days,${PATIENT}`)
+    },
+
+    // ids are chosen when the form opens, so a retried save never records twice.
+    async record(id, clientId, details) {
+      return rpc('record_chronic_condition', { p_id: id, p_client_id: clientId, p_details: details })
+    },
+
+    // action: plan | status; revision: the one the screen shows (a stale one is refused).
+    async change(id, revision, action, details, reason) {
+      return rpc('change_chronic_condition', { p_id: id, p_revision: revision, p_action: action, p_details: details || {}, p_reason: reason })
+    },
+
+    async review(id, conditionId, details) {
+      return rpc('record_chronic_review', { p_id: id, p_condition_id: conditionId, p_details: details })
+    },
+
+    async addNote(id, reviewId, kind, text, reason = '') {
+      return rpc('add_chronic_review_note', { p_id: id, p_review_id: reviewId, p_kind: kind, p_text: text, p_reason: reason || '' })
+    },
+  }
+}
+
 export const vitalsRepository = createVitalsRepository()
 export const followUpRepository = createFollowUpRepository()
 export const treatmentRepository = createTreatmentRepository()
 export const medicationRepository = createMedicationRepository()
+export const chronicRepository = createChronicRepository()
