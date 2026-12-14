@@ -6,6 +6,7 @@ import { Card, Empty } from '../../components/ui'
 import { useWishlist } from './WishlistProvider'
 import { createShopRepository } from './shopRepository'
 import { useCart } from './CartProvider'
+import { shopPriceKobo } from '../utils/marketplace.js'
 
 const shopRepository = createShopRepository()
 
@@ -54,7 +55,7 @@ export default function Wishlist() {
       <h1 style={{ fontSize:21, fontWeight:900, color:theme.navy, marginBottom:12, display:'flex', alignItems:'center', gap:8 }}><Heart size={20}/> Wishlist · {products.length}</h1>
       <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(160px,1fr))', gap:12 }}>
         {products.map(row=>{
-          const p=row.products; const k=row.ecommerce_price_kobo ?? (p.price!=null ? Math.round(p.price*100) : null); const thumb=row.primary_image_url||p.image_url
+          const p=row.products; const k=shopPriceKobo(row); const thumb=row.primary_image_url||p.image_url
           return (
             <Card key={row.id} style={{ padding:10, display:'flex', flexDirection:'column', gap:6 }}>
               <Link to={`/shop/${row.id}`} style={{ textDecoration:'none' }}>
@@ -63,7 +64,7 @@ export default function Wishlist() {
                 <div style={{ fontWeight:800, color:theme.tealDeep, fontSize:13 }}>{k!=null ? `₦${(k/100).toLocaleString()}` : 'Ask for price'}</div>
               </Link>
               <div style={{ display:'flex', gap:6, marginTop:6 }}>
-                <button onClick={()=>{ if(k!=null) addItem({ ecommerce_product_id: row.id, product_name:p.name, unit_price_kobo:k, quantity:1, image_url:thumb, vendor_id:row.business_id, sale_type:p.sale_type })}} style={{ flex:1, padding:'8px', borderRadius:8, border:'none', background:theme.tealDeep, color:'#fff', fontWeight:700, fontSize:12, display:'inline-flex', alignItems:'center', justifyContent:'center', gap:6 }}><ShoppingBag size={14}/> Add</button>
+                {k!=null && <button onClick={()=>{ addItem({ ecommerce_product_id: row.id, product_name:p.name, unit_price_kobo:k, quantity:1, image_url:thumb, vendor_id:row.business_id, sale_type:p.sale_type })}} style={{ flex:1, padding:'8px', borderRadius:8, border:'none', background:theme.tealDeep, color:'#fff', fontWeight:700, fontSize:12, display:'inline-flex', alignItems:'center', justifyContent:'center', gap:6 }}><ShoppingBag size={14}/> Add</button>}
                 <button onClick={()=>toggle(row.id)} style={{ padding:'8px 10px', borderRadius:8, border:`1px solid ${theme.border}`, background:'#fff', color:theme.danger, fontWeight:700, fontSize:12 }}>Remove</button>
               </div>
             </Card>

@@ -77,11 +77,13 @@ export function createSettingsRepository(request = sbFetch) {
       for (const key of BUSINESS_PROFILE_FIELDS) {
         if (form[key] !== undefined) updates[key] = form[key]
       }
-      return request(`businesses?id=eq.${businessId}`, {
+      await request(`businesses?id=eq.${businessId}`, {
         method: 'PATCH',
         body: JSON.stringify(updates),
         prefer: 'return=minimal',
       })
+      // The fields written, so the caller can update the business it holds without reading it back.
+      return updates
     },
 
     // Online booking configuration, surfaced on the business's CareFind

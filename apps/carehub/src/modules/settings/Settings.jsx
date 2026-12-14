@@ -57,10 +57,17 @@ export default function Settings({ brand, role, perms }) {
   // wallet top-up fix.
   // The plan's new expiry, from a renewal confirmed here or in Billing history.
   function applyNewExpiry(newExpiry) {
-    const newAuth = { ...auth, brand: { ...brand, plan_expires_at: newExpiry } }
+    updateBrand({ plan_expires_at: newExpiry })
+    setBillingReload(k => k + 1)
+  }
+
+  // Puts saved business fields on the signed-in business, in memory and in the stored session, so every screen (and
+  // this page when it is opened again) shows them at once. Without this, a saved setting such as "Show product prices
+  // on CareFind" read back as its old value until the next sign-in, and saving the form again reverted it.
+  function updateBrand(fields) {
+    const newAuth = { ...auth, brand: { ...brand, ...fields } }
     setAuth(newAuth)
     try { localStorage.setItem('carehub_auth', JSON.stringify(newAuth)) } catch (e) {}
-    setBillingReload(k => k + 1)
   }
 
   // Return from Paystack — verify server-side before showing the plan as
@@ -176,7 +183,8 @@ export default function Settings({ brand, role, perms }) {
         latitude: bizForm.latitude === '' ? null : (Number(bizForm.latitude) || null),
         longitude: bizForm.longitude === '' ? null : (Number(bizForm.longitude) || null),
       }
-      await settingsRepository.saveBusinessProfile(brand.id, payload)
+      const saved = await settingsRepository.saveBusinessProfile(brand.id, payload)
+      updateBrand(saved)
       showToast('Business details updated!', { type: 'success' })
     } catch (e) { showToast('Could not update business details. Please try again.', { type: 'error' }) }
     setSavingBiz(false)

@@ -1,13 +1,15 @@
 import { useEffect, useState, useRef } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ChevronLeft, ChevronRight, Package, ShoppingBag, Heart, Star, ShieldCheck, Truck, RotateCcw, Send, Trash2, MessageCircle, Bell, Minus, Plus } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Package, ShoppingBag, Heart, Star, ShieldCheck, Truck, RotateCcw, Send, Trash2, MessageCircle, Bell, Minus, Plus, Phone } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Card, Pill, Empty, Toast, useToast } from '../../components/ui'
 import { createShopRepository } from './shopRepository'
 import { useCart } from './CartProvider'
 import { useWishlist } from './WishlistProvider'
 import { pushRecent } from './recentlyViewed'
+import { shopPriceKobo, whatsappLink, telLink } from '../utils/marketplace.js'
+import { sellerContact, sellerPhone } from '../utils/sellerLookup.js'
 import { reviewsRepository } from './reviewsRepository'
 import { qaRepository } from './qaRepository'
 import { recommendationsRepository } from './recommendationsRepository'
@@ -17,6 +19,30 @@ import { supabase } from '../../config/supabaseClient'
 import BottomNav from '../../components/BottomNav.jsx'
 
 const shopRepository = createShopRepository()
+
+const contactButton = { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44, padding: '10px 12px',
+  borderRadius: 12, fontWeight: 700, fontSize: 13, textDecoration: 'none' }
+
+// In place of the quantity and Add to cart when the seller hides prices (decision B-2): the buyer asks the seller.
+function SellerContact({ product }) {
+  const contactRow = { ...product.products, businesses: product.businesses }
+  const name = product.products?.name || 'this product'
+  const call = telLink(sellerPhone(contactRow))
+  const chat = whatsappLink(sellerContact(contactRow), `Hi, I'm interested in "${name}" on CareFind. What is the price?`)
+  return (
+    <div style={{ marginBottom: 12 }} role="group" aria-label="Ask the seller for the price">
+      <p style={{ fontSize: 13, color: theme.textMid, margin: '0 0 8px' }}>This seller shares prices on request. Contact them for the price.</p>
+      {call || chat ? (
+        <div style={{ display: 'flex', gap: 8 }}>
+          {call && <a href={call} style={{ ...contactButton, background: theme.tealDeep, color: '#fff' }}><Phone size={16} aria-hidden="true" /> Call seller</a>}
+          {chat && <a href={chat} target="_blank" rel="noopener noreferrer" style={{ ...contactButton, background: theme.tealMist, color: theme.tealDeep }}><MessageCircle size={16} aria-hidden="true" /> WhatsApp seller</a>}
+        </div>
+      ) : product.business_id ? (
+        <Link to={`/business/${product.business_id}`} style={{ ...contactButton, background: theme.tealMist, color: theme.tealDeep }}>View the seller</Link>
+      ) : null}
+    </div>
+  )
+}
 
 export default function ProductDetail() {
   const { productId } = useParams()
@@ -137,8 +163,11 @@ export default function ProductDetail() {
 
   const p = product.products
   const images = product.images || []
-  const priceKobo = product.ecommerce_price_kobo ?? (p.price != null ? Math.round(p.price * 100) : null)
-  const priceLabel = priceKobo != null ? `₦${(priceKobo/100).toLocaleString()}` : 'Ask for price'
+  // One price rule (lib/priceVisibility.js): the seller's "Show product prices on CareFind" setting. With prices hidden
+  // the item cannot be bought online, so the quantity and Add to cart give way to the seller's contacts (decision B-2).
+  const priceKobo = shopPriceKobo(product)
+  const priced = priceKobo != null
+  const priceLabel = priced ? `₦${(priceKobo/100).toLocaleString()}` : 'Ask for price'
   const wished = has(product.id)
 
   const next = () => setCurrent(c => (c + 1) % images.length)
@@ -153,7 +182,7 @@ export default function ProductDetail() {
     touchStartX.current = null
   }
   const handleAddToCart = () => {
-    if (!product || !p) return
+    if (!product || !p || !priced) return
     addItem({ ecommerce_product_id: product.id, product_name: p.name, unit_price_kobo: priceKobo, quantity: qty, image_url: images[0]?.url || p.image_url || null, vendor_id: product.business_id, vendor_business_id: product.business_id, sale_type: p.sale_type || null, prescription_required: !!product.prescription_required })
     setAddedToCart(true); setTimeout(() => setAddedToCart(false), 2000)
     showToast('Added to cart!', { type: 'success', duration: 2000 })
@@ -227,7 +256,7 @@ export default function ProductDetail() {
           <button onClick={()=>setShowReviewModal(true)} style={{ display:'inline-flex', alignItems:'center', gap:4, fontSize:11, fontWeight:700, color: avg.count>0 ? theme.warning : theme.textLight, background:'#fffbeb', border:`1px solid ${theme.warning}30`, padding:'4px 8px', borderRadius:999, cursor:'pointer' }}><Star size={12} fill={avg.count>0 ? theme.starAmber : 'none'} color={theme.starAmber}/> {avg.count>0 ? `${avg.avg} · ${avg.count}` : 'No reviews'} · {avg.count} {avg.count===1?'review':'reviews'}</button>
         </div>
         {p.generic_name && <div style={{ fontSize: 13, color: theme.textLight, fontStyle: 'italic', marginBottom: 8 }}>{p.generic_name}</div>}
-        <div style={{ fontSize: 18, fontWeight: 800, color: theme.tealDeep, marginBottom: 8 }}>{priceLabel} {p.price_unit && <span style={{ fontSize:11, color:theme.textLight, fontWeight:500 }}>per {p.price_unit}</span>}</div>
+        <div style={{ fontSize: 18, fontWeight: 800, color: theme.tealDeep, marginBottom: 8 }}>{priceLabel} {priced && p.price_unit && <span style={{ fontSize:11, color:theme.textLight, fontWeight:500 }}>per {p.price_unit}</span>}</div>
         {p.sale_type && <Pill label={p.sale_type} type="gray" style={{ marginBottom: 8 }} />}
         <div style={{ fontSize: 13, color: theme.textMid, lineHeight: 1.6, whiteSpace: 'pre-wrap', marginBottom: 12 }}>{product.description || p.description || 'No description available.'}</div>
         {product.category && <div style={{ fontSize: 12, color: theme.textLight, marginBottom: 4 }}><b>Category:</b> {product.category}</div>}
@@ -236,6 +265,7 @@ export default function ProductDetail() {
         {product.restrictions && <div style={{ fontSize: 12, color: theme.danger, marginBottom: 6 }}><b>Restrictions:</b> {product.restrictions}</div>}
         {p.stock != null && <div style={{ fontSize: 12, color: p.stock>5 ? theme.success : theme.warning, fontWeight:600, marginBottom: 12 }}>{p.stock > 0 ? `${p.stock} in stock` : 'Out of stock'} {p.stock>0 && p.stock<=5 && '· Low stock'}</div>}
 
+        {priced ? (<>
         <div style={{ display:'flex', gap:10, alignItems:'center', marginBottom: 12 }}>
           <div style={{ display:'flex', alignItems:'center', border:`1px solid ${theme.border}`, borderRadius:10, overflow:'hidden', background:'#fff' }}>
             <button
@@ -264,6 +294,9 @@ export default function ProductDetail() {
         <button onClick={handleAddToCart} disabled={!p.stock || p.stock <= 0} style={{ width: '100%', padding: '12px', borderRadius: 12, border: 'none', background: addedToCart ? theme.success : (p.stock > 0 ? theme.tealDeep : theme.gray200), color: addedToCart ? '#fff' : (p.stock > 0 ? '#fff' : theme.textLight), fontWeight: 700, cursor: p.stock > 0 ? 'pointer' : 'not-allowed', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, transition: 'background 0.2s' }}>
           <ShoppingBag size={16} />{addedToCart ? 'Added to Cart!' : (p.stock > 0 ? `Add ${qty} to Cart` : 'Out of Stock')}
         </button>
+        </>) : (
+          <SellerContact product={product} />
+        )}
         {p.stock <= 0 && user && (
           <button
             onClick={handleStockAlertToggle}
@@ -359,7 +392,7 @@ export default function ProductDetail() {
                 <Card style={{ padding:8, textAlign:'center' }}>
                   <div style={{ height:80, borderRadius:8, background: r.image_url ? `url(${r.image_url}) center/cover` : theme.tealMist }} />
                   <div style={{ fontSize:12, fontWeight:700, color:theme.navy, marginTop:6, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{r.name}</div>
-                  <div style={{ fontSize:12, fontWeight:800, color:theme.tealDeep }}>₦{(r.price/100).toLocaleString()}</div>
+                  {/* No price here: get_product_recommendations does not apply the seller's price setting (CODE_AUDIT A110); the item's own page does. */}
                   {r.relationship_type === 'frequently_bought_together' && (
                     <div style={{ fontSize:10, color:theme.success, marginTop:4, fontWeight:600 }}>Frequently bought together</div>
                   )}

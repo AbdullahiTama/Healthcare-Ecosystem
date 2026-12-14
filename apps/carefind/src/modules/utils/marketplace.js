@@ -23,7 +23,7 @@ export {
 export { whatsappLink, telLink } from '@care-ecosystem/shared-marketplace'
 
 // Price visibility: one rule for the screens and the pages served to search engines (src/lib/priceVisibility.js).
-export { isRxRestricted, canShowPrice, noPriceLabel } from '../../lib/priceVisibility.js'
+export { isRxRestricted, canShowPrice, shopPriceKobo, noPriceLabel } from '../../lib/priceVisibility.js'
 
 // Resolve coordinates from either naming convention. The CareHub registration
 // and settings flows write `lat`/`lng`; CareFind reads `latitude`/`longitude`

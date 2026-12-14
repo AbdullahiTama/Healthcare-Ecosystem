@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   canShowPrice,
+  shopPriceKobo,
   noPriceLabel,
   isRxRestricted,
   coordsFrom,
@@ -23,8 +24,12 @@ describe('canShowPrice', () => {
     expect(canShowPrice({ price: 0, show_price: true })).toBe(true)
   })
 
-  it('hides the price when show_price is false', () => {
-    expect(canShowPrice({ price: 500, show_price: false })).toBe(false)
+  // Owner decision B-1 (docs/architecture/CareFind-Price-Visibility.md): the business setting is the only control.
+  // The retired per-product toggle no longer hides a price while the setting is ON.
+  it('ignores the retired per-product toggle (show_price)', () => {
+    expect(canShowPrice({ price: 500, show_price: false })).toBe(true)
+    expect(canShowPrice({ price: 500, show_price: false, businesses: { show_prices: true } })).toBe(true)
+    expect(canShowPrice({ price: 500, show_price: true, businesses: { show_prices: false } })).toBe(false)
   })
 
   it('hides the price when the owning business hides all its prices', () => {
@@ -37,6 +42,33 @@ describe('canShowPrice', () => {
     expect(canShowPrice({ show_price: true })).toBeFalsy()
     expect(canShowPrice(null)).toBeFalsy()
     expect(canShowPrice(undefined)).toBeFalsy()
+  })
+})
+
+describe('shopPriceKobo (online-shop items)', () => {
+  const item = (over = {}) => ({ ecommerce_price_kobo: 65000, products: { name: 'Vitamin C', price: 600 }, businesses: { show_prices: true }, ...over })
+
+  it('uses the shop price, else the product price, when the seller shows prices', () => {
+    expect(shopPriceKobo(item())).toBe(65000)
+    expect(shopPriceKobo(item({ ecommerce_price_kobo: null }))).toBe(60000)
+  })
+
+  it('hides every price, the shop price included, when the seller turned prices off', () => {
+    expect(shopPriceKobo(item({ businesses: { show_prices: false } }))).toBeNull()
+  })
+
+  it('hides the price when the public view sent none (the database applies the same setting)', () => {
+    expect(shopPriceKobo(item({ businesses: null, products: { name: 'Vitamin C', price: null } }))).toBeNull()
+  })
+
+  it('never prices a prescription medicine', () => {
+    expect(shopPriceKobo(item({ products: { name: 'Amoxil', price: 1500, rx_status: 'prescription_only' } }))).toBeNull()
+  })
+
+  it('works on a plain product with its business (the listing cards)', () => {
+    expect(shopPriceKobo({ price: 500, businesses: { show_prices: true } })).toBe(50000)
+    expect(shopPriceKobo({ price: 500, businesses: { show_prices: false } })).toBeNull()
+    expect(shopPriceKobo(null)).toBeNull()
   })
 })
 

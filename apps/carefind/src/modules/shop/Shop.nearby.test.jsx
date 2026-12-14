@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 const rows = vi.hoisted(() => {
   const item = (id, name, lat, lng, over = {}) => ({
     id, business_id: 'b-' + id, ecommerce_price_kobo: 50000, ecommerce_category: 'Pain', prescription_required: false, active_at: '2026-01-01',
-    products: { id: 'p-' + id, name, stock: 10, sale_type: 'retail', category: 'brand' },
+    products: { id: 'p-' + id, name, price: 500, stock: 10, sale_type: 'retail', category: 'brand' },
     businesses: { id: 'b-' + id, name: name + ' Pharmacy', business_type: 'pharmacy', lat, lng },
     ...over,
   })

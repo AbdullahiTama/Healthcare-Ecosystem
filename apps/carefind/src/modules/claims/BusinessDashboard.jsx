@@ -70,11 +70,6 @@ function BusinessDashboard() {
     loadBusinessData(selectedId)
   }
 
-  async function togglePriceVisibility(product) {
-    await claimRepository.togglePriceVisibility(product.id, !product.show_price)
-    loadBusinessData(selectedId)
-  }
-
   const avgRating = reviews.length
     ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
     : null
@@ -270,6 +265,13 @@ function BusinessDashboard() {
           <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 12px 0' }}>
             Products ({products.length})
           </p>
+          {/* One price control for the whole business: CareHub → Settings (docs/architecture/CareFind-Price-Visibility.md). */}
+          <p style={{ fontSize: 12, color: theme.textMid, margin: '-6px 0 12px 0' }}>
+            {selectedBiz.show_prices === false
+              ? 'Prices are hidden on CareFind: buyers see "Ask for price". '
+              : 'Prices are shown on CareFind. '}
+            Change this for all products in CareHub → Settings → "Show product prices on CareFind".
+          </p>
           <div style={isMobile
             ? { display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 24 }
             : { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 10, marginBottom: 24 }}>
@@ -283,21 +285,10 @@ function BusinessDashboard() {
                 <div>
                   <p style={{ margin: '0 0 2px 0', fontWeight: 700, fontSize: 13.5, color: theme.navy }}>{p.name}</p>
                   <p style={{ margin: 0, fontSize: 12, color: theme.textLight }}>
-                    {canShowPrice(p) ? `₦${Number(p.price).toLocaleString()}` : 'Ask for price'}{p.price_unit ? ` / ${p.price_unit}` : ''} · Stock: {p.stock}
+                    {canShowPrice({ ...p, businesses: { show_prices: selectedBiz.show_prices } }) ? `₦${Number(p.price).toLocaleString()}` : 'Ask for price'}{p.price_unit ? ` / ${p.price_unit}` : ''} · Stock: {p.stock}
                   </p>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
-                  <button
-                    onClick={() => togglePriceVisibility(p)}
-                    title={p.show_price !== false ? 'Buyers see the price' : 'Buyers see "Ask for price"'}
-                    style={{
-                      padding: '6px 12px', borderRadius: 10, border: 'none', fontSize: 11, fontWeight: 700,
-                      background: p.show_price !== false ? theme.tealMist : theme.bg,
-                      color: p.show_price !== false ? theme.success : theme.textLight,
-                    }}
-                  >
-                    {p.show_price !== false ? 'Price shown' : 'Ask for price'}
-                  </button>
                   <button
                     onClick={() => toggleProductVisibility(p)}
                     style={{

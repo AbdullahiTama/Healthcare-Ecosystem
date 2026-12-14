@@ -38,7 +38,7 @@ export function businessSections(b, { now = new Date() } = {}) {
       ['Plan', PLAN_LABELS[b.plan] || b.plan || 'Basic'], ['Plan expires', b.plan_expires_at], ['Plan state', planSummary(b, now)],
     ] },
     { title: 'CareFind and services', fields: [
-      ['Visible on CareFind', yesNo(b.visible_on_carefind)], ['Shows prices', yesNo(b.show_prices ?? b.show_price_on_carefind)],
+      ['Visible on CareFind', yesNo(b.visible_on_carefind)], ['Shows prices', yesNo(b.show_prices !== false)],
       ['Online store', yesNo(b.ecommerce_enabled)], ['Bookings', yesNo(b.booking_enabled)], ['Booking type', b.booking_type],
       ['Opening hours', b.hours], ['Online consultation fee', naira(b.online_consultation_fee)],
       ['In-person consultation fee', naira(b.physical_consultation_fee)], ['Consultation medium', b.consultation_medium],

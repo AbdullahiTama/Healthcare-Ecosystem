@@ -1025,10 +1025,6 @@ function ProductModal({ product, products = [], perms, onSave, onClose, showToas
           sale_type: form.sale_type || 'retail',
           price_unit: form.price_unit || null,
           min_purchase: form.min_purchase ? Number(form.min_purchase) : null,
-          // show_price was previously never written by CareHub, so every
-          // listed product was priced publicly with no opt-out. Written only
-          // when actually listed; a stale value is preserved while unlisted.
-          ...(listedOnCareFind ? { show_price: form.show_price !== false } : {}),
         }
       : {}
     // On an edit, stock is only sent when the user changed it. The form was
@@ -1109,7 +1105,9 @@ function ProductModal({ product, products = [], perms, onSave, onClose, showToas
         )}
         <Toggle label='List on CareFind' desc='Show this product publicly on CareFind so patients can search for it' value={form.list_on_carefind !== false} onChange={v => f('list_on_carefind', v)} />
         {!isService && form.list_on_carefind !== false && (
-          <Toggle label='Show price on CareFind' desc="Buyers see the selling price in search results. Turn off to show 'Ask for price' instead." value={form.show_price !== false} onChange={v => f('show_price', v)} />
+          // Prices on CareFind follow one business-wide setting (docs/architecture/CareFind-Price-Visibility.md);
+          // the per-product toggle was retired because it overrode it.
+          <p style={{ fontSize: 12, color: theme.textMid, margin: '4px 0 0' }}>Whether buyers see the price on CareFind is set for all products in Settings → "Show product prices on CareFind".</p>
         )}
       </div>
     </Modal>

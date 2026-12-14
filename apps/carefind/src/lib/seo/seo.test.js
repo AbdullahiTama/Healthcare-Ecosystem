@@ -42,7 +42,7 @@ describe('business page', () => {
   const products = [
     { id: 'p1', name: 'Paracetamol 500mg', generic_name: 'Paracetamol', price: 300, show_price: true, stock: 20 },
     { id: 'p2', name: 'Ampiclox 500mg', price: null, rx_restricted: true, stock: 5 },
-    { id: 'p3', name: 'Hidden Price Cream', price: 900, show_price: false, stock: 3 },
+    { id: 'p3', name: 'Zinc Cream', price: 900, show_price: false, stock: 3 },   // the retired per-product toggle
     { id: 'p4', name: 'Sold Out Syrup', price: 500, stock: 0 },
   ]
   it('carries the name, type, place, contacts, products (linked) and structured data', () => {
@@ -52,14 +52,14 @@ describe('business page', () => {
     expect(page.canonical).toBe(SITE + businessPath(BIZ))
     expect(page.description).toMatch(/pharmacy in Ikeja, Lagos/)
     const list = page.sections.find((s) => /Medicines and products/.test(s.heading)).items
-    expect(list.map((i) => i.text)).toEqual(['Paracetamol 500mg', 'Ampiclox 500mg', 'Hidden Price Cream'])   // sold out is left out
+    expect(list.map((i) => i.text)).toEqual(['Paracetamol 500mg', 'Ampiclox 500mg', 'Zinc Cream'])   // sold out is left out
     expect(list[0]).toMatchObject({ href: '/drug/paracetamol%20500mg', meta: 'Paracetamol · ₦300' })
     expect(list[1].meta).toBe('Prescription: ask the pharmacist')
-    expect(list[2].meta).toBe('Ask for price')                                                          // hidden price stays hidden
+    expect(list[2].meta).toBe('₦900')       // the business shows prices: the retired per-product toggle no longer hides one (B-1)
     const org = ld(page, 'Pharmacy')
     expect(org).toMatchObject({ name: 'MedPlus Pharmacy', telephone: '0803 000 0000', address: { addressLocality: 'Ikeja', addressRegion: 'Lagos', addressCountry: 'NG' },
       geo: { latitude: 6.6, longitude: 3.35 }, aggregateRating: { ratingValue: 4.5, reviewCount: 2 } })
-    expect(org.hasOfferCatalog.itemListElement.map((o) => o.itemOffered.name)).toEqual(['Paracetamol 500mg'])
+    expect(org.hasOfferCatalog.itemListElement.map((o) => o.itemOffered.name)).toEqual(['Paracetamol 500mg', 'Zinc Cream'])
     expect(ld(page, 'BreadcrumbList').itemListElement.map((c) => c.name)).toEqual(['Home', 'Pharmacies', 'MedPlus Pharmacy'])
   })
   it('a business that hides all prices shows none, in the page or the structured data', () => {
