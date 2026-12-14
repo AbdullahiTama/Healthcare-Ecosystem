@@ -159,7 +159,7 @@ It is a polite live region and keyboard reachable. A distance never appears with
 
 ## As built (2026-12-14, CODE_AUDIT A115)
 
-### Database: `supabase/migrations/carefind_20270209_business_coordinates.sql` (not yet applied live)
+### Database: `supabase/migrations/carefind_20270209_business_coordinates.sql` (applied live 2026-12-14)
 
 - `valid_coordinates(lat, lng)`, the trigger `businesses_sync_coordinates`, the backfill and `search_carefind_products`
   as planned in C-a.
@@ -262,3 +262,29 @@ It is a polite live region and keyboard reachable. A distance never appears with
    - search distances equal to the browser's.
 3. The 23 businesses left with no location are told nothing automatically. Their owners can set it in Settings with
    "Use my current location".
+
+### Applied live (2026-12-14, owner's go-ahead)
+
+- `carefind_20270209_business_coordinates` applied: version 20261214231802.
+  - Header correction before applying: 7 businesses (not 9) had a valid location in `lat`/`lng` only.
+- **Before:**
+  - 41 businesses: 25 at (0, 0), 7 with a valid `lat`/`lng` only, 9 with nothing;
+  - the 2 pharmacies with the real place in `latitude`/`longitude` and (0, 0) in `lat`/`lng`;
+  - 32 rows where the two pairs disagreed.
+- **After:**
+  - no (0, 0) left;
+  - 0 rows where the pairs disagree;
+  - 9 businesses located, 32 with no location;
+  - the 2 pharmacies at 6.703859, 3.255545 and 6.709301, 3.216717 in both pairs.
+- **Trigger probe** (rolled back):
+  - setting `lat`/`lng` to (0, 0) cleared the location;
+  - setting `latitude`/`longitude` (Settings) wrote both pairs;
+  - setting `lat`/`lng` wrote both pairs;
+  - the row was unchanged afterwards.
+- **Search as a guest from Yaba** ("para", 200 results):
+  - 177 results with a distance, each equal (0 m difference) to the haversine distance from the business's saved location.
+  - Nearest 15.3 km (Ikorodu), farthest 734.7 km.
+  - The 24 results over 500 km all belong to one business at its real location in Talata Mafara, Zamfara, not a
+    placeholder.
+- **Owner data to review, not changed:** one business's address says "IKEJA, FCT" while its saved point is in Sango Ota,
+  Ogun. Only its owner can say which is right.

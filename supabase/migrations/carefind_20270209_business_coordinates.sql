@@ -31,7 +31,7 @@
 -- DATA EFFECT
 -- 23 businesses lose the placeholder (0, 0) and have no location until the owner sets one in CareHub Settings
 -- (CareFind then shows no distance, as the requirement asks, instead of an invented one). 2 businesses get their saved
--- latitude/longitude in lat/lng too. 9 businesses with valid lat/lng get it in latitude/longitude too. Nothing else.
+-- latitude/longitude in lat/lng too. 7 businesses with valid lat/lng get it in latitude/longitude too; 9 with none stay without one. Nothing else.
 --
 -- ROLLBACK
 --   DROP TRIGGER businesses_sync_coordinates ON public.businesses;
