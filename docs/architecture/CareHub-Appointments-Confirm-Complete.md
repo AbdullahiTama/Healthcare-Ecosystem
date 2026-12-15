@@ -1,7 +1,7 @@
 # CareHub appointments: Confirm and Complete (CODE_AUDIT A108)
 
-Status: built and tested 2026-12-15. The migration `carehub_20270315_appointment_confirm_complete` is **not applied** until the owner
-authorises it.
+Status: built, tested and applied live 2026-12-15 (migration `carehub_20270315_appointment_confirm_complete`, applied on the
+owner's go-ahead); live probe passed.
 
 ## 1. What fails, and why (read from the live catalog, 2026-12-15)
 
@@ -147,4 +147,26 @@ CareHub unit tests: repository (no fallback for any of the four steps; scalar or
 
 ### Live probe
 
-Pending the owner's go-ahead to apply.
+Applied 2026-12-15. One DO block on the QA test pharmacy, rolled back at the end (afterwards: no probe booking, no release
+row, wallet 0 / 500,000 as before). As the pharmacy's owner unless stated:
+
+| Check | Result |
+|---|---|
+| Confirm a free booking | `ok`; `confirmed_at` set |
+| Confirm it again | `not_pending` |
+| Complete a pending booking | `not_confirmed` |
+| Complete the free booking | `ok`; `completed_at` set, nothing released |
+| Set a completed booking back to confirmed directly | 42501 A completed appointment cannot be changed. |
+| Set a pending booking to confirmed directly | 42501 Use Confirm or Complete to change an appointment to confirmed. |
+| Cancel directly | allowed |
+| Paid card booking (credit 10,000 kobo, held 10,000): confirm, complete | `ok`, `ok`; one release row; wallet held 0, available 510,000; `released_at` set, dispute window 72 h |
+| Same booking moved confirmed -> completed again with privileged SQL | still one release row; wallet unchanged |
+| Reconciliation for the wallet, after the credit vs after the release | same delta (500,000, the wallet's earlier seeded balance with no ledger row, unrelated to this change); the release is counted as released, not as income |
+| Wholesale owner (another business): confirm, complete | `forbidden`, `forbidden` |
+| anon: confirm | 42501 permission denied for function confirm_appointment |
+| Hospital owner on a hospital booking: confirm | `hospital` |
+
+Grants afterwards: `confirm_appointment` and `complete_appointment_and_release` to authenticated and service_role only;
+the two trigger functions and `reconcile_business_wallets` to neither anon nor authenticated. Security advisor: the only
+new finding is `authenticated_security_definer_function_executable` for the two functions, which is intended (both check
+the caller's business first), the same as the other appointment functions.

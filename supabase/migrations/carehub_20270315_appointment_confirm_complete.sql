@@ -20,7 +20,7 @@
 --   5. treats 'release' as an internal held -> available move in reconcile_business_wallets.
 --
 -- Live data at writing: 15 bookings, all unpaid, no booking_credit or release rows, so no balance needs repair.
--- STATUS: written 2026-12-15. NOT APPLIED until the owner authorises it.
+-- STATUS: written and applied live 2026-12-15 on the owner's go-ahead; rolled-back live probe passed (see the doc).
 -- =============================================================================================
 
 -- 1. ---------------------------------------------------------------------------------------------------------------------------
