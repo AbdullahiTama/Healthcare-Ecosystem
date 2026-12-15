@@ -7,7 +7,7 @@ import { MailCheck } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { Card, Inp, TealBtn } from '../../components/ui'
-import Logo from '../social-feed/Logo.jsx'
+import BrandLogo from '../../components/BrandLogo.jsx'
 
 // Two-phase page:
 //   1. "Request reset" — send the password-reset email (any user).
@@ -120,7 +120,7 @@ function ResetPassword() {
   const body = (
     <div style={{ fontFamily: theme.fontFamily, minHeight: '100vh', background: theme.bg, display: 'flex', flexDirection: 'column' }}>
       <div style={{ background: theme.navy, padding: '24px 20px', color: '#fff', borderRadius: '0 0 24px 24px', display: 'flex', alignItems: 'center', gap: 12 }}>
-        <Logo size={26} tone="light" />
+        <BrandLogo height={32} />
       </div>
       <div style={{ width: '100%', maxWidth: 420, margin: '0 auto', padding: '24px 16px', boxSizing: 'border-box', flex: 1 }}>
         <h1 style={{ fontSize: 21, fontWeight: 900, color: theme.navy, margin: '0 0 4px 0' }}>
@@ -146,7 +146,7 @@ function ResetPassword() {
   return (
     <div style={{ fontFamily: theme.fontFamily, minHeight: '100vh', background: theme.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 40 }}>
       <div style={{ width: '100%', maxWidth: 420 }}>
-        <div style={{ marginBottom: 24 }}><Logo size={30} /></div>
+        <div style={{ marginBottom: 24 }}><BrandLogo height={38} surface="plain" /></div>
         <h1 style={{ fontSize: 26, fontWeight: 900, margin: '0 0 4px 0', letterSpacing: '-0.02em', color: theme.navy }}>
           {recovering || saved ? 'Set a new password' : 'Reset your password'}
         </h1>

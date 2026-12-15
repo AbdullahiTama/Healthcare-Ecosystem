@@ -8,7 +8,7 @@ import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { theme } from '../../styles/theme'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
-import Logo from '../social-feed/Logo.jsx'
+import BrandLogo from '../../components/BrandLogo.jsx'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -176,7 +176,7 @@ export default function About() {
         transition: 'background 0.3s ease',
       }}>
         <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center' }}>
-          <Logo size={24} tone={isMobile || navScrolled ? 'dark' : 'light'} />
+          <BrandLogo height={30} surface={isMobile || navScrolled ? 'plain' : 'chip'} />
         </Link>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           {!isMobile && (
@@ -482,7 +482,7 @@ A healthcare social platform by HATMA Brandtech Limited
       {/* ── Footer ───────────────────────────────────────────────── */}
       <footer style={{ padding: '32px 24px', maxWidth: 1100, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: textLight }}>
-          <Logo size={18} tone="dark" markOnly />
+          <BrandLogo variant="mark" height={20} surface="plain" decorative />
           &copy; 2026 CareFind &middot; A healthcare social platform by HATMA Brandtech Limited
         </div>
         <div style={{ display: 'flex', gap: 20 }}>

@@ -6,6 +6,7 @@ Output:  public/brand/carefind-logo.png      (1x, 48 px tall; see SIZES)
          public/brand/carefind-logo@2x.png
          public/brand/carefind-logo@3x.png
          public/brand/carefind-logo-master.png (full resolution)
+         public/brand/carefind-mark{,@2x,@3x}.png (the symbol alone; 32/64/96 px)
 
 What it does, and what it deliberately does not do:
 
@@ -47,7 +48,9 @@ WORD_Y = (0, 345)
 
 # Output heights in CSS-independent pixels. The app shows the logo at up to
 # 44 px tall, so 1x/2x/3x at 48/96/144 px cover every screen density.
-SIZES = {'carefind-logo.png': 48, 'carefind-logo@2x.png': 96, 'carefind-logo@3x.png': 144}
+SIZES = {'': 48, '@2x': 96, '@3x': 144}
+# The symbol alone is shown at 16-28 px tall.
+MARK_SIZES = {'': 32, '@2x': 64, '@3x': 96}
 
 
 def unblend_from_white(rgb):
@@ -121,20 +124,29 @@ def main():
     rgba = np.dstack([np.round(out[..., :3]).astype(np.uint8), a8])
     rgba[a8 == 0, :3] = 0
 
-    ys, xs = np.where(a8 > 0)
-    rgba = rgba[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-    master = Image.fromarray(rgba, 'RGBA')
-
     OUT.mkdir(exist_ok=True)
-    master.save(OUT / 'carefind-logo-master.png', optimize=True)
-    mw, mh = master.size
-    for name, height in SIZES.items():
+    # The full logo: symbol and wordmark.
+    export(rgba, 'carefind-logo', SIZES, master=True)
+    # The symbol on its own, for small places (collapsed sidebar, footers).
+    mark = rgba.copy()
+    mark[:, SYMBOL_X[1]:] = 0
+    export(mark, 'carefind-mark', MARK_SIZES)
+
+
+def export(rgba, stem, sizes, master=False):
+    """Trim to the artwork (no margin) and write the 1x/2x/3x files."""
+    alpha = rgba[..., 3]
+    ys, xs = np.where(alpha > 0)
+    full = Image.fromarray(rgba[ys.min():ys.max() + 1, xs.min():xs.max() + 1], 'RGBA')
+    if master:
+        full.save(OUT / f'{stem}-master.png', optimize=True)
+    mw, mh = full.size
+    for suffix, height in sizes.items():
         width = round(mw * height / mh)
         # Resample premultiplied so transparent pixels cannot bleed a dark fringe.
-        small = master.convert('RGBa').resize((width, height), Image.LANCZOS).convert('RGBA')
-        small.save(OUT / name, optimize=True)
-    print(f'master {mw}x{mh}; aspect {mw / mh:.4f}')
-
+        small = full.convert('RGBa').resize((width, height), Image.LANCZOS).convert('RGBA')
+        small.save(OUT / f'{stem}{suffix}.png', optimize=True)
+    print(f'{stem}: {mw}x{mh}; aspect {mw / mh:.4f}')
 
 if __name__ == '__main__':
     main()

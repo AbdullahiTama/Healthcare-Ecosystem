@@ -6,7 +6,7 @@
 // admin's role does not grant is never in the list, so it is not hidden by CSS but absent.
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
-import Logo from '../social-feed/Logo'
+import BrandLogo from '../../components/BrandLogo.jsx'
 import { theme } from '../../styles/theme'
 import { SR_ONLY } from './ui'
 
@@ -97,7 +97,7 @@ function SidebarBody({ groups, activeKey, collapsed, badges, onSelect, onToggleC
     <div className="cf-admin-nav" style={{ display: 'flex', flexDirection: 'column', height: '100%', width: collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_WIDTH, maxWidth: mobile ? '86vw' : undefined, background: theme.cardBg, borderRight: `1px solid ${theme.border}`, boxSizing: 'border-box', transition: 'width 200ms cubic-bezier(0.16,1,0.3,1)' }}>
       <style>{focusRing}</style>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'space-between', gap: 8, padding: collapsed ? '14px 8px' : '14px 14px', borderBottom: `1px solid ${theme.border}`, flexDirection: collapsed ? 'column' : 'row' }}>
-        <Logo size={collapsed ? 28 : 26} markOnly={collapsed} tone="dark" />
+        <BrandLogo variant={collapsed ? 'mark' : 'full'} height={collapsed ? 28 : 32} surface="plain" />
         {mobile ? (
           <button type="button" onClick={onClose} aria-label="Close navigation" style={iconButton}><X size={18} aria-hidden="true" /></button>
         ) : (

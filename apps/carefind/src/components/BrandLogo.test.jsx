@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { render, screen, fireEvent } from '@testing-library/react'
-import BrandLogo, { BRAND_LOGO_ASPECT, HEADER_LOGO_HEIGHT } from './BrandLogo.jsx'
+import BrandLogo, { BRAND_LOGO_ASPECT, BRAND_MARK_ASPECT, HEADER_LOGO_HEIGHT } from './BrandLogo.jsx'
 
 // Vitest runs from apps/carefind (jsdom gives import.meta.url no file: scheme).
 const BRAND_DIR = resolve(process.cwd(), 'public/brand') + '/'
@@ -59,6 +59,35 @@ describe('BrandLogo', () => {
   })
 })
 
+describe('BrandLogo symbol alone', () => {
+  it('shows the original symbol at its own ratio', () => {
+    const { container } = render(<BrandLogo variant="mark" height={28} surface="plain" />)
+    const img = screen.getByRole('img', { name: 'CareFind' })
+    expect(img.getAttribute('src')).toBe('/brand/carefind-mark.png')
+    expect(img.getAttribute('srcset')).toBe(
+      '/brand/carefind-mark.png 1x, /brand/carefind-mark@2x.png 2x, /brand/carefind-mark@3x.png 3x',
+    )
+    expect(img.getAttribute('width')).toBe(String(Math.round(28 * BRAND_MARK_ASPECT)))
+    expect(img.style.objectFit).toBe('contain')
+    expect(container.querySelector('[data-brand-variant="mark"]')).not.toBeNull()
+  })
+
+  it('is hidden from screen readers when decorative (the text beside it names CareFind)', () => {
+    const { container } = render(<p><BrandLogo variant="mark" height={18} surface="plain" decorative /> © 2026 CareFind</p>)
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(container.querySelector('img').getAttribute('alt')).toBe('')
+  })
+
+  it('shows no substitute icon if the symbol fails to load', () => {
+    const { container } = render(<BrandLogo variant="mark" height={20} surface="plain" />)
+    fireEvent.error(container.querySelector('img'))
+    expect(container.querySelector('img')).toBeNull()
+    const placeholder = screen.getByRole('img', { name: 'CareFind' })
+    expect(placeholder.textContent).toBe('')
+    expect(placeholder.querySelector('svg')).toBeNull()
+  })
+})
+
 describe('brand logo assets', () => {
   const files = ['carefind-logo-master.png', 'carefind-logo.png', 'carefind-logo@2x.png', 'carefind-logo@3x.png']
 
@@ -70,6 +99,13 @@ describe('brand logo assets', () => {
     const { width, height } = pngHeader(file)
     // Rounding to whole pixels at 48 px tall moves the ratio by at most 1/48.
     expect(Math.abs(width / height - BRAND_LOGO_ASPECT)).toBeLessThan(1 / 40)
+  })
+
+  const marks = ['carefind-mark.png', 'carefind-mark@2x.png', 'carefind-mark@3x.png']
+  it.each(marks)('%s is RGBA and keeps the symbol ratio', (file) => {
+    const { width, height, colourType } = pngHeader(file)
+    expect(colourType).toBe(6)
+    expect(Math.abs(width / height - BRAND_MARK_ASPECT)).toBeLessThan(1 / 30)
   })
 
   it('ships 1x, 2x and 3x at 48, 96 and 144 px tall', () => {

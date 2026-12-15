@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Clock, LinkIcon, Home, LogIn, Mail } from 'lucide-react'
 import { readLinkExpiredParams } from '@care-ecosystem/shared-email/authLinkError'
 import { theme } from '../../styles/theme'
-import Logo from '../social-feed/Logo.jsx'
+import BrandLogo from '../../components/BrandLogo.jsx'
 
 // Business accounts reset their password on CareHub. Its links can land here, because Supabase falls back to the project's
 // Site URL (CareFind) when a link's own redirect is not allowed.
@@ -47,7 +47,7 @@ export default function LinkExpired() {
       padding: '32px 16px', boxSizing: 'border-box', background: theme.bg, fontFamily: theme.fontFamily, textAlign: 'center',
     }}>
       <Link to="/" aria-label="CareFind home" style={{ marginBottom: 32, textDecoration: 'none' }}>
-        <Logo size={32} tone="dark" />
+        <BrandLogo height={40} surface="plain" />
       </Link>
       <div aria-hidden="true" style={{
         width: 72, height: 72, borderRadius: '50%', background: theme.cardBg, border: `1px solid ${theme.border}`,

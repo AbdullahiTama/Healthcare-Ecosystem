@@ -79,7 +79,6 @@ vi.mock('../modules/news-publishing/ArticleEditor.jsx', () => ({ default: () => 
 vi.mock('../modules/social-feed/PostMenu.jsx', () => ({ default: () => null }))
 vi.mock('../modules/social-feed/components/CommentThread.jsx', () => ({ CommentThread: () => null }))
 vi.mock('../modules/social-feed/Stories.jsx', () => ({ default: () => null }))
-vi.mock('../modules/social-feed/Logo.jsx', () => ({ default: () => null }))
 vi.mock('../modules/social-feed/GoLive.jsx', () => ({ default: () => null }))
 vi.mock('../modules/social-feed/UserGoLive.jsx', () => ({ default: () => null }))
 vi.mock('./VoiceRecorder.jsx', () => ({ default: () => null }))

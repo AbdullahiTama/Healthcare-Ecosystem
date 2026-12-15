@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { theme } from '../../../../styles/theme'
 import { useBreakpoint } from '../../../../hooks/useBreakpoint'
-import Logo from '../../../social-feed/Logo.jsx'
+import BrandLogo from '../../../../components/BrandLogo.jsx'
 import { FOOTER } from '../data/landingContent.js'
 
 // The footer.
@@ -41,7 +41,7 @@ export default function SiteFooter() {
           }}
         >
           <div style={{ minWidth: 0, gridColumn: isMobileOrTablet ? '1 / -1' : 'auto' }}>
-            <Logo size={24} tone="dark" />
+            <BrandLogo height={30} surface="plain" />
             <p
               style={{
                 margin: '14px 0 0',
@@ -126,7 +126,7 @@ export default function SiteFooter() {
             color: theme.textLight,
           }}
         >
-          <Logo size={16} tone="dark" markOnly />
+          <BrandLogo variant="mark" height={18} surface="plain" decorative />
           &copy; 2026 CareFind
         </div>
       </div>

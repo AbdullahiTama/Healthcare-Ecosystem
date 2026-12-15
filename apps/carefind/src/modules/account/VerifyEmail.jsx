@@ -8,7 +8,7 @@ import { supabase } from '../../config/supabaseClient'
 import { theme } from '../../styles/theme'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { Card, TealBtn, Loading } from '../../components/ui'
-import Logo from '../social-feed/Logo.jsx'
+import BrandLogo from '../../components/BrandLogo.jsx'
 
 export const SETTLE_TIMEOUT_MS = 10000
 
@@ -324,7 +324,7 @@ function VerifyEmail() {
     return (
       <div style={{ fontFamily: theme.fontFamily, minHeight: '100vh', background: theme.bg, display: 'flex', flexDirection: 'column' }}>
         <div style={{ background: theme.navy, padding: '24px 20px', color: '#fff', borderRadius: '0 0 24px 24px', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Logo size={26} tone="light" />
+          <BrandLogo height={32} />
         </div>
         <div style={{ width: '100%', maxWidth: 420, margin: '0 auto', padding: '24px 16px', boxSizing: 'border-box', flex: 1 }}>
           {heading}
@@ -338,7 +338,7 @@ function VerifyEmail() {
   return (
     <div style={{ fontFamily: theme.fontFamily, minHeight: '100vh', background: theme.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 40 }}>
       <div style={{ width: '100%', maxWidth: 420 }}>
-        <div style={{ marginBottom: 24 }}><Logo size={30} /></div>
+        <div style={{ marginBottom: 24 }}><BrandLogo height={38} surface="plain" /></div>
         {heading}
         {card}
         {footerLink}

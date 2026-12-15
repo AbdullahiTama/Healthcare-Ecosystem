@@ -62,9 +62,8 @@ interface.
    - Changed: the feed app bar (logo | search | notifications | profile), the marketplace app bar (logo | cart | profile),
      and the desktop/tablet header (logo | search | notifications | account).
    - The marketplace page keeps its own search card directly under the header, and its cart button, as before.
-   - Other places that use the redrawn `Logo` are unchanged: sign-in, password pages, site nav and footer, admin sidebar,
-     About, 404 and agent login. Moving them to the original artwork is follow-up work. They are outside item 17, which
-     is the header.
+   - Follow-up, same day: **every other page now shows the original too**, and the redrawn `Logo.jsx` is deleted, so
+     the app has one logo. See §6.
 
 ## 4. Security and privacy
 
@@ -77,8 +76,8 @@ interface.
 | File | Change |
 | --- | --- |
 | `apps/carefind/scripts/build-logo-assets.py` | Builds the transparent, trimmed assets from the original (Pillow, numpy, scipy). |
-| `apps/carefind/public/brand/*` | `carefind-logo.png` (143×48), `@2x` (285×96), `@3x` (428×144), `carefind-logo-master.png` (1424×479). All RGBA. |
-| `src/components/BrandLogo.jsx` | The component, `HEADER_LOGO_HEIGHT` and `BRAND_LOGO_ASPECT`. |
+| `apps/carefind/public/brand/*` | `carefind-logo.png` (143×48), `@2x` (285×96), `@3x` (428×144), `carefind-logo-master.png` (1424×479); `carefind-mark.png` (28×32), `@2x`, `@3x` (the symbol alone, 422:479). All RGBA. |
+| `src/components/BrandLogo.jsx` | The component, `HEADER_LOGO_HEIGHT`, `BRAND_LOGO_ASPECT` and `BRAND_MARK_ASPECT`. |
 | `src/modules/social-feed/Feed.jsx` | App bar: `BrandLogo` linked to /feed, 8 px gaps, search `minWidth: 0`, width-aware hint, accessible name. |
 | `src/modules/healthcare-discovery/Search.jsx` | App bar: `BrandLogo`. |
 | `src/components/layout/DesktopHeader.jsx` | `BrandLogo` plain, 44 px. |
@@ -117,3 +116,45 @@ interface.
   - Real iOS Safari and Android devices (no WebKit in this environment).
   - The marketplace page and the feed while signed in. The header layout is the same, with the avatar in place of the
     sign-in avatar.
+
+## 6. Follow-up: the original logo on every page (2026-12-15)
+
+**Why.** The rest of the app still showed the redrawn SVG pin with a typed "CareFind". The requirement says not to
+substitute another icon for the original. It also hid a bug: on desktop, the verify-email and reset-password pages drew
+`<Logo size={30} />` with its default white wordmark on the cream page, so the name was invisible.
+
+**What changed.**
+
+- The build script also writes the symbol alone (`carefind-mark{,@2x,@3x}.png`, 32/64/96 px), cut from the same
+  processed artwork. The full-logo files it writes are byte-for-byte the same as before.
+- `BrandLogo` takes:
+  - `variant="mark"` for the symbol;
+  - `decorative`, which gives `alt=""` next to text that already says CareFind, so screen readers don't hear it twice.
+
+  If the symbol image fails, the component keeps its space and name and shows nothing, never a substitute icon.
+- The wrapper is `width: fit-content`, so a flex-column parent cannot stretch it. Before this, the box on desktop
+  sign-in was 518 px wide.
+- Every call site uses `BrandLogo`. Dark backgrounds get the cream chip; light ones get the plain logo. The full logo
+  is about 1.25× the old size, because the original's pin spans its full height.
+
+| Page | Before | Now |
+| --- | --- | --- |
+| Landing nav (over the hero photo) | redrawn, white text | chip, 32 px |
+| Landing footer | redrawn; symbol in the copyright line | plain 30 px; symbol 18 px, decorative |
+| About nav | redrawn, white or navy text by scroll | chip over the hero, plain once scrolled or on phones, 30 px |
+| About footer | redrawn symbol | symbol 20 px, decorative |
+| Sign-in (phone and desktop panels) | redrawn, navy text | plain 32 / 40 px |
+| Reset password, verify email: phone header (dark green) | redrawn, white text | chip 32 px |
+| Reset password, verify email: desktop card (cream) | **white text on cream (invisible)** | plain 38 px |
+| Link expired, 404 | redrawn, navy text | plain 40 px |
+| Admin sidebar | redrawn; symbol when collapsed | plain 32 px; symbol 28 px when collapsed |
+
+**Checked.**
+
+- `BrandLogo.test.jsx` has 19 tests. The new ones cover: the symbol and its ratio; decorative use hidden from screen
+  readers; no substitute icon when the image fails; the symbol files are RGBA and keep their ratio.
+- Account, marketing, admin and component tests pass. The stale `Logo` mock in `BackgroundRoutes.test.jsx` is removed.
+- In Chromium at 390 and 1280 px, every logo on `/`, `/about`, `/login`, `/reset-password`, `/verify-email`,
+  `/link-expired` and a 404 page loaded from `/brand/`, at the sizes in the table.
+- The admin sidebar needs an admin session, so it was not screenshotted. Its markup is the same component.
+
