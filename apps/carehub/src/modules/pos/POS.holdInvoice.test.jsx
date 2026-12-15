@@ -23,7 +23,7 @@ vi.mock('./repositories', async (orig) => {
   return { ...real, saleRepository: { ...real.saleRepository, create: h.saleCreate, updateHeld: h.updateHeld, history: vi.fn(async () => []) } }
 })
 vi.mock('../debts/repositories', () => ({ debtRepository: { recordUnderpayment: vi.fn(async () => ({})) } }))
-vi.mock('../consultation/repositories', () => ({ consultationRepository: { getLatest: vi.fn(async () => null) } }))
+vi.mock('../consultation/repositories', () => ({ consultationRepository: { getRecommendedProductIds: vi.fn(async () => []) } }))
 // No real PDF in these tests: the preview's PDF is a stand-in.
 vi.mock('./receiptPdf.js', () => ({ createReceiptPdf: vi.fn(async () => new Blob(['%PDF-1.7'], { type: 'application/pdf' })) }))
 

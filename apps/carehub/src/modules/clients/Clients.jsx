@@ -113,6 +113,11 @@ export default function Clients({ brand, role, perms }) {
   // consultation-enabled type — including the signup taxonomy's clinic,
   // aesthetic, spa and haircare — gets the client-detail shortcut.
   const canConsult = getModulesForType(brand?.business_type).some(([id]) => id === 'consultation')
+  // A pharmacy's clinical records are for the owner and roles whose menu has Clinical Care; the database enforces the
+  // same rule (pharmacy_clinical_access, CODE_AUDIT A106), so for anyone else the consultation history is hidden rather
+  // than shown empty.
+  const canSeeClinical = brand?.business_type !== 'pharmacy' || role === 'Owner' || (perms?.nav || []).includes('consultation')
+  const historyTabs = canSeeClinical ? HISTORY_TABS : HISTORY_TABS.filter(([key]) => key !== 'consultations')
   // The list filters (clientFilters.js); `filters` below is the client-detail history filter.
   const [listFilters, setListFilters] = useState(DEFAULT_CLIENT_FILTERS)
   const setLF = (k, v) => setListFilters(p => ({ ...p, [k]: v }))
@@ -506,7 +511,7 @@ export default function Clients({ brand, role, perms }) {
                   style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 13px', minHeight: 36, borderRadius: theme.radius.md, background: 'white', color: tealDeep, border: `1px solid ${tealDeep}`, cursor: 'pointer', fontSize: '12px', fontWeight: '700', whiteSpace: 'nowrap' }}>
                   <Pencil size={13} aria-hidden='true' /> Edit
                 </button>
-                {canConsult && (
+                {canConsult && canSeeClinical && (
                   <button onClick={() => navigate('/dashboard/consultation?client=' + selected.id)} title='Start a new consultation for this client'
                     style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 13px', minHeight: 36, borderRadius: theme.radius.md, background: tealDeep, color: 'white', border: 'none', cursor: 'pointer', fontSize: '12px', fontWeight: '700', whiteSpace: 'nowrap' }}>
                     <Clipboard size={13} /> New Consultation
@@ -560,7 +565,7 @@ export default function Clients({ brand, role, perms }) {
                 </button>
               </div>
               <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
-                {HISTORY_TABS.map(([key, Icon, label]) => {
+                {historyTabs.map(([key, Icon, label]) => {
                   const on = historyTab === key
                   return (
                     <button key={key} onClick={() => setHistoryTab(key)} aria-pressed={on}
