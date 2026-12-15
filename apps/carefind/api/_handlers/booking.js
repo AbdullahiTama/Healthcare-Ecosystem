@@ -23,7 +23,7 @@ const supabase = createClient(
 //      'paid' by verify-booking-payment.js once Paystack confirms.
 //
 // The `concern` field is the client's short statement of why they are booking.
-// No token required ΓÇö this is a public, anonymous form. All writes go through
+// No token required — this is a public, anonymous form. All writes go through
 // the service-role client, so CareHub's RLS stays untouched.
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
@@ -94,7 +94,6 @@ export default async function handler(req, res) {
     let hasServiceSlots = false
     let serviceFeeKobo = null
     let serviceNamePrefetched = null
-    const serviceIsActive = true
     if (serviceId) {
       const { data: svc, error: svcErr } = await supabase.from('business_services').select('id,name,price_kobo,is_active').eq('id', serviceId).eq('business_id', businessId).maybeSingle()
       if (svcErr) return res.status(500).json({ error: 'Could not verify service' })
@@ -107,11 +106,9 @@ export default async function handler(req, res) {
       if (slotErr) return res.status(500).json({ error: 'Could not check availability' })
       if (svcSlots && svcSlots.length > 0) {
         hasServiceSlots = true
-        const availableTimes = svcSlots.filter(s => s.status === 'available' && !s.is_booked).map(s => s.time)
-        // Normalize comparison: both expected HH:MM, but guard against 9:00 vs 09:00
-        const norm = t => String(t).padStart(5,'0')
-        const normalizedAvailable = availableTimes.map(norm)
-        if (!normalizedAvailable.includes(norm(time))) return res.status(400).json({ error: 'That time is not available for the selected service. Pick an offered slot.' })
+        // service_availability.time is a Postgres time ('HH:MM:SS'); the request carries 'HH:MM'.
+        const availableTimes = svcSlots.filter(s => s.status === 'available' && !s.is_booked).map(s => toHourMinute(s.time))
+        if (!availableTimes.includes(time)) return res.status(400).json({ error: 'That time is not available for the selected service. Pick an offered slot.' })
       } else if (slots.length > 0) {
         if (!slots.includes(time)) return res.status(400).json({ error: 'That time is not available. Pick one of the offered slots.' })
       } else {
@@ -138,61 +135,40 @@ export default async function handler(req, res) {
     }
     const hasFee = feeKobo != null && feeKobo > 0
 
-    // 6. Atomically create appointment and lock slot via RPC when service is selected (prevents race).
-    // Fallback to direct insert when RPC unavailable or for generic bookings, with unique-index guard mapping to 409.
+    // 6. Create the appointment.
+    //    A service with availability slots books through book_appointment_slot, which locks the slot row and marks it booked
+    //    in one transaction (CODE_AUDIT A119). Its failure is final: falling back to a plain insert would skip the lock.
+    //    Any other booking (daily slots, or a service without availability slots) is a direct insert, with a friendly
+    //    pre-check for the same business/date/time.
     let appointment = null
     const referenceForBooking = hasFee ? `bk_${crypto.randomBytes(6).toString('hex')}_${Date.now().toString(36)}` : null
-    if (serviceId) {
-      try {
-        const { data: rpcId, error: rpcErr } = await supabase.rpc('book_appointment_slot', {
-          p_business_id: businessId,
-          p_service_id: serviceId,
-          p_date: date,
-          p_time: time,
-          p_client_name: clientName.trim(),
-          p_phone: phone.trim(),
-          p_fee_amount: hasFee ? feeKobo : null,
-          p_payment_reference: referenceForBooking,
-          p_booking_type: wantType,
-          p_concern: (concern || '').trim() || null,
-        })
-        if (rpcErr) throw rpcErr
-        if (!rpcId) throw new Error('Booking failed: no appointment id returned')
-        appointment = { id: rpcId }
-        // RPC snapshots fee as amount/fee_amount and sets payment_reference when hasFee; patch remaining fields that RPC does not set
-        if (appointment && appointment.id) {
-          await supabase.from('appointments').update({
-            payment_status: hasFee ? 'unpaid' : null,
-            consultation_medium: business.consultation_medium || null,
-            consultation_medium_link: business.consultation_medium_link || null,
-            staff_name: '',
-            notes: 'Booked via CareFind',
-            client_email: trimmedEmail || null,
-          }).eq('id', appointment.id)
+    if (serviceId && hasServiceSlots) {
+      const { data: rpcId, error: rpcErr } = await supabase.rpc('book_appointment_slot', {
+        p_business_id: businessId,
+        p_service_id: serviceId,
+        p_date: date,
+        p_time: time,
+        p_client_name: clientName.trim(),
+        p_phone: phone.trim(),
+        p_fee_amount: hasFee ? feeKobo : null,
+        p_payment_reference: referenceForBooking,
+        p_booking_type: wantType,
+        p_concern: (concern || '').trim() || null,
+      })
+      if (rpcErr || !rpcId) {
+        const msg = String(rpcErr?.message || '')
+        if (msg.includes('Slot not available') || msg.includes('appointments_one_per_slot') || msg.includes('duplicate')) {
+          return res.status(409).json({ error: 'That time was just taken. Please pick another.' })
         }
-      } catch (rpcErr) {
-        const msg = String(rpcErr.message || '')
-        if (msg.includes('already booked') || msg.includes('already taken')) return res.status(409).json({ error: 'That time was just taken. Please pick another.' })
-        if (msg.includes('Service is inactive')) return res.status(400).json({ error: 'This service is no longer available' })
-        if (msg.includes('Service not found')) return res.status(400).json({ error: 'Service not found' })
-        // If RPC does not exist (migration not yet applied), fall back to legacy insert
-        if (msg.includes('does not exist') || msg.includes('book_appointment_slot') || msg.includes('function')) {
-          // fall through to legacy path below
-          appointment = null
-        } else if (msg.includes('not found') || msg.includes('inactive')) {
-          return res.status(400).json({ error: msg })
-        } else {
-          // For unique violation or other booking conflict, map to 409
-          if (msg.includes('duplicate') || msg.includes('unique') || msg.includes('appointments_one_per')) return res.status(409).json({ error: 'That time was just taken. Please pick another.' })
-          // Unknown RPC error — fall back to legacy with warning
-          appointment = null
-        }
+        if (msg.includes('Service not found or inactive')) return res.status(400).json({ error: 'This service is no longer available' })
+        if (msg.includes('Business not found or inactive')) return res.status(403).json({ error: 'This business is not currently accepting bookings' })
+        console.error('[booking] book_appointment_slot failed:', { code: rpcErr?.code, message: msg || 'no appointment id returned' })
+        return res.status(500).json({ error: 'Could not complete the booking. Please try again.' })
       }
-    }
-
-    // Legacy / fallback path: direct insert with pre-check (protected by DB unique index as final guard)
-    if (!appointment) {
-      // No double-booking check with row-level intent: rely on unique index, but pre-check for friendly 409
+      appointment = { id: rpcId }
+      // The function writes everything except the optional email.
+      if (trimmedEmail) await supabase.from('appointments').update({ client_email: trimmedEmail }).eq('id', appointment.id)
+    } else {
       const { data: clash } = await supabase
         .from('appointments')
         .select('id')
@@ -200,52 +176,42 @@ export default async function handler(req, res) {
         .eq('date', date)
         .eq('time', time)
         .in('status', ['pending', 'confirmed'])
+        .limit(1)
         .maybeSingle()
       if (clash) return res.status(409).json({ error: 'That time was just taken. Please pick another.' })
 
-      const { data: inserted, error } = await supabase
-        .from('appointments')
-        .insert({
-          business_id: businessId,
-          client_name: clientName.trim(),
-          client_id: null,
-          service: serviceName,
-          service_id: serviceId || null,
-          date,
-          time,
-          status: 'pending',
-          staff_name: '',
-          notes: 'Booked via CareFind',
-          booking_type: wantType,
-          source: 'carefind',
-          phone: phone.trim(),
-          client_email: trimmedEmail || null,
-          concern: (concern || '').trim() || null,
-          payment_status: hasFee ? 'unpaid' : null,
-          fee_amount: hasFee ? feeKobo : null,
-          amount: hasFee ? feeKobo : null,
-          payment_reference: referenceForBooking,
-          consultation_medium: business.consultation_medium || null,
-          consultation_medium_link: business.consultation_medium_link || null,
-        })
-        .select('id')
-        .single()
+      // Only columns that exist on the live table (fee_amount is the fee; there is no `amount`).
+      const row = {
+        business_id: businessId,
+        client_name: clientName.trim(),
+        client_id: null,
+        service: serviceName,
+        date,
+        time,
+        status: 'pending',
+        staff_name: '',
+        notes: 'Booked via CareFind',
+        booking_type: wantType,
+        source: 'carefind',
+        phone: phone.trim(),
+        client_email: trimmedEmail || null,
+        concern: (concern || '').trim() || null,
+        payment_status: hasFee ? 'unpaid' : null,
+        fee_amount: hasFee ? feeKobo : null,
+        payment_reference: referenceForBooking,
+        consultation_medium: business.consultation_medium || null,
+        consultation_medium_link: business.consultation_medium_link || null,
+      }
+      // service_id arrives with carefind_20270318; a booking without a service never sends it.
+      if (serviceId) row.service_id = serviceId
+      const { data: inserted, error } = await supabase.from('appointments').insert(row).select('id').single()
       if (error) {
         const m = String(error.message || '')
-        if (m.includes('duplicate') || m.includes('unique') || m.includes('appointments_one_per')) return res.status(409).json({ error: 'That time was just taken. Please pick another.' })
-        return res.status(400).json({ error: error.message })
+        if (m.includes('duplicate') || m.includes('unique')) return res.status(409).json({ error: 'That time was just taken. Please pick another.' })
+        console.error('[booking] appointment insert failed:', { code: error.code, message: m })
+        return res.status(500).json({ error: 'Could not complete the booking. Please try again.' })
       }
       appointment = inserted
-
-      // If service availability row exists for this slot, mark it booked (best-effort, race-protected by RPC when available)
-      if (serviceId) {
-        try {
-          await supabase.from('service_availability').update({ is_booked: true, status: 'booked', appointment_id: appointment.id }).eq('business_id', businessId).eq('service_id', serviceId).eq('date', date).eq('time', time).eq('is_booked', false)
-        } catch (e) {}
-        try {
-          await supabase.from('service_availability').update({ is_booked: true, status: 'booked', appointment_id: appointment.id }).eq('business_id', businessId).eq('service_id', serviceId).eq('date', date).eq('start_time', time).eq('is_booked', false)
-        } catch (e) {}
-      }
     }
 
     // 8. If there is a fee, initiate Paystack and return the payment URL.
@@ -318,7 +284,7 @@ export default async function handler(req, res) {
 
   if (action === 'pay-credits') {
     // CareCoin payment for an existing CareFind booking. Requires a signed-in
-    // user ΓÇö the coins come out of their own wallet. The atomic settle lives in
+    // user — the coins come out of their own wallet. The atomic settle lives in
     // pay_booking_with_credits (SECURITY DEFINER, service-role only); this
     // endpoint only identifies the user and surfaces friendly errors.
     const user = await verifyUser(supabase, req)
@@ -344,7 +310,7 @@ export default async function handler(req, res) {
       .from('wallets').select('balance').eq('user_id', user.id).maybeSingle()
     if (!wallet || (wallet.balance || 0) < coins) {
       return res.status(400).json({
-        error: `Not enough CareCoins ΓÇö this booking costs ${coins} CareCoins.`,
+        error: `Not enough CareCoins — this booking costs ${coins} CareCoins.`,
         coins,
         balance: wallet?.balance || 0,
       })
@@ -368,7 +334,13 @@ export default async function handler(req, res) {
   return res.status(400).json({ error: 'Unknown action' })
 }
 
-// Writes a notification to the business owner's CareHub inbox. Never throws ΓÇö
+// 'HH:MM:SS' (a Postgres time) or 'H:MM' -> 'HH:MM'.
+export function toHourMinute(t) {
+  const [h = '', m = ''] = String(t ?? '').split(':')
+  return `${h.padStart(2, '0')}:${m.padStart(2, '0').slice(0, 2)}`
+}
+
+// Writes a notification to the business owner's CareHub inbox. Never throws —
 // a failed notification must not break the booking.
 async function notifyBusiness(businessId, appointmentId, clientName, bookingType, date, time, clientEmail, serviceName, businessName) {
   try {
@@ -383,10 +355,10 @@ async function notifyBusiness(businessId, appointmentId, clientName, bookingType
       read_at: null,
     })
   } catch (e) {
-    // Swallow ΓÇö the booking still went through.
+    // Swallow — the booking still went through.
   }
 
-  // Booking confirmation email to the client (templated, via outbox) ΓÇö only
+  // Booking confirmation email to the client (templated, via outbox) — only
   // when they chose to share an email at booking time.
   if (clientEmail && clientEmail.includes('@')) {
     try {

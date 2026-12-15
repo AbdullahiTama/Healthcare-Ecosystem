@@ -60,15 +60,16 @@ export function createBusinessProfileRepository({ client = supabase } = {}) {
       if (error) throw error
     },
 
+    // Open 'HH:MM' times of a service on a day (carefind_service_open_times, CODE_AUDIT A119): visitors cannot read
+    // service_availability itself. Returned as slot rows so the booking form treats them like its other slots.
     async getServiceAvailability(businessId, serviceId, date) {
-      const { data, error } = await client
-        .from('service_availability')
-        .select('id,date,time,start_time,end_time,status,is_booked')
-        .eq('business_id', businessId)
-        .eq('service_id', serviceId)
-        .eq('date', date)
+      const { data, error } = await client.rpc('carefind_service_open_times', {
+        p_business_id: businessId,
+        p_service_id: serviceId,
+        p_date: date,
+      })
       if (error) throw error
-      return data || []
+      return (Array.isArray(data) ? data : []).map((time) => ({ time, status: 'available', is_booked: false }))
     },
   }
 }
