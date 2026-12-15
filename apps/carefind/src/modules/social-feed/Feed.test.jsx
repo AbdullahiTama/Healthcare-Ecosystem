@@ -1,7 +1,7 @@
 import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithQueryClient as render } from '../../test/renderWithQueryClient.jsx'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 
 // Minimal fake Supabase: every builder method is a thenable that resolves to
 // the table's rows filtered by the eq/in constraints accumulated so far.
@@ -84,7 +84,6 @@ vi.mock('../news-publishing/ArticleEditor.jsx', () => ({ default: () => <div /> 
 vi.mock('./PostMenu.jsx', () => ({ default: () => null }))
 vi.mock('./components/CommentThread.jsx', () => ({ CommentThread: () => null }))
 vi.mock('./Stories.jsx', () => ({ default: () => null }))
-vi.mock('./Logo.jsx', () => ({ default: () => null }))
 vi.mock('./GoLive.jsx', () => ({ default: () => null }))
 vi.mock('./UserGoLive.jsx', () => ({ default: () => null }))
 vi.mock('../../components/VoiceRecorder.jsx', () => ({ default: () => null }))
@@ -412,5 +411,41 @@ describe('full-screen video feed loading (Part F)', () => {
     renderFeed('/feed')
     expect(await screen.findByText(/The feed couldn't load/)).toBeInTheDocument()
     expect(screen.queryByText('Nothing here yet')).toBeNull()
+  })
+})
+
+// Part G (docs/architecture/CareFind-Logo-and-Header.md): the phone app bar shows the original logo on its cream chip,
+// linked home, then a search whose hint fits the width, then notifications and profile.
+describe('mobile app bar (Part G)', () => {
+  const realWidth = window.innerWidth
+  const atWidth = (w) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: w })
+  afterEach(() => atWidth(realWidth))
+
+  it('shows logo | search | notifications | profile in that order', async () => {
+    atWidth(430)
+    const { container } = renderFeed('/feed')
+    const home = await screen.findByRole('link', { name: 'CareFind home' })
+    expect(home).toHaveAttribute('href', '/feed')
+    expect(within(home).getByRole('img', { name: 'CareFind' })).toHaveAttribute('src', '/brand/carefind-logo.png')
+    expect(home.querySelector('[data-brand-logo="chip"]')).not.toBeNull()
+
+    const search = screen.getByRole('textbox', { name: 'Search providers, pharmacies' })
+    expect(search).toHaveAttribute('placeholder', 'Search providers')
+
+    const bar = home.parentElement
+    const order = [...bar.children].map((child) =>
+      child === home ? 'logo'
+        : child.contains(search) ? 'search'
+        : child.getAttribute('href') === '/notifications' ? 'notifications'
+        : /\/(profile|login)$/.test(child.getAttribute('href') || '') ? 'profile' : 'other')
+    expect(order).toEqual(['logo', 'search', 'notifications', 'profile'])
+    expect(container.querySelectorAll('[data-brand-logo]')).toHaveLength(1)
+  })
+
+  it('shortens the search hint on narrow phones but keeps the full accessible name', async () => {
+    atWidth(320)
+    renderFeed('/feed')
+    const search = await screen.findByRole('textbox', { name: 'Search providers, pharmacies' })
+    expect(search).toHaveAttribute('placeholder', 'Search')
   })
 })

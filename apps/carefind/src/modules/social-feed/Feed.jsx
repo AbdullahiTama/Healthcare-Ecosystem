@@ -33,7 +33,7 @@ import GoLive from './GoLive.jsx'
 import UserGoLive from './UserGoLive.jsx'
 import { notifyReview } from '../../services/reviewNotifications.js'
 import { ensureProfile } from '../../services/ensureProfile.js'
-import Logo from './Logo.jsx'
+import BrandLogo, { HEADER_LOGO_HEIGHT } from '../../components/BrandLogo.jsx'
 import VoiceRecorder from '../../components/VoiceRecorder.jsx'
 import DrawingBoard from '../../components/DrawingBoard.jsx'
 import { resizeImage } from '../../utils/imageResize.js'
@@ -97,6 +97,13 @@ const POST_FEED_COLS_FALLBACK = 'id, content, created_at, user_id, post_type, th
 // enforces the same dedup with a unique index, so even a missed client guard
 // can't double-count.
 const recordFeedView = createViewRecorder(supabase)
+
+// The header search shares one row with the logo, notifications and profile,
+// so on the narrowest phones its hint is shortened rather than clipped. The
+// field's accessible name (aria-label) is always the full description.
+function searchPlaceholder(viewportWidth) {
+  return viewportWidth < 420 ? 'Search' : 'Search providers'
+}
 
 function Feed() {
   const { user } = useAuth()
@@ -1015,7 +1022,7 @@ function Feed() {
     }
   }
 
-  const { isMobile } = useBreakpoint()
+  const { isMobile, width: viewportWidth } = useBreakpoint()
 
   // Redirect rather than maintain a second way in: every already-shared
   // /feed?post=<id> link, and every notifications.link row written before
@@ -1125,16 +1132,19 @@ function Feed() {
           borderRadius: '0 0 24px 24px', color: '#fff',
         }}>
           {/* App bar */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 12 }}>
-            <Logo size={30} />
-            <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <Link to="/feed" aria-label="CareFind home" style={{ textDecoration: 'none', flexShrink: 0, lineHeight: 0 }}>
+              <BrandLogo height={HEADER_LOGO_HEIGHT} />
+            </Link>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'center' }}>
               <div style={{ position: 'relative', width: '100%', maxWidth: 280 }}>
                 <SearchIcon size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.45)', pointerEvents: 'none' }} />
                 <input
-                  placeholder="Search providers, pharmacies…"
+                  aria-label="Search providers, pharmacies"
+                  placeholder={searchPlaceholder(viewportWidth)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && e.target.value.trim()) { navigate(`/search?q=${encodeURIComponent(e.target.value.trim())}`) } }}
                   style={{
-                    width: '100%', padding: '9px 12px 9px 34px', borderRadius: theme.radius.full, border: 'none',
+                    width: '100%', padding: '9px 10px 9px 33px', borderRadius: theme.radius.full, border: 'none',
                     background: 'rgba(255,255,255,0.14)', color: '#fff', fontSize: 13, outline: 'none',
                     WebkitTapHighlightColor: 'transparent',
                   }} />

@@ -21,7 +21,7 @@ import { markStoriesViewed } from '../social-feed/storyViews.js'
 import { canShowPrice, noPriceLabel, SALE_TYPE_LABELS, productCoords, businessCoords, distanceMeters, formatDistance, distanceLabel } from '../utils/marketplace.js'
 import { recordContactLead } from '../utils/contactLeads.js'
 import MarketplaceTabs from '../marketplace/MarketplaceTabs.jsx'
-import Logo from '../social-feed/Logo.jsx'
+import BrandLogo, { HEADER_LOGO_HEIGHT } from '../../components/BrandLogo.jsx'
 import { useCart } from '../shop/CartProvider'
 import FilterSheet from '../../components/FilterSheet.jsx'
 import FilterFAB from '../../components/FilterFAB.jsx'
@@ -251,8 +251,8 @@ function Search() {
           color: '#fff',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Link to="/feed" style={{ textDecoration: 'none', flexShrink: 0 }}>
-              <Logo size={30} />
+            <Link to="/feed" aria-label="CareFind home" style={{ textDecoration: 'none', flexShrink: 0, lineHeight: 0 }}>
+              <BrandLogo height={HEADER_LOGO_HEIGHT} />
             </Link>
             <div style={{ flex: 1 }} />
             <Link to="/cart" style={{

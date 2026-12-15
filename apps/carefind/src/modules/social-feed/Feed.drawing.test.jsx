@@ -86,7 +86,6 @@ vi.mock('../news-publishing/ArticleEditor.jsx', () => ({ default: () => <div /> 
 vi.mock('./PostMenu.jsx', () => ({ default: () => null }))
 vi.mock('./components/CommentThread.jsx', () => ({ CommentThread: () => null }))
 vi.mock('./Stories.jsx', () => ({ default: () => null }))
-vi.mock('./Logo.jsx', () => ({ default: () => null }))
 vi.mock('./GoLive.jsx', () => ({ default: () => null }))
 vi.mock('./UserGoLive.jsx', () => ({ default: () => null }))
 vi.mock('../../components/VoiceRecorder.jsx', () => ({ default: () => null }))

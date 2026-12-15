@@ -82,7 +82,6 @@ vi.mock('../utils/sellerLookup.js', () => ({
   sellerPhone: () => null,
 }))
 vi.mock('../../components/BottomNav.jsx', () => ({ default: () => null }))
-vi.mock('../social-feed/Logo.jsx', () => ({ default: () => null }))
 vi.mock('../../components/layout/AppShell.jsx', () => ({ default: ({ children }) => children }))
 // The default 'shop' tab renders the whole storefront, which needs its own providers.
 vi.mock('../shop/Shop', () => ({ default: () => <div>shop storefront</div> }))

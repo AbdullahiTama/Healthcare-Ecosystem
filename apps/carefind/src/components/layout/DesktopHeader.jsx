@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Bell, Search, LogOut, User } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Avatar } from '../ui'
-import Logo from '../../modules/social-feed/Logo.jsx'
+import BrandLogo from '../BrandLogo.jsx'
 import { useAuth } from '../../providers/AuthContext'
 
 // Desktop/tablet top bar. Same logo, colors, and destinations as the mobile
@@ -53,8 +53,10 @@ export default function DesktopHeader({ user, myUsername, myAvatar, unreadNotifs
         display: 'flex', alignItems: 'center', gap: 24, padding: '0 24px',
         boxSizing: 'border-box',
       }}>
-        <Link to="/" style={{ flexShrink: 0, textDecoration: 'none' }}>
-          <Logo size={28} tone="dark" />
+        {/* 64 px bar on a light surface: the original artwork reads as is,
+            so no chip; 44 px tall leaves 10 px above and below. */}
+        <Link to="/" aria-label="CareFind home" style={{ flexShrink: 0, textDecoration: 'none', lineHeight: 0 }}>
+          <BrandLogo height={44} surface="plain" />
         </Link>
 
         <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
