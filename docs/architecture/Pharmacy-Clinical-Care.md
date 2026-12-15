@@ -1117,6 +1117,8 @@ ROLLBACK (drop the function). The audit rows stay: they record what was exported
 
 ## 13. Who reads clinical records at a pharmacy (CODE_AUDIT A106)
 
+Status: **migration applied live 2026-12-15**, check passed (see "Live check" below). The CareHub app release is pending.
+
 ### What was wrong (read from the live catalog 2026-12-15)
 
 Every member of a pharmacy, cashiers included, could read every patient's clinical record through the API and call the
@@ -1194,6 +1196,28 @@ CareHub:
 - `Clients.clinicalAccess.test.jsx`: cashier, Clinical Care role, owner, skincare.
 - The repository test for the product-id call.
 - A POS test: a recommended line is tagged from the ids.
+
+### Live check (2026-12-15)
+
+Applied live 2026-12-15. Rolled-back check on the QA pharmacy, with a signed consultation that recommends one product.
+The probe added staff and roles with triggers off inside the transaction, because the QA pharmacy's plan has expired.
+
+| Caller | Clinical access | Sees the consultation | Recommended ids at the till | Adds a consultation | Amends a consultation | Edits a patient profile |
+|---|---|---|---|---|---|---|
+| Owner | yes | yes | `probe-prod-1` | yes | yes | yes |
+| Pharmacist (preset) | yes | yes | `probe-prod-1` | yes | yes | yes |
+| Custom role with Clinical Care | yes | yes | `probe-prod-1` | yes | — | — |
+| Cashier (preset) | no | no | `probe-prod-1` | refused (42501) | "not found" | "patient not found" |
+| Custom role without Clinical Care | no | no | `probe-prod-1` | refused (42501) | — | — |
+| Inactive pharmacist | no | no | none | refused (23503) | — | — |
+| Owner of another business | no | no | none | refused (23503) | "not found" | "patient not found" |
+| Anonymous | function denied | — | function denied | — | — | — |
+
+- **Two refusal codes:** a non-member is refused with 23503 by the existing `guard_consultation_form` trigger, which runs before the policy and cannot see the patient. A member without Clinical Care gets past that trigger and is refused with 42501 by the new policy.
+- **The rewrite:** all 14 functions call `pharmacy_clinical_access` and none still checks plain membership. All 16 `pharmacy_*` tables carry the new read policy, and no clinical policy uses membership alone.
+- **Owners of businesses with consultations** (three pharmacies and one skincare business) still see every signed consultation they saw before.
+- **After the rollback:** 11 consultations, 35 staff and 25 roles, as before, with no probe rows.
+- **Release:** the CareHub release with the Clients and POS changes can go out now. Until it does, the deployed till asks for the latest consultation directly, so it tags sales as walk-in for roles without Clinical Care.
 
 ### Rollback
 

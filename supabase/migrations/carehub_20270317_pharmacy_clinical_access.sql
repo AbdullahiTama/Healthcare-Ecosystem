@@ -28,7 +28,9 @@
 --
 -- Live at writing: 19 active pharmacy staff; 6 keep access (custom roles with Clinical Care, a preset Manager) and 13 lose
 -- it, none of whom can open Clinical Care today. Owners are unaffected.
--- STATUS: written 2026-12-15. Applied live: pending the owner's go-ahead.
+-- STATUS: applied live 2026-12-15 (owner's go-ahead). Rolled-back check passed: owner, preset Pharmacist and a custom role with
+-- Clinical Care read and write; Cashier, a custom role without it, an inactive pharmacist and another business are refused;
+-- every member still gets the recommended product ids; anon denied; nothing kept. Pharmacy-Clinical-Care.md section 13.
 -- =============================================================================================
 
 -- 1. ---------------------------------------------------------------------------------------------------------------------------
