@@ -1,6 +1,6 @@
 # CareFind service booking (CODE_AUDIT A119)
 
-Status: fixed in code 2026-12-15. Migration `carefind_20270318_service_booking_slot` **not yet applied**.
+Status: fixed in code 2026-12-15. Migration `carefind_20270318_service_booking_slot` **applied live 2026-12-15**, check passed (section 6). The app release is still needed.
 
 ## 1. What was wrong
 
@@ -83,18 +83,23 @@ The handler tests passed because the shared fake Supabase client accepts any col
 - `src/modules/business-profiles-reviews/__tests__/businessProfileRepository.serviceTimes.test.js` (3 tests).
 - Mutants A1191–A1199, all killed.
 
-## 6. Live probe (after applying)
+## 6. Live probe
 
-Run this in a rolled-back DO block, as `service_role`. Use a QA business with a service and one `service_availability` row.
+Applied live 2026-12-15. Rolled-back check, as `service_role` on an active service, using two temporary slots:
 
-- **The booking function:**
-  - a booking returns an id, with `source = 'carefind'`, `time` `HH:MM` and `fee_amount` set;
-  - the slot is booked and linked;
-  - a second booking of the slot is refused.
-- **Open times, as `anon`:** they list only the open slot.
-- **The direct insert of the API's row** succeeds.
+| Check | Result |
+|---|---|
+| Booking a slot | id returned; `source` carefind, `time` 10:00, `fee_amount` 250000, `payment_status` unpaid, service and slot linked |
+| The slot after booking | booked and linked to the appointment |
+| Booking the same slot again | refused: "Slot not available for this service on this date/time" |
+| A second active appointment on the slot, inserted directly | refused by `appointments_one_per_slot` |
+| The API's direct-insert row, with `service_id` | accepted |
+| Open times as `anon` | before: 10:00 and 14:30; after the booking: 14:30; with bookings turned off: none |
+| `anon` and `authenticated` calling `book_appointment_slot` | denied |
+| `anon` reading `service_availability` | denied |
 
-Check that nothing was kept afterwards.
+After the rollback: 16 appointments and 0 slot rows, as before, with no probe rows. The column and the index are present.
+Security advisors: the only new notices are `anon`/`authenticated` can execute `carefind_service_open_times`, which is intended.
 
 ## 7. Rollback
 

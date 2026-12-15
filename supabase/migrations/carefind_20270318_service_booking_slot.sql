@@ -1,6 +1,8 @@
 -- CODE_AUDIT A119: CareFind bookings and the service slot lock.
 --
--- STATUS: not yet applied.
+-- STATUS: applied live 2026-12-15. Rolled-back check passed: booked in the CareFind shape (HH:MM, source carefind, fee_amount),
+-- slot booked and linked, second booking and duplicate active row refused, API direct-insert row accepted, anon open times
+-- correct (none with bookings off), anon/authenticated denied the booking function and the table; nothing kept.
 --
 -- What is wrong live (read 2026-12-15):
 --   * `appointments` has no `service_id` and no `amount` column. carehub_20260828_business_services is recorded as applied
