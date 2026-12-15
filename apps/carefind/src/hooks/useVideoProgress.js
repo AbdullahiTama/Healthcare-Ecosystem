@@ -23,6 +23,9 @@ export function useVideoProgress(userId) {
     if (percent < 5) return
 
     setProgress(prev => {
+      // Called on every timeupdate (about four times a second): unchanged progress returns the same state, so nothing
+      // re-renders and nothing is written to storage (Part F).
+      if (prev[videoId]?.percent === percent) return prev
       const next = { ...prev, [videoId]: { percent, updatedAt: Date.now() } }
       try {
         const stored = localStorage.getItem(STORAGE_KEY)

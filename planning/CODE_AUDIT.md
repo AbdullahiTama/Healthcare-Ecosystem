@@ -129,6 +129,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A114 | Low | CareFind /business-discovery and /business-directory (orphaned routes) | Both screens read a table, `business_directory`, and a function, `search_nearby_businesses`, that do not exist live, so they can only fail. No CareFind screen links to them. `modules/business-directory/services/locationService.js` also keeps its own metre/kilometre formatter. Found 2026-12-14 during Part C | Open: owner decision, remove the routes and modules, or build them on `businesses` with the shared location rule (`src/lib/geo.js`) |
 | A115 | High | CareFind locations and distances (platform update item 12) | Distances were invented or wrong: 25 of 41 businesses had the registration placeholder (0, 0) as their location (about 800 km from Lagos for a Lagos pharmacy), 2 pharmacies were right in search and at sea in the shop (two coordinate pairs read differently), a product's own coordinates beat its business's, the user's position was cached for the whole session and never updated, failures were silent, and short distances showed in metres | **Closed 2026-12-14** (CareFind-Location-and-Distance.md): one location rule in `src/lib/geo.js` and the database (`valid_coordinates`), one shared position watcher with retry and movement updates, kilometres everywhere, a notice for every missing or approximate position, CareHub saves real locations only. Migration `carefind_20270209` (trigger, backfill, search precedence) **applied and probed live 2026-12-14** (version 20261214231802): no (0, 0) left, both pairs identical, search distances equal the saved locations |
 | A116 | Medium | CareFind product requests (platform update item 15) | A shopper whose product search found nothing had no way to say what they needed; 312 not-found searches were logged with no follow-up and no contact | **Built 2026-12-15** (CareFind-Product-Requests.md): "Request this product" on the Products tab (guest or signed in, optional photo that never blocks sending), kept in `product_requests` (no delete; submitted fields cannot be edited), private photo bucket, rate limits per network and per contact, admin section and dashboard count under the new `product_requests` permission, every photo view and status change audited. Migrations `carefind_20270312` and `carefind_20270313` (retention: no DELETE or TRUNCATE for the server key) **applied and probed live 2026-12-15** |
+| A117 | High | CareFind video playback (platform update item 16) | Opening the video feed showed "No videos yet" while videos existed (every run in a browser test); a failed load also showed it, with no retry; overlapping feed loads replaced the 9-video list with 2; every clip carried `autoplay`, so off-screen clips competed for bandwidth; Retry never reloaded; no buffering indicator | **Closed 2026-12-15** (CareFind-Video-Playback.md): loader until the video list has loaded, error with Try again, latest feed load wins, no autoplay attribute, preload by distance, buffering state, Retry reloads, first frame on iOS without a poster. First play on a slow 3G phone 46.9 s → 29.8 s. Real iOS Safari not tested here (no WebKit) |
 
 ## 2. Items
 
@@ -1169,6 +1170,12 @@ live 2026-12-14 (results in that document).
 
 See the summary rows. All three are outside Part B's scope and none exposes a hidden price today: A111's function
 never returns, A112 needs a cart filled before the setting changed, and A113 affects no live listing.
+
+### A117. CareFind video playback (High) — closed 2026-12-15
+
+Platform update Part F (item 16). Root causes (found in the live data and in a browser), the build, and the before and
+after measurements are in [CareFind-Video-Playback.md](../docs/architecture/CareFind-Video-Playback.md). The video
+files themselves were checked and are sound (H.264 and AAC, index at the front, range requests served).
 
 ### A116. CareFind product requests (Medium) — closed 2026-12-15
 

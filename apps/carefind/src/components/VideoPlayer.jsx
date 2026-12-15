@@ -8,10 +8,23 @@
 // button affordance when autoplay is off (or the user prefers reduced
 // motion), an aria-label, and a visible "couldn't load" fallback instead of
 // a silent failure.
+//
+// Part F (docs/architecture/CareFind-Video-Playback.md): there is no `autoplay` attribute, so an off-screen video never
+// starts on its own; the player is "ready" from the first frame, shows a buffering spinner when playback waits for data,
+// resets when its source changes, and Retry really reloads. Without a poster the source carries `#t=0.001` so iOS draws
+// the first frame instead of a black box.
 
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Play, VideoOff, Volume2, VolumeX } from 'lucide-react'
 import { theme } from '../styles/theme'
+import { captureMessage } from '../lib/sentry'
+
+// The source the <video> gets: with no poster, a media fragment makes iOS fetch and show the first frame.
+export function playableSrc(src, poster) {
+  if (!src) return null
+  if (poster || src.includes('#')) return src
+  return `${src}#t=0.001`
+}
 
 function prefersReducedMotion() {
   return typeof window !== 'undefined' &&
@@ -32,10 +45,20 @@ function VideoPlayer({
   style,
   objectFit = 'cover',
   fill = true,
+  preload = 'metadata',
 }) {
   const videoRef = useRef(null)
-  const [status, setStatus] = useState('loading') // 'loading' | 'ready' | 'error'
+  // 'loading' until the first frame; 'buffering' while playback waits for data; 'error' when the source failed.
+  const [status, setStatus] = useState(src ? 'loading' : 'error')
   const [playing, setPlaying] = useState(false)
+  const visibleRef = useRef(false)
+  const source = playableSrc(src, poster)
+
+  // A new source starts again from loading: the previous clip's state never carries over.
+  useEffect(() => {
+    setStatus(src ? 'loading' : 'error')
+    setPlaying(false)
+  }, [src])
   const [muted, setMuted] = useState(initialMuted)
 
   // Feed autoplay is a nice-to-have, never a requirement: reduced-motion
@@ -56,6 +79,7 @@ function VideoPlayer({
         entries.forEach((entry) => {
           const video = videoRef.current
           if (!video) return
+          visibleRef.current = entry.isIntersecting
           if (entry.isIntersecting) video.play().catch(() => {})
           else video.pause()
         })
@@ -74,7 +98,7 @@ function VideoPlayer({
       const video = videoRef.current
       if (!video) return
       if (document.hidden) video.pause()
-      else video.play().catch(() => {})
+      else if (visibleRef.current) video.play().catch(() => {})
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
@@ -112,6 +136,23 @@ function VideoPlayer({
     setMuted(initialMuted)
   }, [initialMuted])
 
+  // Retry loads the source again (a toggle of play could never recover a failed load), then plays if the player is
+  // meant to be playing.
+  function retry(e) {
+    if (e) { e.preventDefault(); e.stopPropagation() }
+    const video = videoRef.current
+    if (!video || !src) return
+    setStatus('loading')
+    video.load()
+    if (wantsAutoplay && visibleRef.current) video.play().catch(() => {})
+  }
+
+  function handleError(e) {
+    setStatus('error')
+    const code = e?.currentTarget?.error?.code ?? null
+    captureMessage('video failed to load', 'warning', { code, src })
+  }
+
   function togglePlay() {
     const video = videoRef.current
     if (!video) return
@@ -137,6 +178,7 @@ function VideoPlayer({
     gap: 8,
     background: 'rgba(0,0,0,0.28)',
     pointerEvents: status === 'error' ? 'auto' : 'none',
+    zIndex: 2,
   }
 
   const playButton = {
@@ -165,19 +207,21 @@ function VideoPlayer({
     >
       <video
         ref={videoRef}
-        src={src}
+        src={source || undefined}
         poster={poster || undefined}
-        autoPlay={wantsAutoplay}
         loop={loop}
         muted={muted}
         playsInline
         controls={controls}
-        preload="metadata"
+        preload={preload}
         aria-label={ariaLabel}
-        onCanPlay={() => setStatus('ready')}
-        onPlaying={() => setPlaying(true)}
+        aria-busy={status === 'loading' || status === 'buffering'}
+        onLoadedData={() => setStatus((s) => (s === 'loading' ? 'ready' : s))}
+        onCanPlay={() => setStatus((s) => (s === 'error' ? s : 'ready'))}
+        onWaiting={() => setStatus((s) => (s === 'ready' ? 'buffering' : s))}
+        onPlaying={() => { setPlaying(true); setStatus('ready') }}
         onPause={() => setPlaying(false)}
-        onError={() => setStatus('error')}
+        onError={handleError}
         onTimeUpdate={(e) => {
           if (onTimeUpdate && e.target) {
             onTimeUpdate(e.target.currentTime, e.target.duration)
@@ -186,10 +230,12 @@ function VideoPlayer({
         style={videoStyle}
       />
 
-      {status === 'loading' && (
-        <div style={overlay} role="status" aria-live="polite">
-          <Loader2 size={26} color="#fff" style={{ animation: 'cf-spin 0.7s linear infinite' }} aria-hidden="true" />
-          <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Loading video</span>
+      {(status === 'loading' || status === 'buffering') && (
+        <div style={{ ...overlay, background: status === 'buffering' ? 'transparent' : overlay.background }} role="status" aria-live="polite">
+          <Loader2 size={26} color="#fff" style={{ animation: 'cf-spin 0.7s linear infinite', filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.6))' }} aria-hidden="true" />
+          <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
+            {status === 'buffering' ? 'Buffering video' : 'Loading video'}
+          </span>
         </div>
       )}
 
@@ -197,15 +243,17 @@ function VideoPlayer({
         <div style={overlay} role="alert">
           <VideoOff size={26} color="#fff" aria-hidden="true" />
           <span style={{ color: '#fff', fontSize: 12, fontWeight: 700, textAlign: 'center', padding: '0 16px' }}>
-            Video couldn't load
+            {src ? "Video couldn't load" : 'This video is not available'}
           </span>
-          <button
-            type="button"
-            onClick={togglePlay}
-            style={{ color: '#fff', fontSize: 11, fontWeight: 800, background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 999, padding: '6px 14px', cursor: 'pointer' }}
-          >
-            Retry
-          </button>
+          {src && (
+            <button
+              type="button"
+              onClick={retry}
+              style={{ color: '#fff', fontSize: 12, fontWeight: 800, background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 999, padding: '0 16px', minHeight: 36, cursor: 'pointer' }}
+            >
+              Retry
+            </button>
+          )}
         </div>
       )}
 
@@ -229,7 +277,7 @@ function VideoPlayer({
       )}
 
       {/* Tap-to-unmute: autoplay is muted for browser policy; user gesture toggles audio */}
-      {status === 'ready' && (
+      {(status === 'ready' || status === 'buffering') && (
         <button
           type="button"
           onClick={toggleMute}
