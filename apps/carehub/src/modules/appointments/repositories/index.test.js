@@ -80,33 +80,59 @@ describe('appointmentRepository', () => {
     expect(created.fee_amount).toBe(50000)
   })
 
-  it('confirm tries RPC first then falls back to PATCH when RPC missing', async () => {
+  // CODE_AUDIT A108: the four step functions answer with a word and never fall back to a direct PATCH (the old fallbacks
+  // wrote columns that did not exist and would have skipped every check in the functions).
+  const recorder = (answer) => {
     const calls = []
-    const fakeClient = async (path, options) => {
-      calls.push({ path, method: options?.method, body: options.body ? JSON.parse(options.body) : null })
-      if (path.startsWith('rpc/confirm_appointment')) throw new Error('function confirm_appointment does not exist')
-      return []
+    const client = async (path, options) => {
+      calls.push({ path, method: options?.method, body: options?.body ? JSON.parse(options.body) : null })
+      if (answer instanceof Error) throw answer
+      return answer
     }
-    const repo = createAppointmentRepository(fakeClient)
-    await repo.confirm('1', A)
-    // First call is RPC, second is fallback PATCH
-    expect(calls[0].path).toBe('rpc/confirm_appointment')
-    expect(calls[1].path).toContain('appointments')
-    expect(calls[1].method).toBe('PATCH')
+    return { calls, repo: createAppointmentRepository(client) }
+  }
+
+  it.each([
+    ['confirm', 'rpc/confirm_appointment', { p_appointment_id: '1' }],
+    ['complete', 'rpc/complete_appointment_and_release', { p_appointment_id: '1' }],
+  ])('%s calls its function once and returns its word', async (method, path, body) => {
+    const { calls, repo } = recorder('ok')
+    expect(await repo[method]('1', A)).toBe('ok')
+    expect(calls).toEqual([{ path, method: 'POST', body }])
+  })
+
+  it('returns the refusal word as is (scalar or wrapped in an array)', async () => {
+    expect(await recorder('not_pending').repo.confirm('1', A)).toBe('not_pending')
+    expect(await recorder(['not_confirmed']).repo.complete('1', A)).toBe('not_confirmed')
+    expect(await recorder(null).repo.complete('1', A)).toBe('unknown')
+  })
+
+  it.each(['confirm', 'complete', 'confirmPos', 'confirmTransfer'])('%s never falls back to a PATCH when the function fails', async (method) => {
+    const { calls, repo } = recorder(new Error('function does not exist'))
+    await expect(repo[method]('1', A, null)).rejects.toThrow('function does not exist')
+    expect(calls).toHaveLength(1)
+    expect(calls[0].method).toBe('POST')
+    expect(calls[0].path).toMatch(/^rpc\//)
+  })
+
+  it('confirmPos and confirmTransfer pass the reference / proof', async () => {
+    const pos = recorder('ok'); await pos.repo.confirmPos('1', A, '4821')
+    expect(pos.calls[0]).toEqual({ path: 'rpc/confirm_pos_payment', method: 'POST', body: { p_appointment_id: '1', p_pos_reference: '4821' } })
+    const tr = recorder('ok'); await tr.repo.confirmTransfer('1', A, null)
+    expect(tr.calls[0]).toEqual({ path: 'rpc/confirm_transfer_payment', method: 'POST', body: { p_appointment_id: '1', p_proof_url: null } })
   })
 
   it('create stores service_id and timeslot_id for spec compliance', async () => {
     const { repo, client } = seeded()
-    await repo.create(A, { client_name: 'SrvTest', date: '2026-09-01', time: '11:00', status: 'pending', service_id: 'svc1', timeslot_id: 'slot1', fee_amount: 25000, amount: 25000 })
+    await repo.create(A, { client_name: 'SrvTest', date: '2026-09-01', time: '11:00', status: 'pending', service_id: 'svc1', timeslot_id: 'slot1', fee_amount: 25000 })
     const created = client.rows('appointments').find((r) => r.client_name === 'SrvTest')
     expect(created.service_id).toBe('svc1')
     expect(created.timeslot_id).toBe('slot1')
     expect(created.fee_amount).toBe(25000)
-    expect(created.amount).toBe(25000)
   })
 
   it('exports a default appointmentRepository instance', () => {
-    for (const m of ['getAll', 'create', 'update', 'delete', 'confirm']) {
+    for (const m of ['getAll', 'create', 'update', 'delete', 'confirm', 'complete', 'confirmPos', 'confirmTransfer']) {
       expect(typeof appointmentRepository[m]).toBe('function')
     }
   })

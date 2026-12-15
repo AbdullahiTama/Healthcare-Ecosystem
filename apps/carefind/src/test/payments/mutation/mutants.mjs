@@ -14,6 +14,7 @@ const MIG = 'supabase/migrations/'
 const T = 'src/test/payments/'
 
 const vendor = { cwd: APP, files: [`${T}vendorPayouts.db.test.js`] }
+const appts = { cwd: APP, files: [`${T}appointmentConfirmComplete.db.test.js`] }
 const invariants = { cwd: APP, files: [`${T}financialInvariants.db.test.js`], args: ['-t', 'seed 11'] }
 
 export const MUTANTS = [
@@ -125,4 +126,19 @@ export const MUTANTS = [
     find: "kycEnabled: Number(out[LIMIT_KEYS.kycEnabled]) === 1,", replace: "kycEnabled: true,", run: { cwd: PKG, files: ["src/__tests__/withdrawalLimits.test.js", "src/__tests__/kycIsolation.test.js"] } },
   { id: "H16", what: "the KYC endpoints answer (and can call the paid provider) while the switch is off", file: `${PKG}/src/payoutHandlers.js`,
     find: "if (!(await isKycEnabled(supabase))) {", replace: "if (false) {", run: { cwd: PKG, files: ["src/__tests__/payoutHandlers.test.js"] } },
+  // ---------------------------------------------------------------- A108 CareHub appointment Confirm / Complete
+  { id: "A1081", what: "a completed booking's release can run again (the ledger once-check is off)", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "if exists (select 1 from public.business_wallet_transactions where appointment_id = NEW.id and type = 'release') then", replace: "if false then", run: appts },
+  { id: "A1082", what: "a release may take more than is held (the held-balance condition is off)", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "where business_id = NEW.business_id and held_balance >= v_amount;", replace: "where business_id = NEW.business_id;", run: appts },
+  { id: "A1083", what: "confirm_appointment is not limited to its own business", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "  if not (v_business_id in (select public.current_business_ids()) or public.is_platform_admin()) then return 'forbidden'; end if;\n  if public.hospital_is_hospital(v_business_id) then return 'hospital'; end if;\n  if v_status is distinct from 'pending'", replace: "  if public.hospital_is_hospital(v_business_id) then return 'hospital'; end if;\n  if v_status is distinct from 'pending'", run: appts },
+  { id: "A1084", what: "complete_appointment_and_release is not limited to its own business", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "  if not (v_business_id in (select public.current_business_ids()) or public.is_platform_admin()) then return 'forbidden'; end if;\n  if public.hospital_is_hospital(v_business_id) then return 'hospital'; end if;\n  if v_status is distinct from 'confirmed'", replace: "  if public.hospital_is_hospital(v_business_id) then return 'hospital'; end if;\n  if v_status is distinct from 'confirmed'", run: appts },
+  { id: "A1085", what: "a browser caller may move a booking out of completed", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "  if OLD.status = 'completed' then\n    raise exception", replace: "  if false then\n    raise exception", run: appts },
+  { id: "A1086", what: "a browser caller may set confirmed / completed directly", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "  if NEW.status in ('confirmed', 'completed') then", replace: "  if false then", run: appts },
+  { id: "A1087", what: "reconciliation counts a booking release as income", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "t.type not in ('shop_release', 'release') then t.amount", replace: "t.type <> 'shop_release' then t.amount", run: appts },
 ]

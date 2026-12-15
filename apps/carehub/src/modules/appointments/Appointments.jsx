@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Calendar, Hourglass, CheckCircle, Search, Download, Wallet, Banknote } from 'lucide-react'
 import { appointmentRepository } from './repositories'
+import { stepMessage } from './appointmentSteps'
 // Cross-aggregate read: the client list belongs to the clients module. Still
 // the shared services/supabase read, used by several unmigrated modules too.
 import { useClients } from '../../hooks/queries'
@@ -225,45 +226,35 @@ export default function Appointments({ brand, role, perms }) {
     try {
       const appt = appointments.find(a => a.id === id)
       if (!appt) { showToast('Appointment not found.', { type: 'error' }); return }
-      // Confirm: flip pending→confirmed. Funds released on completion.
-      if (status === 'confirmed' && appt.status === 'pending') {
-        const res = await appointmentRepository.confirm(id, brand.id)
-        const errMsg = typeof res === 'string' ? res : null
-        if (errMsg && errMsg !== 'ok') {
-          if (errMsg === 'not_pending') showToast('Only pending appointments can be confirmed.', { type: 'warning' })
-          else if (errMsg === 'forbidden') showToast('You do not own this appointment.', { type: 'error' })
-          else showToast('Could not confirm appointment. Please try again.', { type: 'error' })
+      // Confirm and Complete are database functions that check ownership and state; Complete also releases a paid
+      // booking's held money, once. Cancel is a direct update (the database refuses a direct confirm/complete).
+      if (status === 'confirmed' || status === 'completed') {
+        const step = status === 'confirmed' ? 'confirm' : 'complete'
+        const word = step === 'confirm' ? await appointmentRepository.confirm(id) : await appointmentRepository.complete(id)
+        const problem = stepMessage(word, step)
+        if (problem) {
+          console.warn('[appointments] step refused', { step, result: word, id })
+          showToast(problem.text, { type: problem.type })
+          if (word === 'not_pending' || word === 'not_confirmed' || word === 'not_found') load()
           return
         }
-        // Notify patient and refresh wallet
-        notificationRepository.notify(brand.id, [{ }], 'booking_confirmed', `Appointment confirmed: ${appt.client_name}`, `${appt.date} at ${appt.time}`, '/dashboard/appointments')
-        // Refresh wallet balances
+        const paidOnline = appt.payment_status === 'paid' && ['card', 'carecoins'].includes(appt.payment_channel)
+        notificationRepository.notify(brand.id, [{ }], step === 'confirm' ? 'booking_confirmed' : 'booking_completed',
+          `Appointment ${step === 'confirm' ? 'confirmed' : 'completed'}: ${appt.client_name}`, `${appt.date} at ${appt.time}`, '/dashboard/appointments')
         sbFetch(`business_wallets?business_id=eq.${brand.id}`).then(w => {
           if (Array.isArray(w) && w[0]) setWallet(w[0])
         }).catch(() => {})
-        load(); showToast('Appointment confirmed.', { type: 'success' })
+        load()
+        showToast(step === 'confirm' ? 'Appointment confirmed.'
+          : paidOnline ? 'Appointment completed. The payment moved to your available balance.' : 'Appointment completed.', { type: 'success' })
         return
       }
-      // Complete: release held funds to available balance via RPC
-      if (status === 'completed' && appt.status === 'confirmed') {
-        const res = await appointmentRepository.complete(id, brand.id)
-        const errMsg = typeof res === 'string' ? res : null
-        if (errMsg && errMsg !== 'ok') {
-          if (errMsg === 'not_found') showToast('Appointment not found.', { type: 'error' })
-          else if (errMsg === 'not_paid') showToast('Payment not confirmed yet.', { type: 'warning' })
-          else showToast('Could not complete appointment. Please try again.', { type: 'error' })
-          return
-        }
-        notificationRepository.notify(brand.id, [{ }], 'booking_completed', `Appointment completed: ${appt.client_name}`, `${appt.date} at ${appt.time}`, '/dashboard/appointments')
-        sbFetch(`business_wallets?business_id=eq.${brand.id}`).then(w => {
-          if (Array.isArray(w) && w[0]) setWallet(w[0])
-        }).catch(() => {})
-        load(); showToast('Appointment completed. Funds released to your available balance.', { type: 'success' })
-        return
-      }
-      await appointmentRepository.update(id, brand.id, { status, confirmed_at: status === 'confirmed' ? new Date().toISOString() : undefined, cancelled_at: status === 'cancelled' ? new Date().toISOString() : undefined, completed_at: status === 'completed' ? new Date().toISOString() : undefined })
-      load(); showToast('Status updated!', { type: 'success' })
-    } catch (e) { showToast(e.message || 'Could not update status. Please try again.', { type: 'error' }) }
+      await appointmentRepository.update(id, brand.id, { status, cancelled_at: status === 'cancelled' ? new Date().toISOString() : undefined })
+      load(); showToast(status === 'cancelled' ? 'Appointment cancelled.' : 'Status updated.', { type: 'success' })
+    } catch (e) {
+      console.error('[appointments] status change failed', { status, id, message: String(e?.message || '').slice(0, 200) })
+      showToast(e.message || 'Could not update the appointment. Please try again.', { type: 'error' })
+    }
   }
 
   function askDelete(appt) { setDeleteTarget(appt) }
