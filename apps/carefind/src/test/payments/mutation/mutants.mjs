@@ -141,4 +141,11 @@ export const MUTANTS = [
     find: "  if NEW.status in ('confirmed', 'completed') then", replace: "  if false then", run: appts },
   { id: "A1087", what: "reconciliation counts a booking release as income", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
     find: "t.type not in ('shop_release', 'release') then t.amount", replace: "t.type <> 'shop_release' then t.amount", run: appts },
+  // ---------------------------------------------------------------- A120 booking credit status / A112 checkout price setting
+  { id: "A1201", what: "a booking credit is written without a status again (pending: reconciliation flags the wallet)", file: `${MIG}carefind_20270316_booking_credit_status_and_checkout_price_setting.sql`,
+    find: "amount, reference, status) values (p_business_id, p_appointment_id, 'booking_credit', v_business_kobo, p_reference, 'confirmed')", replace: "amount, reference) values (p_business_id, p_appointment_id, 'booking_credit', v_business_kobo, p_reference)", run: { cwd: APP, files: [`${T}businessWalletReconciliation.db.test.js`] } },
+  { id: "A1121", what: "checkout ignores the seller's price setting", file: `${MIG}carefind_20270316_booking_credit_status_and_checkout_price_setting.sql`,
+    find: "IF EXISTS (SELECT 1 FROM businesses WHERE id = p_vendor_business_id AND show_prices = false) THEN", replace: "IF false THEN", run: { cwd: APP, files: [`${T}redTeam.db.test.js`] } },
+  { id: "A1122", what: "the payment-reference replay is lost (a retried checkout for an order made before the seller hid prices is refused)", file: `${MIG}carefind_20270316_booking_credit_status_and_checkout_price_setting.sql`,
+    find: "  IF p_payment_reference IS NOT NULL THEN\n    SELECT id INTO v_existing FROM shop_orders WHERE payment_reference = p_payment_reference;\n    IF v_existing IS NOT NULL THEN RETURN v_existing; END IF;\n  END IF;\n  IF p_customer_id", replace: "  IF p_customer_id", run: { cwd: APP, files: [`${T}redTeam.db.test.js`] } },
 ]

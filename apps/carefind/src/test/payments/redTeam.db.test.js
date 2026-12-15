@@ -784,3 +784,64 @@ describe('SV: an order from CareFind checkout to the vendor\'s CareHub wallet', 
     }
   })
 })
+
+// ---- CODE_AUDIT A112 (carefind_20270316_booking_credit_status_and_checkout_price_setting; its A120 half is tested in -------------
+// businessWalletReconciliation.db.test.js, which loads the reconciliation function) -----------------------------------------------
+describe('A112: checkout keeps the seller\'s price setting', () => {
+  const seller = async ({ showPrices = true } = {}) => {
+    const vendor = await business(`a112${++n}@example.com`); const customer = uid()
+    await db.query('update businesses set show_prices = $2 where id = $1', [vendor, showPrices])
+    const product = (await one(`insert into products (name, price, stock, sale_type) values ('Vitamin C', 100, 50, 'retail') returning id`)).id
+    const ecom = (await one(`insert into ecommerce_products (business_id, product_id, ecommerce_price_kobo) values ($1,$2,10000) returning id`, [vendor, product])).id
+    return { vendor, customer, product, ecom }
+  }
+  const buy = (s, payRef = ref('cfpay')) => as('authenticated', { sub: s.customer, email: 'c@example.com' }, () => one(
+    `select create_shop_order($1,$2,$3::jsonb,20000,4000,50000,0,70000,'addr','Lagos','Lagos','0801','c@example.com',null,'pickup',1,true,'Cust',$4,null) id`,
+    [s.customer, s.vendor, JSON.stringify([{ ecommerce_product_id: s.ecom, quantity: 2 }]), payRef]))
+
+  beforeAll(async () => {
+    // live shape: businesses.show_prices (not null, default true) and the stock-ledger entry point create_shop_order calls
+    await db.exec(`
+      alter table public.businesses add column if not exists show_prices boolean not null default true;
+      create or replace function public.shop_take_stock(p_business_id uuid, p_product_id uuid, p_qty integer, p_order_id uuid, p_item_id uuid, p_order_ref text, p_name text)
+      returns void language plpgsql security definer set search_path = public as $$
+      begin update products set stock = stock - p_qty where id = p_product_id; end $$;
+    `)
+  })
+
+  it('BEFORE: checkout sells a hidden-price seller\'s item at its stored price', async () => {
+    const s = await seller({ showPrices: false })
+    expect((await buy(s)).id).toBeTruthy()
+  })
+
+  it('applies (and again: idempotent)', async () => {
+    const m = M('carefind_20270316_booking_credit_status_and_checkout_price_setting')
+    await db.exec(m); await db.exec(m)
+  })
+
+  it('ATTACK: an item left in a cart cannot be bought once the seller hides prices; nothing is written and no stock is taken', async () => {
+    const s = await seller({ showPrices: false })
+    const before = { orders: (await one('select count(*)::int c from shop_orders')).c, items: (await one('select count(*)::int c from shop_order_items')).c, stock: (await one('select stock from products where id = $1', [s.product])).stock }
+    await expect(buy(s)).rejects.toThrow(/SELLER_PRICES_HIDDEN/)
+    expect((await one('select count(*)::int c from shop_orders')).c).toBe(before.orders)
+    expect((await one('select count(*)::int c from shop_order_items')).c).toBe(before.items)
+    expect((await one('select stock from products where id = $1', [s.product])).stock).toBe(before.stock)
+  })
+
+  it('a seller who shows prices sells as before; turning the setting back on reopens checkout', async () => {
+    const s = await seller()
+    const id = (await buy(s)).id
+    expect(await one('select status, subtotal_kobo::int s from shop_orders where id = $1', [id])).toEqual({ status: 'pending_payment', s: 20000 })
+    const hidden = await seller({ showPrices: false })
+    await expect(buy(hidden)).rejects.toThrow(/SELLER_PRICES_HIDDEN/)
+    await db.query('update businesses set show_prices = true where id = $1', [hidden.vendor])
+    expect((await buy(hidden)).id).toBeTruthy()
+  })
+
+  it('a retried checkout for an order created before the seller hid prices returns that order (payment reference replay)', async () => {
+    const s = await seller(); const payRef = ref('cfpay')
+    const id = (await buy(s, payRef)).id
+    await db.query('update businesses set show_prices = false where id = $1', [s.vendor])
+    expect((await buy(s, payRef)).id).toBe(id)
+  })
+})

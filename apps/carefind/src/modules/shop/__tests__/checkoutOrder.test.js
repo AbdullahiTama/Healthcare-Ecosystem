@@ -54,6 +54,7 @@ describe('orderErrorMessage', () => {
     expect(orderErrorMessage(new Error('INSUFFICIENT_STOCK'))).toMatch(/out of stock/)
     expect(orderErrorMessage(new Error('PRICE_CHANGED: Price mismatch'))).toMatch(/price changed/)
     expect(orderErrorMessage(new Error('Vendor not approved'))).toMatch(/not currently approved/)
+    expect(orderErrorMessage(new Error('SELLER_PRICES_HIDDEN: this seller does not sell online at a shown price'))).toBe('This seller no longer shows prices online, so their items cannot be bought here. Remove them from your cart and contact the seller to buy.')
     expect(orderErrorMessage(new Error('Order total mismatch: expected 1, got 2'))).toMatch(/refresh the page/i)
     expect(orderErrorMessage(new Error('Cart is empty'))).toBe('Cart is empty')
     expect(orderErrorMessage(null)).toMatch(/Failed to create order/)
