@@ -19,7 +19,13 @@
 -- carehub_20261225_shop_order_stock_ledger; fn_credit_business_booking as in carefind_20261017_engine_timeouts_and_hot_paths)
 -- with only the change above. Grants are unchanged: CREATE OR REPLACE keeps create_shop_order's, and fn_credit_business_booking
 -- stays callable by no API role.
--- STATUS: written 2026-12-15. Applied live: pending.
+-- STATUS: written and applied live 2026-12-15 on the owner's go-ahead. Rolled-back live probe (nothing kept):
+--   * a hidden-price seller (Carefind pharmacy, show_prices set off inside the probe): P0001 SELLER_PRICES_HIDDEN, no order row,
+--     stock unchanged; with prices shown the same order is created; a replay of that payment reference after hiding prices
+--     returns the same order;
+--   * fn_credit_business_booking on the QA pharmacy: credit row 'confirmed' 80000, held +80000, reconciliation delta unchanged
+--     at 500,000 (the wallet's earlier seeded balance), so the credit is counted;
+--   * grants: fn_credit_business_booking to no API role; create_shop_order to authenticated and service_role, as before.
 -- =============================================================================================
 
 -- A120 ------------------------------------------------------------------------------------------------------------------------

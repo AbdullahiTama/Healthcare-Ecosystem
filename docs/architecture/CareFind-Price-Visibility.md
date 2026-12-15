@@ -191,7 +191,7 @@ to change.
 ### Left open (CODE_AUDIT)
 
 - **A111:** the recommendations function fails on every call, so the strip never shows.
-- **A112:** checkout did not check the setting for an item already in a cart. Fixed in code 2026-12-15 by
+- **A112:** checkout did not check the setting for an item already in a cart. Fixed and applied live 2026-12-15 by
   `carefind_20270316_booking_credit_status_and_checkout_price_setting`: `create_shop_order` refuses the order
   (`SELLER_PRICES_HIDDEN`) and checkout tells the customer to contact the seller.
 - **A113:** personal sellers' "Ask for price" listings never appear.
