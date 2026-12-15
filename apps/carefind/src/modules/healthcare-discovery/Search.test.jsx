@@ -536,3 +536,46 @@ describe('Search: distances and location notices (Part C)', () => {
     expect(await screen.findByText(/Check that location \(GPS\) is on/)).toBeInTheDocument()
   })
 })
+
+describe('Search: request a product that was not found (Part E)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockSupabase.data.tables.businesses = []
+    mockSupabase.data.tables.promotions = []
+    mockSupabase.data.tables.products = []
+    mockSupabase.data.tables.search_logs = []
+    if (typeof sessionStorage !== 'undefined') sessionStorage.clear()
+    global.fetch = fetchMock
+  })
+  afterEach(() => { mockSupabase.supabase.rpc.mockImplementation(() => Promise.resolve({ data: null, error: null })) })
+
+  const renderSearch = (q) => render(
+    <MemoryRouter initialEntries={[`/search?tab=products&q=${encodeURIComponent(q)}`]}>
+      <Search />
+    </MemoryRouter>
+  )
+
+  it('offers the request when nothing is found, with the search as the product name', async () => {
+    renderSearch('Zinnat 500mg')
+    expect(await screen.findByText('No products found')).toBeInTheDocument()
+    expect(screen.getByText("Can't find this product?")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Request this product' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Request this product' })
+    expect(within(dialog).getByLabelText(/Product name/)).toHaveValue('Zinnat 500mg')
+  })
+
+  it('offers a quieter link after the results', async () => {
+    mockSupabase.data.tables.products = [
+      { id: 'p1', name: 'Paracetamol 500mg', price: 500, business_id: 'b1', list_on_carefind: true, businesses: { name: 'MediPlus Pharmacy', show_prices: true } },
+    ]
+    // The ranked search function is reported missing, so the repository's own ranked query (on the mocked table) runs.
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mockSupabase.supabase.rpc.mockImplementation((fn) => Promise.resolve(fn === 'search_carefind_products'
+      ? { data: null, error: { code: 'PGRST202', message: 'missing' } }
+      : { data: null, error: null }))
+    renderSearch('Paracetamol')
+    expect((await screen.findAllByText('Paracetamol 500mg')).length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Request it' })).toBeInTheDocument())
+    expect(screen.queryByText('No products found')).not.toBeInTheDocument()
+  })
+})

@@ -28,6 +28,7 @@ import FilterFAB from '../../components/FilterFAB.jsx'
 import ProductGrid from '../marketplace/ProductGrid.jsx'
 import ProductResultCard from './components/ProductResultCard.jsx'
 import FacilityCard from './components/FacilityCard.jsx'
+import ProductRequestForm, { ProductRequestPrompt } from '../product-requests/ProductRequestForm.jsx'
 import { useFeatured, useSearchResults } from '../../hooks/queries'
 import { healthcareRepository } from './repositories'
 import { replaceUrlParams } from '../../utils/urlParams.js'
@@ -83,6 +84,8 @@ function Search() {
   const [showRxOnly, setShowRxOnly] = useState(false)
   const [inStockOnly, setInStockOnly] = useState(true)
   const [sort, setSort] = useState('popular')
+  // "Request this product" (Part E): offered on the Products tab when a search finds nothing, and after the results.
+  const [requestOpen, setRequestOpen] = useState(false)
   // The Shop tab fetches its own catalogue (useSearchResults is disabled for it), so its categories come from Shop.
   const [shopCategories, setShopCategories] = useState(['all'])
 
@@ -505,7 +508,10 @@ function Search() {
 
         {/* Products tab — original CareFind healthcare product cards */}
         {!loading && tab === 'products' && products.length === 0 && (query.trim() || stateFilter) && (
-          <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>No products found</div><div style={{ fontSize: 12, color: theme.textMid }}>Try another name or state.</div></>} />
+          <>
+            <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>No products found</div><div style={{ fontSize: 12, color: theme.textMid }}>Try another name or state.</div></>} />
+            <ProductRequestPrompt onRequest={() => setRequestOpen(true)} />
+          </>
         )}
         {!loading && tab === 'products' && sortedProducts.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -518,8 +524,10 @@ function Search() {
                 onContact={recordContactLead}
               />
             ))}
+            <ProductRequestPrompt compact onRequest={() => setRequestOpen(true)} />
           </div>
         )}
+        {requestOpen && <ProductRequestForm show onClose={() => setRequestOpen(false)} searchQuery={searchQuery} user={user} />}
 
         {/* Businesses tab */}
         {!loading && tab === 'businesses' && sortedBusinesses.length === 0 && (

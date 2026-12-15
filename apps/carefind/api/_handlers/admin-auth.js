@@ -30,6 +30,9 @@ function sanitiseNameSearch(search) {
   return String(search == null ? '' : search).replace(/[^\p{L}\p{N} '\-@]/gu, '').trim().slice(0, 80)
 }
 
+// The statuses product_requests.status allows (carefind_20270312_product_requests.sql).
+const PRODUCT_REQUEST_STATUSES = ['new', 'in_progress', 'found', 'not_available', 'closed']
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isUuid = (v) => typeof v === 'string' && UUID_RE.test(v)
 
@@ -1531,6 +1534,76 @@ async function handleRequest(req, res) {
     return res.status(200).json({ data: data || [] })
   }
 
+  // ---- Product requests (docs/architecture/CareFind-Product-Requests.md) ----
+  // What shoppers asked for when a CareFind product search found nothing. Requests are kept: there is no delete
+  // action, and the database refuses one. The photo is in a private bucket and is reached through a link that expires
+  // in five minutes; each view and each status change is written to the audit log with the acting admin.
+  if (action === 'list_product_requests') {
+    const status = body.status == null || body.status === 'all' ? null : String(body.status)
+    if (status && !PRODUCT_REQUEST_STATUSES.includes(status)) return res.status(400).json({ error: 'Unknown status' })
+    const search = sanitiseNameSearch(body.search)
+    const { from, to } = pageParams(body, { defaultSize: 25, maxSize: 100 })
+    let query = supabase
+      .from('product_requests')
+      .select('id, product_name, details, search_query, requester_name, phone, email, location, photo_path, user_id, status, admin_note, handled_at, created_at, handler:admin_users(full_name)', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(from, to)
+    if (status) query = query.eq('status', status)
+    if (search) query = query.or(`product_name.ilike.%${search}%,requester_name.ilike.%${search}%,phone.ilike.%${search}%,email.ilike.%${search}%`)
+    const [listRes, newRes] = await Promise.all([
+      query,
+      supabase.from('product_requests').select('id', { count: 'exact', head: true }).eq('status', 'new'),
+    ])
+    if (listRes.error) return serviceFailure(listRes.error)
+    // The storage path is not sent: the page only needs to know a photo exists, and asks for a signed link to see it.
+    const data = (listRes.data || []).map(({ photo_path: photoPath, handler, ...row }) => ({
+      ...row,
+      has_photo: Boolean(photoPath),
+      handled_by_name: handler?.full_name || null,
+    }))
+    return res.status(200).json({ data, count: listRes.count ?? null, newCount: newRes.error ? null : (newRes.count || 0) })
+  }
+
+  if (action === 'product_request_photo_url') {
+    const { id } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
+    const { data: row, error: readError } = await supabase.from('product_requests').select('id, photo_path').eq('id', id).maybeSingle()
+    if (readError) return serviceFailure(readError)
+    if (!row) return res.status(404).json({ error: 'Request not found.' })
+    if (!row.photo_path) return res.status(404).json({ error: 'This request has no photo.' })
+    // The database only stores `<request id>/photo.<ext>`; check again so a stored value can never leave that folder.
+    if (!/^[0-9a-f-]{36}\/photo\.(jpg|png|webp)$/.test(row.photo_path) || !row.photo_path.startsWith(`${row.id}/`)) {
+      return res.status(400).json({ error: 'Stored photo path is not usable.' })
+    }
+    const { data: signed, error: signError } = await supabase.storage.from('product-request-photos').createSignedUrl(row.photo_path, 300)
+    if (signError) return serviceFailure(signError, 502)
+    await audit('product_request.view_photo', 'product_requests', id)
+    return res.status(200).json({ url: signed.signedUrl, expiresIn: 300 })
+  }
+
+  if (action === 'update_product_request') {
+    const { id } = body
+    if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
+    const status = String(body.status || '')
+    if (!PRODUCT_REQUEST_STATUSES.includes(status)) return res.status(400).json({ error: 'Choose a valid status.' })
+    if (body.note != null && typeof body.note !== 'string') return res.status(400).json({ error: 'The note must be text.' })
+    const note = body.note == null ? undefined : body.note.trim()
+    if (note && note.length > 2000) return res.status(400).json({ error: 'Keep the note under 2,000 characters.' })
+    const { data: before, error: readError } = await supabase.from('product_requests').select('id, status, admin_note').eq('id', id).maybeSingle()
+    if (readError) return serviceFailure(readError)
+    if (!before) return res.status(404).json({ error: 'Request not found.' })
+    const patch = { status, handled_by: admin.id, handled_at: new Date().toISOString() }
+    if (note !== undefined) patch.admin_note = note || null
+    const { data: saved, error: updateError } = await supabase.from('product_requests').update(patch).eq('id', id).select('id, status, admin_note, handled_at').maybeSingle()
+    if (updateError) return serviceFailure(updateError)
+    if (!saved) return res.status(404).json({ error: 'Request not found.' })
+    const audited = await audit('product_request.update', 'product_requests', id, {
+      before: { status: before.status, admin_note: before.admin_note },
+      after: { status: saved.status, admin_note: saved.admin_note },
+    })
+    return res.status(200).json({ data: saved, audited })
+  }
+
   // ---- Businesses ----
   // Search covers name and city; state and city filter independently and together; visibility and type are exact.
   // Soft-deleted businesses are excluded.
@@ -1593,6 +1666,7 @@ async function handleRequest(req, res) {
       ['businesses_total', 'businesses', () => head('businesses').is('deleted_at', null)],
       ['businesses_visible', 'businesses', () => head('businesses').is('deleted_at', null).eq('visible_on_carefind', true)],
       ['pending_claims', 'claims', () => head('business_claims').eq('status', 'pending')],
+      ['new_product_requests', 'product_requests', () => head('product_requests').eq('status', 'new')],
       ['posts_total', 'posts', () => head('posts')],
       ['pending_reports', 'reports', () => head('reports').eq('status', 'pending')],
       ['pending_news', 'news', () => head('news').eq('status', 'pending')],
