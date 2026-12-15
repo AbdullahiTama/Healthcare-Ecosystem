@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 120000 })
-const MIGRATION = readFileSync(fileURLToPath(new URL('../../../../../supabase/migrations/carefind_20270312_product_requests.sql', import.meta.url)), 'utf8')
+const migration = (name) => readFileSync(fileURLToPath(new URL(`../../../../../supabase/migrations/${name}`, import.meta.url)), 'utf8')
+const MIGRATIONS = ['carefind_20270312_product_requests.sql', 'carefind_20270313_product_requests_retention.sql'].map(migration)
 
 const IP = 'a'.repeat(64)
 const IP2 = 'b'.repeat(64)
@@ -49,6 +50,10 @@ beforeAll(async () => {
   await db.exec(`
     create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
     grant usage on schema public to anon, authenticated, service_role;
+    -- Supabase's default privileges: every new table and function is granted to all three API roles. The migrations
+    -- must take back what they do not intend; without this line the tests would pass on grants production never has.
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
     create schema auth; create table auth.users (id uuid primary key);
     grant usage on schema auth to service_role; grant references on auth.users to service_role;
     create table public.admin_users (id uuid primary key);
@@ -57,7 +62,7 @@ beforeAll(async () => {
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
     insert into auth.users values ('${USER}');
   `)
-  await db.exec(MIGRATION)
+  for (const sql of MIGRATIONS) await db.exec(sql)
 })
 
 beforeEach(async () => {
@@ -126,6 +131,19 @@ describe('retention and integrity', () => {
     const id = await submitCommitted()
     expect((await as('service_role', 'delete from product_requests where id = $1', [id])).error).toMatch(/permission denied/)
     expect((await as('postgres', 'delete from product_requests where id = $1', [id])).error).toMatch(/cannot be deleted/)
+  })
+
+  it('a request cannot be truncated away: the server holds no TRUNCATE privilege, and the owner is refused too', async () => {
+    await submitCommitted()
+    expect((await as('service_role', 'truncate product_requests')).error).toMatch(/permission denied/)
+    expect((await as('postgres', 'truncate product_requests')).error).toMatch(/cannot be deleted/)
+    expect((await db.query('select count(*)::int as n from product_requests')).rows[0].n).toBe(1)
+  })
+
+  it('the server holds exactly SELECT, INSERT and UPDATE', async () => {
+    const { rows } = await db.query(`select string_agg(privilege_type, ',' order by privilege_type) as p
+      from information_schema.role_table_grants where grantee = 'service_role' and table_name = 'product_requests'`)
+    expect(rows[0].p).toBe('INSERT,SELECT,UPDATE')
   })
 
   it('the follow-up can change; what the requester submitted cannot', async () => {

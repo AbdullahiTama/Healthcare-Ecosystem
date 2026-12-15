@@ -161,9 +161,29 @@ Built as planned. Where the build differs from the plan, or adds to it:
 | Form and service | `src/modules/product-requests/*.test.*` | 16 |
 | Products tab | `src/modules/healthcare-discovery/Search.test.jsx` | 2 added |
 
-### Release
+### Release (applied and probed live 2026-12-15)
 
-The migration `carefind_20270312_product_requests.sql` must be applied before the feature works in production. Until
-it is, `POST /api/product-request` answers 500 "Your request could not be sent" because `submit_product_request` does
-not exist. After applying it, the probe is: anon and authenticated cannot read the table; the bucket is private; a test
-request through the function succeeds and is then left as `closed` with a note, because requests cannot be deleted.
+- **Applied:** `carefind_20270312_product_requests` (version 20261215030235) and the follow-up
+  `carefind_20270313_product_requests_retention` (version 20261215030433).
+- **Why the follow-up:** the first live probe showed `service_role` holding DELETE and TRUNCATE on the table.
+  - Supabase's default privileges grant every table privilege to `service_role`, and 20270312 revoked only from the
+    browser roles.
+  - DELETE was still stopped by the row trigger, but TRUNCATE fires no row trigger.
+  - The follow-up revokes DELETE, TRUNCATE, REFERENCES and TRIGGER from `service_role`, and adds a BEFORE TRUNCATE
+    trigger that refuses everyone else.
+  - The PGlite fixture now applies Supabase's default privileges, so a migration that forgets to take them back fails
+    its tests. Checked: without the follow-up, 3 tests fail.
+- **Probe:** run as `service_role` in a transaction that was rolled back, so no row was left (table has 0 rows after).
+
+| Check | Result |
+| --- | --- |
+| RLS on, no policies; anon and authenticated: no read, insert or update, no submit function | yes |
+| `service_role` privileges | exactly INSERT, SELECT, UPDATE |
+| Bucket `product-request-photos` | private, 5 MB, JPEG/PNG/WebP, empty |
+| Submit through the function, input tidied, status `new` | yes |
+| Follow-up (status, note, handled_at) can change | yes |
+| Phone (a submitted field) changed | refused |
+| DELETE and TRUNCATE by `service_role` | permission denied |
+| 6th request from one network in an hour | refused (P0001) |
+| No phone or email | refused (22023) |
+| Security advisor | only "RLS enabled, no policy" (INFO, intended) |

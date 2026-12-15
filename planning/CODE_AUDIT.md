@@ -128,7 +128,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A113 | Low | CareFind personal listings | A personal seller who turns "Show price on listing" off saves the product with no price, and the public view leaves out every unpriced product that is not a prescription medicine, so the listing never appears. Live 2026-12-14: none of the 6 personal listings is affected | Open: owner decision, list "Ask for price" personal listings, or require a price |
 | A114 | Low | CareFind /business-discovery and /business-directory (orphaned routes) | Both screens read a table, `business_directory`, and a function, `search_nearby_businesses`, that do not exist live, so they can only fail. No CareFind screen links to them. `modules/business-directory/services/locationService.js` also keeps its own metre/kilometre formatter. Found 2026-12-14 during Part C | Open: owner decision, remove the routes and modules, or build them on `businesses` with the shared location rule (`src/lib/geo.js`) |
 | A115 | High | CareFind locations and distances (platform update item 12) | Distances were invented or wrong: 25 of 41 businesses had the registration placeholder (0, 0) as their location (about 800 km from Lagos for a Lagos pharmacy), 2 pharmacies were right in search and at sea in the shop (two coordinate pairs read differently), a product's own coordinates beat its business's, the user's position was cached for the whole session and never updated, failures were silent, and short distances showed in metres | **Closed 2026-12-14** (CareFind-Location-and-Distance.md): one location rule in `src/lib/geo.js` and the database (`valid_coordinates`), one shared position watcher with retry and movement updates, kilometres everywhere, a notice for every missing or approximate position, CareHub saves real locations only. Migration `carefind_20270209` (trigger, backfill, search precedence) **applied and probed live 2026-12-14** (version 20261214231802): no (0, 0) left, both pairs identical, search distances equal the saved locations |
-| A116 | Medium | CareFind product requests (platform update item 15) | A shopper whose product search found nothing had no way to say what they needed; 312 not-found searches were logged with no follow-up and no contact | **Built 2026-12-15** (CareFind-Product-Requests.md): "Request this product" on the Products tab (guest or signed in, optional photo that never blocks sending), kept in `product_requests` (no delete; submitted fields cannot be edited), private photo bucket, rate limits per network and per contact, admin section and dashboard count under the new `product_requests` permission, every photo view and status change audited. **Migration `carefind_20270312` not yet applied live** |
+| A116 | Medium | CareFind product requests (platform update item 15) | A shopper whose product search found nothing had no way to say what they needed; 312 not-found searches were logged with no follow-up and no contact | **Built 2026-12-15** (CareFind-Product-Requests.md): "Request this product" on the Products tab (guest or signed in, optional photo that never blocks sending), kept in `product_requests` (no delete; submitted fields cannot be edited), private photo bucket, rate limits per network and per contact, admin section and dashboard count under the new `product_requests` permission, every photo view and status change audited. Migrations `carefind_20270312` and `carefind_20270313` (retention: no DELETE or TRUNCATE for the server key) **applied and probed live 2026-12-15** |
 
 ## 2. Items
 
@@ -1170,11 +1170,11 @@ live 2026-12-14 (results in that document).
 See the summary rows. All three are outside Part B's scope and none exposes a hidden price today: A111's function
 never returns, A112 needs a cart filled before the setting changed, and A113 affects no live listing.
 
-### A116. CareFind product requests (Medium) — built 2026-12-15, release pending
+### A116. CareFind product requests (Medium) — closed 2026-12-15
 
 Platform update Part E (item 15). Plan, security notes and the build are in
-[CareFind-Product-Requests.md](../docs/architecture/CareFind-Product-Requests.md). Open until the migration
-`carefind_20270312_product_requests.sql` is applied live with the owner's go-ahead and probed.
+[CareFind-Product-Requests.md](../docs/architecture/CareFind-Product-Requests.md). Both migrations applied with the
+owner's go-ahead and probed live 2026-12-15 (results in that document).
 
 ### A115. CareFind locations and distances (High) — closed 2026-12-14
 
