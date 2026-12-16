@@ -1,6 +1,6 @@
 # Core tables baseline: businesses, staff, roles
 
-Status: migration written and tested 2026-12-16; **not yet applied** (applying it changes nothing in production).
+Status: applied to production 2026-12-16 (version 20261216213002); it changed nothing there, as the probe confirmed.
 Audit item: A128 in [planning/CODE_AUDIT.md](../../planning/CODE_AUDIT.md). Follows A121
 ([CAREHUB_SALES_PERMISSION_MODEL.md](CAREHUB_SALES_PERMISSION_MODEL.md)).
 
@@ -99,6 +99,7 @@ Moving it onto this baseline is possible but would touch all 30 database scripts
 
 ## Applying
 
-No pre-check is needed beyond the probe: read the column, constraint and index lists and the two RLS flags of the
-three tables before and after; they must be identical. Rollback: nothing in production. On an empty database:
+Applied 2026-12-16 as version 20261216213002. Probe: one md5 over the three tables' columns, constraints (with OIDs
+and validation state), indexes (with OIDs), RLS flags, ACLs, policies and triggers, and one md5 per table over every
+row, were taken before and after: all identical. Rollback: nothing in production. On an empty database:
 `DROP TABLE public.staff, public.roles, public.businesses`.

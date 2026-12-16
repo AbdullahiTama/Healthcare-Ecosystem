@@ -5,8 +5,9 @@
 -- Docs:  docs/architecture/Core-Tables-Baseline.md
 -- Tests: scripts/db-tests/coreTablesBaseline.pglite.mjs (PGlite)
 --
--- Status: NOT YET APPLIED. Applying it to production changes nothing (every statement is IF NOT EXISTS, or sets a
--- flag that is already set); see PROBE.
+-- Status: APPLIED 2026-12-16 (version 20261216213002), owner's go-ahead. Probe: one fingerprint over the three tables'
+-- columns, constraints (with OIDs and validation state), indexes (with OIDs), RLS flags, ACLs, policies and triggers,
+-- and one per table over every row, were identical before and after applying. No change in production, as intended.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY
