@@ -34,7 +34,7 @@ export function mergeInventoryStatus(products, listings) {
       ecommerce: e || null,
       status,
       isActive: e?.status === 'Active' && !(e.is_restricted) && (p.stock ?? 0) > 0,
-      // where the listing is published (carehub_20270314): carefind, website, both or none
+      // where the listing is published (carehub_20270325): carefind, website, both or none
       publication: e && !e.is_restricted ? publicationOf(e) : 'none',
     }
   })
@@ -378,7 +378,7 @@ export function createEcommerceRepository({ request = sbFetch, upload = null } =
     })
   }
 
-  // The one publication control (carehub_20270314): carefind, website, both or none. The database checks who may
+  // The one publication control (carehub_20270325): carefind, website, both or none. The database checks who may
   // publish, the store's approval and the listing's completeness, and records the change; stock, images and sales are
   // never touched. Resolves to { channels, status, publish_website, warnings }.
   async function setPublication(listingId, channels, reason = null) {

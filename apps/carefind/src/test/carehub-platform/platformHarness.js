@@ -1,6 +1,7 @@
-// Shared PGlite harness for the CareHub platform programme (carehub_20270314 → carehub_20270320): product publication,
+// Shared PGlite harness for the CareHub platform programme (carehub_20270325 → carehub_20270331): product publication,
 // business websites, website commerce, employees, attendance and HRM. It builds the live shapes those migrations were
-// written against (read from the repository's migrations and the existing harnesses, 2026-12-15), the people of the
+// written against (read from the repository's migrations and the existing harnesses, 2026-12-15; show_prices,
+// invited_by_email and the live roles guard added 2026-12-16 after carehub_20270316–20270324), the people of the
 // scenarios, and the helpers that run SQL as one of them.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
@@ -78,9 +79,9 @@ export async function startDatabase(migrations = []) {
     create table businesses (id uuid primary key, name text, email text, owner_name text, business_type text default 'pharmacy',
       phone text, whatsapp text, address text, city text, state text, logo_url text, hours text, lat double precision, lng double precision,
       parent_business_id uuid, branch_depth_limit integer default 3, is_platform_admin boolean default false, visible_on_carefind boolean default true,
-      created_at timestamptz default now());
+      show_prices boolean default true, created_at timestamptz default now());
     create table staff (id uuid primary key default gen_random_uuid(), business_id uuid, full_name text, email text, phone text, role text,
-      status text default 'active', auth_user_id uuid, owns_login boolean default false, created_at timestamp default now());
+      status text default 'active', auth_user_id uuid, owns_login boolean default false, invited_by_email text, created_at timestamp default now());
     create table roles (id uuid primary key default gen_random_uuid(), business_id uuid, name text, permissions jsonb default '{}', created_at timestamptz default now());
 
     insert into businesses (id, name, email, owner_name, phone, address, city, state) values
@@ -207,6 +208,9 @@ export async function startDatabase(migrations = []) {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
   `)
+  // The live guard on roles and its owner-level helpers (captured unchanged in carehub_20270322): every database these
+  // migrations meet has them.
+  await db.exec(migration('carehub_20270322_roles_guard_capture.sql'))
   for (const m of migrations) await db.exec(m)
 
   const claims = (email) => JSON.stringify({ sub: UID[email], email, role: 'authenticated' })

@@ -48,7 +48,7 @@ export const ROLES = {
     canViewSettings: true,
     canManageRepLedger: true,
     canViewRepLedger: true,
-    // CareHub platform programme (carehub_20270314 → carehub_20270320). The database reads each of these from a custom
+    // CareHub platform programme (carehub_20270325 → carehub_20270331). The database reads each of these from a custom
     // role's permissions; the Owner holds them all.
     ...Object.fromEntries(PLATFORM_FLAGS.map((k) => [k, true])),
     label: 'Owner (full access)',
@@ -438,9 +438,9 @@ export const MODULES = {
   'adr-reports': { label: 'Pharmacovigilance (ADR)', icon: AlertTriangle, types: ALL_TYPES, section: 'intelligence', path: '/dashboard/reports/adr' },
   'pv-tracker': { label: 'PV Tracker', icon: Factory, types: ENTERPRISE_TYPES, section: 'intelligence', path: '/dashboard/reports/pv-tracker' },
   ecommerce: { label: 'Online Store', icon: Store, types: ALL_TYPES, section: 'ecosystem' },
-  // The business's own public website (carehub_20270315): decided by the "Manage website" switch, not a nav entry.
+  // The business's own public website (carehub_20270326): decided by the "Manage website" switch, not a nav entry.
   website: { label: 'Website', icon: Globe, types: ALL_TYPES, section: 'ecosystem', access: 'website' },
-  // Human resources (carehub_20270317 → carehub_20270320). Each page is decided by the HR switches (accessAllows); the
+  // Human resources (carehub_20270328 → carehub_20270331). Each page is decided by the HR switches (accessAllows); the
   // database decides again for every record (hr_can).
   hr: { label: 'Human Resources', icon: IdCard, types: ALL_TYPES, section: 'people', access: 'hr' },
   attendance: { label: 'Attendance', icon: Clock, types: ALL_TYPES, section: 'people', access: 'attendance' },

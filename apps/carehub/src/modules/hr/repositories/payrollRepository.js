@@ -1,6 +1,6 @@
 import { sbFetch } from '../../../services/supabase'
 
-// ── Payroll repository (carehub_20270320_hr_advanced.sql) ────────────────────────────────────────────────────────────
+// ── Payroll repository (carehub_20270331_hr_advanced.sql) ────────────────────────────────────────────────────────────
 // Every payroll table is readable only with canManagePayroll (row level security). Pay versions, adjustments,
 // calculation, approval, payment records and cancellation are SECURITY DEFINER functions that check the caller,
 // enforce separation of duties and write the payroll audit trail. Payroll here records and calculates; it does not

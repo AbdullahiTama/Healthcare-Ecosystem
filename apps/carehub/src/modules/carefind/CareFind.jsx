@@ -77,7 +77,7 @@ export default function CareFind({ brand, products, setProducts, loadProducts })
       <Card>
         <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}` }}>
           <div style={{ fontWeight: '800', fontSize: '15px', color: navy }}>Manage product visibility</div>
-          {/* carehub_20270314: hiding a product here also takes it off the CareFind Shop; where a product is sold
+          {/* carehub_20270325: hiding a product here also takes it off the CareFind Shop; where a product is sold
               (CareFind, your website, both or neither) is chosen in Online Store. */}
           <div style={{ fontSize: '11px', color: gray500, marginTop: '3px' }}>Hiding a product here also takes it off the CareFind Shop. Choose where each product is sold (CareFind, your website, both or neither) in Online Store.</div>
         </div>

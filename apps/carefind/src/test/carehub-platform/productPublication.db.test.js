@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carehub_20270314_product_publication on PGlite: one publication control with exactly four states (CareFind,
+// carehub_20270325_product_publication on PGlite: one publication control with exactly four states (CareFind,
 // business website, both, neither) on the existing online-store listing; who may use it; completeness; the audit
 // trail; and that a publication change never touches stock, images, the product or its listing.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
@@ -12,7 +12,7 @@ vi.setConfig({ testTimeout: 60000, hookTimeout: 120000 })
 
 let h
 beforeAll(async () => {
-  h = await startDatabase([migration('carehub_20270314_product_publication.sql')])
+  h = await startDatabase([migration('carehub_20270325_product_publication.sql')])
 })
 
 const publish = (listing, channels, reason = null) =>

@@ -140,7 +140,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A125 | Medium | Inventory movement history (item 5) | The stock ledger existed but no screen showed it per product; direct stock edits left no trace | **Applied and probed live 2026-12-16** (`20261216150533`), app on `main`. Close after the Owner checks one product's history. [CAREHUB_PRODUCT_MOVEMENT_HISTORY.md](../docs/architecture/CAREHUB_PRODUCT_MOVEMENT_HISTORY.md) |
 | A126 | Medium | Financial Reports period (item 6) | Only today, this week, a month, this year or all time (no specific day, past year or custom range); expenses read in full and filtered in the browser | **Released on `main` 2026-12-16 (app only)**: day, month, year, custom range, validated, half-open Lagos bounds sent to every query. Close after the Owner checks a past day. [CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md](../docs/architecture/CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md) |
 | A128 | Medium | Core tables `businesses`, `staff`, `roles` not in any migration | Created in the dashboard before `supabase/migrations/` existed: 30 of 55 `businesses` columns, 16 of 17 `staff` columns, all 5 `roles` columns, their keys and five indexes existed only in production. Also only in production: the trigger `guard_staff_writes` on `staff` (its CREATE TRIGGER only in a retired draft) and two read policies; `anon` holds every table privilege, TRUNCATE included, on `staff` and `roles`. Found 2026-12-16 | Tables captured 2026-12-16: `carehub_20260727_baseline_businesses_staff_roles` (203 PGlite checks against production values), applied as version 20261216213002 with no change in production. Access rules captured 2026-12-16: `carehub_20270323_staff_business_access_capture` (trigger `guard_staff_writes`, `staff_email_conflict`, `is_platform_admin`, five policies; 44 PGlite checks), applied as version 20261216214557 with no change in production. Anon grants narrowed in `carehub_20270324_core_tables_anon_grants` (52 PGlite checks), applied as version 20261216215621. Open: C21's `create_staff_invitation` is still only in production; authenticated's TRUNCATE/REFERENCES/TRIGGER/MAINTAIN on the three tables. [Core-Tables-Baseline.md](../docs/architecture/Core-Tables-Baseline.md) |
-| A129 | Medium | Platform programme (publication, websites, website orders, HR, attendance, payroll) | Built and tested 2026-12-16; seven migrations `carehub_20270314`–`carehub_20270320` are **not applied**. Until they are, the new screens show "Not switched on yet" and the Online Store publication control, website builder, HR, Attendance and My HR do nothing. Owner deployment steps listed in the item | Open: owner (apply, cron, domains, deploy; blocked for CareFind by A48) |
+| A129 | Medium | Platform programme (publication, websites, website orders, HR, attendance, payroll) | Built and tested 2026-12-16; seven migrations `carehub_20270325`–`carehub_20270331` are **not applied**. Until they are, the new screens show "Not switched on yet" and the Online Store publication control, website builder, HR, Attendance and My HR do nothing. Owner deployment steps listed in the item | Open: owner (apply, cron, domains, deploy; blocked for CareFind by A48) |
 | A130 | Low | Tests (clock-dependent) | Four existing tests depend on the time of day; none of them is in code this programme changed. CareFind `hospitalContinuity.db.test.js` (arrival, 23:30–00:00 Lagos); CareHub `utils.test.js` "returns today" (00:00–01:00 Lagos), `CareCoordination.test.jsx` arrival (the runner's last hour of its day; 23:00–00:00 UTC in CI) and `OwnerActivity.test.jsx` money records (shortly after Lagos midnight). All pass with the clock at 12:00 Lagos. Verified 2026-12-16 | Open: fix the tests, not the code |
 
 ## 2. Items
@@ -1293,8 +1293,8 @@ each migration's Status line.
 ### A129. Platform programme: seven migrations to apply, and the deployment steps (Medium, owner) — open
 
 **What.** Parts A–C of the CareHub platform programme (2026-12-16) are built and tested but not live:
-`carehub_20270314_product_publication`, `_20270315_business_websites`, `_20270316_website_commerce`,
-`_20270317_hr_employees`, `_20270318_hr_attendance`, `_20270319_hr_core`, `_20270320_hr_advanced`.
+`carehub_20270325_product_publication`, `_20270326_business_websites`, `_20270327_website_commerce`,
+`_20270328_hr_employees`, `_20270329_hr_attendance`, `_20270330_hr_core`, `_20270331_hr_advanced`.
 
 **Evidence.**
 - Every header says `Status: NOT APPLIED`.
@@ -1302,13 +1302,20 @@ each migration's Status line.
 - The CareHub and CareFind suites pass (2026-12-16), except the four clock-dependent tests in A130.
 
 **Steps (owner; an agent must not run them against production).**
-1. Apply the seven, in order, to staging, then to production. Update each Status line with the evidence.
+1. Apply the seven, in order, to staging, then to production, after the live `carehub_20270322`–`20270324`. `carehub_20270328` refuses to run without `is_staff_owner_level` (`carehub_20270322`). Update each Status line with the evidence.
 2. Schedule `hr_apply_due_assignments()` and `hr_send_due_reminders()` daily.
 3. Set `VITE_WEBSITE_BASE_DOMAIN` / `WEBSITE_BASE_DOMAIN` (and optionally `VITE_WEBSITE_CUSTOM_DOMAINS`) on Vercel.
 4. For subdomains, add a wildcard DNS record and Vercel domain.
 5. For each custom domain, add it to Vercel and to the Supabase Auth redirect URLs.
 6. Give roles the new switches in Staff → Roles. Nobody but the owner has them by default.
 7. Deploy CareHub and CareFind. CareFind's deploy is blocked by A48.
+
+**Owner decision to confirm.** "Show product prices on CareFind" (`businesses.show_prices`, A112) refuses CareFind orders, as live, but not website orders. See Product-Publication-and-Business-Websites.md §3.
+
+**Merged with main (2026-12-16).**
+- The migrations were renumbered from `20270314`–`20270320` so they sort after everything already live.
+- `shop_create_order_core` carries the live A112 check.
+- New owner-only guard on the pay and HR-administration switches (HR-and-Attendance.md §2).
 
 **Known limits.**
 - Clocking terminals are an integration boundary only (`attendance_ingest_device_event`, service role): a vendor integration is still to be built.

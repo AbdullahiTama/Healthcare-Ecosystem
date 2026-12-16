@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carehub_20270320_hr_advanced on PGlite: pay kept to payroll holders, versioned pay, payroll figures from attendance,
+// carehub_20270331_hr_advanced on PGlite: pay kept to payroll holders, versioned pay, payroll figures from attendance,
 // overtime and leave (no tax or statutory calculation: only the business's own components), a second person to approve,
 // locked approved payrolls, payslips for the employee alone; performance reviews, training records, recognition and
 // warnings, self-service changes, reminders that are sent once, and reports that check their own permission.
@@ -30,8 +30,8 @@ const asService = async (sql) => {
 }
 
 beforeAll(async () => {
-  h = await startDatabase(['carehub_20270317_hr_employees.sql', 'carehub_20270318_hr_attendance.sql', 'carehub_20270319_hr_core.sql',
-    'carehub_20270320_hr_advanced.sql'].map(migration))
+  h = await startDatabase(['carehub_20270328_hr_employees.sql', 'carehub_20270329_hr_attendance.sql', 'carehub_20270330_hr_core.sql',
+    'carehub_20270331_hr_advanced.sql'].map(migration))
   // "Store Lead" is a second payroll holder (for separation of duties) and approves ordinary leave
   await h.all(`update roles set permissions = permissions || '{"canManagePayroll": true, "canApproveLeave": true}' where name = 'Store Lead'`)
   E.bisi = (await h.as(HR, ins(BIZ, 'Bisi', 'Cashier')))[0].id

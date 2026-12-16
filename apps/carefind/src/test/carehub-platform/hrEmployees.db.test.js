@@ -1,8 +1,8 @@
 // @vitest-environment node
-// carehub_20270317_hr_employees on PGlite: who may see and change employee records (an explicit role switch, never a
+// carehub_20270328_hr_employees on PGlite: who may see and change employee records (an explicit role switch, never a
 // preset Manager or a platform admin), branch isolation, the job history with effective dates, transfers, the login link,
 // personal details and confidential documents, the append-only audit, and that nothing is ever deleted.
-import { describe, it, expect, beforeAll, vi } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import {
   startDatabase, migration, json, q, BIZ, BRANCH, OTHER, OWNER, MANAGER, PUBLISHER, HR, PAYROLL, CASHIER, NURSE,
   BRANCH_STAFF, STRANGER, ADMIN, STAFF_ID,
@@ -10,7 +10,7 @@ import {
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 120000 })
 
-export const HR_MIGRATIONS = ['carehub_20270317_hr_employees.sql']
+export const HR_MIGRATIONS = ['carehub_20270328_hr_employees.sql']
 
 let h
 const E = {} // employee ids by name
@@ -251,6 +251,65 @@ describe('structure and settings', () => {
     expect((await h.as(PAYROLL, `select hr_can('${BIZ}', 'canManagePayroll') ok`))[0].ok).toBe(false)
     await h.db.exec(`update roles set permissions = permissions || '{"canManagePayroll": true}' where name = 'Payroll Officer'`)
     expect((await h.as(PAYROLL, `select hr_can('${BIZ}', 'canManagePayroll') ok`))[0].ok).toBe(true)
+  })
+})
+
+
+describe('who may hand out pay and HR administration', () => {
+  // Musa manages staff through a custom role (the live guards' own test, can_manage_staff_as) but is not the owner.
+  beforeAll(async () => {
+    await h.db.exec(`insert into roles (business_id, name, permissions) values ('${BIZ}', 'Team Lead', '{"nav":["staff"],"canManageStaff":true}');
+                     update staff set role = 'Team Lead' where email = '${MANAGER}'`)
+  })
+  afterAll(async () => {
+    await h.db.exec(`update staff set role = 'Manager' where email = '${MANAGER}'; delete from roles where name = 'Team Lead'`)
+  })
+  const OWNER_ONLY = /Only the business owner can/
+  const role = (name, perms) => `insert into roles (business_id, name, permissions) values ('${BIZ}', '${name}', '${JSON.stringify(perms)}')`
+  // As the server (the live create_staff_invitation runs with the service role): rolled back, returns the refusal or null.
+  const asServer = async (sql) => {
+    await h.db.exec('begin')
+    try { await h.db.query(sql); return null } catch (e) { return e.message } finally { await h.db.exec('rollback') }
+  }
+  const invite = (role, inviter) => `insert into staff (business_id, full_name, email, role, status, invited_by_email)
+    values ('${BIZ}', 'New Person', 'new@pharm.ng', '${role}', 'invited', ${inviter ? `'${inviter}'` : 'null'})`
+
+  it('a staff manager who is not the owner cannot create, change or delete a role with pay or HR administration', async () => {
+    expect((await h.scenario(MANAGER, role('Pay Clerk', { canManagePayroll: true }))).error).toMatch(OWNER_ONLY)
+    expect((await h.scenario(MANAGER, role('HR Clerk', { canAdministerHR: true }))).error).toMatch(OWNER_ONLY)
+    expect((await h.scenario(MANAGER, `update roles set permissions = permissions || '{"canAdministerHR": true}' where name = 'Store Lead'`)).error).toMatch(OWNER_ONLY)
+    // a role that already has one: not even renamed (staff hold roles by name) or deleted
+    expect((await h.scenario(MANAGER, `update roles set name = 'Cashier' where name = 'Payroll Officer'`)).error).toMatch(OWNER_ONLY)
+    expect((await h.scenario(MANAGER, `update roles set permissions = permissions - 'canManagePayroll' where name = 'Payroll Officer'`)).error).toMatch(OWNER_ONLY)
+    expect((await h.scenario(MANAGER, `delete from roles where name = 'HR Officer'`)).error).toMatch(OWNER_ONLY)
+  })
+
+  it('the same staff manager still hands out every other switch, as the live guard allows', async () => {
+    const r = await h.scenario(MANAGER, role('Leave Desk', { canApproveLeave: true, canManageEmployees: true, canManageAttendance: true }),
+      [`select count(*)::int n from roles where name = 'Leave Desk'`])
+    expect(r.error).toBeUndefined()
+    expect(r.seen[0][0].n).toBe(1)
+    // a switch that is anything but JSON true grants nothing (hr_can), so it is not guarded either
+    expect((await h.scenario(MANAGER, role('Odd', { canManagePayroll: 'yes' }))).error).toBeUndefined()
+  })
+
+  it('only the owner gives someone a role with pay or HR administration; taking it away is not restricted', async () => {
+    expect((await h.scenario(MANAGER, `update staff set role = 'Payroll Officer' where email = '${NURSE}'`)).error).toMatch(OWNER_ONLY)
+    expect((await h.scenario(MANAGER, `update staff set role = 'HR Officer' where email = '${NURSE}'`)).error).toMatch(OWNER_ONLY)
+    expect((await h.scenario(MANAGER, `update staff set role = 'Store Lead' where email = '${NURSE}'`)).error).toBeUndefined()
+    expect((await h.scenario(MANAGER, `update staff set role = 'Cashier' where email = '${PAYROLL}'`)).error).toBeUndefined()
+    const r = await h.scenario(OWNER, [role('Pay Clerk', { canManagePayroll: true }), `update staff set role = 'Payroll Officer' where email = '${NURSE}'`],
+      [`select role from staff where email = '${NURSE}'`])
+    expect(r.error).toBeUndefined()
+    expect(r.seen[0][0].role).toBe('Payroll Officer')
+  })
+
+  it('an invitation to such a role needs the owner as the inviter; server code without an inviter passes', async () => {
+    expect(await asServer(invite('Payroll Officer', MANAGER))).toMatch(OWNER_ONLY)
+    expect(await asServer(invite('HR Officer', MANAGER.toUpperCase()))).toMatch(OWNER_ONLY)
+    expect(await asServer(invite('Payroll Officer', OWNER))).toBeNull()
+    expect(await asServer(invite('Store Lead', MANAGER))).toBeNull()
+    expect(await asServer(invite('Payroll Officer', null))).toBeNull()
   })
 })
 

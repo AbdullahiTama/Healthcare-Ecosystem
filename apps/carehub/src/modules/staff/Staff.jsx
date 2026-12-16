@@ -147,7 +147,7 @@ function StaffTeam({ brand, role, perms }) {
     // (carehub_20270102_importer_operating_models). Importers and manufacturers only.
     ['canManageRepLedger', 'Manage representative accounts', 'Can record supplies, payments, returns, transfers and adjustments for representatives, approve returns and transfers, and reverse entries. The Owner can always do this.'],
     ['canViewRepLedger', 'View representative accounts', 'Can view every representative\'s statement and the consolidated summary, without recording anything.'],
-    // CareHub platform programme (carehub_20270314 → carehub_20270320). Each is read by the database, so the switch is
+    // CareHub platform programme (carehub_20270325 → carehub_20270331). Each is read by the database, so the switch is
     // what authorises the action. None is on for a preset role except self-service.
     ['canPublishProducts', 'Publish products', 'Can choose where each Online Store product is published: CareFind, the business website, both or neither. Stock and sales are never affected. The Owner can always do this.'],
     ['canManageWebsite', 'Manage website', 'Can edit, preview, publish and unpublish the business website and answer its enquiries and appointment requests. The Owner can always do this.'],

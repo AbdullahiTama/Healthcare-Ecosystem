@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carehub_20270318_hr_attendance on PGlite: setup permissions, clocking from a phone (server time, location verification,
+// carehub_20270329_hr_attendance on PGlite: setup permissions, clocking from a phone (server time, location verification,
 // impossible sequences refused, double taps harmless), the terminal integration boundary, events that can never be changed,
 // corrections with a second person's approval, and the day calculation (lateness, early departure, overtime, absence,
 // overnight shifts, exceptions that are shown, never filled in) in the business's time zone.
@@ -23,7 +23,7 @@ const at = (emp, type, local) =>
 const day = async (who, emp, d) => (await h.as(who, `select * from attendance_day_summary('${BIZ}', '${d}', '${d}', '${emp}')`))[0]
 
 beforeAll(async () => {
-  h = await startDatabase(['carehub_20270317_hr_employees.sql', 'carehub_20270318_hr_attendance.sql'].map(migration))
+  h = await startDatabase(['carehub_20270328_hr_employees.sql', 'carehub_20270329_hr_attendance.sql'].map(migration))
   E.bisi = (await h.as(HR, ins(BIZ, 'Bisi', 'Cashier')))[0].id
   E.ngozi = (await h.as(HR, ins(BIZ, 'Ngozi', 'Nurse')))[0].id
   E.musa = (await h.as(HR, ins(BIZ, 'Musa', 'Store Manager')))[0].id

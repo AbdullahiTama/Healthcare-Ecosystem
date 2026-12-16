@@ -8,7 +8,7 @@
 --   A product reaches the public through its online-store listing (ecommerce_products, one row per business and
 --   product, carrying the description, category, online price and the ordered images in ecommerce_product_images).
 --   The only channel was the CareFind Shop: status = 'Active' put the listing live there. The platform programme adds
---   a second channel, the business's own website (carehub_20270315), and the business must decide per product where it
+--   a second channel, the business's own website (carehub_20270326), and the business must decide per product where it
 --   is published without uploading the product twice or keeping a second catalogue.
 --
 -- FIX
@@ -42,7 +42,7 @@
 --
 -- SECURITY IMPLICATIONS
 --   * No read widens: the public read policy of ecommerce_products is unchanged (CareFind still sees only 'Active').
---     The website reads its catalogue through website_public_catalogue() (carehub_20270315), which returns only
+--     The website reads its catalogue through website_public_catalogue() (carehub_20270326), which returns only
 --     website-published, unrestricted, non-prescription listings and never cost, supplier or stock-ledger data.
 --   * set_product_publication is SECURITY DEFINER with a pinned search_path; EXECUTE for authenticated only. It refuses
 --     a listing outside the caller's businesses. product_publication_events has SELECT for the business's members and
@@ -59,7 +59,7 @@
 --                 public.products_carefind_visibility_publication(), public.product_publication_channels(text, boolean);
 --   DROP TABLE public.product_publication_events;
 --   ALTER TABLE public.ecommerce_products DROP COLUMN publish_website, DROP COLUMN publication_changed_at,
---     DROP COLUMN publication_changed_by;   -- only after carehub_20270315 is rolled back (it reads publish_website)
+--     DROP COLUMN publication_changed_by;   -- only after carehub_20270326 is rolled back (it reads publish_website)
 -- ─────────────────────────────────────────────────────────────────────────────
 
 -- 1. The website channel on the existing listing row ──────────────────────────
@@ -85,7 +85,7 @@ AS $$
   END
 $$;
 COMMENT ON FUNCTION public.product_publication_channels(text, boolean) IS
-  'The publication state of an online-store listing: carefind, website, both or none. carehub_20270314.';
+  'The publication state of an online-store listing: carefind, website, both or none. carehub_20270325.';
 GRANT EXECUTE ON FUNCTION public.product_publication_channels(text, boolean) TO anon, authenticated, service_role;
 
 -- 2. Audit trail ──────────────────────────────────────────────────────────────
@@ -142,7 +142,7 @@ AS $$
      )
 $$;
 COMMENT ON FUNCTION public.can_publish_products(uuid) IS
-  'The owner level, or an active staff member whose role grants canPublishProducts. carehub_20270314.';
+  'The owner level, or an active staff member whose role grants canPublishProducts. carehub_20270325.';
 REVOKE ALL ON FUNCTION public.can_publish_products(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.can_publish_products(uuid) TO authenticated, service_role;
 
@@ -328,6 +328,6 @@ BEGIN
 END;
 $$;
 COMMENT ON FUNCTION public.set_product_publication(uuid, text, text) IS
-  'The one publication control: carefind, website, both or none for an online-store listing. Checks permission, approval and completeness; never touches stock, images or sales; audited. carehub_20270314.';
+  'The one publication control: carefind, website, both or none for an online-store listing. Checks permission, approval and completeness; never touches stock, images or sales; audited. carehub_20270325.';
 REVOKE ALL ON FUNCTION public.set_product_publication(uuid, text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.set_product_publication(uuid, text, text) TO authenticated, service_role;

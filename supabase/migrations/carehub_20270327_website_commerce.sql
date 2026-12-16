@@ -1,5 +1,5 @@
--- carehub_20270316_website_commerce.sql
--- Status: NOT APPLIED. Apply after carehub_20270315_business_websites.sql. Not to be run against production by an agent.
+-- carehub_20270327_website_commerce.sql
+-- Status: NOT APPLIED. Apply after carehub_20270326_business_websites.sql. Not to be run against production by an agent.
 --
 -- WHAT
 --   Ordering from a business website (Part B, Stage 3) on the existing CareFind shop order aggregate, and the permission
@@ -7,7 +7,8 @@
 --   1. shop_orders.source_channel ('carefind' | 'business_website') and shop_orders.website_id: where an order came from.
 --      Existing orders are 'carefind'. Set only by the server when the order is created; never changed afterwards.
 --   2. shop_create_order_core(channel, website, ...): the one order-creation implementation (the body of create_shop_order
---      from carehub_20261225, unchanged except for the channel rules and the two new columns). Not callable by clients.
+--      as live, carefind_20270316: carehub_20261225 plus the A112 hidden-price refusal for CareFind orders; unchanged except
+--      for the channel rules and the two new columns). Not callable by clients.
 --        * create_shop_order(...)          same 20-argument signature and grants → core('carefind', NULL, ...): unchanged.
 --        * create_website_order(slug, ...) → core('business_website', <published site>, ...).
 --      Per-line eligibility by channel:
@@ -40,7 +41,8 @@
 --   commerce-orders permission cannot move orders; customers' own actions (cancel, confirm receipt) are unaffected.
 --
 -- ROLLBACK
---   Recreate create_shop_order from carehub_20261225_shop_order_stock_ledger.sql; DROP FUNCTION create_website_order,
+--   Recreate create_shop_order from carefind_20270316_booking_credit_status_and_checkout_price_setting.sql (the live body);
+--   DROP FUNCTION create_website_order,
 --   shop_create_order_core, website_cart_check, commerce_can_manage_orders; DROP TRIGGER shop_orders_channel_guard,
 --   shop_orders_vendor_permission; the two columns may stay (inert) or be dropped after confirming no website orders exist.
 
@@ -117,6 +119,12 @@ BEGIN
   END IF;
   IF NOT is_ecommerce_vendor_approved(p_vendor_business_id) THEN
     RAISE EXCEPTION 'Vendor not approved' USING ERRCODE='42501';
+  END IF;
+  -- A112 (carefind_20270316, live): with "Show product prices on CareFind" (businesses.show_prices) off, nothing of the
+  -- seller's can be bought on CareFind, including an item already in a cart. The setting is CareFind's (carefind_20270208);
+  -- a business website sells only what the business published to it (carehub_20270325), so it does not apply there.
+  IF p_channel = 'carefind' AND EXISTS (SELECT 1 FROM businesses WHERE id = p_vendor_business_id AND show_prices = false) THEN
+    RAISE EXCEPTION 'SELLER_PRICES_HIDDEN: this seller does not sell online at a shown price' USING ERRCODE='P0001';
   END IF;
   IF p_items IS NULL OR jsonb_array_length(p_items) = 0 THEN RAISE EXCEPTION 'Cart is empty'; END IF;
   IF p_pickup_station_id IS NOT NULL AND NOT EXISTS (

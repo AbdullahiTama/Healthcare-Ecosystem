@@ -1,8 +1,8 @@
--- carehub_20270318_hr_attendance.sql
--- Status: NOT APPLIED. Apply after carehub_20270317_hr_employees.sql. Not to be run against production by an agent.
+-- carehub_20270329_hr_attendance.sql
+-- Status: NOT APPLIED. Apply after carehub_20270328_hr_employees.sql. Not to be run against production by an agent.
 --
 -- WHAT
---   Time and attendance (Part C, Stage 5) on the employee records of carehub_20270317.
+--   Time and attendance (Part C, Stage 5) on the employee records of carehub_20270328.
 --   1. Setup: attendance_settings (per business: mobile clocking, location requirement, grace, overtime threshold, how
 --      long an open session may run before it counts as a missing clock-out), attendance_locations (work locations with
 --      a radius), attendance_shifts (start/end, overnight when the end is not after the start, unpaid break, grace,
@@ -23,8 +23,8 @@
 --      (present, incomplete, absent, on_leave, scheduled, off) and exceptions (missing_clock_out, missing_clock_in,
 --      duplicate_event, break_not_ended, orphan_break, unscheduled_work). Overnight shifts belong to the date they start.
 --      Nothing is filled in: a missing event stays missing until a correction is approved. The calculation itself is
---      attendance_day_rows (internal, no grant to the API), shared with payroll inputs (carehub_20270320).
---   5. businesses' time zone (carehub_20270317) is used for every date and display.
+--      attendance_day_rows (internal, no grant to the API), shared with payroll inputs (carehub_20270331).
+--   5. businesses' time zone (carehub_20270328) is used for every date and display.
 --
 -- WHY
 --   CareHub had field check-ins (staff_checkins: a location log for field visits) but no time and attendance. Those
@@ -37,7 +37,7 @@
 --   (hr_audit_events, scope 'attendance'). Positions are stored only when the employee clocks, never tracked.
 --
 -- ROLLBACK
---   DROP the functions and tables created here; hr_leave_on is replaced by carehub_20270319 (drop it with that one).
+--   DROP the functions and tables created here; hr_leave_on is replaced by carehub_20270330 (drop it with that one).
 
 -- ── 1. Setup ──────────────────────────────────────────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS public.attendance_settings (
@@ -300,7 +300,7 @@ DROP TRIGGER IF EXISTS attendance_roster_notify ON public.attendance_roster;
 CREATE TRIGGER attendance_roster_notify AFTER INSERT OR UPDATE ON public.attendance_roster FOR EACH ROW EXECUTE FUNCTION public.attendance_roster_notify();
 
 -- ── 4. Helpers ────────────────────────────────────────────────────────────────────────────────────────────────────
--- Replaced by carehub_20270319 (approved leave). Until then nobody is on leave.
+-- Replaced by carehub_20270330 (approved leave). Until then nobody is on leave.
 CREATE OR REPLACE FUNCTION public.hr_leave_on(p_employee uuid, p_date date) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$ SELECT false $$;
 
@@ -533,7 +533,7 @@ BEGIN
 END $$;
 
 -- ── 7. Calculation ────────────────────────────────────────────────────────────────────────────────────────────────
--- The calculation, without a permission check: internal (payroll reads it through carehub_20270320). The API reads it
+-- The calculation, without a permission check: internal (payroll reads it through carehub_20270331). The API reads it
 -- through attendance_day_summary below.
 CREATE OR REPLACE FUNCTION public.attendance_day_rows(p_business uuid, p_from date, p_to date, p_employee uuid DEFAULT NULL)
 RETURNS TABLE (employee_id uuid, employee_name text, department_id uuid, work_date date, shift_name text, scheduled_start timestamptz,

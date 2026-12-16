@@ -1,4 +1,4 @@
-// Product publication (carehub_20270314): where an online-store listing is published. One listing row serves every
+// Product publication (carehub_20270325): where an online-store listing is published. One listing row serves every
 // channel; the state is its CareFind status ('Active' = on the CareFind Shop) and its website flag, read here as exactly
 // one of four values. The database's set_product_publication() is the only writer; this module only reads and explains.
 

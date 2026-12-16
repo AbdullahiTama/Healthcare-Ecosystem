@@ -6,9 +6,9 @@ This document covers Parts A and B of the CareHub platform programme: one place 
 
 | Migration | What it adds |
 |---|---|
-| `carehub_20270314_product_publication.sql` | The publication state of a listing (CareFind, website, both, neither), `set_product_publication`, and the publication audit trail |
-| `carehub_20270315_business_websites.sql` | Templates, `business_websites` (a draft and a published snapshot), events, enquiries, the public read functions, and the `website-assets` bucket |
-| `carehub_20270316_website_commerce.sql` | `shop_orders.source_channel` and `website_id`, a shared order core, `create_website_order`, `website_cart_check`, and the commerce-orders permission |
+| `carehub_20270325_product_publication.sql` | The publication state of a listing (CareFind, website, both, neither), `set_product_publication`, and the publication audit trail |
+| `carehub_20270326_business_websites.sql` | Templates, `business_websites` (a draft and a published snapshot), events, enquiries, the public read functions, and the `website-assets` bucket |
+| `carehub_20270327_website_commerce.sql` | `shop_orders.source_channel` and `website_id`, a shared order core, `create_website_order`, `website_cart_check`, and the commerce-orders permission |
 
 Apply them in that order. Each has WHAT / WHY / SECURITY / ROLLBACK sections in its header.
 
@@ -119,6 +119,8 @@ A CareFind-only listing therefore cannot be bought through a website, and a webs
 
 **Fees and settlement** are the same for both channels.
 
+**"Show product prices on CareFind"** (`businesses.show_prices`, A112, `carefind_20270316`). When this is off, CareFind refuses the order (`SELLER_PRICES_HIDDEN`), as it does live. A payment reference that was already used still returns its order. The setting does not apply to the business's own website: it is labelled and documented as a CareFind control (`carefind_20270208`), and a product appears on the website only after the business publishes it there. This is an **owner decision to confirm**. If the setting should cover websites too, extend the condition in `shop_create_order_core` to both channels and hide prices in `website_public_catalogue`. That would stop the 3 businesses that hide prices on CareFind from selling on their websites.
+
 ## 4. Configuration
 
 | Variable | App | Purpose |
@@ -135,7 +137,7 @@ A CareFind-only listing therefore cannot be bought through a website, and a webs
 |---|---|
 | `apps/carefind/src/test/carehub-platform/productPublication.db.test.js` | Publication states, checks, permissions and audit (PostgreSQL via PGlite) |
 | `apps/carefind/src/test/carehub-platform/businessWebsites.db.test.js` | Drafts, publishing, public reads, enquiries and domains |
-| `apps/carefind/src/test/carehub-platform/websiteCommerce.db.test.js` | Channels, eligibility, idempotency, stock and the order permission |
+| `apps/carefind/src/test/carehub-platform/websiteCommerce.db.test.js` | Channels, eligibility, idempotency, stock, the hidden-price rule and the order permission |
 | `apps/carehub/src/modules/website/__tests__/`, `apps/carehub/src/modules/ecommerce/__tests__/publication.test.jsx`, `orderChannels.test.js` | CareHub screens and services |
 | `apps/carefind/src/modules/business-website/businessWebsite.test.jsx`, `shop/Checkout.website.test.jsx`, `api/_handlers/shop-payment.engine.test.js` | CareFind site, checkout and payment return |
 

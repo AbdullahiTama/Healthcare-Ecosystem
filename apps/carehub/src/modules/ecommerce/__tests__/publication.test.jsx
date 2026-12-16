@@ -8,7 +8,7 @@ import {
 } from '../services/publication'
 import { createEcommerceRepository, mergeInventoryStatus } from '../repositories'
 
-// Product publication (carehub_20270314): one listing, four states, one control. The database decides (tested on PGlite in
+// Product publication (carehub_20270325): one listing, four states, one control. The database decides (tested on PGlite in
 // apps/carefind/src/test/carehub-platform/productPublication.db.test.js); these cover what the screen reads and sends.
 
 describe('publication state', () => {

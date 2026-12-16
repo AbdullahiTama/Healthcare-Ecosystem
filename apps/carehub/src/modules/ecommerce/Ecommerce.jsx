@@ -346,7 +346,7 @@ export default function Ecommerce({ brand, role, perms, products, catalog }) {
     } catch (e) { showToast('Could not reorder', { type: 'error' }); loadInventory() }
   }
 
-  // The one publication control (carehub_20270314). The database refuses what is not allowed and says why.
+  // The one publication control (carehub_20270325). The database refuses what is not allowed and says why.
   async function handlePublish(channels, listing = selected?.ecommerce) {
     if (!listing?.id) throw new Error('Save the product details first.')
     const res = await ecommerceRepository.setPublication(listing.id, channels)

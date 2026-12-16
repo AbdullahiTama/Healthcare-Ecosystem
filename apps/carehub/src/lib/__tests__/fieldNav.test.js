@@ -10,7 +10,7 @@ const FIELD_TEAM = ['field-reports', 'field-map', 'field-customers', 'field-chec
 describe('the rep login', () => {
   // Facility Discovery joined the rep login with the operating models (spec 5.1: reps search facilities by location).
   // My HR is employee self-service (their own attendance, shifts, leave): every staff member has it unless their role
-  // turns it off (carehub_20270317).
+  // turns it off (carehub_20270328).
   it('an unrecognised, non-manager role at a manufacturer gets exactly Field, Facility Discovery, Orders, My HR, Messages', () => {
     expect(ids('Medical sales rep', 'manufacturer_importer')).toEqual(['activity', 'discovery', 'orders', 'my-hr', 'messages'])
   })

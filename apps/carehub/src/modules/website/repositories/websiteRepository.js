@@ -1,6 +1,6 @@
 import { sbFetch, sbUpload } from '../../../services/supabase'
 
-// ── Business website repository (carehub_20270315) ────────────────────────────
+// ── Business website repository (carehub_20270326) ────────────────────────────
 // Reads go through RLS (business members see their own website and history; enquiries only with
 // canManageWebsite). Every write is an RPC that checks website_can_manage on the server: the
 // business_websites row cannot be written directly, so hiding a button is never the only gate.

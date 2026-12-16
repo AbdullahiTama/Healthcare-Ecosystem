@@ -1,4 +1,4 @@
-// Public reads and enquiries for business websites (carehub_20270315 / _20270316). Every function here is a SECURITY
+// Public reads and enquiries for business websites (carehub_20270326 / _20270327). Every function here is a SECURITY
 // DEFINER RPC that serves only PUBLISHED sites and only website-published products, without cost, supplier or exact stock;
 // nothing is read from the tables directly, so the site can be served to signed-out visitors.
 import { supabase } from '../../config/supabaseClient'

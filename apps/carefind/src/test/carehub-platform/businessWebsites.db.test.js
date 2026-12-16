@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carehub_20270315_business_websites on PGlite: drafts, conflicts and publishing the previewed revision; who may manage a
+// carehub_20270326_business_websites on PGlite: drafts, conflicts and publishing the previewed revision; who may manage a
 // website; what the public sees (published content, website-published products from the central catalogue, never cost
 // or supplier data); enquiries with rate limits; custom domains served only once verified.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
@@ -20,8 +20,8 @@ const CONTENT = {
 let h
 beforeAll(async () => {
   h = await startDatabase([
-    migration('carehub_20270314_product_publication.sql'),
-    migration('carehub_20270315_business_websites.sql'),
+    migration('carehub_20270325_product_publication.sql'),
+    migration('carehub_20270326_business_websites.sql'),
   ])
   // the pharmacy's site, saved and published once; the catalogue: para on both channels, vitc website only
   await h.as(OWNER, `select save_website_draft('${BIZ}', 'pharmacy', 'kemi-pharmacy', ${json(CONTENT)}, null)`)

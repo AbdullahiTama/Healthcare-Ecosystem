@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carehub_20270319_hr_core on PGlite: leave (days worked out by the server from the schedule and the business's own
+// carehub_20270330_hr_core on PGlite: leave (days worked out by the server from the schedule and the business's own
 // holidays, overlaps refused, balances that cannot be overdrawn even by approving late, no self-approval, line managers
 // approve their own team), protected sickness absence, recruitment kept to recruiters, hiring into onboarding, onboarding
 // checklists, and leaving / rehiring without losing anything.
@@ -22,7 +22,7 @@ const notes = (staff, kind, about = '') =>
   `select title, body from staff_notifications where staff_id = '${staff}' and kind = '${kind}' and body like '%${about}%' order by created_at`
 
 beforeAll(async () => {
-  h = await startDatabase(['carehub_20270317_hr_employees.sql', 'carehub_20270318_hr_attendance.sql', 'carehub_20270319_hr_core.sql'].map(migration))
+  h = await startDatabase(['carehub_20270328_hr_employees.sql', 'carehub_20270329_hr_attendance.sql', 'carehub_20270330_hr_core.sql'].map(migration))
   // "Store Lead" also recruits and approves ordinary leave: no HR administration, no employee management
   await h.all(`update roles set permissions = permissions || '{"canManageRecruitment": true, "canApproveLeave": true}' where name = 'Store Lead'`)
   E.bisi = (await h.as(HR, ins('Bisi', 'Cashier')))[0].id

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carehub_20270316_website_commerce on PGlite: one order core, two channels. Website orders are recorded as such, sell only
+// carehub_20270327_website_commerce on PGlite: one order core, two channels. Website orders are recorded as such, sell only
 // what the website publishes, keep every shop rule (customer = caller, price, stock, idempotency); CareFind orders are
 // unchanged; staff need the online-orders permission to move orders; a role from before the switch keeps its access.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
@@ -17,9 +17,9 @@ let siteId
 beforeAll(async () => {
   h = await startDatabase([
     SHOP_SCHEMA,
-    migration('carehub_20270314_product_publication.sql'),
-    migration('carehub_20270315_business_websites.sql'),
-    migration('carehub_20270316_website_commerce.sql'),
+    migration('carehub_20270325_product_publication.sql'),
+    migration('carehub_20270326_business_websites.sql'),
+    migration('carehub_20270327_website_commerce.sql'),
   ])
   await h.as(OWNER, `select save_website_draft('${BIZ}', 'pharmacy', 'kemi-pharmacy', ${json(SITE)}, null)`)
   await h.as(OWNER, `select publish_website('${BIZ}', 1)`)
@@ -61,6 +61,24 @@ describe('website orders', () => {
   it('CareFind orders are unchanged and recorded as CareFind', async () => {
     const r = await h.scenario(CUSTOMER, order({ fn: 'create_shop_order' }), ['select source_channel, website_id from shop_orders'])
     expect(r.seen[0][0]).toEqual({ source_channel: 'carefind', website_id: null })
+  })
+
+  it('keeps CareFind\'s hidden-price rule (A112): with prices off, CareFind refuses the order and the website still sells', async () => {
+    await h.db.exec(`update businesses set show_prices = false where id = '${BIZ}'`)
+    try {
+      const refused = await h.scenario(CUSTOMER, order({ fn: 'create_shop_order' }), ['select count(*)::int n from shop_orders'])
+      expect(refused.error).toMatch(/SELLER_PRICES_HIDDEN/)
+      const site = await h.scenario(CUSTOMER, order(), ['select source_channel from shop_orders'])
+      expect(site.error).toBeUndefined()
+      expect(site.seen[0][0].source_channel).toBe('business_website')
+    } finally {
+      await h.db.exec(`update businesses set show_prices = true where id = '${BIZ}'`)
+    }
+    // a payment reference already used returns its order even after prices are hidden, as live (replay before the rule)
+    const replay = await h.scenario(CUSTOMER, [order({ fn: 'create_shop_order', ref: 'hidden-replay' }),
+      `update businesses set show_prices = false where id = '${BIZ}'`, order({ fn: 'create_shop_order', ref: 'hidden-replay' })])
+    expect(replay.error).toBeUndefined()
+    expect(replay.out[2][0].id).toBe(replay.out[0][0].id)
   })
 
   it('each channel sells only what is published to it', async () => {

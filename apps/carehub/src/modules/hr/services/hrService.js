@@ -1,6 +1,6 @@
 // HR, attendance and self-service: the pure rules the screens share (labels, formatting, what a role may see, form
 // checks, CSV columns). No network here: repositories talk to the database, which makes every decision that matters
-// (carehub_20270317 … _20270320). These helpers only decide what to show; hiding something is never the gate.
+// (carehub_20270328 … _20270331). These helpers only decide what to show; hiding something is never the gate.
 import { toCsv } from '../../../lib/carefindhubExports'
 
 // ── Capabilities (mirrors hr_can: the owner level, or a role flag set to true) ─────────────────────────────────────

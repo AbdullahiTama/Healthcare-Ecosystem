@@ -1,6 +1,6 @@
 import { sbFetch } from '../../../services/supabase'
 
-// ── Attendance repository (carehub_20270318_hr_attendance.sql) ───────────────────────────────────────────────────────
+// ── Attendance repository (carehub_20270329_hr_attendance.sql) ───────────────────────────────────────────────────────
 // Events are append-only for every API role: they are written by attendance_clock (the employee, at server time), by a
 // terminal integration (service role, never from the browser) and by an approved correction. The browser therefore
 // never inserts an event and never sends the time of a clocking; client_time is recorded for information only.

@@ -6,12 +6,12 @@ This is Part C of the CareHub platform programme: employee records, time and att
 
 | Migration | Stage | What it adds |
 |---|---|---|
-| `carehub_20270317_hr_employees.sql` | 4 | `businesses.timezone`, the permission helpers, departments and teams, employees, private details, job history, documents (private `hr-documents` bucket), the HR audit trail and notification helpers |
-| `carehub_20270318_hr_attendance.sql` | 5 | Attendance rules, workplaces, shifts, patterns, roster changes, terminals, clockings, corrections and the day calculation |
-| `carehub_20270319_hr_core.sql` | 6 | Recruitment, onboarding, exit and rehire, leave types, holidays, entitlements and requests |
-| `carehub_20270320_hr_advanced.sql` | 7 | Pay settings, pay items, pay, pay runs, adjustments, payslips; performance; training; formal records; change requests; reminders; reports |
+| `carehub_20270328_hr_employees.sql` | 4 | `businesses.timezone`, the permission helpers, departments and teams, employees, private details, job history, documents (private `hr-documents` bucket), the HR audit trail and notification helpers |
+| `carehub_20270329_hr_attendance.sql` | 5 | Attendance rules, workplaces, shifts, patterns, roster changes, terminals, clockings, corrections and the day calculation |
+| `carehub_20270330_hr_core.sql` | 6 | Recruitment, onboarding, exit and rehire, leave types, holidays, entitlements and requests |
+| `carehub_20270331_hr_advanced.sql` | 7 | Pay settings, pay items, pay, pay runs, adjustments, payslips; performance; training; formal records; change requests; reminders; reports |
 
-Apply them in order, after `carehub_20270316`. Each has WHAT / WHY / SECURITY / ROLLBACK sections in its header.
+Apply them in order, after `carehub_20270327`. Each has WHAT / WHY / SECURITY / ROLLBACK sections in its header.
 
 ## 1. Principles
 
@@ -52,6 +52,8 @@ HR access is always an explicit switch on a custom role. Preset roles (Manager, 
 | `canUseSelfService` | My HR (on unless switched off) | — |
 
 **Owner.** The owner level of a business holds every switch above. "Never implied" means only that another switch does not grant it.
+
+**Who may hand out pay and HR administration.** Only an owner-level person may create, change, rename or delete a role that grants `canManagePayroll` or `canAdministerHR`, or give such a role to someone, including through an invitation (checked against the inviter, `invited_by_email`). This is the rule the live guards (`guard_role_writes`, `guard_staff_writes`) apply to "Manage staff". Without it, a staff manager who is not the owner could pass pay or sickness details to a colleague. The database enforces it with `guard_role_hr_switches` (on `roles`) and `guard_staff_hr_roles` (on `staff`), next to the live guards rather than inside them. Taking such a role away is not restricted. In the app only the Owner sees role editing, so the guards close the direct-API path. Every other switch is handed out as before: any staff manager may grant it.
 
 **Line managers.** Line management is a relationship (`employees.manager_id`), not a switch. A line manager may:
 - see their reports' attendance;
@@ -196,7 +198,7 @@ Every screen has loading, empty, error and "not switched on yet" states. The las
 
 | Where | What |
 |---|---|
-| `apps/carefind/src/test/carehub-platform/hrEmployees.db.test.js` | Permissions, isolation, job changes, documents, audit |
+| `apps/carefind/src/test/carehub-platform/hrEmployees.db.test.js` | Permissions (including who may hand out pay and HR administration), isolation, job changes, documents, audit |
 | `…/hrAttendance.db.test.js` | Clocking, terminals, the day calculation (late, early, overtime, absence, overnight), corrections |
 | `…/hrCore.db.test.js` | Recruitment, onboarding, exit and rehire, leave (overlaps, balances, sickness privacy) |
 | `…/hrAdvanced.db.test.js` | Payroll (confidentiality, separation of duties, calculation inputs), performance, formal records, change requests, reports |
@@ -204,11 +206,11 @@ Every screen has loading, empty, error and "not switched on yet" states. The las
 | `apps/carehub/src/modules/attendance/__tests__/attendance.test.jsx` | Workplace time, corrections, timesheets, setup checks, repository, the Attendance page |
 | `apps/carehub/src/modules/my-hr/__tests__/myHr.test.jsx` | Who gets My HR, the unlinked state, clocking, the line-manager tab, profile changes |
 
-The database tests run on PGlite (PostgreSQL in WebAssembly) with every migration applied in order.
+The database tests run on PGlite (PostgreSQL in WebAssembly) with every migration applied in order, after the live roles guard (`carehub_20270322_roles_guard_capture`).
 
 ## 10. Deployment steps (not done)
 
-1. Apply `carehub_20270317` to `carehub_20270320`, in order, after `carehub_20270314` to `_16`, to staging and then to production. An agent must not do this.
+1. Apply `carehub_20270328` to `carehub_20270331`, in order, after `carehub_20270325` to `_27` and after the live `carehub_20270322_roles_guard_capture`, to staging and then to production. An agent must not do this.
 2. Schedule, with pg_cron or a Vercel cron calling a service-role endpoint:
    - `hr_apply_due_assignments()` daily, shortly after midnight Lagos time;
    - `hr_send_due_reminders()` daily.

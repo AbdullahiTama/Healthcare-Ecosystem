@@ -1,6 +1,6 @@
 import { sbFetch, sbUpload, sbSignUrl } from '../../../services/supabase'
 
-// ── HR repository (carehub_20270317, _20270319, _20270320) ───────────────────────────────────────────────────────
+// ── HR repository (carehub_20270328, _20270330, _20270331) ───────────────────────────────────────────────────────
 // Reads go through row level security: each person sees only what their role allows (HR administration, employee
 // managers, the line manager, the employee). Job changes, leave decisions, hiring, exits, reviews, formal actions and
 // change requests are SECURITY DEFINER functions that check the caller on the server and write the audit trail, so a

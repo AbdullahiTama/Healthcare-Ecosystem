@@ -1,5 +1,5 @@
--- carehub_20270319_hr_core.sql
--- Status: NOT APPLIED. Apply after carehub_20270318_hr_attendance.sql. Not to be run against production by an agent.
+-- carehub_20270330_hr_core.sql
+-- Status: NOT APPLIED. Apply after carehub_20270329_hr_attendance.sql. Not to be run against production by an agent.
 --
 -- WHAT
 --   Core HRM (Part C, Stage 6).
@@ -23,16 +23,16 @@
 --      the balance is always derived from approved requests, never stored.
 --      Sickness absence is protected: only the employee and HR administration see the request, its reason and its
 --      document, and only HR administration decides it. Others see "on leave" in attendance, never the type.
---   5. hr_leave_on (carehub_20270318) now reads approved leave, so attendance shows on_leave instead of absent.
+--   5. hr_leave_on (carehub_20270329) now reads approved leave, so attendance shows on_leave instead of absent.
 --
 -- SECURITY
---   RLS on every table, per business, through hr_can (carehub_20270317). Decisions run in SECURITY DEFINER RPCs that
+--   RLS on every table, per business, through hr_can (carehub_20270328). Decisions run in SECURITY DEFINER RPCs that
 --   check the approver, refuse self-approval (the owner level excepted) and require a reason to reject. Leave approval
 --   is canApproveLeave or the employee's own line manager (reporting line), so managers are not given blanket HR access.
 --   Every change is in hr_audit_events (scopes 'recruitment', 'leave', 'hr').
 --
 -- ROLLBACK
---   Recreate hr_leave_on from carehub_20270318; DROP TRIGGER employees_account_task, employees_on_exit ON employees;
+--   Recreate hr_leave_on from carehub_20270329; DROP TRIGGER employees_account_task, employees_on_exit ON employees;
 --   DROP the functions and tables created here; DROP the storage policies "hr recruitment: ...". Additive only: no
 --   existing table or column is changed.
 
@@ -392,7 +392,7 @@ BEGIN
 END $leave$;
 
 -- Working days between two dates for an employee: the days they are scheduled to work (Monday to Friday when they have
--- no schedule), less the business's holidays. Shared by leave and payroll (carehub_20270320).
+-- no schedule), less the business's holidays. Shared by leave and payroll (carehub_20270331).
 CREATE OR REPLACE FUNCTION public.hr_working_days(p_employee uuid, p_start date, p_end date) RETURNS integer
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_biz uuid; v_scheduled boolean; d date; v_n integer := 0;

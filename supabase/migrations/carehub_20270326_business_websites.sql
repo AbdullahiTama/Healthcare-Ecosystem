@@ -2,7 +2,7 @@
 -- Business websites: a branded public website per business, built from its CareHub account.
 -- 2026-12-15. Docs: docs/architecture/Product-Publication-and-Business-Websites.md
 -- Status: NOT APPLIED. Tested on PGlite: apps/carefind/src/test/carehub-platform/businessWebsites.db.test.js
--- Depends on carehub_20270314_product_publication (publish_website).
+-- Depends on carehub_20270325_product_publication (publish_website).
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHAT

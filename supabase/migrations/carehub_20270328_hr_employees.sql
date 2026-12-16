@@ -1,5 +1,5 @@
--- carehub_20270317_hr_employees.sql
--- Status: NOT APPLIED. Apply after carehub_20270316_website_commerce.sql. Not to be run against production by an agent.
+-- carehub_20270328_hr_employees.sql
+-- Status: NOT APPLIED. Apply after carehub_20270327_website_commerce.sql. Not to be run against production by an agent.
 --
 -- WHAT
 --   The employee foundation of CareHub HR (Part C, Stage 4).
@@ -12,6 +12,9 @@
 --                                      grant nothing: HR access is always an explicit role switch.
 --        hr_can_any(business)          any HR or attendance permission (may see the employee list).
 --        hr_my_employee_ids()          the caller's own employee record(s), through their active staff login.
+--      Who may hand them out: only an owner-level person may create, change or delete a role that grants pay
+--      (canManagePayroll) or HR administration (canAdministerHR), or give such a role to someone (guard_role_hr_switches on
+--      roles, guard_staff_hr_roles on staff, beside the live guards, which treat "Manage staff" the same way).
 --   3. Organisation structure: hr_departments (nestable), hr_teams.
 --   4. employees: one row per person employed by a business (a branch is its own business, as everywhere in CareHub).
 --      An employee may exist without a login; staff_id links an existing CareHub login (staff row) without copying any
@@ -20,7 +23,7 @@
 --      employee managers and the employee.
 --   5. employee_assignments: the job history (hire, transfer, role/department/manager change, suspension, reinstatement,
 --      activation, exit, rehire) with effective dates. Job fields on employees change only through hr_change_assignment
---      (and the lifecycle RPCs of carehub_20270319); a future-dated change waits until hr_apply_due_assignments runs.
+--      (and the lifecycle RPCs of carehub_20270330); a future-dated change waits until hr_apply_due_assignments runs.
 --   6. employee_documents + private storage bucket 'hr-documents': contracts, IDs, certificates, medical notes. Documents
 --      are archived, never deleted. Medical, disciplinary and payroll documents are always confidential (HR admin only).
 --   7. hr_audit_events: an append-only record of every change to HR rows (who, when, before and after), split by scope
@@ -37,9 +40,13 @@
 --   through the REST API (a guard trigger refuses API roles); they change through SECURITY DEFINER RPCs that check
 --   permissions and write history. Nothing is deletable by API roles. Personal details and confidential documents have
 --   their own, narrower policies. Storage objects are readable only when the caller can read the document row.
+--   A staff manager who is not the owner cannot reach pay or sickness details by handing those switches to a colleague:
+--   granting, changing or assigning them is owner-only, including through invitations (checked on invited_by_email).
+--   Needs is_staff_owner_level (carehub_20270322, live); the migration refuses to run without it.
 --
 -- ROLLBACK
---   DROP the functions and tables created here (no existing table references them); DROP the storage policies named
+--   DROP TRIGGER guard_role_hr_switches ON public.roles; DROP TRIGGER guard_staff_hr_roles ON public.staff (then their
+--   functions). DROP the functions and tables created here (no existing table references them); DROP the storage policies named
 --   "hr documents: ..." and the bucket 'hr-documents' after exporting its objects; businesses.timezone may stay (inert).
 
 -- ── 1. Business time zone ─────────────────────────────────────────────────────────────────────────────────────────
@@ -105,6 +112,84 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     WHERE s.status = 'active' AND lower(s.email) = lower(auth.email())
       AND r.permissions -> 'canUseSelfService' = 'false'::jsonb)
 $$;
+
+-- ── 2b. Who may hand out pay and HR administration ───────────────────────────────────────────────────────────────
+-- The live roles guard (guard_role_writes, captured in carehub_20270322) lets any staff manager grant every switch except
+-- "Manage staff", and the live staff guard (guard_staff_writes, carehub_20270314) lets them assign any role except one
+-- that manages staff. Pay (canManagePayroll) and HR administration (canAdministerHR: sickness absence, disciplinary
+-- records) are confidential, so the owner-only rule applies to them too: only an owner-level person (is_staff_owner_level,
+-- the live guards' own test) may create, change or delete a role that has or grants either, or give such a role to a
+-- staff member. Separate triggers, so the live guards are not redefined. A role switch counts only as JSON true, as
+-- hr_can reads it.
+DO $pre$
+BEGIN
+  IF to_regprocedure('public.is_staff_owner_level(text, uuid)') IS NULL THEN
+    RAISE EXCEPTION 'carehub_20270328_hr_employees: needs is_staff_owner_level (carehub_20270322_roles_guard_capture)';
+  END IF;
+END
+$pre$;
+
+CREATE OR REPLACE FUNCTION public.hr_role_is_confidential(p_permissions jsonb) RETURNS boolean
+LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
+  SELECT coalesce(p_permissions -> 'canManagePayroll' = 'true'::jsonb, false)
+      OR coalesce(p_permissions -> 'canAdministerHR' = 'true'::jsonb, false)
+$$;
+
+-- That business's custom role of that name grants pay or HR administration. Answers yes/no only.
+CREATE OR REPLACE FUNCTION public.hr_role_name_is_confidential(p_business uuid, p_role text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.roles r
+                  WHERE r.business_id = p_business AND r.name = p_role AND public.hr_role_is_confidential(r.permissions))
+$$;
+REVOKE ALL ON FUNCTION public.hr_role_name_is_confidential(uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.hr_role_name_is_confidential(uuid, text) TO authenticated, service_role;
+
+-- roles: API callers only (the service role and migrations pass, as in guard_role_writes).
+CREATE OR REPLACE FUNCTION public.guard_role_hr_switches() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  v_biz uuid := CASE WHEN TG_OP = 'INSERT' THEN NEW.business_id ELSE OLD.business_id END;
+BEGIN
+  IF current_user IN ('authenticated', 'anon')
+     AND ((TG_OP <> 'INSERT' AND public.hr_role_is_confidential(OLD.permissions))
+          OR (TG_OP <> 'DELETE' AND public.hr_role_is_confidential(NEW.permissions)))
+     AND NOT public.is_staff_owner_level(lower(coalesce(auth.email(), '')), v_biz) THEN
+    RAISE EXCEPTION 'Only the business owner can create, change or delete a role with payroll or HR administration access.'
+      USING ERRCODE = '42501';
+  END IF;
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS guard_role_hr_switches ON public.roles;
+CREATE TRIGGER guard_role_hr_switches BEFORE INSERT OR UPDATE OR DELETE ON public.roles
+  FOR EACH ROW EXECUTE FUNCTION public.guard_role_hr_switches();
+
+-- staff: an API caller changing someone's role, and any path that creates an invitation (the live create_staff_invitation
+-- runs with the service role and records the inviter in invited_by_email), may give a confidential role only when that
+-- person is owner-level. Taking such a role away is not restricted.
+CREATE OR REPLACE FUNCTION public.guard_staff_hr_roles() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  v_actor text;
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.role IS NOT DISTINCT FROM OLD.role THEN RETURN NEW; END IF;
+  IF NOT public.hr_role_name_is_confidential(NEW.business_id, NEW.role) THEN RETURN NEW; END IF;
+  IF current_user IN ('authenticated', 'anon') THEN
+    v_actor := lower(coalesce(auth.email(), ''));
+  ELSIF TG_OP = 'INSERT' AND nullif(btrim(NEW.invited_by_email), '') IS NOT NULL THEN
+    v_actor := lower(btrim(NEW.invited_by_email));
+  ELSE
+    RETURN NEW; -- server code acting for nobody in particular (the service role without an inviter, migrations)
+  END IF;
+  IF NOT public.is_staff_owner_level(v_actor, NEW.business_id) THEN
+    RAISE EXCEPTION 'Only the business owner can give someone a role with payroll or HR administration access.'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS guard_staff_hr_roles ON public.staff;
+CREATE TRIGGER guard_staff_hr_roles BEFORE INSERT OR UPDATE OF role ON public.staff
+  FOR EACH ROW EXECUTE FUNCTION public.guard_staff_hr_roles();
 
 -- ── 3. Organisation structure ─────────────────────────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS public.hr_departments (
@@ -300,7 +385,7 @@ BEGIN
     IF current_user IN ('authenticated', 'anon') THEN RAISE EXCEPTION 'Personal details are cleared, not deleted' USING ERRCODE = '42501'; END IF;
     RETURN OLD;
   END IF;
-  -- always the employee's own business (a transfer moves them; carehub_20270317 hr_apply_assignment)
+  -- always the employee's own business (a transfer moves them; carehub_20270328 hr_apply_assignment)
   SELECT business_id INTO NEW.business_id FROM public.employees WHERE id = NEW.employee_id;
   IF NEW.business_id IS NULL THEN RAISE EXCEPTION 'Employee not found' USING ERRCODE = 'P0002'; END IF;
   NEW.updated_at := now(); NEW.updated_by := auth.uid();
