@@ -5,7 +5,9 @@
 -- Docs:  docs/architecture/CAREHUB_SALES_PERMISSION_MODEL.md ("Who may hand out the switches: the live roles guard")
 -- Tests: scripts/db-tests/rolesGuard.pglite.mjs (PGlite), scripts/db-tests/salesPermissions.pglite.mjs
 --
--- Status: NOT YET APPLIED. Applying it changes nothing in production (see PROBE).
+-- Status: APPLIED 2026-12-16 (version 20261216152641), owner's go-ahead. Probe after applying: all six bodies' md5,
+-- security mode, volatility, search_path, owner and ACL identical to the values below; function and trigger OIDs
+-- unchanged (trigger 30466); trigger definition identical. No change in production, as intended.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY

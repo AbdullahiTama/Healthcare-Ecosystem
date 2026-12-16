@@ -75,8 +75,9 @@ Recreates, character for character, the production definitions of
 `role_grants_staff_management`, `can_manage_staff_as` and `guard_role_writes`, with
 the same settings (definer helpers, `search_path = public, pg_temp`), the same
 grants (helpers executable by `authenticated` and `service_role` only) and the same
-trigger. Applied to production it changes nothing; on a database rebuilt from the
-repository it installs the guard. It refuses to run, naming what is missing, if the
+trigger. Applied to production 2026-12-16 (version 20261216152641) it changed
+nothing, as the probe confirmed; on a database rebuilt from the repository it
+installs the guard. It refuses to run, naming what is missing, if the
 baseline `roles`, `staff` or `businesses` columns or `auth.email()` are absent
 (those tables predate the migrations folder).
 
