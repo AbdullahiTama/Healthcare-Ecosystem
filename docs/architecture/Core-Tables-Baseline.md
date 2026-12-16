@@ -67,6 +67,10 @@ tables were made (the file was written 2026-12-16).
 
 ## Access rules captured (`carehub_20270323_staff_business_access_capture`)
 
+Applied 2026-12-16 as version 20261216214557. Probe: one fingerprint over the five functions involved, all eight
+policies and sixteen triggers on the three tables (with OIDs), and the tables' RLS flags and grants, plus the staff
+rows, identical before and after.
+
 Compared on 2026-12-16 with every migration (function bodies by exact md5, or with line endings and comments
 ignored where production stores `\r\n`):
 

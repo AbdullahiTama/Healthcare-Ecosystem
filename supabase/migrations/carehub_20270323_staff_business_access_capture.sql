@@ -7,7 +7,10 @@
 -- Docs:  docs/architecture/Core-Tables-Baseline.md ("Access rules captured")
 -- Tests: scripts/db-tests/staffBusinessAccess.pglite.mjs (PGlite)
 --
--- Status: NOT YET APPLIED. Applying it changes nothing in production (see PROBE).
+-- Status: APPLIED 2026-12-16 (version 20261216214557), owner's go-ahead. Probe: one fingerprint over the five functions
+-- involved (OID, body md5, settings, ACL, owner, arguments), all eight policies and all sixteen triggers on
+-- businesses, staff and roles (OIDs and definitions), and the three tables' RLS flags and ACLs, plus the staff rows,
+-- identical before and after. No change in production, as intended.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY
