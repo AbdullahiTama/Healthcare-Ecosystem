@@ -6,7 +6,7 @@ import { theme } from '../../styles/theme'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { Button, Card, Inp } from '../../components/ui'
 import { AlertCircle, ArrowLeft, MailCheck } from 'lucide-react'
-import Logo from '../social-feed/Logo.jsx'
+import BrandLogo from '../../components/BrandLogo.jsx'
 import { TRUST_POINTS } from '../marketplace/trustPoints.js'
 
 // How long the resend control stays disabled after a click, so the
@@ -287,7 +287,7 @@ function Login() {
           </Link>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginTop: 8 }}>
             <div style={{ minWidth: 0 }}>
-              <Logo size={26} tone="dark" style={{ marginBottom: 16 }} />
+              <BrandLogo height={32} surface="plain" style={{ marginBottom: 16 }} />
               <h1 style={{ fontSize: 23, fontWeight: 900, margin: '0 0 4px 0', letterSpacing: '-0.02em', color: theme.navy }}>{title}</h1>
               <p style={{ fontSize: 13.5, color: theme.textMid, margin: 0 }}>{subtitle}</p>
             </div>
@@ -319,7 +319,7 @@ function Login() {
         padding: '40px 48px', display: 'flex', flexDirection: 'column', gap: 24,
         boxSizing: 'border-box',
       }}>
-        <Logo size={32} tone="dark" />
+        <BrandLogo height={40} surface="plain" />
 
         <div>
           <p style={{ margin: '0 0 8px 0', fontSize: 12, fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: theme.tealDeep }}>Healthcare marketplace</p>

@@ -87,6 +87,18 @@ describe('consultationRepository', () => {
     expect(rows[0].client_name).toBe('Ada')
   })
 
+  it('getRecommendedProductIds asks the database for the ids only, as strings, and copes with an empty or odd answer', async () => {
+    const calls = []
+    const answer = { value: [101, 'p2', null] }
+    const repo = createConsultationRepository({ request: async (path, init) => { calls.push([path, JSON.parse(init.body)]); return answer.value } })
+    expect(await repo.getRecommendedProductIds('client-1')).toEqual(['101', 'p2'])
+    expect(calls).toEqual([['rpc/consultation_recommended_product_ids', { p_client_id: 'client-1' }]])
+    answer.value = []
+    expect(await repo.getRecommendedProductIds('client-1')).toEqual([])
+    answer.value = null
+    expect(await repo.getRecommendedProductIds('client-1')).toEqual([])
+  })
+
   it('getLatest returns the most recent consultation for a client', async () => {
     const { repo } = build({
       consultation_forms: [

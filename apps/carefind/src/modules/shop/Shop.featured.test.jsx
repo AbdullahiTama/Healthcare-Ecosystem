@@ -8,7 +8,7 @@ const state = vi.hoisted(() => ({ count: 6 }))
 const makeRows = (n) => Array.from({ length: n }, (_, i) => ({
   id: `p${i}`, business_id: 'b1', ecommerce_price_kobo: 10000 + i, primary_image_url: null, prescription_required: false,
   active_at: '2026-01-01', ecommerce_category: 'cat',
-  products: { id: `p${i}`, name: `Product ${i}`, stock: 10, reorder_level: 2, sale_type: 'retail', category: 'brand' },
+  products: { id: `p${i}`, name: `Product ${i}`, price: 100, stock: 10, reorder_level: 2, sale_type: 'retail', category: 'brand' },
   businesses: { id: 'b1', name: 'MediPlus Pharmacy', business_type: 'pharmacy', logo_url: null, lat: 6.5, lng: 3.4 },
 }))
 
@@ -95,6 +95,6 @@ describe('Shop featured products', () => {
   it('shows how far each seller is when the buyer’s location is known', async () => {
     mount({ userCoords: { lat: 6.51, lng: 3.4 } })
     await ready()
-    expect(screen.getAllByText('Pharmacy • 1.1km away').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Pharmacy • 1.1 km away').length).toBeGreaterThan(0)
   })
 })

@@ -23,7 +23,7 @@ vi.mock('./repositories', async (orig) => {
   return { ...real, saleRepository: { ...real.saleRepository, create: h.saleCreate, update: vi.fn() } }
 })
 vi.mock('../debts/repositories', () => ({ debtRepository: { recordUnderpayment: h.recordUnderpayment } }))
-vi.mock('../consultation/repositories', () => ({ consultationRepository: { getLatest: vi.fn(async () => null) } }))
+vi.mock('../consultation/repositories', () => ({ consultationRepository: { getRecommendedProductIds: vi.fn(async () => []) } }))
 
 import POS from './POS.jsx'
 

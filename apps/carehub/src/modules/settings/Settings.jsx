@@ -12,6 +12,8 @@ import { fetchWithSession, SessionUnavailableError } from '../../lib/sessionFetc
 import { PLAN_LABELS, PLAN_MONTHLY_NAIRA, PLAN_YEARLY_NAIRA, PLAN_LIMITS, isPlanAllowedForBusinessType } from '../../lib/planLimits'
 import { theme } from '../../styles/theme'
 import { sbUpload } from '../../services/supabase'
+import { checkBusinessLocation, savedLocationText } from '../../lib/businessLocation'
+import { getCurrentPosition } from '../business-directory/services/location'
 import { Card, Loading, SectionHead, Inp, Sel, Textarea, Toggle, TealBtn, GhostBtn, useToast, Toast } from '../../components/ui'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, border, danger, success, warning, bg } = theme
@@ -24,6 +26,10 @@ export default function Settings({ brand, role, perms }) {
   const [loading, setLoading] = useState(true)
   const [savingSettings, setSavingSettings] = useState(false)
   const [savingBiz, setSavingBiz] = useState(false)
+  // Business location (Part C): an inline error, a fix from this device and its accuracy in metres.
+  const [locationError, setLocationError] = useState(null)
+  const [locationAccuracy, setLocationAccuracy] = useState(null)
+  const [locating, setLocating] = useState(false)
   const [uploading, setUploading] = useState(null)
   const [savingBooking, setSavingBooking] = useState(false)
   const [renewing, setRenewing] = useState(false)
@@ -57,10 +63,17 @@ export default function Settings({ brand, role, perms }) {
   // wallet top-up fix.
   // The plan's new expiry, from a renewal confirmed here or in Billing history.
   function applyNewExpiry(newExpiry) {
-    const newAuth = { ...auth, brand: { ...brand, plan_expires_at: newExpiry } }
+    updateBrand({ plan_expires_at: newExpiry })
+    setBillingReload(k => k + 1)
+  }
+
+  // Puts saved business fields on the signed-in business, in memory and in the stored session, so every screen (and
+  // this page when it is opened again) shows them at once. Without this, a saved setting such as "Show product prices
+  // on CareFind" read back as its old value until the next sign-in, and saving the form again reverted it.
+  function updateBrand(fields) {
+    const newAuth = { ...auth, brand: { ...brand, ...fields } }
     setAuth(newAuth)
     try { localStorage.setItem('carehub_auth', JSON.stringify(newAuth)) } catch (e) {}
-    setBillingReload(k => k + 1)
   }
 
   // Return from Paystack — verify server-side before showing the plan as
@@ -129,8 +142,8 @@ export default function Settings({ brand, role, perms }) {
         description: brand.description || '',
         visible_on_carefind: brand.visible_on_carefind !== false,
         show_prices: brand.show_prices !== false,
-        latitude: brand.latitude ?? '',
-        longitude: brand.longitude ?? '',
+        // The saved location (either column pair; the old (0, 0) placeholder shows as not set).
+        ...savedLocationText(brand),
       })
       setBookingForm({
         enabled: !!brand.booking_enabled,
@@ -165,21 +178,42 @@ export default function Settings({ brand, role, perms }) {
 
   async function saveBizDetails() {
     if (!isOwner) { showToast('Only the Owner can update business details', { type: 'warning' }); return }
+    // CareFind measures every distance to this business from the saved pair: only a real location is saved.
+    const location = checkBusinessLocation(bizForm.latitude, bizForm.longitude)
+    setLocationError(location.error)
+    if (location.error) { showToast(location.error, { type: 'warning' }); return }
     setSavingBiz(true)
     try {
       // The repository copies only the whitelisted profile fields, so a field
       // added to bizForm for display cannot reach the database by accident.
       const payload = {
         ...bizForm,
-        // GPS fields are numeric in the database — an emptied input must
-        // clear the column, not send an empty string.
-        latitude: bizForm.latitude === '' ? null : (Number(bizForm.latitude) || null),
-        longitude: bizForm.longitude === '' ? null : (Number(bizForm.longitude) || null),
+        // Both or neither: an emptied pair clears the location (CareFind then shows no distance).
+        latitude: location.value ? location.value.lat : null,
+        longitude: location.value ? location.value.lng : null,
       }
-      await settingsRepository.saveBusinessProfile(brand.id, payload)
+      const saved = await settingsRepository.saveBusinessProfile(brand.id, payload)
+      updateBrand(saved)
       showToast('Business details updated!', { type: 'success' })
     } catch (e) { showToast('Could not update business details. Please try again.', { type: 'error' }) }
     setSavingBiz(false)
+  }
+
+  // Fill the pair from this device (the owner should be at the business). Shows how precise the fix was.
+  async function useCurrentLocation() {
+    setLocating(true)
+    setLocationError(null)
+    try {
+      const pos = await getCurrentPosition({ timeout: 20000, highAccuracy: true })
+      const check = checkBusinessLocation(pos.lat, pos.lng)
+      if (check.error) throw new Error('This device did not give a usable location. Try again outside, or type the coordinates.')
+      setBizForm(p => ({ ...p, latitude: String(Number(pos.lat.toFixed(6))), longitude: String(Number(pos.lng.toFixed(6))) }))
+      setLocationAccuracy(pos.accuracy)
+    } catch (e) {
+      setLocationAccuracy(null)
+      setLocationError(e.message || 'Your location could not be found.')
+    }
+    setLocating(false)
   }
 
   const s = (k, v) => setSettings(p => ({ ...p, [k]: v }))
@@ -415,11 +449,20 @@ export default function Settings({ brand, role, perms }) {
           <Inp label='Business Hours' value={bizForm.hours} onChange={v => b('hours', v)} placeholder='e.g. Mon-Sat 8am-8pm' />
           <Inp label='Website / Instagram' value={bizForm.website} onChange={v => b('website', v)} placeholder='@yourbusiness' />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            <Inp label='GPS Latitude (optional)' value={bizForm.latitude} onChange={v => b('latitude', v)} placeholder='e.g. 6.4474' />
-            <Inp label='GPS Longitude (optional)' value={bizForm.longitude} onChange={v => b('longitude', v)} placeholder='e.g. 3.4359' />
+            <Inp label='GPS Latitude (optional)' value={bizForm.latitude} onChange={v => { setLocationAccuracy(null); setLocationError(null); b('latitude', v) }} placeholder='e.g. 6.4474' inputMode='decimal' aria-describedby={locationError ? 'biz-location-error' : undefined} />
+            <Inp label='GPS Longitude (optional)' value={bizForm.longitude} onChange={v => { setLocationAccuracy(null); setLocationError(null); b('longitude', v) }} placeholder='e.g. 3.4359' inputMode='decimal' aria-describedby={locationError ? 'biz-location-error' : undefined} />
           </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
+            <GhostBtn onClick={useCurrentLocation} disabled={locating}>{locating ? 'Finding your location…' : 'Use my current location'}</GhostBtn>
+            <span role='status' aria-live='polite' style={{ fontSize: '12px', color: gray500 }}>
+              {locationAccuracy != null
+                ? `Location filled from this device (accurate to about ${Math.max(1, Math.round(locationAccuracy)).toLocaleString('en-NG')} m). Select Save Business Details to publish it.`
+                : (bizForm.latitude === '' && bizForm.longitude === '' ? 'Not set: CareFind shows no distance to your business.' : '')}
+            </span>
+          </div>
+          {locationError && <div id='biz-location-error' role='alert' style={{ fontSize: '12px', color: theme.danger, fontWeight: '600' }}>{locationError}</div>}
           <div style={{ fontSize: '12px', color: gray500, padding: '10px 12px', borderRadius: theme.radius.md, background: bg }}>
-            Pin your exact location on the public CareFind map. Find your coordinates on <a href='https://www.google.com/maps' target='_blank' rel='noopener noreferrer' style={{ color: tealDeep, fontWeight: '600' }}>Google Maps</a> Right-click anywhere on the page and copy the numbers.
+            CareFind measures how far patients are from your business using this location. Use your current location while you are at the business, or find your coordinates on <a href='https://www.google.com/maps' target='_blank' rel='noopener noreferrer' style={{ color: tealDeep, fontWeight: '600' }}>Google Maps</a>: right-click your building and copy the two numbers (latitude first).
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>

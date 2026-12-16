@@ -14,6 +14,7 @@ const MIG = 'supabase/migrations/'
 const T = 'src/test/payments/'
 
 const vendor = { cwd: APP, files: [`${T}vendorPayouts.db.test.js`] }
+const appts = { cwd: APP, files: [`${T}appointmentConfirmComplete.db.test.js`] }
 const invariants = { cwd: APP, files: [`${T}financialInvariants.db.test.js`], args: ['-t', 'seed 11'] }
 
 export const MUTANTS = [
@@ -125,4 +126,60 @@ export const MUTANTS = [
     find: "kycEnabled: Number(out[LIMIT_KEYS.kycEnabled]) === 1,", replace: "kycEnabled: true,", run: { cwd: PKG, files: ["src/__tests__/withdrawalLimits.test.js", "src/__tests__/kycIsolation.test.js"] } },
   { id: "H16", what: "the KYC endpoints answer (and can call the paid provider) while the switch is off", file: `${PKG}/src/payoutHandlers.js`,
     find: "if (!(await isKycEnabled(supabase))) {", replace: "if (false) {", run: { cwd: PKG, files: ["src/__tests__/payoutHandlers.test.js"] } },
+  // ---------------------------------------------------------------- A108 CareHub appointment Confirm / Complete
+  { id: "A1081", what: "a completed booking's release can run again (the ledger once-check is off)", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "if exists (select 1 from public.business_wallet_transactions where appointment_id = NEW.id and type = 'release') then", replace: "if false then", run: appts },
+  { id: "A1082", what: "a release may take more than is held (the held-balance condition is off)", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "where business_id = NEW.business_id and held_balance >= v_amount;", replace: "where business_id = NEW.business_id;", run: appts },
+  { id: "A1083", what: "confirm_appointment is not limited to its own business", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "  if not (v_business_id in (select public.current_business_ids()) or public.is_platform_admin()) then return 'forbidden'; end if;\n  if public.hospital_is_hospital(v_business_id) then return 'hospital'; end if;\n  if v_status is distinct from 'pending'", replace: "  if public.hospital_is_hospital(v_business_id) then return 'hospital'; end if;\n  if v_status is distinct from 'pending'", run: appts },
+  { id: "A1084", what: "complete_appointment_and_release is not limited to its own business", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "  if not (v_business_id in (select public.current_business_ids()) or public.is_platform_admin()) then return 'forbidden'; end if;\n  if public.hospital_is_hospital(v_business_id) then return 'hospital'; end if;\n  if v_status is distinct from 'confirmed'", replace: "  if public.hospital_is_hospital(v_business_id) then return 'hospital'; end if;\n  if v_status is distinct from 'confirmed'", run: appts },
+  { id: "A1085", what: "a browser caller may move a booking out of completed", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "  if OLD.status = 'completed' then\n    raise exception", replace: "  if false then\n    raise exception", run: appts },
+  { id: "A1086", what: "a browser caller may set confirmed / completed directly", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "  if NEW.status in ('confirmed', 'completed') then", replace: "  if false then", run: appts },
+  { id: "A1087", what: "reconciliation counts a booking release as income", file: `${MIG}carehub_20270315_appointment_confirm_complete.sql`,
+    find: "t.type not in ('shop_release', 'release') then t.amount", replace: "t.type <> 'shop_release' then t.amount", run: appts },
+  // ---------------------------------------------------------------- A120 booking credit status / A112 checkout price setting
+  { id: "A1201", what: "a booking credit is written without a status again (pending: reconciliation flags the wallet)", file: `${MIG}carefind_20270316_booking_credit_status_and_checkout_price_setting.sql`,
+    find: "amount, reference, status) values (p_business_id, p_appointment_id, 'booking_credit', v_business_kobo, p_reference, 'confirmed')", replace: "amount, reference) values (p_business_id, p_appointment_id, 'booking_credit', v_business_kobo, p_reference)", run: { cwd: APP, files: [`${T}businessWalletReconciliation.db.test.js`] } },
+  { id: "A1121", what: "checkout ignores the seller's price setting", file: `${MIG}carefind_20270316_booking_credit_status_and_checkout_price_setting.sql`,
+    find: "IF EXISTS (SELECT 1 FROM businesses WHERE id = p_vendor_business_id AND show_prices = false) THEN", replace: "IF false THEN", run: { cwd: APP, files: [`${T}redTeam.db.test.js`] } },
+  { id: "A1122", what: "the payment-reference replay is lost (a retried checkout for an order made before the seller hid prices is refused)", file: `${MIG}carefind_20270316_booking_credit_status_and_checkout_price_setting.sql`,
+    find: "  IF p_payment_reference IS NOT NULL THEN\n    SELECT id INTO v_existing FROM shop_orders WHERE payment_reference = p_payment_reference;\n    IF v_existing IS NOT NULL THEN RETURN v_existing; END IF;\n  END IF;\n  IF p_customer_id", replace: "  IF p_customer_id", run: { cwd: APP, files: [`${T}redTeam.db.test.js`] } },
+  // ---------------------------------------------------------------- A106 pharmacy clinical access
+  { id: "A1061", what: "every business type passes (the pharmacy rule never applies)", file: `${MIG}carehub_20270317_pharmacy_clinical_access.sql`,
+    find: "is distinct from 'pharmacy'", replace: "is not null", run: { cwd: APP, files: ['src/test/clinical-care/pharmacyClinicalAccess.db.test.js'] } },
+  { id: "A1062", what: "any custom role reads clinical records (its menu is not checked)", file: `${MIG}carehub_20270317_pharmacy_clinical_access.sql`,
+    find: "else jsonb_typeof(r.permissions -> 'nav') = 'array' and (r.permissions -> 'nav') ? 'consultation'", replace: "else true", run: { cwd: APP, files: ['src/test/clinical-care/pharmacyClinicalAccess.db.test.js'] } },
+  { id: "A1063", what: "every preset role reads clinical records", file: `${MIG}carehub_20270317_pharmacy_clinical_access.sql`,
+    find: "when r.id is null then s.role in ('Manager', 'Pharmacist', 'Therapist', 'Doctor')", replace: "when r.id is null then true", run: { cwd: APP, files: ['src/test/clinical-care/pharmacyClinicalAccess.db.test.js'] } },
+  { id: "A1065", what: "the clinical functions keep the membership check (no rewrite)", file: `${MIG}carehub_20270317_pharmacy_clinical_access.sql`,
+    find: "    execute v_new;\n  end loop;", replace: "  end loop;", run: { cwd: APP, files: ['src/test/clinical-care/pharmacyClinicalAccess.db.test.js'] } },
+  { id: "A1066", what: "the pharmacy tables keep the membership read policy", file: `${MIG}carehub_20270317_pharmacy_clinical_access.sql`,
+    find: "for select to authenticated using (public.pharmacy_clinical_access(business_id))',", replace: "for select to authenticated using (business_id in (select public.current_business_ids()))',", run: { cwd: APP, files: ['src/test/clinical-care/pharmacyClinicalAccess.db.test.js'] } },
+  { id: "A1067", what: "consultations stay readable by every member", file: `${MIG}carehub_20270317_pharmacy_clinical_access.sql`,
+    find: "  using ((public.pharmacy_clinical_access(business_id) and (status = 'signed' or created_by_user_id = auth.uid()))", replace: "  using (((business_id in (select public.current_business_ids())) and (status = 'signed' or created_by_user_id = auth.uid()))", run: { cwd: APP, files: ['src/test/clinical-care/pharmacyClinicalAccess.db.test.js'] } },
+  { id: "A1068", what: "the till's recommended products ignore the caller's business", file: `${MIG}carehub_20270317_pharmacy_clinical_access.sql`,
+    find: "           and cf.business_id in (select public.current_business_ids())\n", replace: "", run: { cwd: APP, files: ['src/test/clinical-care/pharmacyClinicalAccess.db.test.js'] } },
+  // ---------------------------------------------------------------- A119 CareFind service booking
+  { id: "A1191", what: "the slot is not locked or checked (a booked slot is booked again)", file: `${MIG}carefind_20270318_service_booking_slot.sql`,
+    find: "     and status = 'available' and is_booked = false\n   for update;", replace: "   limit 1;", run: { cwd: APP, files: [`${T}serviceBookingSlot.db.test.js`] } },
+  { id: "A1192", what: "the booking keeps the default source 'carehub' (CareCoins refuse it)", file: `${MIG}carefind_20270318_service_booking_slot.sql`,
+    find: "'Booked via CareFind', 'carefind',", replace: "'Booked via CareFind', 'carehub',", run: { cwd: APP, files: [`${T}serviceBookingSlot.db.test.js`] } },
+  { id: "A1193", what: "the time is stored as 'HH:MM:SS'", file: `${MIG}carefind_20270318_service_booking_slot.sql`,
+    find: "to_char(p_time, 'HH24:MI'), 'pending'", replace: "p_time::text, 'pending'", run: { cwd: APP, files: [`${T}serviceBookingSlot.db.test.js`] } },
+  { id: "A1194", what: "the database allows two active appointments for one slot", file: `${MIG}carefind_20270318_service_booking_slot.sql`,
+    find: "create unique index if not exists appointments_one_per_slot", replace: "create index if not exists appointments_one_per_slot", run: { cwd: APP, files: [`${T}serviceBookingSlot.db.test.js`] } },
+  { id: "A1195", what: "the public sees slots of a business not taking bookings", file: `${MIG}carefind_20270318_service_booking_slot.sql`,
+    find: " and b.booking_enabled = true\n", replace: "\n", run: { cwd: APP, files: [`${T}serviceBookingSlot.db.test.js`] } },
+  { id: "A1196", what: "the public sees booked or blocked slots", file: `${MIG}carefind_20270318_service_booking_slot.sql`,
+    find: "     and sa.status = 'available' and sa.is_booked = false;", replace: "     ;", run: { cwd: APP, files: [`${T}serviceBookingSlot.db.test.js`] } },
+  { id: "A1197", what: "the API writes the missing `amount` column again", file: 'apps/carefind/api/_handlers/booking.js',
+    find: "        fee_amount: hasFee ? feeKobo : null,\n        payment_reference: referenceForBooking,\n        consultation_medium:", replace: "        fee_amount: hasFee ? feeKobo : null,\n        amount: hasFee ? feeKobo : null,\n        payment_reference: referenceForBooking,\n        consultation_medium:", run: { cwd: APP, files: [`${T}serviceBooking.test.js`] } },
+  { id: "A1198", what: "a failed slot booking falls back to an unlocked insert", file: 'apps/carefind/api/_handlers/booking.js',
+    find: "        return res.status(500).json({ error: 'Could not complete the booking. Please try again.' })\n      }\n      appointment = { id: rpcId }", replace: "      }\n      if (rpcId) appointment = { id: rpcId }", run: { cwd: APP, files: [`${T}serviceBooking.test.js`] } },
+  { id: "A1199", what: "slot times are compared without normalising 'HH:MM:SS'", file: 'apps/carefind/api/_handlers/booking.js',
+    find: ".map(s => toHourMinute(s.time))", replace: ".map(s => s.time)", run: { cwd: APP, files: [`${T}serviceBooking.test.js`] } },
 ]

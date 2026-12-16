@@ -4,6 +4,7 @@ import { translateBulkDeleteError, groupDeletions } from '../../../lib/bulkDelet
 import { PRODUCT_COLUMNS, fetchProductCosts, withCosts, withSentCost } from '../productColumns'
 import { groupMerges } from '../mergeReview'
 import { isLowStock } from '../../../lib/reorderLevel'
+import { isMissingObject } from '../../../lib/dbErrors'
 
 // ── Product repository ────────────────────────────────────────────────────────
 // A deep module over the `products` / `stock_batches` tables. Its interface is
@@ -315,6 +316,41 @@ export function createProductRepository(request = sbFetch) {
     // Merges of this business, newest first, one entry per merge (mergeReview.groupMerges): { merge_id, merged_at,
     // by, keeper_name, count, restored, products: [{ name, barcode, units_moved, restored }] }. Reads only the
     // columns members may read (the copies themselves hold cost prices and stay in the database).
+    // Product Movement History (carehub_20270321, CAREHUB_PRODUCT_MOVEMENT_HISTORY.md). One page of a product's stock
+    // ledger, newest first, for [from, to) (ISO instants, either may be null) and the movement types asked (none: all).
+    // → { rows, total, limit, offset, cost_visible }. The database checks membership, names staff (never an email) and
+    // returns unit_cost only to people who may see cost prices. `available: false` before the migration is applied.
+    async getMovements(businessId, productId, { from = null, to = null, types = null, limit = 50, offset = 0 } = {}) {
+      try {
+        const page = await request('rpc/get_product_movements', {
+          method: 'POST',
+          body: JSON.stringify({
+            p_business_id: businessId, p_product_id: productId, p_from: from, p_to: to,
+            p_types: types && types.length ? types : null, p_limit: limit, p_offset: offset,
+          }),
+        })
+        return { available: true, rows: page?.rows || [], total: Number(page?.total) || 0, limit: page?.limit ?? limit, offset: page?.offset ?? offset, costVisible: !!page?.cost_visible }
+      } catch (e) {
+        if (isMissingObject(e)) return { available: false, rows: [], total: 0, limit, offset, costVisible: false }
+        throw e
+      }
+    },
+
+    // The same product's totals for the period: current, opening and closing stock (from the ledger; null where the
+    // ledger has nothing before the period), received, sold, returned, adjustments, written off, transfers, dispensed,
+    // damaged / expired returns. null before the migration is applied.
+    async getMovementSummary(businessId, productId, { from = null, to = null } = {}) {
+      try {
+        return await request('rpc/get_product_movement_summary', {
+          method: 'POST',
+          body: JSON.stringify({ p_business_id: businessId, p_product_id: productId, p_from: from, p_to: to }),
+        })
+      } catch (e) {
+        if (isMissingObject(e)) return null
+        throw e
+      }
+    },
+
     async getMerges(businessId) {
       const rows = await pagedQuery(request,
         `merged_products?business_id=eq.${businessId}&order=merged_at.desc,id.asc` +

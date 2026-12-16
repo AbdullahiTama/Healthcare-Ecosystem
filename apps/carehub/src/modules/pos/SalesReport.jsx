@@ -22,6 +22,8 @@ import DocumentPreview from '../../components/documents/DocumentPreview'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { useAuthUserId, useSalesReportData, useInvalidateSalesReport } from './useSalesReportData'
 import SaleDetailModal from './SaleDetailModal'
+import { saleCorrections } from '../../lib/permissions'
+import { useProductCatalog } from '../inventory/hooks/useProductCatalog'
 import { createSearchIndex, paymentMatches, looksLikeReceipt } from './transactionSearch'
 import { saleRepository } from './repositories'
 import ShiftControl from './ShiftControl'
@@ -59,6 +61,9 @@ export default function SalesReport({ brand, role, perms, staffName, documentAct
   const invalidate = useInvalidateSalesReport()
 
   const seeAll = role === 'Owner' || !!perms?.canViewReports
+  // Refund / edit / delete a completed sale, each by its own switch (the database checks the same: can_correct_sales).
+  const corrections = saleCorrections(perms, { isOwner: role === 'Owner' })
+  const catalog = useProductCatalog(corrections.edit ? brand?.id : undefined)
 
   const [period, setPeriod] = useState('today')
   const [from, setFrom] = useState(todayDate())
@@ -403,6 +408,7 @@ export default function SalesReport({ brand, role, perms, staffName, documentAct
 
       <SaleDetailModal show={!!openSaleId} sale={openSaleId ? (data?.salesById[openSaleId] || lookupById[openSaleId] || null) : null} onClose={() => setOpenSaleId(null)}
         shiftsById={view?.shiftsById} brand={brand} settings={settings} clients={clientsQuery.data || []} ledgerAvailable={!!data?.ledgerAvailable}
+        corrections={corrections} products={catalog.products} onStockChanged={() => catalog.reload?.()}
         showToast={showToast} onChanged={invalidate} />
       {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)} />}
       <Toast msg={toastMsg} type={toastType} />

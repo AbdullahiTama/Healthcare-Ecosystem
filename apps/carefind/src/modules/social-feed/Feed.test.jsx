@@ -1,7 +1,7 @@
 import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithQueryClient as render } from '../../test/renderWithQueryClient.jsx'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 
 // Minimal fake Supabase: every builder method is a thenable that resolves to
 // the table's rows filtered by the eq/in constraints accumulated so far.
@@ -17,6 +17,9 @@ const mockSupabase = vi.hoisted(() => {
     rpcRows: {},
     // table -> true makes every plain read of that table resolve with an error
     errors: {},
+    // table -> [promise, ...]: the next plain reads of that table each wait for the next promise (Part F tests hold one
+    // feed load open while another finishes)
+    gates: {},
   }
   const rows = (table) => data.tables[table] || []
   const matches = (row, cons) =>
@@ -34,6 +37,7 @@ const mockSupabase = vi.hoisted(() => {
       or: vi.fn(() => b),
       textSearch: vi.fn(() => b),
       ilike: vi.fn(() => b),
+      gt: vi.fn(() => b),
       eq: vi.fn((col, v) => { (cons[col] = cons[col] || []).push(v); return b }),
       // .in(col, list) matches any value of the list (it used to push the list as one value, matching nothing).
       in: vi.fn((col, vs) => { (cons[col] = cons[col] || []).push(...vs); return b }),
@@ -41,11 +45,11 @@ const mockSupabase = vi.hoisted(() => {
       single: vi.fn(() => Promise.resolve({ data: rows(table).find((r) => matches(r, cons)) || null, error: null })),
       insert: vi.fn(() => Promise.resolve({ data: null, error: null })),
       upsert: vi.fn(() => Promise.resolve({ data: null, error: null })),
-      then: (resolve) => Promise.resolve(
+      then: (resolve) => Promise.resolve((data.gates[table] || []).shift()).then(() => (
         data.errors[table]
           ? { data: null, error: { message: `permission denied for ${table}` } }
           : { data: rows(table).filter((r) => matches(r, cons)), error: null }
-      ).then(resolve),
+      )).then(resolve),
     }
     return b
   }
@@ -80,7 +84,6 @@ vi.mock('../news-publishing/ArticleEditor.jsx', () => ({ default: () => <div /> 
 vi.mock('./PostMenu.jsx', () => ({ default: () => null }))
 vi.mock('./components/CommentThread.jsx', () => ({ CommentThread: () => null }))
 vi.mock('./Stories.jsx', () => ({ default: () => null }))
-vi.mock('./Logo.jsx', () => ({ default: () => null }))
 vi.mock('./GoLive.jsx', () => ({ default: () => null }))
 vi.mock('./UserGoLive.jsx', () => ({ default: () => null }))
 vi.mock('../../components/VoiceRecorder.jsx', () => ({ default: () => null }))
@@ -146,6 +149,7 @@ beforeEach(() => {
   mockSupabase.data.tables.profiles = []
   mockSupabase.data.rpcRows = {}
   mockSupabase.data.errors = {}
+  mockSupabase.data.gates = {}
   shareOrCopy.mockClear()
 })
 
@@ -355,5 +359,93 @@ describe('news reposts in the feed', () => {
     await waitFor(() => expect(screen.queryByRole('article', { name: /reposted a news story/ })).toBeNull())
     expect(screen.queryByText('🔁')).toBeNull()
     mockSupabase.data.tables.news = []
+  })
+})
+
+// Part F (docs/architecture/CareFind-Video-Playback.md): the full-screen video feed shows a loader until the video list
+// has loaded, an error with Retry when it fails, and never a false "No videos yet" while videos exist.
+describe('full-screen video feed loading (Part F)', () => {
+  const VIDEO = { id: 'v1', post_type: 'video', video_url: 'https://cdn.test/v1.mp4', content: 'A clip' }
+  const deferred = () => { let release; const promise = new Promise((r) => { release = r }); return { promise, release } }
+
+  it('shows a loader while the videos load, never "No videos yet", then the video', async () => {
+    mockSupabase.data.tables.posts = [makePost(VIDEO)]
+    const gate = deferred()
+    // Mounting loads For you, then the Videos tab loads its own list: hold both.
+    mockSupabase.data.gates.posts = [gate.promise, gate.promise]
+    renderFeed('/feed?tab=video')
+    expect(await screen.findByText('Loading videos')).toBeInTheDocument()
+    expect(screen.queryByText('No videos yet')).toBeNull()
+    gate.release()
+    expect(await screen.findByLabelText(/^Video by /)).toBeInTheDocument()
+    expect(screen.queryByText('Loading videos')).toBeNull()
+    expect(screen.queryByText('No videos yet')).toBeNull()
+  })
+
+  it('a failed load shows an error with Try again, and retrying shows the videos', async () => {
+    mockSupabase.data.tables.posts = [makePost(VIDEO)]
+    mockSupabase.data.errors.posts = true
+    renderFeed('/feed?tab=video')
+    expect(await screen.findByText("Videos couldn't load")).toBeInTheDocument()
+    expect(screen.queryByText('No videos yet')).toBeNull()
+    mockSupabase.data.errors.posts = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByLabelText(/^Video by /)).toBeInTheDocument()
+  })
+
+  it('a slower earlier load finishing last does not replace the video list', async () => {
+    mockSupabase.data.tables.posts = [makePost(VIDEO)]
+    const slow = deferred()
+    mockSupabase.data.gates.posts = [slow.promise] // the first (For you) load is held open
+    renderFeed('/feed')
+    fireEvent.click(await screen.findByRole('button', { name: 'Videos' }))
+    expect(await screen.findByLabelText(/^Video by /)).toBeInTheDocument()
+    slow.release()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByLabelText(/^Video by /)).toBeInTheDocument()
+    expect(screen.queryByText('Loading videos')).toBeNull()
+  })
+
+  it('the other tabs show an error with Try again instead of an empty feed when loading fails', async () => {
+    mockSupabase.data.errors.posts = true
+    renderFeed('/feed')
+    expect(await screen.findByText(/The feed couldn't load/)).toBeInTheDocument()
+    expect(screen.queryByText('Nothing here yet')).toBeNull()
+  })
+})
+
+// Part G (docs/architecture/CareFind-Logo-and-Header.md): the phone app bar shows the original logo on its cream chip,
+// linked home, then a search whose hint fits the width, then notifications and profile.
+describe('mobile app bar (Part G)', () => {
+  const realWidth = window.innerWidth
+  const atWidth = (w) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: w })
+  afterEach(() => atWidth(realWidth))
+
+  it('shows logo | search | notifications | profile in that order', async () => {
+    atWidth(430)
+    const { container } = renderFeed('/feed')
+    const home = await screen.findByRole('link', { name: 'CareFind home' })
+    expect(home).toHaveAttribute('href', '/feed')
+    expect(within(home).getByRole('img', { name: 'CareFind' })).toHaveAttribute('src', '/brand/carefind-logo.png')
+    expect(home.querySelector('[data-brand-logo="chip"]')).not.toBeNull()
+
+    const search = screen.getByRole('textbox', { name: 'Search providers, pharmacies' })
+    expect(search).toHaveAttribute('placeholder', 'Search providers')
+
+    const bar = home.parentElement
+    const order = [...bar.children].map((child) =>
+      child === home ? 'logo'
+        : child.contains(search) ? 'search'
+        : child.getAttribute('href') === '/notifications' ? 'notifications'
+        : /\/(profile|login)$/.test(child.getAttribute('href') || '') ? 'profile' : 'other')
+    expect(order).toEqual(['logo', 'search', 'notifications', 'profile'])
+    expect(container.querySelectorAll('[data-brand-logo]')).toHaveLength(1)
+  })
+
+  it('shortens the search hint on narrow phones but keeps the full accessible name', async () => {
+    atWidth(320)
+    renderFeed('/feed')
+    const search = await screen.findByRole('textbox', { name: 'Search providers, pharmacies' })
+    expect(search).toHaveAttribute('placeholder', 'Search')
   })
 })

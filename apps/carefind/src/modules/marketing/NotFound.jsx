@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { Search, Home, ArrowLeft } from 'lucide-react'
 import { theme } from '../../styles/theme'
-import Logo from '../social-feed/Logo.jsx'
+import BrandLogo from '../../components/BrandLogo.jsx'
 
 export default function NotFound() {
   const navigate = useNavigate()
@@ -12,7 +12,7 @@ export default function NotFound() {
       background: theme.bg, fontFamily: theme.fontFamily, textAlign: 'center',
     }}>
       <Link to="/" aria-label="CareFind home" style={{ marginBottom: 32 }}>
-        <Logo size={32} tone="dark" />
+        <BrandLogo height={40} surface="plain" />
       </Link>
       <div style={{
         width: 72, height: 72, borderRadius: '50%', background: theme.cardBg,

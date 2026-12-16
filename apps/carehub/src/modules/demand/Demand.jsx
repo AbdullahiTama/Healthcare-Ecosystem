@@ -612,7 +612,8 @@ export default function Demand({ brand, role, perms, products, documentActions }
       </Modal>
 
       <ConfirmDialog show={!!deleteTarget} onClose={() => { if (!deleting) setDeleteTarget(null) }} onConfirm={confirmDelete}
-        title={deleteText?.title || ''} consequence={deleteText?.consequence || ''} confirmLabel={deleting ? 'Deleting...' : 'Delete'} />
+        title={deleteText?.title || ''} consequence={deleteText?.consequence || ''} confirmLabel='Delete'
+        busy={deleting} busyLabel='Deleting…' confirmWord='DELETE' />
 
       {reqPreview && <DocumentPreview show document={reqPreview} actions={documentActions} onClose={() => setReqPreview(null)} />}
       <Toast msg={msg} type={type} actionLabel={actionLabel} onAction={onAction} />

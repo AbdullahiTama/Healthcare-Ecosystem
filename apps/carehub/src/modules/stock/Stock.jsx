@@ -560,7 +560,7 @@ export default function Stock({ brand, products = [] }) {
       <ConfirmDialog show={!!batchToDelete} onClose={function () { setBatchToDelete(null) }} onConfirm={removeBatch}
         title={'Delete batch' + (batchToDelete && batchToDelete.batch_number ? ' "' + batchToDelete.batch_number + '"' : '') + '?'}
         consequence={'This permanently removes the record of ' + (batchToDelete ? (batchToDelete.quantity || 0).toLocaleString() + ' units of ' + batchToDelete.product_name : 'this batch') + ' from stock. This cannot be undone.'}
-        confirmLabel="Delete" />
+        confirmLabel="Delete" confirmWord="DELETE" />
       </div>
     </>
   )

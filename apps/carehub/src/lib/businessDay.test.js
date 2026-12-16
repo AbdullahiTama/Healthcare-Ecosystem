@@ -89,3 +89,23 @@ describe('reading stored values', () => {
     expect(businessTime(null)).toBe('')
   })
 })
+
+// Financial Reports: one chosen day and a chosen year (CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md).
+describe('businessPeriod: a chosen day and a chosen year', () => {
+  const now = lagos(2026, 10, 26, 16, 30)
+  it('day is that Lagos day, [midnight, next midnight)', () => {
+    const r = businessPeriod('day', { now, day: '2026-03-01' })
+    expect(r.start.toISOString()).toBe('2026-02-28T23:00:00.000Z')
+    expect(r.end.toISOString()).toBe('2026-03-01T23:00:00.000Z')
+  })
+  it('an unreadable or impossible day has no period', () => {
+    expect(businessPeriod('day', { now, day: '2026-02-29' })).toBeNull()
+    expect(businessPeriod('day', { now })).toBeNull()
+  })
+  it('year: the chosen one, or this year when none is given', () => {
+    expect(businessPeriod('year', { now, year: '2024' }).start.toISOString()).toBe('2023-12-31T23:00:00.000Z')
+    expect(businessPeriod('year', { now, year: 2024 }).end.toISOString()).toBe('2024-12-31T23:00:00.000Z')
+    expect(businessPeriod('year', { now }).start.toISOString()).toBe('2025-12-31T23:00:00.000Z')
+    expect(businessPeriod('year', { now, year: 'abcd' })).toBeNull()
+  })
+})

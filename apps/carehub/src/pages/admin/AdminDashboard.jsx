@@ -744,7 +744,7 @@ function BusinessesPanel({ businesses: initialBusinesses, onRefresh, onStatusCha
         )}
       </Sheet>
 
-      <ConfirmDialog show={!!showDeleteConfirm} title="Delete business?" onClose={()=>setShowDeleteConfirm(null)} onConfirm={handleDelete} confirmLabel={busy ? 'Deleting...' : deleteMode==='hard' ? 'Hard Delete' : 'Soft Delete (preserve ledger)'} consequence={
+      <ConfirmDialog show={!!showDeleteConfirm} title="Delete business?" onClose={()=>setShowDeleteConfirm(null)} onConfirm={handleDelete} confirmWord="DELETE" confirmLabel={busy ? 'Deleting...' : deleteMode==='hard' ? 'Hard Delete' : 'Soft Delete (preserve ledger)'} consequence={
         <div style={{ display:'flex', flexDirection:'column', gap:10, fontSize:13 }}>
           <div><b>Soft delete</b> sets deleted_at and status=revoked, preserving ledger history. <b>Hard delete</b> removes the row (may break ledger references).</div>
           <div style={{ display:'flex', gap:8 }}>

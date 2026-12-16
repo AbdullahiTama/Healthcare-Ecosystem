@@ -24,6 +24,35 @@ rule here; the app only explains them.
 To work for another business, the person is removed and invited there. To work at a branch, they are invited at that
 branch.
 
+## Activate and Deactivate
+
+**Deactivate** keeps the person, their login, role and records, but cuts them off at once: sign-in looks up active staff
+only, and `current_business_ids()` gives an inactive member no business, so row-level security refuses every record.
+**Activate** gives the same access back. Only the Owner sees the buttons; the database (`guard_staff_writes`) lets
+anyone who may manage staff make the change, never to themselves, and only the Owner for someone who manages staff.
+
+Neither runs from one tap ([Sensitive-Action-Confirmation.md](Sensitive-Action-Confirmation.md)): Deactivate opens a
+dialog that says what the person loses and what is kept, and needs **DEACTIVATE** typed; Activate is confirmed without
+typing. A refusal from the database is shown as the database words it, and logged (`[staff] status change failed`).
+
+Reactivation still refuses an email that has since become a business login or staff elsewhere
+(`staff_email_conflict()`). The guard runs as the caller, and `authenticated` may not run `staff_email_conflict()`
+(given any email, it would say whether it is a CareHub login), so the guard asks through
+`staff_reactivation_conflict(staff_id)`. That function answers only for a staff member the caller may manage, and
+gives everyone else the same refusal whether or not the id exists.
+
+**Incident 2026-12-14 ([CODE_AUDIT A109](../../planning/CODE_AUDIT.md)).** Before `carehub_20270314_staff_reactivation`
+the guard called `staff_email_conflict()` directly, so every Activate since C21 failed with "permission denied" (shown
+as "Could not update status. Please try again."). A Mekron Pharmacy Limited staff member deactivated by an accidental tap
+was reactivated directly in the database the same day, after the same conflict check (none), with a `staff.reactivated`
+row in `audit_log`. No other staff member anywhere was inactive. At 16:53 UTC the same person was deactivated again
+by one tap: the confirmation step reached production only at 17:11 (Vercel deploy of `0088b24`), and Activate was
+refused again until the fix was applied. After it was, they were reactivated at the owner's request through
+`guard_staff_writes` itself (the Activate path, every rule checked), with a second `staff.reactivated` audit row.
+
+**Status of `carehub_20270314_staff_reactivation`: applied 2026-12-14** (version 20261214173050) and probed live; the
+result is in the migration's Status line. Activate works in the app again.
+
 ## Removal (`remove_staff_member`, carehub_20261219)
 
 The Staff page's **Remove** (or **Revoke** for an unanswered invitation) calls `remove_staff_member(staff_id)`. A direct
@@ -78,6 +107,22 @@ Verified the same day:
   - the ledgers still refuse other changes;
   - the Activity feed name;
   - branch scope, case-insensitive uniqueness, the business-email guard and reactivation.
+- The same file, since 2026-12-14 (A109), with the C21 grants exactly as live (`staff_email_conflict` closed to
+  `authenticated`; the default PUBLIC grant is what hid the defect). 18 tests. It adds:
+  - the defect itself: before `carehub_20270314`, the Owner's Activate fails with "permission denied for function
+    staff_email_conflict";
+  - the Owner reactivates and the person reaches the business again; a staff manager deactivates and reactivates;
+  - plain staff, outsiders and the person themselves still cannot; an invitation still cannot be activated by hand;
+  - `staff_email_conflict` stays closed; `staff_reactivation_conflict` answers the Owner and staff managers only, and
+    refuses outsiders, plain staff, unknown ids and anon alike.
+  - Mutations: the old direct call fails 3 tests; dropping the permission check fails 1.
+- CareHub `src/modules/staff/Staff.status.test.jsx` (7 tests): Deactivate and Activate confirmations, the database's
+  refusal shown and logged, only the Owner sees the buttons. `Staff.remove.test.jsx`: Remove needs REMOVE typed.
+- Live probe, run 2026-12-14 after applying (rolled back, on a QA business whose plan is active; a business with an
+  expired plan cannot take the probe's staff rows): as its Owner, deactivate and reactivate a staff row (succeeds);
+  reactivate a row whose email is a business login (refused with the business-login message); call
+  `staff_reactivation_conflict` as another business's owner, with that row and with an unknown id (same refusal); call
+  `staff_email_conflict` as `authenticated` and the helper as `anon` (permission denied). All passed.
 - Unit: `src/modules/staff/repositories/index.test.js` and `src/modules/staff/Staff.remove.test.jsx` (remove, revoke,
   refusal shown in plain words).
 - Manual, after applying the migration:

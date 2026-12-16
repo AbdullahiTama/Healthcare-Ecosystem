@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { createExpenseRepository, expenseRepository } from './index.js'
 import { createInMemoryClient } from '../../../test/inMemoryClient.js'
 
@@ -260,5 +260,29 @@ describe('expenseRepository: bulk edit, delete and restore', () => {
   it('before the update is installed, deleting says so (code DELETE_UNAVAILABLE)', async () => {
     const { repo } = recording(async () => { throw new Error('Supabase error (404): Could not find the function public.delete_expenses') })
     await expect(repo.deleteMany(A, ['e1'])).rejects.toMatchObject({ code: 'DELETE_UNAVAILABLE' })
+  })
+})
+
+// Financial Reports read a period's expenses from the database (CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md).
+describe('expenseRepository.getInPeriod', () => {
+  it('asks the database for the date window (a superset: a recorded date in it, or created within a day of it)', async () => {
+    const request = vi.fn(async () => [{ id: '1' }])
+    const rows = await createExpenseRepository(request).getInPeriod(A, { fromDate: '2026-03-01', toDate: '2026-04-01' })
+    expect(rows).toEqual([{ id: '1' }])
+    const url = request.mock.calls[0][0]
+    expect(url).toContain(`expenses?business_id=eq.${A}&`)
+    expect(url).toContain('or=(and(date.gte.2026-03-01,date.lt.2026-04-01),and(created_at.gte.2026-02-28,created_at.lt.2026-04-02))')
+  })
+
+  it('pages past the 1000-row cap', async () => {
+    const full = Array.from({ length: 1000 }, (_, i) => ({ id: String(i) }))
+    const request = vi.fn().mockResolvedValueOnce(full).mockResolvedValueOnce([{ id: 'last' }])
+    expect(await createExpenseRepository(request).getInPeriod(A, { fromDate: '2026-03-01', toDate: '2026-04-01' })).toHaveLength(1001)
+    expect(request.mock.calls[1][0]).toContain('offset=1000')
+  })
+
+  it('no window (all time) reads every expense, still tenant-scoped', async () => {
+    const { repo } = seeded()
+    expect((await repo.getInPeriod(A, {})).map((e) => e.id).sort()).toEqual(['1', '2'])
   })
 })

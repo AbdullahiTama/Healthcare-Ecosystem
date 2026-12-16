@@ -31,7 +31,8 @@ vi.mock('./repositories', async (orig) => {
     paymentRepository: { ...real.paymentRepository, getForSale: vi.fn(async () => [{ id: 'p1', kind: 'sale', method: 'Transfer', amount: 2400, received_at: '2026-10-27T09:30:00Z', staff_name: 'Bisi' }]) } }
 })
 vi.mock('../debts/repositories', () => ({ debtRepository: { recordUnderpayment: h.recordUnderpayment } }))
-vi.mock('../consultation/repositories', () => ({ consultationRepository: { getLatest: vi.fn(async () => null) } }))
+const rec = vi.hoisted(() => ({ ids: vi.fn(async () => []) }))
+vi.mock('../consultation/repositories', () => ({ consultationRepository: { getRecommendedProductIds: rec.ids } }))
 
 import POS from './POS.jsx'
 
@@ -84,6 +85,17 @@ describe('POS credit sale customer', () => {
     await click(chargeButton())
     expect(h.saleCreate).toHaveBeenCalledWith('biz-1', expect.objectContaining({ client_id: 'c1', client_name: 'Mama Ngozi', is_credit: true }))
     expect(h.recordUnderpayment).toHaveBeenCalledWith(expect.objectContaining({ clientId: 'c1', partyName: 'Mama Ngozi', source: 'credit_sale' }))
+  })
+
+  it('a line recommended on the customer\'s latest consultation is tagged from the product ids alone (CODE_AUDIT A106)', async () => {
+    rec.ids.mockResolvedValueOnce(['p1'])
+    await act(async () => type(host.querySelector('#credit-customer-search'), 'ngozi'))
+    await click(buttons().find((b) => b.textContent.includes('Mama Ngozi')))
+    await click(chargeButton())
+    expect(rec.ids).toHaveBeenCalledWith('c1')
+    const sale = h.saleCreate.mock.calls[0][1]
+    const items = typeof sale.items === 'string' ? JSON.parse(sale.items) : sale.items
+    expect(items.map((i) => [i.id, i.source])).toEqual([['p1', 'recommended']])
   })
 
   it('two customers with the same name are told apart by phone; the one picked is used', async () => {

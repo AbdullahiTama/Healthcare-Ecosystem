@@ -7,7 +7,7 @@
 import {
   LayoutDashboard, Layers, Flag, UserCheck, Shield, Users, FileText, Image, Newspaper, Radio, Megaphone,
   Building2, ShoppingBag, ClipboardCheck, DollarSign, Landmark, ShieldCheck, Search, UsersRound,
-  ScrollText, Mail, SlidersHorizontal,
+  ScrollText, Mail, SlidersHorizontal, PackageSearch,
 } from 'lucide-react'
 import { canAccess, isPermissionKey } from './lib/adminAccess.js'
 
@@ -48,6 +48,7 @@ export const NAV_GROUPS = [
       { key: 'businesses', label: 'Businesses', icon: Building2, description: 'Every listed business, visible or hidden.', keywords: ['companies', 'pharmacies', 'hospitals', 'listings'] },
       { key: 'shop', label: 'Shop', icon: ShoppingBag, description: 'Seller applications and product moderation.', keywords: ['ecommerce', 'products', 'sellers'] },
       { key: 'orders', label: 'Orders', icon: ClipboardCheck, description: 'Shop orders, their status and fulfilment.', keywords: ['purchases', 'fulfilment', 'delivery'] },
+      { key: 'product_requests', label: 'Product requests', icon: PackageSearch, description: 'Products shoppers asked for when a search found nothing.', keywords: ['requests', 'not found', 'missing products', 'demand'] },
     ],
   },
   {

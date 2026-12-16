@@ -6,11 +6,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const rows = vi.hoisted(() => [
   { id: 'b', business_id: 'b1', ecommerce_price_kobo: 150000, ecommerce_category: 'Antibiotics', prescription_required: true, active_at: '2026-01-02',
-    products: { id: 'pb', name: 'Bravo', stock: 10, sale_type: 'retail', category: 'brand' } },
+    products: { id: 'pb', name: 'Bravo', price: 1500, stock: 10, sale_type: 'retail', category: 'brand' } },
   { id: 'a', business_id: 'b1', ecommerce_price_kobo: 50000, ecommerce_category: 'Pain', prescription_required: false, active_at: '2026-01-03',
-    products: { id: 'pa', name: 'Alpha', stock: 10, sale_type: 'retail', category: 'brand' } },
+    products: { id: 'pa', name: 'Alpha', price: 500, stock: 10, sale_type: 'retail', category: 'brand' } },
   { id: 'c', business_id: 'b1', ecommerce_price_kobo: 20000, ecommerce_category: 'Pain', prescription_required: false, active_at: '2026-01-01',
-    products: { id: 'pc', name: 'Charlie', stock: 0, sale_type: 'retail', category: 'brand' } },
+    products: { id: 'pc', name: 'Charlie', price: 200, stock: 0, sale_type: 'retail', category: 'brand' } },
 ])
 
 vi.mock('./shopRepository', () => ({ createShopRepository: () => ({ getActiveProducts: async () => rows }) }))
@@ -87,6 +87,35 @@ describe('Shop embedded: filters from the Search sheet', () => {
     mount({ filters: { ...DEFAULTS, sort: 'price_desc' } })
     await settled()
     expect(shown()).toEqual(['Bravo', 'Alpha'])
+  })
+
+  // docs/architecture/CareFind-Price-Visibility.md: an item whose seller hides prices has no price to filter or sort
+  // by. It is left out of a price range, goes last in a price sort, and offers no Add to cart.
+  describe('a seller who hides prices', () => {
+    const hidden = { id: 'd', business_id: 'b2', ecommerce_price_kobo: 10000, ecommerce_category: 'Pain', prescription_required: false, active_at: '2026-01-04',
+      businesses: { id: 'b2', name: 'Quiet Pharmacy', show_prices: false },
+      products: { id: 'pd', name: 'Delta', price: 100, stock: 10, sale_type: 'retail', category: 'brand' } }
+    beforeEach(() => { rows.push(hidden) })
+    afterEach(() => { rows.splice(rows.indexOf(hidden), 1) })
+    const names = () => screen.getAllByText(/^(Alpha|Bravo|Delta)$/).map((el) => el.textContent)
+
+    it('goes last in a price sort, either way, and is not offered for the cart', async () => {
+      const { unmount } = mount({ filters: { ...DEFAULTS, sort: 'price_asc' } })
+      await settled()
+      expect(names()).toEqual(['Alpha', 'Bravo', 'Delta'])
+      expect(shown()).toEqual(['Alpha', 'Bravo'])
+      unmount()
+
+      mount({ filters: { ...DEFAULTS, sort: 'price_desc' } })
+      await settled()
+      expect(names()).toEqual(['Bravo', 'Alpha', 'Delta'])
+    })
+
+    it('is left out of a price range (its hidden ₦100 is not matched)', async () => {
+      mount({ filters: { ...DEFAULTS, priceMax: '600' } })
+      await settled()
+      expect(names()).toEqual(['Alpha'])
+    })
   })
 
   it('reports its categories so the sheet can offer them', async () => {

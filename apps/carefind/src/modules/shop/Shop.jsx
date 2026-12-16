@@ -13,7 +13,7 @@ import { getRecent } from './recentlyViewed'
 import { reviewsRepository } from './reviewsRepository'
 import ProductGrid from '../marketplace/ProductGrid'
 import { rankProducts } from '../../lib/nearbyRanking'
-import { productCoords } from '../utils/marketplace.js'
+import { productCoords, shopPriceKobo } from '../utils/marketplace.js'
 
 const shopRepository = createShopRepository()
 
@@ -128,17 +128,24 @@ export default function Shop({ segment: initialSegment = 'all', query: externalQ
     if (brand !== 'all') rows = rows.filter(r => (r.category || r.products?.category) === brand)
     if (active.category !== 'all') rows = rows.filter(r => (r.ecommerce_category || r.category) === active.category)
     if (active.priceMin !== '') rows = rows.filter(r => {
-      const k = r.ecommerce_price_kobo ?? (r.products.price!=null ? Math.round(r.products.price*100) : null)
+      const k = shopPriceKobo(r)
       return k != null && k >= Math.round(parseFloat(active.priceMin)*100)
     })
     if (active.priceMax !== '') rows = rows.filter(r => {
-      const k = r.ecommerce_price_kobo ?? (r.products.price!=null ? Math.round(r.products.price*100) : null)
+      const k = shopPriceKobo(r)
       return k != null && k <= Math.round(parseFloat(active.priceMax)*100)
     })
     if (active.showRxOnly) rows = rows.filter(r => r.prescription_required)
     if (active.inStockOnly) rows = rows.filter(r => (r.products?.stock ?? 0) > 0)
-    if (active.sort === 'price_asc') rows.sort((a,b) => (a.ecommerce_price_kobo ?? a.products.price*100 ?? 0) - (b.ecommerce_price_kobo ?? b.products.price*100 ?? 0))
-    else if (active.sort === 'price_desc') rows.sort((a,b) => (b.ecommerce_price_kobo ?? b.products.price*100 ?? 0) - (a.ecommerce_price_kobo ?? a.products.price*100 ?? 0))
+    // Items whose seller hides prices have no price to sort by: they go last either way.
+    if (active.sort === 'price_asc' || active.sort === 'price_desc') {
+      const dir = active.sort === 'price_asc' ? 1 : -1
+      rows.sort((a, b) => {
+        const ka = shopPriceKobo(a), kb = shopPriceKobo(b)
+        if (ka == null || kb == null) return (ka == null) - (kb == null)
+        return dir * (ka - kb)
+      })
+    }
     else if (active.sort === 'newest') rows.sort((a,b) => new Date(b.active_at) - new Date(a.active_at))
     else if (active.sort === 'rating') rows.sort((a,b) => (ratings[b.id]?.avg||0) - (ratings[a.id]?.avg||0))
     // The default order: relevance, availability, then the seller nearest the user (CODE_AUDIT A51; one rule with

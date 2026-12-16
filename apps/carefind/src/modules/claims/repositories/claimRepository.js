@@ -5,7 +5,7 @@ export function createClaimRepository({ client = supabase } = {}) {
     async getApprovedClaimsForUser(userId) {
       const { data, error } = await client
         .from('business_claims')
-        .select('business_id, businesses(id, name, business_type, visible_on_carefind)')
+        .select('business_id, businesses(id, name, business_type, visible_on_carefind, show_prices)')
         .eq('user_id', userId)
         .eq('status', 'approved')
       if (error) throw error
@@ -40,7 +40,7 @@ export function createClaimRepository({ client = supabase } = {}) {
     async getProductsForBusiness(businessId) {
       const { data, error } = await client
         .from('products')
-        .select('id, name, price, show_price, stock, sale_type, min_purchase, price_unit, list_on_carefind')
+        .select('id, name, price, stock, sale_type, min_purchase, price_unit, list_on_carefind')
         .eq('business_id', businessId)
       if (error) throw error
       return data || []
@@ -68,14 +68,6 @@ export function createClaimRepository({ client = supabase } = {}) {
       const { error } = await client
         .from('products')
         .update({ list_on_carefind: listed })
-        .eq('id', productId)
-      if (error) throw error
-    },
-
-    async togglePriceVisibility(productId, showPrice) {
-      const { error } = await client
-        .from('products')
-        .update({ show_price: showPrice })
         .eq('id', productId)
       if (error) throw error
     },

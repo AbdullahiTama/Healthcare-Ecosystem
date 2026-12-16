@@ -120,6 +120,14 @@ describe('settingsRepository', () => {
       expect(calls[0].body).toEqual({ visible_on_carefind: false })
     })
 
+    // Settings puts the returned fields on the signed-in business, so a saved price setting shows at once
+    // (docs/architecture/CareFind-Price-Visibility.md). Only what was written comes back: never a privileged column.
+    it('returns exactly the fields it wrote', async () => {
+      const { repo } = recording()
+      const saved = await repo.saveBusinessProfile(A, { show_prices: false, name: 'Ada Pharmacy', plan: 'enterprise' })
+      expect(saved).toEqual({ show_prices: false, name: 'Ada Pharmacy' })
+    })
+
     it('whitelist covers every field the Settings form builds', () => {
       // Mirrors the bizForm built in Settings.jsx load().
       for (const k of ['name', 'phone', 'whatsapp', 'address', 'state', 'city', 'hours', 'website', 'logo_url', 'cover_url', 'description', 'visible_on_carefind']) {

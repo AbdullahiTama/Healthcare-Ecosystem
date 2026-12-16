@@ -49,7 +49,8 @@ describe('shopRepository.getActiveProducts seller data', () => {
     await createShopRepository(client).getActiveProducts()
 
     const catalogue = selects.find(s => s.table === 'ecommerce_products').cols
-    expect(catalogue).toMatch(/businesses\(id,name,business_type,logo_url,city,state,lat,lng\)/)
+    // show_prices: the seller's price setting (shopPriceKobo); phone and whatsapp: the contacts shown when prices are hidden.
+    expect(catalogue).toMatch(/businesses\(id,name,business_type,logo_url,city,state,latitude,longitude,lat,lng,show_prices,phone,whatsapp\)/)
     expect(catalogue).not.toMatch(/products\(/)
     expect(selects.find(s => s.table === 'carefind_products').cols).toMatch(/reorder_level/)
     expect(selects.some(s => s.table === 'products')).toBe(false)

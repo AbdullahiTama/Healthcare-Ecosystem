@@ -11,22 +11,24 @@ import { theme } from '../../styles/theme'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
 import { useGeolocation } from '../../hooks/useGeolocation'
+import LocationNotice from '../../components/LocationNotice'
 import AppShell from '../../components/layout/AppShell.jsx'
 import BottomNav from '../../components/BottomNav.jsx'
 import { Avatar, Card, Empty, Toast, useToast } from '../../components/ui'
 import StoryAvatar from '../../components/StoryAvatar.jsx'
 import StoryViewer from '../social-feed/components/StoryViewer.jsx'
 import { markStoriesViewed } from '../social-feed/storyViews.js'
-import { canShowPrice, noPriceLabel, SALE_TYPE_LABELS, productCoords, businessCoords, haversineMeters, formatDistance, distanceLabel } from '../utils/marketplace.js'
+import { canShowPrice, noPriceLabel, SALE_TYPE_LABELS, productCoords, businessCoords, distanceMeters, formatDistance, distanceLabel } from '../utils/marketplace.js'
 import { recordContactLead } from '../utils/contactLeads.js'
 import MarketplaceTabs from '../marketplace/MarketplaceTabs.jsx'
-import Logo from '../social-feed/Logo.jsx'
+import BrandLogo, { HEADER_LOGO_HEIGHT } from '../../components/BrandLogo.jsx'
 import { useCart } from '../shop/CartProvider'
 import FilterSheet from '../../components/FilterSheet.jsx'
 import FilterFAB from '../../components/FilterFAB.jsx'
 import ProductGrid from '../marketplace/ProductGrid.jsx'
 import ProductResultCard from './components/ProductResultCard.jsx'
 import FacilityCard from './components/FacilityCard.jsx'
+import ProductRequestForm, { ProductRequestPrompt } from '../product-requests/ProductRequestForm.jsx'
 import { useFeatured, useSearchResults } from '../../hooks/queries'
 import { healthcareRepository } from './repositories'
 import { replaceUrlParams } from '../../utils/urlParams.js'
@@ -38,19 +40,19 @@ const NG_STATES = [
   'Sokoto','Taraba','Yobe','Zamfara',
 ]
 
+// Infinity - Infinity is NaN, which breaks a sort; two unknown distances compare equal.
+const cmpDistance = (a, b) => (a === b ? 0 : a < b ? -1 : 1)
+
 function Search() {
   const { user } = useAuth()
   const { isMobile } = useBreakpoint()
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
-  const { coords: userCoords } = useGeolocation()
+  const geo = useGeolocation()
+  const userCoords = geo.coords
   const { count: cartCount } = useCart()
 
-  const distanceMeters = (p, u) => {
-    const c = productCoords(p)
-    if (!c || !u) return Infinity
-    const d = haversineMeters(c.lat, c.lng, u.lat, u.lng)
-    return d == null ? Infinity : d
-  }
+  // Unknown distances sort after every known one (lib/geo.js: no position, no distance).
+  const sortDistance = (coords) => distanceMeters(userCoords, coords) ?? Infinity
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   // Seed both the input and the executed query from ?q= so a search is
@@ -82,6 +84,8 @@ function Search() {
   const [showRxOnly, setShowRxOnly] = useState(false)
   const [inStockOnly, setInStockOnly] = useState(true)
   const [sort, setSort] = useState('popular')
+  // "Request this product" (Part E): offered on the Products tab when a search finds nothing, and after the results.
+  const [requestOpen, setRequestOpen] = useState(false)
   // The Shop tab fetches its own catalogue (useSearchResults is disabled for it), so its categories come from Shop.
   const [shopCategories, setShopCategories] = useState(['all'])
 
@@ -102,23 +106,17 @@ function Search() {
   // Products already arrive ranked by relevance, availability and distance (search_carefind_products). "Near me"
   // additionally orders them by distance alone, as it does businesses.
   const sortedProducts = nearMe && userCoords
-    ? [...products].sort((a, b) => (distanceMeters(a, userCoords) - distanceMeters(b, userCoords)))
+    ? [...products].sort((a, b) => cmpDistance(sortDistance(productCoords(a)), sortDistance(productCoords(b))))
     : products
   const sortedBusinesses = nearMe && userCoords
-    ? [...businesses].sort((a, b) => {
-        const da = businessCoords(a) ? haversineMeters(businessCoords(a).lat, businessCoords(a).lng, userCoords.lat, userCoords.lng) : Infinity
-        const db = businessCoords(b) ? haversineMeters(businessCoords(b).lat, businessCoords(b).lng, userCoords.lat, userCoords.lng) : Infinity
-        return da - db
-      })
+    ? [...businesses].sort((a, b) => cmpDistance(sortDistance(businessCoords(a)), sortDistance(businessCoords(b))))
     : businesses
 
   // Distance label for a facility row, resolved from the user's geolocation
   // when both coordinates exist. Passed to <FacilityCard> so the card itself
   // stays free of geolocation concerns.
   const facilityDistance = useCallback((b) => {
-    const bc = businessCoords(b)
-    if (!bc || !userCoords) return null
-    return formatDistance(haversineMeters(bc.lat, bc.lng, userCoords.lat, userCoords.lng))
+    return formatDistance(distanceMeters(userCoords, businessCoords(b)))
   }, [userCoords])
 
   // Booking from a result row: bookable facilities jump to the booking card on
@@ -253,8 +251,8 @@ function Search() {
           color: '#fff',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Link to="/feed" style={{ textDecoration: 'none', flexShrink: 0 }}>
-              <Logo size={30} />
+            <Link to="/feed" aria-label="CareFind home" style={{ textDecoration: 'none', flexShrink: 0, lineHeight: 0 }}>
+              <BrandLogo height={HEADER_LOGO_HEIGHT} />
             </Link>
             <div style={{ flex: 1 }} />
             <Link to="/cart" style={{
@@ -488,6 +486,9 @@ function Search() {
 
       {/* 6 — Marketplace Content */}
       <div style={{ paddingBottom: 16 }}>
+        {/* Why distances are missing or approximate (no distance is ever shown without the user's position). */}
+        {tab !== 'professionals' && <LocationNotice location={geo} />}
+
         {/* Loading states */}
         {loading && tab !== 'shop' && (
           <ProductGrid rows={[]} loading={true} skeletonType={tab === 'products' ? 'grid' : 'list'} variant={tab === 'products' ? 'products' : 'shop'} />
@@ -507,7 +508,10 @@ function Search() {
 
         {/* Products tab — original CareFind healthcare product cards */}
         {!loading && tab === 'products' && products.length === 0 && (query.trim() || stateFilter) && (
-          <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>No products found</div><div style={{ fontSize: 12, color: theme.textMid }}>Try another name or state.</div></>} />
+          <>
+            <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>No products found</div><div style={{ fontSize: 12, color: theme.textMid }}>Try another name or state.</div></>} />
+            <ProductRequestPrompt onRequest={() => setRequestOpen(true)} />
+          </>
         )}
         {!loading && tab === 'products' && sortedProducts.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -520,8 +524,10 @@ function Search() {
                 onContact={recordContactLead}
               />
             ))}
+            <ProductRequestPrompt compact onRequest={() => setRequestOpen(true)} />
           </div>
         )}
+        {requestOpen && <ProductRequestForm show onClose={() => setRequestOpen(false)} searchQuery={searchQuery} user={user} />}
 
         {/* Businesses tab */}
         {!loading && tab === 'businesses' && sortedBusinesses.length === 0 && (

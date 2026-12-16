@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
 import { theme } from '../../../../styles/theme'
 import { useBreakpoint } from '../../../../hooks/useBreakpoint'
-import Logo from '../../../social-feed/Logo.jsx'
+import BrandLogo from '../../../../components/BrandLogo.jsx'
 import { NAV_LINKS, ROUTES } from '../data/landingContent.js'
 
 // The landing header: logo left; Sign in, Get started and the menu button
@@ -123,7 +123,7 @@ export default function SiteNav() {
           aria-label="CareFind home"
           style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', minHeight: 44 }}
         >
-          <Logo size={26} tone="light" />
+          <BrandLogo height={32} />
         </Link>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

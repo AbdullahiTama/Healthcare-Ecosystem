@@ -59,8 +59,16 @@ export function createConsultationRepository({
       return request(`consultation_forms?client_id=eq.${clientId}&status=eq.signed&order=consultation_date.desc&select=*`)
     },
 
-    // Latest completed consultation for a client — used by POS to tag sale lines
-    // recommended on it. Returns the most recent row or null.
+    // The product ids recommended on the client's latest completed consultation, for the till's 'recommended' tag
+    // (consultation_recommended_product_ids). Any member of the business may read them; the record itself is for the
+    // owner and Clinical Care roles (carehub_20270317, CODE_AUDIT A106).
+    async getRecommendedProductIds(clientId) {
+      const ids = await rpc('consultation_recommended_product_ids', { p_client_id: clientId })
+      return Array.isArray(ids) ? ids.filter((id) => id !== null && id !== undefined).map(String) : []
+    },
+
+    // Latest completed consultation for a client (the whole record, so clinical staff only at a pharmacy). Returns the
+    // most recent row or null.
     async getLatest(clientId, businessId) {
       const data = await this.getByClient(clientId, businessId)
       return Array.isArray(data) && data.length ? data[0] : null

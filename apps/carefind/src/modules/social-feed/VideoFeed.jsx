@@ -19,6 +19,23 @@ import { useVideoProgress } from '../../hooks/useVideoProgress.js'
 // vertically. Each slide has a right-hand engagement rail (Like, Comment,
 // Share, Repost, Gift, Save) and a bottom overlay with author + caption.
 // The BottomNav overlays the feed on mobile — no space is reserved.
+//
+// Part F (docs/architecture/CareFind-Video-Playback.md): each slide loads only as much as its distance from the visible
+// one needs (slidePreload), the active-slide observer follows the list itself, and progress re-renders the feed only
+// when the shown percentage moves by a whole point.
+
+// How much a slide preloads: the visible clip fully, its neighbours their first frame, the rest nothing until near.
+export function slidePreload(index, activeIndex) {
+  const distance = Math.abs(index - activeIndex)
+  if (distance === 0) return 'auto'
+  if (distance === 1) return 'metadata'
+  return 'none'
+}
+
+// Progress worth a re-render: a new clip, or a change of at least one percentage point.
+export function progressChanged(previous, percent) {
+  return !previous || Math.floor(previous.percent) !== Math.floor(percent)
+}
 
 export default function VideoFeed({ posts, cardProps, authorName, isMobile, focusPostId, isFullscreen = false }) {
   const {
@@ -47,6 +64,8 @@ export default function VideoFeed({ posts, cardProps, authorName, isMobile, focu
   const [captionExpanded, setCaptionExpanded] = useState({})
   const [timeMap, setTimeMap] = useState({})
   const { progress, updateProgress, clearProgress } = useVideoProgress(user?.id)
+  // The list's identity, not just its length: a replaced list of the same size must be observed afresh.
+  const postIdsKey = posts.map((p) => p.id).join(',')
 
   // Scroll to the focused video when deep-linked from the main feed
   useEffect(() => {
@@ -77,7 +96,7 @@ export default function VideoFeed({ posts, cardProps, authorName, isMobile, focu
     )
     root.querySelectorAll('[data-video-slide]').forEach((el) => io.observe(el))
     return () => io.disconnect()
-  }, [posts.length])
+  }, [postIdsKey])
 
   // Load story metadata for author avatars
   useEffect(() => {
@@ -202,11 +221,15 @@ export default function VideoFeed({ posts, cardProps, authorName, isMobile, focu
               poster={post.image_url}
               ariaLabel={`Video by ${authorName(post)}`}
               controls={false}
+              preload={slidePreload(index, activeIndex)}
               autoUnmute={isActive}
               onTimeUpdate={(currentTime, duration) => {
                 if (isActive && duration) {
                   updateProgress(post.id, currentTime, duration)
-                  setTimeMap(prev => ({ ...prev, [post.id]: { currentTime, duration, percent: Math.min(100, (currentTime / duration) * 100) } }))
+                  const percent = Math.min(100, (currentTime / duration) * 100)
+                  setTimeMap((prev) => (progressChanged(prev[post.id], percent)
+                    ? { ...prev, [post.id]: { currentTime, duration, percent } }
+                    : prev))
                 }
               }}
               style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}

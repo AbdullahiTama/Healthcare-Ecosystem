@@ -26,6 +26,9 @@ function StaffTeam({ brand, role, perms }) {
   const [form, setForm] = useState({})
   const [saving, setSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  // Activate / Deactivate: never from one tap. Deactivating needs the word typed (CODE_AUDIT A109).
+  const [statusTarget, setStatusTarget] = useState(null)
+  const [savingStatus, setSavingStatus] = useState(false)
   const [roleDeleteTarget, setRoleDeleteTarget] = useState(null)
   const [roleEditorOpen, setRoleEditorOpen] = useState(false)
   const [editingRole, setEditingRole] = useState(null)
@@ -120,7 +123,11 @@ function StaffTeam({ brand, role, perms }) {
     ['canEditStock', 'Edit stock', 'Can set stock levels: + Stock, opening stock on Add product and Upload CSV, and a product\'s stock in Edit. Sales, purchases and Stock Validation change stock through their own records.'],
     // Read by the database (can_add_products, carehub_20270304): without it a new product cannot be created.
     ['canAddProducts', 'Add products', 'Can add new products to Inventory (Add product, Upload CSV) and record purchases of items not yet in Inventory. Opening stock also needs Edit stock. The Owner can always do this.'],
-    ['canDelete', 'Delete records', 'Can delete products, sales, clients and other records.'],
+    ['canDelete', 'Delete records', 'Can delete products, clients and other records. Completed sales follow "Delete sales" below.'],
+    // Read by the database (can_correct_sales, carehub_20270318). Independent of each other and of reports / finance.
+    ['canProcessRefunds', 'Process refunds', 'Can refund a completed sale and record returned items and their condition. Saleable items go back into stock; damaged or expired items are recorded as written off. Every refund is recorded with who did it. The Owner can always do this.'],
+    ['canEditSales', 'Edit sales', 'Can correct a completed sale: quantities, items, discount and customer. Prices can only change with "Edit prices" as well. Stock and the customer\'s balance follow, and the change is recorded with the reason. The Owner can always do this.'],
+    ['canDeleteSales', 'Delete sales', 'Can delete a completed sale. The sale is kept as deleted for the audit trail, money received is reversed and the stock still held returns. A reason is required. The Owner can always do this.'],
     ['canViewReports', 'View reports', 'Can open the Reports page and see business analytics.'],
     ['canExportReports', 'Export reports', 'Can download/export report data.'],
     ['canManageStaff', 'Manage staff', 'Can add, remove or change staff members and roles.'],
@@ -266,8 +273,28 @@ function StaffTeam({ brand, role, perms }) {
     } catch (e) { showToast('Could not resend: ' + readableError(e, 'Please try again.'), { type: 'error' }) }
   }
 
-  async function toggleStatus(s) {
-    try { await staffRepository.update(s.id, brand.id, { status: s.status === 'active' ? 'inactive' : 'active' }); load(); showToast('Status updated!', { type: 'success' }) } catch (e) { showToast('Could not update status. Please try again.', { type: 'error' }) }
+  // The database (guard_staff_writes) decides who may change whom; its refusals are written for the person managing
+  // staff, so they are shown as they are. The old fixed "Could not update status" hid the real cause (A109).
+  async function changeStatus() {
+    const target = statusTarget
+    if (!target || savingStatus) return
+    const next = target.status === 'active' ? 'inactive' : 'active'
+    const name = target.full_name || 'This staff member'
+    setSavingStatus(true)
+    try {
+      await staffRepository.update(target.id, brand.id, { status: next })
+      console.info('[staff] status changed', { staff: target.id, status: next })
+      setStatusTarget(null)
+      load()
+      showToast(next === 'active'
+        ? `${name} is active again and can sign in.`
+        : `${name} has been deactivated and can no longer sign in.`, { type: 'success' })
+    } catch (e) {
+      console.error('[staff] status change failed:', { staff: target.id, status: next, error: e?.message || e })
+      setStatusTarget(null)
+      showToast(readableError(e, next === 'active' ? 'Could not activate this staff member. Please try again.' : 'Could not deactivate this staff member. Please try again.'), { type: 'error' })
+    }
+    setSavingStatus(false)
   }
 
   async function toggleCareFind(s) {
@@ -431,7 +458,7 @@ function StaffTeam({ brand, role, perms }) {
                       Resend invite
                     </button>
                   )}
-                  {s.status !== 'invited' && <button onClick={() => toggleStatus(s)}
+                  {s.status !== 'invited' && <button type='button' onClick={() => setStatusTarget(s)}
                     style={{ padding: '7px 12px', borderRadius: theme.radius.sm, border: `1px solid ${border}`, background: 'white', color: s.status === 'active' ? warning : success, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>
                     {s.status === 'active' ? 'Deactivate' : 'Activate'}
                   </button>}
@@ -657,12 +684,27 @@ function StaffTeam({ brand, role, perms }) {
         consequence={deleteTarget?.status === 'invited'
           ? `The invitation link sent to ${deleteTarget?.email || 'this person'} stops working immediately.`
           : `${deleteTarget?.full_name || 'This staff member'} is removed from your business and signed out for good: their login, notifications, territory and customer lists are deleted. Sales, payments, shifts, orders, reports and attendance they recorded stay in your records under their name. This cannot be undone.`}
-        confirmLabel={deleteTarget?.status === 'invited' ? 'Revoke' : 'Remove'} />
+        confirmLabel={deleteTarget?.status === 'invited' ? 'Revoke' : 'Remove'}
+        confirmWord={deleteTarget?.status === 'invited' ? undefined : 'REMOVE'} />
+
+      {/* Deactivate cuts the person off at once, so it needs the word typed; Activate gives access back, so it is
+          confirmed but not typed. Either way a single tap never changes anyone's access. */}
+      <ConfirmDialog show={!!statusTarget} onClose={() => { if (!savingStatus) setStatusTarget(null) }} onConfirm={changeStatus}
+        busy={savingStatus} busyLabel={statusTarget?.status === 'active' ? 'Deactivating…' : 'Activating…'}
+        title={statusTarget?.status === 'active'
+          ? `Deactivate ${statusTarget?.full_name || 'this staff member'}?`
+          : `Activate ${statusTarget?.full_name || 'this staff member'}?`}
+        consequence={statusTarget?.status === 'active'
+          ? `${statusTarget?.full_name || 'This staff member'} loses access to ${brand?.name || 'this business'} straight away: they cannot sign in, make sales or open any records until you activate them again. Their login, role (${statusTarget?.role || 'none'}) and everything they recorded are kept.`
+          : `${statusTarget?.full_name || 'This staff member'} can sign in to ${brand?.name || 'this business'} again with their existing login, with the access their role (${statusTarget?.role || 'none'}) allows.`}
+        confirmLabel={statusTarget?.status === 'active' ? 'Deactivate' : 'Activate'}
+        danger={statusTarget?.status === 'active'}
+        confirmWord={statusTarget?.status === 'active' ? 'DEACTIVATE' : undefined} />
 
       <ConfirmDialog show={!!roleDeleteTarget} onClose={() => setRoleDeleteTarget(null)} onConfirm={handleDeleteRole}
         title='Delete this role?'
-        consequence={`Staff currently assigned the "${roleDeleteTarget?.name || 'custom'}" role will lose their custom access and fall back to the default staff permissions until you assign them another role.`}
-        confirmLabel='Delete Role' />
+        consequence={`Staff currently assigned the "${roleDeleteTarget?.name || 'custom'}" role will lose their custom access and fall back to the default staff permissions until you assign them another role. This cannot be undone.`}
+        confirmLabel='Delete Role' confirmWord='DELETE' />
 
       <Toast msg={msg} type={type} actionLabel={actionLabel} onAction={onAction} />
     </div>

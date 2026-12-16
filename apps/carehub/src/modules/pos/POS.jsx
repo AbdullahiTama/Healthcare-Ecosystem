@@ -606,11 +606,11 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
     const recIds = new Set()
     if (clientId) {
       try {
-        const latest = await consultationRepository.getLatest(clientId)
-        ;(latest?.recommended_products || []).forEach(p => recIds.add(p.id))
+        // Product ids only: a cashier may not read the consultation itself (CODE_AUDIT A106).
+        (await consultationRepository.getRecommendedProductIds(clientId)).forEach(id => recIds.add(String(id)))
       } catch (e) {}
     }
-    return cart.map(i => ({ ...i, source: recIds.has(i.id) ? 'recommended' : 'walk-in' }))
+    return cart.map(i => ({ ...i, source: recIds.has(String(i.id)) ? 'recommended' : 'walk-in' }))
   }
 
   // The repository decides whether the sale reaches the database or the offline

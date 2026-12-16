@@ -5,7 +5,7 @@ import {
   Clapperboard, Download, Eye, FileText, Film, Gift, Hand, Heart, HelpCircle, Image as ImageIcon,
   Lock, MapPin, MessageCircle, MessageSquare, Mic, Moon, Newspaper, Pen, Pencil, Pill as PillIcon,
   Plus, Radio, Repeat2, Search as SearchIcon, Share2, ShieldAlert, ShoppingCart, Sparkles, Sprout, Star,
-  Stethoscope, Trash2, Trees, Unlock, Waves, X, Flag,
+  Stethoscope, Trash2, Trees, Unlock, Waves, X, Flag, Loader2, VideoOff,
 } from 'lucide-react'
 import { supabase } from '../../config/supabaseClient'
 import { postRepository } from './repositories'
@@ -33,7 +33,7 @@ import GoLive from './GoLive.jsx'
 import UserGoLive from './UserGoLive.jsx'
 import { notifyReview } from '../../services/reviewNotifications.js'
 import { ensureProfile } from '../../services/ensureProfile.js'
-import Logo from './Logo.jsx'
+import BrandLogo, { HEADER_LOGO_HEIGHT } from '../../components/BrandLogo.jsx'
 import VoiceRecorder from '../../components/VoiceRecorder.jsx'
 import DrawingBoard from '../../components/DrawingBoard.jsx'
 import { resizeImage } from '../../utils/imageResize.js'
@@ -43,7 +43,7 @@ import Stories from './Stories.jsx'
 import { getActiveIdentity } from '../../lib/activeIdentity'
 import PostCard from './PostCard.jsx'
 import VideoFeed from './VideoFeed.jsx'
-import { TealBtn, Avatar, Modal, ConfirmDialog, CardSkeleton, Empty, Toast, useToast } from '../../components/ui'
+import { TealBtn, Avatar, Modal, ConfirmDialog, CardSkeleton, Empty, ErrorState, Toast, useToast } from '../../components/ui'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import AppShell from '../../components/layout/AppShell.jsx'
 import RightSidebar from '../../components/layout/RightSidebar.jsx'
@@ -98,6 +98,13 @@ const POST_FEED_COLS_FALLBACK = 'id, content, created_at, user_id, post_type, th
 // can't double-count.
 const recordFeedView = createViewRecorder(supabase)
 
+// The header search shares one row with the logo, notifications and profile,
+// so on the narrowest phones its hint is shortened rather than clipped. The
+// field's accessible name (aria-label) is always the full description.
+function searchPlaceholder(viewportWidth) {
+  return viewportWidth < 420 ? 'Search' : 'Search providers'
+}
+
 function Feed() {
   const { user } = useAuth()
   const [subscriberOnly, setSubscriberOnly] = useState(false)
@@ -146,6 +153,11 @@ function Feed() {
   const [imageFiles, setImageFiles] = useState([])
   const [imagePreviews, setImagePreviews] = useState([])
   const [loading, setLoading] = useState(true)
+  // Part F (docs/architecture/CareFind-Video-Playback.md): the tab the loaded list belongs to, and whether the latest
+  // load failed. A load that is no longer the latest (loadSeqRef) never touches either, nor the list.
+  const [loadedTab, setLoadedTab] = useState(null)
+  const [feedError, setFeedError] = useState(false)
+  const loadSeqRef = useRef(0)
   const [posting, setPosting] = useState(false)
   const [uploadingImage, setUploadingImage] = useState(false)
   const articleTextareaRef = useRef(null)
@@ -317,8 +329,9 @@ function Feed() {
   // the fetching and owns the state it fills; ranking stays here because it
   // depends on the feed's tab, its resolved config and the reader's staged
   // experiment — none of which the hook knows about.
-  async function hydrateAndRank(postData) {
+  async function hydrateAndRank(postData, isCurrent = () => true) {
     const base = await engagement.hydrate(postData, { merge: false })
+    if (!isCurrent()) return
     // hydrate() returns null for an empty batch, having cleared the slices it
     // owns. The post list is the feed's, so the feed clears that one itself —
     // without this an empty search would leave the previous posts on screen.
@@ -393,7 +406,11 @@ function Feed() {
   }, [createOpen])
 
   async function loadFeed() {
+    const seq = ++loadSeqRef.current
+    const isCurrent = () => seq === loadSeqRef.current
+    const tabAtStart = feedTab
     setLoading(true)
+    setFeedError(false)
     setNewPostsCount(0)
     // Video / Medical tabs are dedicated server queries (real clips; medical
     // authors only), NOT slices of the shared latest-50 feed — a tab that
@@ -426,9 +443,14 @@ function Feed() {
       if (!error) break
     }
 
+    if (!isCurrent()) return
     if (error) {
       console.error('Feed load error:', error)
+      // A failed load is an error with Retry, never an empty feed: "No videos yet" while videos exist is the bug
+      // Part F removes. The previous list is cleared because it belongs to another query.
       engagement.state.setPosts([])
+      setLoadedTab(null)
+      setFeedError(true)
       setLoading(false)
       return
     }
@@ -440,7 +462,20 @@ function Feed() {
     // Read receipts then mark this batch read so the next refresh doesn't
     // treat the same 50 as new. Requires the 20260813 feed-persistence
     // migration; if it isn't applied the RPC degrades to a no-op.
-    await hydrateAndRank(postData)
+    try {
+      await hydrateAndRank(postData, isCurrent)
+    } catch (e) {
+      // Without this a failure while hydrating left the feed loading for ever.
+      console.error('Feed hydrate error:', e)
+      if (!isCurrent()) return
+      engagement.state.setPosts([])
+      setLoadedTab(null)
+      setFeedError(true)
+      setLoading(false)
+      return
+    }
+    if (!isCurrent()) return
+    setLoadedTab(tabAtStart)
     if (user) {
       try {
         await supabase.rpc('read_posts_all', { p_post_ids: postIds })
@@ -456,7 +491,7 @@ function Feed() {
     // inflation §7 forbids).
     (postData || []).forEach((p) => { recordFeedView.record(p.id) })
 
-    setLoading(false)
+    if (isCurrent()) setLoading(false)
   }
 
   useEffect(() => {
@@ -987,7 +1022,7 @@ function Feed() {
     }
   }
 
-  const { isMobile } = useBreakpoint()
+  const { isMobile, width: viewportWidth } = useBreakpoint()
 
   // Redirect rather than maintain a second way in: every already-shared
   // /feed?post=<id> link, and every notifications.link row written before
@@ -1097,16 +1132,19 @@ function Feed() {
           borderRadius: '0 0 24px 24px', color: '#fff',
         }}>
           {/* App bar */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 12 }}>
-            <Logo size={30} />
-            <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <Link to="/feed" aria-label="CareFind home" style={{ textDecoration: 'none', flexShrink: 0, lineHeight: 0 }}>
+              <BrandLogo height={HEADER_LOGO_HEIGHT} />
+            </Link>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'center' }}>
               <div style={{ position: 'relative', width: '100%', maxWidth: 280 }}>
                 <SearchIcon size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.45)', pointerEvents: 'none' }} />
                 <input
-                  placeholder="Search providers, pharmacies…"
+                  aria-label="Search providers, pharmacies"
+                  placeholder={searchPlaceholder(viewportWidth)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && e.target.value.trim()) { navigate(`/search?q=${encodeURIComponent(e.target.value.trim())}`) } }}
                   style={{
-                    width: '100%', padding: '9px 12px 9px 34px', borderRadius: theme.radius.full, border: 'none',
+                    width: '100%', padding: '9px 10px 9px 33px', borderRadius: theme.radius.full, border: 'none',
                     background: 'rgba(255,255,255,0.14)', color: '#fff', fontSize: 13, outline: 'none',
                     WebkitTapHighlightColor: 'transparent',
                   }} />
@@ -1748,7 +1786,10 @@ function Feed() {
           <CardSkeleton />
         </div>
       )}
-      {!loading && feedTab !== 'series' && feedTab !== 'video' && !isSearching && visiblePosts.length === 0 && (
+      {!loading && feedError && !isSearching && feedTab !== 'video' && (
+        <ErrorState message="The feed couldn't load. Check your connection and try again." onRetry={() => loadFeed()} />
+      )}
+      {!loading && !feedError && feedTab !== 'series' && feedTab !== 'video' && !isSearching && visiblePosts.length === 0 && (
         <Empty
           icon={feedTab === 'medical'
               ? <Stethoscope size={44} color={theme.gray300} strokeWidth={1.5} />
@@ -1909,14 +1950,33 @@ function Feed() {
           </div>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'center', overflow: 'hidden', background: '#000' }}>
             <div style={{ width: '100%', maxWidth: isMobile ? '100%' : 380, height: '100%', background: '#000', position: 'relative' }}>
-              <VideoFeed
-                posts={displayPosts}
-                cardProps={cardProps}
-                authorName={(p) => authorName(p)}
-                isMobile={isMobile}
-                focusPostId={videoFocusPostRef.current}
-                isFullscreen
-              />
+              {/* Part F: the feed appears once the video list itself has loaded. Until then a loader, and on failure an
+                  error with Retry, never a false "No videos yet". Background reloads keep the feed mounted, so a
+                  playing video is not reset. */}
+              {loadedTab === 'video' ? (
+                <VideoFeed
+                  posts={displayPosts}
+                  cardProps={cardProps}
+                  authorName={(p) => authorName(p)}
+                  isMobile={isMobile}
+                  focusPostId={videoFocusPostRef.current}
+                  isFullscreen
+                />
+              ) : feedError ? (
+                <div role="alert" style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, color: '#fff', padding: 24, textAlign: 'center' }}>
+                  <VideoOff size={32} aria-hidden="true" />
+                  <span style={{ fontSize: 15, fontWeight: 800 }}>Videos couldn't load</span>
+                  <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>Check your connection and try again.</span>
+                  <button type="button" onClick={() => loadFeed()} style={{ minHeight: 44, padding: '0 20px', borderRadius: 999, border: 'none', background: '#fff', color: '#000', fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
+                    Try again
+                  </button>
+                </div>
+              ) : (
+                <div role="status" aria-live="polite" style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, color: '#fff' }}>
+                  <Loader2 size={30} aria-hidden="true" style={{ animation: 'cf-spin 0.7s linear infinite' }} />
+                  <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)' }}>Loading videos</span>
+                </div>
+              )}
             </div>
           </div>
         </div>

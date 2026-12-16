@@ -11,7 +11,7 @@ import { Loading, ErrorState, Empty, Card, Button, Input, ConfirmDialog, Modal }
 export const PAGE_SIZE = 20
 // Spec Always: use businesses columns name,owner_name,owner_email,category,state,plan,status,created_at,ecommerce_enabled,deleted_at
 // plus visible_on_carefind for gating and extra detail fields
-export const BUSINESS_COLUMNS = 'id,name,owner_name,owner_email,category,state,plan,status,created_at,ecommerce_enabled,deleted_at,visible_on_carefind,business_type,city,address,phone,owner,email,hours,maps_link,website,description,logo_url,cover_url,enterprise_type,location_label,show_price_on_carefind'
+export const BUSINESS_COLUMNS = 'id,name,owner_name,owner_email,category,state,plan,status,created_at,ecommerce_enabled,deleted_at,visible_on_carefind,business_type,city,address,phone,owner,email,hours,maps_link,website,description,logo_url,cover_url,enterprise_type,location_label,show_prices'
 export const EXPORT_HEADERS = ['business name', 'owner name', 'owner email', 'category', 'state', 'plan', 'status', 'date onboarded']
 // Design Notes: deleted_at added nullable for soft-delete option; hard delete would delete() and risk ledger history
 export const USE_SOFT_DELETE = true

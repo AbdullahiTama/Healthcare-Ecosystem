@@ -31,6 +31,11 @@ export const ROLES = {
     canEditStock: true,
     canAddProducts: true,
     canDelete: true,
+    // Completed-sale corrections (carehub_20270318). Read by the database (can_correct_sales); each is independent of
+    // reports, finance and cost switches. Only the Owner holds them by default.
+    canProcessRefunds: true,
+    canEditSales: true,
+    canDeleteSales: true,
     canViewReports: true,
     canExportReports: true,
     canManageStaff: true,
@@ -242,6 +247,9 @@ export const DEFAULT_STAFF_PERMS = {
   canEditStock: false,
   canAddProducts: false,
   canDelete: false,
+  canProcessRefunds: false,
+  canEditSales: false,
+  canDeleteSales: false,
   canViewReports: true,
   canExportReports: false,
   canManageStaff: false,
@@ -290,6 +298,11 @@ export function buildCustomPerms(permissions) {
     canEditStock: !!p.canEditStock,
     canAddProducts: typeof p.canAddProducts === 'boolean' ? p.canAddProducts : defaultCanAddProducts(p),
     canDelete: !!p.canDelete,
+    // Read by the database (can_correct_sales, carehub_20270318): only an explicit true grants them, never another
+    // switch (reports, finance, "Delete records").
+    canProcessRefunds: p.canProcessRefunds === true,
+    canEditSales: p.canEditSales === true,
+    canDeleteSales: p.canDeleteSales === true,
     canViewReports: !!p.canViewReports,
     canExportReports: !!p.canExportReports,
     canManageStaff: !!p.canManageStaff,
@@ -326,6 +339,15 @@ export function getPerms(role, customRoles = {}) {
   if (role === 'Owner') return ROLES.Owner
   if (customRoles[role]) return buildCustomPerms(customRoles[role])
   return ROLES[role] || DEFAULT_STAFF_PERMS
+}
+
+// The completed-sale corrections a person may make: { refund, edit, delete }. The database decides (can_correct_sales);
+// this only chooses what the screen offers.
+export const SALE_CORRECTION_FLAGS = { refund: 'canProcessRefunds', edit: 'canEditSales', delete: 'canDeleteSales' }
+export function saleCorrections(perms, { isOwner = false } = {}) {
+  if (isOwner) return { refund: true, edit: true, delete: true }
+  const p = perms || {}
+  return { refund: p.canProcessRefunds === true, edit: p.canEditSales === true, delete: p.canDeleteSales === true }
 }
 
 export function can(role, action, customRoles = {}) {

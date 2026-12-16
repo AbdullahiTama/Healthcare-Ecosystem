@@ -35,4 +35,22 @@ describe('Wishlist page', () => {
 
     expect(await screen.findByText('Paracetamol')).toBeTruthy()
   })
+
+  // docs/architecture/CareFind-Price-Visibility.md: one seller setting decides, and an item without a price is not
+  // offered for the cart (decision B-2).
+  it('shows the price and Add when the seller shows prices', async () => {
+    h.getActiveProducts = async () => [{ id: 'p1', business_id: 'b1', ecommerce_price_kobo: 10000, primary_image_url: null, businesses: { show_prices: true }, products: { id: 'p1', name: 'Paracetamol', price: 100, stock: 5 } }]
+    mount()
+    expect(await screen.findByText('₦100')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /add/i })).toBeTruthy()
+  })
+
+  it('hides the price and offers no Add when the seller turned prices off', async () => {
+    h.getActiveProducts = async () => [{ id: 'p1', business_id: 'b1', ecommerce_price_kobo: 10000, primary_image_url: null, businesses: { show_prices: false }, products: { id: 'p1', name: 'Paracetamol', price: 100, stock: 5 } }]
+    mount()
+    expect(await screen.findByText('Ask for price')).toBeTruthy()
+    expect(screen.queryByText('₦100')).toBeNull()
+    expect(screen.queryByRole('button', { name: /add/i })).toBeNull()
+    expect(screen.getByRole('button', { name: /remove/i })).toBeTruthy()
+  })
 })

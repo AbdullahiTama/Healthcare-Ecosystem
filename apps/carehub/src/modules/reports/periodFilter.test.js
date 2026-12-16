@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { inPeriod, periodRange } from './periodFilter'
+import { inPeriod, periodRange, periodDates, validatePeriod, periodLabel, periodSlug } from './periodFilter'
 
 const now = new Date('2026-10-23T12:00:00Z')
 const rows = [
@@ -62,5 +62,90 @@ describe('periodRange', () => {
   it('a bare date (an expense date) is a business date as written', () => {
     expect(inPeriod({ date: '2026-10-26' }, { period: 'today', now, dateOf: (e) => e.date })).toBe(true)
     expect(inPeriod({ date: '2026-10-25' }, { period: 'today', now, dateOf: (e) => e.date })).toBe(false)
+  })
+})
+
+// Day, chosen year and custom range (CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md): half-open [start, end) windows of
+// Lagos midnights.
+describe('day, year and custom periods', () => {
+  const now = new Date('2026-10-26T15:30:00Z')   // Monday 26 Oct 2026, 16:30 in Lagos
+
+  it('a day is one Lagos business day', () => {
+    expect(periodRange({ period: 'day', day: '2026-10-01', now })).toEqual({ from: '2026-09-30T23:00:00.000Z', to: '2026-10-01T23:00:00.000Z' })
+    expect(periodDates({ period: 'day', day: '2026-10-01', now })).toEqual({ from: '2026-10-01', to: '2026-10-02' })
+  })
+
+  it('a chosen year is 1 January to 1 January', () => {
+    expect(periodRange({ period: 'year', year: '2025', now })).toEqual({ from: '2024-12-31T23:00:00.000Z', to: '2025-12-31T23:00:00.000Z' })
+  })
+
+  it('a custom range includes both dates; the end is the next day\'s midnight', () => {
+    expect(periodRange({ period: 'custom', from: '2026-10-01', to: '2026-10-03', now })).toEqual({ from: '2026-09-30T23:00:00.000Z', to: '2026-10-03T23:00:00.000Z' })
+    expect(periodDates({ period: 'custom', from: '2026-10-01', to: '2026-10-03', now })).toEqual({ from: '2026-10-01', to: '2026-10-04' })
+  })
+
+  it('rows at the Lagos midnight edges of a day', () => {
+    const at = (t) => inPeriod({ created_at: t }, { period: 'day', day: '2026-10-01', now })
+    expect([at('2026-09-30T22:59:59'), at('2026-09-30T23:00:00'), at('2026-10-01T22:59:59'), at('2026-10-01T23:00:00')]).toEqual([false, true, true, false])
+  })
+
+  it('an expense date is a business date as written', () => {
+    const opts = { period: 'custom', from: '2026-10-01', to: '2026-10-03', now, dateOf: (e) => e.date }
+    expect(['2026-09-30', '2026-10-01', '2026-10-03', '2026-10-04'].map((date) => inPeriod({ date }, opts))).toEqual([false, true, true, false])
+  })
+
+  it('unreadable choices have no window', () => {
+    expect(periodRange({ period: 'day', day: '2026-02-30', now })).toEqual({ from: null, to: null })
+    expect(periodRange({ period: 'year', year: '26', now })).toEqual({ from: null, to: null })
+    expect(periodRange({ period: 'custom', from: '2026-10-05', to: '2026-10-01', now })).toEqual({ from: null, to: null })
+  })
+})
+
+describe('validatePeriod', () => {
+  const now = new Date('2026-10-26T15:30:00Z')
+  const v = (sel) => validatePeriod(sel, { now })
+  it('accepts the fixed periods and valid choices', () => {
+    for (const sel of [{ period: 'today' }, { period: 'week' }, { period: 'all' }, { period: 'day', day: '2026-10-26' }, { period: 'month', month: '2026-10' },
+      { period: 'year', year: '2026' }, { period: 'year' }, { period: 'custom', from: '2026-10-01', to: '2026-10-01' }, { period: 'custom', from: '2026-10-01', to: '2026-12-31' }]) {
+      expect(v(sel)).toBeNull()
+    }
+  })
+  it('says what to fix', () => {
+    expect(v({ period: 'day', day: '' })).toBe('Choose a day.')
+    expect(v({ period: 'day', day: '2026-02-30' })).toBe('That day is not a valid date.')
+    expect(v({ period: 'day', day: '2026-10-27' })).toBe('Choose a day that is not in the future.')
+    expect(v({ period: 'month', month: '' })).toBe('Choose a month.')
+    expect(v({ period: 'month', month: '2026-13' })).toBe('That month is not valid.')
+    expect(v({ period: 'month', month: '2026-11' })).toBe('Choose a month that is not in the future.')
+    expect(v({ period: 'year', year: '26' })).toMatch(/four digits/)
+    expect(v({ period: 'year', year: '1999' })).toBe('Choose a year from 2000.')
+    expect(v({ period: 'year', year: '2027' })).toBe('Choose a year that is not in the future.')
+    expect(v({ period: 'custom', from: '2026-10-01', to: '' })).toBe('Choose both a start date and an end date.')
+    expect(v({ period: 'custom', from: '2026-10-05', to: '2026-10-01' })).toBe('The start date must be on or before the end date.')
+    expect(v({ period: 'custom', from: '2026-10-27', to: '2026-10-30' })).toBe('The start date cannot be in the future.')
+    expect(v({ period: 'nonsense' })).toBe('Choose a period.')
+  })
+  it('the business day decides "the future", not the device: 23:30 UTC on 26 Oct is 27 Oct in Lagos', () => {
+    expect(validatePeriod({ period: 'day', day: '2026-10-27' }, { now: new Date('2026-10-26T23:30:00Z') })).toBeNull()
+  })
+})
+
+describe('periodLabel / periodSlug', () => {
+  const now = new Date('2026-10-26T15:30:00Z')
+  it('names the period shown', () => {
+    expect(periodLabel({ period: 'day', day: '2026-10-01' }, { now })).toBe('1 October 2026')
+    expect(periodLabel({ period: 'month', month: '2026-10' }, { now })).toBe('October 2026')
+    expect(periodLabel({ period: 'year', year: '2025' }, { now })).toBe('2025')
+    expect(periodLabel({ period: 'custom', from: '2026-10-01', to: '2026-10-03' }, { now })).toBe('1 October 2026 to 3 October 2026')
+    expect(periodLabel({ period: 'today' }, { now })).toBe('Today (26 October 2026)')
+    expect(periodLabel({ period: 'week' }, { now })).toBe('This week (26 October 2026 to 1 November 2026)')
+    expect(periodLabel({ period: 'all' }, { now })).toBe('All time')
+    expect(periodLabel({ period: 'custom', from: '2026-10-05', to: '2026-10-01' }, { now })).toBe('')
+  })
+  it('gives a file-safe name', () => {
+    expect(periodSlug({ period: 'month', month: '2026-10' }, { now })).toBe('2026-10')
+    expect(periodSlug({ period: 'day', day: '2026-10-01' }, { now })).toBe('2026-10-01')
+    expect(periodSlug({ period: 'custom', from: '2026-10-01', to: '2026-10-03' }, { now })).toBe('2026-10-01_to_2026-10-03')
+    expect(periodSlug({ period: 'all' }, { now })).toBe('all')
   })
 })

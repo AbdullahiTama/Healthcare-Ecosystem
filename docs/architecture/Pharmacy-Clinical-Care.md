@@ -1114,3 +1114,112 @@ ROLLBACK (drop the function). The audit rows stay: they record what was exported
 | Item 14: the same across documents | One shared component; receipts, invoices, requisitions and the subscription receipt moved onto it in Part D step D1 ([Document-Handling.md](Document-Handling.md)) |
 | Section 15: verified, saved in the database | Each report and each copy recorded through `log_clinical_report` before it is shown; tested on PGlite and to be probed live |
 | A5.2: practice reports by period, condition and service | Dropped by the owner 2026-12-14 (a planning addition, not a requirement) |
+
+## 13. Who reads clinical records at a pharmacy (CODE_AUDIT A106)
+
+Status: **migration applied live 2026-12-15**, check passed (see "Live check" below). The CareHub app release is pending.
+
+### What was wrong (read from the live catalog 2026-12-15)
+
+Every member of a pharmacy, cashiers included, could read every patient's clinical record through the API and call the
+clinical write functions. The Clinical Care screen is shown only to roles whose menu includes it, but the database
+checked business membership only: 18 tables (16 `pharmacy_*` tables, `consultation_forms` and its amendments) and 14
+functions. Staff role names are free text ("Four sisters cashier", "GM"), so the rule cannot come from the name.
+
+### Owner decision (2026-12-15)
+
+The database enforces what the Clinical Care menu already shows. At a pharmacy, clinical records are read and written by:
+
+- the owner (`is_business_owner`: the business's email, the owner of a parent business, or a staff member with role
+  `Owner`), and
+- active staff whose role's menu includes Clinical Care (module id `consultation`), resolved as the app resolves roles
+  (`lib/permissions.js` `getPerms`): role `Owner` always; a custom role (a `roles` row of that name) by its `nav`;
+  otherwise the preset of that name (Manager, Pharmacist, Therapist and Doctor have it; Cashier, Receptionist and the
+  default menu do not).
+
+Other business types keep membership (skincare consultations are unchanged). Platform admin still reads signed
+consultations and amendments. A pharmacy owner grants access by ticking Clinical Care on a role in Staff → Roles.
+
+Live at decision time: 19 active pharmacy staff; 6 keep access (custom roles with Clinical Care, one preset Manager);
+13 lose it, none of whom can open Clinical Care today.
+
+### What carehub_20270317_pharmacy_clinical_access does
+
+1. `pharmacy_clinical_access(business)`: the rule above, `false` rather than null, callable by signed-in users.
+2. The read policies of the 16 `pharmacy_*` tables and `consultation_form_amendments`, and the four `consultation_forms`
+   policies (read signed or own drafts, add, edit own draft, discard own draft), use it in place of membership.
+3. The 14 functions that checked membership (`pharmacy_clinical_member_client`, the four `*_for_update` helpers, and
+   `add_chronic_review_note`, `add_medication_entry_note`, `add_treatment_session_note`, `amend_consultation_form`,
+   `close_medication_entry`, `record_treatment_session`, `sign_consultation_form`, `update_pharmacy_patient_profile`,
+   `void_vital_reading`) have that one condition replaced in their live body, nothing else; grants unchanged. The
+   migration stops if any of them no longer contains the condition, and leaves already-changed ones alone on a re-run.
+   Every other clinical write function reaches the records through one of the five helpers.
+4. `consultation_recommended_product_ids(client)`: the product ids recommended on the client's latest signed
+   consultation, for any member, with no clinical text. The till uses it to tag a sale line `recommended`.
+
+### App changes
+
+- **POS:** tags recommended lines from `consultationRepository.getRecommendedProductIds` (the function above) instead
+  of reading the latest consultation. Until the migration is live the call fails and lines are tagged `walk-in`, as
+  any failure already did.
+- **Clients:** at a pharmacy, a client's Consultations history tab and "New Consultation" are shown only to the owner
+  and roles with Clinical Care, so a cashier sees no empty tab. Other business types unchanged.
+
+### Security implications
+
+- Narrows access only: no one gains access they did not have. The owner keeps everything.
+- The rule lives in one function used by every policy and entry point, so the screen and the database cannot drift.
+- Product ids recommended to a client remain visible to every member at the till. They are what is sold, not clinical
+  notes, and the cashier sells them anyway; the consultation's text, profile and history are not.
+- `delete_clients` (gated by "Delete" permission) still removes a client's clinical rows with the client, as before.
+- `clinical_audit_log` stays owner and platform admin only.
+
+### Tests
+
+`apps/carefind/src/test/clinical-care/pharmacyClinicalAccess.db.test.js` (14), on the whole clinical chain
+(20270307 to 20270313) with the live shapes:
+- **Before the migration:** a cashier reads a row of every clinical table and records vital signs.
+- **After the migration:**
+  - who passes: the owner, a role with Clinical Care, a preset by name, a custom role overriding a preset, role
+    Owner, inactive staff, another pharmacy, anon;
+  - a cashier reads none of the 18 tables and every write entry point refuses them, with nothing written;
+  - the pharmacist and owner read all 18 tables; the pharmacist still writes;
+  - platform admin reads signed consultations;
+  - a skincare business is unchanged;
+  - the till's product ids are returned for any member, and for no other business or anon.
+- **The migration itself:** it re-applies cleanly, and it stops, changing nothing, if a function lost its check.
+
+Mutation gate: A1061 to A1063 and A1065 to A1068, all caught. A check that inactive staff are excluded is also in the
+function, but it cannot change the result (membership already requires active staff), so it has no mutant.
+
+CareHub:
+- `Clients.clinicalAccess.test.jsx`: cashier, Clinical Care role, owner, skincare.
+- The repository test for the product-id call.
+- A POS test: a recommended line is tagged from the ids.
+
+### Live check (2026-12-15)
+
+Applied live 2026-12-15. Rolled-back check on the QA pharmacy, with a signed consultation that recommends one product.
+The probe added staff and roles with triggers off inside the transaction, because the QA pharmacy's plan has expired.
+
+| Caller | Clinical access | Sees the consultation | Recommended ids at the till | Adds a consultation | Amends a consultation | Edits a patient profile |
+|---|---|---|---|---|---|---|
+| Owner | yes | yes | `probe-prod-1` | yes | yes | yes |
+| Pharmacist (preset) | yes | yes | `probe-prod-1` | yes | yes | yes |
+| Custom role with Clinical Care | yes | yes | `probe-prod-1` | yes | — | — |
+| Cashier (preset) | no | no | `probe-prod-1` | refused (42501) | "not found" | "patient not found" |
+| Custom role without Clinical Care | no | no | `probe-prod-1` | refused (42501) | — | — |
+| Inactive pharmacist | no | no | none | refused (23503) | — | — |
+| Owner of another business | no | no | none | refused (23503) | "not found" | "patient not found" |
+| Anonymous | function denied | — | function denied | — | — | — |
+
+- **Two refusal codes:** a non-member is refused with 23503 by the existing `guard_consultation_form` trigger, which runs before the policy and cannot see the patient. A member without Clinical Care gets past that trigger and is refused with 42501 by the new policy.
+- **The rewrite:** all 14 functions call `pharmacy_clinical_access` and none still checks plain membership. All 16 `pharmacy_*` tables carry the new read policy, and no clinical policy uses membership alone.
+- **Owners of businesses with consultations** (three pharmacies and one skincare business) still see every signed consultation they saw before.
+- **After the rollback:** 11 consultations, 35 staff and 25 roles, as before, with no probe rows.
+- **Release:** the CareHub release with the Clients and POS changes can go out now. Until it does, the deployed till asks for the latest consultation directly, so it tags sales as walk-in for roles without Clinical Care.
+
+### Rollback
+
+Re-create the previous policies (membership) and re-apply the function bodies from carehub_20270307 to 20270313. The
+app works with either: it reads what the database returns.

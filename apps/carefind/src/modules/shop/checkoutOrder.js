@@ -68,6 +68,7 @@ export function orderErrorMessage(err) {
   if (msg.includes('INSUFFICIENT_STOCK')) return 'Some items are now out of stock. Review your cart. Inventory was updated after you added items.'
   if (msg.includes('PRICE_CHANGED')) return 'A product price changed while you were checking out. Review your cart and try again.'
   if (msg.includes('Vendor not approved')) return 'This vendor is not currently approved for Shop sales.'
+  if (msg.includes('SELLER_PRICES_HIDDEN')) return 'This seller no longer shows prices online, so their items cannot be bought here. Remove them from your cart and contact the seller to buy.'
   if (/mismatch/i.test(msg)) return 'Your order total is out of date. Refresh the page and check out again.'
   if (msg.includes('WEBSITE_UNAVAILABLE')) return 'Some items are no longer sold on this website. Review your cart and try again.'
   return msg || 'Failed to create order. Please try again.'

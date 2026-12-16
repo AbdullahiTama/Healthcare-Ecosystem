@@ -19,7 +19,9 @@ vi.mock('../../hooks/queries', () => ({ useSettings: () => ({ data: {} }), useCl
 vi.mock('./ShiftControl', () => ({ default: () => null }))
 vi.mock('../audit/repositories', () => ({ auditRepository: { recordExport: vi.fn() } }))
 const receipts = vi.hoisted(() => ({ search: vi.fn() }))
-vi.mock('./repositories', () => ({ saleRepository: { searchReceipts: receipts.search, history: vi.fn(async () => []) }, paymentRepository: { getForSale: vi.fn(async () => []) } }))
+vi.mock('./repositories', () => ({ saleRepository: { searchReceipts: receipts.search, history: vi.fn(async () => []) }, paymentRepository: { getForSale: vi.fn(async () => []), getReturnLines: vi.fn(async () => ({ conditionsSupported: true, rows: [] })) } }))
+// Edit sales offers products to add from the shared catalog (a React Query hook in the app).
+vi.mock('../inventory/hooks/useProductCatalog', () => ({ useProductCatalog: () => ({ products: [], reload: vi.fn() }) }))
 
 import SalesReport from './SalesReport.jsx'
 

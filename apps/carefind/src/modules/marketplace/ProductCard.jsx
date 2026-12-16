@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { BadgeCheck, Heart, ShoppingCart, Package, Star, Phone, MessageCircle } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Avatar, Pill } from '../../components/ui'
-import { whatsappLink, telLink, distanceLabel } from '../utils/marketplace.js'
+import { whatsappLink, telLink, distanceLabel, shopPriceKobo } from '../utils/marketplace.js'
 import { sellerContact, sellerPhone, sellerName } from '../utils/sellerLookup.js'
 import { stockStatus, sellerLine } from './productCardModel.js'
 
@@ -17,12 +17,17 @@ const STOCK_BADGE = {
 function ProductCard({ row, onAddToCart, onToggleWishlist, wished, rating, userCoords, variant = 'shop' }) {
   const p = row.products || row
   const rowId = row.id || p.id
-  const priceKobo = row.ecommerce_price_kobo ?? (p.price != null ? Math.round(p.price * 100) : null)
+  // One price rule for every card (lib/priceVisibility.js): the seller's "Show product prices on CareFind" setting.
+  const priceKobo = shopPriceKobo(row)
   const priceLabel = priceKobo != null ? `₦${(priceKobo / 100).toLocaleString()}` : null
   const thumb = row.primary_image_url || p.image_url || null
   const isAskForPrice = priceLabel == null
   const isEcommerce = variant === 'shop'
-  const showContact = variant === 'products' || !isEcommerce
+  // A shop item whose seller hides prices cannot be bought online: it offers the seller's contacts, not Add to cart
+  // (owner decision B-2, docs/architecture/CareFind-Price-Visibility.md).
+  const showContact = variant === 'products' || !isEcommerce || isAskForPrice
+  // The contacts of a shop item are on its product (from carefind_products) and its seller (businesses).
+  const contactRow = isEcommerce ? { ...p, businesses: row.businesses } : row
 
   const stock = isEcommerce ? stockStatus(p) : null
   const outOfStock = stock === 'out'
@@ -154,10 +159,10 @@ function ProductCard({ row, onAddToCart, onToggleWishlist, wished, rating, userC
               {showContact ? (
                 <div style={{ display: 'flex', gap: 8 }}>
                   <a
-                    href={telLink(sellerPhone(row))}
+                    href={telLink(sellerPhone(contactRow))}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`Call ${sellerName(row)}`}
+                    aria-label={`Call ${sellerName(contactRow)}`}
                     style={{
                       flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                       minHeight: 44, borderRadius: 10, background: theme.tealDeep, color: '#fff',
@@ -168,10 +173,10 @@ function ProductCard({ row, onAddToCart, onToggleWishlist, wished, rating, userC
                     <Phone size={14} aria-hidden="true" /> Call
                   </a>
                   <a
-                    href={whatsappLink(sellerContact(row), `Hi, I'm interested in "${p.name}" on CareFind.`)}
+                    href={whatsappLink(sellerContact(contactRow), `Hi, I'm interested in "${p.name}" on CareFind.`)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`WhatsApp ${sellerName(row)}`}
+                    aria-label={`WhatsApp ${sellerName(contactRow)}`}
                     style={{
                       flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                       minHeight: 44, borderRadius: 10, background: '#25D366', color: '#fff',
@@ -188,8 +193,7 @@ function ProductCard({ row, onAddToCart, onToggleWishlist, wished, rating, userC
                   disabled={outOfStock}
                   onClick={(e) => {
                     e.preventDefault(); e.stopPropagation()
-                    const k = row.ecommerce_price_kobo ?? (p.price != null ? Math.round(p.price * 100) : null)
-                    if (k != null) onAddToCart?.({ ecommerce_product_id: row.id || p.id, product_name: p.name, unit_price_kobo: k, quantity: 1, image_url: thumb, vendor_id: row.business_id, sale_type: p.sale_type })
+                    onAddToCart?.({ ecommerce_product_id: row.id || p.id, product_name: p.name, unit_price_kobo: priceKobo, quantity: 1, image_url: thumb, vendor_id: row.business_id, sale_type: p.sale_type })
                   }}
                   aria-label={outOfStock ? `${p.name} is out of stock` : `Add ${p.name} to cart`}
                   style={{

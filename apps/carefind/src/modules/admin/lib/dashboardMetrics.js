@@ -14,6 +14,7 @@ export const METRICS = {
   orders_disputed: { label: 'Disputed orders', section: 'orders', attention: true, tone: 'danger' },
   withdrawals_stuck: { label: 'Payouts in progress over 24h', section: 'withdrawals', attention: true, tone: 'danger' },
   open_reconciliation_findings: { label: 'Open money findings', section: 'reconciliation', attention: true, tone: 'danger' },
+  new_product_requests: { label: 'New product requests', section: 'product_requests', attention: true },
   orders_awaiting_fulfilment: { label: 'Orders to fulfil', section: 'orders' },
   withdrawals_in_flight: { label: 'Payouts in progress', section: 'withdrawals' },
   live_now: { label: 'Live now', section: 'golive' },
@@ -29,7 +30,7 @@ export const METRICS = {
 }
 
 export const DASHBOARD_GROUPS = [
-  { id: 'attention', title: 'Needs attention', metrics: ['pending_reports', 'pending_verifications', 'pending_claims', 'pending_news', 'pending_shop_applications', 'orders_disputed', 'withdrawals_stuck', 'open_reconciliation_findings'] },
+  { id: 'attention', title: 'Needs attention', metrics: ['pending_reports', 'pending_verifications', 'pending_claims', 'pending_news', 'pending_shop_applications', 'orders_disputed', 'withdrawals_stuck', 'open_reconciliation_findings', 'new_product_requests'] },
   { id: 'operations', title: 'In progress', metrics: ['orders_awaiting_fulfilment', 'withdrawals_in_flight', 'live_now', 'scheduled_shows'] },
   { id: 'platform', title: 'Platform', metrics: ['users_total', 'verified_professionals', 'businesses_total', 'businesses_visible', 'posts_total'] },
   // Rows created in the last 7 days that still exist, counted by the server from created_at. No earlier period is

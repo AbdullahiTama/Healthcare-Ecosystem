@@ -1,48 +1,163 @@
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
+import { validCoords, distanceMeters } from '../lib/geo.js'
 
-// Browser geolocation for distance-based search. Permission is asked once;
-// the result is cached in sessionStorage so repeat visits don't re-prompt.
-// Errors (denied, unsupported, timeout) are surfaced so callers can degrade
-// gracefully to the text-based location filter instead of crashing.
-const CACHE_KEY = 'carefind_user_location'
+// The user's position for distances and nearby search (Part C, item 12; docs/architecture/CareFind-Location-and-Distance.md).
+//
+// ONE shared watcher for the whole app: it starts when the first screen needs the position and stops when the last one
+// leaves, so every screen shows the same position and distances update together when the user moves.
+//
+// * First fix: high accuracy, accepting a fix up to 60 s old. A timeout is retried once with a longer wait and
+//   network positioning (GPS can be slow indoors). Then watchPosition keeps the position current.
+// * A new position replaces the old one when the user has moved MOVE_THRESHOLD_M or more, or the accuracy improved,
+//   so small GPS jitter does not reorder results.
+// * Nothing is cached between visits: an old position is a wrong position. The browser remembers the permission,
+//   so nobody is asked twice. The position never leaves the browser except as search parameters (never stored).
+//
+// status: 'idle' | 'locating' | 'ready' | 'denied' | 'unavailable' (GPS off, no fix) | 'unsupported'
 
-export function useGeolocation() {
-  const [coords, setCoords] = useState(null)
-  const [error, setError] = useState(null)
-  const [asking, setAsking] = useState(false)
+export const MOVE_THRESHOLD_M = 25
+const FIRST_FIX = { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+const RETRY_FIX = { enableHighAccuracy: false, timeout: 30000, maximumAge: 120000 }
+const WATCH = { enableHighAccuracy: true, timeout: 60000, maximumAge: 30000 }
+const LEGACY_CACHE_KEY = 'carefind_user_location' // the old session cache; removed so a stale position is not reused
 
-  useEffect(() => {
-    let active = true
-    if (!navigator.geolocation) {
-      setError('unsupported')
+const PERMISSION_DENIED = 1
+const TIMEOUT = 3
+
+const IDLE = Object.freeze({ status: 'idle', coords: null, accuracy: null })
+let state = IDLE
+const listeners = new Set()
+let watchId = null
+let run = 0 // bumped on stop/retry so late callbacks from an earlier attempt are ignored
+
+function geolocation() {
+  return typeof navigator !== 'undefined' && navigator.geolocation ? navigator.geolocation : null
+}
+
+function setState(next) {
+  state = Object.freeze({ ...state, ...next })
+  listeners.forEach((l) => l())
+}
+
+function log(event, detail) {
+  // Status only; never the position itself.
+  if (import.meta.env?.DEV) console.info(`[geolocation] ${event}`, detail ?? '')
+}
+
+function accept(pos) {
+  const c = validCoords(pos?.coords?.latitude, pos?.coords?.longitude)
+  if (!c) return false
+  const accuracy = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : null
+  const moved = distanceMeters(state.coords, c)
+  const improved = accuracy != null && (state.accuracy == null || accuracy < state.accuracy)
+  if (state.status === 'ready' && moved != null && moved < MOVE_THRESHOLD_M && !improved) return true
+  setState({ status: 'ready', coords: c, accuracy })
+  return true
+}
+
+function startWatch(attempt) {
+  const geo = geolocation()
+  if (!geo || watchId != null || typeof geo.watchPosition !== 'function') return
+  watchId = geo.watchPosition(
+    (pos) => { if (attempt === run) accept(pos) },
+    (err) => {
+      if (attempt !== run) return
+      // A permission withdrawn while watching hides distances; a passing timeout keeps the last good position.
+      if (err?.code === PERMISSION_DENIED) {
+        stopWatch()
+        setState({ status: 'denied', coords: null, accuracy: null })
+        log('denied while watching')
+      }
+    },
+    WATCH,
+  )
+}
+
+function stopWatch() {
+  const geo = geolocation()
+  if (watchId != null && geo && typeof geo.clearWatch === 'function') geo.clearWatch(watchId)
+  watchId = null
+}
+
+function start() {
+  const geo = geolocation()
+  try { sessionStorage.removeItem(LEGACY_CACHE_KEY) } catch { /* storage unavailable */ }
+  if (!geo) {
+    setState({ status: 'unsupported', coords: null, accuracy: null })
+    log('unsupported')
+    return
+  }
+  const attempt = ++run
+  setState({ status: 'locating', coords: null, accuracy: null })
+
+  const onFix = (pos) => {
+    if (attempt !== run) return
+    if (!accept(pos)) {
+      setState({ status: 'unavailable', coords: null, accuracy: null })
+      log('invalid position')
       return
     }
-    try {
-      const cached = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null')
-      if (cached && typeof cached.lat === 'number' && typeof cached.lng === 'number') {
-        setCoords(cached)
-        return
-      }
-    } catch (e) { /* corrupted cache, re-ask */ }
+    startWatch(attempt)
+  }
+  const fail = (err) => {
+    const status = err?.code === PERMISSION_DENIED ? 'denied' : 'unavailable'
+    setState({ status, coords: null, accuracy: null })
+    log(status, err?.code)
+  }
+  geo.getCurrentPosition(onFix, (err) => {
+    if (attempt !== run) return
+    if (err?.code === TIMEOUT) {
+      log('timeout, retrying')
+      geo.getCurrentPosition(onFix, (err2) => { if (attempt === run) fail(err2) }, RETRY_FIX)
+      return
+    }
+    fail(err)
+  }, FIRST_FIX)
+}
 
-    setAsking(true)
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        if (!active) return
-        const c = { lat: pos.coords.latitude, lng: pos.coords.longitude }
-        try { sessionStorage.setItem(CACHE_KEY, JSON.stringify(c)) } catch (e) { /* private mode */ }
-        setCoords(c)
-        setAsking(false)
-      },
-      (err) => {
-        if (!active) return
-        setError(err.code === 1 ? 'denied' : 'unavailable')
-        setAsking(false)
-      },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 }
-    )
-    return () => { active = false }
-  }, [])
+function stop() {
+  run++
+  stopWatch()
+  state = IDLE
+}
 
-  return { coords, error, asking }
+function subscribe(listener) {
+  listeners.add(listener)
+  if (listeners.size === 1 && state.status === 'idle') start()
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) stop()
+  }
+}
+
+const getSnapshot = () => state
+const getServerSnapshot = () => IDLE
+
+// Ask again (after the user allows location or turns GPS on).
+export function retryGeolocation() {
+  run++
+  stopWatch()
+  if (listeners.size > 0) start()
+}
+
+// Tests only: forget every watcher and listener.
+export function resetGeolocationForTests() {
+  stop()
+  listeners.clear()
+}
+
+const ERRORS = { denied: 'denied', unavailable: 'unavailable', unsupported: 'unsupported' }
+
+// { coords, accuracy, status, error, asking, retry }. coords is { lat, lng } only when status is 'ready'.
+// error ('denied' | 'unavailable' | 'unsupported' | null) and asking keep the earlier return shape working.
+export function useGeolocation() {
+  const s = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  return {
+    coords: s.status === 'ready' ? s.coords : null,
+    accuracy: s.status === 'ready' ? s.accuracy : null,
+    status: s.status,
+    error: ERRORS[s.status] || null,
+    asking: s.status === 'locating' || s.status === 'idle',
+    retry: retryGeolocation,
+  }
 }

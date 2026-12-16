@@ -30,6 +30,7 @@ export const PERMISSION_KEYS = Object.freeze([
   'businesses',
   'shop',
   'orders',
+  'product_requests',
   'revenue',
   'withdrawals',
   'reconciliation',
@@ -209,6 +210,11 @@ export const ADMIN_ACTIONS = Object.freeze({
 
   // Insights
   list_search_logs: A(['searches']),
+  // Product requests from CareFind shoppers (docs/architecture/CareFind-Product-Requests.md). The photo link is
+  // signed for five minutes and audited; an update records who handled the request.
+  list_product_requests: A(['product_requests']),
+  product_request_photo_url: A(['product_requests']),
+  update_product_request: A(['product_requests']),
 
   // Feed ranking (writes go through service-role database functions that re-check the permission)
   get_feed_ranking: A(['feed_ranking']),

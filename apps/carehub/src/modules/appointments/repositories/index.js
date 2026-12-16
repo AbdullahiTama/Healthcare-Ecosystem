@@ -32,8 +32,9 @@ export function createAppointmentRepository(request = sbFetch) {
       })
     },
 
-    // Previously an id-only PATCH in services/supabase.js. Drives the
-    // confirm/complete/cancel status buttons.
+    // Previously an id-only PATCH in services/supabase.js. Used for Cancel; the
+    // database refuses a direct change to confirmed or completed (those go through
+    // confirm / complete below).
     async update(appointmentId, businessId, updates) {
       return request(`appointments?id=eq.${appointmentId}&business_id=eq.${businessId}`, {
         method: 'PATCH',
@@ -42,106 +43,27 @@ export function createAppointmentRepository(request = sbFetch) {
       })
     },
 
-    // Spec §9: confirm pending appointment — flips pending→confirmed.
-    // Funds are released from held→available only on completion.
-    async confirm(appointmentId, businessId) {
-      try {
-        const result = await request('rpc/confirm_appointment', {
-          method: 'POST',
-          body: JSON.stringify({ p_appointment_id: appointmentId }),
-        })
-        // RPC returns 'ok' or error string; service-role version returns string directly, so check
-        if (Array.isArray(result) && result[0] === 'ok') return result
-        if (result === 'ok') return result
-        // If RPC not available or returned not ok, fall back to patch (still scoped)
-        if (result !== 'ok' && typeof result === 'string' && result !== 'ok') {
-          throw new Error(result)
-        }
-        return result
-      } catch (e) {
-        const msg = String(e.message || '')
-        if (msg.includes('does not exist') || msg.includes('confirm_appointment')) {
-          // Fallback to simple patch for environments where migration not yet applied
-          return request(`appointments?id=eq.${appointmentId}&business_id=eq.${businessId}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ status: 'confirmed', confirmed_at: new Date().toISOString() }),
-            prefer: 'return=minimal',
-          })
-        }
-        throw e
-      }
+    // Confirm, Complete and the two manual payment confirmations are database functions: each checks that the booking
+    // belongs to the caller's business and that it is in the right state, and answers with one word ('ok', or why not:
+    // 'not_pending', 'not_confirmed', 'forbidden', 'hospital', 'not_found', ...). They return that word; they never fall
+    // back to a direct PATCH. The old fallbacks wrote columns that did not exist and, had they existed, would have skipped
+    // every check in the functions (CODE_AUDIT A108).
+    async confirm(appointmentId) {
+      return callStep(request, 'confirm_appointment', { p_appointment_id: appointmentId })
     },
 
-    // Complete appointment and release held funds to available balance.
-    async complete(appointmentId, businessId) {
-      try {
-        const result = await request('rpc/complete_appointment_and_release', {
-          method: 'POST',
-          body: JSON.stringify({ p_appointment_id: appointmentId }),
-        })
-        if (Array.isArray(result) && result[0] === 'ok') return result
-        if (result === 'ok') return result
-        if (result !== 'ok' && typeof result === 'string' && result !== 'ok') {
-          throw new Error(result)
-        }
-        return result
-      } catch (e) {
-        const msg = String(e.message || '')
-        if (msg.includes('does not exist') || msg.includes('complete_appointment_and_release')) {
-          return request(`appointments?id=eq.${appointmentId}&business_id=eq.${businessId}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ status: 'completed', completed_at: new Date().toISOString() }),
-            prefer: 'return=minimal',
-          })
-        }
-        throw e
-      }
+    // Completing releases a paid booking's held money to the available balance, once (the database does the release).
+    async complete(appointmentId) {
+      return callStep(request, 'complete_appointment_and_release', { p_appointment_id: appointmentId })
     },
 
-    // Manual POS/Transfer confirmation — single channel, no split, staff attest
-    async confirmPos(appointmentId, businessId, posReference) {
-      try {
-        const result = await request('rpc/confirm_pos_payment', {
-          method: 'POST',
-          body: JSON.stringify({ p_appointment_id: appointmentId, p_pos_reference: posReference || null }),
-        })
-        if (result === 'ok' || (Array.isArray(result) && result[0] === 'ok')) return 'ok'
-        if (typeof result === 'string' && result) throw new Error(result)
-        return result
-      } catch (e) {
-        const msg = String(e.message || '')
-        if (msg.includes('does not exist') || msg.includes('confirm_pos_payment')) {
-          // Fallback to direct patch when migration not yet applied (dev/local)
-          return request(`appointments?id=eq.${appointmentId}&business_id=eq.${businessId}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ payment_status: 'paid', pos_reference: posReference || null }),
-            prefer: 'return=minimal',
-          })
-        }
-        throw e
-      }
+    // Manual POS/Transfer confirmation: single channel, no split, staff attest.
+    async confirmPos(appointmentId, _businessId, posReference) {
+      return callStep(request, 'confirm_pos_payment', { p_appointment_id: appointmentId, p_pos_reference: posReference || null })
     },
 
-    async confirmTransfer(appointmentId, businessId, proofUrl) {
-      try {
-        const result = await request('rpc/confirm_transfer_payment', {
-          method: 'POST',
-          body: JSON.stringify({ p_appointment_id: appointmentId, p_proof_url: proofUrl || null }),
-        })
-        if (result === 'ok' || (Array.isArray(result) && result[0] === 'ok')) return 'ok'
-        if (typeof result === 'string' && result) throw new Error(result)
-        return result
-      } catch (e) {
-        const msg = String(e.message || '')
-        if (msg.includes('does not exist') || msg.includes('confirm_transfer_payment')) {
-          return request(`appointments?id=eq.${appointmentId}&business_id=eq.${businessId}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ payment_status: 'paid', transfer_proof_url: proofUrl || null }),
-            prefer: 'return=minimal',
-          })
-        }
-        throw e
-      }
+    async confirmTransfer(appointmentId, _businessId, proofUrl) {
+      return callStep(request, 'confirm_transfer_payment', { p_appointment_id: appointmentId, p_proof_url: proofUrl || null })
     },
 
     async initiatePaystack(appointmentId, businessId) {
@@ -166,6 +88,13 @@ export function createAppointmentRepository(request = sbFetch) {
       })
     },
   }
+}
+
+// A step function returns a text word. PostgREST sends a scalar as a JSON string; some adapters wrap it in an array.
+async function callStep(request, name, args) {
+  const result = await request(`rpc/${name}`, { method: 'POST', body: JSON.stringify(args) })
+  const word = Array.isArray(result) ? result[0] : result
+  return typeof word === 'string' && word ? word : 'unknown'
 }
 
 export const appointmentRepository = createAppointmentRepository()

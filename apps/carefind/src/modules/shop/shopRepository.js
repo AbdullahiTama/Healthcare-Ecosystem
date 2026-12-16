@@ -12,7 +12,11 @@ const isMissingTable = (error) => MISSING_TABLE_CODES.includes(String(error.code
 // cost_price), so an embed refused the whole shop to guests (carefind_20270206_guest_shop_read, CODE_AUDIT A51).
 // reorder_level (the "Low stock" badge) was added to the view by that migration; before it is applied the read is
 // retried without it.
-const PRODUCT_DETAIL_COLUMNS = 'id,name,generic_name,price,stock,category,price_unit,sale_type,emoji,image_url,description'
+// A shop item's own columns on its page. businesses.show_prices is the seller's "Show product prices on CareFind"
+// setting: shopPriceKobo (lib/priceVisibility.js) applies it, because ecommerce_price_kobo comes straight from the table.
+const DETAIL_COLUMNS = 'id,business_id,product_id,status,description,category,ecommerce_price_kobo,attributes,active_at,prescription_required,warnings,restrictions,is_restricted,businesses(show_prices,name,phone,whatsapp)'
+
+const PRODUCT_DETAIL_COLUMNS = 'id,name,generic_name,whatsapp,price,stock,category,price_unit,sale_type,emoji,image_url,description'
 
 async function productDetailsById(client, productIds) {
   const ids = [...new Set((productIds || []).filter(Boolean))]
@@ -42,7 +46,7 @@ export function createShopRepository(client = supabase) {
         .from('ecommerce_products')
         // `businesses` is the seller shown on each card. Public RLS only exposes active, visible businesses, so a
         // vendor outside that comes back as null — callers must tolerate a product with no seller.
-        .select('id,business_id,product_id,status,description,category,ecommerce_price_kobo,active_at,prescription_required,warnings,restrictions,is_restricted, businesses(id,name,business_type,logo_url,city,state,lat,lng)')
+        .select('id,business_id,product_id,status,description,category,ecommerce_price_kobo,active_at,prescription_required,warnings,restrictions,is_restricted, businesses(id,name,business_type,logo_url,city,state,latitude,longitude,lat,lng,show_prices,phone,whatsapp)')
         .eq('status', 'Active')
         .eq('is_restricted', false)
         .order('active_at', { ascending: false })
@@ -100,7 +104,7 @@ export function createShopRepository(client = supabase) {
     async getProductDetail(productId) {
       const { data: byId, error } = await client
         .from('ecommerce_products')
-        .select('id,business_id,product_id,status,description,category,ecommerce_price_kobo,attributes,active_at,prescription_required,warnings,restrictions,is_restricted')
+        .select(DETAIL_COLUMNS)
         .eq('id', productId)
         .eq('status', 'Active')
         .eq('is_restricted', false)
@@ -110,7 +114,7 @@ export function createShopRepository(client = supabase) {
       if (!data) {
         const { data: byProduct } = await client
           .from('ecommerce_products')
-          .select('id,business_id,product_id,status,description,category,ecommerce_price_kobo,attributes,active_at,prescription_required,warnings,restrictions,is_restricted')
+          .select(DETAIL_COLUMNS)
           .eq('product_id', productId)
           .eq('status', 'Active')
           .eq('is_restricted', false)

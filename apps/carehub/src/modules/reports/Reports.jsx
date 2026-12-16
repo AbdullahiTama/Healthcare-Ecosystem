@@ -13,16 +13,17 @@ import { expenseDate, sumByCategory, expensePaid, expenseBalance, expensePayment
 import { expenseTotals, EXPENSE_PAYMENT_STATUSES } from '../expenses/expenseFilters'
 import { purchaseRepository } from '../purchases/repositories'
 import { adrReportRepository } from '../adr/repositories'
-import { inPeriod, periodRange } from './periodFilter'
-import { computeProfit, productIdsOf } from './profit'
+import { inPeriod, periodRange, periodDates, validatePeriod, periodLabel, periodSlug } from './periodFilter'
+import { computeProfit, productIdsOf, refundedSaleIds, returnsBySale } from './profit'
 import { formatPct } from '../../lib/pricingMath'
 import { profitRepository } from './repositories'
-import { businessDateOf } from '../../lib/businessDay'
+import { businessDate, businessDateOf } from '../../lib/businessDay'
 import { createSearchIndex } from '../pos/transactionSearch'
 import { isCompletedSale, saleNet, saleRefunded, paymentStatus } from '../pos/salesReport'
 import SaleDetailModal from '../pos/SaleDetailModal'
 import { useInvalidateSalesReport } from '../pos/useSalesReportData'
 import { useProductCatalog } from '../inventory/hooks/useProductCatalog'
+import { saleCorrections } from '../../lib/permissions'
 import { useSettings, useClients } from '../../hooks/queries'
 import { clientsById, withCurrentClientNames } from '../../lib/clientNames'
 import { fmt, currentMonth } from '../../lib/utils'
@@ -35,12 +36,29 @@ const { tealDeep, navy, gray600, gray500, gray400, gray100, gray50, border, dang
 
 const PAGE = 50
 const STATUS_PILL = { Paid: 'green', 'Part-paid': 'amber', Unpaid: 'red' }
-// Same periods and words as Sales & Accounts; weeks run Monday to Sunday.
-const REPORT_PERIODS = [['today', 'Today'], ['week', 'This week'], ['month', 'Month'], ['year', 'This year'], ['all', 'All time']]
+// Same periods and words as Sales & Accounts; weeks run Monday to Sunday. Day, Month and Year each pick one on a
+// calendar; Custom range takes two dates, both included (periodFilter.js, CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md).
+const REPORT_PERIODS = [['today', 'Today'], ['week', 'This week'], ['day', 'Day'], ['month', 'Month'], ['year', 'Year'], ['custom', 'Custom range'], ['all', 'All time']]
+const pickerStyle = { padding: '8px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: '13px', outline: 'none', color: navy, background: 'white' }
 
 export default function Reports({ brand, role, perms, embedded = false }) {
   const [period, setPeriod] = useState('month')
   const [customMonth, setCustomMonth] = useState(currentMonth())
+  const [pickedDay, setPickedDay] = useState(() => businessDate())
+  const [pickedYear, setPickedYear] = useState(() => businessDate().slice(0, 4))
+  const [rangeFrom, setRangeFrom] = useState(() => businessDate().slice(0, 8) + '01')
+  const [rangeTo, setRangeTo] = useState(() => businessDate())
+  // The chosen period, as one value: only the parts the period uses, so a change elsewhere does not reload.
+  const selection = useMemo(() => ({
+    period,
+    ...(period === 'month' ? { month: customMonth } : {}),
+    ...(period === 'day' ? { day: pickedDay } : {}),
+    ...(period === 'year' ? { year: pickedYear } : {}),
+    ...(period === 'custom' ? { from: rangeFrom, to: rangeTo } : {}),
+  }), [period, customMonth, pickedDay, pickedYear, rangeFrom, rangeTo])
+  // An unfinished or impossible choice reads nothing (it is never shown as all time) and says what to fix.
+  const periodError = validatePeriod(selection)
+  const selectionKey = JSON.stringify(selection)
   const [query, setQuery] = useState('')
   // The page shown and its rows per page (Pager: 25, 50, 100, 200, a custom number or All; owner review 2026-12-01).
   const [listPage, setListPage] = useState(0)
@@ -50,14 +68,14 @@ export default function Reports({ brand, role, perms, embedded = false }) {
   const [openSaleId, setOpenSaleId] = useState(null)
   const { msg, type: toastType, show: showToast } = useToast()
   const plan = usePlanGate(showToast)
-  // Editing, refunding and deleting a completed sale is the Owner's alone, and
-  // only from here. This only decides what is offered; the database enforces it.
-  const canCorrect = role === 'Owner'
+  // Refunding, editing and deleting a completed sale: the Owner, or a role given "Process refunds", "Edit sales" or
+  // "Delete sales" (each on its own). This only decides what is offered; the database enforces it (can_correct_sales).
+  const corrections = saleCorrections(perms, { isOwner: role === 'Owner' })
   // Profit rests on cost prices: the Owner and roles allowed to see them (the database answers no one else).
   const canSeeProfit = role === 'Owner' || !!perms?.canViewCostPrice
   const { data: settings } = useSettings(brand?.id)
   const clientsQuery = useClients(brand?.id)
-  const catalog = useProductCatalog(canCorrect ? brand?.id : undefined)
+  const catalog = useProductCatalog(corrections.edit ? brand?.id : undefined)
   const invalidate = useInvalidateSalesReport()
   // Only the selected period is read from the server (sales and purchases are
   // filtered by date there, and every read pages past the 1000-row cap), so a
@@ -66,50 +84,58 @@ export default function Reports({ brand, role, perms, embedded = false }) {
   // open-sales read. React Query caches each period, and an answer for a
   // period the user has already left is never shown.
   const reportQuery = useQuery({
-    queryKey: ['reports', brand?.id, period, period === 'month' ? customMonth : null],
-    enabled: !!brand?.id,
+    queryKey: ['reports', brand?.id, selectionKey],
+    enabled: !!brand?.id && !periodError,
     staleTime: 60_000,
     queryFn: async () => {
-      const { from, to } = periodRange({ period, month: customMonth })
-      const [sales, expenses, purchases, adrReports, openSales] = await Promise.all([
+      // Every dataset is read for the same [from, to) window: sales, purchases and ADR reports by time, expenses by
+      // their date. Unpaid expenses are any date by definition, so they have their own read.
+      const { from, to } = periodRange(selection)
+      const dates = periodDates(selection)
+      const [sales, expenses, unpaidExpenses, purchases, adrReports, openSales] = await Promise.all([
         saleRepository.getSince(brand.id, from, { to }),
-        expenseRepository.getAll(brand.id),
+        expenseRepository.getInPeriod(brand.id, { fromDate: dates.from, toDate: dates.to }),
+        expenseRepository.getUnpaid(brand.id),
         purchaseRepository.getAll(brand.id, { from, to }),
-        adrReportRepository.getReports(brand.id),
+        adrReportRepository.getReports(brand.id, from ? { from, to } : {}),
         saleRepository.getOpen(brand.id),
       ]).catch((e) => { console.error('[Reports] load failed:', e?.message); throw e })
-      return { sales: sales || [], expenses: expenses || [], purchases: purchases || [], adrReports: adrReports || [], openSales: openSales || [] }
+      return { sales: sales || [], expenses: expenses || [], unpaidExpenses: unpaidExpenses || [], purchases: purchases || [], adrReports: adrReports || [], openSales: openSales || [] }
     },
   })
   // The cost of what was sold, for Total Profit (Total-Profit.md): the database's record of each sale's costs
-  // (sale_costs), and today's costs for lines it does not cover. Read only for people who may see costs.
+  // (sale_costs), today's costs for lines it does not cover, and what came back on refunded sales (sale_return_lines):
+  // saleable returns take their cost back off the cost of sales. Read only for people who may see costs.
   const profitQuery = useQuery({
-    queryKey: ['reports-profit', brand?.id, period, period === 'month' ? customMonth : null, reportQuery.dataUpdatedAt],
-    enabled: !!brand?.id && canSeeProfit && !!reportQuery.data,
+    queryKey: ['reports-profit', brand?.id, selectionKey, reportQuery.dataUpdatedAt],
+    enabled: !!brand?.id && canSeeProfit && !periodError && !!reportQuery.data,
     staleTime: 60_000,
     queryFn: async () => {
-      const { from, to } = periodRange({ period, month: customMonth })
+      const { from, to } = periodRange(selection)
       const ids = productIdsOf(reportQuery.data?.sales || [])
-      const [recorded, currentCost] = await Promise.all([
+      const refunded = refundedSaleIds(reportQuery.data?.sales || [])
+      const [recorded, currentCost, returned] = await Promise.all([
         profitRepository.getSaleCosts(brand.id, from, to),
         ids.length ? profitRepository.getCurrentCosts(brand.id, ids) : {},
+        refunded.length ? profitRepository.getReturnLines(brand.id, refunded) : { available: true, rows: [] },
       ]).catch((e) => { console.error('[Reports] profit sources failed:', e?.message); throw e })
-      return { recorded: recorded.bySale, recordedAvailable: recorded.available, currentCost }
+      return { recorded: recorded.bySale, recordedAvailable: recorded.available, currentCost, returns: returnsBySale(returned.rows), returnsAvailable: returned.available }
     },
   })
-  const loading = reportQuery.isLoading
+  const loading = !periodError && reportQuery.isLoading
   // Do not present a failed read as a month with no spending.
   const loadError = reportQuery.isError ? (reportQuery.error?.message || 'Could not load reports.') : null
   const load = () => reportQuery.refetch()
-  const { sales = [], expenses = [], purchases = [], adrReports = [], openSales = [] } = reportQuery.data || {}
+  const { sales = [], expenses = [], unpaidExpenses: unpaidRows = [], purchases = [], adrReports = [], openSales = [] } = reportQuery.data || {}
+  const shownPeriod = periodLabel(selection)
 
-  const inRange = (item, dateOf) => inPeriod(item, { period, month: customMonth, dateOf })
+  const inRange = (item, dateOf) => inPeriod(item, { ...selection, dateOf })
 
   // Held, resumed and deleted rows are not sales.
   // Linked sales show their client's current name (Edit Client) in the list, search and CSV; client_name is kept as
   // recorded (lib/clientNames.js).
   const clientIndex = useMemo(() => clientsById(clientsQuery.data), [clientsQuery.data])
-  const fSales = useMemo(() => withCurrentClientNames(sales.filter(s => inRange(s)).filter(isCompletedSale), clientIndex, 'client_name'), [reportQuery.data, period, customMonth, clientIndex])
+  const fSales = useMemo(() => withCurrentClientNames(sales.filter(s => inRange(s)).filter(isCompletedSale), clientIndex, 'client_name'), [reportQuery.data, selectionKey, clientIndex])
   // Expenses belong to the date the user recorded (same rule as the Expenses page and the database).
   const fExpenses = expenses.filter(x => inRange(x, expenseDate))
   const fPurchases = purchases.filter(p => inRange(p))
@@ -130,7 +156,7 @@ export default function Reports({ brand, role, perms, embedded = false }) {
   const periodExpenses = expenseTotals(fExpenses)
   const totalExpenses = periodExpenses.total
   // Like credit outstanding, the bills still to pay are every open expense, whatever its date.
-  const unpaidExpenses = expenseTotals(expenses.filter(e => expensePaymentStatus(e) !== 'paid'))
+  const unpaidExpenses = expenseTotals(unpaidRows.filter(e => expensePaymentStatus(e) !== 'paid'))
   const totalPurchases = fPurchases.reduce((s, x) => s + (x.total_cost || 0), 0)
   // Total Profit: what the sales earned over the cost of what was sold (profit.js). Total Sales is a different figure:
   // what the sales are worth. Net profit is Total Profit less the period's expenses. Stock bought (purchases) is not a
@@ -153,7 +179,7 @@ export default function Reports({ brand, role, perms, embedded = false }) {
     if (!plan.allow('exporting reports')) return
     const rows = [
       ['CareHub Financial Report'],
-      ['Business', brand?.name || '', 'Period', period === 'month' ? customMonth : period],
+      ['Business', brand?.name || '', 'Period', shownPeriod],
       ['Generated', new Date().toLocaleDateString('en-NG')],
       [],
       ['SUMMARY'],
@@ -199,7 +225,7 @@ export default function Reports({ brand, role, perms, embedded = false }) {
     const csv = rows.map(r => (Array.isArray(r) ? r : [r]).map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n')
     const blob = new Blob([csv], { type: 'text/csv' })
     const url = URL.createObjectURL(blob)
-    const a = document.createElement('a'); a.href = url; a.download = 'CareHub_Report_' + (period === 'month' ? customMonth : period) + '.csv'; a.click()
+    const a = document.createElement('a'); a.href = url; a.download = 'CareHub_Report_' + periodSlug(selection) + '.csv'; a.click()
     URL.revokeObjectURL(url)
     showToast('Report exported!')
   }
@@ -217,17 +243,37 @@ export default function Reports({ brand, role, perms, embedded = false }) {
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div role='group' aria-label='Report period' style={{ display: 'flex', gap: '8px', marginBottom: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
         {REPORT_PERIODS.map(([p, label]) => { const on = period === p; return (
-          <button key={p} onClick={() => setPeriod(p)} aria-pressed={on}
+          <button key={p} type='button' onClick={() => { setPeriod(p); setListPage(0) }} aria-pressed={on}
             style={{ padding: '8px 14px', borderRadius: theme.radius.full, border: `1px solid ${on ? tealDeep : border}`, cursor: 'pointer', fontSize: '12px', fontWeight: '700', background: on ? tealDeep : 'white', color: on ? 'white' : gray600 }}>
             {label}
           </button>
         )})}
         {period === 'month' && (
-          <input type='month' value={customMonth} onChange={e => setCustomMonth(e.target.value)}
-            style={{ padding: '8px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: '13px', outline: 'none', color: navy, background: 'white' }} />
+          <input type='month' aria-label='Month' value={customMonth} max={businessDate().slice(0, 7)} onChange={e => { setCustomMonth(e.target.value); setListPage(0) }} style={pickerStyle} />
         )}
+        {period === 'day' && (
+          <input type='date' aria-label='Day' value={pickedDay} max={businessDate()} onChange={e => { setPickedDay(e.target.value); setListPage(0) }} style={pickerStyle} />
+        )}
+        {period === 'year' && (
+          <input type='number' inputMode='numeric' aria-label='Year' value={pickedYear} min={2000} max={businessDate().slice(0, 4)} step={1}
+            onChange={e => { setPickedYear(e.target.value); setListPage(0) }} style={{ ...pickerStyle, width: 100 }} />
+        )}
+        {period === 'custom' && (
+          <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <label style={{ fontSize: '12px', color: gray600, display: 'inline-flex', gap: 6, alignItems: 'center' }}>From
+              <input type='date' value={rangeFrom} max={businessDate()} onChange={e => { setRangeFrom(e.target.value); setListPage(0) }} style={pickerStyle} />
+            </label>
+            <label style={{ fontSize: '12px', color: gray600, display: 'inline-flex', gap: 6, alignItems: 'center' }}>To
+              <input type='date' value={rangeTo} min={rangeFrom || undefined} onChange={e => { setRangeTo(e.target.value); setListPage(0) }} style={pickerStyle} />
+            </label>
+          </span>
+        )}
+      </div>
+      {/* The period every figure below describes (business days, Africa/Lagos), or what to fix. */}
+      <div aria-live='polite' style={{ fontSize: '12.5px', marginBottom: '20px', color: periodError ? danger : gray500 }}>
+        {periodError ? <span role='alert'>{periodError}</span> : <>Showing <strong style={{ color: navy }}>{shownPeriod}</strong></>}
       </div>
 
       <div role='search' style={{ position: 'relative', marginBottom: '20px', maxWidth: 520 }}>
@@ -241,7 +287,9 @@ export default function Reports({ brand, role, perms, embedded = false }) {
         )}
       </div>
 
-      {loading ? <Loading /> : loadError ? (
+      {periodError ? (
+        <Card style={{ padding: '24px', textAlign: 'center', color: gray500, fontSize: '13px' }}>Choose a valid period to see the report.</Card>
+      ) : loading ? <Loading /> : loadError ? (
         <Card style={{ padding: '24px', textAlign: 'center' }} role='alert'>
           <div style={{ fontWeight: '800', color: navy, marginBottom: '4px' }}>Reports could not be loaded</div>
           <div style={{ fontSize: '13px', color: gray500, marginBottom: '14px' }}>Figures are not shown because they could not be read, so they are not shown as zero.</div>
@@ -388,7 +436,7 @@ export default function Reports({ brand, role, perms, embedded = false }) {
       )}
 
       <SaleDetailModal show={!!openSale} sale={openSale} onClose={() => setOpenSaleId(null)} brand={brand} settings={settings}
-        canCorrect={canCorrect} ledgerAvailable products={catalog.products} clients={clientsQuery.data || []} showToast={showToast} onChanged={invalidate}
+        corrections={corrections} ledgerAvailable products={catalog.products} clients={clientsQuery.data || []} showToast={showToast} onChanged={invalidate}
         onStockChanged={() => catalog.reload?.()} />
       <Toast msg={msg} type={toastType} />
     </div>
@@ -441,6 +489,12 @@ function ProfitCard({ canSee, query, profit }) {
       {profit.estimatedLines > 0 && (
         <div style={{ fontSize: '11.5px', color: gray500, marginTop: '4px', lineHeight: 1.45 }}>
           {profit.estimatedLines} item{profit.estimatedLines === 1 ? ' uses' : 's use'} today&apos;s cost price: no cost was recorded when {profit.estimatedLines === 1 ? 'it was' : 'they were'} sold.
+        </div>
+      )}
+      {(profit.costReversed > 0 || profit.writtenOffCost > 0) && (
+        <div style={{ fontSize: '11.5px', color: gray500, marginTop: '4px', lineHeight: 1.45 }}>
+          {profit.costReversed > 0 && <>Returned to stock: {fmt(profit.costReversed)} taken off the cost of sales. </>}
+          {profit.writtenOffCost > 0 && <>Written off (damaged or expired returns): {fmt(profit.writtenOffCost)} kept as a cost.</>}
         </div>
       )}
     </Card>

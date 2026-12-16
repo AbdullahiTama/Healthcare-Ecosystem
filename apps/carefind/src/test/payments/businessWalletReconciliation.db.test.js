@@ -215,3 +215,55 @@ describe('the nightly scan publishes business wallets (carefind_20261116)', () =
     }
   })
 })
+// ---- CODE_AUDIT A120 (carefind_20270316_booking_credit_status_and_checkout_price_setting) ----------------------------------------
+// fn_credit_business_booking wrote the booking credit without a status, so it took the default 'pending', which this function
+// skips: a wallet holding a paid booking was reported as balance_not_derivable. The credit is written after the payment settled.
+describe('A120: a paid booking\'s credit counts in reconciliation', () => {
+  const credit = async (b, reference = ref('bk')) => {
+    const appt = (await one(`insert into appointments (business_id, client_name, status) values ($1,'Ada','confirmed') returning id`, [b])).id
+    await db.query('select fn_credit_business_booking($1,$2,100000,20000,$3)', [b, appt, reference])
+    return { appt, reference }
+  }
+  const creditRow = (appt) => one(`select status, amount::int a from business_wallet_transactions where appointment_id = $1 and type = 'booking_credit'`, [appt])
+  const wallet = (b) => one('select held_balance::int h, available_balance::int a from business_wallets where business_id = $1', [b])
+
+  it('BEFORE: the credit is written pending, so a wallet holding it is flagged', async () => {
+    const b = await business()
+    const { appt } = await credit(b)
+    expect(await creditRow(appt)).toEqual({ status: 'pending', a: 80000 })
+    expect(await wallet(b)).toEqual({ h: 80000, a: 0 })
+    expect((await findingsFor(b)).map((f) => f.kind)).toEqual(['balance_not_derivable'])
+  })
+
+  it('applies (and again: idempotent)', async () => {
+    const m = M('carefind_20270316_booking_credit_status_and_checkout_price_setting')
+    await db.exec(m); await db.exec(m)
+  })
+
+  it('the credit is confirmed: the wallet reconciles, also for a business with no wallet yet', async () => {
+    const b = await business()
+    const { appt } = await credit(b)
+    expect(await creditRow(appt)).toEqual({ status: 'confirmed', a: 80000 })
+    expect(await findingsFor(b)).toEqual([])
+
+    const fresh = (await one('insert into businesses (name) values ($1) returning id', ['New'])).id
+    await credit(fresh)
+    expect(await wallet(fresh)).toEqual({ h: 80000, a: 0 })
+    expect(await findingsFor(fresh)).toEqual([])
+  })
+
+  it('a retried credit (same payment reference) writes nothing and moves nothing', async () => {
+    const b = await business()
+    const first = await credit(b)
+    await db.query('select fn_credit_business_booking($1,$2,100000,20000,$3)', [b, first.appt, first.reference])
+    expect((await one(`select count(*)::int c from business_wallet_transactions where business_id = $1`, [b])).c).toBe(1)
+    expect(await wallet(b)).toEqual({ h: 80000, a: 0 })
+    expect(await findingsFor(b)).toEqual([])
+  })
+
+  it('fn_credit_business_booking stays out of reach of every API role', async () => {
+    for (const role of ['anon', 'authenticated', 'service_role']) {
+      expect((await one("select has_function_privilege($1,'public.fn_credit_business_booking(uuid,uuid,integer,integer,text)','execute') v", [role])).v, role).toBe(false)
+    }
+  })
+})
