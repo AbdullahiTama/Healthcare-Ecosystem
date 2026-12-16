@@ -122,7 +122,8 @@ BEGIN
   END IF;
   -- A112 (carefind_20270316, live): with "Show product prices on CareFind" (businesses.show_prices) off, nothing of the
   -- seller's can be bought on CareFind, including an item already in a cart. The setting is CareFind's (carefind_20270208);
-  -- a business website sells only what the business published to it (carehub_20270325), so it does not apply there.
+  -- a business website sells only what the business published to it (carehub_20270325), so it does not apply there
+  -- (owner decision 2026-12-16).
   IF p_channel = 'carefind' AND EXISTS (SELECT 1 FROM businesses WHERE id = p_vendor_business_id AND show_prices = false) THEN
     RAISE EXCEPTION 'SELLER_PRICES_HIDDEN: this seller does not sell online at a shown price' USING ERRCODE='P0001';
   END IF;

@@ -1310,7 +1310,7 @@ each migration's Status line.
 6. Give roles the new switches in Staff → Roles. Nobody but the owner has them by default.
 7. Deploy CareHub and CareFind. CareFind's deploy is blocked by A48.
 
-**Owner decision to confirm.** "Show product prices on CareFind" (`businesses.show_prices`, A112) refuses CareFind orders, as live, but not website orders. See Product-Publication-and-Business-Websites.md §3.
+**Owner decision (2026-12-16).** "Show product prices on CareFind" (`businesses.show_prices`, A112) refuses CareFind orders, as live, but not website orders: websites stay separate. See Product-Publication-and-Business-Websites.md §3.
 
 **Merged with main (2026-12-16).**
 - The migrations were renumbered from `20270314`–`20270320` so they sort after everything already live.

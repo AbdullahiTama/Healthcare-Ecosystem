@@ -119,7 +119,7 @@ A CareFind-only listing therefore cannot be bought through a website, and a webs
 
 **Fees and settlement** are the same for both channels.
 
-**"Show product prices on CareFind"** (`businesses.show_prices`, A112, `carefind_20270316`). When this is off, CareFind refuses the order (`SELLER_PRICES_HIDDEN`), as it does live. A payment reference that was already used still returns its order. The setting does not apply to the business's own website: it is labelled and documented as a CareFind control (`carefind_20270208`), and a product appears on the website only after the business publishes it there. This is an **owner decision to confirm**. If the setting should cover websites too, extend the condition in `shop_create_order_core` to both channels and hide prices in `website_public_catalogue`. That would stop the 3 businesses that hide prices on CareFind from selling on their websites.
+**"Show product prices on CareFind"** (`businesses.show_prices`, A112, `carefind_20270316`). When this is off, CareFind refuses the order (`SELLER_PRICES_HIDDEN`), as it does live. A payment reference that was already used still returns its order. **Owner decision (2026-12-16): websites stay separate.** The setting does not apply to the business's own website: it is labelled and documented as a CareFind control (`carefind_20270208`), and a product appears on the website only after the business publishes it there. A business that hides prices on CareFind can still sell on its website. To change this later, extend the condition in `shop_create_order_core` to both channels and hide prices in `website_public_catalogue`.
 
 ## 4. Configuration
 
