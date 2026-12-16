@@ -9,7 +9,7 @@ import { draftLines, addLine, editTotals, validateEdit, toPayload, describeCorre
 import { parseItems, parseDbTime, saleReceived, saleOutstanding, saleRefunded, paymentStatus, methodLabel, shiftLabel, METHODS } from './salesReport'
 import { saleToReceipt } from './receiptPrint'
 import ReceiptPreview from './ReceiptPreview'
-import { returnedByProduct, returnableItems, clampQty, suggestedRefund, returnsPayload, describeReturned } from './refundReturns'
+import { returnedByProduct, returnedByCondition, returnableItems, clampQty, suggestedRefund, returnsPayload, describeReturnPlan, splitReturned, RETURN_CONDITIONS } from './refundReturns'
 import { intentKey } from '../../lib/intentKey'
 
 const { navy, gray400, gray500, gray600, gray100, border, bg, danger, success, warning, tealDeep, tealMist } = theme
@@ -27,16 +27,20 @@ const KIND_LABEL = { sale: 'Paid at the till', collection: 'Repayment', refund: 
 //   everyone      Reprint
 //   readOnly      nothing else — the till's Recent list shows Reprint only
 //   !readOnly     record a repayment on an unpaid balance
-//   canCorrect    Edit, Refund and Delete — the Owner, from Financial Reports
-// A refund names the items coming back; they return to stock in the same
-// database transaction as the money (refund_sale), so the two never disagree.
+//   corrections   { refund, edit, delete }: each offered on its own, from the
+//                 Owner's authority or the role switches "Process refunds",
+//                 "Edit sales" and "Delete sales" (carehub_20270318; the
+//                 database checks the same switches). canCorrect = all three.
+// A refund names the items coming back and their condition: saleable items
+// return to stock in the same database transaction as the money (refund_sale);
+// damaged or expired items are recorded as written off and stay out of stock.
 // Edit/Refund/Delete each need a reason and leave an audit entry; money moves
 // only through database functions that stamp who did it, and the corrections
 // are offered once the payments ledger exists.
 // `onChanged`: after any change. `onStockChanged`: after a change that moved stock in the database (an edit, a delete,
 // or a refund that returned items; repayments and money-only refunds do not), so the caller can refresh the product
 // catalog the Inventory figures use.
-export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, brand, settings, readOnly = false, canCorrect = false, ledgerAvailable, products = [], clients = [], showToast, onChanged, onStockChanged, receiptActions }) {
+export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, brand, settings, readOnly = false, canCorrect = false, corrections, ledgerAvailable, products = [], clients = [], showToast, onChanged, onStockChanged, receiptActions }) {
   const [payments, setPayments] = useState(null)
   const [history, setHistory] = useState(null)
   const [action, setAction] = useState(null) // null | 'collect' | 'refund' | 'edit' | 'delete'
@@ -59,7 +63,12 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
   // 'error'), the quantities picked now, whether the Owner typed the amount
   // themselves, and the key that makes this one refund attempt idempotent.
   const [returnedRows, setReturnedRows] = useState(null)
+  const [conditionsSupported, setConditionsSupported] = useState(false)
   const [picks, setPicks] = useState({})
+  const [conditions, setConditions] = useState({})
+  const allowed = readOnly ? { refund: false, edit: false, delete: false }
+    : { refund: !!(corrections ? corrections.refund : canCorrect), edit: !!(corrections ? corrections.edit : canCorrect), delete: !!(corrections ? corrections.delete : canCorrect) }
+  const anyCorrection = allowed.refund || allowed.edit || allowed.delete
   const [amountTouched, setAmountTouched] = useState(false)
   const [requestKey, setRequestKey] = useState(null)
 
@@ -73,32 +82,32 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
     return () => { live = false }
   }, [show, sale?.id, ledgerAvailable, brand?.id])
 
-  // The audit trail is the Owner's to read.
+  // The audit trail, for whoever may correct this sale.
   useEffect(() => {
-    if (!show || !sale || !canCorrect) { setHistory(null); return }
+    if (!show || !sale || !anyCorrection) { setHistory(null); return }
     let live = true
     setHistory(null)
     saleRepository.history(brand.id, sale.id)
       .then((rows) => { if (live) setHistory(rows || []) })
       .catch((e) => { console.warn('[sale history] failed:', e); if (live) setHistory('error') })
     return () => { live = false }
-  }, [show, sale?.id, sale?.edited_at, sale?.refunded_amount, canCorrect, brand?.id])
+  }, [show, sale?.id, sale?.edited_at, sale?.refunded_amount, anyCorrection, brand?.id])
 
   // What earlier refunds returned to stock: the Owner's detail view shows it per
   // item and the refund form subtracts it. Re-read after each refund.
   const saleId = sale?.id
   const refundedSoFar = sale?.refunded_amount
   useEffect(() => {
-    if (!show || !saleId || !canCorrect || !ledgerAvailable) { setReturnedRows(null); return }
+    if (!show || !saleId || !anyCorrection || !ledgerAvailable) { setReturnedRows(null); return }
     let live = true
     setReturnedRows(null)
-    paymentRepository.getReturned(brand.id, saleId)
-      .then((rows) => { if (live) setReturnedRows(rows || []) })
+    paymentRepository.getReturnLines(brand.id, saleId)
+      .then((r) => { if (live) { setReturnedRows(r?.rows || []); setConditionsSupported(!!r?.conditionsSupported) } })
       .catch((e) => { console.warn('[refund returns] failed:', e); if (live) setReturnedRows('error') })
     return () => { live = false }
-  }, [show, saleId, refundedSoFar, canCorrect, ledgerAvailable, brand?.id])
+  }, [show, saleId, refundedSoFar, anyCorrection, ledgerAvailable, brand?.id])
 
-  useEffect(() => { setAction(null); setReceiptOpen(null); setAmount(''); setMethod('Cash'); setReason(''); setPicks({}); setAmountTouched(false) }, [sale?.id, show])
+  useEffect(() => { setAction(null); setReceiptOpen(null); setAmount(''); setMethod('Cash'); setReason(''); setPicks({}); setConditions({}); setAmountTouched(false) }, [sale?.id, show])
 
   if (!sale) return null
   const items = parseItems(sale.items)
@@ -113,9 +122,10 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
   const draftTotals = action === 'edit' ? editTotals(lines, discount, sale) : null
   const returnsKnown = Array.isArray(returnedRows)
   const returnedMap = returnsKnown ? returnedByProduct(returnedRows) : {}
+  const conditionMap = returnsKnown && conditionsSupported ? returnedByCondition(returnedRows) : {}
   const returnable = returnableItems(items, returnedMap)
-  const pickedPayload = returnsPayload(picks)
-  const pickedSummary = describeReturned(returnable.filter((it) => picks[it.productId] > 0).map((it) => ({ name: it.name, qty: picks[it.productId] })))
+  const pickedPayload = returnsPayload(picks, conditions, { conditionsSupported })
+  const pickedSummary = describeReturnPlan(returnable, picks, conditionsSupported ? conditions : {})
   const matches = productQuery.trim()
     ? products.filter((p) => String(p.name || '').toLowerCase().includes(productQuery.trim().toLowerCase())).slice(0, 6)
     : []
@@ -127,7 +137,7 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
   const setLine = (i, patch) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)))
 
   function startRefund() {
-    setPicks({}); setAmount(''); setAmountTouched(false); setReason(''); setMethod('Cash')
+    setPicks({}); setConditions({}); setAmount(''); setAmountTouched(false); setReason(''); setMethod('Cash')
     setRequestKey(intentKey('refund')) // one per refund attempt; kept across retries of it
     setAction('refund')
   }
@@ -202,11 +212,13 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
         showToast(`Repayment of ${fmt(r.applied)} recorded.` + (Number(r.balance) > 0 ? ` ${fmt(r.balance)} still owed.` : ' Fully paid.'), { type: 'success' })
       } else {
         const r = await paymentRepository.refund(sale.id, n, method, reason.trim(), { returns: pickedPayload, requestKey })
-        const back = describeReturned(r?.returned)
-        stockMoved = Array.isArray(r?.returned) && r.returned.length > 0
+        const back = splitReturned(r?.returned)
+        stockMoved = !!back.restocked
         showToast(r?.replayed
           ? 'This refund was already recorded; nothing was refunded twice.'
-          : `Refund of ${fmt(n)} recorded.` + (back ? ` Back in stock: ${back}.` : ' Money only; stock unchanged.'), { type: 'success' })
+          : `Refund of ${fmt(n)} recorded.` + (back.restocked ? ` Back in stock: ${back.restocked}.` : '')
+            + (back.writtenOff ? ` Written off, not restocked: ${back.writtenOff}.` : '')
+            + (!back.restocked && !back.writtenOff ? ' Money only; stock unchanged.' : ''), { type: 'success' })
       }
       setAction(null)
       onChanged?.()
@@ -234,11 +246,11 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
       {!readOnly && ledgerAvailable && outstanding > 0 && (
         <TealBtn onClick={() => { setAction('collect'); setAmount(String(outstanding)) }} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 12 }}><Wallet size={14} /> Record repayment</TealBtn>
       )}
-      {canCorrect && ledgerAvailable && (
+      {anyCorrection && ledgerAvailable && (
         <>
-          <GhostBtn onClick={startEdit} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 12 }}><Pencil size={14} /> Edit</GhostBtn>
-          {refundable > 0 && <GhostBtn onClick={startRefund} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 12, color: danger }}><RotateCcw size={14} /> Refund</GhostBtn>}
-          <GhostBtn onClick={() => { setAction('delete'); setReason('') }} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 12, color: danger }}><Trash2 size={14} /> Delete</GhostBtn>
+          {allowed.edit && <GhostBtn onClick={startEdit} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 12 }}><Pencil size={14} /> Edit</GhostBtn>}
+          {allowed.refund && refundable > 0 && <GhostBtn onClick={startRefund} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 12, color: danger }}><RotateCcw size={14} /> Refund</GhostBtn>}
+          {allowed.delete && <GhostBtn onClick={() => { setAction('delete'); setReason('') }} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 12, color: danger }}><Trash2 size={14} /> Delete</GhostBtn>}
         </>
       )}
     </div>
@@ -302,10 +314,14 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
           <div style={{ padding: 12, borderRadius: theme.radius.md, background: bg, fontSize: 13, color: gray600, lineHeight: 1.6 }}>
             {action === 'collect'
               ? <>Outstanding on this sale: <strong style={{ color: navy }}>{fmt(outstanding)}</strong>. Anything above that is not recorded.</>
-              : <>Paid on this sale, less earlier refunds: <strong style={{ color: navy }}>{fmt(refundable)}</strong>. Items you mark as returned go back into stock with the refund.</>}
+              : <>Paid on this sale, less earlier refunds: <strong style={{ color: navy }}>{fmt(refundable)}</strong>. {conditionsSupported
+                ? 'Mark what comes back and its condition: saleable items go back into stock and come off the cost of sales; damaged or expired items are written off and stay out of stock. A refund with no items returned is money only.'
+                : 'Items you mark as returned go back into stock with the refund.'}</>}
           </div>
           {action === 'refund' && (
             <ReturnedItems returnable={returnable} picks={picks} onPick={pick} onReturnAll={returnAll}
+              conditions={conditions} conditionsSupported={conditionsSupported}
+              onCondition={(id, c) => setConditions((cur) => ({ ...cur, [id]: c }))}
               state={returnedRows === null ? 'loading' : returnedRows === 'error' ? 'error' : 'ready'} summary={pickedSummary} />
           )}
           <Inp label={action === 'collect' ? 'Amount received (₦)' : 'Amount refunded (₦)'} type='number' min='0' value={amount}
@@ -340,7 +356,11 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
                 <span style={{ color: navy, minWidth: 0 }}>{it.name || 'Item'} <span style={{ color: gray400 }}>×{Number(it.qty) || 1} @ {fmt(it.price)}</span>
                   {/* Returns are per product: shown once, on the product's first line. */}
                   {returnedMap[it.id] > 0 && items.findIndex((x) => x.id === it.id) === i && (
-                    <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 700, color: warning, whiteSpace: 'nowrap' }}>· {returnedMap[it.id]} returned to stock</span>
+                    <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 700, color: warning, whiteSpace: 'nowrap' }}>· {conditionMap[it.id]
+                      ? [conditionMap[it.id].saleable > 0 && `${conditionMap[it.id].saleable} returned to stock`,
+                         conditionMap[it.id].damaged > 0 && `${conditionMap[it.id].damaged} returned damaged`,
+                         conditionMap[it.id].expired > 0 && `${conditionMap[it.id].expired} returned expired`].filter(Boolean).join(' · ')
+                      : `${returnedMap[it.id]} returned to stock`}</span>
                   )}
                 </span>
                 <span style={{ fontWeight: 700, color: navy, whiteSpace: 'nowrap' }}>{fmt((Number(it.price) || 0) * (Number(it.qty) || 1))}</span>
@@ -354,7 +374,7 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
             {row('Paid', fmt(saleReceived(sale)), success)}
             {row('Outstanding', fmt(outstanding), outstanding > 0 ? danger : gray500, outstanding > 0)}
             {saleRefunded(sale) > 0 && row('Refunded', fmt(saleRefunded(sale)), warning)}
-            {canCorrect && overpaid > 0 && row('Received above the total (refund due)', fmt(overpaid), warning, true)}
+            {anyCorrection && overpaid > 0 && row('Received above the total (refund due)', fmt(overpaid), warning, true)}
           </div>
 
           <div>
@@ -377,7 +397,7 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
             ))}
           </div>
 
-          {canCorrect && (
+          {anyCorrection && (
             <div>
               <div style={{ fontSize: 12, fontWeight: 800, color: gray500, textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}><History size={13} aria-hidden='true' /> Change history</div>
               {history === null ? <Loading text='Loading history…' /> : history === 'error' ? (
@@ -404,8 +424,8 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
 
 // The refund form's "Items returned" list: one row per stocked product on the
 // sale, with how many can still come back. Nothing picked = money-only refund.
-function ReturnedItems({ returnable, picks, onPick, onReturnAll, state, summary }) {
-  const heading = <div id='refund-returns-heading' style={{ fontSize: 12, fontWeight: 800, color: gray500, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Items returned to stock</div>
+function ReturnedItems({ returnable, picks, onPick, onReturnAll, state, summary, conditions = {}, conditionsSupported = false, onCondition }) {
+  const heading = <div id='refund-returns-heading' style={{ fontSize: 12, fontWeight: 800, color: gray500, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{conditionsSupported ? 'Items returned' : 'Items returned to stock'}</div>
   if (state === 'loading') return <div>{heading}<Loading text='Checking earlier returns…' /></div>
   if (state === 'error') {
     return (
@@ -445,12 +465,21 @@ function ReturnedItems({ returnable, picks, onPick, onReturnAll, state, summary 
                   <button onClick={() => onPick(it.productId, q + 1)} disabled={q >= it.remaining} aria-label={`One more ${it.name} returned`} style={{ ...step, color: tealDeep, opacity: q >= it.remaining ? 0.4 : 1 }}><Plus size={13} /></button>
                 </div>
               )}
+              {conditionsSupported && q > 0 && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: gray500, flex: '1 1 100%' }}>Condition
+                  <select value={conditions[it.productId] || 'saleable'} onChange={(e) => onCondition?.(it.productId, e.target.value)}
+                    aria-label={`Condition of ${it.name} returned`}
+                    style={{ flex: 1, padding: '6px 8px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 13, color: navy, background: 'white' }}>
+                    {RETURN_CONDITIONS.map((c) => <option key={c.value} value={c.value}>{c.label} — {c.effect}</option>)}
+                  </select>
+                </label>
+              )}
             </div>
           )
         })}
       </div>
       <div aria-live='polite' style={{ fontSize: 12.5, marginTop: 6, color: summary ? success : gray500 }}>
-        {summary ? `Back to stock with this refund: ${summary}.` : 'No items picked: money only, stock unchanged.'}
+        {summary ? `${summary}.` : 'No items picked: money only, stock unchanged.'}
       </div>
     </div>
   )

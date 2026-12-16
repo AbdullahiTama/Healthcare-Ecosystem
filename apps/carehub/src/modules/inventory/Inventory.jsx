@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Download, Upload, AlertTriangle, Package, Search,
@@ -45,6 +45,9 @@ const { tealDeep, tealMist, navy, gray500, gray400, gray300, border, danger, dan
 // stock goods — replacing the per-product emoji.
 const productIcon = (p) => ((p.cat || p.category) === 'Services' ? Clipboard : Package)
 
+// Loaded when first opened: it reads sales and costs for its figures, which the inventory list itself never needs.
+const ProductMovementHistory = lazy(() => import('./components/ProductMovementHistory'))
+
 export default function Inventory({ brand, products, setProducts, role, perms, loadProducts, catalog }) {
   // Cost price, margin and profit: the Owner or staff with "See cost prices" (CODE_AUDIT A25, step 1: screens).
   const canSeeCost = role === 'Owner' || !!perms?.canViewCostPrice
@@ -63,6 +66,8 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
   const [showAdd, setShowAdd] = useState(false)
   const [editItem, setEditItem] = useState(null)
   const [showRestock, setShowRestock] = useState(null)
+  // The product whose stock ledger is open (Movement history, CAREHUB_PRODUCT_MOVEMENT_HISTORY.md).
+  const [historyItem, setHistoryItem] = useState(null)
   const [showUpload, setShowUpload] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [duplicateWarning, setDuplicateWarning] = useState(null)
@@ -574,7 +579,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
   // The dialogs handle their own scans (ProductModal, RestockModal); fields
   // outside Inventory are left alone.
   const inventoryRoot = useRef(null)
-  const dialogOpen = showAdd || !!editItem || !!showRestock || showUpload || showCleanup || !!duplicateWarning || !!deleteTarget || showBulkEdit || !!deleteMode || showDeleted || showMerged
+  const dialogOpen = showAdd || !!editItem || !!showRestock || !!historyItem || showUpload || showCleanup || !!duplicateWarning || !!deleteTarget || showBulkEdit || !!deleteMode || showDeleted || showMerged
   useKeyboardScanner({
     ignore: (e) => {
       const t = e.target
@@ -780,6 +785,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
           actions={p => (
             <div style={{ display: 'flex', gap: '5px', flexWrap: 'nowrap' }}>
               {perms?.canEditStock && (p.cat || p.category || '') !== 'Services' && <button onClick={() => setShowRestock(p)} style={{ padding: '5px 10px', borderRadius: theme.radius.sm, border: 'none', background: tealDeep, color: 'white', fontWeight: '700', fontSize: '11px', cursor: 'pointer' }}>+ Stock</button>}
+              {(p.cat || p.category || '') !== 'Services' && <GhostBtn onClick={() => setHistoryItem(p)} aria-label={'Movement history of ' + p.name}>History</GhostBtn>}
               <GhostBtn onClick={() => setEditItem(p)}>Edit</GhostBtn>
               {perms?.canDelete && <RedBtn onClick={() => askDelete(p)} aria-label={'Delete ' + p.name}>Delete</RedBtn>}
             </div>
@@ -807,6 +813,12 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
       )}
       {showMerged && (
         <RecentlyMergedModal loadMerges={() => productRepository.getMerges(brand.id)} onRestore={restoreMerge} onClose={() => setShowMerged(false)} />
+      )}
+
+      {historyItem && (
+        <Suspense fallback={<Loading text='Opening movement history…' />}>
+          <ProductMovementHistory brand={brand} product={historyItem} role={role} perms={perms} onClose={() => setHistoryItem(null)} />
+        </Suspense>
       )}
 
       {/* Add/Edit Product Modal */}

@@ -1,5 +1,7 @@
 # Supplier List: Contact Details, Import and Export
 
+> **Update 2026-12-16 (not yet live):** supplier accounts show the products on each purchase, the last payment date, and can record one payment over chosen purchases with a reference. See [CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md](CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md).
+
 Requested 2026-11-15: bulk supplier import and export with an Excel template, validation of incomplete and duplicate
 entries, and export of the existing supplier list. Built on the Supplier summary
 ([Debt-Accounts-and-POS-Stock-Limits.md](Debt-Accounts-and-POS-Stock-Limits.md) §3), which already had supplier

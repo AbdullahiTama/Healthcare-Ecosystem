@@ -41,6 +41,24 @@ export function createExpenseRepository(request = sbFetch) {
       }
     },
 
+    // The expenses of a period, read by the database: those whose date falls in [fromDate, toDate) ('YYYY-MM-DD',
+    // business dates). `date` is free text (expense_effective_date falls back to the day the row was created when it
+    // is not a real date), so the read is a superset: a recorded date in the range, or a row created within a day of
+    // it. The caller keeps the exact rule (expenseDate + inPeriod). No dates: every expense (getAll).
+    async getInPeriod(businessId, { fromDate, toDate } = {}) {
+      if (!fromDate || !toDate) return this.getAll(businessId)
+      const shift = (d, days) => new Date(Date.parse(d + 'T00:00:00Z') + days * 86_400_000).toISOString().slice(0, 10)
+      const window = `or=(and(date.gte.${fromDate},date.lt.${toDate}),and(created_at.gte.${shift(fromDate, -1)},created_at.lt.${shift(toDate, 1)}))`
+      const rows = []
+      for (let offset = 0; ; offset += ALL_PAGE) {
+        const page = await request(
+          `expenses?business_id=eq.${businessId}&${window}&order=created_at.desc,id.asc&select=*&limit=${ALL_PAGE}&offset=${offset}`
+        )
+        rows.push(...page)
+        if (page.length < ALL_PAGE) return rows
+      }
+    },
+
     // Expenses not fully paid, any date, oldest first: the bills still to pay (dashboard). Only the columns needed are
     // read; the paid / owed test is the shared rule (the table cannot compare two columns in a filter). Before
     // carehub_20270107_expense_payments there is no amount_paid column and nothing is unpaid, so the answer is [].

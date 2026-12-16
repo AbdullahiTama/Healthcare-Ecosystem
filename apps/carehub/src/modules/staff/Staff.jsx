@@ -123,7 +123,11 @@ function StaffTeam({ brand, role, perms }) {
     ['canEditStock', 'Edit stock', 'Can set stock levels: + Stock, opening stock on Add product and Upload CSV, and a product\'s stock in Edit. Sales, purchases and Stock Validation change stock through their own records.'],
     // Read by the database (can_add_products, carehub_20270304): without it a new product cannot be created.
     ['canAddProducts', 'Add products', 'Can add new products to Inventory (Add product, Upload CSV) and record purchases of items not yet in Inventory. Opening stock also needs Edit stock. The Owner can always do this.'],
-    ['canDelete', 'Delete records', 'Can delete products, sales, clients and other records.'],
+    ['canDelete', 'Delete records', 'Can delete products, clients and other records. Completed sales follow "Delete sales" below.'],
+    // Read by the database (can_correct_sales, carehub_20270318). Independent of each other and of reports / finance.
+    ['canProcessRefunds', 'Process refunds', 'Can refund a completed sale and record returned items and their condition. Saleable items go back into stock; damaged or expired items are recorded as written off. Every refund is recorded with who did it. The Owner can always do this.'],
+    ['canEditSales', 'Edit sales', 'Can correct a completed sale: quantities, items, discount and customer. Prices can only change with "Edit prices" as well. Stock and the customer\'s balance follow, and the change is recorded with the reason. The Owner can always do this.'],
+    ['canDeleteSales', 'Delete sales', 'Can delete a completed sale. The sale is kept as deleted for the audit trail, money received is reversed and the stock still held returns. A reason is required. The Owner can always do this.'],
     ['canViewReports', 'View reports', 'Can open the Reports page and see business analytics.'],
     ['canExportReports', 'Export reports', 'Can download/export report data.'],
     ['canManageStaff', 'Manage staff', 'Can add, remove or change staff members and roles.'],

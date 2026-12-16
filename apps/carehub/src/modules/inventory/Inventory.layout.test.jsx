@@ -140,7 +140,7 @@ describe('Inventory fits a laptop (item 5)', () => {
     expect(actionsHead.className).toContain('ds-actions-cell')
     const firstRowActions = host.querySelector('tbody tr td:last-child')
     expect(firstRowActions.className).toContain('ds-actions-cell')
-    expect([...firstRowActions.querySelectorAll('button')].map(b => b.textContent.trim())).toEqual(['+ Stock', 'Edit', 'Delete'])
+    expect([...firstRowActions.querySelectorAll('button')].map(b => b.textContent.trim())).toEqual(['+ Stock', 'History', 'Edit', 'Delete'])   // History: Product Movement History (CAREHUB_PRODUCT_MOVEMENT_HISTORY.md)
     // The pinning rule itself (injected once by DataTable).
     expect(document.getElementById('ds-data-row-styles').textContent).toMatch(/\.ds-actions-cell \{ position: sticky; right: 0;/)
   })

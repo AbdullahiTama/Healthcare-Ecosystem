@@ -1,5 +1,7 @@
 # Sales corrections: held sales, Recent sales and Owner-only edit / refund / delete
 
+> **Update 2026-12-16 (not yet live):** edit, refund and delete are no longer Owner-only. Each is an independent role switch ("Edit sales", "Process refunds", "Delete sales") checked by `can_correct_sales` in the database; no existing role receives them. The `roles` table is now writable only by the Owner and staff managers. See [CAREHUB_SALES_PERMISSION_MODEL.md](CAREHUB_SALES_PERMISSION_MODEL.md).
+
 Migration: `supabase/migrations/carehub_20261216_sales_owner_corrections.sql`
 (**drafted, NOT applied**). Tests: `scripts/db-tests/salesCorrections.pglite.mjs`
 (66 real-Postgres checks) plus the vitest suites listed at the end.

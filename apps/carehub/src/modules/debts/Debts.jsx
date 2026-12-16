@@ -15,6 +15,7 @@ import { runBulkUpdates } from '../../lib/bulkUpdates'
 import DebtBulkEditModal from './components/DebtBulkEditModal'
 import DebtPaymentModal from './components/DebtPaymentModal'
 import DebtImportModal from './components/DebtImportModal'
+import ReceivableAccounts from './components/ReceivableAccounts'
 // Record Debt links each debt to its client record (created once when missing) or supplier account; older customer
 // debts without a client can be linked in one go (debtParty.js / recordDebt.js).
 import { recordDebt, linkUnlinkedDebts, unlinkedClientDebts } from './recordDebt'
@@ -54,6 +55,7 @@ export const DEBT_TABS = [
   ['we_owe', 'Payables', 'Owed by the business'],
 ]
 const isManual = (d) => (d?.source || 'manual') === 'manual'
+const RECEIVABLES_VIEW_KEY = 'carehub.receivables.view'
 
 // `short`: the Details-column pill has less room than the Source column, so it
 // uses "Sale" instead of "Credit Sale" — same icon/source mapping either way.
@@ -93,6 +95,16 @@ export default function Debts({ brand, role, perms, staffName }) {
   // Receivables or Payables; the direction filter is the tab.
   const [tab, setTab] = useState('owes_us')
   const receivables = tab === 'owes_us'
+  // Receivables by customer (one row per customer, CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md) or every debt. The choice is
+  // remembered on this device; the debt list stays the default until a person picks accounts.
+  const [receivablesView, setReceivablesView] = useState(() => {
+    try { return globalThis.localStorage?.getItem(RECEIVABLES_VIEW_KEY) === 'accounts' ? 'accounts' : 'debts' } catch { return 'debts' }
+  })
+  const chooseView = (v) => {
+    setReceivablesView(v)
+    try { globalThis.localStorage?.setItem(RECEIVABLES_VIEW_KEY, v) } catch { /* private mode: not remembered */ }
+  }
+  const accountsView = receivables && receivablesView === 'accounts'
   const clearFilters = () => setFilters({ ...DEFAULT_DEBT_FILTERS, location: defaultLocation })
   const [page, setPage] = useState(0)
   // Back to the first page only when the search or filters change. Not when rows are added or deleted: after a delete
@@ -406,6 +418,22 @@ export default function Debts({ brand, role, perms, staffName }) {
       </div>
 
       <div id='debts-panel' role='tabpanel' aria-labelledby={`debts-tab-${tab}`}>
+      {receivables && (
+        <div role='group' aria-label='Show receivables' style={{ display: 'inline-flex', gap: 4, padding: 3, borderRadius: theme.radius.full, border: `1px solid ${border}`, background: 'white', marginBottom: 14 }}>
+          {[['accounts', 'By customer'], ['debts', 'All debts']].map(([v, label]) => {
+            const on = receivablesView === v
+            return (
+              <button key={v} type='button' aria-pressed={on} onClick={() => chooseView(v)}
+                style={{ padding: '6px 14px', borderRadius: theme.radius.full, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700, background: on ? tealDeep : 'transparent', color: on ? 'white' : gray600 }}>
+                {label}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {accountsView ? (
+        <ReceivableAccounts brandId={brand?.id} showToast={showToast} onShowDebts={() => chooseView('debts')} />
+      ) : (<>
       {/* Totals for the debts on screen: the tab and every filter recalculate them. Amount = paid + outstanding. */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: '14px', marginBottom: '20px' }}>
         <Card style={{ padding: '18px', borderLeft: `4px solid ${receivables ? success : danger}` }}>
@@ -564,6 +592,7 @@ export default function Debts({ brand, role, perms, staffName }) {
         />
         </>
       )}
+      </>)}
       </div>
 
       {showBulkEdit && <DebtBulkEditModal debts={markedDebts} runUpdates={runDebtUpdates} onClose={() => setShowBulkEdit(false)} />}

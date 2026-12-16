@@ -1,5 +1,7 @@
 # Refunds put returned items back into stock
 
+> **Update 2026-12-16 (not yet live):** each returned item now has a condition. Only saleable items go back into stock; damaged or expired items are recorded in `sale_return_lines` as written off with no stock movement. Refunds are no longer Owner-only: a role with "Process refunds" may refund. See [CAREHUB_REFUND_ACCOUNTING.md](CAREHUB_REFUND_ACCOUNTING.md) and [CAREHUB_SALES_PERMISSION_MODEL.md](CAREHUB_SALES_PERMISSION_MODEL.md).
+
 Owner review (CareHub additional developer review), item 2: *"When a refund is
 processed, the system must automatically reverse the inventory: returned quantity
 back into stock, updated immediately, recorded in stock history, refund and

@@ -1,7 +1,7 @@
 // Total Profit (owner review 2026-12-01, item 5): Σ[(selling price − cost price) × quantity sold], after discounts,
 // refunds and returns; Total Sales is a different figure.
 import { describe, it, expect } from 'vitest'
-import { computeProfit, lineCost, productIdsOf } from './profit'
+import { computeProfit, lineCost, productIdsOf, returnsBySale, refundedSaleIds, productSalesMetrics } from './profit'
 
 const sale = (o) => ({ id: o.id || 's', status: 'completed', is_on_hold: false, discount: 0, refunded_amount: 0, ...o })
 const items = (lines) => JSON.stringify(lines)   // live sales store a JSON string
@@ -108,5 +108,122 @@ describe('lineCost: the cost when it was sold first', () => {
 describe('productIdsOf', () => {
   it('lists each product once', () => {
     expect(productIdsOf([sale({ items: items([{ id: 'a' }, { id: 'b' }]) }), sale({ items: [{ id: 'a' }] })]).sort()).toEqual(['a', 'b'])
+  })
+})
+
+// Refund accounting (CAREHUB_REFUND_ACCOUNTING.md): what came back decides whether the cost comes off.
+describe('computeProfit: refunds and returned goods', () => {
+  const one = (o = {}) => sale({ id: 's1', total: 5000, items: items([{ id: 'p', qty: 1, price: 5000, cost_price: 3500 }]), ...o })
+  const back = (rows) => ({ returns: returnsBySale(rows.map((r) => ({ sale_id: 's1', product_id: 'p', ...r }))) })
+
+  it('a sale with no refund: profit 1,500', () => {
+    expect(computeProfit([one()]).totalProfit).toBe(1500)
+  })
+
+  it('full refund, saleable goods back on the shelf: cost reversed, profit 0', () => {
+    const r = computeProfit([one({ refunded_amount: 5000 })], back([{ qty: 1, condition: 'saleable' }]))
+    expect(r).toMatchObject({ totalSales: 0, costOfSales: 0, totalProfit: 0, costReversed: 3500, writtenOffCost: 0, returnedUnits: { restocked: 1, writtenOff: 0 } })
+  })
+
+  it('full refund, damaged goods written off: the cost stays, a loss of 3,500', () => {
+    const r = computeProfit([one({ refunded_amount: 5000 })], back([{ qty: 1, condition: 'damaged' }]))
+    expect(r).toMatchObject({ totalSales: 0, costOfSales: 3500, totalProfit: -3500, costReversed: 0, writtenOffCost: 3500, returnedUnits: { restocked: 0, writtenOff: 1 } })
+  })
+
+  it('full refund, expired goods: the same as damaged', () => {
+    const r = computeProfit([one({ refunded_amount: 5000 })], back([{ qty: 1, condition: 'expired' }]))
+    expect(r).toMatchObject({ totalProfit: -3500, writtenOffCost: 3500 })
+  })
+
+  it('full refund with nothing returned (money only): the cost stays', () => {
+    const r = computeProfit([one({ refunded_amount: 5000 })], { returns: {} })
+    expect(r).toMatchObject({ totalSales: 0, costOfSales: 3500, totalProfit: -3500, costReversed: 0 })
+  })
+
+  const three = (o = {}) => sale({ id: 's1', total: 3000, items: items([{ id: 'p', qty: 3, price: 1000, cost_price: 600 }]), ...o })
+
+  it('partial refund: 1 of 3 back on the shelf reverses one unit of cost', () => {
+    // sales 2,000; cost 2 × 600 = 1,200; profit 800 (as if the 2 sold alone)
+    const r = computeProfit([three({ refunded_amount: 1000 })], back([{ qty: 1, condition: 'saleable' }]))
+    expect(r).toMatchObject({ totalSales: 2000, costOfSales: 1200, totalProfit: 800, costReversed: 600 })
+  })
+
+  it('multiple refunds on one sale add up', () => {
+    const r = computeProfit([three({ refunded_amount: 2000 })], back([{ qty: 1, condition: 'saleable' }, { qty: 1, condition: 'saleable' }]))
+    expect(r).toMatchObject({ totalSales: 1000, costOfSales: 600, totalProfit: 400, costReversed: 1200 })
+  })
+
+  it('mixed conditions: saleable reverses, damaged stays', () => {
+    const r = computeProfit([three({ refunded_amount: 2000 })], back([{ qty: 1, condition: 'saleable' }, { qty: 1, condition: 'damaged' }]))
+    // sales 1,000; cost 2 × 600 = 1,200 (the sold unit and the written-off one); profit −200
+    expect(r).toMatchObject({ totalSales: 1000, costOfSales: 1200, totalProfit: -200, costReversed: 600, writtenOffCost: 600, returnedUnits: { restocked: 1, writtenOff: 1 } })
+  })
+
+  it('the reversal uses the cost when sold (sale_costs), never today\'s cost', () => {
+    const recorded = { s1: { line_costs: { p: 3000 }, estimated_ids: [] } }
+    const r = computeProfit([one({ refunded_amount: 5000 })], { recorded, currentCost: { p: 9999 }, ...back([{ qty: 1, condition: 'saleable' }]) })
+    expect(r).toMatchObject({ costReversed: 3000, costOfSales: 0, totalProfit: 0 })
+  })
+
+  it('never reverses more units than the line sold', () => {
+    const r = computeProfit([one({ refunded_amount: 5000 })], back([{ qty: 5, condition: 'saleable' }]))
+    expect(r).toMatchObject({ costReversed: 3500, costOfSales: 0, returnedUnits: { restocked: 1 } })
+  })
+
+  it('a product on two lines is reversed across both, capped by each', () => {
+    const s = sale({ id: 's1', total: 3000, refunded_amount: 3000, items: items([{ id: 'p', qty: 1, price: 1000, cost_price: 500 }, { id: 'p', qty: 2, price: 1000, cost_price: 700 }]) })
+    const r = computeProfit([s], back([{ qty: 3, condition: 'saleable' }]))
+    expect(r).toMatchObject({ costReversed: 1900, costOfSales: 0, totalProfit: 0 })
+  })
+
+  it('returns on another sale do not touch this one', () => {
+    const r = computeProfit([one({ refunded_amount: 5000 })], { returns: returnsBySale([{ sale_id: 'other', product_id: 'p', qty: 1, condition: 'saleable' }]) })
+    expect(r.costReversed).toBe(0)
+  })
+
+  it('a returned line with no cost price stays out of profit', () => {
+    const s = sale({ id: 's1', total: 1000, refunded_amount: 1000, items: items([{ id: 'p', qty: 1, price: 1000 }]) })
+    const r = computeProfit([s], back([{ qty: 1, condition: 'saleable' }]))
+    expect(r).toMatchObject({ totalProfit: 0, costReversed: 0, linesWithoutCost: 1 })
+  })
+})
+
+describe('returnsBySale / refundedSaleIds', () => {
+  it('groups by sale, product and condition; unknown conditions count as saleable; bad rows are skipped', () => {
+    expect(returnsBySale([
+      { sale_id: 's', product_id: 'p', qty: '2', condition: 'saleable' },
+      { sale_id: 's', product_id: 'p', qty: 1, condition: 'damaged' },
+      { sale_id: 's', product_id: 'p', qty: 1 },
+      { sale_id: 's', product_id: null, qty: 1 },
+      { sale_id: 's', product_id: 'q', qty: 0 },
+    ])).toEqual({ s: { p: { saleable: 3, damaged: 1, expired: 0 } } })
+  })
+
+  it('only completed sales with money refunded', () => {
+    expect(refundedSaleIds([
+      sale({ id: 'a', refunded_amount: 100 }),
+      sale({ id: 'b' }),
+      sale({ id: 'c', refunded_amount: 100, status: 'deleted' }),
+    ])).toEqual(['a'])
+  })
+})
+
+describe('productSalesMetrics (Product Movement History)', () => {
+  const s1 = sale({ id: 's1', total: 3600, discount: 400, items: items([{ id: 'p', qty: 2, price: 1000, cost_price: 600 }, { id: 'q', qty: 2, price: 1000, cost_price: 500 }]) })
+  it('the product\'s lines only, with its share of the discount', () => {
+    // p: 2,000 of 4,000 value; the sale nets 3,600 after a 400 discount → p nets 1,800; cost 1,200
+    expect(productSalesMetrics([s1], 'p')).toMatchObject({ qtySold: 2, revenue: 1800, costOfSales: 1200, grossProfit: 600, saleCount: 1, costed: true })
+  })
+  it('returned units are not sold; saleable ones come off the cost too', () => {
+    const s = sale({ id: 's2', total: 3000, refunded_amount: 2000, items: items([{ id: 'p', qty: 3, price: 1000, cost_price: 600 }]) })
+    const returns = returnsBySale([{ sale_id: 's2', product_id: 'p', qty: 1, condition: 'saleable' }, { sale_id: 's2', product_id: 'p', qty: 1, condition: 'expired' }])
+    expect(productSalesMetrics([s], 'p', { returns })).toMatchObject({ qtySold: 1, unitsReturned: 2, revenue: 1000, costOfSales: 1200, grossProfit: -200 })
+  })
+  it('no cost price: revenue known, cost and profit not claimed', () => {
+    const s = sale({ id: 's3', total: 1000, items: items([{ id: 'p', qty: 1, price: 1000 }]) })
+    expect(productSalesMetrics([s], 'p')).toMatchObject({ revenue: 1000, costed: false, linesWithoutCost: 1, revenueWithoutCost: 1000, grossProfit: 0 })
+  })
+  it('a product not sold', () => {
+    expect(productSalesMetrics([s1], 'zzz')).toMatchObject({ qtySold: 0, revenue: 0, saleCount: 0, costed: false })
   })
 })

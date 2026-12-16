@@ -105,11 +105,17 @@ const dayStart = ({ y, m, d }, plusDays = 0) => startOfBusinessDate(y, m, d + pl
 // The period as [start, end) instants. Weeks start on Monday. A custom range is
 // inclusive of both dates; a reversed or unreadable one returns null rather
 // than a silently swapped range. `month` ('YYYY-MM') picks a month for 'month';
-// an unreadable one (a cleared month input) returns null.
-export function businessPeriod(period, { now = new Date(), from, to, month } = {}) {
+// an unreadable one (a cleared month input) returns null. `day` ('YYYY-MM-DD')
+// picks one business day for 'day', and `year` ('YYYY') a calendar year for
+// 'year' (none given: this year); unreadable ones return null.
+export function businessPeriod(period, { now = new Date(), from, to, month, day, year } = {}) {
   const today = parseDate(businessDate(now))
   switch (period) {
     case 'today': return { start: dayStart(today), end: dayStart(today, 1) }
+    case 'day': {
+      const d = parseDate(day)
+      return d ? { start: dayStart(d), end: dayStart(d, 1) } : null
+    }
     case 'yesterday': return { start: dayStart(today, -1), end: dayStart(today) }
     case 'week': {
       const weekday = new Date(Date.UTC(today.y, today.m - 1, today.d)).getUTCDay()
@@ -125,7 +131,11 @@ export function businessPeriod(period, { now = new Date(), from, to, month } = {
       if (mo < 1 || mo > 12) return null
       return { start: startOfBusinessDate(y, mo, 1), end: startOfBusinessDate(y, mo + 1, 1) }
     }
-    case 'year': return { start: startOfBusinessDate(today.y, 1, 1), end: startOfBusinessDate(today.y + 1, 1, 1) }
+    case 'year': {
+      if (year !== undefined && !/^\d{4}$/.test(String(year))) return null
+      const y = year !== undefined ? +year : today.y
+      return { start: startOfBusinessDate(y, 1, 1), end: startOfBusinessDate(y + 1, 1, 1) }
+    }
     case 'custom': {
       const a = parseDate(from)
       const b = parseDate(to)

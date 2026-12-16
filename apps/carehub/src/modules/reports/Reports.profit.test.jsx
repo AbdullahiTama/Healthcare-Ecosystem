@@ -18,8 +18,9 @@ vi.mock('../pos/repositories', () => ({
 vi.mock('./repositories', () => ({ profitRepository: {
   getSaleCosts: vi.fn(async () => { if (h.costsFail) throw new Error('offline'); return h.recorded }),
   getCurrentCosts: vi.fn(async () => h.current),
+  getReturnLines: vi.fn(async () => ({ available: true, rows: h.returnLines || [] })),
 } }))
-vi.mock('../expenses/repositories', () => ({ expenseRepository: { getAll: vi.fn(async () => h.expenses) } }))
+vi.mock('../expenses/repositories', () => ({ expenseRepository: { getAll: vi.fn(async () => h.expenses), getInPeriod: vi.fn(async () => h.expenses), getUnpaid: vi.fn(async () => h.expenses) } }))
 vi.mock('../purchases/repositories', () => ({ purchaseRepository: { getAll: vi.fn(async () => h.purchases) } }))
 vi.mock('../adr/repositories', () => ({ adrReportRepository: { getReports: vi.fn(async () => []) } }))
 vi.mock('../../hooks/queries', () => ({ useSettings: vi.fn(() => ({ data: {} })), useClients: vi.fn(() => ({ data: [] })) }))
@@ -51,6 +52,7 @@ beforeEach(() => {
   ]
   h.recorded = { available: true, bySale: { s2: { line_costs: { p2: 600 }, estimated_ids: [] } } }
   h.current = {}
+  h.returnLines = []
 })
 afterEach(async () => { await act(async () => root.unmount()); host.remove() })
 
@@ -67,6 +69,21 @@ describe('Financial Reports: Total Profit', () => {
     await mount()
     expect(card('Net profit').textContent).toContain('₦450')
     expect(card('Total expenses').textContent).toContain('Stock purchased: ₦50,000')
+  })
+
+  it('a saleable return takes its cost off the cost of sales; a damaged one stays a cost (CAREHUB_REFUND_ACCOUNTING.md)', async () => {
+    h.sales.push(sale({ id: 's5', total: 2000, refunded_amount: 2000, items: JSON.stringify([{ id: 'p5', qty: 2, price: 1000, cost_price: 700 }]) }))
+    h.returnLines = [
+      { sale_id: 's5', product_id: 'p5', qty: 1, condition: 'saleable' },
+      { sale_id: 's5', product_id: 'p5', qty: 1, condition: 'damaged' },
+    ]
+    await mount()
+    // Only refunded sales are asked about.
+    expect(profitRepository.getReturnLines).toHaveBeenCalledWith('biz-1', ['s2', 's5'])
+    // s5: sales 0, cost 700 (the damaged unit) → profit 750 − 700 = 50
+    expect(card('Total profit').textContent).toContain('₦50')
+    expect(card('Total profit').textContent).toContain('Returned to stock: ₦700 taken off the cost of sales.')
+    expect(card('Total profit').textContent).toContain('Written off (damaged or expired returns): ₦700 kept as a cost.')
   })
 
   it('reads the costs for the period from the database record', async () => {
