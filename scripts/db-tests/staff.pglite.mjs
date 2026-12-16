@@ -24,7 +24,7 @@ await db.exec(`
     WITH CHECK (is_platform_admin() OR territory_id IN (SELECT id FROM territories WHERE business_id IN (SELECT current_business_ids())));
 `)
 await applyMigrations(['carehub_20260823_facility_review_authorization.sql'], { rerun: false })
-await applyMigrations(['carehub_20261123_staff_checkins.sql'], { rerun: false })
+await applyMigrations(['carehub_20261130_staff_checkins.sql'], { rerun: false })
 
 const S = await seedStaff()
 const terrA = (await sup("insert into territories (business_id, name) values ($1,'A North') returning id", [S.A])).rows[0].id

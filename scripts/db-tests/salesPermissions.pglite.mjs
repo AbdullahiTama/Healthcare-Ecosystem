@@ -1,7 +1,7 @@
 // Sales corrections become three independent permissions (carehub_20270318_sales_correction_permissions):
 // "Process refunds", "Edit sales", "Delete sales" are checked in the database, independent of report / finance
 // switches; the Owner keeps full authority; nobody gains a permission when the migration is applied; and, through the
-// LIVE roles guard (guard_role_writes, not in the repository, captured from production 2026-12-16 and installed below),
+// roles guard (guard_role_writes, carehub_20270322_roles_guard_capture; its own tests are in rolesGuard.pglite.mjs),
 // only people who may manage staff can change a role's switches. See _harness.mjs for scope and limits.
 //   node scripts/db-tests/salesPermissions.pglite.mjs
 import { ok, expectError, finish, as, sup, db, applyMigrations, USERS } from './_harness.mjs'
@@ -24,59 +24,9 @@ await db.exec(`
        WHERE s.business_id = p_business_id AND s.status = 'active' AND lower(s.email) = lower(auth.email())
          AND (r.permissions ->> 'canEditPrice') = 'true') $$;
   GRANT EXECUTE ON FUNCTION public.can_edit_prices(uuid) TO authenticated;
-  -- Live definitions of can_manage_staff_as and its helpers (as in staffNotificationAccess.db.test.js, 2026-12-01).
-  CREATE OR REPLACE FUNCTION is_platform_admin_email(p_email text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
-    SELECT coalesce((SELECT bool_or(is_platform_admin) FROM public.businesses WHERE lower(email) = lower(trim(p_email))), false) $$;
-  CREATE OR REPLACE FUNCTION is_business_owner_email(p_email text, p_business_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
-    WITH RECURSIVE chain AS (
-      SELECT b.id, b.parent_business_id, b.email, 0 AS depth FROM public.businesses b WHERE b.id = p_business_id
-      UNION ALL
-      SELECT p.id, p.parent_business_id, p.email, c.depth + 1 FROM public.businesses p JOIN chain c ON p.id = c.parent_business_id WHERE c.depth < 10)
-    SELECT coalesce(p_email, '') <> '' AND EXISTS (SELECT 1 FROM chain WHERE lower(email) = lower(trim(p_email))) $$;
-  CREATE OR REPLACE FUNCTION is_staff_owner_level(p_email text, p_business_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
-    SELECT public.is_platform_admin_email(p_email) OR public.is_business_owner_email(p_email, p_business_id) $$;
-  CREATE OR REPLACE FUNCTION role_grants_staff_management(p_business_id uuid, p_role text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
-    SELECT coalesce((SELECT (r.permissions ->> 'canManageStaff') = 'true' FROM public.roles r WHERE r.business_id = p_business_id AND r.name = p_role LIMIT 1), false) $$;
-  CREATE OR REPLACE FUNCTION can_manage_staff_as(p_email text, p_business_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
-    SELECT public.is_staff_owner_level(p_email, p_business_id)
-        OR EXISTS (SELECT 1 FROM public.staff s WHERE s.business_id = p_business_id AND lower(s.email) = lower(trim(p_email))
-                     AND s.status = 'active' AND public.role_grants_staff_management(s.business_id, s.role)) $$;
-  -- Live trigger on roles (guard_role_writes), captured from production on 2026-12-16; not in the repository.
-  CREATE OR REPLACE FUNCTION public.guard_role_writes() RETURNS trigger LANGUAGE plpgsql AS $$
-  declare
-    v_actor text := lower(coalesce(auth.email(), ''));
-    v_biz uuid := coalesce(new.business_id, old.business_id);
-    v_owner_level boolean;
-  begin
-    if current_user not in ('authenticated', 'anon') then
-      if tg_op = 'DELETE' then return old; end if;
-      return new;
-    end if;
-    if not public.can_manage_staff_as(v_actor, v_biz) then
-      raise exception 'You do not have permission to manage roles for this business.' using errcode = '42501';
-    end if;
-    v_owner_level := public.is_staff_owner_level(v_actor, v_biz);
-    if tg_op in ('UPDATE', 'DELETE') then
-      if tg_op = 'UPDATE' and new.business_id is distinct from old.business_id then
-        raise exception 'A role cannot be moved to another business.' using errcode = '42501';
-      end if;
-      if not v_owner_level and (old.permissions ->> 'canManageStaff') = 'true' then
-        raise exception 'Only the business owner can change a role that manages staff.' using errcode = '42501';
-      end if;
-    end if;
-    if tg_op = 'DELETE' then
-      return old;
-    end if;
-    if lower(trim(coalesce(new.name, ''))) in ('', 'owner') then
-      raise exception '"Owner" is reserved for the business account — pick a different role name.' using errcode = '42501';
-    end if;
-    if not v_owner_level and (new.permissions ->> 'canManageStaff') = 'true' then
-      raise exception 'Only the business owner can grant "Manage staff".' using errcode = '42501';
-    end if;
-    return new;
-  end $$;
-  CREATE TRIGGER guard_role_writes BEFORE INSERT OR DELETE OR UPDATE ON public.roles FOR EACH ROW EXECUTE FUNCTION public.guard_role_writes();
 `)
+// The live roles guard (guard_role_writes and the helpers it calls), from its capture migration.
+await applyMigrations(['carehub_20270322_roles_guard_capture.sql'], { rerun: false })
 await sup(`update products set price = 100, wholesale_price = 90 where id = $1`, [prodA])
 await sup(`update products set price = 250 where id = $1`, [prodB])
 

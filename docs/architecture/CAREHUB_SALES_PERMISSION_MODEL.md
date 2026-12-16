@@ -48,13 +48,14 @@ security.
 The keys did not exist, so no role carries them. Existing staff keep exactly
 the access they had (none of the three) until the Owner switches them on.
 
-## Who may hand out the switches: the live roles guard
+## Who may hand out the switches: the roles guard
 
 Database-enforced role switches are only as strong as the guard on the `roles`
 table. Its RLS policy (*roles of own business*, `FOR ALL`) lets every member
-write, but production also has a trigger, **`guard_role_writes`**, that is not in
-this repository (found and captured 2026-12-16, before applying). For any request
-made as an API role it:
+write, but production also has a trigger, **`guard_role_writes`**. Until
+2026-12-16 it existed only in production; it and the five helpers it calls are now
+in the repository, unchanged, as `carehub_20270322_roles_guard_capture` (A121).
+For any request made as an API role it:
 
 * refuses the write unless the caller may manage staff at that business
   (`can_manage_staff_as`: the owner, an owner of a parent business, a platform
@@ -67,10 +68,23 @@ back). This feature relies on that guard and does not change it. An earlier
 draft of the migration added a second, weaker guard (`guard_roles_write`); it was
 removed before applying because the live one already covers it.
 
-**Follow-up:** `guard_role_writes`, `can_manage_staff_as` and
-`is_staff_owner_level` exist only live. Their definitions should be brought into
-the repository as a migration that changes nothing (recorded as A121 in
-`planning/CODE_AUDIT.md`).
+### The capture migration (`carehub_20270322_roles_guard_capture`)
+
+Recreates, character for character, the production definitions of
+`is_platform_admin_email`, `is_business_owner_email`, `is_staff_owner_level`,
+`role_grants_staff_management`, `can_manage_staff_as` and `guard_role_writes`, with
+the same settings (definer helpers, `search_path = public, pg_temp`), the same
+grants (helpers executable by `authenticated` and `service_role` only) and the same
+trigger. Applied to production it changes nothing; on a database rebuilt from the
+repository it installs the guard. It refuses to run, naming what is missing, if the
+baseline `roles`, `staff` or `businesses` columns or `auth.email()` are absent
+(those tables predate the migrations folder).
+
+Proof that it matches production: `scripts/db-tests/rolesGuard.pglite.mjs` compares
+each function body's md5, security mode, volatility and `search_path` with
+fingerprints taken from production on 2026-12-16, plus grants and the trigger text,
+then tests every rule (55 checks). Mutation-checked: removing the "Manage staff"
+rule fails 3 checks; leaving `anon` able to call a helper fails 1.
 
 ## Audit trail
 
@@ -91,12 +105,15 @@ Deletion stays a soft delete.
 
 ## Tests
 
-* `scripts/db-tests/salesPermissions.pglite.mjs` — 65 checks on real Postgres:
+* `scripts/db-tests/rolesGuard.pglite.mjs` — 55 checks: the capture migration
+  equals production, refuses to run without the baseline tables, and every rule of
+  the guard (cashier, staff manager, owner, parent-business owner, platform admin,
+  deactivated manager, another business, anonymous, server-side writes).
+* `scripts/db-tests/salesPermissions.pglite.mjs` — 66 checks on real Postgres:
   the table above for each action (platform admin refused), each action
   refused / accepted per switch, price change refused without "Edit prices",
   audit actor fields, no grants to existing roles, and the role switches under
-  the live `guard_role_writes` (its definition is installed in the test as
-  captured from production): a cashier cannot grant, create or delete; a staff
+  `guard_role_writes` (loaded from `carehub_20270322_roles_guard_capture`): a cashier cannot grant, create or delete; a staff
   manager can give "Process refunds" but not "Manage staff"; the Owner can;
   another business does not see the role; the migration adds no roles trigger.
 * Live probe after applying (rolled back): see the migration header.
@@ -106,8 +123,8 @@ Deletion stays a soft delete.
 ## Security implications
 
 * The only widening is deliberate delegation by the Owner (or a staff manager).
-* Who may hand out the switches is decided by the live `guard_role_writes`,
-  unchanged by this migration.
+* Who may hand out the switches is decided by `guard_role_writes`, unchanged by
+  this migration (in the repository since `carehub_20270322_roles_guard_capture`).
 * Definer functions keep membership checks first ("Sale not found" for anyone
   else, so existence does not leak), pinned `search_path`, and
   `REVOKE … FROM public, anon` / `GRANT EXECUTE … TO authenticated`.
