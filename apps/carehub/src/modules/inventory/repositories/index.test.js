@@ -441,3 +441,28 @@ describe('productRepository: the database guards on a product write', () => {
     expect(translateProductWriteError(other)).toBe(other)
   })
 })
+
+// Product Movement History reads (carehub_20270321, CAREHUB_PRODUCT_MOVEMENT_HISTORY.md).
+describe('productRepository movement history', () => {
+  it('getMovements sends the window, types and page to the database function', async () => {
+    const request = vi.fn(async () => ({ rows: [{ id: 'm1' }], total: 1, limit: 50, offset: 0, cost_visible: true }))
+    const r = await createProductRepository(request).getMovements('biz', 'p1', { from: '2026-02-28T23:00:00.000Z', to: '2026-03-31T23:00:00.000Z', types: ['sale'], limit: 50, offset: 50 })
+    expect(r).toEqual({ available: true, rows: [{ id: 'm1' }], total: 1, limit: 50, offset: 0, costVisible: true })
+    const [path, opts] = request.mock.calls[0]
+    expect(path).toBe('rpc/get_product_movements')
+    expect(JSON.parse(opts.body)).toEqual({ p_business_id: 'biz', p_product_id: 'p1', p_from: '2026-02-28T23:00:00.000Z', p_to: '2026-03-31T23:00:00.000Z', p_types: ['sale'], p_limit: 50, p_offset: 50 })
+  })
+  it('no types means every type (null), and all time sends no window', async () => {
+    const request = vi.fn(async () => ({ rows: [], total: 0 }))
+    await createProductRepository(request).getMovements('biz', 'p1', { types: [] })
+    expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({ p_types: null, p_from: null, p_to: null })
+  })
+  it('before the migration: not available; other failures are not hidden', async () => {
+    const missing = vi.fn(async () => { throw new Error('Could not find the function public.get_product_movements') })
+    expect((await createProductRepository(missing).getMovements('biz', 'p1')).available).toBe(false)
+    expect(await createProductRepository(missing).getMovementSummary('biz', 'p1')).toBeNull()
+    const denied = vi.fn(async () => { throw new Error('Product not found') })
+    await expect(createProductRepository(denied).getMovements('biz', 'p1')).rejects.toThrow('Product not found')
+    await expect(createProductRepository(denied).getMovementSummary('biz', 'p1')).rejects.toThrow('Product not found')
+  })
+})

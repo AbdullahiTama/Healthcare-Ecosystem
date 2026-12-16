@@ -1,6 +1,7 @@
 import { sbFetch } from '../../../services/supabase'
 import { pagedQuery } from '../../../lib/pagedQuery'
 import { translateBulkDeleteError, groupDeletions } from '../../../lib/bulkDelete'
+import { isMissingObject } from '../../../lib/dbErrors'
 
 // ── Debt repository ───────────────────────────────────────────────────────────
 // A deep module over the `debts` table. The interface is small
@@ -211,3 +212,45 @@ export function createDebtRepository(request = sbFetch) {
 }
 
 export const debtRepository = createDebtRepository()
+
+// ── Account payment repository (carehub_20270320, CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md) ─────────────────────────
+// Customer accounts (one row per client record, or per exact name for debts with no client record) and one payment
+// shared across the transactions a person chooses, for customers and suppliers alike. The database groups, checks and
+// applies everything (record_account_payment: one transaction, row locks, request key, no over-allocation); this
+// only shapes the calls. Before the migration: `available: false`, and the screens keep the per-debt payment.
+export function createAccountPaymentRepository(request = sbFetch) {
+  const rpc = (name, body) => request(`rpc/${name}`, { method: 'POST', body: JSON.stringify(body) })
+  return {
+    // → { available, rows: [{ account_key, client_id, name, phone, linked, txn_count, open_count, credit_total,
+    //     paid_total, outstanding, first_at, last_activity_at }] }
+    async getReceivableAccounts(businessId) {
+      try {
+        return { available: true, rows: (await rpc('get_receivable_accounts', { p_business_id: businessId })) || [] }
+      } catch (e) {
+        if (isMissingObject(e)) return { available: false, rows: [] }
+        throw e
+      }
+    },
+
+    // One customer account: { transactions: [...with items], payments: [...with balance_after] }.
+    async getReceivableActivity(businessId, accountKey) {
+      const r = await rpc('get_receivable_activity', { p_business_id: businessId, p_account_key: accountKey })
+      const a = Array.isArray(r) ? r[0] : r
+      return { transactions: a?.transactions || [], payments: a?.payments || [] }
+    },
+
+    // One payment over chosen transactions, all or nothing. `requestKey` makes a retry (a lost answer, a double tap)
+    // return the first result instead of paying twice: keep it for one intended payment, make a new one after success.
+    // → { payment_id, amount, allocations: [{ kind, id, amount, balance_after }], replayed }
+    async recordAccountPayment(businessId, { direction, partyKey, allocations, method, paidOn = null, reference = null, note = null, requestKey }) {
+      const r = await rpc('record_account_payment', {
+        p_business_id: businessId, p_direction: direction, p_party_key: partyKey,
+        p_allocations: allocations, p_method: method, p_paid_on: paidOn || null,
+        p_reference: reference || null, p_note: note || null, p_request_key: requestKey,
+      })
+      return Array.isArray(r) ? r[0] : r
+    },
+  }
+}
+
+export const accountPaymentRepository = createAccountPaymentRepository()

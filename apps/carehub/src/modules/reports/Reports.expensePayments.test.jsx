@@ -16,7 +16,7 @@ vi.mock('../pos/repositories', () => ({
   paymentRepository: { getForSale: vi.fn(async () => []), refund: vi.fn(), recordCollection: vi.fn() },
   isMissingObject: () => false,
 }))
-vi.mock('../expenses/repositories', () => ({ expenseRepository: { getAll: vi.fn(async () => h.expenses) } }))
+vi.mock('../expenses/repositories', () => ({ expenseRepository: { getAll: vi.fn(async () => h.expenses), getInPeriod: vi.fn(async () => h.expenses), getUnpaid: vi.fn(async () => h.expenses) } }))
 vi.mock('../purchases/repositories', () => ({ purchaseRepository: { getAll: vi.fn(async () => []) } }))
 vi.mock('./repositories', () => ({ profitRepository: { getSaleCosts: vi.fn(async () => ({ available: true, bySale: {} })), getCurrentCosts: vi.fn(async () => ({})) } }))
 vi.mock('../adr/repositories', () => ({ adrReportRepository: { getReports: vi.fn(async () => []) } }))

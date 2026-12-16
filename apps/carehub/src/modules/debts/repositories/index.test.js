@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { createDebtRepository, debtRepository } from './index.js'
+import { describe, it, expect, vi } from 'vitest'
+import { createDebtRepository, debtRepository, createAccountPaymentRepository } from './index.js'
 import { createInMemoryClient } from '../../../test/inMemoryClient.js'
 
 const A = 'biz-A'
@@ -193,5 +193,45 @@ describe('debtRepository: bulk edit and delete', () => {
     await expect(repo.deleteMany(A, ['1'])).rejects.toMatchObject({ code: 'DELETE_UNAVAILABLE' })
     const { repo: r2 } = recording(async () => { throw new Error('DELETE_NOT_ALLOWED: only the owner') })
     await expect(r2.restoreDeleted(A, 'x')).rejects.toMatchObject({ code: 'DELETE_NOT_ALLOWED' })
+  })
+})
+
+// Consolidated accounts (carehub_20270320, CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md).
+describe('accountPaymentRepository', () => {
+  it('reads customer accounts; before the migration, not available', async () => {
+    const ok = vi.fn(async () => [{ account_key: 'client:1' }])
+    expect(await createAccountPaymentRepository(ok).getReceivableAccounts('biz')).toEqual({ available: true, rows: [{ account_key: 'client:1' }] })
+    expect(ok.mock.calls[0][0]).toBe('rpc/get_receivable_accounts')
+    expect(JSON.parse(ok.mock.calls[0][1].body)).toEqual({ p_business_id: 'biz' })
+    const missing = vi.fn(async () => { throw new Error('Could not find the function public.get_receivable_accounts') })
+    expect(await createAccountPaymentRepository(missing).getReceivableAccounts('biz')).toEqual({ available: false, rows: [] })
+    const denied = vi.fn(async () => { throw new Error('permission denied') })
+    await expect(createAccountPaymentRepository(denied).getReceivableAccounts('biz')).rejects.toThrow('permission denied')
+  })
+
+  it('reads one account by its key', async () => {
+    const request = vi.fn(async () => ({ transactions: [{ id: 't' }], payments: [] }))
+    expect(await createAccountPaymentRepository(request).getReceivableActivity('biz', 'client:1')).toEqual({ transactions: [{ id: 't' }], payments: [] })
+    expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ p_business_id: 'biz', p_account_key: 'client:1' })
+  })
+
+  it('records one payment over chosen transactions with its request key', async () => {
+    const request = vi.fn(async () => ({ payment_id: 'ap1', amount: 1500, allocations: [], replayed: false }))
+    const r = await createAccountPaymentRepository(request).recordAccountPayment('biz', {
+      direction: 'receivable', partyKey: 'client:1', allocations: [{ id: 'd1', amount: 1500 }], method: 'Cash', paidOn: '2026-03-10', reference: 'TRF-1', note: null, requestKey: 'acct-recv:abc12345',
+    })
+    expect(r.payment_id).toBe('ap1')
+    const [path, opts] = request.mock.calls[0]
+    expect(path).toBe('rpc/record_account_payment')
+    expect(JSON.parse(opts.body)).toEqual({
+      p_business_id: 'biz', p_direction: 'receivable', p_party_key: 'client:1', p_allocations: [{ id: 'd1', amount: 1500 }],
+      p_method: 'Cash', p_paid_on: '2026-03-10', p_reference: 'TRF-1', p_note: null, p_request_key: 'acct-recv:abc12345',
+    })
+  })
+
+  it('a refusal is not hidden', async () => {
+    const request = vi.fn(async () => { throw new Error('Supabase error (400): The amount for a transaction is more than its balance.') })
+    await expect(createAccountPaymentRepository(request).recordAccountPayment('biz', { direction: 'payable', partyKey: 'emzor', allocations: [], method: 'Transfer', requestKey: 'k-123456' }))
+      .rejects.toThrow('more than its balance')
   })
 })

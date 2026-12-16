@@ -133,6 +133,13 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A118 | Medium | CareFind logo and header (platform update item 17) | The header showed a redrawn SVG mark and a typed "CareFind", not the original logo; the green pin was nearly invisible on the green header; no transparent or cropped original asset existed (all PNGs RGB on white, the three SVGs the same redrawn mark); the feed search was clipped to "Se" on a 320 px phone | **Closed 2026-12-15** (CareFind-Logo-and-Header.md): transparent, trimmed 1x/2x/3x PNGs built from the original artwork by a script (colours bit for bit, banner left out), shown at fixed height with `object-fit: contain` on a cream chip in the phone app bars and plain in the desktop header; responsive height; logo, search, notifications and profile with no overlap 320–1280 px. Follow-up the same day: every page (landing, About, sign-in, password and verify pages, 404, admin sidebar) shows the original too, the redrawn `Logo.jsx` is deleted, and the invisible white wordmark on the desktop verify-email and reset-password cards is fixed |
 | A119 | **High** (was Low) | CareFind bookings (`api/_handlers/booking.js`, `book_appointment_slot`) | `appointments` has no `service_id` or `amount` live, but both the booking function and the API's direct insert write them, so **every CareFind booking has failed** since about 2026-08-27 (the last one live). The function also stored `HH:MM:SS` times and source `carehub`; the one-per-slot index is missing; visitors cannot read a service's slots; the API compared `HH:MM:SS` with `HH:MM`; an unexpected function error fell back to an unlocked insert. Found 2026-12-15 during A108, re-graded 2026-12-15 | **Migration applied live 2026-12-15 (check passed); app release pending**: `carefind_20270318_service_booking_slot` (service_id, unique slot index, function on live columns, public open times) and the API writes live columns only, books a service slot only through the lock. Close when the app is released and one real booking succeeds. [CareFind-Service-Booking.md](../docs/architecture/CareFind-Service-Booking.md), mutants A1191–A1199 |
 | A120 | Medium | Business wallet reconciliation vs booking credits | `fn_credit_business_booking` writes the `booking_credit` row without a status, so it takes the live default `pending`, and `reconcile_business_wallets` skips pending rows: every wallet holding a paid booking would be reported as `balance_not_derivable`. No paid booking credit exists live, so nothing is flagged today. Found 2026-12-15 during A108 | **Closed 2026-12-15** (applied live; probe: credit written `confirmed`, reconciliation delta unchanged): the same migration writes booking credits `confirmed` (they are written only after the payment settled; no reader filters them by status; no existing rows to treat). Tests in `businessWalletReconciliation.db.test.js`, mutant A1201 |
+| A121 | Medium | CareHub roles guard existed only live (`guard_role_writes`) | The `roles` RLS policy lets every member write, so the role switches the database honours (refunds, cost prices, purchases …) depend entirely on the trigger `guard_role_writes` and the five helpers it calls (`can_manage_staff_as`, `is_staff_owner_level`, `role_grants_staff_management`, `is_platform_admin_email`, `is_business_owner_email`), which existed only in production. A database rebuilt from the repository would have let any member grant themselves any switch. Found 2026-12-16 before applying A122 (closed live all along) | **Closed 2026-12-16:** `carehub_20270322_roles_guard_capture` recreates the six definitions unchanged (md5, settings, grants and trigger checked against production fingerprints by `scripts/db-tests/rolesGuard.pglite.mjs`, 55 checks); applied to production as version 20261216152641, probed: nothing changed there. [CAREHUB_SALES_PERMISSION_MODEL.md](../docs/architecture/CAREHUB_SALES_PERMISSION_MODEL.md) |
+| A122 | Medium | Sales corrections (business feedback 2026-12, item 4) | Refund, edit and delete of a completed sale were Owner-only; no way to delegate one without the others | **Applied and probed live 2026-12-16** (20270318 `20261216145205`, 20270319 `20261216145515`), app on `main`: `can_correct_sales` + three role switches enforced in `edit_sale`, `delete_sale`, `refund_sale`; audit rows name the staff member. Close after the first real delegated correction. [CAREHUB_SALES_PERMISSION_MODEL.md](../docs/architecture/CAREHUB_SALES_PERMISSION_MODEL.md) |
+| A123 | **High** | Refund accounting (item 3), Total Profit | Every returned item was restocked, even damaged or expired ones; profit kept the cost of restocked returns, so a fully refunded and restocked sale showed a loss of its whole cost | **Applied and probed live 2026-12-16** (`20261216145515`; 6 return lines backfilled from the ledger), app on `main`: conditions, historical cost, `profit.js` reverses cost for saleable returns only. Close after the first real damaged / expired return. [CAREHUB_REFUND_ACCOUNTING.md](../docs/architecture/CAREHUB_REFUND_ACCOUNTING.md) |
+| A124 | Medium | Receivables and payables (items 1, 2) | One row per credit sale, no customer balance; a payment over several invoices had to be entered one by one; supplier payments only oldest first | **Applied and probed live 2026-12-16** (`20261216150225`), app on `main`. Before applying, the file was corrected to keep carehub_20270120's live `client_id IS NULL` supplier rule (a test now covers it). Close after the first real account payment. [CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md](../docs/architecture/CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md) |
+| A125 | Medium | Inventory movement history (item 5) | The stock ledger existed but no screen showed it per product; direct stock edits left no trace | **Applied and probed live 2026-12-16** (`20261216150533`), app on `main`. Close after the Owner checks one product's history. [CAREHUB_PRODUCT_MOVEMENT_HISTORY.md](../docs/architecture/CAREHUB_PRODUCT_MOVEMENT_HISTORY.md) |
+| A126 | Medium | Financial Reports period (item 6) | Only today, this week, a month, this year or all time (no specific day, past year or custom range); expenses read in full and filtered in the browser | **Released on `main` 2026-12-16 (app only)**: day, month, year, custom range, validated, half-open Lagos bounds sent to every query. Close after the Owner checks a past day. [CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md](../docs/architecture/CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md) |
+| A128 | Medium | Core tables `businesses`, `staff`, `roles` not in any migration | Created in the dashboard before `supabase/migrations/` existed: 30 of 55 `businesses` columns, 16 of 17 `staff` columns, all 5 `roles` columns, their keys and five indexes existed only in production. Also only in production: the trigger `guard_staff_writes` on `staff` (its CREATE TRIGGER only in a retired draft) and two read policies; `anon` holds every table privilege, TRUNCATE included, on `staff` and `roles`. Found 2026-12-16 | Tables captured 2026-12-16: `carehub_20260727_baseline_businesses_staff_roles` (203 PGlite checks against production values), applied as version 20261216213002 with no change in production. Access rules captured 2026-12-16: `carehub_20270323_staff_business_access_capture` (trigger `guard_staff_writes`, `staff_email_conflict`, `is_platform_admin`, five policies; 44 PGlite checks), applied as version 20261216214557 with no change in production. Anon grants narrowed in `carehub_20270324_core_tables_anon_grants` (52 PGlite checks), applied as version 20261216215621. Open: C21's `create_staff_invitation` is still only in production; authenticated's TRUNCATE/REFERENCES/TRIGGER/MAINTAIN on the three tables. [Core-Tables-Baseline.md](../docs/architecture/Core-Tables-Baseline.md) |
 
 ## 2. Items
 
@@ -1211,6 +1218,76 @@ Platform update Part C (item 12). Root causes, the plan and the build are in
 
 See the summary row. Not changed by A115 beyond its distance lines, which use the shared rule.
 
+### A121. The roles guard existed only live (Medium) — closed 2026-12-16
+
+Found 2026-12-16 while checking the live database before applying A122. The `roles` table's only policy lets every
+member of a business write it, and every custom-role switch the database honours lives in `roles.permissions`. What
+stops a cashier granting themselves a switch is the trigger `guard_role_writes`, which calls `can_manage_staff_as`,
+`is_staff_owner_level`, `role_grants_staff_management`, `is_platform_admin_email` and `is_business_owner_email`. None of
+the six was in any migration file (four migrations call them). It works (checked live, rolled back), but a database
+rebuilt from the repository would have had no guard.
+
+**Fix (2026-12-16):** `supabase/migrations/carehub_20270322_roles_guard_capture.sql` recreates the six production
+definitions character for character, with the production grants (helpers: `authenticated` and `service_role` only)
+and the same trigger, after checking that the baseline `roles` / `staff` / `businesses` columns and `auth.email()`
+exist (it refuses to run otherwise, naming what is missing). `scripts/db-tests/rolesGuard.pglite.mjs` (55 checks)
+compares each body's md5, security mode, volatility and `search_path` with fingerprints read from production, checks
+grants and the trigger text, and tests every rule; mutation-checked. `salesPermissions.pglite.mjs` now loads the
+migration instead of its own copy. **Applied** to production 2026-12-16 (version 20261216152641); the probe found
+every body, setting, grant, owner, OID and the trigger definition unchanged. Residual, not part of A121: the
+`roles`, `staff` and `businesses` tables themselves came from the baseline schema, which was not in the migrations
+folder; now A128.
+
+### A128. Core tables `businesses`, `staff`, `roles` not in any migration (Medium) — tables and access rules captured and applied; anon grants narrowed and applied; C21 remainder open
+
+The three tables were created in the Supabase dashboard before `supabase/migrations/` existed. Compared with every
+migration on 2026-12-16: 30 of 55 `businesses` columns, 16 of 17 `staff` columns and all 5 `roles` columns, their
+primary, unique and foreign keys, `staff_status_check` (NOT VALID) and five indexes were created by no file; RLS
+FORCE on `businesses` and `staff` likewise. **Done:** `carehub_20260727_baseline_businesses_staff_roles` creates exactly
+those, copied from production, numbered to come before every other migration, and a no-op in production.
+`scripts/db-tests/coreTablesBaseline.pglite.mjs` (203 checks) proves each definition equals production, that every
+live column comes from exactly one file, that re-applying changes nothing on production-shaped tables, and the keys'
+behaviour; mutation-checked. **Applied** 2026-12-16 (version 20261216213002): schema and row fingerprints of the three
+tables identical before and after. **Access rules captured** 2026-12-16 in
+`carehub_20270323_staff_business_access_capture` (applied as version 20261216214557; fingerprints identical before and after): the trigger
+`guard_staff_writes`, `staff_email_conflict` and `is_platform_admin` (bodies equal to production by md5), and five
+policies that no migration created (two only in `sql/phase2_rls_pilot.sql`, one of them since changed live; three in
+no file), added only when missing. The `CREATE TRIGGER` and `staff_email_conflict` came from C21
+(`sql/20261009_staff_invitations_and_role_governance.sql`), applied 2026-10-09 and never committed.
+`scripts/db-tests/staffBusinessAccess.pglite.mjs`, 44 checks, mutation-checked. **Anon grants narrowed** 2026-12-16 in `carehub_20270324_core_tables_anon_grants`. It revokes every privilege on
+`staff` and `roles`, and INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER/MAINTAIN on `businesses`. Anon keeps its
+column SELECT on the 42 public business columns. A postcondition fails the whole file if anything else remains. Nothing
+anonymous used these privileges: `staff_directory` and the `staff_claims` policies already fail for anon. This was
+defence in depth: PostgREST cannot TRUNCATE or LOCK, and RLS blocks anon's writes. Tested in
+`coreTablesAnonGrants.pglite.mjs`, 52 checks, mutation-checked. **Applied** 2026-12-16 (version 20261216215621): only anon's entries left the three ACLs; column ACLs and policies unchanged; as anon the listing reads and `staff`, `roles` and hidden columns are refused.
+
+**Open:** (1) C21's `create_staff_invitation` is in no file. `accept_staff_invitation` and `mint_confirmed_auth_user`
+are in later migrations but have not been compared with production. (2) `authenticated` holds TRUNCATE, REFERENCES,
+TRIGGER and MAINTAIN on all three tables, and every signed-in user, CareFind patients included, runs as that role.
+Narrowing it needs its own check of signed-in flows, as `carehub_20270124` section 7 did for the hospital tables.
+Details: [Core-Tables-Baseline.md](../docs/architecture/Core-Tables-Baseline.md).
+
+### A122–A126. Business feedback 2026-12 (Al-Jazeera Pharmacy and Cosmetics) — applied live 2026-12-16
+
+Built on `feature/al-jazeera-business-feedback`, merged to `main` 2026-12-16. Design, security notes, tests and limits:
+
+* A122 — [CAREHUB_SALES_PERMISSION_MODEL.md](../docs/architecture/CAREHUB_SALES_PERMISSION_MODEL.md)
+  (`carehub_20270318`; PGlite `salesPermissions.pglite.mjs`, 65 checks).
+* A123 — [CAREHUB_REFUND_ACCOUNTING.md](../docs/architecture/CAREHUB_REFUND_ACCOUNTING.md)
+  (`carehub_20270319`; `refundConditions.pglite.mjs`, 58 checks; `profit.test.js`).
+* A124 — [CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md](../docs/architecture/CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md)
+  (`carehub_20270320`; `apps/carefind/src/test/debts/accountPayments.db.test.js`, 14 tests).
+* A125 — [CAREHUB_PRODUCT_MOVEMENT_HISTORY.md](../docs/architecture/CAREHUB_PRODUCT_MOVEMENT_HISTORY.md)
+  (`carehub_20270321`; `productMovementHistory.pglite.mjs`, 41 checks).
+* A126 — [CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md](../docs/architecture/CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md) (app only).
+
+**Applied 2026-12-16** in order 20270318 → 20270319 → 20270320 → 20270321 (versions 20261216145205, 20261216145515,
+20261216150225, 20261216150533). Before applying, every function they replace was compared with its live body:
+`edit_sale`, `delete_sale`, `refund_sale`, `sale_apply_stock_delta` and `sale_refund_returned` matched the repository;
+`get_supplier_accounts` / `get_supplier_activity` carried carehub_20270120's in-place `client_id IS NULL` rule, which
+20270320 was corrected to keep. Each migration was then probed live in a rolled-back transaction; the evidence is in
+each migration's Status line.
+
 ## 3. Open items recorded in other audits
 
 Not re-verified in this review; see each document for evidence and status.
@@ -1227,6 +1304,7 @@ Not re-verified in this review; see each document for evidence and status.
 
 | Item | Closed in |
 |---|---|
+| A127: `scripts/db-tests/staff.pglite.mjs` loaded `carehub_20261123_staff_checkins.sql` (the file is `carehub_20261130_staff_checkins.sql`), so 3 checks failed before testing anything | path corrected in the script (2026-12-16); 29 passed, 0 failed |
 | A109: staff Activate failed for every business; Deactivate and other irreversible actions ran from one tap | `carehub_20270314_staff_reactivation` (applied and probed live), typed confirmations in `ConfirmDialog` (2026-12-14) |
 | A98: member story photo upload errors ignored, story posted without its photo | `src/lib/mediaUpload.js`, `Stories.jsx`, `Profile.jsx` (2026-12-09) |
 | A87, A88, A90: news comments in one request; dead recommendations component; feed article posts flattened for crawlers | CareFind Phase 6 (2026-12-06), in code on `main`; live after A48 |

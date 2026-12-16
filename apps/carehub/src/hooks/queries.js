@@ -4,7 +4,7 @@ import { appointmentRepository } from '../modules/appointments/repositories'
 import { clientRepository } from '../modules/clients/repositories'
 import { settingsRepository } from '../modules/settings/repositories'
 import { purchaseRepository } from '../modules/purchases/repositories'
-import { debtRepository } from '../modules/debts/repositories'
+import { debtRepository, accountPaymentRepository } from '../modules/debts/repositories'
 import { expenseRepository } from '../modules/expenses/repositories'
 import { runBulkUpdates } from '../lib/bulkUpdates'
 import { fetchServerPage } from '../lib/serverPaging'
@@ -25,6 +25,9 @@ export const keys = {
   supplierBalances: (brandId) => ['purchases', 'suppliers', brandId],
   supplierPurchases: (brandId, supplierKey) => ['purchases', 'supplier', brandId, supplierKey],
   supplierAccounts: (brandId) => ['purchases', 'accounts', brandId],
+  // Under 'debts', so every debt change (useInvalidateDebts) refreshes them too.
+  receivableAccounts: (brandId) => ['debts', 'accounts', brandId],
+  receivableActivity: (brandId, accountKey) => ['debts', 'account-activity', brandId, accountKey],
   supplierActivity: (brandId, supplierKey) => ['purchases', 'activity', brandId, supplierKey],
   suppliers: (brandId) => ['purchases', 'directory', brandId],
   purchasePayments: (brandId, scope) => ['purchases', 'payments', brandId, scope],
@@ -477,6 +480,41 @@ export function useRecordSupplierPayment(brandId) {
     mutationFn: ({ supplierKey, ...payment }) => purchaseRepository.recordSupplierPayment(brandId, supplierKey, payment),
     onSuccess: () => {
       for (const prefix of ['purchases', 'debts', 'reports']) qc.invalidateQueries({ queryKey: [prefix] })
+    },
+  })
+}
+
+// ── Consolidated accounts (CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md) ──────────────────────────────────────────
+
+// One row per customer: { available, rows } (accountPaymentRepository.getReceivableAccounts).
+export function useReceivableAccounts(brandId, enabled = true) {
+  return useQuery({
+    queryKey: keys.receivableAccounts(brandId),
+    queryFn: () => accountPaymentRepository.getReceivableAccounts(brandId),
+    enabled: !!brandId && enabled,
+    staleTime: 30_000,
+  })
+}
+
+// One customer's transactions (with products) and payments.
+export function useReceivableActivity(brandId, accountKey) {
+  return useQuery({
+    queryKey: keys.receivableActivity(brandId, accountKey),
+    queryFn: () => accountPaymentRepository.getReceivableActivity(brandId, accountKey),
+    enabled: !!brandId && !!accountKey,
+    staleTime: 15_000,
+  })
+}
+
+// One payment across chosen transactions, for a customer or a supplier. Sales, debts, purchases and reports all move.
+export function useRecordAccountPayment(brandId) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payment) => accountPaymentRepository.recordAccountPayment(brandId, payment),
+    onSuccess: () => {
+      invalidateSalesFigures(qc)
+      for (const prefix of ['purchases', 'debts']) qc.invalidateQueries({ queryKey: [prefix] })
+      qc.invalidateQueries({ queryKey: keys.clients(brandId) })
     },
   })
 }

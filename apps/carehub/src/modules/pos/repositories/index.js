@@ -499,6 +499,19 @@ export function createPaymentRepository({ request = sbFetch } = {}) {
     async getReturned(businessId, saleId) {
       return request(`stock_movements?business_id=eq.${businessId}&source_type=eq.sale_refund&source_id=eq.${saleId}&movement_type=eq.return_restock&select=product_id,quantity,source_line_id,created_at&order=created_at.asc`)
     },
+
+    // Items returned on this sale's refunds with their condition (carehub_20270319). { conditionsSupported: false }
+    // with the restock movements when that table is not deployed yet: the refund form then offers no condition,
+    // because the older refund_sale would put every returned item back into stock.
+    async getReturnLines(businessId, saleId) {
+      try {
+        const rows = await request(`sale_return_lines?business_id=eq.${businessId}&sale_id=eq.${saleId}&select=product_id,product_name,qty,condition,disposition,refund_payment_id,created_at&order=created_at.asc`)
+        return { conditionsSupported: true, rows: rows || [] }
+      } catch (e) {
+        if (!isMissingObject(e)) throw e
+        return { conditionsSupported: false, rows: (await this.getReturned(businessId, saleId)) || [] }
+      }
+    },
   }
 }
 

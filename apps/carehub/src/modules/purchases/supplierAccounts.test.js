@@ -9,7 +9,9 @@ const rows = [
 describe('supplier accounts', () => {
   it('reads account rows and totals them in kobo; supplied = paid + outstanding', () => {
     const a = rows.map(toAccount)
-    expect(a[0]).toEqual({ key: 'emzor ltd', name: 'Emzor Ltd', purchases: 2, supplies: 1, supplied: 21000, paid: 1000, balance: 20000, open: 3, mismatches: 0, lastSupply: '2026-03-05' })
+    expect(a[0]).toEqual({ key: 'emzor ltd', name: 'Emzor Ltd', purchases: 2, supplies: 1, supplied: 21000, paid: 1000, balance: 20000, open: 3, mismatches: 0, lastSupply: '2026-03-05', lastPayment: '' })
+    // When it was last paid (carehub_20270320), as a Lagos business date.
+    expect(toAccount({ ...rows[0], last_payment_at: '2026-03-09T23:30:00Z' }).lastPayment).toBe('2026-03-10')
     expect(accountTotals(a)).toEqual({ supplied: 23000.1, paid: 3000.1, balance: 20000, mismatches: 1, owing: 1, count: 2 })
   })
 

@@ -3,6 +3,7 @@
 // without products: opening balances, imported invoices). Rows come from get_supplier_accounts (carehub_20270117).
 // Docs: docs/architecture/Debt-Accounts-and-POS-Stock-Limits.md §3.
 import { supplierKey } from './suppliers'
+import { businessDateOf } from '../../lib/businessDay'
 import { lookupKey } from '../business-directory/services/normalize'
 
 const toKobo = (n) => Math.round((Number(n) || 0) * 100)
@@ -20,6 +21,8 @@ export function toAccount(row) {
     open: Number(row.open_count) || 0,
     mismatches: Number(row.mismatch_count) || 0,
     lastSupply: row.last_supply_at ? String(row.last_supply_at).slice(0, 10) : '',
+    // When the supplier was last paid (get_supplier_accounts, carehub_20270320); '' before that update or never paid.
+    lastPayment: row.last_payment_at ? businessDateOf(row.last_payment_at) : '',
   }
 }
 

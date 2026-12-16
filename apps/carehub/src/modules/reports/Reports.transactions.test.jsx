@@ -9,7 +9,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const now = new Date()
 const iso = (d, h = 10) => new Date(now.getFullYear(), now.getMonth(), d, h).toISOString().slice(0, 19)
-const h = vi.hoisted(() => ({ sales: [], remove: vi.fn(), correct: vi.fn(), refund: vi.fn(), returned: [], getReturned: vi.fn(), reloadCatalog: vi.fn() }))
+const h = vi.hoisted(() => ({ sales: [], remove: vi.fn(), correct: vi.fn(), refund: vi.fn(), returned: [], conditionsSupported: false, getReturned: vi.fn(), reloadCatalog: vi.fn() }))
 
 vi.mock('../pos/repositories', () => ({
   saleRepository: {
@@ -23,11 +23,13 @@ vi.mock('../pos/repositories', () => ({
     getForSale: vi.fn(async () => [{ id: 'p1', kind: 'sale', method: 'Cash', amount: 1500, received_at: '2026-10-20T08:00:00Z', staff_name: 'Bisi' }]),
     refund: h.refund,
     getReturned: h.getReturned,
+    // As the repository does: the sale_return_lines rows, or (table not deployed) the restock movements.
+    getReturnLines: vi.fn(async (...a) => ({ conditionsSupported: h.conditionsSupported, rows: await h.getReturned(...a) })),
     recordCollection: vi.fn(),
   },
   isMissingObject: () => false,
 }))
-vi.mock('../expenses/repositories', () => ({ expenseRepository: { getAll: vi.fn(async () => []) } }))
+vi.mock('../expenses/repositories', () => ({ expenseRepository: { getAll: vi.fn(async () => []), getInPeriod: vi.fn(async () => []), getUnpaid: vi.fn(async () => []) } }))
 vi.mock('../purchases/repositories', () => ({ purchaseRepository: { getAll: vi.fn(async () => []) } }))
 vi.mock('../adr/repositories', () => ({ adrReportRepository: { getReports: vi.fn(async () => []) } }))
 vi.mock('../../hooks/queries', () => ({
@@ -76,6 +78,7 @@ beforeEach(() => {
   ]
   h.remove.mockReset().mockResolvedValue({}); h.correct.mockReset().mockResolvedValue({}); h.refund.mockReset().mockResolvedValue({}); h.reloadCatalog.mockReset()
   h.returned = []
+  h.conditionsSupported = false
   h.getReturned.mockReset().mockImplementation(async () => h.returned)
 })
 afterEach(async () => { await act(async () => root.unmount()); host.remove() })

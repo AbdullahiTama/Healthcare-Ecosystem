@@ -13,6 +13,8 @@ import { PurchasePaymentModal, Figure, purchaseStatus, SUPPLIER_METHODS } from '
 import PurchaseDetailModal from './PurchaseDetail'
 import DebtPaymentModal from '../debts/components/DebtPaymentModal'
 import DebtImportModal from '../debts/components/DebtImportModal'
+import AccountPaymentForm from '../debts/components/AccountPaymentForm'
+import { transactionLines } from '../debts/accountPayments'
 import { debtRepository } from '../debts/repositories'
 import { matchSupplier, supplierKey } from './suppliers'
 import { toAccount, accountTotals, filterAccounts, ACCOUNT_SORTS, groupSupplierPayments, SUPPLIER_EXPORT_COLUMNS } from './supplierAccounts'
@@ -148,6 +150,7 @@ export default function SupplierAccounts({ brand, role, perms, staffName, showTo
                         <td style={{ padding: 12, fontSize: 13, color: navy }}>
                           <div style={{ fontWeight: 700 }}>{a.name}</div>
                           {(a.phone || a.contactPerson) && <div style={{ fontSize: 11.5, color: gray600 }}>{[a.contactPerson, a.phone].filter(Boolean).join(' · ')}</div>}
+                          {a.lastPayment && <div style={{ fontSize: 11.5, color: gray500 }}>Last paid {fmtDate(a.lastPayment)}</div>}
                           {a.lastSupply ? <div style={{ fontSize: 11.5, color: gray500 }}>Last supply {fmtDate(a.lastSupply)}</div>
                             : !a.purchases && !a.supplies && <div style={{ fontSize: 11.5, color: gray500 }}>Nothing supplied yet</div>}
                         </td>
@@ -207,12 +210,22 @@ function SupplierAccountModal({ brand, account, available, staffName, showToast,
   const activity = useSupplierActivity(brand?.id, account.key)
   const recordPayment = useRecordSupplierPayment(brand?.id)
   const [view, setView] = useState('supplies')
-  const [paying, setPaying] = useState(null) // { kind, item }
+  const [paying, setPaying] = useState(null) // { kind, item } | { kind: 'chosen' }
   const [viewing, setViewing] = useState(null)
+  const [expanded, setExpanded] = useState(null)
   const supplies = activity.data?.supplies || []
-  const payments = useMemo(() => groupSupplierPayments(activity.data?.payments || []).map((p) => (p.parts
-    ? { ...p, note: `${p.note ? p.note + ' · ' : ''}one payment applied to ${p.parts.length} items, oldest first` }
-    : p)), [activity.data])
+  // A payment shared over several items shows as one line: over the items chosen (Pay chosen items), or oldest first
+  // (the account payment). Its reference, when one was given, is shown with the note.
+  const payments = useMemo(() => groupSupplierPayments(activity.data?.payments || []).map((p) => {
+    const note = [p.reference, p.note].filter(Boolean).join(' · ')
+    return p.parts
+      ? { ...p, note: `${note ? note + ' · ' : ''}one payment applied to ${p.parts.length} ${p.chosen_items ? 'chosen items' : 'items, oldest first'}` }
+      : { ...p, note }
+  }), [activity.data])
+  // What can take a payment over chosen items: purchases, and supply records once the update is in.
+  const openItems = supplies.filter((s) => Number(s.balance) > 0 && (s.kind === 'purchase' || available))
+    .sort((a, b) => String(a.date || a.created_at).localeCompare(String(b.date || b.created_at)))
+    .map((s) => ({ id: s.id, kind: s.kind, label: s.kind === 'purchase' ? s.description : `${s.description} (supply record)`, date: s.date || s.created_at, balance: s.balance }))
 
   async function payAccount({ amount, method, paidOn, note }) {
     try {
@@ -230,6 +243,19 @@ function SupplierAccountModal({ brand, account, available, staffName, showToast,
   }
 
   // One dialog at a time (each traps focus): a payment or a purchase replaces this one, and closing it comes back.
+  if (paying?.kind === 'chosen') {
+    return (
+      <AccountPaymentForm brandId={brand?.id} direction='payable' partyKey={account.key} partyName={account.name} open={openItems}
+        onClose={() => setPaying(null)}
+        onPaid={(r) => {
+          const n = r?.allocations?.length || 0
+          console.info('[suppliers] chosen-items payment recorded', { supplier: account.key, amount: r?.amount, items: n, replayed: !!r?.replayed })
+          showToast(`${r?.replayed ? 'Already recorded' : 'Payment recorded'}: ${fmt(r?.amount)} to ${account.name} over ${n} item${n === 1 ? '' : 's'}.`, { type: 'success' })
+          setPaying(null)
+          onPaid?.(r)
+        }} />
+    )
+  }
   if (paying?.kind === 'purchase') {
     return <PurchasePaymentModal brand={brand} purchase={asPurchase(paying.item)} staffName={staffName} showToast={showToast} onPaid={onPaid} onClose={() => setPaying(null)} />
   }
@@ -256,6 +282,12 @@ function SupplierAccountModal({ brand, account, available, staffName, showToast,
             <div style={{ fontSize: 12, color: gray500, marginBottom: 10 }}>Applied to the oldest unpaid items first. Each item keeps its own record of what was paid on it.</div>
             <RecordPaymentForm idPrefix='supplier-account' balance={account.balance} methods={SUPPLIER_METHODS} defaultMethod='Transfer'
               showDate showNote submitLabel='Record payment' onSubmit={payAccount} />
+            {openItems.length > 1 && (
+              <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${border}`, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, color: gray500, flex: '1 1 220px' }}>Or choose which purchases this payment covers, with a reference.</span>
+                <GhostBtn onClick={() => setPaying({ kind: 'chosen' })} disabled={activity.isLoading} style={{ padding: '6px 12px' }}>Pay chosen items</GhostBtn>
+              </div>
+            )}
           </section>
         )}
 
@@ -291,6 +323,13 @@ function SupplierAccountModal({ brand, account, available, staffName, showToast,
                         <div style={{ fontSize: 12, color: gray500 }}>
                           {fmtDate(s.date || s.created_at)}{isPurchase && s.lines ? ` · ${s.lines} line${s.lines === 1 ? '' : 's'}` : ''} · {fmt(s.amount)} · paid {fmt(s.paid)}{s.due_date ? ` · due ${fmtDate(s.due_date)}` : ''}
                         </div>
+                        {isPurchase && Array.isArray(s.items) && s.items.length > 0 && (
+                          <button type='button' aria-expanded={expanded === s.id} onClick={() => setExpanded(expanded === s.id ? null : s.id)}
+                            style={{ background: 'none', border: 'none', padding: '4px 0 0', fontSize: 12, color: tealDeep, fontWeight: 700, cursor: 'pointer' }}>
+                            {expanded === s.id ? 'Hide products' : 'Show products'}
+                          </button>
+                        )}
+                        {expanded === s.id && <PurchaseLines purchase={s} />}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <strong style={{ color: s.balance > 0 ? danger : success, fontSize: 14 }}>{fmt(s.balance)}</strong>
@@ -314,6 +353,32 @@ function SupplierAccountModal({ brand, account, available, staffName, showToast,
         )}
       </div>
     </Modal>
+  )
+}
+
+// A purchase's products as recorded on it: name, quantity and unit cost (purchases.items). Nothing is filled in.
+function PurchaseLines({ purchase }) {
+  const lines = transactionLines({ items: (purchase.items || []).map((l) => ({ name: l.name, qty: l.qty, cost: l.cost })) })
+  const cell = { padding: '4px 6px', fontSize: 12, color: gray600, borderBottom: `1px solid ${gray100}` }
+  return (
+    <table aria-label={`Products of ${purchase.description}`} style={{ marginTop: 6, borderCollapse: 'collapse', width: '100%', maxWidth: 480 }}>
+      <thead><tr>
+        <th scope='col' style={{ ...cell, textAlign: 'left', fontWeight: 800, color: gray500 }}>Product</th>
+        <th scope='col' style={{ ...cell, textAlign: 'right', fontWeight: 800, color: gray500 }}>Qty</th>
+        <th scope='col' style={{ ...cell, textAlign: 'right', fontWeight: 800, color: gray500 }}>Unit cost</th>
+        <th scope='col' style={{ ...cell, textAlign: 'right', fontWeight: 800, color: gray500 }}>Total</th>
+      </tr></thead>
+      <tbody>
+        {lines.map((l, i) => (
+          <tr key={i}>
+            <td style={cell}>{l.name}</td>
+            <td style={{ ...cell, textAlign: 'right' }}>{l.qty ?? '—'}</td>
+            <td style={{ ...cell, textAlign: 'right' }}>{l.unitPrice == null ? '—' : fmt(l.unitPrice)}</td>
+            <td style={{ ...cell, textAlign: 'right' }}>{l.total == null ? '—' : fmt(l.total)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 
