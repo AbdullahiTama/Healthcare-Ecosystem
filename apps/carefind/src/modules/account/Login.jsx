@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuth } from '../../providers/AuthContext'
 import { supabase } from '../../config/supabaseClient'
 import { theme } from '../../styles/theme'
@@ -76,6 +76,7 @@ function Login() {
   useEffect(() => () => clearTimeout(resendTimer.current), [])
 
   const { signIn, signUp } = useAuth()
+  const routerLocation = useLocation()
   const navigate = useNavigate()
   const { isMobileOrTablet } = useBreakpoint()
 
@@ -109,7 +110,8 @@ function Login() {
           // the admin is stored in the browser here.
           navigate('/admin-panel')
         } else {
-          navigate('/feed')
+          // back to where sign-in was asked for (a cart, checkout or a business website), else the feed
+          navigate(safeReturnPath(routerLocation.state?.from) || '/feed')
         }
       }
     }
@@ -360,3 +362,10 @@ function Login() {
 }
 
 export default Login
+
+// Only an in-app path (one leading slash, no scheme or host), so a crafted link cannot send a signed-in user elsewhere.
+export function safeReturnPath(from) {
+  if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//') || from.startsWith('/\\')) return null
+  if (/^\/(login|reset-password|verify-email|link-expired)(\/|\?|$)/.test(from)) return null
+  return from
+}

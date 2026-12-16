@@ -2,6 +2,7 @@ import { sbFetch } from '../../../services/supabase'
 import { pagedQuery } from '../../../lib/pagedQuery'
 import { SEGMENT_RATES, resolveEcommerceSegment } from '../../../lib/ecommerceSegments'
 import { PRODUCT_COLUMNS } from '../../inventory/productColumns'
+import { PUBLICATION_CHANNELS, publicationOf } from '../services/publication'
 
 // ── E-commerce repository (Shop Foundation + Terms Auto-Approval) ─────────────
 // Seam over ecommerce_applications / ecommerce_products / ecommerce_product_images / ecommerce_terms.
@@ -28,7 +29,14 @@ export function mergeInventoryStatus(products, listings) {
     } else if ((p.stock ?? 0) <= 0) {
       status = 'Out of Stock'
     }
-    return { product: p, ecommerce: e || null, status, isActive: e?.status === 'Active' && !(e.is_restricted) && (p.stock ?? 0) > 0 }
+    return {
+      product: p,
+      ecommerce: e || null,
+      status,
+      isActive: e?.status === 'Active' && !(e.is_restricted) && (p.stock ?? 0) > 0,
+      // where the listing is published (carehub_20270314): carefind, website, both or none
+      publication: e && !e.is_restricted ? publicationOf(e) : 'none',
+    }
   })
 }
 
@@ -370,7 +378,32 @@ export function createEcommerceRepository({ request = sbFetch, upload = null } =
     })
   }
 
+  // The one publication control (carehub_20270314): carefind, website, both or none. The database checks who may
+  // publish, the store's approval and the listing's completeness, and records the change; stock, images and sales are
+  // never touched. Resolves to { channels, status, publish_website, warnings }.
+  async function setPublication(listingId, channels, reason = null) {
+    if (!listingId) throw new Error('Save the product details first.')
+    if (!PUBLICATION_CHANNELS.includes(channels)) throw new Error('Choose where to publish: CareFind, website, both or neither.')
+    const res = await request('rpc/set_product_publication', {
+      method: 'POST',
+      body: JSON.stringify({ p_listing_id: listingId, p_channels: channels, p_reason: reason ? String(reason).slice(0, 500) : null }),
+    })
+    return Array.isArray(res) ? res[0] : res
+  }
+
+  // The listing's publication history (newest first). Before the migration is applied there is none.
+  async function getPublicationHistory(listingId) {
+    try {
+      return await request(`product_publication_events?ecommerce_product_id=eq.${listingId}&order=created_at.desc&limit=20&select=id,from_channels,to_channels,source,reason,actor_email,created_at`)
+    } catch (e) {
+      if (isMissingTable(e, 'product_publication_events')) return []
+      throw e
+    }
+  }
+
   return {
+    setPublication,
+    getPublicationHistory,
     getApplication,
     getTermsForSegment,
     getTermsById,

@@ -1,0 +1,217 @@
+# HR, attendance and payroll
+
+Status: implemented on 2026-12-16. Not deployed: the migrations below have **not** been applied to any shared database.
+
+This is Part C of the CareHub platform programme: employee records, time and attendance, core HR (recruitment, onboarding, lifecycle, leave) and advanced HR (payroll, performance, training, formal actions, self-service, reports).
+
+| Migration | Stage | What it adds |
+|---|---|---|
+| `carehub_20270317_hr_employees.sql` | 4 | `businesses.timezone`, the permission helpers, departments and teams, employees, private details, job history, documents (private `hr-documents` bucket), the HR audit trail and notification helpers |
+| `carehub_20270318_hr_attendance.sql` | 5 | Attendance rules, workplaces, shifts, patterns, roster changes, terminals, clockings, corrections and the day calculation |
+| `carehub_20270319_hr_core.sql` | 6 | Recruitment, onboarding, exit and rehire, leave types, holidays, entitlements and requests |
+| `carehub_20270320_hr_advanced.sql` | 7 | Pay settings, pay items, pay, pay runs, adjustments, payslips; performance; training; formal records; change requests; reminders; reports |
+
+Apply them in order, after `carehub_20270316`. Each has WHAT / WHY / SECURITY / ROLLBACK sections in its header.
+
+## 1. Principles
+
+**The database decides.**
+- Every table has row level security, per business.
+- Every change that matters (a job change, a leave decision, hiring, an exit, a correction, a pay run) is a SECURITY DEFINER function. Each one checks the caller, refuses self-approval (the owner level excepted) and writes `hr_audit_events`.
+- The screens only hide what a role cannot use. Hiding a button is never the gate.
+
+**Nothing is deleted.**
+- Employees leave: they are not removed.
+- Documents are archived, warnings are withdrawn, shift patterns are ended, roster changes are cancelled, and workplaces, shifts and terminals are switched off.
+- A clocking is never edited: a correction adds a new entry and marks the original as replaced.
+- Sales, attendance, leave and payroll stay with the employee record after an exit.
+
+**Logins are separate from employment.**
+- An employee may exist without a CareHub login.
+- `employees.staff_id` links an existing login (a `staff` row) without copying any credential. Removing the login never removes the employee (ON DELETE SET NULL).
+- Login invitations and deactivation stay in the Staff module. An exit reports that a login is still active; it does not change the login.
+
+**Branches.** A branch is its own business, as everywhere in CareHub. A transfer between branches needs permission at both ends. A login that belongs to the old branch is unlinked, with a warning.
+
+**Time.** Dates are read in the business's time zone: `businesses.timezone`, default `Africa/Lagos`.
+
+## 2. Permissions
+
+HR access is always an explicit switch on a custom role. Preset roles (Manager, Cashier, …) grant nothing, so managers are not given HR access by default.
+
+| Switch | Gives | Implied by |
+|---|---|---|
+| `canAdministerHR` | Formal records (warnings), suspension, sickness absence, confidential documents, the HR audit trail, turnover | — |
+| `canManageEmployees` | Employee records, structure, job changes, onboarding, training verification, change requests, headcount | `canAdministerHR` |
+| `canApproveLeave` | Deciding non-sickness leave, the leave report | `canAdministerHR` |
+| `canManagePerformance` | Review cycles, reviews, objectives, feedback | `canAdministerHR` |
+| `canManageRecruitment` | Vacancies and applicants | never implied |
+| `canManagePayroll` | Everything about pay | never implied |
+| `canManageAttendance` | Attendance setup; requesting corrections for others | never implied |
+| `canApproveAttendance` | Deciding corrections | never implied |
+| `canUseSelfService` | My HR (on unless switched off) | — |
+
+**Owner.** The owner level of a business holds every switch above. "Never implied" means only that another switch does not grant it.
+
+**Line managers.** Line management is a relationship (`employees.manager_id`), not a switch. A line manager may:
+- see their reports' attendance;
+- decide their reports' non-sickness leave;
+- complete their reports' reviews and set their objectives;
+- give feedback and record praise.
+
+They never see warnings or sickness details.
+
+**Exact match.** A switch counts only when it is the JSON value `true`. `hr_can` (SQL) and `hrCapabilities` (`apps/carehub/src/modules/hr/services/hrService.js`) apply the same rule. The pages are registered in `apps/carehub/src/lib/permissions.js` (`hr`, `attendance`, `my-hr`), so business-type module restrictions and custom roles apply to them as to every other module.
+
+### Confidential data
+
+| Data | Who can read it |
+|---|---|
+| Pay | Payroll holders. Employees see their own payslips once a pay run is approved (`hr_my_payslips`, `hr_payslip`). No public API, general employee query or ordinary staff permission returns pay. |
+| Sickness absence (type, reason, document) | The employee and HR administration. Everyone else sees "on leave". |
+| Personal details | Employee managers and the employee |
+| Medical, disciplinary and payroll documents | HR administration only |
+| Audit trail | Split by scope (`hr`, `attendance`, `leave`, `recruitment`, `payroll`, `performance`). Each scope is readable only by the holders of its permission. |
+
+## 3. Attendance
+
+**Clocking.**
+- `attendance_clock` records the **server's** time. The phone's own time is kept for information only.
+- An impossible sequence is refused, and a double tap returns the entry already recorded.
+- A position is stored only when the employee clocks; employees are never tracked.
+- A clocking away from the workplace is recorded and flagged, never refused or moved.
+- The business chooses whether phones may clock (`allow_mobile`) and whether a position is required (`require_location`).
+
+**Terminals.** This is an integration boundary only: no device protocol is implemented.
+- A server integration calls `attendance_ingest_device_event` with the service role, never from a browser.
+- The call is idempotent on the device's own event id and matched by employee number.
+- A terminal must be registered in Attendance → Setup; an unregistered one is refused.
+
+**The day calculation.** `attendance_day_rows` is internal and shared with payroll. The API reads it through `attendance_day_summary`, which checks the caller. For each person and work date it gives:
+- the scheduled shift, first in, last out;
+- worked and break minutes, lateness, early departure and overtime;
+- a status: present, incomplete, absent, on leave, scheduled or day off;
+- exceptions: missing clock-in or clock-out, an unended or orphan break, or work on a day off.
+
+An overnight shift belongs to the date it starts. A range covers at most 93 days.
+
+**Exceptions are never fixed silently.** A missing entry stays missing until a correction is approved. Correction rules:
+- An employee may request one for themselves; an attendance manager may request one for anyone.
+- `canApproveAttendance` decides, never on their own request.
+- Declining needs a reason, and the employee is told either way.
+
+**Screens.**
+
+| Screen | Path | Tabs |
+|---|---|---|
+| Attendance | `apps/carehub/src/modules/attendance/` | Today, Timesheets (day/week/month, filters, CSV), Needs attention, Corrections, Reports, Setup |
+| My HR → Attendance | `apps/carehub/src/modules/my-hr/` | Clock in and out, my timesheet, my corrections |
+
+## 4. Core HR
+
+**Recruitment.** Vacancies, applicants, stages, interview notes and ratings. Moving an applicant to rejected needs a note. Hiring creates the employee in onboarding, optionally with a checklist. CVs are stored under `<business>/recruitment/` in the private bucket.
+
+**Onboarding.**
+- Checklists and tasks: documents, orientation, policies, account.
+- The employee completes "read and confirm" and "provide a document" tasks themselves.
+- The account task completes when a login is linked.
+- Activation is a job change.
+
+**Lifecycle.** Role, department and line-manager changes, transfers, suspension and reinstatement, exit and rehire, all with effective dates.
+- A future-dated change is applied by `hr_apply_due_assignments`.
+- An exit ends the shift pattern and cancels pending leave and leave after the last day.
+
+**Leave.**
+- **Types** set paid or unpaid, sickness, whether a document is needed, whether the type counts against a balance, and working or calendar days.
+- **Holidays** are the business's own list. No statutory calendar is seeded.
+- **Days** are computed by the server from the employee's schedule and holidays.
+- **Overlaps** are refused.
+- **Balances** are checked at the request and again at approval, so concurrent approvals cannot overdraw them. A balance is always derived from approved requests, never stored, so cancelling approved leave restores it.
+- **Starting leave.** An employee may cancel leave until it starts; after that, HR does it.
+
+## 5. Payroll
+
+Payroll records and calculates. It **does not move money** and **calculates no tax, pension, NHF or any other statutory item**.
+
+**Statutory items.** A statutory deduction is a pay item whose amount the business enters, from its own accountant's advice, for example "PAYE (as advised by our accountant)".
+
+**Pay.** `hr_set_compensation` sets versioned pay: a monthly, daily or hourly basis, an overtime rate and recurring lines, effective from a date.
+
+**Pay runs.**
+
+| Step | Rule |
+|---|---|
+| Calculate | Takes inputs from attendance (days worked, overtime) and leave. Unpaid leave and absence reduce pay only if the business turns that on. Warnings flag what needs a person's judgement. |
+| Adjust | A one-off adjustment needs a second payroll holder's approval. |
+| Approve | Approval locks the run and publishes payslips. The approver must not be the person who calculated it (the owner level excepted). |
+| Paid | Records the bank's payment reference. Corrections after approval go into the next period. |
+
+## 6. Performance, training, formal records and self-service
+
+**Performance.**
+- Review cycles: self review → manager review → completed → acknowledged.
+- Objectives: the manager sets them; the employee updates progress.
+- Feedback: shared with the employee or kept private.
+
+**Training and certifications.** Records have expiry dates. An employee may add their own; HR verifies.
+
+**Formal records** (`hr_actions`).
+- Recognition and commendation may be recorded by line managers, performance managers and HR administration.
+- Warnings and improvement plans are HR administration only. They are withdrawn with a reason, never deleted.
+- The employee sees a record when it is shared, and may acknowledge and respond.
+
+**Self-service** (`hr_change_requests`).
+- Contact and emergency details apply at once.
+- Legal name and date of birth wait for an employee manager, who cannot approve their own.
+- The previous values are kept.
+
+**Notifications.** These use the existing staff bell (`staff_notifications`), as personal rows only. Links open the matching tab, for example `/dashboard/hr?tab=leave`, `/dashboard/attendance?tab=corrections` or `/dashboard/my-hr?tab=payslips`. `hr_send_due_reminders` (service role, idempotent) sends:
+- expiring documents and certifications;
+- overdue onboarding tasks;
+- leave left waiting more than three days.
+
+## 7. Reports
+
+| Report | Needs | Notes |
+|---|---|---|
+| Headcount on a date | `canManageEmployees` | By location, department, type and status; may include branches where the caller holds the same permission |
+| Starters, leavers, turnover | `canAdministerHR` | Up to two years; may include branches |
+| Leave | `canApproveLeave` or HR administration | Up to one year. Sickness only for HR administration. |
+| Attendance totals | `canManageAttendance` or `canApproveAttendance` | Up to 93 days |
+| Audit trail | The scope's permission | Shows field names only. The values stay in the database for whoever may read them. |
+
+Every report is a database function that checks the caller. Nothing is filtered only in the browser. Each report exports to CSV. They are in HR → Reports, and the attendance ones also in Attendance → Reports.
+
+## 8. Screens
+
+| Route | Page | Shown to |
+|---|---|---|
+| `/dashboard/hr` | `modules/hr/HR.jsx`: Employees, Departments, Leave, Recruitment, Onboarding, Performance, Training, Requests, Payroll, Reports (tabs by permission) | The owner and any HR switch |
+| `/dashboard/attendance` | `modules/attendance/Attendance.jsx` | The owner, `canManageAttendance`, `canApproveAttendance` |
+| `/dashboard/my-hr` | `modules/my-hr/MyHR.jsx`: Attendance, Leave, Payslips, Performance, Training, Documents, Records, My details, My team (line managers only) | Staff with self-service; not the owner |
+
+Every screen has loading, empty, error and "not switched on yet" states. The last appears when the migrations are not applied: a missing function or table is recognised and explained instead of shown as an error. Forms are checked before sending, and the database's own message is shown when it refuses.
+
+## 9. Tests
+
+| Where | What |
+|---|---|
+| `apps/carefind/src/test/carehub-platform/hrEmployees.db.test.js` | Permissions, isolation, job changes, documents, audit |
+| `…/hrAttendance.db.test.js` | Clocking, terminals, the day calculation (late, early, overtime, absence, overnight), corrections |
+| `…/hrCore.db.test.js` | Recruitment, onboarding, exit and rehire, leave (overlaps, balances, sickness privacy) |
+| `…/hrAdvanced.db.test.js` | Payroll (confidentiality, separation of duties, calculation inputs), performance, formal records, change requests, reports |
+| `apps/carehub/src/modules/hr/__tests__/hr.test.jsx` | Capabilities, change helpers, formatting, repositories, the HR page and reports |
+| `apps/carehub/src/modules/attendance/__tests__/attendance.test.jsx` | Workplace time, corrections, timesheets, setup checks, repository, the Attendance page |
+| `apps/carehub/src/modules/my-hr/__tests__/myHr.test.jsx` | Who gets My HR, the unlinked state, clocking, the line-manager tab, profile changes |
+
+The database tests run on PGlite (PostgreSQL in WebAssembly) with every migration applied in order.
+
+## 10. Deployment steps (not done)
+
+1. Apply `carehub_20270317` to `carehub_20270320`, in order, after `carehub_20270314` to `_16`, to staging and then to production. An agent must not do this.
+2. Schedule, with pg_cron or a Vercel cron calling a service-role endpoint:
+   - `hr_apply_due_assignments()` daily, shortly after midnight Lagos time;
+   - `hr_send_due_reminders()` daily.
+3. Set each business's `timezone` if it is not in Lagos.
+4. Terminals: build the server integration for the chosen device vendor. It should authenticate the device and call `attendance_ingest_device_event` with the service role. Register each terminal in Attendance → Setup.
+5. Give roles the HR switches in Staff → Roles. Nobody but the owner has HR access until a role is given a switch.

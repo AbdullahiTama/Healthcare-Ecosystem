@@ -9,12 +9,14 @@ const FIELD_TEAM = ['field-reports', 'field-map', 'field-customers', 'field-chec
 
 describe('the rep login', () => {
   // Facility Discovery joined the rep login with the operating models (spec 5.1: reps search facilities by location).
-  it('an unrecognised, non-manager role at a manufacturer gets exactly Field, Facility Discovery, Orders, Messages', () => {
-    expect(ids('Medical sales rep', 'manufacturer_importer')).toEqual(['activity', 'discovery', 'orders', 'messages'])
+  // My HR is employee self-service (their own attendance, shifts, leave): every staff member has it unless their role
+  // turns it off (carehub_20270317).
+  it('an unrecognised, non-manager role at a manufacturer gets exactly Field, Facility Discovery, Orders, My HR, Messages', () => {
+    expect(ids('Medical sales rep', 'manufacturer_importer')).toEqual(['activity', 'discovery', 'orders', 'my-hr', 'messages'])
   })
 
   it('the same holds for a wholesaler', () => {
-    expect(ids('Sales Rep', 'wholesale')).toEqual(['activity', 'discovery', 'orders', 'messages'])
+    expect(ids('Sales Rep', 'wholesale')).toEqual(['activity', 'discovery', 'orders', 'my-hr', 'messages'])
   })
 
   it('an unrecognised MANAGER role keeps today\'s menu and gains the Field team section, not Report fields', () => {

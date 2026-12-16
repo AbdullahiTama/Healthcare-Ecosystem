@@ -5,11 +5,15 @@ const CART_STORAGE_KEY = 'carefind_cart'
 
 // Cart item structure: { ecommerce_product_id, product_name, unit_price_kobo, quantity, image_url }
 
-export function createCartRepository() {
+// storageKey: the CareFind Shop cart, or one per business website (websiteCartKey), so a website basket never mixes
+// with another site's or the CareFind Shop's.
+export const websiteCartKey = (slug) => `${CART_STORAGE_KEY}_site_${slug}`
+
+export function createCartRepository(storageKey = CART_STORAGE_KEY) {
   // Load cart from localStorage
   function load() {
     try {
-      const stored = localStorage.getItem(CART_STORAGE_KEY)
+      const stored = localStorage.getItem(storageKey)
       return stored ? JSON.parse(stored) : []
     } catch (error) {
       console.error('Failed to load cart from localStorage:', error)
@@ -20,7 +24,7 @@ export function createCartRepository() {
   // Save cart to localStorage
   function save(items) {
     try {
-      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items))
+      localStorage.setItem(storageKey, JSON.stringify(items))
     } catch (error) {
       console.error('Failed to save cart to localStorage:', error)
     }

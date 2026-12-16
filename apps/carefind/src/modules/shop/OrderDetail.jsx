@@ -18,6 +18,7 @@ import OrderStepsVertical from './OrderStepsVertical'
 import { invoiceDocument } from './invoice'
 import DocumentPreview from '../../components/documents/DocumentPreview'
 import { useCart } from './CartProvider'
+import { useShopChannel } from './shopChannel'
 import DeliveryTrackingMap from '../../components/shop/DeliveryTrackingMap'
 import VendorRating from './VendorRating'
 import OrderProgressBar from './OrderProgressBar'
@@ -30,6 +31,7 @@ export default function OrderDetail({ documentActions } = {}) {
   const location = useLocation()
   const { isMobile } = useBreakpoint()
   const { addItem } = useCart()
+  const { paths } = useShopChannel()
 
   const [order, setOrder] = useState(null)
   const [messages, setMessages] = useState([])
@@ -73,7 +75,7 @@ export default function OrderDetail({ documentActions } = {}) {
       }
     })
     if (added > 0) {
-      navigate('/cart')
+      navigate(paths.cart)
     }
   }
 
@@ -236,7 +238,7 @@ export default function OrderDetail({ documentActions } = {}) {
   async function handlePayNow() {
     setUpdating(true)
     try {
-      const { url } = await shopPaymentService.startShopPayment(orderId)
+      const { url } = await shopPaymentService.startShopPayment(orderId, { orderPath: paths.order(orderId) })
       window.location.href = url
     } catch (err) {
       setActionError(err.message || 'Could not start payment')
@@ -318,7 +320,7 @@ export default function OrderDetail({ documentActions } = {}) {
           title={error ? 'Could not load this order' : 'Order not found'}
           description={error || 'This order does not exist or you do not have access'}
           action={error ? 'Try again' : 'Back to Orders'}
-          onAction={error ? loadOrder : () => navigate('/orders')}
+          onAction={error ? loadOrder : () => navigate(paths.orders)}
         />
       </div>
     )
@@ -333,7 +335,7 @@ export default function OrderDetail({ documentActions } = {}) {
     <div style={{ maxWidth: 800, margin: '0 auto', padding: '24px 16px' }}>
       {invoice && <DocumentPreview show document={invoice} actions={documentActions} onClose={() => setInvoice(null)} />}
       <button
-        onClick={() => navigate('/orders')}
+        onClick={() => navigate(paths.orders)}
         style={{
           display: 'flex',
           alignItems: 'center',

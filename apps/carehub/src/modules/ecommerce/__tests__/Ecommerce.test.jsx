@@ -83,6 +83,28 @@ describe('Ecommerce: vendor orders', () => {
     expect(vendor.listOrders).toHaveBeenLastCalledWith('b1', { status: 'paid', search: undefined })
   })
 
+  it('shows where each order was placed and filters by sales channel, keeping the chosen status', async () => {
+    vendor.listOrders.mockResolvedValue([ORDER, { ...ORDER, id: 'o2', order_ref: 'CF-200', source_channel: 'business_website' }])
+    await render()
+    expect(host.querySelector('[aria-label="Open order CF-100"]').textContent).toContain('CareFind')
+    expect(host.querySelector('[aria-label="Open order CF-200"]').textContent).toContain('Business website')
+
+    const status = host.querySelector('select[aria-label="Order status"]')
+    await act(async () => { status.value = 'paid'; status.dispatchEvent(new Event('change', { bubbles: true })) })
+    const channel = host.querySelector('select[aria-label="Sales channel"]')
+    await act(async () => { channel.value = 'business_website'; channel.dispatchEvent(new Event('change', { bubbles: true })) })
+    await flush()
+    expect(vendor.listOrders).toHaveBeenLastCalledWith('b1', { status: 'paid', search: undefined, channel: 'business_website' })
+  })
+
+  it('the order drawer says which storefront the order came from', async () => {
+    vendor.getOrder.mockResolvedValue({ ...ORDER, source_channel: 'business_website' })
+    await render()
+    await act(async () => { host.querySelector('[aria-label="Open order CF-100"]').click() })
+    await flush()
+    expect(host.querySelector('[role="dialog"]').textContent).toContain('Ordered on: Business website')
+  })
+
   it('a pickup order ready for collection is completed as "Collected by Customer", never sent in transit', async () => {
     await render()
     await act(async () => { host.querySelector('[aria-label="Open order CF-100"]').click() })

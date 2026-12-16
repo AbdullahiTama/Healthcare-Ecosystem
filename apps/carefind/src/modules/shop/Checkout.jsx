@@ -4,6 +4,7 @@
 import { useState, useMemo, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCart } from './CartProvider'
+import { useShopChannel } from './shopChannel'
 import { useAuth } from '../../providers/AuthContext'
 import { orderRepository } from './orderRepository'
 import { addressesRepository } from '../account/addressesRepository'
@@ -26,6 +27,8 @@ const isApprovedCity = (city, state) => {
 
 export default function Checkout() {
   const { items, total, clearCart } = useCart()
+  const shopChannel = useShopChannel()
+  const { paths } = shopChannel
   const { user } = useAuth()
   const navigate = useNavigate()
   const { isMobile } = useBreakpoint()
@@ -204,7 +207,7 @@ export default function Checkout() {
   }
 
   async function initiatePaystackForOrder(orderId) {
-    const { url } = await shopPaymentService.startShopPayment(orderId)
+    const { url } = await shopPaymentService.startShopPayment(orderId, { orderPath: paths.order(orderId) })
     window.location.href = url
     return true
   }
@@ -213,7 +216,10 @@ export default function Checkout() {
   async function validateStock() {
     const ecomIds = [...new Set(items.map(i => i.ecommerce_product_id).filter(Boolean))]
     if (ecomIds.length === 0) return []
-    const data = await shopRepository.validateStock(ecomIds)
+    // A website's own listings may not be on the CareFind Shop, so the website checks them through its own catalogue.
+    const data = shopChannel.checkStock
+      ? (await shopChannel.checkStock(ecomIds)).map(r => ({ id: r.listing_id, products: { stock: r.available, name: r.name } }))
+      : await shopRepository.validateStock(ecomIds)
     const errors = []
     for (const item of items) {
       const ecom = data.find(d => d.id === item.ecommerce_product_id)
@@ -259,7 +265,7 @@ export default function Checkout() {
         pickupStationId,
         user,
         paymentReference: `CF-${Date.now()}-${Math.random().toString(36).slice(2,7).toUpperCase()}`,
-      }))
+      }), { websiteSlug: shopChannel.websiteSlug })
     } catch (err) {
       setError(orderErrorMessage(err))
       setLoading(false)
@@ -273,7 +279,7 @@ export default function Checkout() {
     await maybeSaveAddress()
 
     let notice = ''
-    if (promoValidation?.valid && promoValidation.promo_code_id) {
+    if (shopChannel.allowPromoCodes && promoValidation?.valid && promoValidation.promo_code_id) {
       const applied = await applyPromoCodeToOrder(orderId, promoValidation.promo_code_id, promoValidation.discount_kobo)
       if (!applied.success) notice = 'Your promo code could not be applied, so this order is at full price. You can pay for it or cancel it here.'
     }
@@ -294,7 +300,7 @@ export default function Checkout() {
     clearCart()
     setLoading(false)
     setPayLoading(false)
-    navigate(`/orders/${orderId}`, notice ? { state: { notice, tone } } : undefined)
+    navigate(paths.order(orderId), notice ? { state: { notice, tone } } : undefined)
   }
 
 
@@ -308,7 +314,7 @@ export default function Checkout() {
           title="Your cart is empty"
           description="Add products to your cart before checkout"
           action="Continue Shopping"
-          onAction={() => navigate('/search?tab=shop')}
+          onAction={() => navigate(paths.shop)}
         />
       </div>
     )
@@ -318,7 +324,7 @@ export default function Checkout() {
     <div style={{ maxWidth: 800, margin: '0 auto', padding: isMobile ? '12px 16px 32px' : '24px 16px' }}>
       <button
         type="button"
-        onClick={() => navigate('/cart')}
+        onClick={() => navigate(paths.cart)}
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -542,8 +548,8 @@ export default function Checkout() {
                 </div>
               )}
               
-              {/* Promo Code Section */}
-              <div style={{ borderTop: `1px solid ${theme.border}`, paddingTop: 12, marginTop: 12 }}>
+              {/* Promo Code Section (CareFind Shop campaigns only) */}
+              {shopChannel.allowPromoCodes && <div style={{ borderTop: `1px solid ${theme.border}`, paddingTop: 12, marginTop: 12 }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <label htmlFor="checkout-promo" style={{ fontSize: 12, fontWeight: 700, color: theme.textMid, display: 'block', marginBottom: 4 }}>
@@ -651,7 +657,7 @@ export default function Checkout() {
                     )}
                   </div>
                 )}
-              </div>
+              </div>}
               
               {/* Discount display */}
               {promoValidation?.valid && (

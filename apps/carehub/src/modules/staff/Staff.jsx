@@ -8,7 +8,7 @@ import { CATEGORY_LABELS, NOTIFICATION_CATEGORIES } from '../../lib/notification
 import { useAuth } from '../../providers/AuthProvider'
 import StaffActivity from './StaffActivity'
 import { invitationService, readableError } from './services/invitations'
-import { rolesForType, getModulesForType, isRoleGrantable, REP_LEDGER_FLAGS, defaultCanAddProducts } from '../../lib/permissions'
+import { rolesForType, getModulesForType, isRoleGrantable, REP_LEDGER_FLAGS, defaultCanAddProducts, legacyStoreFlags } from '../../lib/permissions'
 import { planLimitsFor, PLAN_LABELS } from '../../lib/planLimits'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { getTemplatesForBusinessType, applyTemplate } from '../../lib/roleTemplates'
@@ -140,6 +140,20 @@ function StaffTeam({ brand, role, perms }) {
     // (carehub_20270102_importer_operating_models). Importers and manufacturers only.
     ['canManageRepLedger', 'Manage representative accounts', 'Can record supplies, payments, returns, transfers and adjustments for representatives, approve returns and transfers, and reverse entries. The Owner can always do this.'],
     ['canViewRepLedger', 'View representative accounts', 'Can view every representative\'s statement and the consolidated summary, without recording anything.'],
+    // CareHub platform programme (carehub_20270314 → carehub_20270320). Each is read by the database, so the switch is
+    // what authorises the action. None is on for a preset role except self-service.
+    ['canPublishProducts', 'Publish products', 'Can choose where each Online Store product is published: CareFind, the business website, both or neither. Stock and sales are never affected. The Owner can always do this.'],
+    ['canManageWebsite', 'Manage website', 'Can edit, preview, publish and unpublish the business website and answer its enquiries and appointment requests. The Owner can always do this.'],
+    ['canManageCommerceOrders', 'Manage online orders', 'Can see and progress CareFind and website customer orders (accept, prepare, hand over, deliver). Payments and refunds stay with the payment system.'],
+    ['canManageAttendance', 'Manage attendance', 'Can set up work locations, shifts and attendance rules, assign shifts, see everyone\'s attendance and propose corrections.'],
+    ['canApproveAttendance', 'Approve attendance corrections', 'Can approve or reject attendance corrections. Managers can always do this for their own direct reports.'],
+    ['canManageEmployees', 'Manage employee records', 'Can add and edit employee records, departments, teams, transfers and employment history. Pay and disciplinary records need their own switches.'],
+    ['canAdministerHR', 'HR administration', 'Can configure leave types and entitlements, onboarding and offboarding, HR actions (warnings, suspensions) and see HR reports, including sickness absence details.'],
+    ['canApproveLeave', 'Approve leave', 'Can approve or decline leave for everyone. Managers can always do this for their own direct reports.'],
+    ['canManagePayroll', 'Compensation and payroll', 'Can see and edit salaries, allowances, deductions and payroll runs, and issue payslips. Nobody else sees pay.'],
+    ['canManagePerformance', 'Performance and training', 'Can run review periods, record appraisals, objectives, training, certifications and recognition.'],
+    ['canManageRecruitment', 'Recruitment', 'Can manage vacancies, applicants, interviews and hiring decisions.'],
+    ['canUseSelfService', 'Employee self-service', 'Can open My HR: their own employment record, attendance, shifts, leave balances and requests. On for every role unless turned off.'],
   ]
 
   // Every switch is read, applied and saved from FLAG_META, so a switch on the
@@ -150,6 +164,9 @@ function StaffTeam({ brand, role, perms }) {
   const storedFlags = (perms) => ({
     ...flagsFrom(perms),
     canAddProducts: typeof perms?.canAddProducts === 'boolean' ? perms.canAddProducts : defaultCanAddProducts(perms),
+    // Self-service is on unless a role turned it off (buildCustomPerms and hr_can read it the same way).
+    canUseSelfService: perms?.canUseSelfService !== false,
+    ...legacyStoreFlags(perms),
   })
 
   function openRoleEditor(roleRow) {
@@ -159,7 +176,7 @@ function StaffTeam({ brand, role, perms }) {
       setRoleForm({ name: roleRow.name, label: p.label || '', nav: Array.isArray(p.nav) ? p.nav : [], flags: storedFlags(p) })
     } else {
       setEditingRole(null)
-      setRoleForm({ name: '', label: '', nav: ['dashboard'], flags: { canViewReports: false, canMakeSales: false } })
+      setRoleForm({ name: '', label: '', nav: ['dashboard'], flags: { canViewReports: false, canMakeSales: false, canUseSelfService: true } })
     }
     setShowTemplatePicker(false)
     setRoleEditorOpen(true)

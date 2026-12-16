@@ -21,7 +21,7 @@ describe('field role templates', () => {
 
   it('a role made from Field Rep sees exactly that menu and no Field team pages', () => {
     const custom = { 'Field Rep': byName('manufacturer_importer')['Field Rep'] }
-    expect(getNavItems('Field Rep', 'manufacturer_importer', custom).map((i) => i[0])).toEqual(['activity', 'discovery', 'orders', 'messages'])
+    expect(getNavItems('Field Rep', 'manufacturer_importer', custom).map((i) => i[0])).toEqual(['activity', 'discovery', 'orders', 'my-hr', 'messages'])
   })
 
   it('Field Manager can manage the field team and reaches the Field team pages', () => {

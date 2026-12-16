@@ -121,6 +121,8 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A106 | Medium | CareHub pharmacy clinical records (access) | A pharmacy has no clinical role model in the database: every member of the business, cashiers included, can read every patient's consultations and clinical profile (policies are by business membership). The hospital has one (`hospital_my_access`, service activation and clinical roles). Read from the live catalog 2026-12-11 | Open: proposal in §2 A106. Not widened by Clinical Care A1 (carehub_20270307 keeps reads exactly as they were); A2 to A4.2 follow the same rule for their new records (medication and chronic care records included). A5.1 (clinical reports) reads only what a member can already read, and every report produced, saved, printed or shared is now recorded in the audit log (`log_clinical_report`), so copies out of the record can be traced while A106 is open. Needs an owner decision on which roles read clinical records |
 | A107 | Medium | CareHub consultation records (integrity) | `consultation_forms` had one `FOR ALL` policy for every member and no trigger: any member could rewrite or delete a completed consultation through the API, unrecorded; anon and authenticated held every privilege, TRUNCATE included. Consultations lived only in React state until the final Save, so leaving the form lost them. Read from the live catalog 2026-12-11 (8 rows, 3 pharmacy) | **Closed 2026-12-11**: migration `carehub_20270307_pharmacy_clinical_care` applied (version 20261211194205, the owner's go-ahead), probed live and rolled back (28 checks, all as expected), then the app released: drafts private to their author with revisions, signed records fixed, signer stamped from the account, amendments append-only and audited, anon revoked. 32 PGlite tests, 10 mutations caught. See Pharmacy-Clinical-Care.md |
 | A108 | Medium | CareHub Appointments (production defect) | Confirm and Complete fail for every booking. `confirm_appointment` writes `appointments.confirmed_at` and `complete_appointment_and_release` reads `amount`; neither column exists (`carehub_20260828_business_services` was only partly applied). The repository's fallback PATCH (`apps/carehub/src/modules/appointments/repositories/index.js`) sends `confirmed_at` or `completed_at`, which do not exist either, so both buttons end in an error. Verified 2026-12-12: rolled-back probe on the QA pharmacy (42703 for both functions) and the live columns. 15 bookings, all unpaid, newest 2026-08-27, so no held money is waiting | Open: needs its own fix (it touches the wallet release); see the section below |
+| A109 | Medium | Platform programme (publication, websites, website orders, HR, attendance, payroll) | Built and tested 2026-12-16; seven migrations `carehub_20270314`–`carehub_20270320` are **not applied**. Until they are, the new screens show "Not switched on yet" and the Online Store publication control, website builder, HR, Attendance and My HR do nothing. Owner deployment steps listed in the item | Open: owner (apply, cron, domains, deploy; blocked for CareFind by A48) |
+| A110 | Low | Tests (clock-dependent) | Four existing tests depend on the time of day; none of them is in code this programme changed. CareFind `hospitalContinuity.db.test.js` (arrival, 23:30–00:00 Lagos); CareHub `utils.test.js` "returns today" (00:00–01:00 Lagos), `CareCoordination.test.jsx` arrival (the runner's last hour of its day; 23:00–00:00 UTC in CI) and `OwnerActivity.test.jsx` money records (shortly after Lagos midnight). All pass with the clock at 12:00 Lagos. Verified 2026-12-16 | Open: fix the tests, not the code |
 
 ## 2. Items
 
@@ -1107,6 +1109,71 @@ table shape and a rolled-back live probe (confirm, complete with and without a h
 Remove the PATCH fallback from the repository: it hides a missing migration and could mark a paid booking completed without
 releasing its funds. Pharmacy Clinical Care follow-ups stay separate from bookings until this is fixed
 (Pharmacy-Clinical-Care.md §9).
+
+### A109. Platform programme: seven migrations to apply, and the deployment steps (Medium, owner) — open
+
+**What.** Parts A–C of the CareHub platform programme (2026-12-16) are built and tested but not live:
+`carehub_20270314_product_publication`, `_20270315_business_websites`, `_20270316_website_commerce`,
+`_20270317_hr_employees`, `_20270318_hr_attendance`, `_20270319_hr_core`, `_20270320_hr_advanced`.
+
+**Evidence.**
+- Every header says `Status: NOT APPLIED`.
+- All seven are tested on PGlite with every earlier migration applied: `apps/carefind/src/test/carehub-platform/*.db.test.js`.
+- The CareHub and CareFind suites pass (2026-12-16), except the four clock-dependent tests in A110.
+
+**Steps (owner; an agent must not run them against production).**
+1. Apply the seven, in order, to staging, then to production. Update each Status line with the evidence.
+2. Schedule `hr_apply_due_assignments()` and `hr_send_due_reminders()` daily.
+3. Set `VITE_WEBSITE_BASE_DOMAIN` / `WEBSITE_BASE_DOMAIN` (and optionally `VITE_WEBSITE_CUSTOM_DOMAINS`) on Vercel.
+4. For subdomains, add a wildcard DNS record and Vercel domain.
+5. For each custom domain, add it to Vercel and to the Supabase Auth redirect URLs.
+6. Give roles the new switches in Staff → Roles. Nobody but the owner has them by default.
+7. Deploy CareHub and CareFind. CareFind's deploy is blocked by A48.
+
+**Known limits.**
+- Clocking terminals are an integration boundary only (`attendance_ingest_device_event`, service role): a vendor integration is still to be built.
+- Payroll calculates no statutory deduction, by design.
+- See [Product-Publication-and-Business-Websites.md](../docs/architecture/Product-Publication-and-Business-Websites.md) §6 and [HR-and-Attendance.md](../docs/architecture/HR-and-Attendance.md) §10.
+
+### A110. Four clock-dependent tests (Low) — open
+
+**Evidence (2026-12-16).** `apps/carefind/src/test/hospital/hospitalContinuity.db.test.js`, "arrival and check-in open the
+visit; the appointment completes when the visit closes":
+- It books with `starts_at: inHours(0.5)`, then calls `hospital_mark_arrived`, which refuses an appointment on a later
+  Lagos day ("This appointment is on a later day").
+- It failed at 22:48 and 22:59 UTC (23:48 and 23:59 Lagos) and passed with no change at 23:00:01 UTC.
+
+The function behaves as designed (carehub_20270219). The test depends on the clock.
+
+**Fix.** Book at a time that is always later the same Lagos day (for example `least(now() + 30 min, end of the Lagos day − 1 min)`,
+or a fixed time with a frozen clock). Do not loosen the function's same-day rule.
+
+**Second test (found the same night).** `apps/carehub/src/lib/__tests__/utils.test.js`, "returns today as YYYY-MM-DD":
+- It builds the expected date from the machine's local clock (UTC in CI), but `todayDate()` returns the Lagos date by
+  design (`businessDate()`).
+- It failed at 23:01 and 23:04 UTC (00:01 and 00:04 Lagos) on 2026-12-16.
+
+Fix: expect `new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date())`, or freeze the clock.
+
+**Third and fourth tests (same night, CareHub).**
+- `src/modules/hospital/care/CareCoordination.test.jsx`, "opens an appointment with its trail; arrival, check-in and a
+  cancellation that needs a reason":
+  - The appointment starts at `Date.now() + 1 hour`. `appointmentActions()` (`hospital/services/continuity.js`) offers
+    Arrived only on or after the appointment's day, and reads both days in the browser's time zone.
+  - So in the runner's last hour of its day (23:00–00:00 UTC in CI) the booking falls on the next day and Arrived is
+    rightly absent. It failed at 23:0x and 23:10 UTC.
+  - The rule is correct; only the fixture is wrong.
+- `src/modules/dashboard-home/__tests__/OwnerActivity.test.jsx`, "lists money records…":
+  - The records are stamped some minutes before `now`, and the list shows times in Lagos time. Just after Lagos
+    midnight they read "Yesterday 23:56" where the test expects "Today".
+  - It failed at 23:03–23:08 UTC (00:03–00:08 Lagos) and passed at 23:10 UTC.
+
+**Check.** All three CareHub tests failed or passed as described on the real clock. With `Date` shifted to 12:00 Lagos
+(a scratch Vitest setup, not committed), all three passed (24/24).
+
+**Fix for all four.** Freeze or pin the clock in each test (`vi.useFakeTimers({ toFake: ['Date'] })` with
+`vi.setSystemTime(...)` in CareHub, or a fixed same-day time in the DB test). Do not loosen the same-day rules or the
+Lagos business date.
 
 ## 3. Open items recorded in other audits
 

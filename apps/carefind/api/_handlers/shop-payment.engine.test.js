@@ -163,6 +163,49 @@ describe('initiate-shop-payment', () => {
   })
 })
 
+describe('initiate-shop-payment: where Paystack sends the customer back', () => {
+  const SITE = { id: 'w1', slug: 'mercy', custom_domain: 'shop.mercy.ng', custom_domain_status: 'verified' }
+  const callbackFor = async (orderOver, host, site = SITE) => {
+    h.db = createFakeSupabase({
+      tables: { shop_orders: [order(orderOver)], shop_payments: [], payment_intents: [], payment_provider_events: [], business_websites: site ? [site] : [] },
+      rpc: { settle_payment_intent: async () => settledAnswer },
+    })
+    const res = await call(initiate, { order_id: ORDER }, { host })
+    expect(res.statusCode).toBe(200)
+    return h.provider.initializePayment.mock.calls.at(-1)[0].callbackUrl
+  }
+  const website = { source_channel: 'business_website', website_id: 'w1' }
+  beforeEach(() => { process.env.WEBSITE_BASE_DOMAIN = 'sites.carefind.test' })
+  afterEach(() => { delete process.env.WEBSITE_BASE_DOMAIN })
+
+  it('a CareFind Shop order returns to its CareFind order page', async () => {
+    expect(await callbackFor({ source_channel: 'carefind' }, 'carefind.test')).toMatch(/^https:\/\/carefind\.test\/orders\/order-0001\?reference=cf_shop_/)
+  })
+
+  it('a website order placed on CareFind returns to the website\'s order page under /site/<slug>', async () => {
+    expect(await callbackFor(website, 'carefind.test')).toMatch(/^https:\/\/carefind\.test\/site\/mercy\/orders\/order-0001\?reference=/)
+  })
+
+  it('a website order placed on the site\'s own subdomain or verified domain returns to /orders/<id> there', async () => {
+    expect(await callbackFor(website, 'mercy.sites.carefind.test')).toMatch(/^https:\/\/mercy\.sites\.carefind\.test\/orders\/order-0001\?/)
+    expect(await callbackFor(website, 'Shop.Mercy.ng')).toMatch(/^https:\/\/Shop\.Mercy\.ng\/orders\/order-0001\?/)
+  })
+
+  it('an unverified domain is not trusted as the site: the customer goes to the website page on the requesting host', async () => {
+    expect(await callbackFor(website, 'shop.mercy.ng', { ...SITE, custom_domain_status: 'pending' })).toMatch(/\/site\/mercy\/orders\/order-0001\?/)
+  })
+
+  it('the website row cannot be found: falls back to the CareFind order page', async () => {
+    expect(await callbackFor(website, 'carefind.test', null)).toMatch(/^https:\/\/carefind\.test\/orders\/order-0001\?/)
+  })
+
+  it('a return path in the request body is ignored', async () => {
+    h.db = createFakeSupabase({ tables: { shop_orders: [order()], shop_payments: [], payment_intents: [], payment_provider_events: [], business_websites: [] }, rpc: {} })
+    await call(initiate, { order_id: ORDER, callback_url: 'https://evil.example/', orderPath: '//evil.example' })
+    expect(h.provider.initializePayment.mock.calls.at(-1)[0].callbackUrl).toMatch(/^https:\/\/carefind\.test\/orders\/order-0001\?/)
+  })
+})
+
 describe('verify-shop-payment', () => {
   const seed = (i = intent(), rpc = {}) => {
     h.db = createFakeSupabase({

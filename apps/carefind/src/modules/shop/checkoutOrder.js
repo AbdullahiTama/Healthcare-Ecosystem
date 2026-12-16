@@ -69,5 +69,6 @@ export function orderErrorMessage(err) {
   if (msg.includes('PRICE_CHANGED')) return 'A product price changed while you were checking out. Review your cart and try again.'
   if (msg.includes('Vendor not approved')) return 'This vendor is not currently approved for Shop sales.'
   if (/mismatch/i.test(msg)) return 'Your order total is out of date. Refresh the page and check out again.'
+  if (msg.includes('WEBSITE_UNAVAILABLE')) return 'Some items are no longer sold on this website. Review your cart and try again.'
   return msg || 'Failed to create order. Please try again.'
 }

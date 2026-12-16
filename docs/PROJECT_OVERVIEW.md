@@ -30,6 +30,7 @@ packages/
   shared-marketplace    marketplace logic shared by both apps
   shared-notifications  notification helpers shared by both apps
   shared-documents      printable documents: one model drawn as HTML and PDF, and the preview with Print, Save PDF, Share
+  shared-website        business website content model, sanitising and the industry templates (CareHub editor, CareFind site)
 supabase/migrations/    every database migration (carehub_*, carefind_*), 249 files
 docs/                   architecture notes (docs/architecture), audits, privacy, plans and specs (docs/superpowers)
 planning/               code audit and financial-system master plan
@@ -41,7 +42,8 @@ planning/               code audit and financial-system master plan
 - **Business dashboard:** `src/pages/dashboard/BusinessDashboard.jsx` hosts feature modules from `src/modules/`:
   POS, inventory and stock ledger, purchases, transfers, warehouses, locations, staff, clients, debts, appointments,
   consultation, orders, expenses, reports, money and wallet, settings and billing, ADR (pharmacovigilance), business
-  directory, field activity and check-ins, e-commerce, notifications and messages, among others.
+  directory, field activity and check-ins, e-commerce (with per-product publication to CareFind and/or the business
+  website), the business website builder, HR, attendance and My HR (self-service), notifications and messages, among others.
   Module convention: `components/`, `services/` (pure business logic), `repositories/` (data access with an injected
   `request` transport, so tests bind an in-memory or recording adapter).
 - **Platform admin console:** `src/pages/admin/AdminDashboard.jsx` plus panels in `src/pages/admin/*`. Covers
@@ -196,3 +198,5 @@ and database migrations on PGlite. On 2026-11-02 CareHub had 304 test files and 
 | Production readiness, performance | [architecture/Production-Readiness.md](architecture/Production-Readiness.md), [architecture/Performance-and-Resilience.md](architecture/Performance-and-Resilience.md) |
 | Linting | [architecture/Linting.md](architecture/Linting.md) |
 | Held draft migrations | [architecture/pending-migrations/README.md](architecture/pending-migrations/README.md) |
+| Platform programme Parts A–B (2026-12-16, not applied): one publication control per product (CareFind, website, both, neither) with an audit trail; a business website per business (industry templates, draft and publish, /site/<slug>, subdomain and verified custom domains, enquiries, appointments, promotions, reviews); website orders on the shop order and payment flow with the channel recorded (carehub_20270314–20270316) | [architecture/Product-Publication-and-Business-Websites.md](architecture/Product-Publication-and-Business-Websites.md) |
+| Platform programme Part C (2026-12-16, not applied): employee records and job history, documents, attendance (server-time clocking, terminals as an integration boundary, shifts, the day calculation, corrections with approval), recruitment, onboarding, exit and rehire, leave (balances, sickness privacy), payroll (no statutory calculation; confidential), performance, training, formal records, self-service, reports (carehub_20270317–20270320) | [architecture/HR-and-Attendance.md](architecture/HR-and-Attendance.md) |
