@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense, lazy } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
-  RefreshCw, Bell, Building2, Hourglass, CheckCircle, Users, Check, X, Pause, Play, Search, Download, Store, Shield, UserCog, FileText, Wallet, Landmark, MapPin, AlertTriangle, Trash2, Eye, ExternalLink, ArrowRight, Filter, LayoutDashboard, Command as CommandIcon, ChevronLeft, ChevronRight, Sparkles, TrendingUp, Menu, PanelLeftClose, PanelLeftOpen, ShieldAlert, Activity, ScrollText, Inbox, CalendarClock, ClipboardList
+  RefreshCw, Bell, Building2, Hourglass, CheckCircle, Users, Check, X, Pause, Play, Search, Download, Store, Shield, UserCog, FileText, Wallet, Landmark, MapPin, AlertTriangle, Trash2, Eye, ExternalLink, ArrowRight, Filter, LayoutDashboard, Command as CommandIcon, ChevronLeft, ChevronRight, Sparkles, TrendingUp, Menu, PanelLeftClose, PanelLeftOpen, ShieldAlert, Activity, ScrollText, Inbox, CalendarClock, ClipboardList, Handshake, Banknote
 } from 'lucide-react'
 import { useAuth } from '../../providers/AuthProvider'
 import {
@@ -40,7 +40,9 @@ const HealthPanel = lazy(() => import('./health/HealthPanel'))
 const MoneyPanel = lazy(() => import('./money/MoneyPanel'))
 const TrustPanel = lazy(() => import('./trust/TrustPanel'))
 const GrowthPanel = lazy(() => import('./growth/GrowthPanel'))
-const SupportInbox = lazy(() => import('./ops/SupportInbox'))
+const SupportDesk = lazy(() => import('../../modules/support/SupportDesk'))
+const AffiliatesAdmin = lazy(() => import('../../modules/affiliate/admin/AffiliatesAdmin'))
+const ManualPaymentsAdmin = lazy(() => import('../../modules/affiliate/admin/ManualPaymentsAdmin'))
 const Compliance = lazy(() => import('./compliance/Compliance'))
 // Reviewer queue for public safety-report routing (policy: reviewer approval). Gated by the 'Compliance'
 // permission here and by is_platform_admin() inside every RPC.
@@ -1280,6 +1282,8 @@ function SidebarRail({ collapsed: collapsedPref, setCollapsed, active, setActive
     { id: 'health', label: 'Health', icon: ShieldAlert, perm: 'Health', count: null },
     { id: 'money', label: 'Money', icon: Wallet, perm: 'Money', count: null },
     { id: 'subscriptions', label: 'Subscriptions', icon: CalendarClock, perm: 'Money', count: null },
+    { id: 'manual-payments', label: 'Manual payments', icon: Banknote, perm: 'Money', count: null },
+    { id: 'affiliates', label: 'Affiliates', icon: Handshake, perm: 'Affiliates', count: null },
     { id: 'trust', label: 'Trust', icon: Shield, perm: 'Trust', count: null },
     { id: 'growth', label: 'Growth', icon: TrendingUp, perm: 'Growth', count: null },
     { id: 'ops', label: 'Ops', icon: Inbox, perm: 'Ops', count: null },
@@ -1719,10 +1723,12 @@ export default function AdminDashboard() {
               {tab==='coverage' && (isPermitted('Coverage') ? <Suspense fallback={<PanelLoading />}><CoveragePanelWrapper /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Coverage" />)}
               {tab==='health' && (isPermitted('Health') ? <Suspense fallback={<PanelLoading />}><HealthPanel /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Health" />)}
               {tab==='money' && (isPermitted('Money') ? <Suspense fallback={<PanelLoading />}><MoneyPanel /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Money" />)}
+              {tab==='manual-payments' && (isPermitted('Money') ? <Suspense fallback={<PanelLoading />}><ManualPaymentsAdmin /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Manual payments" />)}
+              {tab==='affiliates' && (isPermitted('Affiliates') ? <Suspense fallback={<PanelLoading />}><AffiliatesAdmin /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Affiliates" />)}
               {tab==='subscriptions' && (isPermitted('Money') ? <Suspense fallback={<PanelLoading />}><MoneyPanel key="subscriptions" initialSub="subs" /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Subscriptions" />)}
               {tab==='trust' && (isPermitted('Trust') ? <Suspense fallback={<PanelLoading />}><TrustPanel /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Trust" />)}
               {tab==='growth' && (isPermitted('Growth') ? <Suspense fallback={<PanelLoading />}><GrowthPanel /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Growth" />)}
-              {tab==='ops' && (isPermitted('Ops') ? <Suspense fallback={<PanelLoading />}><SupportInbox /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Ops" />)}
+              {tab==='ops' && (isPermitted('Ops') ? <Suspense fallback={<PanelLoading />}><SupportDesk isPlatformAdmin /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Ops" />)}
               {tab==='compliance' && (isPermitted('Compliance') ? <Suspense fallback={<PanelLoading />}><Compliance /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Compliance" />)}
               {tab==='adr-reports' && (isPermitted('Compliance') ? <Suspense fallback={<PanelLoading />}><AdrReportsAdmin businesses={businesses} /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to ADR Reports" />)}
               {tab==='pv-routing' && (isPermitted('Compliance') ? <Suspense fallback={<PanelLoading />}><RouteReviewQueue focusReportId={focusReportId} /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to PV Routing" />)}

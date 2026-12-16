@@ -13,6 +13,9 @@ export default function ResetPassword() {
   // first password. Copy differs; the session/updateUser logic is identical.
   const [searchParams] = useSearchParams()
   const welcome = searchParams.get('welcome') === '1'
+  // Affiliate setup links (api/_handlers/affiliate-signup.js) return the new
+  // affiliate to their own portal rather than the business sign-in.
+  const signInPath = searchParams.get('portal') === 'affiliate' ? '/affiliate' : '/login'
   const [pass, setPass] = useState('')
   const [confirm, setConfirm] = useState('')
   const [show, setShow] = useState(false)
@@ -151,7 +154,7 @@ export default function ResetPassword() {
       // Sign out globally so the recovery session (and any stolen/old tokens)
       // die immediately; the user signs in fresh with the new password.
       try { await authClient.auth.signOut({ scope: 'global' }) } catch (e) { console.warn('[reset] global sign-out failed', e?.message) }
-      setTimeout(() => navigate('/login', { replace: true }), 1500)
+      setTimeout(() => navigate(signInPath, { replace: true }), 1500)
     } catch (e2) {
       setErr('Connection error. Please try again.')
     }

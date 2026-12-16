@@ -37,6 +37,11 @@ export const SAMPLES = {
   referral_agent_rejected: { agentName: 'Kemi Balogun', reason: 'We could not verify the identity document you uploaded.' },
   finance_alert: { critical_count: '2', lines: 'unmatched charge (ref_x1): Paystack reported a successful charge of 2500.00 NGN that no payment intent recognises\nsettled without transaction id (intent 7): intent is settled but no provider transaction id was recorded', more_count: '0' },
   wallet_needs_attention: { fullName: 'Tunde Bakare', heldCoins: '60', withdrawableCoins: '40' },
+  support_request_received: { reference: 'SUP-2026-000042', subject: 'Paystack charged me twice' },
+  support_reply: { reference: 'SUP-2026-000042', subject: 'Paystack charged me twice' },
+  support_resolved: { reference: 'SUP-2026-000042', subject: 'Paystack charged me twice' },
+  support_team_alert: { reference: 'SUP-2026-000042', category: 'payments', event: 'New request' },
+  affiliate_setup: { setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate' },
 }
 
 export const TEMPLATE_META = [
@@ -77,5 +82,10 @@ export const TEMPLATE_META = [
   { key: 'referral_agent_rejected', label: 'Referral Agent Rejected', app: 'CareFind', icon: '📋', desc: 'CareFind referral agent declined.' },
   { key: 'finance_alert', label: 'Finance Alert (admin)', app: 'CareFind', icon: '🚨', desc: 'Critical money-check findings, sent to the platform administrators.' },
   { key: 'wallet_needs_attention', label: 'Wallet Needs Attention', app: 'CareFind', icon: '🧾', desc: 'Untraceable CareCoin credits are held from withdrawal; user notified.' },
+  { key: 'affiliate_setup', label: 'Affiliate Sign-up', app: 'CareHub', icon: '🔗', desc: 'Verify email and choose a password before applying to the affiliate programme.' },
+  { key: 'support_request_received', label: 'Support Request Received', app: 'CareHub', icon: '💬', desc: 'Acknowledges a new support conversation with its reference.' },
+  { key: 'support_reply', label: 'Support Reply', app: 'CareHub', icon: '💬', desc: 'Support replied; the message itself stays in CareHub.' },
+  { key: 'support_resolved', label: 'Support Resolved', app: 'CareHub', icon: '✅', desc: 'A support conversation was marked resolved.' },
+  { key: 'support_team_alert', label: 'Support Team Alert', app: 'CareHub', icon: '🔔', desc: 'Tells the support team or assignee a conversation needs attention.' },
   { key: 'business_wallet_topup', label: 'Wallet deposit', app: 'CareHub', icon: '💰', desc: 'Business wallet credited by a confirmed payment.' },
 ]

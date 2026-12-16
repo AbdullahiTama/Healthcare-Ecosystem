@@ -33,6 +33,9 @@ import payoutAccountsHandler from './_handlers/payout-accounts.js'
 import verifyAppointmentPaymentHandler from './_handlers/verify-appointment-payment.js'
 import verifyPlanPaymentHandler from './_handlers/verify-plan-payment.js'
 import webhooksHandler from './_handlers/webhooks-handler.js'
+import affiliateReferralsHandler from './_handlers/affiliate-referrals.js'
+import affiliateSignupHandler from './_handlers/affiliate-signup.js'
+import manualPlanPaymentsHandler from './_handlers/manual-plan-payments.js'
 
 export const config = { api: { bodyParser: false } }
 
@@ -103,6 +106,9 @@ const HANDLERS = {
   'email':                        emailHandler,
   'cron':                         cronHandler,
   'webhooks':                     webhooksHandler,
+  'affiliate-referrals':          affiliateReferralsHandler,
+  'affiliate-signup':             affiliateSignupHandler,
+  'manual-plan-payments':         manualPlanPaymentsHandler,
 }
 
 export default async function handler(req, res) {

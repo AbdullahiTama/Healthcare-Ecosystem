@@ -71,7 +71,7 @@ function renderDate(d) {
 // unauthenticated endpoints, so without a ceiling anyone can flood an address, and - because minting a recovery link
 // invalidates the previous one - keep a victim's own reset link permanently dead.
 // Keyed by the template_key the outbox stores (staff invitations are stored as staff_welcome).
-export const RATE_LIMIT_PER_HOUR = { password_reset: 3, email_verification: 5, staff_welcome: 5, owner_setup: 5 }
+export const RATE_LIMIT_PER_HOUR = { password_reset: 3, email_verification: 5, staff_welcome: 5, owner_setup: 5, affiliate_setup: 3 }
 const RATE_WINDOW_MS = 60 * 60 * 1000
 const MAX_NAME_LENGTH = 80
 
@@ -112,7 +112,9 @@ async function isRateLimited(db, { toEmail, templateKey }) {
 // not an error, so it must not throw: callers answer every pre-session
 // request with a generic 200 to avoid leaking which addresses are registered.
 //
-// action: 'password_reset' | 'email_verification' | 'customer_registration' | 'staff_setup' | 'owner_setup'
+// action: 'password_reset' | 'email_verification' | 'customer_registration' | 'staff_setup' | 'owner_setup' | 'affiliate_setup'
+//   affiliate_setup is server-initiated (POST /api/affiliate-signup): a recovery link that confirms the address and lets
+//   a new affiliate choose a password. It is reachable from a public endpoint, so it carries NO caller-typed text.
 //   owner_setup is server-initiated only (the CareHub registration handler): it mints a recovery link so a new
 //   business owner verifies their email and sets their own password in one step. Like staff_setup it trusts the
 //   caller-supplied fullName/businessName, so it must never be reachable from a public endpoint.
@@ -134,7 +136,7 @@ export async function sendAuthEmail({
 }) {
   if (!email) throw new Error('email is required')
 
-  const allowed = ['password_reset', 'email_verification', 'customer_registration', 'staff_setup', 'owner_setup']
+  const allowed = ['password_reset', 'email_verification', 'customer_registration', 'staff_setup', 'owner_setup', 'affiliate_setup']
   if (!allowed.includes(action)) throw new Error(`Unsupported auth action: ${action}`)
 
   const branding = APP_BRANDING[app] || APP_BRANDING.carefind
@@ -148,9 +150,9 @@ export async function sendAuthEmail({
   // For reset / verify we must mint a real action link via the admin API;
   // the client-facing app only swaps in the template. Plaintext links are
   // never passed from browser → server.
-  if (action === 'password_reset' || action === 'email_verification' || action === 'staff_setup' || action === 'owner_setup') {
+  if (action === 'password_reset' || action === 'email_verification' || action === 'staff_setup' || action === 'owner_setup' || action === 'affiliate_setup') {
     const admin = await getAdminClient(supabase)
-    const templateKey = action === 'password_reset' ? 'password_reset' : action === 'staff_setup' ? 'staff_welcome' : action === 'owner_setup' ? 'owner_setup' : 'email_verification'
+    const templateKey = action === 'password_reset' ? 'password_reset' : action === 'staff_setup' ? 'staff_welcome' : action === 'owner_setup' ? 'owner_setup' : action === 'affiliate_setup' ? 'affiliate_setup' : 'email_verification'
     // Checked before generateLink: every minted link invalidates the previous one.
     if (await isRateLimited(admin, { toEmail, templateKey })) {
       return { ok: true, sent: false, limited: true }
@@ -184,7 +186,9 @@ export async function sendAuthEmail({
       ? resolved || cleanName(fullName)
       : resolved || accountName) || toEmail.split('@')[0]
 
-    const payload = action === 'password_reset'
+    const payload = action === 'affiliate_setup'
+      ? { setupLink: actionLink }
+      : action === 'password_reset'
       ? { fullName: displayName, resetLink: actionLink }
       : action === 'staff_setup'
         ? { fullName: displayName, businessName: cleanName(businessName), role: cleanName(role), setupLink: actionLink }
@@ -199,7 +203,9 @@ export async function sendAuthEmail({
       app: branding.app,
       eventKey: templateKey,
       payload,
-      subject: action === 'password_reset'
+      subject: action === 'affiliate_setup'
+        ? 'CareHub: verify your email to join the affiliate programme'
+        : action === 'password_reset'
         ? 'Reset your password'
         : action === 'staff_setup'
           ? 'CareHub: you have been invited'

@@ -6,7 +6,7 @@ import { theme } from '../../styles/theme'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import NotificationBell from './NotificationBell'
 import { Logo, Avatar } from '../ui'
-import { X, LogOut } from 'lucide-react'
+import { X, LogOut, LifeBuoy } from 'lucide-react'
 
 const { tealDeep, tealMist, border, gray600, gray400, navy } = theme
 
@@ -103,6 +103,27 @@ export default function Sidebar({ brand, role, customRoles = {}, navContext = {}
             })}
           </div>
         ))}
+        {/* Help & Support is open to every signed-in member of the business
+            (not a permissioned module): anyone may need to reach CareHub. */}
+        {(() => {
+          const active = location.pathname.startsWith('/dashboard/support')
+          return (
+            <div style={collapsed ? { borderTop: `1px solid ${border}`, margin: '6px 4px 0', paddingTop: 6 } : { marginTop: 8 }}>
+              <button onClick={() => { navigate('/dashboard/support'); if (isMobile) onClose?.() }} title={collapsed ? 'Help & Support' : undefined}
+                aria-current={active ? 'page' : undefined}
+                style={{
+                  width: '100%', display: 'flex', alignItems: 'center', gap: '8px',
+                  padding: collapsed ? '10px 0' : '9px 10px', justifyContent: collapsed ? 'center' : 'flex-start',
+                  borderRadius: '10px', border: 'none', cursor: 'pointer', fontWeight: '600', fontSize: '12px',
+                  textAlign: 'left', boxSizing: 'border-box',
+                  background: active ? tealMist : 'transparent', color: active ? tealDeep : gray600,
+                }}>
+                <LifeBuoy size={16} strokeWidth={2} style={{ flexShrink: 0 }} />
+                {!collapsed && 'Help & Support'}
+              </button>
+            </div>
+          )
+        })()}
       </nav>
 
       {/* Footer — signed-in identity (avatar + name + role) with Sign Out,

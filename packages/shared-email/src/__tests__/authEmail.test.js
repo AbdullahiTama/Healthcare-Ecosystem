@@ -129,6 +129,36 @@ describe('sendAuthEmail owner_setup', () => {
   })
 })
 
+describe('sendAuthEmail affiliate_setup', () => {
+  it('mints a recovery link and carries no caller-typed text', async () => {
+    generateLink.mockResolvedValue(linkResponse)
+    const result = await sendAuthEmail({
+      action: 'affiliate_setup',
+      email: 'Promoter@Example.com',
+      fullName: '<b>Click here to claim a prize</b>',
+      businessName: 'Spam',
+      redirectTo: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate',
+      app: 'carehub',
+    })
+    expect(result).toEqual({ ok: true, sent: true })
+    expect(generateLink).toHaveBeenCalledWith({
+      type: 'recovery',
+      email: 'promoter@example.com',
+      options: { redirectTo: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate' },
+    })
+    const row = enqueue.mock.calls[0][0]
+    expect(row.templateKey).toBe('affiliate_setup')
+    expect(row.payload).toEqual({ setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate&token_hash=hash-abc&type=recovery' })
+    expect(JSON.stringify(row)).not.toContain('prize')
+    expect(row.subject).toBe('CareHub: verify your email to join the affiliate programme')
+  })
+
+  it('is rate limited per address', async () => {
+    const { RATE_LIMIT_PER_HOUR } = await import('../authEmail.js')
+    expect(RATE_LIMIT_PER_HOUR.affiliate_setup).toBe(3)
+  })
+})
+
 describe('sendAuthEmail password reset', () => {
   it('mints a recovery link server-side and enqueues it with the branded sender', async () => {
     generateLink.mockResolvedValue(linkResponse)

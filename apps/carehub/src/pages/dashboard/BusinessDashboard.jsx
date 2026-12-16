@@ -82,6 +82,7 @@ const PvTracker = lazy(() => import('../../modules/adr/PvTracker'))
 const PvCaseDetail = lazy(() => import('../../modules/adr/PvCaseDetail'))
 const Representatives = lazy(() => import('../../modules/representatives/Representatives'))
 const MyCompanyAccount = lazy(() => import('../../modules/representatives/MyCompanyAccount'))
+const CustomerSupport = lazy(() => import('../../modules/support/CustomerSupport'))
 
 const PAGE_TITLES = {
   dashboard: 'Dashboard', pos: 'POS / Sales', inventory: 'Inventory', mastercatalog: 'Master Catalog', transfers: 'Stock Transfers',
@@ -309,6 +310,8 @@ function BusinessDashboardContent() {
               <Route path='adr-reports/:reportId/detail' element={bareGuard('adr-reports', <AdrReportPageRoute />)} />
               <Route path='reports/pv-tracker' element={guard('pv-tracker', <><TopBar title='PV Tracker' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><PvTracker {...pageProps} /></div></>)} />
               <Route path='reports/pv-tracker/:reportId' element={guard('pv-tracker', <><TopBar title='PV Case' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><PvCaseRoute {...pageProps} /></div></>)} />
+              {/* Help & Support: no module guard; the support RPCs scope every ticket to this business. */}
+              <Route path='support' element={<><TopBar title='Help & Support' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><CustomerSupport businessId={brand?.id} /></div></>} />
               <Route path='settings' element={guard('settings', <><TopBar title='Settings' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Settings {...pageProps} /></div></>)} />
               <Route path='carefind' element={guard('carefind', <><TopBar title='CareFind Profile' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><CareFind {...pageProps} /></div></>)} />
               <Route path='locations' element={guard('locations', <><TopBar title='Locations' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Locations {...pageProps} /></div></>)} />

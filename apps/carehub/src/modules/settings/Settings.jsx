@@ -3,6 +3,7 @@ import { Lock } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { settingsRepository } from './repositories'
 import BillingHistory from './BillingHistory'
+import BankTransferNotice from './BankTransferNotice'
 import OperatingModelSettings from '../representatives/OperatingModelSettings'
 import { confirmPlanPayment } from './services/billing'
 import { businessLucideIcon, businessName } from '../../lib/utils'
@@ -417,6 +418,8 @@ export default function Settings({ brand, role, perms }) {
         ) : (
           <p style={{ fontSize: '12px', color: gray400 }}>Only the business Owner can renew the plan.</p>
         )}
+
+        {isOwner && yearlyPrice ? <BankTransferNotice businessId={brand?.id} /> : null}
 
         <BillingHistory businessId={brand?.id} reloadKey={billingReload} onRenewed={applyNewExpiry} showToast={showToast} />
       </Card>

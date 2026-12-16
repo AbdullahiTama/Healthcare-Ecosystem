@@ -21,6 +21,7 @@ export const PLATFORM_PERMISSIONS = [
   'Ops',
   'Compliance',
   'Directory',
+  'Affiliates',
 ]
 
 export const PLATFORM_NAV = [
@@ -39,6 +40,7 @@ export const PLATFORM_NAV = [
   { id: 'ops', label: 'Ops', perm: 'Ops' },
   { id: 'compliance', label: 'Compliance', perm: 'Compliance' },
   { id: 'directory', label: 'Directory', perm: 'Directory' },
+  { id: 'affiliates', label: 'Affiliates', perm: 'Affiliates' },
 ]
 
 export function normalizePlatformPermissions(raw) {

@@ -137,6 +137,21 @@ export function ownerSetup({ fullName, businessName, setupLink } = {}) {
   })
 }
 
+// Sent from a public endpoint, so it contains no text the requester typed (not even a name).
+export function affiliateSetup({ setupLink } = {}) {
+  return email({
+    title: 'Verify your email to join the CareHub affiliate programme',
+    preheader: 'Confirm your email and choose a password.',
+    body: [
+      paragraph('Someone, hopefully you, asked to join the CareHub affiliate programme with this email address.'),
+      paragraph('Confirm the address and choose a password. You can then complete your application; an administrator reviews every application before a referral link is issued.'),
+      smallPrint(IGNORE),
+    ],
+    cta: { href: setupLink || siteLink(APP, '/affiliate'), label: 'Verify email and choose a password' },
+    showLink: Boolean(setupLink),
+  })
+}
+
 export function passwordReset({ fullName, resetLink } = {}) {
   return email({
     title: 'Reset your password',
@@ -464,5 +479,61 @@ export function payoutAccountReview(payload = {}) {
       detailsTable([['Bank', payload.bankName], ['Account', maskAccount(payload.accountNumber)]]),
       paragraph('If you believe this is wrong, reply to this email and our team will help.'),
     ],
+  })
+}
+
+// ── Customer support (carehub_20270327) ──────────────────────────────────────────────────────────────────────────────
+// Payloads carry the conversation reference and the customer's own subject line only; message text never goes by email.
+// The copy promises a reply within the published target, never an agent who is "online now".
+const supportLink = () => siteLink(APP, '/dashboard/support')
+
+export function supportRequestReceived({ reference, subject } = {}) {
+  return email({
+    title: 'We received your support request',
+    preheader: reference ? `Your reference is ${reference}.` : 'Your request is saved.',
+    body: [
+      paragraph('Thank you for contacting CareHub. Your request is saved and our support team will reply in the conversation. You do not need to stay online: we will email you when there is a reply.'),
+      detailsTable([['Reference', reference], ['Subject', subject]]),
+      smallPrint('Keep the reference if you contact us another way about the same issue.'),
+    ],
+    cta: { href: supportLink(), label: 'View your conversation' },
+  })
+}
+
+export function supportReply({ reference, subject } = {}) {
+  return email({
+    title: 'Support replied to your request',
+    preheader: reference ? `New reply on ${reference}.` : 'There is a new reply on your support request.',
+    body: [
+      paragraph('There is a new reply on your support request. Sign in to CareHub to read it and respond.'),
+      detailsTable([['Reference', reference], ['Subject', subject]]),
+      smallPrint('For your privacy, the message itself is only shown inside CareHub.'),
+    ],
+    cta: { href: supportLink(), label: 'Read the reply' },
+  })
+}
+
+export function supportResolved({ reference, subject } = {}) {
+  return email({
+    title: 'Your support request was resolved',
+    preheader: reference ? `${reference} was marked resolved.` : 'Your support request was marked resolved.',
+    body: [
+      paragraph('Our team has marked your support request as resolved. If the issue is not fixed, reply in the conversation and it will reopen.'),
+      detailsTable([['Reference', reference], ['Subject', subject]]),
+    ],
+    cta: { href: supportLink(), label: 'View the conversation' },
+  })
+}
+
+export function supportTeamAlert({ reference, category, event } = {}) {
+  return email({
+    title: event || 'A support request needs attention',
+    preheader: reference ? `${reference} needs attention.` : 'A support request needs attention.',
+    body: [
+      paragraph('A support conversation needs attention in the CareHub support desk.'),
+      detailsTable([['Reference', reference], ['Category', category], ['Event', event]]),
+      smallPrint('Customer details and messages are shown only in the support desk.'),
+    ],
+    cta: { href: siteLink(APP, '/support-desk'), label: 'Open the support desk' },
   })
 }

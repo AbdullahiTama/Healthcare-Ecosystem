@@ -32,6 +32,11 @@ const HUB_TEMPLATE_MAP = {
   refundFailed: 'refund_failed',
   refundCompleted: 'refund_completed',
   payoutAccountReview: 'payout_account_review',
+  supportRequestReceived: 'support_request_received',
+  supportReply: 'support_reply',
+  supportResolved: 'support_resolved',
+  supportTeamAlert: 'support_team_alert',
+  affiliateSetup: 'affiliate_setup',
 }
 
 const FIND_TEMPLATE_MAP = {
