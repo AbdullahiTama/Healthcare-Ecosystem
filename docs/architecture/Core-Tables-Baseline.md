@@ -53,15 +53,8 @@ tables were made (the file was written 2026-12-16).
 
 ## What it does not do
 
-* **Policies and triggers.** They call functions that later migrations (or `sql/phase2_rls_pilot.sql`) create, so they
-  cannot come first. Three exist in no migration at all:
-  * the trigger **`guard_staff_writes`** on `staff`: its function is in `carehub_20261219` and `carehub_20270314`, but
-    the `CREATE TRIGGER` is only in a retired draft (`docs/architecture/retired-migrations/carehub_20261126_staff_privilege_guard.sql`);
-  * the policy **"authenticated view own business"** on `businesses`;
-  * the policy **"authenticated staff view own business"** on `staff`.
-
-  They work in production. Capturing them, with `is_platform_admin()` (defined only in `sql/phase2_rls_pilot.sql`),
-  is the recommended next step, done like A121: a late migration that recreates them unchanged and is a no-op live.
+* **Policies and triggers.** They call functions that later migrations create, so they cannot come first. The ones
+  that no migration created are captured by a second, late migration: see *Access rules captured* below.
 * **Grants.** `staff` and `roles` carry Supabase's default table grants; `businesses`' anon grants are set by
   `carehub_20260808` and `carehub_20260813`. Nothing to add.
 * **Weaknesses are recorded, not repaired:** `anon` holds every table privilege, TRUNCATE included, on `staff` and
@@ -71,6 +64,49 @@ tables were made (the file was written 2026-12-16).
 * **A full rebuild from an empty database.** The plaintext `password` columns that `carehub_20260813` drops are not
   recreated (their type is no longer recorded, so they are not invented), and the rest of the pre-migration schema
   (`sql/phase2_rls_pilot.sql`, other dashboard-made tables) is out of scope.
+
+## Access rules captured (`carehub_20270323_staff_business_access_capture`)
+
+Compared on 2026-12-16 with every migration (function bodies by exact md5, or with line endings and comments
+ignored where production stores `\r\n`):
+
+| On production | In the repository before | Now |
+|---|---|---|
+| Trigger `guard_staff_writes` on `staff` (BEFORE INSERT/UPDATE/DELETE) | Function only (`carehub_20261219`, body `carehub_20270314`, exact); the `CREATE TRIGGER` was in C21 (`sql/20261009_staff_invitations_and_role_governance.sql`), applied 2026-10-09 and never committed | Restated (`CREATE OR REPLACE TRIGGER`) |
+| `staff_email_conflict(uuid, text, uuid)`, reached by the guard through `staff_reactivation_conflict` | Nowhere (C21) | Restated exactly; EXECUTE for `service_role` only (no email oracle, A109) |
+| `is_platform_admin()` | Only `sql/phase2_rls_pilot.sql`, not a migration | Restated exactly; EXECUTE for `authenticated`, `service_role` |
+| Policy "own business row" on `businesses` | Only `sql/phase2_rls_pilot.sql`, and production has since changed it (`TO authenticated`, `(select auth.email())`) | Production's version, if missing |
+| Policy "staff of own business" on `staff` | Only `sql/phase2_rls_pilot.sql` | If missing |
+| Policies "authenticated view own business", "authenticated staff view own business", "public can view active visible businesses" | Nowhere (the last only in a comment) | If missing |
+
+Everything else on these tables was already in migrations, exactly: `guard_staff_writes`' body,
+`staff_reactivation_conflict`, `caller_owns_business`, `is_business_owner`, and, ignoring line endings,
+`current_business_ids`, `guard_business_email_not_staff`, `is_business_manager`; the policies "members read their own
+business", "owner manages own branches" and "roles of own business".
+
+Policies are added only when a policy of that name is missing, never replaced; in production all five exist, so
+nothing changes. The file refuses to run without the tables, `auth.email()`, `current_business_ids()` and
+`guard_staff_writes()`.
+
+Kept as they are (to be fixed separately): "staff of own business" and "roles of own business" are FOR ALL to every
+member, so the triggers are the real write boundary; `is_platform_admin()` pins `search_path = public` without
+`pg_temp` (a SECURITY DEFINER owned by `postgres` that names only `businesses`).
+
+Test: `scripts/db-tests/staffBusinessAccess.pglite.mjs` (44 checks) builds the real chain from repository files (the
+baseline, `current_business_ids` from `carehub_20261219`, `carehub_20270322`, `carehub_20270314`, then this
+migration) and checks function bodies by md5, settings and grants, the five policies' text and the trigger text against
+production; that it refuses without its prerequisites, re-runs cleanly and never replaces an existing policy; and the
+behaviour: what anonymous visitors, owners, staff, another business and a platform admin can see; cashiers cannot
+change roles; nobody adds or deletes staff through the API; a staff manager cannot grant "Manage staff", change their
+own membership, or change someone who manages staff; emails, logins and businesses cannot be edited; "Owner" cannot be
+assigned; reactivation is refused when the email has become a business login; an invitation cannot be activated by
+the business; server code passes. The policy, trigger and grant strings were confirmed against production on
+2026-12-16. Mutation checks: narrowing the trigger to UPDATE, opening `staff_email_conflict` to `authenticated`, or
+widening the public policy each fail it.
+
+Still only in production after this: `create_staff_invitation` (C21; executable by `service_role` only). C21's
+`accept_staff_invitation` and `mint_confirmed_auth_user` are in later migrations, but their bodies have not been
+compared with production.
 
 ## Tests
 

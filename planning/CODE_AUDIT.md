@@ -139,7 +139,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A124 | Medium | Receivables and payables (items 1, 2) | One row per credit sale, no customer balance; a payment over several invoices had to be entered one by one; supplier payments only oldest first | **Applied and probed live 2026-12-16** (`20261216150225`), app on `main`. Before applying, the file was corrected to keep carehub_20270120's live `client_id IS NULL` supplier rule (a test now covers it). Close after the first real account payment. [CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md](../docs/architecture/CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md) |
 | A125 | Medium | Inventory movement history (item 5) | The stock ledger existed but no screen showed it per product; direct stock edits left no trace | **Applied and probed live 2026-12-16** (`20261216150533`), app on `main`. Close after the Owner checks one product's history. [CAREHUB_PRODUCT_MOVEMENT_HISTORY.md](../docs/architecture/CAREHUB_PRODUCT_MOVEMENT_HISTORY.md) |
 | A126 | Medium | Financial Reports period (item 6) | Only today, this week, a month, this year or all time (no specific day, past year or custom range); expenses read in full and filtered in the browser | **Released on `main` 2026-12-16 (app only)**: day, month, year, custom range, validated, half-open Lagos bounds sent to every query. Close after the Owner checks a past day. [CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md](../docs/architecture/CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md) |
-| A128 | Medium | Core tables `businesses`, `staff`, `roles` not in any migration | Created in the dashboard before `supabase/migrations/` existed: 30 of 55 `businesses` columns, 16 of 17 `staff` columns, all 5 `roles` columns, their keys and five indexes existed only in production. Also only in production: the trigger `guard_staff_writes` on `staff` (its CREATE TRIGGER only in a retired draft) and two read policies; `anon` holds every table privilege, TRUNCATE included, on `staff` and `roles`. Found 2026-12-16 | Tables captured 2026-12-16: `carehub_20260727_baseline_businesses_staff_roles` (203 PGlite checks against production values), applied as version 20261216213002 with no change in production. Open: capture `guard_staff_writes`, the two policies and `is_platform_admin()` like A121; narrow anon's grants. [Core-Tables-Baseline.md](../docs/architecture/Core-Tables-Baseline.md) |
+| A128 | Medium | Core tables `businesses`, `staff`, `roles` not in any migration | Created in the dashboard before `supabase/migrations/` existed: 30 of 55 `businesses` columns, 16 of 17 `staff` columns, all 5 `roles` columns, their keys and five indexes existed only in production. Also only in production: the trigger `guard_staff_writes` on `staff` (its CREATE TRIGGER only in a retired draft) and two read policies; `anon` holds every table privilege, TRUNCATE included, on `staff` and `roles`. Found 2026-12-16 | Tables captured 2026-12-16: `carehub_20260727_baseline_businesses_staff_roles` (203 PGlite checks against production values), applied as version 20261216213002 with no change in production. Access rules captured 2026-12-16: `carehub_20270323_staff_business_access_capture` (trigger `guard_staff_writes`, `staff_email_conflict`, `is_platform_admin`, five policies; 44 PGlite checks; not yet applied). Open: apply it; narrow anon's grants; C21's `create_staff_invitation` is still only in production. [Core-Tables-Baseline.md](../docs/architecture/Core-Tables-Baseline.md) |
 
 ## 2. Items
 
@@ -1238,7 +1238,7 @@ every body, setting, grant, owner, OID and the trigger definition unchanged. Res
 `roles`, `staff` and `businesses` tables themselves came from the baseline schema, which was not in the migrations
 folder; now A128.
 
-### A128. Core tables `businesses`, `staff`, `roles` not in any migration (Medium) — tables captured and applied; access items open
+### A128. Core tables `businesses`, `staff`, `roles` not in any migration (Medium) — tables applied; access rules captured, apply pending
 
 The three tables were created in the Supabase dashboard before `supabase/migrations/` existed. Compared with every
 migration on 2026-12-16: 30 of 55 `businesses` columns, 16 of 17 `staff` columns and all 5 `roles` columns, their
@@ -1248,14 +1248,18 @@ those, copied from production, numbered to come before every other migration, an
 `scripts/db-tests/coreTablesBaseline.pglite.mjs` (203 checks) proves each definition equals production, that every
 live column comes from exactly one file, that re-applying changes nothing on production-shaped tables, and the keys'
 behaviour; mutation-checked. **Applied** 2026-12-16 (version 20261216213002): schema and row fingerprints of the three
-tables identical before and after. **Open:** (1) capture, like A121, what is still
-only in production on these tables: the trigger `guard_staff_writes` on `staff` (function in migrations, CREATE
-TRIGGER only in the retired `carehub_20261126` draft), the policies "authenticated view own business" and
-"authenticated staff view own business", and `is_platform_admin()` (only in `sql/phase2_rls_pilot.sql`); (2) revoke
-`anon`'s table privileges on `staff` and `roles` (every one, TRUNCATE included) and DELETE/UPDATE/TRUNCATE on
-`businesses`, as `carehub_20270124` did for the hospital tables (not exploitable through PostgREST today: RLS blocks
-the rest and PostgREST cannot TRUNCATE). Details:
-[Core-Tables-Baseline.md](../docs/architecture/Core-Tables-Baseline.md).
+tables identical before and after. **Access rules captured** 2026-12-16 in
+`carehub_20270323_staff_business_access_capture` (not yet applied; no-op in production): the trigger
+`guard_staff_writes`, `staff_email_conflict` and `is_platform_admin` (bodies equal to production by md5), and five
+policies that no migration created (two only in `sql/phase2_rls_pilot.sql`, one of them since changed live; three in
+no file), added only when missing. The `CREATE TRIGGER` and `staff_email_conflict` came from C21
+(`sql/20261009_staff_invitations_and_role_governance.sql`), applied 2026-10-09 and never committed.
+`scripts/db-tests/staffBusinessAccess.pglite.mjs`, 44 checks, mutation-checked. **Open:** (1) apply 20270323 (no-op);
+(2) revoke `anon`'s table privileges on `staff` and `roles` (every one, TRUNCATE included) and DELETE/UPDATE/TRUNCATE
+on `businesses`, as `carehub_20270124` did for the hospital tables (not exploitable through PostgREST today: RLS blocks
+the rest and PostgREST cannot TRUNCATE); (3) C21's `create_staff_invitation` is in no file, and
+`accept_staff_invitation` / `mint_confirmed_auth_user` (in later migrations) have not been compared with production.
+Details: [Core-Tables-Baseline.md](../docs/architecture/Core-Tables-Baseline.md).
 
 ### A122–A126. Business feedback 2026-12 (Al-Jazeera Pharmacy and Cosmetics) — applied live 2026-12-16
 
