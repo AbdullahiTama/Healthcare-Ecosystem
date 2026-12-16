@@ -7,8 +7,12 @@
 -- Docs:  docs/architecture/CAREHUB_REFUND_ACCOUNTING.md
 -- Tests: scripts/db-tests/refundConditions.pglite.mjs (PGlite); apps/carehub/src/modules/reports/profit.test.js
 --
--- Status: NOT APPLIED. Needs the owner's go-ahead. Apply AFTER carehub_20270318 (can_correct_sales), then deploy the
--- app. Older screens keep working: a return without a condition is a saleable return, exactly as today.
+-- Status: APPLIED 2026-12-16 (version 20261216145515), owner's go-ahead. Backfill: 6 lines (= the 6 live refund
+-- restocks), all saleable / restocked, each linked to its movement, cost basis 'sold', refund_amount NULL. Live probe
+-- (rolled back): a cashier without "Process refunds" refused and cannot select unit_cost; a damaged return moved no
+-- stock (4 -> 4) and wrote one written_off line; a saleable return restocked (4 -> 5) with its movement linked; a
+-- replay with the same key returned replayed; audit actor_type 'owner'. Older screens keep working: a return without a
+-- condition is a saleable return.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY

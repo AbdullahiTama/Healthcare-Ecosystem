@@ -6,8 +6,12 @@
 -- Docs:  docs/architecture/CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md
 -- Tests: apps/carefind/src/test/debts/accountPayments.db.test.js (PGlite)
 --
--- Status: NOT APPLIED. Needs the owner's go-ahead. Independent of carehub_20270318 / 20270319. Apply before the app
--- that calls record_account_payment; until then the app keeps the existing per-transaction and oldest-first payments.
+-- Status: APPLIED 2026-12-16 (version 20261216150225), owner's go-ahead. Before applying, the live supplier functions
+-- were found to carry carehub_20270120's client_id IS NULL rule (patched in place, so not in the 20270117 file); this
+-- file was corrected to keep it before it was applied. Live probe (rolled back): get_receivable_accounts outstanding =
+-- open owes_us balances (248,400.00 over 17 accounts); one payment over two credit sales wrote 2 sale_payments rows,
+-- moved each sale and its debt, balance_after correct, one audit row; replay returned the same payment; an amount
+-- above a balance and a cheque on a credit sale refused; a stranger: "Account not found", 0 accounts visible.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY
@@ -42,7 +46,9 @@
 --      * staff: from pos_actor (the signed-in person), never from the client; audited ('account.payment_recorded').
 -- 5. get_supplier_accounts gains last_payment_at (a column added at the end; dropped and re-created, same grants) and
 --    get_supplier_activity returns each purchase's lines, so the supplier profile shows products, quantities and
---    unit costs. Both stay SECURITY INVOKER: what a member can read of purchases is unchanged.
+--    unit costs. Both keep carehub_20270120's rule (applied live to these functions in place, so it is not in
+--    the 20270117 file): a manual "we_owe" debt linked to a customer (client_id set, a client opening balance) is
+--    never a supplier's record. record_account_payment applies the same rule to payables. Both stay SECURITY INVOKER: what a member can read of purchases is unchanged.
 --
 -- SECURITY
 -- * No access widened: who may pay is who may already pay each item (a member of the business; platform admins are
@@ -227,7 +233,7 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
            round(coalesce(d.amount, 0), 2), round(coalesce(d.amount_paid, 0), 2), round(greatest(coalesce(d.balance, 0), 0), 2), d.created_at,
            (SELECT max(dp.created_at) FROM public.debt_payments dp WHERE dp.debt_id = d.id)
       FROM public.debts d
-     WHERE d.business_id = p_business_id AND d.direction = 'we_owe' AND coalesce(d.source, 'manual') = 'manual'
+     WHERE d.business_id = p_business_id AND d.direction = 'we_owe' AND coalesce(d.source, 'manual') = 'manual' AND d.client_id IS NULL
   )
   SELECT k,
          coalesce((array_agg(name ORDER BY at DESC NULLS LAST) FILTER (WHERE name IS NOT NULL))[1], 'No supplier name'),
@@ -266,7 +272,7 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
                round(coalesce(d.amount, 0), 2), round(coalesce(d.amount_paid, 0), 2), round(greatest(coalesce(d.balance, 0), 0), 2),
                d.due_date, d.status, nullif(d.source_ref, ''), NULL::jsonb, NULL::text, NULL::integer
           FROM public.debts d
-         WHERE d.business_id = p_business_id AND d.direction = 'we_owe' AND coalesce(d.source, 'manual') = 'manual'
+         WHERE d.business_id = p_business_id AND d.direction = 'we_owe' AND coalesce(d.source, 'manual') = 'manual' AND d.client_id IS NULL
            AND lower(btrim(coalesce(d.party_name, ''))) = lower(btrim(coalesce(p_supplier_key, '')))
       ) s), '[]'),
     'payments', coalesce((
@@ -284,7 +290,7 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
           FROM public.debt_payments dp
           JOIN public.debts d ON d.id = dp.debt_id
           LEFT JOIN public.account_payments ap ON ap.id = dp.allocation_id
-         WHERE d.business_id = p_business_id AND d.direction = 'we_owe' AND coalesce(d.source, 'manual') = 'manual'
+         WHERE d.business_id = p_business_id AND d.direction = 'we_owe' AND coalesce(d.source, 'manual') = 'manual' AND d.client_id IS NULL
            AND lower(btrim(coalesce(d.party_name, ''))) = lower(btrim(coalesce(p_supplier_key, '')))
       ) x), '[]'))
 $$;
@@ -491,7 +497,7 @@ BEGIN
     FOR a IN
       SELECT (j ->> 'id')::uuid AS id, (j ->> 'amount')::numeric(14,2) AS amount,
              p.id AS purchase_id, p.supplier_name, p.balance AS p_balance, p.product_name,
-             d.id AS debt_id, d.party_name, d.direction, d.source, d.amount AS d_amount, d.amount_paid AS d_paid, d.description
+             d.id AS debt_id, d.party_name, d.direction, d.source, d.client_id AS d_client, d.amount AS d_amount, d.amount_paid AS d_paid, d.description
         FROM jsonb_array_elements(v_allocs) j
         LEFT JOIN public.purchases p ON p.id = (j ->> 'id')::uuid AND p.business_id = p_business_id
         LEFT JOIN public.debts d ON d.id = (j ->> 'id')::uuid AND d.business_id = p_business_id
@@ -504,7 +510,7 @@ BEGIN
         v_name := coalesce(v_name, nullif(btrim(a.supplier_name), ''));
         v_bal := round(greatest(coalesce(a.p_balance, 0), 0), 2);
         v_label := 'purchase ' || coalesce(nullif(a.product_name, ''), '');
-      ELSIF a.debt_id IS NOT NULL AND a.direction = 'we_owe' AND coalesce(a.source, 'manual') = 'manual'
+      ELSIF a.debt_id IS NOT NULL AND a.direction = 'we_owe' AND coalesce(a.source, 'manual') = 'manual' AND a.d_client IS NULL
             AND lower(btrim(coalesce(a.party_name, ''))) = v_party THEN
         v_name := coalesce(v_name, nullif(btrim(a.party_name), ''));
         v_bal := round(greatest(coalesce(a.d_amount, 0) - coalesce(a.d_paid, 0), 0), 2);

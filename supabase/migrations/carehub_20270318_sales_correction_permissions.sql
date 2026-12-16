@@ -5,19 +5,21 @@
 -- Docs:  docs/architecture/CAREHUB_SALES_PERMISSION_MODEL.md
 -- Tests: scripts/db-tests/salesPermissions.pglite.mjs (PGlite)
 --
--- Status: NOT APPLIED. Needs the owner's go-ahead. Apply BEFORE carehub_20270319 (refund_sale uses
--- can_correct_sales), then run the probe below in a rolled-back block.
+-- Status: APPLIED 2026-12-16 (version 20261216145205), owner's go-ahead. Live probe (rolled back): a cashier with no
+-- switches refund/edit/delete = no/no/no; the Owner yes/yes/yes; the same cashier after the Owner set "Process refunds"
+-- yes/no/no; a stranger no; the cashier's PATCH of their own role refused by the live guard_role_writes.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY
 -- * edit_sale, delete_sale and refund_sale (carehub_20261216, carehub_20270301) accept the Owner only
 --   (is_business_owner). An owner who wants a cashier to process refunds had no way to allow it without handing over
 --   the whole business.
--- * The `roles` table, where every custom role's switches live (canEditPurchases, canAddProducts, canViewCostPrice ...,
---   all read by the database), is writable by EVERY member of the business: its only policy is "roles of own business"
---   FOR ALL (carehub_20260802). A cashier could PATCH their own role's JSON through the API and grant themselves any
---   switch the database honours. Adding database-enforced refund / edit / delete permissions on top of that would be
---   security theatre, so this migration closes it.
+-- * Database-enforced role switches are only as strong as the guard on the `roles` table. Its RLS policy ("roles of own
+--   business", FOR ALL, carehub_20260802) lets every member write, but the LIVE trigger guard_role_writes (not in this
+--   repository; checked 2026-12-16) refuses any API write by someone who may not manage staff
+--   (can_manage_staff_as), lets only owner-level people grant or change "Manage staff", and reserves the name
+--   "Owner". So a cashier cannot grant themselves "Process refunds"; this migration relies on that guard and does
+--   not change it.
 --
 -- WHAT
 -- 1. can_correct_sales(business, action) for action 'refund' | 'edit' | 'delete':
@@ -34,11 +36,6 @@
 --        price is not the price that product had on the sale, or, for a product added by the edit, its current retail
 --        or wholesale price. Without this, "Edit sales" would let a cashier reprice goods, which "Edit prices" governs.
 --    refund_sale is replaced in carehub_20270319 with the same check (can_correct_sales(...,'refund')).
--- 3. guard_roles_write: BEFORE INSERT / UPDATE / DELETE on roles, for requests made as an API role. Allowed for a
---    platform admin, the Owner (is_business_owner, which includes staff whose role is Owner), or a person who may manage
---    staff at that business (can_manage_staff_as: the owner, an owner of a parent business, or an active staff member
---    whose role grants "Manage staff"). The Staff page already offers the
---    role editor only to them; creating a location copies the parent's roles as its owner, which passes.
 --
 -- SECURITY
 -- * Narrows only, except the deliberate delegation: an Owner may now give a role any of the three switches. No
@@ -49,13 +46,10 @@
 -- * edit_sale / delete_sale keep SECURITY DEFINER, pinned search_path, membership check first ("Sale not found" for
 --   anyone else, no existence leak), reasons, transactions, append-only payments and audit rows.
 -- * audit_log stays append-only (audit_log_append_only); nothing here lets a member change it.
--- * guard_roles_write is SECURITY INVOKER (it must see the API role) and not executable by API roles; it asks
---   can_manage_roles(business), SECURITY DEFINER, which answers only for the caller. That depends on the live helper
---   can_manage_staff_as(text, uuid) (C21, used by guard_staff_writes; its definition is not in this repository).
+-- * Who may hand out the three switches is decided by the live guard_role_writes on roles (staff managers; only
+--   owner-level people for "Manage staff"), unchanged here.
 --
 -- ROLLBACK
---   DROP TRIGGER guard_roles_write ON public.roles; DROP FUNCTION public.guard_roles_write();
---   DROP FUNCTION public.can_manage_roles(uuid);
 --   Re-run sections 6 and 7 of carehub_20261216_sales_owner_corrections.sql (Owner-only edit_sale / delete_sale).
 --   DROP FUNCTION public.can_correct_sales(uuid, text) only after carehub_20270319 is rolled back too.
 --   (The three keys left in roles.permissions are harmless.)
@@ -66,8 +60,8 @@
 --   2 the cashier with refunds only: edit_sale and delete_sale refused (42501), a refund accepted (after 20270319);
 --   3 the editor: an edit changing a quantity accepted, audit row actor_type 'staff' with their name; changing a price
 --     refused without "Edit prices";
---   4 the Manager: PATCH roles set permissions = '{"canProcessRefunds": true}' refused (42501);
---   5 the Owner: the same PATCH accepted.
+--   4 a staff member without "Manage staff": PATCH roles set permissions = '{"canProcessRefunds": true}' refused
+--     by the live guard_role_writes (42501); the Owner: the same PATCH accepted.
 -- ─────────────────────────────────────────────────────────────────────────────
 
 -- ── 1. Who may refund, edit or delete a completed sale ──────────────────────────────────────────────────────────
@@ -293,39 +287,3 @@ REVOKE ALL ON FUNCTION public.edit_sale(uuid, jsonb, numeric, uuid, text, text) 
 REVOKE ALL ON FUNCTION public.delete_sale(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.edit_sale(uuid, jsonb, numeric, uuid, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.delete_sale(uuid, text) TO authenticated;
-
--- ── 3. Only people who manage staff may change roles ────────────────────────────────────────────────────────────
--- The answer for the caller only (no email parameter), so it is safe to expose; the trigger below and the Staff page
--- use it.
-create or replace function public.can_manage_roles(p_business_id uuid)
-returns boolean language sql stable security definer set search_path = public, pg_temp as $$
-  select auth.uid() is not null and p_business_id is not null and (
-       coalesce(public.is_platform_admin(), false)
-    or (p_business_id in (select public.current_business_ids())
-        and (public.is_business_owner(p_business_id)
-             or coalesce(public.can_manage_staff_as(lower(btrim(coalesce(auth.email(), ''))), p_business_id), false))))
-$$;
-revoke all on function public.can_manage_roles(uuid) from public, anon;
-grant execute on function public.can_manage_roles(uuid) to authenticated, service_role;
-
-create or replace function public.guard_roles_write() returns trigger
-language plpgsql set search_path = public, pg_temp as $$
-begin
-  -- Functions running as their owner (and the service role) check their callers themselves.
-  if current_user not in ('authenticated', 'anon') then
-    return case when tg_op = 'DELETE' then old else new end;
-  end if;
-  if tg_op = 'UPDATE' and new.business_id is distinct from old.business_id then
-    raise exception 'ROLE_WRITE_FORBIDDEN: A role cannot be moved to another business.' using errcode = '42501';
-  end if;
-  if public.can_manage_roles(case when tg_op = 'DELETE' then old.business_id else new.business_id end) then
-    return case when tg_op = 'DELETE' then old else new end;
-  end if;
-  raise exception 'ROLE_WRITE_FORBIDDEN: Only the Owner or a staff manager can change roles and permissions.'
-    using errcode = '42501';
-end $$;
-revoke all on function public.guard_roles_write() from public, anon, authenticated;
-
-drop trigger if exists guard_roles_write on public.roles;
-create trigger guard_roles_write before insert or update or delete on public.roles
-  for each row execute function public.guard_roles_write();

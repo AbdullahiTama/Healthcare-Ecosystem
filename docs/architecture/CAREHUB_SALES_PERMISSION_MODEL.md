@@ -5,7 +5,7 @@ wants to let chosen staff process refunds, edit sales or delete sales, each on
 its own, without handing over the business.
 
 Migration: `supabase/migrations/carehub_20270318_sales_correction_permissions.sql`
-(**NOT APPLIED**, needs the owner's go-ahead). `refund_sale` itself is replaced in
+(**applied 2026-12-16**, version `20261216145205`; live probe in the migration header). `refund_sale` itself is replaced in
 `carehub_20270319_refund_return_conditions.sql` (see
 [CAREHUB_REFUND_ACCOUNTING.md](CAREHUB_REFUND_ACCOUNTING.md)).
 Builds on [Sales-Corrections.md](Sales-Corrections.md) (Owner-only corrections,
@@ -48,27 +48,29 @@ security.
 The keys did not exist, so no role carries them. Existing staff keep exactly
 the access they had (none of the three) until the Owner switches them on.
 
-## Closing the role self-grant hole
+## Who may hand out the switches: the live roles guard
 
-Before this migration the `roles` table had a single policy, *roles of own
-business* `FOR ALL`, so any member could `PATCH` their own role's JSON through
-the API and grant themselves any switch the database honours
-(`canEditPurchases`, `canViewCostPrice`, …). Adding database-enforced refund /
-edit / delete switches on top of that would have been theatre.
+Database-enforced role switches are only as strong as the guard on the `roles`
+table. Its RLS policy (*roles of own business*, `FOR ALL`) lets every member
+write, but production also has a trigger, **`guard_role_writes`**, that is not in
+this repository (found and captured 2026-12-16, before applying). For any request
+made as an API role it:
 
-`guard_roles_write` (BEFORE INSERT / UPDATE / DELETE on `roles`, for requests made
-as an API role) now allows the write only for:
+* refuses the write unless the caller may manage staff at that business
+  (`can_manage_staff_as`: the owner, an owner of a parent business, a platform
+  admin, or active staff whose role grants "Manage staff");
+* lets only owner-level people grant "Manage staff" or change a role that has it;
+* refuses moving a role to another business, and reserves the name "Owner".
 
-* a platform admin;
-* the Owner (`is_business_owner`);
-* a person who may manage staff at that business (`can_manage_staff_as`).
+So a cashier cannot grant themselves "Process refunds" (checked live, rolled
+back). This feature relies on that guard and does not change it. An earlier
+draft of the migration added a second, weaker guard (`guard_roles_write`); it was
+removed before applying because the live one already covers it.
 
-It asks `can_manage_roles(business)` (definer, answers only for the caller). The
-trigger function is `SECURITY INVOKER` (it must see the API role) and not
-executable by API roles. Creating a location still copies the parent's roles as
-its owner, which passes. **Dependency:** `can_manage_staff_as(text, uuid)` is a
-live helper (C21) whose definition is not in this repository; the PGlite test
-stubs it.
+**Follow-up:** `guard_role_writes`, `can_manage_staff_as` and
+`is_staff_owner_level` exist only live. Their definitions should be brought into
+the repository as a migration that changes nothing (recorded as A121 in
+`planning/CODE_AUDIT.md`).
 
 ## Audit trail
 
@@ -89,29 +91,28 @@ Deletion stays a soft delete.
 
 ## Tests
 
-* `scripts/db-tests/salesPermissions.pglite.mjs` — 66 checks on real Postgres:
+* `scripts/db-tests/salesPermissions.pglite.mjs` — 65 checks on real Postgres:
   the table above for each action (platform admin refused), each action
   refused / accepted per switch, price change refused without "Edit prices",
-  audit actor fields, the roles guard (plain staff refused and the role
-  unchanged; staff manager, Owner and Owner-role staff accepted; another
-  business does not see the role; definer functions not blocked; API roles
-  cannot execute the trigger function), no grants to existing roles. The
-  platform-admin write path of the guard is not exercised (no admin fixture).
+  audit actor fields, no grants to existing roles, and the role switches under
+  the live `guard_role_writes` (its definition is installed in the test as
+  captured from production): a cashier cannot grant, create or delete; a staff
+  manager can give "Process refunds" but not "Manage staff"; the Owner can;
+  another business does not see the role; the migration adds no roles trigger.
+* Live probe after applying (rolled back): see the migration header.
 * `apps/carehub/src/lib/permissions.saleCorrections.test.js` — 7 tests: Owner, each switch alone, only a real `true`, no derivation from neighbouring switches, preset roles get none.
 * Sales report / Reports component suites — buttons per permission.
 
 ## Security implications
 
 * The only widening is deliberate delegation by the Owner (or a staff manager).
-* The roles guard **narrows** writes that were previously open to every member.
-  A screen or script that let ordinary staff edit roles would now be refused —
-  none exists in the app (the role editor is shown only to staff managers).
+* Who may hand out the switches is decided by the live `guard_role_writes`,
+  unchanged by this migration.
 * Definer functions keep membership checks first ("Sale not found" for anyone
   else, so existence does not leak), pinned `search_path`, and
   `REVOKE … FROM public, anon` / `GRANT EXECUTE … TO authenticated`.
 
 ## Rollback
 
-See the migration header: drop the trigger and `can_manage_roles`, re-run the
-Owner-only `edit_sale` / `delete_sale` from `carehub_20261216`, drop
+See the migration header: re-run the Owner-only `edit_sale` / `delete_sale` from `carehub_20261216`, drop
 `can_correct_sales` after `carehub_20270319` is rolled back.

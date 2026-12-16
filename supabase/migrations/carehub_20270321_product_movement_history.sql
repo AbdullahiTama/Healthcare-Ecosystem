@@ -7,9 +7,11 @@
 -- Docs:  docs/architecture/CAREHUB_PRODUCT_MOVEMENT_HISTORY.md
 -- Tests: scripts/db-tests/productMovementHistory.pglite.mjs (PGlite)
 --
--- Status: NOT APPLIED. Needs the owner's go-ahead. Independent of carehub_20270318-20 except that, once
--- carehub_20270319 is applied, damaged / expired returns are counted from sale_return_lines (the summary reads that
--- table only if it exists).
+-- Status: APPLIED 2026-12-16 (version 20261216150533), owner's go-ahead. Live probe (rolled back): an Owner's direct
+-- stock edit 320 -> 319 wrote one adjustment / direct_edit movement (qty -1, before 320, after 319); the helper refused
+-- outside a trigger; get_product_movements paged 50 of 100 with total = the ledger, no emails, cost visible to the
+-- Owner and hidden from a cashier without "See cost prices"; a stranger: "Product not found". Damaged / expired returns
+-- are counted from sale_return_lines (carehub_20270319).
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY

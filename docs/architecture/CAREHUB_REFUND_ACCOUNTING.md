@@ -3,7 +3,7 @@
 Business feedback 2026-12 (Al-Jazeera Pharmacy and Cosmetics), item 3.
 
 Migration: `supabase/migrations/carehub_20270319_refund_return_conditions.sql`
-(**NOT APPLIED**; apply after `carehub_20270318`, needs `sale_costs` from
+(**applied 2026-12-16**, version `20261216145515`, after `carehub_20270318`; needs `sale_costs` from
 `carehub_20270226`). App: `modules/pos/refundReturns.js`,
 `modules/pos/SaleDetailModal.jsx`, `modules/reports/profit.js`,
 `modules/reports/Reports.jsx`. Builds on
@@ -50,6 +50,8 @@ Every existing refund restock (`stock_movements` `return_restock` with source
 the refund's staff and time, the sale's recorded cost when there is one, and
 `refund_amount = NULL` (how the money was split across items was never
 recorded). A refund that moved no stock gets **no** line. Nothing is invented.
+Live on 2026-12-16: 6 lines backfilled, one per existing refund restock, all with
+the cost recorded when sold.
 
 ## `refund_sale`
 

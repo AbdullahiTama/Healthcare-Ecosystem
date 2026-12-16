@@ -1,7 +1,8 @@
 // Sales corrections become three independent permissions (carehub_20270318_sales_correction_permissions):
 // "Process refunds", "Edit sales", "Delete sales" are checked in the database, independent of report / finance
-// switches; the Owner keeps full authority; nobody gains a permission when the migration is applied; and only the
-// Owner or a staff manager may change a role's switches. See _harness.mjs for scope and limits.
+// switches; the Owner keeps full authority; nobody gains a permission when the migration is applied; and, through the
+// LIVE roles guard (guard_role_writes, not in the repository, captured from production 2026-12-16 and installed below),
+// only people who may manage staff can change a role's switches. See _harness.mjs for scope and limits.
 //   node scripts/db-tests/salesPermissions.pglite.mjs
 import { ok, expectError, finish, as, sup, db, applyMigrations, USERS } from './_harness.mjs'
 import { S, prodA, prodB, line, enc, mk, sale, audits } from './_salesFixture.mjs'
@@ -40,6 +41,41 @@ await db.exec(`
     SELECT public.is_staff_owner_level(p_email, p_business_id)
         OR EXISTS (SELECT 1 FROM public.staff s WHERE s.business_id = p_business_id AND lower(s.email) = lower(trim(p_email))
                      AND s.status = 'active' AND public.role_grants_staff_management(s.business_id, s.role)) $$;
+  -- Live trigger on roles (guard_role_writes), captured from production on 2026-12-16; not in the repository.
+  CREATE OR REPLACE FUNCTION public.guard_role_writes() RETURNS trigger LANGUAGE plpgsql AS $$
+  declare
+    v_actor text := lower(coalesce(auth.email(), ''));
+    v_biz uuid := coalesce(new.business_id, old.business_id);
+    v_owner_level boolean;
+  begin
+    if current_user not in ('authenticated', 'anon') then
+      if tg_op = 'DELETE' then return old; end if;
+      return new;
+    end if;
+    if not public.can_manage_staff_as(v_actor, v_biz) then
+      raise exception 'You do not have permission to manage roles for this business.' using errcode = '42501';
+    end if;
+    v_owner_level := public.is_staff_owner_level(v_actor, v_biz);
+    if tg_op in ('UPDATE', 'DELETE') then
+      if tg_op = 'UPDATE' and new.business_id is distinct from old.business_id then
+        raise exception 'A role cannot be moved to another business.' using errcode = '42501';
+      end if;
+      if not v_owner_level and (old.permissions ->> 'canManageStaff') = 'true' then
+        raise exception 'Only the business owner can change a role that manages staff.' using errcode = '42501';
+      end if;
+    end if;
+    if tg_op = 'DELETE' then
+      return old;
+    end if;
+    if lower(trim(coalesce(new.name, ''))) in ('', 'owner') then
+      raise exception '"Owner" is reserved for the business account — pick a different role name.' using errcode = '42501';
+    end if;
+    if not v_owner_level and (new.permissions ->> 'canManageStaff') = 'true' then
+      raise exception 'Only the business owner can grant "Manage staff".' using errcode = '42501';
+    end if;
+    return new;
+  end $$;
+  CREATE TRIGGER guard_role_writes BEFORE INSERT OR DELETE OR UPDATE ON public.roles FOR EACH ROW EXECUTE FUNCTION public.guard_role_writes();
 `)
 await sup(`update products set price = 100, wholesale_price = 90 where id = $1`, [prodA])
 await sup(`update products set price = 250 where id = $1`, [prodB])
@@ -131,30 +167,26 @@ ok('with "Delete sales" the cashier deletes: a soft delete, row kept', d1row && 
 ok('the deletion is audited with the staff member', da && da.actor_type === 'staff' && da.metadata.staff_name === 'Rep One', JSON.stringify(da))
 await expectError('a deleted sale cannot be deleted again', () => deleteSale('repA1', d1), 'Only a completed sale')
 
-// ---- roles: only the Owner or a staff manager may change switches --------------------------------
+// ---- roles: the live guard decides who may hand out the switches (this migration does not touch it) ----------
 const roleRow = () => sup(`select permissions from roles where id = $1`, [salesRepRole]).then((r) => r.rows[0].permissions)
+const NO_ROLES = 'You do not have permission to manage roles'
 await expectError('a cashier cannot grant their own role "Process refunds"',
-  () => as('repA1', `update roles set permissions = permissions || '{"canProcessRefunds": true}' where id = $1`, [salesRepRole]), 'ROLE_WRITE_FORBIDDEN')
+  () => as('repA1', `update roles set permissions = permissions || '{"canProcessRefunds": true}' where id = $1`, [salesRepRole]), NO_ROLES)
 ok('...and the role is unchanged', (await roleRow()).canProcessRefunds !== true)
-await expectError('a cashier cannot create a role', () => as('repA1', `insert into roles (business_id, name, permissions) values ($1, 'Boss', '{"canDeleteSales": true}')`, [S.A]), 'ROLE_WRITE_FORBIDDEN')
-await expectError('a cashier cannot delete a role', () => as('repA1', `delete from roles where id = $1`, [mgrRole]), 'ROLE_WRITE_FORBIDDEN')
+await expectError('a cashier cannot create a role', () => as('repA1', `insert into roles (business_id, name, permissions) values ($1, 'Boss', '{"canDeleteSales": true}')`, [S.A]), NO_ROLES)
+await expectError('a cashier cannot delete a role', () => as('repA1', `delete from roles where id = $1`, [mgrRole]), NO_ROLES)
 await as('mgrA', `update roles set permissions = permissions || '{"canProcessRefunds": true}' where id = $1`, [salesRepRole])
-ok('a staff manager ("Manage staff") can change a role', (await roleRow()).canProcessRefunds === true)
+ok('a staff manager ("Manage staff") can give a role "Process refunds"', (await roleRow()).canProcessRefunds === true)
+await expectError('a staff manager cannot grant "Manage staff"',
+  () => as('mgrA', `update roles set permissions = permissions || '{"canManageStaff": true}' where id = $1`, [salesRepRole]), 'Only the business owner')
 await as('a', `update roles set permissions = permissions || '{"canProcessRefunds": false}' where id = $1`, [salesRepRole])
 ok('the owner can change a role', (await roleRow()).canProcessRefunds === false)
-await as('repA2', `update roles set permissions = permissions || '{"canProcessRefunds": true}' where id = $1`, [salesRepRole])
-ok('an Owner-role staff member can change a role', (await roleRow()).canProcessRefunds === true)
-await expectError('a role cannot be moved to another business', () => as('a', `update roles set business_id = $2 where id = $1`, [salesRepRole, S.B]), 'ROLE_WRITE_FORBIDDEN')
+await expectError('a role cannot be moved to another business', () => as('a', `update roles set business_id = $2 where id = $1`, [salesRepRole, S.B]))
+ok('...and it stays in its business', (await sup(`select business_id from roles where id = $1`, [salesRepRole])).rows[0].business_id === S.A)
 const other = await as('b', `update roles set permissions = '{}' where id = $1 returning id`, [salesRepRole])
-ok('another business\'s owner does not even see the role', other.rows.length === 0 && (await roleRow()).canProcessRefunds === true)
-ok('can_manage_roles answers for the caller only',
-  (await as('a', `select public.can_manage_roles($1) c`, [S.A])).rows[0].c === true
-  && (await as('repA1', `select public.can_manage_roles($1) c`, [S.A])).rows[0].c === false
-  && (await as('b', `select public.can_manage_roles($1) c`, [S.A])).rows[0].c === false)
-await sup(`update roles set permissions = permissions || '{"x": 1}' where id = $1`, [salesRepRole])
-ok('functions running as their owner are not blocked by the guard', (await roleRow()).x === 1)
-ok('API roles cannot execute the trigger function directly',
-  (await sup(`select has_function_privilege('authenticated', 'public.guard_roles_write()', 'execute') p`)).rows[0].p === false)
+ok('another business\'s owner does not even see the role', other.rows.length === 0 && (await roleRow()).canProcessRefunds === false)
+ok('this migration adds no roles trigger of its own (only the live guard is there)',
+  (await sup(`select string_agg(tgname::text, ',') t from pg_trigger where tgrelid = 'public.roles'::regclass and not tgisinternal`)).rows[0].t === 'guard_role_writes')
 
 void USERS
 finish()

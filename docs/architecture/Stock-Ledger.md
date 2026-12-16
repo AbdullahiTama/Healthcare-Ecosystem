@@ -1,6 +1,6 @@
 # The stock ledger (live, not yet in the repository)
 
-> **Update 2026-12-16 (not yet live):** a per-product movement history reads this ledger (`get_product_movements`, `get_product_movement_summary`), and direct edits of `products.stock` are now journaled as `adjustment` / `direct_edit`. See [CAREHUB_PRODUCT_MOVEMENT_HISTORY.md](CAREHUB_PRODUCT_MOVEMENT_HISTORY.md).
+> **Update 2026-12-16 (live, migrations applied 2026-12-16):** a per-product movement history reads this ledger (`get_product_movements`, `get_product_movement_summary`), and direct edits of `products.stock` are now journaled as `adjustment` / `direct_edit`. See [CAREHUB_PRODUCT_MOVEMENT_HISTORY.md](CAREHUB_PRODUCT_MOVEMENT_HISTORY.md).
 
 Captured 2026-10-30.
 

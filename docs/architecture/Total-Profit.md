@@ -1,6 +1,6 @@
 # Total Profit
 
-> **Update 2026-12-16 (not yet live):** returns now carry a condition. Saleable returns take their historical cost off the cost of sales; damaged or expired returns keep it (shown as written off); a refund with no return reduces revenue only. See [CAREHUB_REFUND_ACCOUNTING.md](CAREHUB_REFUND_ACCOUNTING.md). Report periods gained day, year and custom range: [CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md](CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md).
+> **Update 2026-12-16 (live, migrations applied 2026-12-16):** returns now carry a condition. Saleable returns take their historical cost off the cost of sales; damaged or expired returns keep it (shown as written off); a refund with no return reduces revenue only. See [CAREHUB_REFUND_ACCOUNTING.md](CAREHUB_REFUND_ACCOUNTING.md). Report periods gained day, year and custom range: [CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md](CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md).
 
 Owner review 2026-12-01, item 5: Total Profit in Financial Reports must be the profit actually made from sales,
 Σ[(selling price − cost price) × quantity sold], after discounts, returns and refunds, for the report's period. Total

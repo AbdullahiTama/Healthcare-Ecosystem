@@ -1,6 +1,6 @@
 # Debt Accounts, Supplier Summary, Credit Accounts and POS Stock Limits
 
-> **Update 2026-12-16 (not yet live):** Receivables has a *By customer* view (one row per customer profile, never merged by name) with a profile and one payment applied across chosen transactions (`record_account_payment`). See [CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md](CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md).
+> **Update 2026-12-16 (live, migrations applied 2026-12-16):** Receivables has a *By customer* view (one row per customer profile, never merged by name) with a profile and one payment applied across chosen transactions (`record_account_payment`). See [CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md](CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md).
 
 Four changes made together (2026-11-14) because three of them share one database migration and one rule: every
 summary is built from the underlying records and must add up to them.

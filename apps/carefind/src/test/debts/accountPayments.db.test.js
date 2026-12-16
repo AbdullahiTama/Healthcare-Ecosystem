@@ -227,4 +227,28 @@ describe('record_account_payment — payables', () => {
     expect(mine.length).toBeGreaterThan(0)
     expect(mine.every((p) => p.chosen_items === false)).toBe(true)
   })
+  // carehub_20270120 (applied live in place): a manual "we owe" debt linked to a customer is that customer's opening
+  // balance, never a supplier's record, even when the customer's name matches a supplier's.
+  it('a customer\'s opening balance named like a supplier is not a supplier record and cannot be paid as one', async () => {
+    const id = '00000000-0000-4000-8000-0000000000f1'
+    const summary = `select supply_count::int n, supplied_total::numeric t from get_supplier_accounts('${BIZ}') where supplier_key = 'emzor ltd'`
+    await db.exec('begin')
+    try {
+      await db.query('select set_config($1,$2,true)', ['request.jwt.claims', JSON.stringify({ sub: UID[OWNER], email: OWNER, role: 'authenticated' })])
+      await db.exec('set local role authenticated')
+      const before = (await db.query(summary)).rows
+      await db.exec('reset role')
+      await db.exec(`insert into debts (id, business_id, direction, party_name, amount, amount_paid, balance, status, description, source, source_ref, client_id, created_at)
+        values ('${id}', '${BIZ}', 'we_owe', 'Emzor Ltd', 700, 0, 700, 'pending', 'Opening balance', 'manual', 'opening_balance', '${C(2)}', '2026-03-08')`)
+      await db.exec('set local role authenticated')
+      expect(before.length).toBe(1)
+      expect((await db.query(summary)).rows).toEqual(before)
+      const act = (await db.query(`select get_supplier_activity('${BIZ}', 'emzor ltd') a`)).rows[0].a
+      expect(act.supplies.some((s) => s.id === id)).toBe(false)
+      await expect(db.query(pay({ direction: 'payable', key: 'emzor ltd', allocations: [{ id, amount: 100 }], requestKey: 'req-open-0001' })))
+        .rejects.toThrow(/does not belong to this supplier/)
+    } finally {
+      await db.exec('rollback')
+    }
+  })
 })

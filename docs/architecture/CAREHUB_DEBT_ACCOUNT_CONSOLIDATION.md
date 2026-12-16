@@ -6,7 +6,7 @@ every transaction and payment, and **one payment applied to the transactions
 the person chooses**.
 
 Migration: `supabase/migrations/carehub_20270320_account_payments.sql`
-(**NOT APPLIED**; independent of 20270318/19). Builds on
+(**applied 2026-12-16**, version `20261216150225`; live probe in the migration header). Builds on
 [Debt-Accounts-and-POS-Stock-Limits.md](Debt-Accounts-and-POS-Stock-Limits.md),
 [Partial-Payments.md](Partial-Payments.md) and
 [Supplier-Directory.md](Supplier-Directory.md) (supplier accounts,
@@ -94,6 +94,10 @@ misstate the day's cash; the form narrows the choice automatically.
 
 The existing supplier accounts gain:
 
+* a manual "we owe" record linked to a customer (a client opening balance) is
+  never a supplier's record, in the list, the profile or a payment
+  (`client_id IS NULL`, carehub_20270120's rule, which was applied live in place
+  and so was missing from the 20270117 file; found before applying and kept);
 * **Last paid** in the list (`get_supplier_accounts.last_payment_at`);
 * in the profile, each purchase can **Show products**: product, quantity, unit
   cost, line total (`get_supplier_activity` returns `items`);

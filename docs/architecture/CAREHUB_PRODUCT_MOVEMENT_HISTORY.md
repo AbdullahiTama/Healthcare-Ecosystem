@@ -4,7 +4,7 @@ Business feedback 2026-12 (Al-Jazeera Pharmacy and Cosmetics), item 5:
 Stock Management ▸ Inventory ▸ product ▸ **History**.
 
 Migration: `supabase/migrations/carehub_20270321_product_movement_history.sql`
-(**NOT APPLIED**). App: `modules/inventory/components/ProductMovementHistory.jsx`
+(**applied 2026-12-16**, version `20261216150533`; live probe in the migration header). App: `modules/inventory/components/ProductMovementHistory.jsx`
 (lazy-loaded from `Inventory.jsx`), `modules/inventory/movementHistory.js`,
 `modules/inventory/repositories/index.js` (`getMovements`,
 `getMovementSummary`). Builds on [Stock-Ledger.md](Stock-Ledger.md).
