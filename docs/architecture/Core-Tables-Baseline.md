@@ -59,8 +59,7 @@ tables were made (the file was written 2026-12-16).
   `carehub_20260808` and `carehub_20260813`. Nothing to add.
 * **Weaknesses are recorded, not repaired:** `anon` holds every table privilege, TRUNCATE included, on `staff` and
   `roles` (and DELETE, UPDATE, TRUNCATE on `businesses`). PostgREST cannot issue TRUNCATE and RLS blocks the rest, so
-  this is defence in depth, but it should be narrowed in its own migration, as `carehub_20270124` did for the hospital
-  tables.
+  this is defence in depth. It is narrowed in its own migration: see *Anonymous access* below.
 * **A full rebuild from an empty database.** The plaintext `password` columns that `carehub_20260813` drops are not
   recreated (their type is no longer recorded, so they are not invented), and the rest of the pre-migration schema
   (`sql/phase2_rls_pilot.sql`, other dashboard-made tables) is out of scope.
@@ -112,6 +111,41 @@ Still only in production after this: `create_staff_invitation` (C21; executable 
 `accept_staff_invitation` and `mint_confirmed_auth_user` are in later migrations, but their bodies have not been
 compared with production.
 
+## Anonymous access (`carehub_20270324_core_tables_anon_grants`)
+
+Supabase's default privileges gave the `anon` role everything on new tables. Production on 2026-12-16:
+
+| Table | anon before | anon after |
+|---|---|---|
+| `staff` | SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN | nothing |
+| `roles` | the same | nothing |
+| `businesses` | UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN, plus column SELECT on 42 public columns | column SELECT on the same 42 columns only |
+
+`authenticated`, `service_role` and `postgres` are not touched. Nothing else changes: no policy, function or trigger.
+
+**Why it is safe to remove.** It is defence in depth: PostgREST issues no TRUNCATE or LOCK, and the policies refuse anon's
+writes. Row-level security does not cover TRUNCATE, though, and `roles` has no foreign key or TRUNCATE trigger to
+stop it, so the table privileges are the only barrier if anon ever reaches SQL by another path. Nothing anonymous
+uses them (checked 2026-12-16):
+
+* CareFind reads `businesses` as anon through its public columns. The definer view `carefind_products` and the
+  function `search_carefind_products` use only those. The columns are kept.
+* No anonymous code reads `staff` or `roles`. `staff_directory` reads `staff` with the caller's rights and already
+  fails for anon ("permission denied for function is_platform_admin", from the `staff` policy). CareFind queries it
+  only for a signed-in user (`ClaimStaffPosition`). After the change it fails for anon with "permission denied for
+  table staff" instead. The `staff_claims` policies are in the same position.
+* Server code that reads `staff` (`api/_handlers/auth-email.js`) uses the service role.
+* Foreign-key checks run with the table owner's rights, so anon never needs REFERENCES.
+
+**Why SELECT on `businesses` is not revoked:** in PostgreSQL, revoking a table privilege also revokes it from every
+column, which would take away the column grants CareFind needs. The migration ends with a postcondition. It fails,
+and with it the whole file, unless anon is left with no table privilege on any of the three tables, no column
+privilege on `staff` or `roles`, no column privilege but SELECT on `businesses`, and still SELECT on the listed
+business columns.
+
+**Not done here:** `authenticated` (every signed-in user, CareFind patients included) also holds TRUNCATE,
+REFERENCES, TRIGGER and MAINTAIN on the three tables. Narrowing that needs its own check of signed-in flows (A128).
+
 ## Tests
 
 `scripts/db-tests/coreTablesBaseline.pglite.mjs` runs on its own PGlite database (203 checks):
@@ -133,6 +167,15 @@ compared with production.
 The expected values were compared again with production after writing the test: 77 columns, 9 constraints,
 11 indexes, 0 differences. Mutation checks: changing a default, dropping `NOT VALID`, copying a migration's column into
 the baseline, or dropping FORCE on `staff` each fail the test.
+
+`scripts/db-tests/coreTablesAnonGrants.pglite.mjs` (52 checks) starts from production's privileges and the real
+chain for the access rules. It shows the anon role can TRUNCATE `roles` and LOCK `staff` before the migration. After
+it, anon holds no table privilege, and every column ACL of `businesses` and every privilege of the other roles is
+unchanged. The public business listing still works for anon and hidden columns stay hidden. `staff_directory` still
+fails for anon and works for staff. Owners and staff keep their reads and writes. The file re-runs cleanly. When anon
+holds SELECT on the whole `businesses` table, the postcondition refuses and nothing changes. Mutation checks: leaving
+out MAINTAIN, leaving out `roles`, revoking SELECT on `businesses`, or dropping the postcondition along with most of
+the REVOKE each fail the test.
 
 The shared harness (`scripts/db-tests/_harness.mjs`) still creates its own simplified `businesses` and `staff`.
 Moving it onto this baseline is possible but would touch all 30 database scripts; it is left as a follow-up.
