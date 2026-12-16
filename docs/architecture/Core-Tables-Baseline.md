@@ -143,6 +143,11 @@ and with it the whole file, unless anon is left with no table privilege on any o
 privilege on `staff` or `roles`, no column privilege but SELECT on `businesses`, and still SELECT on the listed
 business columns.
 
+**Applied** 2026-12-16 as version 20261216215621. Probe: the three tables' ACLs lost only their anon entries. The
+column ACLs and policies were identical before and after (md5 per table), and `businesses` still has 42 columns
+readable by anon. As anon, in a rolled-back transaction, the public business listing reads, while `roles`, `staff`
+and a hidden business column are refused.
+
 **Not done here:** `authenticated` (every signed-in user, CareFind patients included) also holds TRUNCATE,
 REFERENCES, TRIGGER and MAINTAIN on the three tables. Narrowing that needs its own check of signed-in flows (A128).
 

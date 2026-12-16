@@ -6,7 +6,10 @@
 -- Docs:  docs/architecture/Core-Tables-Baseline.md ("Anonymous access")
 -- Tests: scripts/db-tests/coreTablesAnonGrants.pglite.mjs (PGlite)
 --
--- Status: NOT YET APPLIED.
+-- Status: APPLIED 2026-12-16 (version 20261216215621), owner's go-ahead. Probe: the three tables' ACLs lost only their
+-- anon entries (postgres, authenticated, service_role identical); column ACLs (md5 per table) and policies (md5)
+-- identical before and after; businesses still has 42 columns with anon=r. As anon, in a rolled-back transaction:
+-- the public business listing reads; roles, staff and a hidden business column are refused ("permission denied").
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY (production read 2026-12-16)
