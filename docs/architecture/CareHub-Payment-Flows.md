@@ -46,7 +46,7 @@ Card money stays in kobo end to end; CareCoin money (Phase 05) is a different cu
 ## 5. Still true (deliberately not in this phase)
 
 * **Referral commission** moved into the database in Phase 07: created inside `renew_business_plan`, atomically with the payment, with an atomic first-payment determination (see `Commission-Engine.md`).
-* **Affiliate commission** (carehub_20270325, not applied yet) is a second step inside the same `renew_business_plan` call, and confirmed manual bank transfers reach `renew_business_plan` too (carehub_20270326). See [Referral-Attribution-and-Payment-Settlement.md](Referral-Attribution-and-Payment-Settlement.md).
+* **Affiliate commission** (carehub_20270401, not applied yet) is a second step inside the same `renew_business_plan` call, and confirmed manual bank transfers reach `renew_business_plan` too (carehub_20270402). See [Referral-Attribution-and-Payment-Settlement.md](Referral-Attribution-and-Payment-Settlement.md).
 * **Business withdrawals** (`initiate-business-withdrawal`), the `ilike` owner matching in `verifyBusiness` (F-09) and the missing PIN/limits (F-08) are **Phase 08**.
 * **Refunds** for `needs_refund` payments and the business-wallet refund gaps are **Phase 09**.
 * `callback_url` is still client-supplied (F-27, low).

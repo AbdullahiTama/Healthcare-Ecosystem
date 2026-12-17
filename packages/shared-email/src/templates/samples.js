@@ -42,6 +42,7 @@ export const SAMPLES = {
   support_resolved: { reference: 'SUP-2026-000042', subject: 'Paystack charged me twice' },
   support_team_alert: { reference: 'SUP-2026-000042', category: 'payments', event: 'New request' },
   affiliate_setup: { setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate' },
+  support_setup: { setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=support-desk' },
 }
 
 export const TEMPLATE_META = [
@@ -83,6 +84,7 @@ export const TEMPLATE_META = [
   { key: 'finance_alert', label: 'Finance Alert (admin)', app: 'CareFind', icon: '🚨', desc: 'Critical money-check findings, sent to the platform administrators.' },
   { key: 'wallet_needs_attention', label: 'Wallet Needs Attention', app: 'CareFind', icon: '🧾', desc: 'Untraceable CareCoin credits are held from withdrawal; user notified.' },
   { key: 'affiliate_setup', label: 'Affiliate Sign-up', app: 'CareHub', icon: '🔗', desc: 'Verify email and choose a password before applying to the affiliate programme.' },
+  { key: 'support_setup', label: 'Support Team Invitation', app: 'CareHub', icon: '🎧', desc: 'Verify email and choose a password to use the support desk.' },
   { key: 'support_request_received', label: 'Support Request Received', app: 'CareHub', icon: '💬', desc: 'Acknowledges a new support conversation with its reference.' },
   { key: 'support_reply', label: 'Support Reply', app: 'CareHub', icon: '💬', desc: 'Support replied; the message itself stays in CareHub.' },
   { key: 'support_resolved', label: 'Support Resolved', app: 'CareHub', icon: '✅', desc: 'A support conversation was marked resolved.' },

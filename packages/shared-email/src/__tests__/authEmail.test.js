@@ -159,6 +159,22 @@ describe('sendAuthEmail affiliate_setup', () => {
   })
 })
 
+describe('sendAuthEmail support_setup', () => {
+  it('mints a recovery link to the support desk with no caller text', async () => {
+    generateLink.mockResolvedValue(linkResponse)
+    const result = await sendAuthEmail({
+      action: 'support_setup', email: 'New.Agent@Example.com', fullName: 'Ignored',
+      redirectTo: 'https://carefindhub.com/reset-password?welcome=1&portal=support-desk', app: 'carehub',
+    })
+    expect(result).toEqual({ ok: true, sent: true })
+    expect(generateLink).toHaveBeenCalledWith({ type: 'recovery', email: 'new.agent@example.com', options: { redirectTo: 'https://carefindhub.com/reset-password?welcome=1&portal=support-desk' } })
+    const row = enqueue.mock.calls[0][0]
+    expect(row.templateKey).toBe('support_setup')
+    expect(row.payload).toEqual({ setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=support-desk&token_hash=hash-abc&type=recovery' })
+    expect(row.subject).toBe('CareHub: set up your support desk account')
+  })
+})
+
 describe('sendAuthEmail password reset', () => {
   it('mints a recovery link server-side and enqueues it with the branded sender', async () => {
     generateLink.mockResolvedValue(linkResponse)

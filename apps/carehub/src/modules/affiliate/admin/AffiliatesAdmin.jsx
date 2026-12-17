@@ -1,6 +1,6 @@
 // Admin console › Affiliates (platform admins with the "Affiliates" permission).
 //
-// Everything here calls an admin_affiliate_* database function (carehub_20270325). Each one checks
+// Everything here calls an admin_affiliate_* database function (carehub_20270401). Each one checks
 // is_platform_admin(), validates its input, writes the affiliate event log and admin_audit_log, and is the only
 // place statuses, rates, commissions and payouts change. Amounts are shown exactly as the database stored them.
 import { useCallback, useEffect, useMemo, useState } from 'react'

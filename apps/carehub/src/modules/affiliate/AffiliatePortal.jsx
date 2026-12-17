@@ -1,4 +1,4 @@
-// /affiliate: the CareHub affiliate programme portal (carehub_20270325).
+// /affiliate: the CareHub affiliate programme portal (carehub_20270401).
 //
 // One page, driven by who is looking:
 //   * signed out: sign in, or join (POST /api/affiliate-signup e-mails a verify-and-choose-a-password link);
@@ -123,7 +123,7 @@ function SignedOut() {
             <TealBtn type='submit' disabled={busy} style={{ width: '100%', marginTop: 16 }}>
               {busy ? 'Please wait…' : mode === 'join' ? 'Send my verification link' : 'Sign in'}
             </TealBtn>
-            {mode === 'signin' && <div style={{ marginTop: 12, fontSize: 13 }}><Link to='/forgot-password'>Forgot your password?</Link></div>}
+            {mode === 'signin' && <div style={{ marginTop: 12, fontSize: 13 }}><Link to='/forgot-password?portal=affiliate'>Forgot your password?</Link></div>}
           </form>
         )}
       </Card>

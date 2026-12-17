@@ -1,6 +1,6 @@
 # Customer Support System
 
-Status: implemented in the repository; migration `carehub_20270327_customer_support.sql` is **not applied to
+Status: implemented in the repository; migration `carehub_20270403_customer_support.sql` is **not applied to
 production**. Permissions: [../security/Affiliate-and-Support-Permissions.md](../security/Affiliate-and-Support-Permissions.md).
 
 ## 1. Decision
@@ -23,7 +23,7 @@ anyone is working. CareHub does **not** claim 24/7 human availability, live chat
 The acknowledgement after sending shows the reference and says the team will reply in the conversation, with an
 e-mail and an in-app notification when they do.
 
-## 3. Data model (`carehub_20270327`)
+## 3. Data model (`carehub_20270403`)
 
 | Table | Purpose |
 |---|---|
@@ -71,6 +71,26 @@ Every change writes a `support_events` row with the actor, the previous and the 
   workload per agent, daily volume.
 * Team & settings (support admins): grant/revoke roles (granting is platform-admin only), categories, working hours,
   response target, team mailbox.
+
+**Staff accounts and sign-in.** A support role belongs to a CareHub auth account; nobody signs up for one. A
+platform admin adds a person in Team › "Add or change a support role" (e-mail, display name, role), which posts to
+`POST /api/support-staff-invite`:
+
+1. The handler checks the bearer token is a platform admin with a confirmed e-mail (`requirePlatformAdmin`).
+2. When no account uses the address, it creates an **unconfirmed** auth user with no password
+   (`signup_source: support_invite`).
+3. It calls `support_invite_staff` (service role only), which re-checks that the actor is a platform admin, refuses
+   their own address, and records the role with an `admin_audit_log` entry (`support.staff`).
+4. When the account is not confirmed yet, it sends the CareHub-branded `support_setup` e-mail through `sendAuthEmail`
+   (a recovery link, 5 an hour per address). The link opens `/reset-password?welcome=1&portal=support-desk`;
+   choosing a password confirms the address and returns the person to `/support-desk`.
+
+Already-confirmed users get the role at once and no e-mail. The role exists from step 3, but the person cannot sign
+in, so cannot act, until they set a password. Deactivating someone puts their open conversations back in the
+unassigned queue. `/support-desk` has its own sign-in and a "Forgot your password?" link
+(`/forgot-password?portal=support-desk`); the portal is carried through the reset e-mail so the person returns to
+the desk, not the business login. `portal` is checked against a fixed list (`src/lib/authPortal.js`); any other
+value falls back to `/login`.
 
 ## 6. Notifications
 

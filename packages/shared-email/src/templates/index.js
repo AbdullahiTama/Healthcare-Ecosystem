@@ -37,6 +37,7 @@ const HUB_TEMPLATE_MAP = {
   supportResolved: 'support_resolved',
   supportTeamAlert: 'support_team_alert',
   affiliateSetup: 'affiliate_setup',
+  supportSetup: 'support_setup',
 }
 
 const FIND_TEMPLATE_MAP = {

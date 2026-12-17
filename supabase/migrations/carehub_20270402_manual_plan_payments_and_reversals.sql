@@ -1,6 +1,6 @@
--- carehub_20270326_manual_plan_payments_and_reversals
+-- carehub_20270402_manual_plan_payments_and_reversals
 --
--- Status: NOT APPLIED. Needs carehub_20270325_affiliate_programme.
+-- Status: NOT APPLIED. Needs carehub_20270401_affiliate_programme.
 --
 -- 1. Manual bank-transfer plan payments.
 --    * A business Owner may tell CareHub about a transfer (submit_manual_payment_notice). That is a claim only: it
@@ -25,7 +25,7 @@
 do $$
 begin
   if to_regprocedure('public._record_affiliate_commission(uuid)') is null then
-    raise exception 'apply carehub_20270325_affiliate_programme first';
+    raise exception 'apply carehub_20270401_affiliate_programme first';
   end if;
 end $$;
 

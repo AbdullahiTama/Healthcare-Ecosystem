@@ -94,7 +94,7 @@ export default async function handler(req, res) {
     if (modelError) console.error('[register-business] operating model not recorded:', modelError.code)
   }
 
-  // Affiliate attribution (carehub_20270325). The server reads the HttpOnly cookie set by /api/affiliate-referrals and
+  // Affiliate attribution (carehub_20270401). The server reads the HttpOnly cookie set by /api/affiliate-referrals and
   // the database binds the business to the affiliate once; a typed code is used only when there is no valid tracked
   // visit, and a code that belongs to a legacy referral agent was already resolved by the businesses trigger above.
   // Registration has succeeded either way, so a failure here is logged, never returned.

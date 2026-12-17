@@ -3,7 +3,7 @@
 // same SupportDesk inside the admin console's Ops tab. Access is enforced by
 // the support_* RPCs and RLS; this page only decides what to render.
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 import { authClient } from '../../lib/authClient'
 import { Logo, GhostBtn, TealBtn, Input, Card, Loading } from '../../components/ui'
 import { theme } from '../../styles/theme'
@@ -35,6 +35,7 @@ function SignIn({ onSignedIn }) {
         {err && <div role="alert" style={{ color: 'var(--red, #b42318)', fontSize: 13, margin: '8px 0' }}>{err}</div>}
         <TealBtn type="submit" disabled={busy} style={{ width: '100%', marginTop: 8 }}>{busy ? 'Signing in…' : 'Sign in'}</TealBtn>
       </form>
+      <div style={{ marginTop: 12, fontSize: 13 }}><Link to='/forgot-password?portal=support-desk'>Forgot your password?</Link></div>
     </Card>
   )
 }

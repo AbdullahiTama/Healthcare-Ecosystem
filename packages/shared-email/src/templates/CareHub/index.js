@@ -152,6 +152,21 @@ export function affiliateSetup({ setupLink } = {}) {
   })
 }
 
+// Sent when a platform administrator invites a support team member. Link only, like affiliateSetup.
+export function supportSetup({ setupLink } = {}) {
+  return email({
+    title: 'Set up your CareHub support desk account',
+    preheader: 'Confirm your email and choose a password.',
+    body: [
+      paragraph('A CareHub administrator has added this email address to the CareHub support team.'),
+      paragraph('Confirm the address and choose a password. You will then sign in to the support desk to read and answer customer requests.'),
+      smallPrint(IGNORE),
+    ],
+    cta: { href: setupLink || siteLink(APP, '/support-desk'), label: 'Verify email and choose a password' },
+    showLink: Boolean(setupLink),
+  })
+}
+
 export function passwordReset({ fullName, resetLink } = {}) {
   return email({
     title: 'Reset your password',
@@ -482,7 +497,7 @@ export function payoutAccountReview(payload = {}) {
   })
 }
 
-// ── Customer support (carehub_20270327) ──────────────────────────────────────────────────────────────────────────────
+// ── Customer support (carehub_20270403) ──────────────────────────────────────────────────────────────────────────────
 // Payloads carry the conversation reference and the customer's own subject line only; message text never goes by email.
 // The copy promises a reply within the published target, never an agent who is "online now".
 const supportLink = () => siteLink(APP, '/dashboard/support')

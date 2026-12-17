@@ -192,7 +192,7 @@ function Team({ isPlatformAdmin, notify }) {
   useEffect(() => { load() }, [load])
   const run = async (fn, done) => {
     setBusy(true); setError('')
-    try { await fn(); notify(done); await load() } catch (err) { setError(readableError(err)) }
+    try { await fn(); notify(typeof done === 'function' ? done() : done); await load() } catch (err) { setError(readableError(err)) }
     setBusy(false)
   }
   if (state.loading) return <Loading text='Loading team…' />
@@ -220,8 +220,21 @@ function Team({ isPlatformAdmin, notify }) {
       {isPlatformAdmin && (
         <Card style={{ padding: 16 }}>
           <h3 style={{ fontSize: 14, marginTop: 0, color: navy }}>Add or change a support role</h3>
-          <p style={{ fontSize: 12, color: gray500, marginTop: 0 }}>The person needs a confirmed CareHub account. A support role gives no access to any business's data.</p>
-          <form noValidate onSubmit={(e) => { e.preventDefault(); run(() => supportRepository.setStaff(form.email.trim(), form.role, true, form.name), 'Support role saved') }}
+          <p style={{ fontSize: 12, color: gray500, marginTop: 0 }}>
+            Anyone without a CareHub account is e-mailed a link to set a password; they then sign in at /support-desk.
+            A support role gives no access to any business's data.
+          </p>
+          <form noValidate onSubmit={(e) => {
+            e.preventDefault()
+            let message = 'Support role saved'
+            run(async () => {
+              const result = await supportRepository.inviteStaff({ email: form.email.trim(), role: form.role, displayName: form.name })
+              if (!result?.confirmed) {
+                message = result?.emailSent ? 'Invitation e-mailed — the role starts once they set a password' : 'Role saved, but the setup e-mail could not be sent. Try again shortly.'
+              }
+              setForm({ email: '', role: 'support_agent', name: '' })
+            }, () => message)
+          }}
             style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, alignItems: 'end' }}>
             <Input label='Email' id='desk-staff-email' type='email' value={form.email} onChange={(v) => setForm((f) => ({ ...f, email: v }))} />
             <Input label='Display name' id='desk-staff-name' value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} />

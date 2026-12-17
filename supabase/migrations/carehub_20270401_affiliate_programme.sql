@@ -1,4 +1,4 @@
--- carehub_20270325_affiliate_programme
+-- carehub_20270401_affiliate_programme
 --
 -- Status: NOT APPLIED. Written against the live schema read on 2026-12-16 (renew_business_plan as in
 -- carehub_20261218_subscription_billing, verified identical live; agents 2 rows, commissions 0 rows, plan_payments 1 row).
@@ -834,7 +834,7 @@ begin
   update public.businesses set plan_expires_at = v_new_expiry where id = p_business_id;
 
   perform public._record_referral_commission(v_payment_id);
-  -- added by carehub_20270325_affiliate_programme: the affiliate commission, same transaction (no-op for a business
+  -- added by carehub_20270401_affiliate_programme: the affiliate commission, same transaction (no-op for a business
   -- with no affiliate attribution; a business is never attributed to both programmes)
   perform public._record_affiliate_commission(v_payment_id);
 

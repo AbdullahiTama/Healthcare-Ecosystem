@@ -1,4 +1,4 @@
--- carehub_20270327_customer_support
+-- carehub_20270403_customer_support
 --
 -- Status: NOT APPLIED. Written against the live schema read on 2026-12-16: support_tickets (11 columns) and
 -- support_messages (5 columns) exist with 0 rows, readable and writable by platform admins only (policy FOR ALL), used by
@@ -594,27 +594,55 @@ begin
 end $$;
 
 -- Platform admins only: grant, change or remove a support role for an existing account (by e-mail).
-create or replace function public.admin_support_set_staff(p_email text, p_role text, p_active boolean, p_display_name text default null)
-returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
-declare v_uid uuid; v_email text := lower(btrim(coalesce(p_email, ''))); s public.support_staff;
+-- Grants, changes or revokes a support role for an existing auth user. Private: both callers below check the actor.
+create or replace function public._support_upsert_staff(p_actor uuid, p_uid uuid, p_email text, p_role text, p_active boolean, p_display_name text)
+returns public.support_staff language plpgsql security definer set search_path = public, pg_temp as $$
+declare s public.support_staff;
 begin
-  if auth.uid() is null or not public.is_platform_admin() then raise exception 'Only a platform administrator can manage support staff.' using errcode = '42501'; end if;
   if p_role not in ('support_admin', 'support_agent', 'support_supervisor') then raise exception 'Unknown support role.'; end if;
-  select u.id into v_uid from auth.users u where lower(u.email) = v_email and u.email_confirmed_at is not null;
-  if v_uid is null then raise exception 'No confirmed CareHub account uses this email. The person must sign up and confirm their email first.'; end if;
   insert into public.support_staff (user_id, email, display_name, role, is_active, created_by)
-  values (v_uid, v_email, coalesce(nullif(btrim(coalesce(p_display_name, '')), ''), split_part(v_email, '@', 1)), p_role, coalesce(p_active, true), auth.uid())
+  values (p_uid, p_email, coalesce(nullif(btrim(coalesce(p_display_name, '')), ''), split_part(p_email, '@', 1)), p_role, coalesce(p_active, true), p_actor)
   on conflict (user_id) do update set role = excluded.role, is_active = excluded.is_active,
      display_name = coalesce(nullif(btrim(coalesce(p_display_name, '')), ''), public.support_staff.display_name), updated_at = now()
   returning * into s;
   if not s.is_active then
     -- an inactive agent's open conversations go back to the queue
     update public.support_tickets set assignee_user_id = null, status = case when status = 'assigned' then 'open' else status end, updated_at = now()
-     where assignee_user_id = v_uid and status not in ('resolved', 'closed');
+     where assignee_user_id = p_uid and status not in ('resolved', 'closed');
   end if;
   insert into public.admin_audit_log (actor_admin_id, action, target_table, target_id, before, after)
-  values (auth.uid(), 'support.staff', 'support_staff', v_uid::text, null, jsonb_build_object('role', p_role, 'active', s.is_active, 'email', v_email));
-  return to_jsonb(s);
+  values (p_actor, 'support.staff', 'support_staff', p_uid::text, null, jsonb_build_object('role', p_role, 'active', s.is_active, 'email', p_email));
+  return s;
+end $$;
+
+-- Change the role of someone who already has a confirmed CareHub account (Team & settings).
+create or replace function public.admin_support_set_staff(p_email text, p_role text, p_active boolean, p_display_name text default null)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_uid uuid; v_email text := lower(btrim(coalesce(p_email, '')));
+begin
+  if auth.uid() is null or not public.is_platform_admin() then raise exception 'Only a platform administrator can manage support staff.' using errcode = '42501'; end if;
+  if p_role not in ('support_admin', 'support_agent', 'support_supervisor') then raise exception 'Unknown support role.'; end if;
+  select u.id into v_uid from auth.users u where lower(u.email) = v_email and u.email_confirmed_at is not null;
+  if v_uid is null then raise exception 'No confirmed CareHub account uses this email. Invite the person instead.'; end if;
+  return to_jsonb(public._support_upsert_staff(auth.uid(), v_uid, v_email, p_role, p_active, p_display_name));
+end $$;
+
+-- Service role only (POST /api/support-staff-invite). The API has created the account if it did not exist (unconfirmed,
+-- no password) and verified the caller's session; this re-checks that the actor is a platform admin. The role is
+-- usable only after the person opens the setup link sent to the address, which confirms it and sets their password.
+create or replace function public.support_invite_staff(p_actor_user_id uuid, p_actor_email text, p_email text, p_role text, p_display_name text)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_uid uuid; v_confirmed boolean; v_email text := lower(btrim(coalesce(p_email, ''))); s public.support_staff;
+begin
+  if p_actor_user_id is null or not exists (select 1 from public.businesses b where lower(b.email) = lower(btrim(coalesce(p_actor_email, ''))) and b.is_platform_admin) then
+    raise exception 'Only a platform administrator can invite support staff.' using errcode = '42501';
+  end if;
+  if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then raise exception 'Enter a valid email address.'; end if;
+  select u.id, u.email_confirmed_at is not null into v_uid, v_confirmed from auth.users u where lower(u.email) = v_email;
+  if v_uid is null then raise exception 'The account for this email does not exist yet.'; end if;
+  if v_uid = p_actor_user_id then raise exception 'You cannot change your own support role.'; end if;
+  s := public._support_upsert_staff(p_actor_user_id, v_uid, v_email, p_role, true, p_display_name);
+  return jsonb_build_object('user_id', v_uid, 'confirmed', v_confirmed, 'role', s.role, 'display_name', s.display_name);
 end $$;
 
 create or replace function public.admin_support_update_settings(p_working_hours_text text, p_response_target_hours integer, p_team_email text)
@@ -668,6 +696,27 @@ begin
   on conflict (app, event_key) do nothing;
 end $$;
 
+-- The support-staff setup e-mail: a recovery link that confirms the address and sets a password (the affiliate_setup
+-- pattern). Auth-category rows are inserted by sendAuthEmail directly; sender, rollout and flags follow staff_welcome.
+do $$
+begin
+  if to_regclass('public.email_event_catalog') is null then return; end if;
+  insert into public.email_event_catalog
+    (app, event_key, template_key, subject_template, from_email, reply_to, payload_schema,
+     enabled, required_for_business, category, rollout_mode)
+  select app, 'support_setup', 'support_setup', 'CareHub: set up your support desk account', from_email, reply_to,
+         jsonb_build_object(
+           'type', 'object',
+           'required', jsonb_build_array('setup_link'),
+           'properties', jsonb_build_object(
+             'setup_link', jsonb_build_object('type', 'string', 'format', 'uri', 'pattern', '^https://carefindhub\.com/', 'maxLength', 2048)),
+           'additionalProperties', false),
+         enabled, required_for_business, 'auth', rollout_mode
+    from public.email_event_catalog
+   where app = 'carehub' and event_key = 'staff_welcome'
+  on conflict (app, event_key) do nothing;
+end $$;
+
 -- ── 9. RLS and grants ──────────────────────────────────────────────────────────────────────────────────────────────
 do $$
 declare t text; pol record;
@@ -698,9 +747,13 @@ do $$
 declare f text;
 begin
   foreach f in array array['public.support_tickets_assign_reference()', 'public.support_append_only()', 'public._support_log(uuid,text,text,text,text,jsonb)',
-                           'public._support_notify_customer(uuid,text,uuid)', 'public._support_notify_team(uuid,text,uuid)'] loop
+                           'public._support_notify_customer(uuid,text,uuid)', 'public._support_notify_team(uuid,text,uuid)',
+                           'public._support_upsert_staff(uuid,uuid,text,text,boolean,text)'] loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
   end loop;
+  -- The CareHub API only (POST /api/support-staff-invite).
+  revoke all on function public.support_invite_staff(uuid,text,text,text,text) from public, anon, authenticated;
+  grant execute on function public.support_invite_staff(uuid,text,text,text,text) to service_role;
   foreach f in array array['public.support_role()', 'public._support_customer_can_view(uuid)', 'public._support_staff_can_view(uuid)',
                            'public._support_staff_can_act(uuid)', 'public.support_public_info()',
                            'public.support_create_conversation(uuid,text,text,text)', 'public.support_customer_reply(uuid,text)',
@@ -722,5 +775,9 @@ begin
   if bad is not null then raise exception 'anon can execute: %', bad; end if;
   if has_table_privilege('authenticated', 'public.support_messages', 'insert') or has_table_privilege('authenticated', 'public.support_tickets', 'update') then
     raise exception 'support tables must not be writable by API roles';
+  end if;
+  if has_function_privilege('authenticated', 'public.support_invite_staff(uuid,text,text,text,text)', 'execute')
+     or has_function_privilege('authenticated', 'public._support_upsert_staff(uuid,uuid,text,text,boolean,text)', 'execute') then
+    raise exception 'support staff invitations are server-only';
   end if;
 end $$;

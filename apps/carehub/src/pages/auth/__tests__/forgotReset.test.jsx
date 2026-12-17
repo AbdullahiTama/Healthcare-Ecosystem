@@ -89,6 +89,28 @@ describe('ForgotPassword', () => {
     const body = JSON.parse(global.fetch.mock.calls[0][1].body)
     expect(body.action).toBe('password_reset')
     expect(body.email).toBe('user@example.com')
+    expect(body.redirectTo).toBe(window.location.origin + '/reset-password')
+  })
+
+  it('an affiliate or support-desk reset returns to that sign-in page; unknown portals are ignored', async () => {
+    for (const [entry, redirect, back] of [
+      ['/forgot-password?portal=affiliate', '/reset-password?portal=affiliate', '/affiliate'],
+      ['/forgot-password?portal=support-desk', '/reset-password?portal=support-desk', '/support-desk'],
+      ['/forgot-password?portal=//evil.example', '/reset-password', '/login'],
+    ]) {
+      global.fetch.mockClear()
+      await act(async () => { root.render(<MemoryRouter key={entry} initialEntries={[entry]}><ForgotPassword /></MemoryRouter>) })
+      expect(host.querySelector(`a[href="${back}"]`)).toBeTruthy()
+      const input = host.querySelector('#forgot-email')
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+        setter.call(input, 'promoter@example.com')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => { host.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+      await act(async () => {})
+      expect(JSON.parse(global.fetch.mock.calls[0][1].body).redirectTo).toBe(window.location.origin + redirect)
+    }
   })
 })
 

@@ -1,7 +1,7 @@
 # Affiliate and Support Permissions
 
-Scope: migrations `carehub_20270325_affiliate_programme`, `carehub_20270326_manual_plan_payments_and_reversals` and
-`carehub_20270327_customer_support`, the CareHub API handlers `affiliate-referrals`, `affiliate-signup`,
+Scope: migrations `carehub_20270401_affiliate_programme`, `carehub_20270402_manual_plan_payments_and_reversals` and
+`carehub_20270403_customer_support`, the CareHub API handlers `affiliate-referrals`, `affiliate-signup`,
 `manual-plan-payments` and the attribution step of `register-business`. None of the migrations is applied to
 production yet.
 
@@ -33,7 +33,7 @@ production yet.
 | Support supervisor | `support_supervisor` | Read every conversation, notes and history, analytics. Change nothing. |
 | Support admin | `support_admin`, or any platform admin | Everything in support, including assigning anyone, settings and categories. |
 | Platform admin | `is_platform_admin()` | Affiliate review, status, rates, codes, payout-detail verification, referral review, commission approval/rejection, payouts, settings, reconciliation; manual payment review, confirmation (through the API) and reversals; grant support roles. **Never on their own affiliate record** (`_affiliate_for_admin` refuses). With dual payout approval on, cannot approve a payout they created. |
-| Service role (API only) | server key | `affiliate_track_click`, `affiliate_attribute_registration`, `confirm_manual_plan_payment` (which re-checks the acting user is a platform admin). Not `renew_business_plan`. |
+| Service role (API only) | server key | `affiliate_track_click`, `affiliate_attribute_registration`, `confirm_manual_plan_payment` and `support_invite_staff` (both re-check the acting user is a platform admin). Not `renew_business_plan`. |
 
 Support roles grant **no** access to business, clinical, inventory or financial tables. Support functions return
 only the requester's name, e-mail and business name. A support role on its own gives no affiliate rights, and
@@ -61,7 +61,10 @@ methods of `modules/ops/repositories` are superseded by `SupportDesk` and can be
 * `authenticated` + `service_role`: the applicant/affiliate functions, admin functions (each checks
   `is_platform_admin()` itself), `submit_manual_payment_notice`, `reject_manual_payment_notice`,
   `admin_manual_payments`, `admin_reverse_plan_payment`, every `support_*` and `admin_support_*` function.
-* `service_role` only: `affiliate_track_click`, `affiliate_attribute_registration`, `confirm_manual_plan_payment`.
+* `service_role` only: `affiliate_track_click`, `affiliate_attribute_registration`, `confirm_manual_plan_payment`,
+  `support_invite_staff` (called by `POST /api/support-staff-invite` after `requirePlatformAdmin`; creates no
+  confirmed account, so the role is unusable until the person sets a password from the `support_setup` e-mail).
+  `admin_support_set_staff` still serves platform admins directly but accepts only confirmed accounts.
 * No API role: private helpers (`_record_affiliate_commission`, `_reverse_affiliate_commission`,
   `_affiliate_*`, `_support_*`, `_billing_root`) and `renew_business_plan` (unchanged since
   `carefind_20261010_central_settlement`; live ACL `{postgres=X/postgres}`).

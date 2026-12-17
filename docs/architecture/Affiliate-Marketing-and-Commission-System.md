@@ -177,6 +177,11 @@ server: `/affiliate` › "Join" posts an e-mail address to `POST /api/affiliate-
 addresses alike (padded to `AUTH_EMAIL_MIN_RESPONSE_MS`) and is rate limited per hashed IP (5 per 10 minutes) and per
 address (3 e-mails an hour). Applying requires a confirmed e-mail; approval is a platform-admin decision.
 
+Returning affiliates sign in on `/affiliate` with that e-mail and password. "Forgot your password?" goes to
+`/forgot-password?portal=affiliate`; the reset e-mail returns them to `/reset-password?portal=affiliate` and then to
+`/affiliate`, not the business login. The signed-in portal is their dashboard: referral link and code, clicks,
+sign-ups and earnings, referrals, commissions, payouts, payout details and support.
+
 ## 9. Tests
 
 * `apps/carefind/src/test/affiliate/affiliateProgramme.db.test.js`: programme, attribution, settlement, manual
@@ -193,16 +198,16 @@ The mandatory list is mapped to test names in
 ## 10. Configuration and deployment
 
 Environment (server): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (existing), `CAREHUB_APP_URL` (the public origin
-used in e-mail links; required by `affiliate-signup`), `AFFILIATE_HASH_SALT` (recommended: a random secret for visitor
+used in e-mail links; required by `affiliate-signup` and `support-staff-invite`), `AFFILIATE_HASH_SALT` (recommended: a random secret for visitor
 hashes; falls back to the service key), `AUTH_EMAIL_MIN_RESPONSE_MS` (optional, default 1500).
 Environment (client): `VITE_CAREHUB_APP_URL` (optional; the origin shown in referral links, defaults to the current
 origin, never a preview domain when set).
 
 Apply in this order, then deploy CareHub:
 
-1. `carehub_20270325_affiliate_programme.sql`
-2. `carehub_20270326_manual_plan_payments_and_reversals.sql`
-3. `carehub_20270327_customer_support.sql`
+1. `carehub_20270401_affiliate_programme.sql`
+2. `carehub_20270402_manual_plan_payments_and_reversals.sql`
+3. `carehub_20270403_customer_support.sql`
 
 The CareHub app degrades gracefully before the migrations exist (the new screens show an error state with retry; the
 registration handler logs and continues when the attribution function is missing). After applying, re-read

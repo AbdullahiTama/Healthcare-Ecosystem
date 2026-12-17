@@ -1,12 +1,13 @@
-// Customer support (carehub_20270327). Every call is a database function: customers and support staff never read or
+// Customer support (carehub_20270403). Every call is a database function: customers and support staff never read or
 // write the support tables directly, and the database decides who may see a conversation, an internal note or an
 // e-mail address.
 
 import { sbFetch } from '../../../services/supabase'
+import { fetchWithSession } from '../../../lib/sessionFetch'
 
 const rpc = (request, name, args = {}) => request(`rpc/${name}`, { method: 'POST', body: JSON.stringify(args) })
 
-export function createSupportRepository({ request = sbFetch } = {}) {
+export function createSupportRepository({ request = sbFetch, sessionFetch = fetchWithSession } = {}) {
   return {
     // customers (business owners and staff, affiliates, any signed-in user)
     publicInfo: () => rpc(request, 'support_public_info'),
@@ -28,6 +29,16 @@ export function createSupportRepository({ request = sbFetch } = {}) {
     staffList: () => rpc(request, 'admin_support_staff_list'),
     setStaff: (email, role, active, displayName) =>
       rpc(request, 'admin_support_set_staff', { p_email: email, p_role: role, p_active: active, p_display_name: displayName || null }),
+    // Adding someone goes through the API: it can create the account and e-mail a setup link, which needs the
+    // service role. The database re-checks that the caller is a platform administrator.
+    inviteStaff: ({ email, role, displayName }) => sessionFetch('/api/support-staff-invite', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, role, display_name: displayName || null }),
+    }).then(async (res) => {
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) { const err = new Error(data.error || `Request failed (${res.status})`); err.status = res.status; err.data = data; throw err }
+      return data
+    }),
     updateSettings: ({ workingHoursText, responseTargetHours, teamEmail }) =>
       rpc(request, 'admin_support_update_settings', { p_working_hours_text: workingHoursText || null, p_response_target_hours: responseTargetHours ?? null, p_team_email: teamEmail || null }),
   }

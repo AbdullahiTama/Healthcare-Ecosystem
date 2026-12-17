@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Affiliate programme (carehub_20270325) and manual payments / reversals (carehub_20270326) on PGlite, with the
+// Affiliate programme (carehub_20270401) and manual payments / reversals (carehub_20270402) on PGlite, with the
 // production renew_business_plan from carehub_20261218 as the base.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
 import { createDb, user, rejects } from './fixture.js'

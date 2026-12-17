@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Customer support (carehub_20270327) on PGlite: conversations, references, replies, internal notes, assignment,
+// Customer support (carehub_20270403) on PGlite: conversations, references, replies, internal notes, assignment,
 // status lifecycle, isolation between customers and businesses, support roles and best-effort notifications.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
 import { createDb, user, rejects } from '../affiliate/fixture.js'
@@ -44,6 +44,26 @@ describe('support staff administration', () => {
     expect(await rpc(admin, 'public.support_role')).toBe('support_admin')
     expect(await rpc(owner1, 'public.support_role')).toBeNull()
     expect((await one(`select count(*)::int n from admin_audit_log where action = 'support.staff'`)).n).toBe(3)
+  })
+
+  it('a new agent is invited through the server only; the actor is re-checked; the role waits on the e-mailed setup link', async () => {
+    const invitee = await h.addUser(user(33, 'new.agent@carehub.test', { unconfirmed: true }))
+    const invite = (actor, email, role = 'support_agent') => as('service', ({ one: o }) =>
+      o('select support_invite_staff($1, $2, $3, $4, $5) r', [actor.id, actor.email, email, role, 'New Agent'])).then((r) => r.r)
+    // no browser role can call it, not even a platform admin's session
+    await rejects(rpc(admin, 'public.support_invite_staff', [admin.id, admin.email, invitee.email, 'support_agent', null]), /permission denied/)
+    await rejects(invite(owner1, invitee.email), /Only a platform administrator/)
+    await rejects(invite(admin, 'nobody@x.test'), /does not exist yet/)
+    await rejects(invite(admin, invitee.email, 'superuser'), /Unknown support role/)
+    await rejects(invite(admin, admin.email), /your own support role/)
+    expect(await invite(admin, invitee.email)).toMatchObject({ user_id: invitee.id, confirmed: false, role: 'support_agent', display_name: 'New Agent' })
+    // the grant on an unconfirmed account is the only route that allows it; the direct path still needs a confirmed one
+    await rejects(rpc(admin, 'public.admin_support_set_staff', [invitee.email, 'support_supervisor', true, null]), /Invite the person instead/)
+    expect((await one(`select count(*)::int n from admin_audit_log where action = 'support.staff' and target_id = $1`, [invitee.id])).n).toBe(1)
+    // re-inviting changes the role and stays one row
+    await invite(admin, invitee.email, 'support_supervisor')
+    expect(await all('select role from support_staff where user_id = $1', [invitee.id])).toEqual([{ role: 'support_supervisor' }])
+    await db.query('update support_staff set is_active = false where user_id = $1', [invitee.id])
   })
 
   it('settings are support-admin only and set the honest availability copy', async () => {
