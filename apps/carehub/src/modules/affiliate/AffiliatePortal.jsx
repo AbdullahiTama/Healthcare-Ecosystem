@@ -21,6 +21,7 @@ import {
   meta, formatNaira, formatDate, formatRate, referralLink, readableError, validateApplication, validatePayoutDetails,
 } from './services/affiliate'
 import CustomerSupport from '../support/CustomerSupport'
+import SupportLauncher from '../support/SupportLauncher'
 
 const { navy, gray600, gray500, bg, tealDeep, fontDisplay } = theme
 
@@ -411,6 +412,8 @@ export default function AffiliatePortal() {
   return (
     <Shell onSignOut={signOut} email={email}>
       {body}
+      {/* Affiliates also have the full Help & Support tab; the floating chat is the quick way in from any view. */}
+      <SupportLauncher businessId={null} />
       <Toast msg={toast.msg} type={toast.type} />
     </Shell>
   )

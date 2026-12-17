@@ -259,3 +259,55 @@ describe('notifications never block saving', () => {
     await rejects(create(stranger, null, 'general_feedback', 'One too many', 'x'), /10 requests in the last hour/)
   })
 })
+
+describe('live chat presence (carehub_20270404)', () => {
+  const online = () => rpc(stranger, 'public.support_public_info').then((i) => i.agent_online)
+  const heartbeat = (u, available = true) => rpc(u, 'public.support_heartbeat', [available])
+
+  it('nobody is online until an agent says so', async () => {
+    await db.query('delete from support_presence')
+    expect(await online()).toBe(false)
+  })
+
+  it('only support admins and agents can take live chats', async () => {
+    await rejects(heartbeat(owner1), /Only support admins and agents/)
+    await rejects(heartbeat(supervisor), /Only support admins and agents/)
+    await rejects(heartbeat(affiliate), /Only support admins and agents/)
+    expect((await one('select count(*)::int n from support_presence')).n).toBe(0)
+  })
+
+  it('an available agent shows as online, without revealing who', async () => {
+    expect(await heartbeat(agentA)).toBe(true)
+    const info = await rpc(stranger, 'public.support_public_info')
+    expect(info.agent_online).toBe(true)
+    expect(JSON.stringify(info)).not.toContain(agentA.email)
+    expect(JSON.stringify(info)).not.toContain(agentA.id)
+  })
+
+  it('switching off, or a missed heartbeat, takes the agent offline', async () => {
+    expect(await heartbeat(agentA, false)).toBe(false)
+    expect(await online()).toBe(false)
+    await heartbeat(agentA)
+    await db.query(`update support_presence set last_seen_at = now() - interval '2 minutes'`)
+    expect(await online()).toBe(false)
+    await heartbeat(agentA)
+    expect(await online()).toBe(true)
+    await heartbeat(agentA, false)
+  })
+
+  it('a stale row for someone who lost the role does not count; a platform admin does', async () => {
+    await db.query('insert into support_presence (user_id) values ($1)', [agentB.id])   // agentB was deactivated above
+    expect(await online()).toBe(false)
+    await heartbeat(admin)
+    expect(await online()).toBe(true)
+    await heartbeat(admin, false)
+    expect(await online()).toBe(false)
+  })
+
+  it('presence is reachable only through the functions', async () => {
+    await rejects(as(agentA, ({ q }) => q('select * from support_presence')), /permission denied/)
+    await rejects(as(agentA, ({ q }) => q('insert into support_presence (user_id) values ($1)', [agentA.id])), /permission denied/)
+    await rejects(as(agentA, ({ q }) => q('select public._support_agent_online()')), /permission denied/)
+    await rejects(as('anon', ({ q }) => q('select public.support_heartbeat(true)')), /permission denied/)
+  })
+})

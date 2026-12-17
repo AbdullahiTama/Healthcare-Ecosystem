@@ -1,6 +1,7 @@
 // Help & Support for customers: business owners and staff (Dashboard → Help & Support), affiliates (/affiliate) and any
 // signed-in CareHub user. Conversations are saved immediately with a reference number, whether or not anyone from
-// support is working at that moment; the copy says so plainly and never claims a live agent is online.
+// support is working at that moment; the copy says so plainly. Only the floating chat (SupportLauncher) says when an
+// agent is online, and only when the database reports one.
 //
 // `businessId`: the business the request is about (null for affiliates and people without a business).
 // `embedded`: rendered inside another page's card, so no page title.
@@ -11,6 +12,7 @@ import { LifeBuoy, MessageSquarePlus, ChevronLeft, Send, Clock, CheckCircle2 } f
 import { Card, TealBtn, GhostBtn, Loading, ErrorState, Empty, Pill, Input, Select, Textarea } from '../../components/ui/index'
 import { theme } from '../../styles/theme'
 import { supportRepository } from './repositories'
+import { useLiveConversation } from './hooks/useLiveConversation'
 import { statusMeta, validateNewConversation, availabilityText, formatDateTime, readableError, MESSAGE_MAX } from './services/support'
 
 const { navy, gray600, gray500, tealDeep, fontDisplay } = theme
@@ -71,30 +73,24 @@ function NewConversation({ info, businessId, onCreated, onCancel }) {
 }
 
 function Thread({ ticketId, onBack }) {
-  const [state, setState] = useState({ loading: true, error: null, data: null })
+  // Replies from support appear without reloading (carehub_20270404), with polling as the fallback.
+  const state = useLiveConversation(ticketId, supportRepository.conversation)
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
-  const load = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true, error: null }))
-    try { setState({ loading: false, error: null, data: await supportRepository.conversation(ticketId) }) }
-    catch (err) { setState({ loading: false, error: readableError(err), data: null }) }
-  }, [ticketId])
-  useEffect(() => { load() }, [load])
 
   const send = async (e) => {
     e.preventDefault()
     const text = reply.trim()
     if (!text) { setError('Write a message.'); return }
     setBusy(true); setError('')
-    try { await supportRepository.reply(ticketId, text); setReply(''); await load() }
+    try { await supportRepository.reply(ticketId, text); setReply(''); await state.reload({ silent: true }) }
     catch (err) { setError(readableError(err)) }
     setBusy(false)
   }
 
   if (state.loading && !state.data) return <Loading text='Loading conversation…' />
-  if (state.error) return <ErrorState message={state.error} onRetry={load} />
+  if (state.error) return <ErrorState message={state.error} onRetry={() => state.reload()} />
   const t = state.data.ticket
   const st = statusMeta(t.status)
   return (
@@ -105,7 +101,7 @@ function Thread({ ticketId, onBack }) {
         <Pill label={st.customer} type={st.tone} />
       </div>
       <div style={{ fontSize: 12, color: gray500 }}>Reference <strong>{t.reference}</strong> · {t.category_label || t.category} · opened {formatDateTime(t.created_at)}</div>
-      <ol aria-label='Messages' style={{ listStyle: 'none', padding: 0, margin: '16px 0', display: 'grid', gap: 10 }}>
+      <ol aria-label='Messages' aria-live='polite' style={{ listStyle: 'none', padding: 0, margin: '16px 0', display: 'grid', gap: 10 }}>
         {state.data.messages.map((m) => {
           const fromSupport = m.author_kind === 'support'
           return (

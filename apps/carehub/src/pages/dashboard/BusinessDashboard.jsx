@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Routes, Route, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useState, useEffect, useMemo, Suspense, lazy } from 'react'
 import { Menu } from 'lucide-react'
 import { useAuth } from '../../providers/AuthProvider'
@@ -25,6 +25,7 @@ import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { MOBILE_MENU_TOP, MOBILE_MENU_LEFT, MOBILE_MENU_SIZE, MOBILE_MENU_CLEAR } from '../../components/layout/shellConstants'
 import { startRolePrefetching, stopPrefetching } from '../../utils/modulePrefetch'
 import OutboxRunner from '../../modules/live-activity/outbox/OutboxRunner'
+import SupportLauncher from '../../modules/support/SupportLauncher'
 import { useOperatingContext } from '../../modules/representatives/useOperatingContext'
 import { useHospitalAccess } from '../../modules/hospital/useHospitalAccess'
 
@@ -145,6 +146,10 @@ function BusinessDashboardContent() {
   )
   const perms = getPerms(role, customRoles)
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // The floating Help chat stays off Help & Support itself (the same conversations, full page) and off the till,
+  // where the bottom-right corner holds checkout controls.
+  const showSupportLauncher = !!brand?.id && !/^\/dashboard\/(support|pos)(\/|$)/.test(pathname)
   // Same business-type resolution Sidebar.jsx uses — kept identical so the
   // guard below never disagrees with what the sidebar actually shows.
   const bType = brand?.business_type || brand?.type || 'skincare'
@@ -370,6 +375,7 @@ function BusinessDashboardContent() {
           </Suspense>
         </>
       </DashboardShell>
+      {showSupportLauncher && <SupportLauncher businessId={brand.id} onShowAll={() => navigate('/dashboard/support')} />}
       <Toast msg={toastMsg} type={toastType} actionLabel={toastActionLabel} onAction={toastOnAction} />
     </PlanStatusProvider>
   )

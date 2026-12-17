@@ -1,5 +1,5 @@
 // Shared PGlite fixture for the affiliate programme, manual plan payments and customer support migrations
-// (carehub_20270401 .. carehub_20270403). It builds the live shapes these migrations depend on (checked against the
+// (carehub_20270401 .. carehub_20270404). It builds the live shapes these migrations depend on (checked against the
 // production catalogue) and applies the real subscription-billing migration, so renew_business_plan is the one that
 // runs in production plus the affiliate step.
 import { PGlite } from '@electric-sql/pglite'
@@ -136,7 +136,10 @@ export async function createDb({ support = false } = {}) {
   await db.exec(migration('carehub_20261218_subscription_billing.sql'))
   await db.exec(migration('carehub_20270401_affiliate_programme.sql'))
   await db.exec(migration('carehub_20270402_manual_plan_payments_and_reversals.sql'))
-  if (support) await db.exec(migration('carehub_20270403_customer_support.sql'))
+  if (support) {
+    await db.exec(migration('carehub_20270403_customer_support.sql'))
+    await db.exec(migration('carehub_20270404_support_live_chat.sql'))
+  }
 
   const one = async (s, p) => (await db.query(s, p)).rows[0]
   const all = async (s, p) => (await db.query(s, p)).rows

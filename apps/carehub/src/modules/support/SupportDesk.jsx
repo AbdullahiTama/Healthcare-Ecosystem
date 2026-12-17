@@ -5,42 +5,41 @@
 //
 // This is customer support. Internal staff correspondence (internal_messages) is a different system and never shown.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Inbox, RefreshCw, Send, StickyNote, UserCheck, BarChart3, Users, ChevronLeft } from 'lucide-react'
 import { Card, TealBtn, GhostBtn, Loading, ErrorState, Empty, Pill, Input, Select, Textarea, StatCard, Toast, useToast } from '../../components/ui/index'
 import { theme } from '../../styles/theme'
 import { supportRepository } from './repositories'
+import { useLiveConversation } from './hooks/useLiveConversation'
+import { useSupportPresence } from './hooks/useSupportPresence'
+import { subscribeChanges } from '../../lib/realtime'
 import { authClient } from '../../lib/authClient'
 import { statusMeta, INBOX_VIEWS, ROLE_LABELS, formatDateTime, readableError, MESSAGE_MAX, SUPPORT_STATUS } from './services/support'
 
 const { navy, gray600, gray500, tealDeep, fontDisplay } = theme
+const INBOX_POLL_MS = 60000
 const STATUS_OPTIONS = Object.entries(SUPPORT_STATUS).map(([value, m]) => ({ value, label: m.label }))
 const MOVE_OPTIONS = ['in_progress', 'awaiting_customer', 'awaiting_support', 'resolved', 'closed'].map((v) => ({ value: v, label: SUPPORT_STATUS[v].label }))
 
 function Detail({ ticketId, role, staff, selfId, onBack, onChanged, notify }) {
-  const [state, setState] = useState({ loading: true, error: null, data: null })
+  // New customer messages appear without reloading (carehub_20270404), with polling as the fallback.
+  const state = useLiveConversation(ticketId, supportRepository.conversation)
+  const load = state.reload
   const [text, setText] = useState('')
   const [internal, setInternal] = useState(false)
   const [nextStatus, setNextStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const load = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true, error: null }))
-    try { setState({ loading: false, error: null, data: await supportRepository.conversation(ticketId) }) }
-    catch (err) { setState({ loading: false, error: readableError(err), data: null }) }
-  }, [ticketId])
-  useEffect(() => { load() }, [load])
-
   const act = async (fn, done) => {
     setBusy(true); setError('')
-    try { await fn(); if (done) notify(done); await load(); onChanged() }
+    try { await fn(); if (done) notify(done); await load({ silent: true }); onChanged() }
     catch (err) { setError(readableError(err)) }
     setBusy(false)
   }
 
   if (state.loading && !state.data) return <Loading text='Loading conversation…' />
-  if (state.error) return <ErrorState message={state.error} onRetry={load} />
+  if (state.error) return <ErrorState message={state.error} onRetry={() => load()} />
   const { ticket: t, messages, events, can_act: canAct } = state.data
   const st = statusMeta(t.status)
   const assignable = staff.filter((s) => s.is_active && s.role !== 'support_supervisor')
@@ -276,17 +275,35 @@ export default function SupportDesk({ isPlatformAdmin = false }) {
     supportRepository.role().then((r) => setRole(r || null)).catch((err) => { console.error('[support-desk] role failed', err?.message); setRole(null) })
   }, [])
 
-  const load = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true, error: null }))
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setState((s) => ({ ...s, loading: true, error: null }))
     try {
       const [rows, team] = await Promise.all([supportRepository.inbox({ view, status, search }), supportRepository.staffList().catch(() => [])])
       setState({ loading: false, error: null, rows: Array.isArray(rows) ? rows : [] })
       setStaff(Array.isArray(team) ? team : [])
     } catch (err) {
+      if (silent) { console.warn('[support-desk] background refresh failed', err?.message); setState((s) => ({ ...s, loading: false })); return }
       setState({ loading: false, error: readableError(err), rows: [] })
     }
   }, [view, status, search])
   useEffect(() => { if (role) load() }, [role, load])
+
+  // Live inbox (carehub_20270404): any change to a conversation this person may see re-reads the inbox. RLS limits
+  // the events to their own queue; the refresh goes through support_inbox() like every other read.
+  const loadRef = useRef(load)
+  loadRef.current = load
+  useEffect(() => {
+    if (!role) return undefined
+    let timer = null
+    const signal = () => { clearTimeout(timer); timer = setTimeout(() => loadRef.current({ silent: true }), 500) }
+    const stop = subscribeChanges({ table: 'support_tickets', event: '*' }, signal, () => {})
+    const poll = setInterval(() => { if (document.visibilityState !== 'hidden') loadRef.current({ silent: true }) }, INBOX_POLL_MS)
+    return () => { clearTimeout(timer); clearInterval(poll); stop() }
+  }, [role])
+
+  // Supervisors read only, so they never count as available for live chat.
+  const canChat = role === 'support_admin' || role === 'support_agent'
+  const presence = useSupportPresence(canChat)
 
   const sections = useMemo(() => [['inbox', 'Inbox', Inbox], ['analytics', 'Analytics', BarChart3], ['team', 'Team & settings', Users]]
     .filter(([key]) => key !== 'team' || role === 'support_admin'), [role])
@@ -298,7 +315,17 @@ export default function SupportDesk({ isPlatformAdmin = false }) {
     <section aria-label='Support desk' style={{ display: 'grid', gap: 14 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
         <h1 style={{ fontFamily: fontDisplay, fontSize: 22, color: navy, margin: 0 }}>Customer support</h1>
-        <Pill label={ROLE_LABELS[role]} type='teal' />
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          {canChat && !presence.unsupported && (
+            <button type='button' aria-pressed={presence.available} onClick={() => presence.setAvailable(!presence.available)}
+              title='Customers see "A support agent is online" in the Help chat while at least one admin or agent is available with the desk open.'
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 12px', borderRadius: 999, cursor: 'pointer', fontWeight: 700, fontSize: 13, border: `1px solid ${presence.available ? theme.success : theme.gray200}`, background: presence.available ? theme.successBg : 'white', color: presence.available ? theme.success : gray600 }}>
+              <span aria-hidden='true' style={{ width: 8, height: 8, borderRadius: '50%', background: presence.available ? theme.success : gray500 }} />
+              {presence.available ? 'Available for live chat' : 'Not taking live chats'}
+            </button>
+          )}
+          <Pill label={ROLE_LABELS[role]} type='teal' />
+        </div>
       </div>
       <div role='tablist' aria-label='Support desk sections' style={{ display: 'flex', gap: 6, overflowX: 'auto' }}>
         {sections.map(([key, label, Icon]) => (
@@ -312,7 +339,7 @@ export default function SupportDesk({ isPlatformAdmin = false }) {
       {section === 'analytics' && <Analytics />}
       {section === 'team' && <Team isPlatformAdmin={isPlatformAdmin} notify={notify} />}
       {section === 'inbox' && (selected ? (
-        <Detail ticketId={selected} role={role} staff={staff} selfId={selfId} onBack={() => setSelected(null)} onChanged={load} notify={notify} />
+        <Detail ticketId={selected} role={role} staff={staff} selfId={selfId} onBack={() => setSelected(null)} onChanged={() => load({ silent: true })} notify={notify} />
       ) : (
         <>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'end' }}>
@@ -321,9 +348,9 @@ export default function SupportDesk({ isPlatformAdmin = false }) {
             <form role='search' onSubmit={(e) => { e.preventDefault(); load() }} style={{ flex: '1 1 220px' }}>
               <Input label='Search' id='desk-search' value={search} onChange={setSearch} placeholder='Reference, subject, email or business' />
             </form>
-            <GhostBtn onClick={load} aria-label='Refresh'><RefreshCw size={14} aria-hidden='true' /></GhostBtn>
+            <GhostBtn onClick={() => load()} aria-label='Refresh'><RefreshCw size={14} aria-hidden='true' /></GhostBtn>
           </div>
-          {state.loading && state.rows.length === 0 ? <Loading text='Loading conversations…' /> : state.error ? <ErrorState message={state.error} onRetry={load} /> : state.rows.length === 0 ? (
+          {state.loading && state.rows.length === 0 ? <Loading text='Loading conversations…' /> : state.error ? <ErrorState message={state.error} onRetry={() => load()} /> : state.rows.length === 0 ? (
             <Card><Empty title='Nothing here' description='No conversations match this view.' /></Card>
           ) : (
             <Card style={{ padding: 0 }}>

@@ -19,6 +19,8 @@ export function createSupportRepository({ request = sbFetch, sessionFetch = fetc
 
     // support staff
     role: () => rpc(request, 'support_role'),
+    // live chat availability (carehub_20270404): admins and agents only; the database refuses anyone else
+    heartbeat: (available = true) => rpc(request, 'support_heartbeat', { p_available: available }),
     inbox: ({ view = 'all', status = null, category = null, search = null, limit = 200 } = {}) =>
       rpc(request, 'support_inbox', { p_view: view, p_status: status || null, p_category: category || null, p_search: search || null, p_limit: limit }),
     staffReply: (ticketId, message, { internal = false, nextStatus = null } = {}) =>

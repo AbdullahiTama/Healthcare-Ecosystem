@@ -68,6 +68,9 @@ methods of `modules/ops/repositories` are superseded by `SupportDesk` and can be
 * No API role: private helpers (`_record_affiliate_commission`, `_reverse_affiliate_commission`,
   `_affiliate_*`, `_support_*`, `_billing_root`) and `renew_business_plan` (unchanged since
   `carefind_20261010_central_settlement`; live ACL `{postgres=X/postgres}`).
+* Live chat (`carehub_20270404`): `support_heartbeat(boolean)` goes to `authenticated` + `service_role` and refuses
+  anyone without a support admin or agent role (42501). `support_public_info()` keeps its grants and only adds the
+  `agent_online` yes/no. `support_presence` has RLS on and no grants, and `_support_agent_online()` has no API grant.
 * `anon`: none of the new functions.
 
 ## 5. Specific threats and controls
@@ -86,6 +89,8 @@ methods of `modules/ops/repositories` are superseded by `SupportDesk` and can be
 | Cross-tenant support reads | RLS on tickets and messages, plus `_support_customer_can_view` / `_support_staff_can_view` in every function; internal notes filtered in both. |
 | Support staff reaching business data | Support functions expose requester name, e-mail and business name only; no grants on business tables come with a support role. |
 | Message content leaking into e-mail or analytics | E-mails carry reference, subject or category only; analytics return counts and durations. |
+| Faking "agent online" | Presence is written only by `support_heartbeat` for admins and agents; it counts only while the role is still active and the heartbeat is under 90 s old; customers receive a boolean, not identities. |
+| Realtime leaking other conversations or internal notes | Realtime delivers a change only if the subscriber's SELECT policy admits the row (customer: own conversations, no internal notes); the apps use events only as a signal and re-read through `support_conversation()`. |
 | Personal data minimisation | No fingerprinting; IP and user agent kept only as keyed hashes; referrer host only; landing path without query. |
 
 ## 6. Audit

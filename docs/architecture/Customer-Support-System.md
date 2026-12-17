@@ -1,7 +1,8 @@
 # Customer Support System
 
-Status: implemented in the repository; migration `carehub_20270403_customer_support.sql` is **not applied to
-production**. Permissions: [../security/Affiliate-and-Support-Permissions.md](../security/Affiliate-and-Support-Permissions.md).
+Status: `carehub_20270403_customer_support.sql` is applied to production. The live chat migration
+`carehub_20270404_support_live_chat.sql` (§5a) is in the repository and is **not applied to production** yet; until
+it is, the Help chat works but always reads "No agents online" and refreshes by polling. Permissions: [../security/Affiliate-and-Support-Permissions.md](../security/Affiliate-and-Support-Permissions.md).
 
 ## 1. Decision
 
@@ -13,7 +14,8 @@ customer can never see it, and support staff never see a business's internal mes
 ## 2. Availability: what we promise
 
 Customers can **submit** a request at any time. The request is saved immediately and gets a reference, whether or not
-anyone is working. CareHub does **not** claim 24/7 human availability, live chat or "agent online". The customer sees:
+anyone is working. CareHub does **not** claim 24/7 human availability. "A support agent is online" appears only in
+the Help chat and only while the database reports a real, available agent (§5a). The customer sees:
 
 * "You can send a request at any time. It is saved straight away and you will get a reference number."
 * the configured working hours (`support_settings.working_hours_text`) and response target
@@ -92,6 +94,46 @@ unassigned queue. `/support-desk` has its own sign-in and a "Forgot your passwor
 the desk, not the business login. `portal` is checked against a fixed list (`src/lib/authPortal.js`); any other
 value falls back to `/login`.
 
+## 5a. Live chat: the floating Help button (`carehub_20270404`)
+
+A **Help** button sits at the bottom right of every signed-in page of the business dashboard (except Help & Support
+itself and the till, `/dashboard/pos`) and of the affiliate portal. It opens a chat panel on the **same
+conversations**: nothing new is stored, and every rule in §3–§7 still applies.
+
+* **Home:** the live status, "Start a new chat", the customer's open conversations ("New reply from support" when one
+  waits on them) and, on the dashboard, "See all requests". The button shows a green dot when an agent is online and
+  a badge counting conversations awaiting the customer's reply.
+* **New chat:** category and message only. The first line of the message (up to 80 characters) becomes the subject
+  (`chatSubject`); fewer than 3 characters gives "Live chat".
+* **Thread:** messages update live; Enter sends, Shift+Enter adds a new line. Closed and resolved states as in §4.
+
+**Who counts as online.** On the support desk, admins and agents (not supervisors) have an **Available for live chat**
+switch, on by default and remembered per browser. While it is on and the desk is open in a **visible** tab, the
+browser calls `support_heartbeat(true)` every 45 s. `support_public_info().agent_online` is true while at least one
+heartbeat is under 90 s old **and** that person still holds an active admin/agent role (or is a platform admin).
+Switching off, closing or hiding the tab, or losing the connection takes the agent offline within 90 s; switching off
+or leaving the desk calls `support_heartbeat(false)` at once. Customers get yes/no only, never who or how many.
+
+| State | The customer sees |
+|---|---|
+| Agent online | "A support agent is online. Send a message and they will see it straight away." |
+| Nobody online | "No agents online right now. Leave a message. We usually reply within *N* working hours (*hours*), and we will let you know by email." |
+
+**Live updates.** `support_tickets` and `support_messages` join the `supabase_realtime` publication. Realtime applies
+each subscriber's SELECT policy, so a customer receives events only for their own conversations and never for
+internal notes. The apps also use an event only as a **signal**: `useLiveConversation` re-reads the conversation
+through `support_conversation()` (debounced 250 ms). It polls every 10 s while the live connection is down and every
+60 s while it is up, and re-reads once after a reconnect. The desk inbox re-reads on any ticket event and every
+60 s. The launcher refreshes its status every 2 minutes while closed and every 30 s while open.
+
+**Accessibility.** The button's label includes the online state and the number of conversations awaiting a reply. The
+panel is a non-modal `role="dialog"`: it takes focus when it opens, Escape closes it, and focus then returns to the
+button. Messages sit in a `role="log"` with `aria-live="polite"`. The panel is 380 px wide, and full screen on
+phones (≤ 640 px) with safe-area insets.
+
+**Before the migration is applied:** a missing `support_heartbeat` hides the availability switch, a missing
+`agent_online` reads as offline, and an unpublished table means polling only.
+
 ## 6. Notifications
 
 | Event | Who | Channel |
@@ -114,8 +156,8 @@ replies only by the requester (or their business Owner) and only while not close
 ## 8. Test map (mandatory list → tests)
 
 DB = `apps/carefind/src/test/support/customerSupport.db.test.js` (PGlite, the real migration).
-UI = `apps/carehub/src/modules/support/__tests__/CustomerSupport.test.jsx`, `services/support.test.js`,
-`repositories/index.test.js`.
+UI = `apps/carehub/src/modules/support/__tests__/CustomerSupport.test.jsx`, `SupportLauncher.test.jsx`,
+`supportHooks.test.jsx`, `services/support.test.js`, `repositories/index.test.js`.
 
 | # | Requirement | Test |
 |---|---|---|
@@ -139,3 +181,16 @@ UI = `apps/carehub/src/modules/support/__tests__/CustomerSupport.test.jsx`, `ser
 | 18 | Tenant isolation | DB "a customer sees only their own conversations; an owner also sees their staff conversations", "direct reads are limited…" |
 | 19 | Role permissions | DB "only a platform admin grants support roles…", "settings are support-admin only…", "customers cannot use the support desk", supervisor read-only |
 | 20 | Notification failure keeps history | DB "an outbox failure is logged and the conversation is still created" |
+
+Live chat (`carehub_20270404`):
+
+| Requirement | Test |
+|---|---|
+| Only admins and agents can mark themselves available | DB "only support admins and agents can take live chats" |
+| Online only with a fresh heartbeat from a current role holder | DB "switching off, or a missed heartbeat…", "a stale row for someone who lost the role…" |
+| Customers learn yes/no only | DB "…without revealing who" |
+| Presence is not directly readable or writable | DB "presence is reachable only through the functions" |
+| Online/offline copy never overclaims; older database reads as offline | UI SupportLauncher, services |
+| Live replies, polling fallback, catch-up after reconnect | UI supportHooks, SupportLauncher |
+| Heartbeat only while available and visible; off on leave | UI supportHooks |
+| Keyboard, focus and Escape; error, empty and loading states | UI SupportLauncher |
