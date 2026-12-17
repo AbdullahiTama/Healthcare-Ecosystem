@@ -7,9 +7,9 @@ import { act } from 'react'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const repo = vi.hoisted(() => ({ publicInfo: vi.fn(), myConversations: vi.fn(), create: vi.fn(), conversation: vi.fn(), reply: vi.fn() }))
+const repo = vi.hoisted(() => ({ publicInfo: vi.fn(), myConversations: vi.fn(), create: vi.fn(), conversation: vi.fn(), reply: vi.fn(), fileUrl: vi.fn() }))
 vi.mock('../repositories', () => ({ supportRepository: repo }))
-const guest = vi.hoisted(() => ({ list: vi.fn(), start: vi.fn(), conversation: vi.fn(), reply: vi.fn() }))
+const guest = vi.hoisted(() => ({ list: vi.fn(), start: vi.fn(), conversation: vi.fn(), reply: vi.fn(), fileUrl: vi.fn() }))
 vi.mock('../repositories/guest', () => ({ guestRepository: guest, guestProfile: () => ({ name: 'Ada', email: 'ada@x.test' }) }))
 const rt = vi.hoisted(() => ({ subs: [], channels: [] }))
 vi.mock('../../../lib/realtime', () => ({
@@ -245,5 +245,120 @@ describe('SupportLauncher (visitor)', () => {
     await render({ mode: 'guest', businessId: null })
     expect(panel()).not.toBeNull()
     window.history.pushState({}, '', '/')
+  })
+})
+
+// carehub_20270406: the customer is told they are being connected, where they are in the queue, and who joined;
+// pictures and PDFs can be sent and are shown through short-lived signed links.
+describe('SupportLauncher: connecting to an agent, and files', () => {
+  const ROW = { id: 't1', subject: 'Charged twice', status: 'open', last_activity_at: '2026-12-16T10:00:00Z' }
+  const WAITING = (extra = {}) => ({ ...CONVO([MSG('m1', 'customer', 'Hello')]), ticket: { ...CONVO([]).ticket, agent: null, queue_position: 2, agent_online: true, ...extra }, agent_events: [] })
+  async function openChat() {
+    await render()
+    await openPanel()
+    await act(async () => { button('Charged twice').click() })
+    await flush()
+  }
+  const banner = () => panel().querySelector('[data-connection]')
+  async function choose(files) {
+    const input = panel().querySelector('input[type="file"]')
+    Object.defineProperty(input, 'files', { configurable: true, value: files })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+    await flush()
+    await flush()
+  }
+
+  it('says it is connecting, with the place in the queue, then who joined; typing shows their name', async () => {
+    repo.myConversations.mockResolvedValue([ROW])
+    repo.conversation.mockResolvedValue(WAITING())
+    await openChat()
+    expect(banner().getAttribute('role')).toBe('status')
+    expect(banner().textContent).toContain('Connecting you to an agent…')
+    expect(banner().textContent).toContain("You're number 2 in the queue.")
+
+    repo.conversation.mockResolvedValue({ ...WAITING({ agent: { name: 'Ada Obi', online: true, since: '2026-12-16T10:01:00Z' }, queue_position: null }),
+      agent_events: [{ at: '2026-12-16T10:01:00Z', joined: 'Ada Obi', left: null }] })
+    const ch = rt.channels.find((c) => c.topic === 'support-live:k1')
+    await act(async () => { ch.opts.onEvent('changed', {}) })
+    await act(async () => { await new Promise((r) => setTimeout(r, 250)) })
+    expect(banner().getAttribute('data-connection')).toBe('connected')
+    expect(banner().textContent).toContain("You're chatting with Ada Obi")
+    expect(panel().querySelector('[role="log"]').textContent).toContain('Ada Obi joined the chat')
+    await act(async () => { ch.opts.onEvent('typing', { role: 'support', typing: true }) })
+    expect(panel().textContent).toContain('Ada Obi is typing…')
+  })
+
+  it('is honest when nobody is online, and when the agent has stepped away', async () => {
+    repo.myConversations.mockResolvedValue([ROW])
+    repo.conversation.mockResolvedValue(WAITING({ agent_online: false, queue_position: 1 }))
+    await openChat()
+    expect(banner().textContent).toContain('No agents are online right now')
+    expect(banner().textContent).toContain('within 8 working hours')
+    expect(banner().textContent).not.toMatch(/connecting|24\/7/i)
+    act(() => root.unmount()); root = createRoot(host)
+    repo.conversation.mockResolvedValue(WAITING({ agent: { name: 'Ada Obi', online: false }, queue_position: null }))
+    await openChat()
+    expect(banner().textContent).toContain('Ada Obi is away right now')
+  })
+
+  it('shows no connection banner for a resolved chat or an older database', async () => {
+    repo.myConversations.mockResolvedValue([ROW])
+    repo.conversation.mockResolvedValue(CONVO([MSG('m1', 'customer', 'Hello')]))
+    await openChat()
+    expect(banner()).toBeNull()
+  })
+
+  it('attaches a PDF (and refuses other types), sends it without text, and shows files in the conversation', async () => {
+    repo.myConversations.mockResolvedValue([ROW])
+    repo.conversation.mockResolvedValue(WAITING())
+    repo.reply.mockResolvedValue({})
+    repo.fileUrl.mockResolvedValue('https://storage.test/signed/pic')
+    await openChat()
+    expect(button('Attach a picture or PDF')).toBeTruthy()
+    expect(panel().querySelector('input[type="file"]').getAttribute('accept')).toBe('image/jpeg,image/png,image/webp,image/gif,application/pdf')
+
+    await choose([new File(['MZ'], 'setup.exe', { type: 'application/x-msdownload' })])
+    expect(panel().querySelector('[role="alert"]').textContent).toMatch(/only pictures .* and PDF files/)
+    const send = button('Send message')
+    expect(send.disabled).toBe(true)
+
+    const pdf = new File(['%PDF-1.7 receipt'], 'receipt.pdf', { type: 'application/pdf' })
+    await choose([pdf])
+    expect(panel().querySelector('[aria-label="Files to send"]').textContent).toContain('receipt.pdf')
+    expect(button('Remove receipt.pdf')).toBeTruthy()
+    expect(send.disabled).toBe(false)
+    await act(async () => { send.click() })
+    await flush()
+    expect(repo.reply).toHaveBeenCalledWith('t1', '', [pdf])
+    expect(panel().querySelector('[aria-label="Files to send"]')).toBeNull()
+
+    repo.conversation.mockResolvedValue({ ...WAITING(), messages: [MSG('m1', 'customer', 'Hello'), MSG('m2', 'customer', '', { attachments: [
+      { id: 'a1', name: 'receipt.pdf', type: 'application/pdf', size: 2048, path: 't1/x.pdf' },
+      { id: 'a2', name: 'screen.png', type: 'image/png', size: 4096, path: 't1/y.png' }] })] })
+    const ch = rt.channels.find((c) => c.topic === 'support-live:k1')
+    await act(async () => { ch.opts.onEvent('changed', {}) })
+    await act(async () => { await new Promise((r) => setTimeout(r, 250)) })
+    const log = panel().querySelector('[role="log"]')
+    expect(log.querySelector('button[aria-label^="Open receipt.pdf"]')).toBeTruthy()
+    const img = log.querySelector('img[alt="screen.png"]')
+    expect(img.getAttribute('src')).toBe('https://storage.test/signed/pic')
+    expect(img.closest('a').getAttribute('rel')).toBe('noopener noreferrer')
+    expect(repo.fileUrl).toHaveBeenCalledWith(expect.objectContaining({ id: 'a2', path: 't1/y.png' }))
+  })
+})
+
+describe('SupportLauncher (visitor) files', () => {
+  it('opens a visitor\'s pictures through the guest API', async () => {
+    guest.list.mockResolvedValue([{ id: 'g1', subject: 'Pricing', status: 'open', live_key: 'gk', last_activity_at: '2026-12-16T10:00:00Z' }])
+    guest.conversation.mockResolvedValue({ ticket: { ...CONVO([]).ticket, id: 'g1', live_key: 'gk' },
+      messages: [MSG('m1', 'customer', 'See this', { attachments: [{ id: 'a9', name: 'error.jpg', type: 'image/jpeg', size: 1000, path: 'g1/z.jpg' }] })] })
+    guest.fileUrl.mockResolvedValue('https://storage.test/signed/guest')
+    await render({ mode: 'guest', businessId: null })
+    await openPanel()
+    await act(async () => { button('Pricing').click() })
+    await flush()
+    await flush()
+    expect(guest.fileUrl).toHaveBeenCalledWith('g1', expect.objectContaining({ id: 'a9' }))
+    expect(panel().querySelector('img[alt="error.jpg"]').getAttribute('src')).toBe('https://storage.test/signed/guest')
   })
 })

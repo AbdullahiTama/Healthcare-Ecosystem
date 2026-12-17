@@ -7,7 +7,7 @@ import { act } from 'react'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const repo = vi.hoisted(() => ({ role: vi.fn(), inbox: vi.fn(), conversation: vi.fn(), staffReply: vi.fn(), assign: vi.fn(), setStatus: vi.fn(), heartbeat: vi.fn() }))
+const repo = vi.hoisted(() => ({ role: vi.fn(), inbox: vi.fn(), conversation: vi.fn(), staffReply: vi.fn(), assign: vi.fn(), setStatus: vi.fn(), heartbeat: vi.fn(), fileUrl: vi.fn() }))
 vi.mock('../repositories', () => ({ supportRepository: repo }))
 vi.mock('../../../lib/authClient', () => ({ authClient: { auth: { getSession: () => Promise.resolve({ data: { session: { user: { id: 'me' } } } }) } } }))
 const rt = vi.hoisted(() => ({ subs: [], channels: [] }))
@@ -133,5 +133,26 @@ describe('AgentLauncher', () => {
     await flush()
     expect(host.querySelector('#agent-reply')).toBeNull()
     expect(panel().textContent).toContain('Supervisors can read chats but not reply.')
+  })
+
+  // carehub_20270406
+  it('a chat routed to me is tagged and announced, even before the customer writes again; agents can attach files', async () => {
+    await render()
+    const sub = rt.subs.find((s) => s.spec.table === 'support_tickets')
+    repo.inbox.mockResolvedValue(ROWS().map((r) => (r.id === 'c' ? { ...r, assignee_user_id: 'me', assignee_name: 'Me' } : r)))
+    await act(async () => { sub.onRow({}) })
+    await act(async () => { await new Promise((r) => setTimeout(r, 200)) })
+    expect(alerts.chime).toHaveBeenCalledTimes(1)
+    expect(alerts.desktop).toHaveBeenCalledWith('New chat assigned to you', 'Chi: Thanks')
+    await act(async () => { bubble().click() })
+    const chi = [...panel().querySelectorAll('li')].find((li) => li.textContent.includes('Chi'))
+    expect(chi.textContent).toContain('Assigned to you')
+    expect(panel().querySelectorAll('li')[0].textContent).not.toContain('Assigned to you')
+
+    repo.conversation.mockResolvedValue({ ...CONVO(), agent_events: [{ at: ago(4), joined: 'Me', left: null }] })
+    await act(async () => { button('Where is pricing?').click() })
+    await flush()
+    expect(button('Attach a picture or PDF')).toBeTruthy()
+    expect(panel().querySelector('[role="log"]').textContent).toContain('Me joined the chat')
   })
 })

@@ -55,6 +55,52 @@ export function liveStatusText(info) {
   return { title: 'No agents online right now', detail: `Leave a message. ${reply}${hours ? ` (${hours})` : ''}, and we will let you know by email.` }
 }
 
+// Who joined or left a chat (carehub_20270406 agent_events), as lines in the conversation.
+export function agentEventLines(events) {
+  if (!Array.isArray(events)) return []
+  return events.map((e) => {
+    if (e.joined && e.left && e.joined !== e.left) return { at: e.at, text: `${e.left} handed the chat to ${e.joined}` }
+    if (e.joined) return { at: e.at, text: `${e.joined} joined the chat` }
+    if (e.left) return { at: e.at, text: `${e.left} left the chat` }
+    return null
+  }).filter(Boolean)
+}
+
+// After this long in the queue, "Connecting you…" becomes an honest "our agents are busy".
+export const CONNECT_PATIENCE_MS = 2 * 60 * 1000
+
+// What the customer is told about being connected to a person (carehub_20270406). Never claims someone is there
+// who is not: an agent's name and "online" come from the database; without one the chat says it is waiting.
+//   kind 'connected'   an agent has the chat and is online
+//   kind 'away'        an agent has the chat but is not online now
+//   kind 'connecting'  no agent yet, someone is online: position in the queue
+//   kind 'busy'        connecting for longer than CONNECT_PATIENCE_MS
+//   kind 'offline'     no agent yet and nobody online
+//   null               resolved, closed, or an older database without the connection fields
+export function connectionState(ticket, { waitingMs = 0, info = null } = {}) {
+  if (!ticket || ['resolved', 'closed'].includes(ticket.status)) return null
+  if (ticket.agent) {
+    const name = ticket.agent.name || 'A support agent'
+    return ticket.agent.online
+      ? { kind: 'connected', name, title: `You're chatting with ${name}`, detail: 'They can see your messages straight away.' }
+      : { kind: 'away', name, title: `${name} is away right now`, detail: 'They will reply here when they are back, and we will email you.' }
+  }
+  if (!('queue_position' in ticket) && !('agent_online' in ticket)) return null
+  if (ticket.queue_position == null) return null
+  const position = Number(ticket.queue_position)
+  const queue = position > 1 ? `You're number ${position} in the queue.` : 'You are next in the queue.'
+  if (ticket.agent_online) {
+    if (waitingMs >= CONNECT_PATIENCE_MS) {
+      return { kind: 'busy', title: 'Our agents are busy right now', detail: `${queue} Please stay here, or leave the chat: your message is saved and we will email you when someone replies.` }
+    }
+    return { kind: 'connecting', title: 'Connecting you to an agent…', detail: queue }
+  }
+  const target = info?.response_target_hours
+  const hours = info?.working_hours_text
+  const when = target ? `We usually reply within ${target} working hour${Number(target) === 1 ? '' : 's'}` : 'We will reply as soon as we can'
+  return { kind: 'offline', title: 'No agents are online right now', detail: `Your message is saved. ${when}${hours ? ` (${hours})` : ''}: the reply will appear here and we will email you.` }
+}
+
 // A chat has no separate summary field: the first line of the first message becomes the conversation's subject.
 export const CHAT_SUBJECT_MAX = 80
 export function chatSubject(message) {

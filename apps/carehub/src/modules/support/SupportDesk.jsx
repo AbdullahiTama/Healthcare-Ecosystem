@@ -15,6 +15,7 @@ import { useSupportPresence } from './hooks/useSupportPresence'
 import { subscribeChanges } from '../../lib/realtime'
 import { authClient } from '../../lib/authClient'
 import { statusMeta, INBOX_VIEWS, ROLE_LABELS, formatDateTime, readableError, MESSAGE_MAX, SUPPORT_STATUS } from './services/support'
+import { AttachmentList, AttachButton, DraftFiles, useFileDraft, useFileDrop, pasteFiles } from './components/ChatParts'
 
 const { navy, gray600, gray500, tealDeep, fontDisplay } = theme
 const INBOX_POLL_MS = 60000
@@ -30,6 +31,8 @@ function Detail({ ticketId, role, staff, selfId, onBack, onChanged, notify }) {
   const [nextStatus, setNextStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const draft = useFileDraft()
+  const drop = useFileDrop(draft, true)
 
   const act = async (fn, done) => {
     setBusy(true); setError('')
@@ -87,7 +90,8 @@ function Detail({ ticketId, role, staff, selfId, onBack, onChanged, notify }) {
               <div style={{ fontSize: 11, fontWeight: 700, color: m.is_internal ? theme.warning : m.author_kind === 'support' ? tealDeep : gray600, marginBottom: 4 }}>
                 {m.is_internal ? 'Internal note · ' : ''}{m.author_name || (m.author_kind === 'customer' ? 'Customer' : 'Support')} · {formatDateTime(m.created_at)}
               </div>
-              <div style={{ fontSize: 14, color: navy, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.body}</div>
+              {m.body && <div style={{ fontSize: 14, color: navy, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.body}</div>}
+              <AttachmentList attachments={m.attachments} openFile={supportRepository.fileUrl} />
             </li>
           ))}
         </ol>
@@ -99,16 +103,20 @@ function Detail({ ticketId, role, staff, selfId, onBack, onChanged, notify }) {
           {state.peerTyping && <span style={{ color: tealDeep, fontWeight: 700 }}>Customer is typing…</span>}
         </div>
         {canAct && (
-          <form style={{ marginTop: 14 }} noValidate onSubmit={(e) => {
+          <form style={{ marginTop: 14, outline: drop.dragging ? `2px dashed ${tealDeep}` : 'none', outlineOffset: 4 }} noValidate {...drop.props} onSubmit={(e) => {
             e.preventDefault()
             const body = text.trim()
-            if (!body) { setError('Write a message.'); return }
-            act(async () => { await supportRepository.staffReply(t.id, body, { internal, nextStatus: nextStatus || null }); setText(''); setNextStatus('') }, internal ? 'Note added' : 'Reply sent')
+            if (!body && !draft.files.length) { setError('Write a message or attach a file.'); return }
+            if (draft.preparing) return
+            const files = draft.files
+            act(async () => { await supportRepository.staffReply(t.id, body, { internal, nextStatus: nextStatus || null, files }); setText(''); setNextStatus(''); draft.clear() }, internal ? 'Note added' : 'Reply sent')
           }}>
-            {error && <div role='alert' style={{ color: theme.danger, fontSize: 13, marginBottom: 8 }}>{error}</div>}
+            {(error || draft.error) && <div role='alert' style={{ color: theme.danger, fontSize: 13, marginBottom: 8 }}>{error || draft.error}</div>}
             <Textarea label={internal ? 'Internal note (never shown to the customer)' : 'Reply to the customer'} id='desk-reply' value={text} rows={4} maxLength={MESSAGE_MAX}
-              onChange={(v) => { setText(v); if (!internal && v.trim()) state.sendTyping(true) }} />
+              onChange={(v) => { setText(v); if (!internal && v.trim()) state.sendTyping(true) }} onPaste={pasteFiles(draft)} />
+            <div style={{ marginTop: 8 }}><DraftFiles draft={draft} /></div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginTop: 8 }}>
+              <AttachButton draft={draft} disabled={busy} style={{ height: 36 }} />
               <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
                 <input type='checkbox' checked={internal} onChange={(e) => setInternal(e.target.checked)} /> <StickyNote size={14} aria-hidden='true' /> Internal note
               </label>
@@ -182,7 +190,82 @@ function Analytics() {
   )
 }
 
-function Team({ isPlatformAdmin, notify }) {
+// Live chat routing (carehub_20270406): waiting chats go to available agents automatically, fewest open chats first,
+// up to a limit each. Everyone on the team can see who is online and how many are waiting; support admins change it.
+function Routing({ canEdit, notify }) {
+  const [state, setState] = useState({ loading: true, error: null, data: null })
+  const [form, setForm] = useState({ auto: true, perAgent: 5 })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setState((s) => ({ ...s, loading: true, error: null }))
+    try {
+      const data = await supportRepository.routingInfo()
+      setState({ loading: false, error: null, data })
+      if (!silent) setForm({ auto: data?.auto_assign !== false, perAgent: data?.chats_per_agent ?? 5 })
+    } catch (err) {
+      if (silent) return
+      setState({ loading: false, error: readableError(err), data: null })
+    }
+  }, [])
+  useEffect(() => {
+    load()
+    const timer = setInterval(() => { if (document.visibilityState !== 'hidden') load({ silent: true }) }, 30000)
+    return () => clearInterval(timer)
+  }, [load])
+  const save = async () => {
+    const n = Number(form.perAgent)
+    if (!Number.isInteger(n) || n < 1 || n > 50) { setError('Chats per agent must be a whole number from 1 to 50.'); return }
+    setBusy(true); setError('')
+    try { await supportRepository.setRouting(form.auto, n); notify('Routing saved'); await load() }
+    catch (err) { setError(readableError(err)) }
+    setBusy(false)
+  }
+  return (
+    <Card style={{ padding: 16 }}>
+      <h3 style={{ fontSize: 14, marginTop: 0, color: navy }}>Live chat routing</h3>
+      {state.loading ? <Loading text='Loading routing…' /> : state.error ? <ErrorState message={state.error} onRetry={() => load()} /> : (
+        <div style={{ display: 'grid', gap: 12 }}>
+          <p style={{ fontSize: 12, color: gray500, margin: 0 }}>
+            With automatic assignment on, a waiting chat goes to the available agent with the fewest open chats, oldest chat first. If that agent goes
+            offline before replying, the chat goes back to the queue. Customers see who they are chatting with and their place in the queue.
+          </p>
+          <div role='status' aria-live='polite' style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13 }}>
+            <span><strong>{state.data.waiting}</strong> waiting for an agent</span>
+            <span><strong>{state.data.online.length}</strong> agent{state.data.online.length === 1 ? '' : 's'} available</span>
+          </div>
+          {state.data.online.length === 0 ? (
+            <div style={{ fontSize: 13, color: gray500 }}>Nobody is available for live chat. Customers are told no agents are online and that we will reply by email.</div>
+          ) : (
+            <ul aria-label='Available agents' style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 4 }}>
+              {state.data.online.map((a) => (
+                <li key={a.user_id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                  <span aria-hidden='true' style={{ width: 8, height: 8, borderRadius: '50%', background: '#22c55e' }} />
+                  <span style={{ flex: 1 }}>{a.name}</span>
+                  <span style={{ color: gray500 }}>{a.open_chats} open chat{a.open_chats === 1 ? '' : 's'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {canEdit ? (
+            <form noValidate onSubmit={(e) => { e.preventDefault(); save() }} style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+              <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 13, minHeight: 40 }}>
+                <input type='checkbox' checked={form.auto} onChange={(e) => setForm((f) => ({ ...f, auto: e.target.checked }))} /> Assign waiting chats automatically
+              </label>
+              <Input label='Chats per agent at once' id='desk-per-agent' type='number' min={1} max={50} value={String(form.perAgent)} onChange={(v) => setForm((f) => ({ ...f, perAgent: v }))} />
+              <TealBtn type='submit' disabled={busy}>{busy ? 'Saving…' : 'Save routing'}</TealBtn>
+              {error && <div role='alert' style={{ color: theme.danger, fontSize: 13, flexBasis: '100%' }}>{error}</div>}
+            </form>
+          ) : (
+            <div style={{ fontSize: 12, color: gray500 }}>Automatic assignment is {state.data.auto_assign ? 'on' : 'off'}, up to {state.data.chats_per_agent} chats per agent. Support admins can change this.</div>
+          )}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function Team({ isPlatformAdmin, role, notify }) {
   const [state, setState] = useState({ loading: true, error: null, rows: [] })
   const [form, setForm] = useState({ email: '', role: 'support_agent', name: '' })
   const [settings, setSettings] = useState({ workingHoursText: '', responseTargetHours: '', teamEmail: '' })
@@ -207,6 +290,7 @@ function Team({ isPlatformAdmin, notify }) {
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       {error && <div role='alert' style={{ color: theme.danger, fontSize: 13 }}>{error}</div>}
+      <Routing canEdit={role === 'support_admin'} notify={notify} />
       <Card style={{ padding: 16 }}>
         <h3 style={{ fontSize: 14, marginTop: 0, color: navy }}>Support team</h3>
         {state.rows.length === 0 ? <Empty title='No support staff yet' description='Platform administrators handle support until agents are added.' /> : (
@@ -345,7 +429,7 @@ export default function SupportDesk({ isPlatformAdmin = false }) {
       </div>
 
       {section === 'analytics' && <Analytics />}
-      {section === 'team' && <Team isPlatformAdmin={isPlatformAdmin} notify={notify} />}
+      {section === 'team' && <Team isPlatformAdmin={isPlatformAdmin} role={role} notify={notify} />}
       {section === 'inbox' && (selected ? (
         <Detail ticketId={selected} role={role} staff={staff} selfId={selfId} onBack={() => setSelected(null)} onChanged={() => load({ silent: true })} notify={notify} />
       ) : (

@@ -75,6 +75,16 @@ methods of `modules/ops/repositories` are superseded by `SupportDesk` and can be
   go to `service_role` only and are called by `POST /api/support-guest`, which hashes the visitor's token before the
   call. `support_guest_access` has RLS on and no grants. `_support_live_signal`, `_support_guest_ticket`,
   `_support_conversation_json` and the signal trigger function have no API grant.
+* Routing and files (`carehub_20270406`, not yet applied): `support_routing_info()` (staff),
+  `admin_support_set_routing(boolean,int)` (support admins; checks itself) and the file-aware reply overloads
+  `support_customer_reply(uuid,text,jsonb)` / `support_staff_reply(uuid,text,boolean,text,jsonb)` go to
+  `authenticated` + `service_role`. `support_guest_reply(text,text,jsonb)`, `support_guest_file_slot` and
+  `support_guest_file` go to `service_role` only (the visitor API). `_support_can_upload`, `_support_can_read_file`
+  and `_support_file_type` are granted to `authenticated` only because the storage policies call them; they return
+  a yes/no for the caller. `_support_route`, `_support_attach`, `_support_online_agents` have no API grant.
+  `support_attachments`: SELECT for `authenticated` through RLS (`_support_can_read_file`), no writes.
+  Storage bucket `support-files` is private; policies: INSERT `_support_can_upload(name)`; SELECT own uploads or
+  `_support_can_read_file(name)`; no UPDATE or DELETE.
 * `anon`: only `support_public_info()` (from `carehub_20270405`, so public pages can show the honest online/offline
   line). It returns hours, response target, categories and a yes/no; no identities or counts.
 
@@ -99,6 +109,11 @@ methods of `modules/ops/repositories` are superseded by `SupportDesk` and can be
 | Guessing or stealing a visitor conversation | 256-bit random token held only by the visitor's browser; the database stores its SHA-256; every call presents it; unknown tokens give 404, the same as a missing conversation. |
 | Visitor form used for spam or mail-bombing | No e-mail on start; reply e-mails go only after a staff member replies; database limits per hashed IP, per address and platform-wide; per-instance API limits; honeypot. |
 | Public broadcast channel leaking content | Topic is `support-live:<live_key>` (random UUID, given only to people who can already read the conversation); payloads are `{changed:true}`, typing flags and presence roles only; data is always re-read through the access-checked functions. Anyone holding the key learns only that something changed. |
+| Uploading malware or oversized files | Bucket allows only JPEG, PNG, WebP, GIF and PDF up to 10 MB; the attach step re-checks the stored type against the extension and the size; at most 5 per message, 40 uploads per person per hour, 20 per visitor conversation per hour. No HTML or SVG. Not virus-scanned (open item). |
+| Reading someone else's files | Private bucket; paths are random UUIDs inside the ticket folder; reads need `_support_can_read_file` (same rule as reading the message; customers never get internal-note files); links are signed for 5 minutes. |
+| Attaching another person's upload | `_support_attach` requires the object's owner to be the caller (visitors: no owner, i.e. uploaded through the server's signed slot), in this ticket's folder, and not already attached. |
+| Photo metadata leaking location | The browser re-draws photos before upload, dropping EXIF (GPS, device serials). GIFs and PDFs are sent unchanged. |
+| Agent identity exposure | Customers see an agent's display name (chosen by the admin) and whether they are online; never their e-mail or user id. |
 | Personal data minimisation | No fingerprinting; IP and user agent kept only as keyed hashes; referrer host only; landing path without query. |
 
 ## 6. Audit
