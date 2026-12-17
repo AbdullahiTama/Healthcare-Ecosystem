@@ -1,8 +1,12 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Business websites: a branded public website per business, built from its CareHub account.
--- 2026-12-15. Docs: docs/architecture/Product-Publication-and-Business-Websites.md
--- Status: NOT APPLIED. Tested on PGlite: apps/carefind/src/test/carehub-platform/businessWebsites.db.test.js
--- Depends on carehub_20270325_product_publication (publish_website).
+-- 2026-12-15; reworked 2026-12-17 onto the live publication model. Docs: docs/architecture/Product-Publication-and-Business-Websites.md
+-- Status: APPLIED 2026-12-17 (version 20261217082225), owner's go-ahead. Applied text md5
+--   68c37c918a761cd04a54112a60333b9c (this file at f2d622e, before this status line changed). Probes: carehub_20270336.
+--   Tested on PGlite: apps/carefind/src/test/carehub-platform/businessWebsites.db.test.js
+-- Apply after carehub_20270334_publication_website_channel. (Was carehub_20270326; renumbered 2026-12-17.)
+-- Which products a site shows comes from product_publications (carehub_20270332, live): a listing is on a business's
+-- website when its 'website' row is published and the listing is Active, unrestricted and not prescription-only.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHAT
@@ -428,9 +432,11 @@ $$;
 REVOKE ALL ON FUNCTION public.website_resolve_host(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.website_resolve_host(text) TO anon, authenticated, service_role;
 
--- The public rows of the website catalogue: the central catalogue's listings that the business published on its website.
--- price_kobo is what create_shop_order charges (the online price, else the inventory price), so the cart never disagrees
--- with checkout. Nothing about cost, supplier or exact stock beyond 50 leaves here.
+-- The public rows of the website catalogue: the central catalogue's listings that the business published on its website
+-- (a published 'website' row in product_publications, the single authority), read with the same lifecycle rule as the
+-- CareFind policy: Active and unrestricted (a Paused listing keeps its row but leaves every channel), from an approved
+-- store; never prescription-only. price_kobo is what create_shop_order charges (the online price, else the inventory
+-- price), so the cart never disagrees with checkout. Nothing about cost, supplier or exact stock beyond 50 leaves here.
 CREATE OR REPLACE FUNCTION public.website_catalogue_rows(p_business_id uuid)
 RETURNS TABLE (
   listing_id uuid, product_id uuid, name text, generic_name text, description text, category text, sale_type text,
@@ -449,13 +455,16 @@ AS $$
               ELSE 'in_stock' END,
          GREATEST(LEAST(COALESCE(p.stock, 0), 50), 0),
          COALESCE((SELECT array_agg(i.url ORDER BY i.position) FROM public.ecommerce_product_images i WHERE i.ecommerce_product_id = ep.id), ARRAY[]::text[]),
-         COALESCE(ep.publication_changed_at, ep.active_at, ep.created_at),
+         pp.published_at,
          COALESCE(ep.prescription_required, false),
          ep.warnings
     FROM public.ecommerce_products ep
     JOIN public.products p ON p.id = ep.product_id AND p.business_id = ep.business_id
+    JOIN public.product_publications pp
+      ON pp.ecommerce_product_id = ep.id AND pp.business_id = ep.business_id
+     AND pp.channel = 'website' AND pp.is_published
    WHERE ep.business_id = p_business_id
-     AND ep.publish_website
+     AND ep.status = 'Active'
      AND NOT COALESCE(ep.is_restricted, false)
      AND NOT COALESCE(ep.prescription_required, false)
      AND NOT public.is_rx_restricted(p.rx_status)

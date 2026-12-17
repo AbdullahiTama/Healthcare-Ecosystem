@@ -1,5 +1,7 @@
 -- carehub_20270329_hr_attendance.sql
--- Status: NOT APPLIED. Apply after carehub_20270328_hr_employees.sql. Not to be run against production by an agent.
+-- Status: APPLIED 2026-12-17 (version 20261217065119), owner's go-ahead. Applied text md5 e4c98a92539a225bd88142fa1d2d4cde
+--   (this file as it was before this status line changed), after carehub_20270328_hr_employees.sql. Probes after
+--   applying: carehub_20270331_hr_advanced.sql.
 --
 -- WHAT
 --   Time and attendance (Part C, Stage 5) on the employee records of carehub_20270328.

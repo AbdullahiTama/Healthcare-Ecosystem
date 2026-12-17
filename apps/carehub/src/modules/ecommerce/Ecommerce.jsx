@@ -12,7 +12,7 @@ import { resolveEcommerceSegment, SEGMENT_RATES, SEGMENT_LABELS, SEGMENT_COMMISS
 import VendorTrackingPanel from './VendorTrackingPanel'
 import QuoteDeliveryForm from './QuoteDeliveryForm'
 import PublicationControl from './components/PublicationControl'
-import { PUBLICATION_OPTIONS, publicationOf, publicationLabel, publicationBlockers, matchesPublicationFilter } from './services/publication'
+import { PUBLICATION_OPTIONS, publicationOf, publicationLabel, publicationBlockers, publicationWarnings, channelsOf, channelLabel, matchesPublicationFilter } from './services/publication'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, border, danger, success, warning, bg } = theme
 
@@ -24,9 +24,9 @@ const shopVendorRepository = createShopVendorRepository({ request: sbFetch })
 // fetched here, and the two are combined in memory.
 export default function Ecommerce({ brand, role, perms, products, catalog }) {
   const isOwner = role === 'Owner'
-  // The seller application stays with the Owner. Publishing products and running online orders are role switches the
-  // database reads too (can_publish_products, commerce_can_manage_orders).
-  const canPublish = isOwner || !!perms?.canPublishProducts
+  // The seller application stays with the Owner. Publishing products follows "Add products" and running online orders
+  // its own switch; the database reads the same switches (can_add_products, commerce_can_manage_orders).
+  const canPublish = isOwner || !!perms?.canAddProducts
   const canOrders = isOwner || !!perms?.canManageCommerceOrders
   // /dashboard/ecommerce/orders/:orderId (the link in every shop order notification) opens that order's drawer
   const { orderId: routeOrderId } = useParams()
@@ -53,6 +53,7 @@ export default function Ecommerce({ brand, role, perms, products, catalog }) {
   const [statusFilter, setStatusFilter] = useState('all')
   const [channelFilter, setChannelFilter] = useState('all')
   const [publicationHistory, setPublicationHistory] = useState([])
+  const [pausingId, setPausingId] = useState('')
   const [selected, setSelected] = useState(null)
   const [ecomForm, setEcomForm] = useState({ description: '', category: '', ecommerce_price: '', prescription_required: false, warnings: '', restrictions: '', is_restricted: false })
   const [images, setImages] = useState([])
@@ -346,23 +347,54 @@ export default function Ecommerce({ brand, role, perms, products, catalog }) {
     } catch (e) { showToast('Could not reorder', { type: 'error' }); loadInventory() }
   }
 
-  // The one publication control (carehub_20270325). The database refuses what is not allowed and says why.
-  async function handlePublish(channels, listing = selected?.ecommerce) {
-    if (!listing?.id) throw new Error('Save the product details first.')
-    const res = await ecommerceRepository.setPublication(listing.id, channels)
-    showToast(`Now: ${publicationLabel(res?.channels || channels)}`, { type: 'success' })
+  // Re-read one listing after a change, so the open panel, its history and the table show what the database now holds.
+  // The change itself has already been saved, so a failed re-read is logged, not reported as a failed change.
+  async function refreshListing(productId) {
     loadInventory()
-    const updated = await ecommerceRepository.getEcommerceProduct(brand.id, listing.product_id)
-    if (updated && selected?.ecommerce?.id === updated.id) {
-      setSelected(prev => (prev ? { ...prev, ecommerce: updated, status: updated.status, publication: publicationOf(updated) } : prev))
+    let updated = null
+    try {
+      updated = await ecommerceRepository.getEcommerceProduct(brand.id, productId)
+    } catch (e) {
+      console.error('[ecommerce] listing re-read failed:', e)
+    }
+    if (updated) {
+      setSelected(prev => (prev && prev.product.id === productId ? { ...prev, ecommerce: updated, status: updated.status, publication: publicationOf(updated) } : prev))
       ecommerceRepository.getPublicationHistory(updated.id).then(setPublicationHistory).catch(() => {})
     }
-    return res
+    return updated
   }
 
-  async function handleUnpublish(row) {
+  // Lifecycle. Activate (completeness checked first) puts the listing on the channels it is published on; Pause hides it
+  // on every channel and keeps those choices. Both throw, so the panel can show the reason.
+  async function handleActivate() {
+    if (!selected) return
     if (!isApproved) { handleSetupBlocked(); return }
-    try { await handlePublish('none', row.ecommerce) } catch (e) { showToast(e.message || 'Could not unpublish', { type: 'error' }) }
+    await ecommerceRepository.activate(brand.id, selected.product.id)
+    showToast('Product activated. Switch on the channels where customers should find it.', { type: 'success' })
+    await refreshListing(selected.product.id)
+  }
+
+  async function handlePause(row = selected) {
+    if (!row) return
+    if (!isApproved) { handleSetupBlocked(); return }
+    await ecommerceRepository.setStatus(brand.id, row.product.id, 'Paused')
+    showToast('Product paused. It is hidden on every channel until you activate it again.', { type: 'success' })
+    await refreshListing(row.product.id)
+  }
+
+  async function handlePauseRow(row) {
+    setPausingId(row.product.id)
+    try { await handlePause(row) } catch (e) { showToast(e.message || 'Could not pause', { type: 'error' }) }
+    setPausingId('')
+  }
+
+  // One channel switch: one set_product_publication call. The database refuses what is not allowed and says why.
+  async function handleToggle(channel, on) {
+    const listing = selected?.ecommerce
+    if (!listing?.id) throw new Error('Save the product details first.')
+    await ecommerceRepository.setPublication(listing.id, channel, on)
+    showToast(`${on ? 'Published on' : 'Taken off'} ${channelLabel(channel)}`, { type: 'success' })
+    await refreshListing(listing.product_id)
   }
 
   const filtered = inventory.filter(row => {
@@ -386,7 +418,7 @@ export default function Ecommerce({ brand, role, perms, products, catalog }) {
   if (!isOwner && !canPublish && !canOrders) return (
     <div style={{ padding: 32, textAlign: 'center', color: gray400 }}>
       <ShoppingBag size={40} style={{ margin: '0 auto 12px', display: 'block' }} />
-      <div style={{ fontWeight: 700, color: gray600 }}>Only the business Owner, or a role with "Publish products" or "Manage online orders", can run the online store</div>
+      <div style={{ fontWeight: 700, color: gray600 }}>Only the business Owner, or a role with "Add products" or "Manage online orders", can run the online store</div>
     </div>
   )
 
@@ -562,7 +594,7 @@ export default function Ecommerce({ brand, role, perms, products, catalog }) {
           actions={r => (
             <div style={{ display: 'flex', gap: 6 }}>
               <TealBtn onClick={() => openProduct(r)} style={{ padding: '6px 10px', fontSize: 11 }}>{isApproved ? 'Setup' : 'Locked'}</TealBtn>
-              {canPublish && r.publication !== 'none' ? <GhostBtn onClick={() => handleUnpublish(r)} aria-label={`Unpublish ${r.product.name}`} style={{ padding: '6px 10px', fontSize: 11 }}>Unpublish</GhostBtn> : null}
+              {canPublish && r.ecommerce?.status === 'Active' ? <GhostBtn onClick={() => handlePauseRow(r)} disabled={pausingId === r.product.id} aria-busy={pausingId === r.product.id} aria-label={`Pause ${r.product.name}`} style={{ padding: '6px 10px', fontSize: 11 }}>{pausingId === r.product.id ? 'Pausing…' : 'Pause'}</GhostBtn> : null}
             </div>
           )}
         />
@@ -737,10 +769,15 @@ export default function Ecommerce({ brand, role, perms, products, catalog }) {
               </div>
 
               <PublicationControl
-                value={selected.ecommerce && !selected.ecommerce.is_restricted ? selected.publication || 'none' : 'none'}
+                status={selected.ecommerce?.status || null}
+                restricted={!!selected.ecommerce?.is_restricted}
+                channels={channelsOf(selected.ecommerce)}
                 canPublish={canPublish}
                 blockers={publicationBlockers({ approved: isApproved, listing: selected.ecommerce, imageCount: images.length })}
-                onSave={(channels) => handlePublish(channels)}
+                warnings={publicationWarnings({ listing: selected.ecommerce, product: selected.product })}
+                onToggle={handleToggle}
+                onActivate={handleActivate}
+                onPause={() => handlePause()}
                 history={publicationHistory}
               />
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>

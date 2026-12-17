@@ -1,45 +1,75 @@
 # Product publication and business websites
 
-Status: implemented on 2026-12-16. Not deployed: the migrations below have **not** been applied to any shared database.
+Status: implemented on 2026-12-16; reworked on 2026-12-17 onto the publication model production already runs.
+`carehub_20270334`–`_36` were **applied to production on 2026-12-17** (§6). `carehub_20270332` and `_33` are records of
+what production already had. CareHub is deployed with this work: Vercel deploys `main` to CareHub production on every
+push, and the reworked control has been live since f2d622e (2026-12-17 08:15 UTC; §6). CareFind is not yet deployed
+with it (CODE_AUDIT A48).
 
 This document covers Parts A and B of the CareHub platform programme: one place where a business decides where each product is published, a branded website per business built from its CareHub account, and ordering from that website through the existing CareFind order and payment flow.
 
-| Migration | What it adds |
+| Migration | What it does |
 |---|---|
-| `carehub_20270325_product_publication.sql` | The publication state of a listing (CareFind, website, both, neither), `set_product_publication`, and the publication audit trail |
-| `carehub_20270326_business_websites.sql` | Templates, `business_websites` (a draft and a published snapshot), events, enquiries, the public read functions, and the `website-assets` bucket |
-| `carehub_20270327_website_commerce.sql` | `shop_orders.source_channel` and `website_id`, a shared order core, `create_website_order`, `website_cart_check`, and the commerce-orders permission |
+| `carehub_20270332_product_publications_capture.sql` | **Live in production since 2026-12-14** (version 20261214223912). A byte-exact copy of production's `product_publications` migration, which was applied from outside this repository. Production must not run it again; every other database applies it in order. |
+| `carehub_20270333_publication_function_grants_capture.sql` | **Live in production since 2026-12-14** (version 20261214224204). The grants that go with it, copied the same way. |
+| `carehub_20270334_publication_website_channel.sql` | Opens the website channel: replaces `set_product_publication` with the same function minus its "Website publishing is not available yet" gate. Nothing else changes. |
+| `carehub_20270335_business_websites.sql` | Templates, `business_websites` (a draft and a published snapshot), events, enquiries, the public read functions, and the `website-assets` bucket. A product is on the website when it is Active and its `website` publication row is published. |
+| `carehub_20270336_website_commerce.sql` | `shop_orders.source_channel` and `website_id`, a shared order core, `create_website_order`, `website_cart_check`, the commerce-orders permission, and a publication check on every order line for both channels. |
 
-Apply them in that order. Each has WHAT / WHY / SECURITY / ROLLBACK sections in its header.
+Apply them in that order. Each has WHAT / WHY / SECURITY / ROLLBACK sections in its header. The first version of this
+design (`carehub_20270325`–`_27`: a `publish_website` column, a second `set_product_publication`, its own events table
+and a "Publish products" switch) was never applied anywhere and has been replaced: production's table is the only
+publication record (CODE_AUDIT A129).
 
-## 1. One catalogue, four publication states
+## 1. One catalogue, one publication record
 
 There is still one product record (`products`) and one online listing per business and product (`ecommerce_products`, with its description, category, online price and ordered images). Nothing is duplicated, and there is no second catalogue.
 
-The listing gains `publish_website`. Together with the existing `status`, the listing has exactly four states:
+A listing has two independent things:
 
-| State | `status` | `publish_website` |
+| | Where it is kept | What it means |
 |---|---|---|
-| CareFind only | `Active` | false |
-| Website only | not `Active` | true |
-| Both | `Active` | true |
-| Neither | not `Active` | false |
+| **Lifecycle** | `ecommerce_products.status` (`Active`, `Paused`, `Not Activated`, …) | Whether the listing is on sale at all. It applies to every channel. |
+| **Publication** | `product_publications`, one row per listing and channel (`carefind`, `website`), with `is_published`, `published_at` and `unpublished_at` | Which channels the owner has chosen. |
 
-`status` keeps its meaning for the CareFind Shop, so every existing CareFind read, policy and order check is unchanged. Listings that existed before the migration are "CareFind only" or "Neither".
+A listing is on a channel when it is `Active`, not restricted, and that channel's row is published. So:
 
-**How the state changes.** Only `set_product_publication(listing, channels, reason)` changes it.
+- **Pause** hides the listing on every channel and keeps the channel choices, so activating it again restores them.
+- A listing with no publication row is on no channel. Nothing is assumed: the 2026-12-14 migration created a published
+  `carefind` row for every listing that was then visible on CareFind (13 in production).
+- The CareFind Shop's public read (`ecommerce_products public read`) requires a published `carefind` row; the website's
+  reads (`website_catalogue_rows`) require a published `website` row. Each channel also keeps its own rules
+  (prescription products, restricted products, an approved vendor).
 
-- **Checks.** It checks who may publish, that the store is approved, and, before a channel is switched on, that the listing is complete: a description of at least 10 characters, a category and at least one image. It also refuses a listing the platform has restricted.
-- **Effect.** Switching CareFind off pauses the listing. Switching it on re-activates the listing and lists the product on CareFind.
-- **Direct writes.** An API role cannot write `publish_website` directly.
-- **Nothing else is touched.** A publication change never touches stock, prices, images, sales or orders, and never deletes anything.
-- **Audit.** `product_publication_events` records every change of state, however it was made, with the actor and the reason. It is append-only.
+**How publication changes.** Only `set_product_publication(listing, channel, on)` writes `product_publications`; API
+roles can read the table but not write it. One call changes one channel.
 
-**Who may publish.** The owner level, or a custom role with `canPublishProducts`. Preset roles other than Owner do not publish.
+- **Checks** (in the function and again in the table's guard trigger), before a channel is switched on: the caller may
+  add products (`can_add_products`); the listing is `Active`; it is not restricted; the online store is approved; and the
+  listing is complete (a description, a category and at least one image). Switching a channel off is always allowed to
+  those who may publish.
+- **Repeat calls** change nothing and record nothing.
+- **Nothing else is touched.** A publication change never touches stock, prices, images, status, sales or orders, and
+  never deletes anything.
+- **Audit.** Every change is written to `audit_log` (`action` `product.publication.published` / `unpublished`,
+  `target_type` `product_publication`, with the channel and the previous state). The business's members can read their
+  own business's audit rows (`audit_log tenant visibility`); CareHub shows them as the listing's publication history,
+  naming the actor only as owner, team member or CareHub support.
+
+**Who may publish.** The owner, a preset Manager, a custom role with "Add products", or a platform admin, exactly as
+`can_add_products` decides. There is no separate "Publish products" switch. A custom role saved before "Add products"
+existed may publish if it could set stock or open Purchases, as the same function reads it.
+
+**Lifecycle changes** (Activate, Pause) remain writes to `ecommerce_products.status` through the existing tenant write
+policy. Activate first checks completeness in CareHub (`ecommerceRepository.activate`).
 
 **Screens.**
-- CareHub → Online Store: per-product channel controls, with the missing items listed when a product is incomplete (`apps/carehub/src/modules/ecommerce/components/`, `services/`).
-- CareFind Profile: hiding a product there also takes it off the CareFind Shop.
+- CareHub → Online Store: an Activate / Pause button and one switch per channel for each product, with what is missing
+  listed when a product cannot be published, warnings (out of stock, prescription) and the publication history
+  (`apps/carehub/src/modules/ecommerce/components/PublicationControl.jsx`, `services/publication.js`). The product table
+  has a Pause button for Active products and a "Published on" filter.
+- CareHub → CareFind Profile: "Manage product visibility" is the business-directory listing (`products.list_on_carefind`).
+  It does not decide the CareFind Shop or the website.
 
 ## 2. Business websites
 
@@ -73,7 +103,7 @@ Public reads go only through SECURITY DEFINER functions granted to `anon`:
 - `website_public_reviews`
 - `website_resolve_host`
 
-They return published content and website-published products only. A product is left out if the platform has restricted it, if it needs a prescription, or if it is prescription-only or controlled. These functions never return cost price, supplier, the stock ledger or any other business record. Stock appears only as availability, with an orderable quantity capped at 50.
+They return published content, and only products that are Active and published on the website channel. A product is left out if the platform has restricted it, if it needs a prescription, or if it is prescription-only or controlled. These functions never return cost price, supplier, the stock ledger or any other business record. Stock appears only as availability, with an orderable quantity capped at 50.
 
 ### Website administration (CareHub → Business Website)
 
@@ -100,9 +130,16 @@ A website order is an ordinary CareFind shop order, stored in the same tables an
 **Entry points.**
 - `shop_create_order_core` is the single order implementation and is not callable by clients.
 - `create_shop_order` keeps its exact signature and behaviour; it calls the core for `carefind`.
-- `create_website_order(slug, …)` calls the core for `business_website`, only for a published site. Each line must be website-published on that site's own business and must pass the website catalogue's rules.
+- `create_website_order(slug, …)` calls the core for `business_website`, only for a published site.
 
-A CareFind-only listing therefore cannot be bought through a website, and a website-only listing cannot be bought through CareFind.
+**Every order line is checked against its channel** (in the core, for both entry points):
+- CareFind: the listing is `Active` and its `carefind` row is published. Production's `create_shop_order` checks only
+  the status today, so a listing taken off CareFind can still be ordered there by a direct API call; this closes that.
+- Website: the listing belongs to that site's business, is `Active`, does not need a prescription, its `website` row is
+  published, and it passes the website catalogue's rules.
+
+A CareFind-only listing therefore cannot be bought through a website, a website-only listing cannot be bought through
+CareFind, and a paused listing cannot be bought through either.
 
 **Overselling and duplicates.** These use the existing mechanisms, shared by both channels:
 - idempotency on `payment_reference`;
@@ -135,15 +172,19 @@ A CareFind-only listing therefore cannot be bought through a website, and a webs
 
 | Where | What |
 |---|---|
-| `apps/carefind/src/test/carehub-platform/productPublication.db.test.js` | Publication states, checks, permissions and audit (PostgreSQL via PGlite) |
+| `apps/carefind/src/test/carehub-platform/productPublication.db.test.js` | The live model as captured (backfill, the public read, checks and messages, who may publish, no direct writes, the guard trigger, audit) and the website channel opened by `_34` (PostgreSQL via PGlite; `platformHarness.js` reproduces the live `can_add_products`, completeness and sellable functions, the audit policy and the `ecommerce_products` policies) |
 | `apps/carefind/src/test/carehub-platform/businessWebsites.db.test.js` | Drafts, publishing, public reads, enquiries and domains |
-| `apps/carefind/src/test/carehub-platform/websiteCommerce.db.test.js` | Channels, eligibility, idempotency, stock, the hidden-price rule and the order permission |
-| `apps/carehub/src/modules/website/__tests__/`, `apps/carehub/src/modules/ecommerce/__tests__/publication.test.jsx`, `orderChannels.test.js` | CareHub screens and services |
+| `apps/carefind/src/test/carehub-platform/websiteCommerce.db.test.js` | Channels, per-line publication checks (CareFind and website), Paused on neither, idempotency, stock, the hidden-price rule and the order permission |
+| `apps/carehub/src/modules/website/__tests__/`, `apps/carehub/src/modules/ecommerce/__tests__/publication.test.jsx`, `OnlineStorePublication.test.jsx`, `orderChannels.test.js` | CareHub screens and services: the switches, Activate / Pause, the calls sent, history, and the website preview read |
 | `apps/carefind/src/modules/business-website/businessWebsite.test.jsx`, `shop/Checkout.website.test.jsx`, `api/_handlers/shop-payment.engine.test.js` | CareFind site, checkout and payment return |
 
-## 6. Deployment steps (not done)
+## 6. Deployment steps
 
-1. Apply the three migrations, in order, to staging, then to production. An agent must not do this.
+1. Done 2026-12-17, with the owner's go-ahead. `carehub_20270334`, `_35` and `_36` were applied to production in order
+   (versions 20261217082159, 20261217082225, 20261217082233), each md5-identical to the file at f2d622e. `_32` and `_33`
+   were not applied there: they were already live (versions 20261214223912 and 20261214224204). Other databases (a new
+   branch, a local stack) apply `_32` and `_33` first. The checks made before and after are in `_36`'s Status line.
+   Production now accepts the website channel; no business has a website yet.
 2. Set the environment variables above on Vercel.
 3. For subdomains, add a wildcard DNS record and a wildcard domain on the CareFind Vercel project.
 4. For each custom domain:
@@ -152,3 +193,16 @@ A CareFind-only listing therefore cannot be bought through a website, and a webs
    3. Mark it verified as a platform admin.
    4. Turn on `VITE_WEBSITE_CUSTOM_DOMAINS`.
 5. Deploy CareFind. Production CareFind has not been deployed since 2026-10-21 (CODE_AUDIT A48), so this deploy also ships everything merged since then.
+6. CareHub: done. CareHub has no separate deploy step: Vercel deploys every push to `main` to CareHub production. The
+   reworked control went live with f2d622e (2026-12-17 08:15 UTC) and the current head, a89732a, at 09:09 UTC.
+   Checked afterwards in the API logs: CareHub's publication and website reads return 200.
+
+   The first version reached CareHub production earlier, with 3f9dc03 (2026-12-16 23:49 UTC), before its migrations
+   existed. In that window:
+   - Until 08:15 UTC, the Website page's listings read asked for a `publish_website` column that production never had
+     and was refused (15 requests, two businesses).
+   - The `business_websites` and `website_templates` reads returned "not found" (18 each, the last at 08:17 UTC) until
+     `_35` created those tables at 08:22 UTC.
+
+   No call to `set_product_publication` was made in that window, so no owner's publish or unpublish failed and no
+   publication changed. Those reads only fetch data; nothing was written.

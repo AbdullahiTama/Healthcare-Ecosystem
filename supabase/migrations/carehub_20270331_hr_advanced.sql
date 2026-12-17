@@ -1,5 +1,17 @@
 -- carehub_20270331_hr_advanced.sql
--- Status: NOT APPLIED. Apply after carehub_20270330_hr_core.sql. Not to be run against production by an agent.
+-- Status: APPLIED 2026-12-17 (version 20261217070245), owner's go-ahead. Applied text md5 d7f8dc622f3750d72beb45b921ff5cca
+--   (this file as it was before this status line changed, at commit cacb021). The database fetched that commit's file
+--   itself (pg_net) and one DO statement checked its md5 and length, executed it and wrote the schema_migrations row,
+--   so the text was never retyped; a full dry run (executed, then rolled back by a deliberate error) came first.
+--   Probes after applying (28-31): all 39 employee, attendance and HR tables have RLS on and grant anon nothing; none of
+--   the 78 HR SECURITY DEFINER functions is executable by anon; hr_reminder_log is service_role only; the hr-documents
+--   bucket is private; businesses.timezone is Africa/Lagos on all 41 rows. Rolled back, as anon: pay and employee
+--   tables and the payroll RPCs refused; as a signed-in user with no employee record: 0 payslips, 0 pay rows, direct
+--   INSERT into hr_compensation refused, hr_set_compensation "Employee not found", hr_payslip "Payslip not found",
+--   hr_send_due_reminders refused. Advisors: no new ERROR and no anon finding. WARN 0029 lists the 56 HR and attendance
+--   RPCs as SECURITY DEFINER functions callable by authenticated: intended (each checks the caller), as for the
+--   project's other 442. INFO: hr_reminder_log has RLS and no policy (intended), unindexed foreign keys and unused
+--   indexes on the new, empty tables.
 --
 -- WHAT
 --   Advanced HRM (Part C, Stage 7).

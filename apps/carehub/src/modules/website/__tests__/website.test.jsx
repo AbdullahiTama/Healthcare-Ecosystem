@@ -204,13 +204,20 @@ describe('website service', () => {
       { id: 'p3', name: 'Zinc', price: 200, stock: 0 },
       { id: 'p4', name: 'Vit C', price: 1200, stock: 3, reorder_level: 5 },
     ]
+    // product_publications rows as the repository's embed returns them
+    const web = [{ channel: 'website', is_published: true, published_at: '2026-12-17T08:00:00Z' }]
+    const live = (l) => ({ status: 'Active', product_publications: web, ...l })
     const listings = [
-      { id: 'l1', product_id: 'p1', ecommerce_price_kobo: 55000, category: 'Pain' },
-      { id: 'l2', product_id: 'p2' },
-      { id: 'l3', product_id: 'p3' },
-      { id: 'l4', product_id: 'p4', category: 'Vitamins' },
-      { id: 'l5', product_id: 'p1', is_restricted: true },
-      { id: 'l6', product_id: 'p1', prescription_required: true },
+      live({ id: 'l1', product_id: 'p1', ecommerce_price_kobo: 55000, category: 'Pain' }),
+      live({ id: 'l2', product_id: 'p2' }),
+      live({ id: 'l3', product_id: 'p3' }),
+      live({ id: 'l4', product_id: 'p4', category: 'Vitamins' }),
+      live({ id: 'l5', product_id: 'p1', is_restricted: true }),
+      live({ id: 'l6', product_id: 'p1', prescription_required: true }),
+      // not on the website: paused, published on CareFind only, or taken off the website
+      live({ id: 'l7', product_id: 'p1', status: 'Paused' }),
+      live({ id: 'l8', product_id: 'p1', product_publications: [{ channel: 'carefind', is_published: true }] }),
+      live({ id: 'l9', product_id: 'p1', product_publications: [{ channel: 'website', is_published: false }] }),
     ]
     const images = [{ ecommerce_product_id: 'l1', url: 'b', position: 2 }, { ecommerce_product_id: 'l1', url: 'a', position: 1 }]
     const c = previewCatalogue({ listings, images, products })
@@ -243,6 +250,21 @@ describe('website repository', () => {
     await repo.unpublish('b1', '')
     expect(request).toHaveBeenLastCalledWith('rpc/unpublish_website', expect.objectContaining({ body: JSON.stringify({ p_business_id: 'b1', p_reason: null }) }))
     for (const [, opts] of request.mock.calls) expect(opts.method).toBe('POST')
+  })
+  it('reads the preview listings from product_publications: Active and published on the website channel', async () => {
+    const request = vi.fn().mockResolvedValueOnce([{ id: 'l1' }]).mockResolvedValueOnce([{ ecommerce_product_id: 'l1', url: 'a', position: 0 }])
+    const repo = createWebsiteRepository({ request })
+    expect(await repo.getPublishedListings('b1')).toEqual({ listings: [{ id: 'l1' }], images: [{ ecommerce_product_id: 'l1', url: 'a', position: 0 }] })
+    const url = request.mock.calls[0][0]
+    expect(url).toMatch(/^ecommerce_products\?business_id=eq\.b1&status=eq\.Active&/)
+    expect(url).toContain('product_publications!inner(channel,is_published,published_at)')
+    expect(url).toContain('&product_publications.channel=eq.website&product_publications.is_published=eq.true')
+    expect(url).not.toMatch(/publish_website|publication_changed_at/)
+    // a database without the publication table: no listings, not an error; any other failure is reported
+    const missing = createWebsiteRepository({ request: vi.fn().mockRejectedValue(new Error("Supabase error (400): Could not find a relationship between 'ecommerce_products' and 'product_publications' (PGRST200)")) })
+    expect(await missing.getPublishedListings('b1')).toEqual({ listings: [], images: [] })
+    const down = createWebsiteRepository({ request: vi.fn().mockRejectedValue(new Error('Supabase error (500): timeout')) })
+    await expect(down.getPublishedListings('b1')).rejects.toThrow(/timeout/)
   })
   it('reports a missing migration as unavailable rather than failing', async () => {
     const repo = createWebsiteRepository({ request: vi.fn().mockRejectedValue(new Error('Supabase error (404): relation "public.business_websites" does not exist')) })

@@ -77,9 +77,9 @@ export default function CareFind({ brand, products, setProducts, loadProducts })
       <Card>
         <div style={{ padding: '16px 20px', borderBottom: `1px solid ${border}` }}>
           <div style={{ fontWeight: '800', fontSize: '15px', color: navy }}>Manage product visibility</div>
-          {/* carehub_20270325: hiding a product here also takes it off the CareFind Shop; where a product is sold
-              (CareFind, your website, both or neither) is chosen in Online Store. */}
-          <div style={{ fontSize: '11px', color: gray500, marginTop: '3px' }}>Hiding a product here also takes it off the CareFind Shop. Choose where each product is sold (CareFind, your website, both or neither) in Online Store.</div>
+          {/* This is the business-directory listing (products.list_on_carefind): it does not decide the CareFind Shop or
+              the website. Where a product is sold is chosen per channel in Online Store (product_publications). */}
+          <div style={{ fontSize: '11px', color: gray500, marginTop: '3px' }}>Shows or hides a product on your CareFind business listing and in search. Where a product is sold (the CareFind Shop, your website) is chosen in Online Store.</div>
         </div>
         {products.length === 0 ? (
           <div style={{ padding: '32px', textAlign: 'center', color: gray400, fontSize: '13px' }}>No products in inventory yet</div>

@@ -1,6 +1,6 @@
 import { sbFetch, sbUpload } from '../../../services/supabase'
 
-// ── Business website repository (carehub_20270326) ────────────────────────────
+// ── Business website repository (carehub_20270335) ────────────────────────────
 // Reads go through RLS (business members see their own website and history; enquiries only with
 // canManageWebsite). Every write is an RPC that checks website_can_manage on the server: the
 // business_websites row cannot be written directly, so hiding a button is never the only gate.
@@ -11,7 +11,7 @@ export const ASSET_MAX_BYTES = 5 * 1024 * 1024
 
 function isMissingRelation(e, name) {
   const msg = String(e?.message || '')
-  return msg.includes(name) && /does not exist|could not find|PGRST20[25]|42P01|42883/i.test(msg)
+  return msg.includes(name) && /does not exist|could not find|PGRST20[025]|42P01|42883/i.test(msg)
 }
 
 // An RPC returning jsonb comes back as the object itself; a set-returning one as rows.
@@ -85,18 +85,25 @@ export function createWebsiteRepository({ request = sbFetch, upload = sbUpload }
     await rpc(request, 'update_website_enquiry', { p_id: id, p_status: status, p_note: note || null })
   }
 
-  // The website-published listings with their images, for the editor's preview. The products themselves come
-  // from the catalogue already loaded by the dashboard, so nothing here duplicates the product record.
+  // The listings on the website, with their images, for the editor's preview: Active and published on the website
+  // channel (product_publications, the one publication record; the inner embed keeps only listings with that row).
+  // The products themselves come from the catalogue already loaded by the dashboard, so nothing here duplicates the
+  // product record. The public site decides again on the server (website_catalogue_rows).
   async function getPublishedListings(businessId) {
     try {
-      const listings = await request(`ecommerce_products?business_id=eq.${businessId}&publish_website=eq.true&select=id,product_id,description,category,ecommerce_price_kobo,prescription_required,is_restricted,warnings,active_at,publication_changed_at,created_at`)
+      const listings = await request(
+        `ecommerce_products?business_id=eq.${businessId}&status=eq.Active`
+        + '&select=id,product_id,status,description,category,ecommerce_price_kobo,prescription_required,is_restricted,warnings,active_at,created_at,'
+        + 'product_publications!inner(channel,is_published,published_at)'
+        + '&product_publications.channel=eq.website&product_publications.is_published=eq.true',
+      )
       const ids = (listings || []).map((l) => l.id)
       const images = ids.length
         ? await request(`ecommerce_product_images?ecommerce_product_id=in.(${ids.join(',')})&select=ecommerce_product_id,url,position&order=position.asc`)
         : []
       return { listings: listings || [], images: images || [] }
     } catch (e) {
-      if (isMissingRelation(e, 'publish_website') || isMissingRelation(e, 'ecommerce_products')) return { listings: [], images: [] }
+      if (isMissingRelation(e, 'product_publications') || isMissingRelation(e, 'ecommerce_products')) return { listings: [], images: [] }
       throw e
     }
   }

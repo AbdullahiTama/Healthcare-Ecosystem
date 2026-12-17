@@ -1,169 +1,151 @@
 // @vitest-environment node
-// carehub_20270325_product_publication on PGlite: one publication control with exactly four states (CareFind,
-// business website, both, neither) on the existing online-store listing; who may use it; completeness; the audit
-// trail; and that a publication change never touches stock, images, the product or its listing.
+// The live publication model on PGlite: carehub_20270332/_33 (production's carehub_20261214_product_publications and
+// _publication_function_grants, captured unchanged) and carehub_20270334, which opens the website channel.
+// product_publications is the single authority for where a listing is published; set_product_publication(uuid, text,
+// boolean) is its only writer; status stays the listing's lifecycle for every channel. These tests pin production's
+// behaviour first (so the capture is proven to be what the rest of the repository builds on), then the one change.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
 import {
-  startDatabase, migration, BIZ, OTHER, OWNER, MANAGER, PUBLISHER, CASHIER, STRANGER, ADMIN,
-  P_PARA, P_VITC, L,
+  startDatabase, publicationModel, SHOP_SCHEMA, BIZ, OTHER, OWNER, MANAGER, PUBLISHER, CASHIER, NURSE, STRANGER, ADMIN,
+  P_PARA, L,
 } from './platformHarness.js'
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 120000 })
 
 let h
 beforeAll(async () => {
-  h = await startDatabase([migration('carehub_20270325_product_publication.sql')])
+  h = await startDatabase([SHOP_SCHEMA, ...publicationModel()])
 })
 
-const publish = (listing, channels, reason = null) =>
-  `select set_product_publication('${listing}', '${channels}', ${reason ? `'${reason}'` : 'null'}) r`
-const state = (listing) =>
-  `select status, publish_website, product_publication_channels(status, publish_website) channels from ecommerce_products where id = '${listing}'`
+const set = (listing, channel, on) => `select set_product_publication('${listing}', '${channel}', ${on}) r`
+const activate = (listing) => `update ecommerce_products set status = 'Active', active_at = now() where id = '${listing}'`
+const rows = (listing) =>
+  `select channel, is_published from product_publications where ecommerce_product_id = '${listing}' order by channel`
+const audit = (listing) =>
+  `select action, actor_type, branch_id::text, metadata->>'channel' channel from audit_log
+    where target_type = 'product_publication' and metadata->>'ecommerce_product_id' = '${listing}' order by created_at`
+const anonShop = `select id::text from ecommerce_products order by id`
+// what an anonymous CareFind visitor sees after the statements before it (same transaction): drop the signed-in role
+// and claims first, or the tenant policy would still apply
+const asAnon = ['reset role', `select set_config('request.jwt.claims', '', true)`, 'set local role anon', anonShop]
 
-describe('the four publication states', () => {
-  it('existing listings read as CareFind (Active) or none (backward compatible)', async () => {
-    expect((await h.one(state(L(1)))).channels).toBe('carefind')
-    expect((await h.one(state(L(2)))).channels).toBe('none')
-  })
-
-  for (const [channels, status, website] of [
-    ['carefind', 'Active', false],
-    ['website', 'Not Activated', true],
-    ['both', 'Active', true],
-    ['none', 'Not Activated', false],
-  ]) {
-    it(`sets ${channels}`, async () => {
-      const r = await h.scenario(OWNER, publish(L(2), channels), [state(L(2))])
-      expect(r.error).toBeUndefined()
-      expect(r.out[0][0].r.channels).toBe(channels)
-      expect(r.seen[0][0]).toEqual({ status, publish_website: website, channels })
-    })
-  }
-
-  it('taking an Active listing off CareFind pauses it (website only)', async () => {
-    const r = await h.scenario(OWNER, publish(L(1), 'website'), [state(L(1))])
-    expect(r.seen[0][0]).toEqual({ status: 'Paused', publish_website: true, channels: 'website' })
+describe('the live model, as production has it (captured carehub_20261214)', () => {
+  it('the backfill published every Active, complete listing of an approved store on CareFind, and nothing else', async () => {
+    const all = await h.all(`select ecommerce_product_id::text id, channel, is_published from product_publications order by 1`)
+    expect(all).toEqual([
+      { id: L(1), channel: 'carefind', is_published: true },
+      { id: L(9), channel: 'carefind', is_published: true },
+    ])
   })
 
-  it('cycles through every combination and back without losing anything', async () => {
-    const checks = [
-      `select stock, price, name, description from products where id = '${P_PARA}'`,
-      `select count(*)::int n from ecommerce_product_images where ecommerce_product_id = '${L(1)}'`,
-      `select description, category, ecommerce_price_kobo from ecommerce_products where id = '${L(1)}'`,
-    ]
-    const before = await h.scenario(OWNER, 'select 1', checks)
-    const after = await h.scenario(OWNER, [publish(L(1), 'none'), publish(L(1), 'website'), publish(L(1), 'both'), publish(L(1), 'carefind')], checks)
-    expect(after.error).toBeUndefined()
-    expect(after.seen).toEqual(before.seen)
-    expect(after.seen[0][0].stock).toBe(40)
-    expect(after.seen[1][0].n).toBe(2)
+  it('CareFind shows a listing only while it is Active, sellable and published on CareFind', async () => {
+    expect((await h.scenario(null, anonShop)).out[0]).toEqual([{ id: L(1) }, { id: L(9) }])
+    const hidden = await h.scenario(OWNER, [set(L(1), 'carefind', false), ...asAnon])
+    expect(hidden.error).toBeUndefined()
+    expect(hidden.out.at(-1)).toEqual([{ id: L(9) }])
+    // Paused keeps the publication row (intent) but the read hides it
+    const paused = await h.scenario(OWNER, [`update ecommerce_products set status = 'Paused' where id = '${L(1)}'`, ...asAnon],
+      [rows(L(1))])
+    expect(paused.out.at(-1)).toEqual([{ id: L(9) }])
+    expect(paused.seen[0]).toEqual([{ channel: 'carefind', is_published: true }])
   })
 
-  it('refuses anything other than the four states', async () => {
-    const r = await h.scenario(OWNER, publish(L(2), 'everywhere'))
-    expect(r.error).toMatch(/carefind, website, both or none/)
-  })
-})
-
-describe('completeness and approval', () => {
-  it('refuses to publish a listing with no image', async () => {
-    expect((await h.scenario(OWNER, publish(L(5), 'website'))).error).toMatch(/at least one product image/)
-  })
-  it('allows unpublishing an incomplete listing (none is always possible)', async () => {
-    expect((await h.scenario(OWNER, publish(L(5), 'none'))).error).toBeUndefined()
-  })
-  it('refuses a restricted listing', async () => {
-    await h.db.exec(`update ecommerce_products set is_restricted = true where id = '${L(2)}'`)
-    try {
-      expect((await h.scenario(OWNER, publish(L(2), 'carefind'))).error).toMatch(/restricted/)
-    } finally {
-      await h.db.exec(`update ecommerce_products set is_restricted = false where id = '${L(2)}'`)
-    }
-  })
-  it('refuses when the online store is not approved', async () => {
+  it('publishing needs an Active, unrestricted, complete listing of an approved store', async () => {
+    expect((await h.scenario(OWNER, set(L(2), 'carefind', true))).error).toMatch(/Activate this product before publishing/)
+    expect((await h.scenario(OWNER, [activate(L(5)), set(L(5), 'carefind', true)])).error).toMatch(/at least one image/)
+    expect((await h.scenario(OWNER, [activate(L(2)), `update ecommerce_products set is_restricted = true where id = '${L(2)}'`,
+      set(L(2), 'carefind', true)])).error).toMatch(/Restricted products cannot be published/)
     await h.db.exec(`update ecommerce_applications set status = 'Suspended' where business_id = '${BIZ}'`)
     try {
-      expect((await h.scenario(OWNER, publish(L(2), 'website'))).error).toMatch(/Apply for the online store/)
+      expect((await h.scenario(ADMIN, [set(L(1), 'carefind', false), set(L(1), 'carefind', true)])).error)
+        .toMatch(/Online store approval is required/)
     } finally {
       await h.db.exec(`update ecommerce_applications set status = 'Approved' where business_id = '${BIZ}'`)
     }
+    // unpublishing is always possible
+    expect((await h.scenario(OWNER, set(L(5), 'website', false))).error).toBeUndefined()
   })
-  it('warns about an out-of-stock or prescription product but still records the choice', async () => {
-    const empty = await h.scenario(OWNER, publish(L(3), 'website'))
-    expect(empty.out[0][0].r.warnings).toEqual(['out_of_stock'])
-    const rx = await h.scenario(OWNER, publish(L(4), 'both'))
-    expect(rx.out[0][0].r.warnings).toEqual(['prescription_hidden'])
-  })
-  it('publishing on CareFind lists the product on CareFind (the Shop reads the public product view)', async () => {
-    await h.db.exec(`update products set list_on_carefind = false where id = '${P_VITC}'`)
-    const r = await h.scenario(OWNER, publish(L(2), 'carefind'), [`select list_on_carefind from products where id = '${P_VITC}'`])
-    expect(r.seen[0][0].list_on_carefind).toBe(true)
-    await h.db.exec(`update products set list_on_carefind = true where id = '${P_VITC}'`)
-  })
-})
 
-describe('who may publish', () => {
-  it('the owner and a role granted canPublishProducts may', async () => {
-    expect((await h.scenario(OWNER, publish(L(2), 'website'))).error).toBeUndefined()
-    expect((await h.scenario(PUBLISHER, publish(L(2), 'website'))).error).toBeUndefined()
+  it('who may publish is "Add products" (can_add_products): owner, Manager, a role with the switch, a platform admin', async () => {
+    for (const who of [OWNER, MANAGER, PUBLISHER, ADMIN]) {
+      expect((await h.scenario(who, [activate(L(2)), set(L(2), 'carefind', true)])).error, who).toBeUndefined()
+    }
+    for (const who of [CASHIER, NURSE, STRANGER]) {
+      expect((await h.scenario(who, set(L(1), 'carefind', false))).error, who).toMatch(/Not authorized to manage product publication/)
+    }
+    expect((await h.scenario(null, set(L(1), 'carefind', false))).error).toMatch(/permission denied/)
   })
-  it('a preset Manager or Cashier may not', async () => {
-    expect((await h.scenario(MANAGER, publish(L(2), 'website'))).error).toMatch(/not allowed/)
-    expect((await h.scenario(CASHIER, publish(L(2), 'website'))).error).toMatch(/not allowed/)
+
+  it('product_publications is written only through the function: no API role may write it directly', async () => {
+    expect((await h.scenario(OWNER, `insert into product_publications (business_id, ecommerce_product_id, channel, is_published)
+      values ('${BIZ}', '${L(2)}', 'website', true)`)).error).toMatch(/permission denied/)
+    expect((await h.scenario(OWNER, `update product_publications set is_published = false`)).error).toMatch(/permission denied/)
+    expect((await h.scenario(OWNER, `delete from product_publications`)).error).toMatch(/permission denied/)
+    // and the guard holds even for a direct write by the database owner
+    await expect(h.db.exec(`insert into product_publications (business_id, ecommerce_product_id, channel, is_published)
+      values ('${BIZ}', '${L(3)}', 'carefind', true)`)).rejects.toThrow(/Only Active products can be published/)
   })
-  it('another business may not touch this listing, and anon cannot call it', async () => {
-    expect((await h.scenario(STRANGER, publish(L(2), 'website'))).error).toMatch(/not allowed/)
-    expect((await h.scenario(null, publish(L(2), 'website'))).error).toMatch(/permission denied/)
-  })
-  it('a platform admin does not publish for a business', async () => {
-    expect((await h.scenario(ADMIN, publish(L(2), 'website'))).error).toMatch(/not allowed/)
-  })
-  it('the website flag cannot be written directly, even by the owner', async () => {
-    const r = await h.scenario(OWNER, `update ecommerce_products set publish_website = true where id = '${L(2)}'`)
-    expect(r.error).toMatch(/set_product_publication/)
-  })
-  it('older app builds can still pause or activate through status (audited as direct)', async () => {
-    const r = await h.scenario(OWNER, `update ecommerce_products set status = 'Paused' where id = '${L(1)}'`,
-      [`select source, from_channels, to_channels from product_publication_events where ecommerce_product_id = '${L(1)}' order by created_at desc limit 1`])
+
+  it('each change is audited once in audit_log, readable by the business only; a repeat is a no-op', async () => {
+    const r = await h.scenario(PUBLISHER, [set(L(1), 'carefind', false), set(L(1), 'carefind', false), audit(L(1))])
     expect(r.error).toBeUndefined()
-    expect(r.seen[0][0]).toEqual({ source: 'direct', from_channels: 'carefind', to_channels: 'none' })
+    expect(r.out[2]).toEqual([{ action: 'product.publication.unpublished', actor_type: 'staff', branch_id: BIZ, channel: 'carefind' }])
+    const stranger = await h.scenario(STRANGER, `select count(*)::int n from audit_log where target_type = 'product_publication' and branch_id = '${BIZ}'`)
+    expect(stranger.out[0][0].n).toBe(0)
+  })
+
+  it('a publication change never touches stock, price, images or the listing\'s details', async () => {
+    const checks = [
+      `select stock, price, name, description from products where id = '${P_PARA}'`,
+      `select count(*)::int n from ecommerce_product_images where ecommerce_product_id = '${L(1)}'`,
+      `select status, description, category, ecommerce_price_kobo, is_restricted from ecommerce_products where id = '${L(1)}'`,
+    ]
+    const before = await h.scenario(OWNER, 'select 1', checks)
+    const after = await h.scenario(OWNER, [set(L(1), 'carefind', false), set(L(1), 'website', true), set(L(1), 'carefind', true),
+      set(L(1), 'website', false)], checks)
+    expect(after.error).toBeUndefined()
+    expect(after.seen).toEqual(before.seen)
   })
 })
 
-describe('audit trail', () => {
-  it('records each change with the actor, source and reason; no-op changes are not recorded', async () => {
-    const r = await h.scenario(PUBLISHER, [publish(L(2), 'both', 'Launch week'), publish(L(2), 'both')],
-      [`select from_channels, to_channels, source, reason, actor_email from product_publication_events where ecommerce_product_id = '${L(2)}' order by created_at`])
-    expect(r.seen[0]).toEqual([{ from_channels: 'none', to_channels: 'both', source: 'publication_control', reason: 'Launch week', actor_email: PUBLISHER }])
+describe('the website channel (carehub_20270334)', () => {
+  it('is open: a website row is published exactly as a CareFind row, and audited', async () => {
+    const r = await h.scenario(OWNER, [set(L(1), 'website', true), rows(L(1)), audit(L(1))])
+    expect(r.error).toBeUndefined()
+    expect(r.out[0][0].r).toMatchObject({ channel: 'website', is_published: true, business_id: BIZ })
+    expect(r.out[1]).toEqual([{ channel: 'carefind', is_published: true }, { channel: 'website', is_published: true }])
+    expect(r.out[2].at(-1)).toEqual({ action: 'product.publication.published', actor_type: 'owner', branch_id: BIZ, channel: 'website' })
   })
-  it('is readable by the business, not by another business, and nobody can edit or delete it', async () => {
-    await h.as(OWNER, publish(L(2), 'website', 'audit probe'))
-    expect((await h.as(OWNER, `select count(*)::int n from product_publication_events where business_id = '${BIZ}'`))[0].n).toBeGreaterThan(0)
-    expect((await h.as(STRANGER, `select count(*)::int n from product_publication_events where business_id = '${BIZ}'`))[0].n).toBe(0)
-    expect(await h.fails(OWNER, `update product_publication_events set reason = 'x'`)).toMatch(/permission denied/)
-    expect(await h.fails(OWNER, `delete from product_publication_events`)).toMatch(/permission denied/)
-    expect(await h.fails(OWNER, `insert into product_publication_events (business_id, from_channels, to_channels) values ('${BIZ}', 'none', 'both')`)).toMatch(/permission denied/)
-    await h.as(OWNER, publish(L(2), 'none'))
+
+  it('keeps every live check for the website channel', async () => {
+    expect((await h.scenario(OWNER, set(L(2), 'website', true))).error).toMatch(/Activate this product before publishing/)
+    expect((await h.scenario(OWNER, [activate(L(5)), set(L(5), 'website', true)])).error).toMatch(/at least one image/)
+    expect((await h.scenario(CASHIER, set(L(1), 'website', true))).error).toMatch(/Not authorized/)
+    expect((await h.scenario(null, set(L(1), 'website', true))).error).toMatch(/permission denied/)
+    expect((await h.scenario(OWNER, `select set_product_publication('${L(1)}', 'everywhere', true)`)).error).toMatch(/Invalid publication channel/)
   })
-  it('hiding a product on CareFind Profile takes it off the CareFind Shop, audited', async () => {
-    const r = await h.scenario(OWNER, `update products set list_on_carefind = false where id = '${P_PARA}'`,
-      [state(L(1)), `select source, to_channels from product_publication_events where ecommerce_product_id = '${L(1)}' order by created_at desc limit 1`])
-    expect(r.seen[0][0].status).toBe('Paused')
-    expect(r.seen[1][0]).toEqual({ source: 'carefind_profile', to_channels: 'none' })
+
+  it('a website-only listing stays off CareFind', async () => {
+    const r = await h.scenario(OWNER, [set(L(1), 'carefind', false), set(L(1), 'website', true), ...asAnon])
+    expect(r.error).toBeUndefined()
+    expect(r.out.at(-1)).toEqual([{ id: L(9) }])
   })
-  it('a platform restriction takes the listing off the website', async () => {
-    await h.as(OWNER, publish(L(2), 'both'))
-    const r = await h.scenario(ADMIN, `update ecommerce_products set is_restricted = true where id = '${L(2)}'`, [state(L(2))])
-    expect(r.seen[0][0].publish_website).toBe(false)
-    await h.db.exec(`update ecommerce_products set is_restricted = false where id = '${L(2)}'`)
-    await h.as(OWNER, publish(L(2), 'none'))
+
+  it('is the live function with only the Phase 1 gate removed: same signature, security and grants', async () => {
+    const fns = await h.all(`select pg_get_function_identity_arguments(p.oid) args, p.prosecdef, p.proconfig::text cfg,
+      p.prosrc like '%not available yet%' gated, has_function_privilege('anon', p.oid, 'EXECUTE') anon_exec,
+      has_function_privilege('authenticated', p.oid, 'EXECUTE') auth_exec
+      from pg_proc p where p.proname = 'set_product_publication'`)
+    expect(fns).toEqual([{ args: 'p_ecommerce_product_id uuid, p_channel text, p_is_published boolean', prosecdef: true,
+      cfg: '{"search_path=public, pg_temp"}', gated: false, anon_exec: false, auth_exec: true }])
   })
 })
 
-describe('other business isolation', () => {
-  it('the other business still controls its own listing', async () => {
-    expect((await h.scenario(STRANGER, publish(L(9), 'both'))).error).toBeUndefined()
-    expect((await h.scenario(OWNER, publish(L(9), 'none'))).error).toMatch(/not allowed/)
+describe('business isolation', () => {
+  it('each business controls only its own listings', async () => {
+    expect((await h.scenario(STRANGER, set(L(9), 'website', true))).error).toBeUndefined()
+    expect((await h.scenario(OWNER, set(L(9), 'carefind', false))).error).toMatch(/Not authorized/)
+    expect((await h.scenario(STRANGER, set(L(1), 'carefind', false))).error).toMatch(/Not authorized/)
     expect(OTHER).toBeTruthy()
   })
 })

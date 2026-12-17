@@ -1,6 +1,7 @@
 # HR, attendance and payroll
 
-Status: implemented on 2026-12-16. Not deployed: the migrations below have **not** been applied to any shared database.
+Status: implemented on 2026-12-16; the migrations below were applied to production on 2026-12-17 (§10). CareHub is
+deployed with this work: Vercel deploys `main` to CareHub production on every push (§10, step 6).
 
 This is Part C of the CareHub platform programme: employee records, time and attendance, core HR (recruitment, onboarding, lifecycle, leave) and advanced HR (payroll, performance, training, formal actions, self-service, reports).
 
@@ -10,8 +11,10 @@ This is Part C of the CareHub platform programme: employee records, time and att
 | `carehub_20270329_hr_attendance.sql` | 5 | Attendance rules, workplaces, shifts, patterns, roster changes, terminals, clockings, corrections and the day calculation |
 | `carehub_20270330_hr_core.sql` | 6 | Recruitment, onboarding, exit and rehire, leave types, holidays, entitlements and requests |
 | `carehub_20270331_hr_advanced.sql` | 7 | Pay settings, pay items, pay, pay runs, adjustments, payslips; performance; training; formal records; change requests; reminders; reports |
+| `carehub_20270337_hr_scheduled_jobs.sql` | — | The two pg_cron jobs: `hr-apply-due-assignments` (hourly at :05 GMT) and `hr-send-due-reminders` (daily 06:00 GMT, 07:00 Lagos) |
 
-Apply them in order, after `carehub_20270327`. Each has WHAT / WHY / SECURITY / ROLLBACK sections in its header.
+Apply them in order. They were applied to production on 2026-12-17 (§10). Each has WHAT / WHY / SECURITY / ROLLBACK
+sections in its header.
 
 ## 1. Principles
 
@@ -120,7 +123,8 @@ An overnight shift belongs to the date it starts. A range covers at most 93 days
 - Activation is a job change.
 
 **Lifecycle.** Role, department and line-manager changes, transfers, suspension and reinstatement, exit and rehire, all with effective dates.
-- A future-dated change is applied by `hr_apply_due_assignments`.
+- A future-dated change is applied by `hr_apply_due_assignments`, which the pg_cron job `hr-apply-due-assignments` runs
+  every hour at :05 GMT: within about an hour after midnight in the business's own time zone (00:05 in Lagos).
 - An exit ends the shift pattern and cancels pending leave and leave after the last day.
 
 **Leave.**
@@ -167,7 +171,7 @@ Payroll records and calculates. It **does not move money** and **calculates no t
 - Legal name and date of birth wait for an employee manager, who cannot approve their own.
 - The previous values are kept.
 
-**Notifications.** These use the existing staff bell (`staff_notifications`), as personal rows only. Links open the matching tab, for example `/dashboard/hr?tab=leave`, `/dashboard/attendance?tab=corrections` or `/dashboard/my-hr?tab=payslips`. `hr_send_due_reminders` (service role, idempotent) sends:
+**Notifications.** These use the existing staff bell (`staff_notifications`), as personal rows only. Links open the matching tab, for example `/dashboard/hr?tab=leave`, `/dashboard/attendance?tab=corrections` or `/dashboard/my-hr?tab=payslips`. `hr_send_due_reminders` (service role, idempotent; run daily at 07:00 Lagos by the pg_cron job `hr-send-due-reminders`) sends:
 - expiring documents and certifications;
 - overdue onboarding tasks;
 - leave left waiting more than three days.
@@ -208,12 +212,27 @@ Every screen has loading, empty, error and "not switched on yet" states. The las
 
 The database tests run on PGlite (PostgreSQL in WebAssembly) with every migration applied in order, after the live roles guard (`carehub_20270322_roles_guard_capture`).
 
-## 10. Deployment steps (not done)
+## 10. Deployment steps
 
-1. Apply `carehub_20270328` to `carehub_20270331`, in order, after `carehub_20270325` to `_27` and after the live `carehub_20270322_roles_guard_capture`, to staging and then to production. An agent must not do this.
-2. Schedule, with pg_cron or a Vercel cron calling a service-role endpoint:
-   - `hr_apply_due_assignments()` daily, shortly after midnight Lagos time;
-   - `hr_send_due_reminders()` daily.
+1. Done 2026-12-17, with the owner's go-ahead. `carehub_20270328` to `carehub_20270331` were applied to production, in
+   order, after the live `carehub_20270322_roles_guard_capture`. Versions 20261217063837, 20261217065119,
+   20261217065524 and 20261217070245. Each recorded text is md5-identical to the file; the evidence is in each file's
+   Status line and in CODE_AUDIT A129. They do not depend on the publication migrations (now `carehub_20270332`
+   to `_36`). Every business's `timezone` is `Africa/Lagos` (41 of 41).
+2. Done 2026-12-17, with the owner's go-ahead: `carehub_20270337_hr_scheduled_jobs` (version 20261217083812) scheduled
+   two pg_cron jobs inside the database, with no secret and no outbound call:
+   - `hr-apply-due-assignments`: `hr_apply_due_assignments()` every hour at :05 GMT. Hourly rather than once at Lagos
+     midnight, because each business's dates are in its own time zone; a run applies only changes not yet applied, so
+     repeating it changes nothing.
+   - `hr-send-due-reminders`: `hr_send_due_reminders()` daily at 06:00 GMT (07:00 Lagos). Each reminder is sent once.
+   The first run (`hr-apply-due-assignments`, 09:05 UTC on 2026-12-17) succeeded. Each run is in
+   `cron.job_run_details`. To stop them: `cron.unschedule('hr-apply-due-assignments')` and
+   `cron.unschedule('hr-send-due-reminders')`.
 3. Set each business's `timezone` if it is not in Lagos.
 4. Terminals: build the server integration for the chosen device vendor. It should authenticate the device and call `attendance_ingest_device_event` with the service role. Register each terminal in Attendance → Setup.
 5. Give roles the HR switches in Staff → Roles. Nobody but the owner has HR access until a role is given a switch.
+6. CareHub: done. CareHub has no separate deploy step: Vercel deploys every push to `main` to CareHub production. The
+   HR screens went live with 3f9dc03 (2026-12-16 23:49 UTC), about seven hours before their tables existed. Until
+   `_28`–`_31` were applied (06:38–07:02 UTC on 2026-12-17), the HR, Attendance and My HR screens got "not found"
+   from the API: 138 requests, every one a read. No HR write was attempted, so nothing was lost. Since then,
+   the same reads return 200; checked in the API logs to 09:15 UTC.

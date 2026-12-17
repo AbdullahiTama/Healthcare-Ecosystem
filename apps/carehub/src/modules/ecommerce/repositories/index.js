@@ -2,7 +2,7 @@ import { sbFetch } from '../../../services/supabase'
 import { pagedQuery } from '../../../lib/pagedQuery'
 import { SEGMENT_RATES, resolveEcommerceSegment } from '../../../lib/ecommerceSegments'
 import { PRODUCT_COLUMNS } from '../../inventory/productColumns'
-import { PUBLICATION_CHANNELS, publicationOf } from '../services/publication'
+import { CHANNEL_KEYS, PUBLICATION_EMBED, publicationOf } from '../services/publication'
 
 // ── E-commerce repository (Shop Foundation + Terms Auto-Approval) ─────────────
 // Seam over ecommerce_applications / ecommerce_products / ecommerce_product_images / ecommerce_terms.
@@ -34,8 +34,8 @@ export function mergeInventoryStatus(products, listings) {
       ecommerce: e || null,
       status,
       isActive: e?.status === 'Active' && !(e.is_restricted) && (p.stock ?? 0) > 0,
-      // where the listing is published (carehub_20270325): carefind, website, both or none
-      publication: e && !e.is_restricted ? publicationOf(e) : 'none',
+      // where customers can find it now (product_publications while the listing is Active): carefind, website, both or none
+      publication: publicationOf(e),
     }
   })
 }
@@ -151,7 +151,7 @@ export function createEcommerceRepository({ request = sbFetch, upload = null } =
   // no listings; any other failure is raised, never shown as an empty store.
   async function getListings(businessId) {
     try {
-      return await pagedQuery(request, `ecommerce_products?business_id=eq.${businessId}&order=id.asc&select=*`)
+      return await pagedQuery(request, `ecommerce_products?business_id=eq.${businessId}&order=id.asc&select=*,${PUBLICATION_EMBED}`)
     } catch (e) {
       if (isMissingTable(e, 'ecommerce_products')) return []
       throw e
@@ -175,7 +175,7 @@ export function createEcommerceRepository({ request = sbFetch, upload = null } =
 
   async function getEcommerceProduct(businessId, productId) {
     try {
-      const rows = await request(`ecommerce_products?business_id=eq.${businessId}&product_id=eq.${productId}&select=*`)
+      const rows = await request(`ecommerce_products?business_id=eq.${businessId}&product_id=eq.${productId}&select=*,${PUBLICATION_EMBED}`)
       return rows[0] || null
     } catch (e) {
       if (String(e.message).includes('ecommerce_products')) return null
@@ -378,25 +378,28 @@ export function createEcommerceRepository({ request = sbFetch, upload = null } =
     })
   }
 
-  // The one publication control (carehub_20270325): carefind, website, both or none. The database checks who may
-  // publish, the store's approval and the listing's completeness, and records the change; stock, images and sales are
-  // never touched. Resolves to { channels, status, publish_website, warnings }.
-  async function setPublication(listingId, channels, reason = null) {
+  // Publish or unpublish one listing on one channel through the live set_product_publication (carehub_20270332; the
+  // website channel from carehub_20270334), the only writer of product_publications. The database checks who may
+  // publish ("Add products"), that the listing is Active, unrestricted and complete and that the store is approved,
+  // and records the change in audit_log; stock, images and sales are never touched. Resolves to the publication row.
+  async function setPublication(listingId, channel, isPublished) {
     if (!listingId) throw new Error('Save the product details first.')
-    if (!PUBLICATION_CHANNELS.includes(channels)) throw new Error('Choose where to publish: CareFind, website, both or neither.')
+    if (!CHANNEL_KEYS.includes(channel)) throw new Error('Choose CareFind or your website.')
+    if (typeof isPublished !== 'boolean') throw new Error('Choose whether to publish or unpublish.')
     const res = await request('rpc/set_product_publication', {
       method: 'POST',
-      body: JSON.stringify({ p_listing_id: listingId, p_channels: channels, p_reason: reason ? String(reason).slice(0, 500) : null }),
+      body: JSON.stringify({ p_ecommerce_product_id: listingId, p_channel: channel, p_is_published: isPublished }),
     })
     return Array.isArray(res) ? res[0] : res
   }
 
-  // The listing's publication history (newest first). Before the migration is applied there is none.
+  // The listing's publication history (newest first): the audit_log rows set_product_publication writes, which the
+  // business's members may read (audit_log tenant visibility).
   async function getPublicationHistory(listingId) {
     try {
-      return await request(`product_publication_events?ecommerce_product_id=eq.${listingId}&order=created_at.desc&limit=20&select=id,from_channels,to_channels,source,reason,actor_email,created_at`)
+      return await request(`audit_log?target_type=eq.product_publication&metadata->>ecommerce_product_id=eq.${listingId}&order=created_at.desc&limit=20&select=id,action,actor_type,metadata,created_at`)
     } catch (e) {
-      if (isMissingTable(e, 'product_publication_events')) return []
+      if (isMissingTable(e, 'audit_log')) return []
       throw e
     }
   }

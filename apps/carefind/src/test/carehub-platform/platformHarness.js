@@ -1,8 +1,9 @@
-// Shared PGlite harness for the CareHub platform programme (carehub_20270325 → carehub_20270331): product publication,
-// business websites, website commerce, employees, attendance and HRM. It builds the live shapes those migrations were
+// Shared PGlite harness for the CareHub platform programme: employees, attendance and HRM (carehub_20270328 →
+// carehub_20270331) and product publication, business websites and website commerce (the live publication model
+// carehub_20270332/_33, then carehub_20270334 → carehub_20270336). It builds the live shapes those migrations were
 // written against (read from the repository's migrations and the existing harnesses, 2026-12-15; show_prices,
-// invited_by_email and the live roles guard added 2026-12-16 after carehub_20270316–20270324), the people of the
-// scenarios, and the helpers that run SQL as one of them.
+// invited_by_email and the live roles guard added 2026-12-16 after carehub_20270316–20270324; the publication model's
+// live helpers 2026-12-17), the people of the scenarios, and the helpers that run SQL as one of them.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -16,7 +17,7 @@ export const PLATFORM = 'a0000000-0000-4000-8000-0000000000ad'
 
 export const OWNER = 'owner@pharm.ng'
 export const MANAGER = 'musa@pharm.ng' // preset Manager
-export const PUBLISHER = 'pat@pharm.ng' // custom role "Store Lead": canPublishProducts, canManageWebsite, canManageCommerceOrders
+export const PUBLISHER = 'pat@pharm.ng' // custom role "Store Lead": canAddProducts (publishes), canManageWebsite, canManageCommerceOrders
 export const HR = 'hauwa@pharm.ng' // custom role "HR Officer": HR administration, employees, leave, attendance, recruitment, performance
 export const PAYROLL = 'pay@pharm.ng' // custom role "Payroll Officer": compensation and payroll only
 export const CASHIER = 'bisi@pharm.ng' // preset Cashier, has an employee record (self-service)
@@ -102,7 +103,7 @@ export async function startDatabase(migrations = []) {
       ('${STAFF_ID[NURSE]}', '${BIZ}', 'Ngozi Okafor', '${NURSE}', 'Nurse', '${UID[NURSE]}'),
       ('${STAFF_ID[BRANCH_STAFF]}', '${BRANCH}', 'Tunde Lawal', '${BRANCH_STAFF}', 'Cashier', '${UID[BRANCH_STAFF]}');
     insert into roles (business_id, name, permissions) values
-      ('${BIZ}', 'Store Lead', '{"nav":["ecommerce","website"],"canPublishProducts":true,"canManageWebsite":true,"canManageCommerceOrders":true}'),
+      ('${BIZ}', 'Store Lead', '{"nav":["ecommerce","website"],"canAddProducts":true,"canManageWebsite":true,"canManageCommerceOrders":true}'),
       ('${BIZ}', 'HR Officer', '{"nav":["hr"],"canManageEmployees":true,"canAdministerHR":true,"canApproveLeave":true,"canManageAttendance":true,"canApproveAttendance":true,"canManageRecruitment":true,"canManagePerformance":true}'),
       ('${BIZ}', 'Payroll Officer', '{"nav":["hr"],"canManagePayroll":true}');
 
@@ -163,8 +164,9 @@ export async function startDatabase(migrations = []) {
       url text not null, position integer not null, created_at timestamptz not null default now(), unique (ecommerce_product_id, position));
     alter table ecommerce_products enable row level security;
     alter table ecommerce_product_images enable row level security;
-    create policy "ecommerce_products tenant visibility" on ecommerce_products using (business_id in (select current_business_ids()) or is_platform_admin());
-    create policy "ecommerce_products tenant write" on ecommerce_products for all
+    -- production's two policies (read 2026-12-17): this one, for signed-in members (FOR ALL, so it also lets them read),
+    -- and "ecommerce_products public read" (carehub_20270332, live)
+    create policy "ecommerce_products tenant write" on ecommerce_products for all to authenticated
       using ((business_id in (select current_business_ids()) or is_platform_admin()) and (is_ecommerce_vendor_approved(business_id) or is_platform_admin()))
       with check ((business_id in (select current_business_ids()) or is_platform_admin()) and (is_ecommerce_vendor_approved(business_id) or is_platform_admin()));
     create policy "ecommerce_product_images tenant visibility" on ecommerce_product_images
@@ -293,3 +295,88 @@ export const SHOP_SCHEMA = `
   create function cancel_shop_order(p_order_id uuid, p_reason text default null) returns text language plpgsql security definer set search_path = public as $f$
     begin update shop_orders set status = 'cancelled' where id = p_order_id and customer_id = auth.uid(); return 'ok'; end $f$;
 `
+
+// The live publication model (CODE_AUDIT A129): the helpers production's carehub_20261214_product_publications calls,
+// with production's bodies and grants (read 2026-12-17), and the two storage pieces its image policies use. Only these
+// suites load it: carehub_20270330 creates storage policies whenever storage.objects exists.
+export const PUBLICATION_LIVE_SHAPES = `
+  create schema if not exists storage;
+  create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid);
+  alter table storage.objects enable row level security;
+  create or replace function storage.foldername(name text) returns text[] language sql immutable as $f$
+    select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $f$;
+  grant usage on schema storage to anon, authenticated, service_role;
+  CREATE OR REPLACE FUNCTION public.is_ecommerce_product_complete(p_ecommerce_product_id uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path TO 'public' AS $function$
+  declare
+    v_row RECORD;
+    v_image_count int;
+  begin
+    SELECT description, category, is_restricted, prescription_required
+      INTO v_row FROM ecommerce_products WHERE id = p_ecommerce_product_id;
+    IF v_row IS NULL THEN RETURN false; END IF;
+    IF v_row.description IS NULL OR char_length(trim(v_row.description)) < 10 THEN RETURN false; END IF;
+    IF v_row.category IS NULL OR char_length(trim(v_row.category)) = 0 THEN RETURN false; END IF;
+    IF v_row.is_restricted THEN RETURN false; END IF;
+    SELECT count(*) INTO v_image_count FROM ecommerce_product_images WHERE ecommerce_product_id = p_ecommerce_product_id;
+    IF v_image_count = 0 THEN RETURN false; END IF;
+    RETURN true;
+  end;
+  $function$;
+  CREATE OR REPLACE FUNCTION public.ecommerce_product_sellable(p_product_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $function$
+    SELECT EXISTS (SELECT 1 FROM public.products p WHERE p.id = p_product_id AND (p.stock IS NULL OR p.stock > 0) AND NOT public.is_rx_restricted(p.rx_status))
+  $function$;
+  CREATE OR REPLACE FUNCTION public.can_add_products(p_business_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $function$
+    select auth.uid() is not null
+       and (
+         public.is_platform_admin()
+         or (
+           p_business_id in (select public.current_business_ids())
+           and (
+             public.is_business_owner(p_business_id)
+             or exists (
+               select 1
+                 from public.staff s
+                 left join public.roles r on r.business_id = s.business_id and r.name = s.role
+                where s.business_id = p_business_id
+                  and s.status = 'active'
+                  and lower(s.email) = lower(btrim(auth.email()))
+                  and case
+                        when r.id is null then s.role in ('Owner', 'Manager')
+                        when r.permissions ? 'canAddProducts' then (r.permissions ->> 'canAddProducts') = 'true'
+                        else (r.permissions ->> 'canEditStock') = 'true'
+                             or (jsonb_typeof(r.permissions -> 'nav') = 'array' and (r.permissions -> 'nav') ? 'purchases')
+                      end)
+           )
+         )
+       )
+  $function$;
+  REVOKE ALL ON FUNCTION public.can_add_products(uuid) FROM PUBLIC, anon;
+  GRANT EXECUTE ON FUNCTION public.can_add_products(uuid) TO authenticated;
+  -- the live read rule of audit_log (carehub_20260810), where set_product_publication records each change
+  create policy "audit_log tenant visibility" on audit_log for select using (branch_id in (select current_business_ids()) or is_platform_admin());
+`
+
+// The live publication model, then the website channel. Needs SHOP_SCHEMA first (the capture indexes shop_orders):
+// startDatabase([SHOP_SCHEMA, ...publicationModel(), ...]).
+export const publicationModel = () => [
+  PUBLICATION_LIVE_SHAPES,
+  migration('carehub_20270332_product_publications_capture.sql'),
+  migration('carehub_20270333_publication_function_grants_capture.sql'),
+  migration('carehub_20270334_publication_website_channel.sql'),
+]
+
+// Where a listing should be published, as the CareHub screen does it: Activate it (status, its lifecycle) if a channel
+// is switched on and it is not Active, then one set_product_publication call per channel. Returns the statements, for
+// scenario() or as(). channels: 'carefind' | 'website' | 'both' | 'none'.
+export function publicationSql(listing, channels) {
+  const on = { carefind: channels === 'carefind' || channels === 'both', website: channels === 'website' || channels === 'both' }
+  const out = []
+  if (on.carefind || on.website) {
+    out.push(`update ecommerce_products set status = 'Active', active_at = coalesce(active_at, now()) where id = '${listing}' and status <> 'Active'`)
+  }
+  for (const ch of ['carefind', 'website']) out.push(`select set_product_publication('${listing}', '${ch}', ${on[ch]}) r`)
+  return out
+}
+export async function publishAs(h, email, listing, channels) {
+  for (const s of publicationSql(listing, channels)) await h.as(email, s)
+}

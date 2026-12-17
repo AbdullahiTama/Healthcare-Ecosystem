@@ -1,11 +1,12 @@
 // @vitest-environment node
-// carehub_20270326_business_websites on PGlite: drafts, conflicts and publishing the previewed revision; who may manage a
-// website; what the public sees (published content, website-published products from the central catalogue, never cost
-// or supplier data); enquiries with rate limits; custom domains served only once verified.
+// carehub_20270335_business_websites on PGlite (on the live publication model, carehub_20270332/_33/_34): drafts,
+// conflicts and publishing the previewed revision; who may manage a website; what the public sees (published content,
+// the listings whose 'website' row is published, from the central catalogue, never cost or supplier data); enquiries
+// with rate limits; custom domains served only once verified.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
 import {
-  startDatabase, migration, json, BIZ, OTHER, OWNER, MANAGER, PUBLISHER, CASHIER, STRANGER, ADMIN, CUSTOMER,
-  P_PARA, L,
+  startDatabase, migration, json, SHOP_SCHEMA, publicationModel, publicationSql, publishAs,
+  BIZ, OTHER, OWNER, MANAGER, PUBLISHER, CASHIER, STRANGER, ADMIN, CUSTOMER, P_PARA, L,
 } from './platformHarness.js'
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 120000 })
@@ -19,16 +20,13 @@ const CONTENT = {
 
 let h
 beforeAll(async () => {
-  h = await startDatabase([
-    migration('carehub_20270325_product_publication.sql'),
-    migration('carehub_20270326_business_websites.sql'),
-  ])
-  // the pharmacy's site, saved and published once; the catalogue: para on both channels, vitc website only
+  h = await startDatabase([SHOP_SCHEMA, ...publicationModel(), migration('carehub_20270335_business_websites.sql')])
+  // the pharmacy's site, saved and published once; the catalogue: para on both channels, vitc and zinc website only
   await h.as(OWNER, `select save_website_draft('${BIZ}', 'pharmacy', 'kemi-pharmacy', ${json(CONTENT)}, null)`)
   await h.as(OWNER, `select publish_website('${BIZ}', 1)`)
-  await h.as(OWNER, `select set_product_publication('${L(1)}', 'both')`)
-  await h.as(OWNER, `select set_product_publication('${L(2)}', 'website')`)
-  await h.as(OWNER, `select set_product_publication('${L(3)}', 'website')`)
+  await publishAs(h, OWNER, L(1), 'both')
+  await publishAs(h, OWNER, L(2), 'website')
+  await publishAs(h, OWNER, L(3), 'website')
 })
 
 const save = (draft, base = null, slug = 'kemi-pharmacy', template = 'pharmacy', biz = BIZ) =>
@@ -126,8 +124,22 @@ describe('the public catalogue is the central catalogue', () => {
     const r = await h.scenario(null, catalogue())
     const names = r.out[0][0].r.items.map((i) => i.name).sort()
     expect(names).toEqual(['Panadol 500mg', 'Vitamin C 1000mg', 'Zinc 50mg'])
-    const carefindOnly = await h.scenario(OWNER, [`select set_product_publication('${L(1)}', 'carefind')`, catalogue()])
-    expect(carefindOnly.out[1][0].r.items.map((i) => i.name)).not.toContain('Panadol 500mg')
+    const carefindOnly = await h.scenario(OWNER, [...publicationSql(L(1), 'carefind'), catalogue()])
+    expect(carefindOnly.error).toBeUndefined()
+    expect(carefindOnly.out.at(-1)[0].r.items.map((i) => i.name)).not.toContain('Panadol 500mg')
+  })
+
+  it('a Paused listing leaves the website too (status is the lifecycle of every channel), and comes back when Active', async () => {
+    const paused = await h.scenario(OWNER, [`update ecommerce_products set status = 'Paused' where id = '${L(2)}'`, catalogue()],
+      [`select is_published from product_publications where ecommerce_product_id = '${L(2)}' and channel = 'website'`])
+    expect(paused.out.at(-1)[0].r.items.map((i) => i.name)).not.toContain('Vitamin C 1000mg')
+    expect(paused.seen[0]).toEqual([{ is_published: true }])
+  })
+
+  it('published_at is when the listing was published on the website', async () => {
+    const r = await h.scenario(null, `select (website_public_product('kemi-pharmacy', '${L(2)}') ->> 'published_at')::timestamptz
+      = (select published_at from product_publications where ecommerce_product_id = '${L(2)}' and channel = 'website') same`)
+    expect(r.out[0][0].same).toBe(true)
   })
 
   it('never exposes cost price, supplier or exact stock', async () => {
@@ -160,8 +172,9 @@ describe('the public catalogue is the central catalogue', () => {
   })
 
   it('never shows a prescription product, even when published, nor a restricted one', async () => {
-    const r = await h.scenario(OWNER, [`select set_product_publication('${L(4)}', 'both')`, catalogue()])
-    expect(r.out[1][0].r.items.map((i) => i.name)).not.toContain('Amoxicillin 500mg')
+    const r = await h.scenario(OWNER, [...publicationSql(L(4), 'both'), catalogue()])
+    expect(r.error).toBeUndefined()
+    expect(r.out.at(-1)[0].r.items.map((i) => i.name)).not.toContain('Amoxicillin 500mg')
     const restricted = await h.scenario(ADMIN, `update ecommerce_products set is_restricted = true where id = '${L(2)}'`, [catalogue()])
     expect(restricted.seen[0][0].r.items.map((i) => i.name)).not.toContain('Vitamin C 1000mg')
   })
@@ -172,7 +185,7 @@ describe('the public catalogue is the central catalogue', () => {
   })
 
   it('the other business\'s products never appear on this site', async () => {
-    await h.as(STRANGER, `select set_product_publication('${L(9)}', 'both')`)
+    await publishAs(h, STRANGER, L(9), 'both')
     const r = await h.scenario(null, catalogue())
     expect(r.out[0][0].r.items.map((i) => i.name)).not.toContain('Other Product')
   })
