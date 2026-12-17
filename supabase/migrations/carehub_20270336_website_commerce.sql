@@ -1,6 +1,22 @@
 -- carehub_20270336_website_commerce.sql
--- Status: NOT APPLIED. Apply after carehub_20270335_business_websites.sql. (Was carehub_20270327; renumbered and reworked
--- 2026-12-17 onto the live publication model, product_publications, carehub_20270332.)
+-- Status: APPLIED 2026-12-17 (version 20261217082233), owner's go-ahead. Applied text md5
+--   2cf029bda3cbc9218a82530f13fa7008 (this file at f2d622e, before this status line changed). Apply after
+--   carehub_20270335_business_websites.sql. (Was carehub_20270327; renumbered and reworked 2026-12-17 onto the live
+--   publication model, product_publications, carehub_20270332.)
+--   Before applying, production matched what 34-36 assume: set_product_publication's body was the capture's (md5
+--   f7ad1128...), create_shop_order's was carefind_20270316's (78a9f383...), and no object 35/36 creates existed.
+--   Probes after applying (each rolled back, run as the roles named):
+--   * anon: CareFind listings visible 8 before and 8 after; business_websites, website_enquiries and
+--     set_product_publication refused (42501); create_website_order not executable; an unknown site returns null.
+--   * a signed-in stranger: save_website_draft refused ("not allowed to manage this business's website").
+--   * a business owner: website publish succeeds, a repeat writes one audit row; as a CareFind customer an order for a
+--     published listing passes the channel checks (stopped later by a deliberate price mismatch), is refused once the
+--     listing is taken off CareFind ("not published on CareFind") and when it is Paused ("not active").
+--   * grants: the 4 new tables have RLS and no client write grant; anon may execute only website_public_site,
+--     _catalogue, _product, _reviews, website_resolve_host, submit_website_enquiry, website_cart_check and the
+--     immutable website_slug_is_reserved; shop_create_order_core, website_catalogue_rows and website_log are not
+--     executable by clients. Existing orders (55) read source_channel 'carefind'. Advisors: no new ERROR; WARN
+--     0028/0029 list the intended public and signed-in RPCs.
 --
 -- WHAT
 --   Ordering from a business website (Part B, Stage 3) on the existing CareFind shop order aggregate, and the permission

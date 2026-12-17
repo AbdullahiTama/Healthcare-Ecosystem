@@ -1,8 +1,8 @@
 # Product publication and business websites
 
-Status: implemented on 2026-12-16; reworked on 2026-12-17 onto the publication model production already runs. Not
-deployed: `carehub_20270334`–`_36` have **not** been applied to any shared database. `carehub_20270332` and `_33` are
-records of what production already has (see below).
+Status: implemented on 2026-12-16; reworked on 2026-12-17 onto the publication model production already runs.
+`carehub_20270334`–`_36` were **applied to production on 2026-12-17** (§6). `carehub_20270332` and `_33` are records of
+what production already had. The CareHub and CareFind apps are not yet deployed with this work.
 
 This document covers Parts A and B of the CareHub platform programme: one place where a business decides where each product is published, a branded website per business built from its CareHub account, and ordering from that website through the existing CareFind order and payment flow.
 
@@ -176,16 +176,13 @@ CareFind, and a paused listing cannot be bought through either.
 | `apps/carehub/src/modules/website/__tests__/`, `apps/carehub/src/modules/ecommerce/__tests__/publication.test.jsx`, `OnlineStorePublication.test.jsx`, `orderChannels.test.js` | CareHub screens and services: the switches, Activate / Pause, the calls sent, history, and the website preview read |
 | `apps/carefind/src/modules/business-website/businessWebsite.test.jsx`, `shop/Checkout.website.test.jsx`, `api/_handlers/shop-payment.engine.test.js` | CareFind site, checkout and payment return |
 
-## 6. Deployment steps (not done)
+## 6. Deployment steps
 
-The order matters: CareHub on `main` calls `set_product_publication(uuid, text, boolean)`, which production has, and
-reads `product_publications`, which production has, so the CareHub publication screens work against production as it
-is today for the CareFind channel. The website switch is refused with "Website publishing is not available yet" until
-`_34` is applied.
-
-1. Apply `carehub_20270334`, `_35` and `_36`, in order, to production. Do **not** apply `_32` or `_33` there: they are
-   already live (check `supabase_migrations.schema_migrations` for versions 20261214223912 and 20261214224204). Other
-   databases (a new branch, a local stack) apply `_32` and `_33` first.
+1. Done 2026-12-17, with the owner's go-ahead. `carehub_20270334`, `_35` and `_36` were applied to production in order
+   (versions 20261217082159, 20261217082225, 20261217082233), each md5-identical to the file at f2d622e. `_32` and `_33`
+   were not applied there: they were already live (versions 20261214223912 and 20261214224204). Other databases (a new
+   branch, a local stack) apply `_32` and `_33` first. The checks made before and after are in `_36`'s Status line.
+   Production now accepts the website channel; no business has a website yet.
 2. Set the environment variables above on Vercel.
 3. For subdomains, add a wildcard DNS record and a wildcard domain on the CareFind Vercel project.
 4. For each custom domain:

@@ -1,7 +1,9 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Business websites: a branded public website per business, built from its CareHub account.
 -- 2026-12-15; reworked 2026-12-17 onto the live publication model. Docs: docs/architecture/Product-Publication-and-Business-Websites.md
--- Status: NOT APPLIED. Tested on PGlite: apps/carefind/src/test/carehub-platform/businessWebsites.db.test.js
+-- Status: APPLIED 2026-12-17 (version 20261217082225), owner's go-ahead. Applied text md5
+--   68c37c918a761cd04a54112a60333b9c (this file at f2d622e, before this status line changed). Probes: carehub_20270336.
+--   Tested on PGlite: apps/carefind/src/test/carehub-platform/businessWebsites.db.test.js
 -- Apply after carehub_20270334_publication_website_channel. (Was carehub_20270326; renumbered 2026-12-17.)
 -- Which products a site shows comes from product_publications (carehub_20270332, live): a listing is on a business's
 -- website when its 'website' row is published and the listing is Active, unrestricted and not prescription-only.

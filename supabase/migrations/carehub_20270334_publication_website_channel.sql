@@ -8,8 +8,10 @@
 -- Docs:  docs/architecture/Product-Publication-and-Business-Websites.md (section 1)
 -- Tests: apps/carefind/src/test/carehub-platform/productPublication.db.test.js (PGlite)
 --
--- Status: NOT APPLIED. Apply after carehub_20270333_publication_function_grants_capture (live) and before
--- carehub_20270335_business_websites.
+-- Status: APPLIED 2026-12-17 (version 20261217082159), owner's go-ahead ("Apply 34 to 36"). Applied text md5
+--   519943a3cf39e0842216cdab773ca345 (this file at f2d622e, before this status line changed), fetched by the database
+--   from GitHub and checked by md5 before running. Dry-run first (all three, rolled back). Probes: carehub_20270336.
+--   Other databases: apply after carehub_20270333_publication_function_grants_capture and before carehub_20270335.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHAT
