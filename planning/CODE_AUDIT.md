@@ -141,7 +141,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A126 | Medium | Financial Reports period (item 6) | Only today, this week, a month, this year or all time (no specific day, past year or custom range); expenses read in full and filtered in the browser | **Released on `main` 2026-12-16 (app only)**: day, month, year, custom range, validated, half-open Lagos bounds sent to every query. Close after the Owner checks a past day. [CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md](../docs/architecture/CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md) |
 | A128 | Medium | Core tables `businesses`, `staff`, `roles` not in any migration | Created in the dashboard before `supabase/migrations/` existed: 30 of 55 `businesses` columns, 16 of 17 `staff` columns, all 5 `roles` columns, their keys and five indexes existed only in production. Also only in production: the trigger `guard_staff_writes` on `staff` (its CREATE TRIGGER only in a retired draft) and two read policies; `anon` holds every table privilege, TRUNCATE included, on `staff` and `roles`. Found 2026-12-16 | Tables captured 2026-12-16: `carehub_20260727_baseline_businesses_staff_roles` (203 PGlite checks against production values), applied as version 20261216213002 with no change in production. Access rules captured 2026-12-16: `carehub_20270323_staff_business_access_capture` (trigger `guard_staff_writes`, `staff_email_conflict`, `is_platform_admin`, five policies; 44 PGlite checks), applied as version 20261216214557 with no change in production. Anon grants narrowed in `carehub_20270324_core_tables_anon_grants` (52 PGlite checks), applied as version 20261216215621. Open: C21's `create_staff_invitation` is still only in production; authenticated's TRUNCATE/REFERENCES/TRIGGER/MAINTAIN on the three tables. [Core-Tables-Baseline.md](../docs/architecture/Core-Tables-Baseline.md) |
 | A129 | Medium | Platform programme (publication, websites, website orders, HR, attendance, payroll) | Built and tested 2026-12-16; seven migrations `carehub_20270325`–`carehub_20270331` are **not applied**. Until they are, the new screens show "Not switched on yet" and the Online Store publication control, website builder, HR, Attendance and My HR do nothing. Owner deployment steps listed in the item | Open: owner (apply, cron, domains, deploy; blocked for CareFind by A48) |
-| A130 | Low | Tests (clock-dependent) | Four existing tests depend on the time of day; none of them is in code this programme changed. CareFind `hospitalContinuity.db.test.js` (arrival, 23:30–00:00 Lagos); CareHub `utils.test.js` "returns today" (00:00–01:00 Lagos), `CareCoordination.test.jsx` arrival (the runner's last hour of its day; 23:00–00:00 UTC in CI) and `OwnerActivity.test.jsx` money records (shortly after Lagos midnight). All pass with the clock at 12:00 Lagos. Verified 2026-12-16 | Open: fix the tests, not the code |
+| A130 | Low | Tests (clock-dependent) | Four existing tests depend on the time of day; none of them is in code this programme changed. CareFind `hospitalContinuity.db.test.js` (arrival, 23:30–00:00 Lagos); CareHub `utils.test.js` "returns today" (00:00–01:00 Lagos), `CareCoordination.test.jsx` arrival (the runner's last hour of its day; 23:00–00:00 UTC in CI) and `OwnerActivity.test.jsx` money records (shortly after Lagos midnight). All pass with the clock at 12:00 Lagos. Verified 2026-12-16 | **Closed 2026-12-17**: the three CareHub tests pin `Date` (`vi.useFakeTimers({ toFake: ['Date'] })`, 12:00 Lagos); CareFind's was already fixed on main (`f55c4e4`). The old versions fail at 00:02 and 00:30 Lagos and the new pass, at those times, at noon and in four time zones. No product code changed |
 
 ## 2. Items
 
@@ -1299,7 +1299,7 @@ each migration's Status line.
 **Evidence.**
 - Every header says `Status: NOT APPLIED`.
 - All seven are tested on PGlite with every earlier migration applied: `apps/carefind/src/test/carehub-platform/*.db.test.js`.
-- The CareHub and CareFind suites pass (2026-12-16), except the four clock-dependent tests in A130.
+- The CareHub and CareFind suites pass (2026-12-16). The clock-dependent tests of A130 were fixed on 2026-12-17.
 
 **Steps (owner; an agent must not run them against production).**
 1. Apply the seven, in order, to staging, then to production, after the live `carehub_20270322`–`20270324`. `carehub_20270328` refuses to run without `is_staff_owner_level` (`carehub_20270322`). Update each Status line with the evidence.
@@ -1322,7 +1322,7 @@ each migration's Status line.
 - Payroll calculates no statutory deduction, by design.
 - See [Product-Publication-and-Business-Websites.md](../docs/architecture/Product-Publication-and-Business-Websites.md) §6 and [HR-and-Attendance.md](../docs/architecture/HR-and-Attendance.md) §10.
 
-### A130. Four clock-dependent tests (Low) — open
+### A130. Four clock-dependent tests (Low) — closed 2026-12-17
 
 **Evidence (2026-12-16).** `apps/carefind/src/test/hospital/hospitalContinuity.db.test.js`, "arrival and check-in open the
 visit; the appointment completes when the visit closes":
@@ -1362,6 +1362,24 @@ Fix: expect `new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).form
 `vi.setSystemTime(...)` in CareHub, or a fixed same-day time in the DB test). Do not loosen the same-day rules or the
 Lagos business date.
 
+**Closed (2026-12-17).** Only the tests changed; the same-day rules and the Lagos business date are untouched.
+- `utils.test.js` pins the clock and expects the Lagos date. A new case covers 23:30 UTC (already the next day in
+  Lagos), and the current month at 23:30 UTC on 31 December.
+- `CareCoordination.test.jsx` pins `Date` at 11:00 UTC (12:00 Lagos). The appointment, an hour later, is the same day in
+  every time zone.
+- `OwnerActivity.test.jsx` pins `Date` at the same midday, so records stamped minutes earlier are "Today" in Lagos.
+- `hospitalContinuity.db.test.js` was already fixed on main before this review merged it (`f55c4e4`,
+  `soonTodayInLagos`: 30 minutes ahead, capped at one second before Lagos midnight). Booking accepts a start up to 5
+  minutes in the past, so the cap leaves no failing second. It was left as it is.
+
+**Evidence.** A scratch Vitest setup (not committed) started each test at a chosen instant, and PGlite's `now()`
+follows it.
+- CareHub, the old versions: 3 failed at 23:02 UTC (00:02 Lagos), 2 at 23:30 UTC, and all passed at 11:00 UTC.
+- CareHub, the new versions: 25 of 25 passed at all three times, and on the real clock under Pacific/Kiritimati (UTC+14),
+  Pacific/Pago_Pago (UTC−11), America/Los_Angeles and Africa/Lagos.
+- CareFind arrival test: the pre-merge version failed at 23:45:00 and 23:59:59.7 Lagos ("on a later day"); main's version
+  passed at both.
+
 ## 3. Open items recorded in other audits
 
 Not re-verified in this review; see each document for evidence and status.
@@ -1378,6 +1396,7 @@ Not re-verified in this review; see each document for evidence and status.
 
 | Item | Closed in |
 |---|---|
+| A130: four tests depended on the hour they ran (Lagos midnight) | CareHub `utils.test.js`, `CareCoordination.test.jsx` and `OwnerActivity.test.jsx` pin the clock (2026-12-17); CareFind `hospitalContinuity.db.test.js` was already fixed on main (`f55c4e4`) |
 | A127: `scripts/db-tests/staff.pglite.mjs` loaded `carehub_20261123_staff_checkins.sql` (the file is `carehub_20261130_staff_checkins.sql`), so 3 checks failed before testing anything | path corrected in the script (2026-12-16); 29 passed, 0 failed |
 | A109: staff Activate failed for every business; Deactivate and other irreversible actions ran from one tap | `carehub_20270314_staff_reactivation` (applied and probed live), typed confirmations in `ConfirmDialog` (2026-12-14) |
 | A98: member story photo upload errors ignored, story posted without its photo | `src/lib/mediaUpload.js`, `Stories.jsx`, `Profile.jsx` (2026-12-09) |
