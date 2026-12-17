@@ -1,8 +1,8 @@
 # Customer Support System
 
-Status: `carehub_20270403_customer_support.sql` is applied to production. The live chat migration
-`carehub_20270404_support_live_chat.sql` (§5a) is in the repository and is **not applied to production** yet; until
-it is, the Help chat works but always reads "No agents online" and refreshes by polling. Permissions: [../security/Affiliate-and-Support-Permissions.md](../security/Affiliate-and-Support-Permissions.md).
+Status: `carehub_20270403_customer_support.sql` and the live chat migration `carehub_20270404_support_live_chat.sql`
+(§5a) are both applied to production. (The "NOT APPLIED" line in the migration's header dates from when it was
+written; migrations are never edited afterwards.) Permissions: [../security/Affiliate-and-Support-Permissions.md](../security/Affiliate-and-Support-Permissions.md).
 
 ## 1. Decision
 
