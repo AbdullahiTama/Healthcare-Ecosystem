@@ -142,6 +142,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A128 | Medium | Core tables `businesses`, `staff`, `roles` not in any migration | Created in the dashboard before `supabase/migrations/` existed: 30 of 55 `businesses` columns, 16 of 17 `staff` columns, all 5 `roles` columns, their keys and five indexes existed only in production. Also only in production: the trigger `guard_staff_writes` on `staff` (its CREATE TRIGGER only in a retired draft) and two read policies; `anon` holds every table privilege, TRUNCATE included, on `staff` and `roles`. Found 2026-12-16 | Tables captured 2026-12-16: `carehub_20260727_baseline_businesses_staff_roles` (203 PGlite checks against production values), applied as version 20261216213002 with no change in production. Access rules captured 2026-12-16: `carehub_20270323_staff_business_access_capture` (trigger `guard_staff_writes`, `staff_email_conflict`, `is_platform_admin`, five policies; 44 PGlite checks), applied as version 20261216214557 with no change in production. Anon grants narrowed in `carehub_20270324_core_tables_anon_grants` (52 PGlite checks), applied as version 20261216215621. Open: C21's `create_staff_invitation` is still only in production; authenticated's TRUNCATE/REFERENCES/TRIGGER/MAINTAIN on the three tables. [Core-Tables-Baseline.md](../docs/architecture/Core-Tables-Baseline.md) |
 | A129 | Medium | Platform programme (publication, websites, website orders, HR, attendance, payroll) | HR migrations `carehub_20270328`–`_31` **applied 2026-12-17** (md5-verified). Publication **reworked 2026-12-17** onto production's `product_publications`: the two live 2026-12-14 migrations captured as `_32`/`_33`; `_25`–`_27` replaced by `_34`–`_36`, **applied 2026-12-17** (md5-verified, probed); CareHub's control, the website reads and the order checks moved onto it | Open: owner (domains, role switches; CareFind deploy blocked by A48). CareHub deployed (automatic from `main`; live at a89732a, 2026-12-17) |
 | A130 | Low | Tests (clock-dependent) | Four existing tests depend on the time of day; none of them is in code this programme changed. CareFind `hospitalContinuity.db.test.js` (arrival, 23:30–00:00 Lagos); CareHub `utils.test.js` "returns today" (00:00–01:00 Lagos), `CareCoordination.test.jsx` arrival (the runner's last hour of its day; 23:00–00:00 UTC in CI) and `OwnerActivity.test.jsx` money records (shortly after Lagos midnight). All pass with the clock at 12:00 Lagos. Verified 2026-12-16 | **Closed 2026-12-17**: the three CareHub tests pin `Date` (`vi.useFakeTimers({ toFake: ['Date'] })`, 12:00 Lagos); CareFind's was already fixed on main (`f55c4e4`). The old versions fail at 00:02 and 00:30 Lagos and the new pass, at those times, at noon and in four time zones. No product code changed |
+| A131 | Medium | CI (CareHub and CareFind) | "Test & build" fails on every `main` commit since 822da33 (2026-12-16 21:29 UTC), at the security audit step: critical GHSA-p4f5-76q4-ffq7 in `vite` 7.3.7 (development server only; production bundles are not affected). Lint, tests and build have not run in CI since. Vercel deploys CareHub regardless, so CareHub ships without a CI check meanwhile | **Fixed 2026-12-17**: `vite` 7.3.8 in both apps (Dependency-Upgrades.md); closes when CI on `main` is green. Next red: the picomatch exception expires 2026-12-18. See §A131 |
 
 ## 2. Items
 
@@ -1470,6 +1471,44 @@ follows it.
   Pacific/Pago_Pago (UTC−11), America/Los_Angeles and Africa/Lagos.
 - CareFind arrival test: the pre-merge version failed at 23:45:00 and 23:59:59.7 Lagos ("on a later day"); main's version
   passed at both.
+
+### A131. CI has been red since 2026-12-16: a critical Vite advisory stops the audit gate (Medium) — fixed 2026-12-17
+
+**Evidence (2026-12-17).**
+- Both "Test & build" jobs (CareHub CI and CareFind CI) have failed on every commit to `main` since 822da33
+  (2026-12-16 21:29 UTC). The last success was ccf7301 (15:27 UTC that day).
+- The log for a89732a, in both jobs: `FAIL critical GHSA-p4f5-76q4-ffq7 (vite) in a development dependency, with no
+  exception: Vite: Network-exposed development server permits remote code execution`.
+- `scripts/audit-gate.mjs` runs before tests and build, so neither has run in CI since.
+- The financial suite, mutation gate and shared-packages CI pass.
+
+**Exposure.**
+- The advisory concerns Vite's development server (`vite`, `npm run dev`), when it is reachable over the network.
+- Production serves the output of `vite build`, which does not contain the server.
+- The risk is to developer machines that expose the dev server, and to CI, which is not testing what ships. Vercel
+  deploys CareHub on every push whatever CI says.
+
+**Fix.** The affected range is `>=7.0.0 <7.3.8`, and `npm audit` reports a fix: `vite` 7.3.8 in `apps/carehub` and
+`apps/carefind`, which the `^7.3.7` range already allows.
+1. Follow Dependency-Upgrades.md: compare the published code first.
+2. Run both suites and builds.
+3. Record the update in that document's table.
+
+Do not add an exception: exceptions are for advisories with no fixed version, and this one has a fix.
+
+**Fixed 2026-12-17 (owner's go-ahead, "Upgrade Vite and commit").**
+- `vite` is now `^7.3.8` in both apps' `package.json`, and both lockfiles resolve 7.3.8.
+- The published 7.3.8 code was compared with 7.3.7 first: one file, the `JSON.stringify` injection fix, and no new
+  dependency or install script.
+- Locally, with CI's npm 10 and a fresh `npm ci`, every CI step passes: lint, the audit gate, the tests (CareHub 5,358;
+  CareFind 5,734) and both builds. Details are in Dependency-Upgrades.md.
+- Close this item when "Test & build" is green on `main`.
+
+**Still open, same area.**
+- The shared packages' lockfiles resolve `vite` 8.3.5, which is affected. Their CI passes because it audits production
+  dependencies only.
+- The picomatch exception (GHSA-fc5q-39xc-vjpf) expires on 2026-12-18. No fix has shipped, so the gate fails again from
+  2026-12-19 UTC unless the owner renews it on purpose.
 
 ## 3. Open items recorded in other audits
 

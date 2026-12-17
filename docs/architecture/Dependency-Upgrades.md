@@ -111,3 +111,52 @@ The lockfile update also marked Rollup's platform binaries and fsevents as `"dev
 are reached only through Vite, a development dependency). Vercel's `npm install` still installs development
 dependencies, so the build is unaffected. Shared packages: `npm audit --omit=dev --audit-level=high` passes, and none
 of them uses either package.
+
+## 2026-12-17: Vite dev-server advisory (CI's security audit failing since 2026-12-16)
+
+A new critical advisory stopped CareHub CI and CareFind CI at the security audit on every commit to `main` from
+822da33 (2026-12-16 21:29 UTC), before the tests and the build (CODE_AUDIT A131). It was not caused by any change in the
+repository. Vercel deploys without waiting for CI, so CareHub production kept deploying untested commits.
+
+| Package | Severity | Where | Fix |
+|---|---|---|---|
+| vite 7.0.0–7.3.7 (GHSA-p4f5-76q4-ffq7) | critical | both apps, development (the dev server; `npm run dev`) | **7.3.8**: `vite` raised to `^7.3.8` in both apps' `package.json` (as `react-router-dom` was), so a fresh install cannot resolve an affected version |
+
+**Exposure.** The advisory is remote code execution through the development server when it is reachable over the
+network. Production serves the output of `vite build`, which does not contain that server, so users were not exposed.
+
+**Code comparison, 7.3.7 → 7.3.8.** Compared before adopting it:
+- Both versions have the same two maintainers, the same six dependencies and the same Node engine.
+- 7.3.8 has no install script. It was published 2026-11-09, five weeks before the advisory reached CI, and it is the
+  last 7.x release.
+- The published code differs in one file, `dist/node/chunks/config.js` (12 lines replaced by 11), and in the version
+  number.
+- In four places, module paths and package names were written raw into generated JavaScript; they are now written
+  through `JSON.stringify`. That is the code-injection fix the advisory describes.
+- No network call, `eval` or new behaviour was added.
+
+**Lockfiles.** Apart from `vite`, npm 11 removed `"dev": true` from Rollup's platform binaries and fsevents (26
+entries in each app).
+- This is correct. Rollup is a production dependency here: `@sentry/vite-plugin` is in `dependencies` in both apps
+  and pulls it in. `rollup` itself was already unflagged, so its optional binaries now match it.
+- The note in the 2026-12-07 section ("reached only through Vite") was wrong on that point.
+- Nothing changes for Vercel, which installs everything; or for CI, which uses `npm ci`.
+
+**Not changed.**
+- **Shared packages.** Their lockfiles resolve `vite` 8.3.5 through Vitest, which is also affected (fixed in 8.3.7).
+  Their CI audits production dependencies only (`--omit=dev`), so it passes. Their lockfiles still need the same update.
+- **picomatch exception.** The dated exception for GHSA-fc5q-39xc-vjpf expires on **2026-12-18**: the gate fails it from
+  2026-12-19 UTC. No fix has shipped (4.0.7, of 2026-08-24, is still the latest release). Renewing it is an owner
+  decision, made on purpose (section above).
+
+**Verification (2026-12-17, local, Node 22 and CI's npm 10).** Each app was installed fresh with `npm ci` from the new
+lockfile (`vite` resolves to 7.3.8). Then CI's steps:
+
+| Step | CareHub | CareFind |
+|---|---|---|
+| Lint, `lint:undef` | pass | pass |
+| Security audit gate (`scripts/audit-gate.mjs`) | pass | pass |
+| Tests | 511 files, 5,358 tests pass | 401 files, 5,734 tests pass (10 files, 72 real-Postgres tests skip locally; CI runs them) |
+| Build | pass | pass |
+
+The audit gate's own tests pass too. The coverage run was not repeated, because it runs the same tests.
