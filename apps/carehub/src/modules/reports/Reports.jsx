@@ -18,6 +18,7 @@ import { computeProfit, productIdsOf, refundedSaleIds, returnsBySale } from './p
 import { formatPct } from '../../lib/pricingMath'
 import { profitRepository } from './repositories'
 import { businessDate, businessDateOf } from '../../lib/businessDay'
+import { addDays, datesBetween } from '../../lib/datePeriods'
 import { createSearchIndex } from '../pos/transactionSearch'
 import { isCompletedSale, saleNet, saleRefunded, paymentStatus } from '../pos/salesReport'
 import SaleDetailModal from '../pos/SaleDetailModal'
@@ -29,7 +30,7 @@ import { clientsById, withCurrentClientNames } from '../../lib/clientNames'
 import { fmt, currentMonth } from '../../lib/utils'
 import { theme } from '../../styles/theme'
 import { usePlanGate } from '../../hooks/usePlanGate'
-import { Card, StatCard, Loading, TealBtn, Pill, useToast, Toast } from '../../components/ui'
+import { Card, StatCard, Loading, TealBtn, Pill, useToast, Toast, SectionCard, BarList, TrendChart } from '../../components/ui'
 import { Pager, pageWindow } from '@care-ecosystem/design-system/components/ui'
 
 const { tealDeep, navy, gray600, gray500, gray400, gray100, gray50, border, danger, success, warning, bg } = theme
@@ -170,10 +171,28 @@ export default function Reports({ brand, role, perms, embedded = false }) {
 
   const byExpCat = sumByCategory(fExpenses)
 
-  const dailySales = {}
-  fSales.forEach(s => { const d = businessDateOf(s.created_at); dailySales[d] = (dailySales[d] || 0) + saleNet(s) })
-  const dailyDates = Object.keys(dailySales).sort().slice(-14)
-  const maxDaily = Math.max(...Object.values(dailySales), 1)
+  // Revenue after refunds per business day of the period (days with no sale count as zero), or per month when the
+  // period is longer than about three months (a year, all time), where a daily line would be unreadable.
+  const salesSeries = useMemo(() => {
+    const daily = {}
+    fSales.forEach(s => { const d = businessDateOf(s.created_at); if (d) daily[d] = (daily[d] || 0) + saleNet(s) })
+    const seen = Object.keys(daily).sort()
+    const bounds = periodDates(selection)
+    const today = businessDate()
+    const from = bounds.from || seen[0]
+    // periodDates' `to` is the first date after the period; a period still running stops at today.
+    const last = bounds.to ? addDays(bounds.to, -1) : seen[seen.length - 1]
+    const to = last && last > today ? today : last
+    const days = from && to ? datesBetween(from, to) : []
+    const round = (v) => Math.round(v * 100) / 100
+    if (days.length > 0 && days.length <= 92) return { byMonth: false, points: days.map(date => ({ date, value: round(daily[date] || 0) })) }
+    const months = {}
+    seen.forEach(d => { months[d.slice(0, 7)] = (months[d.slice(0, 7)] || 0) + daily[d] })
+    return {
+      byMonth: true,
+      points: Object.keys(months).sort().map(m => ({ date: m, value: round(months[m]), label: new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-NG', { month: 'long', year: 'numeric', timeZone: 'UTC' }) })),
+    }
+  }, [fSales, selection])
 
   function exportCSV() {
     if (!plan.allow('exporting reports')) return
@@ -297,8 +316,9 @@ export default function Reports({ brand, role, perms, embedded = false }) {
         </Card>
       ) : (
         <>
-          {/* Summary cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: '14px', marginBottom: '20px' }}>
+          {/* Summary cards: two columns wherever half the width is at least 280 px (as before on a laptop and tablet), one
+              on a phone, where two columns of large figures ran off the screen. */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, max(280px, calc(50% - 7px))), 1fr))', gap: '14px', marginBottom: '20px' }}>
             <Card style={{ padding: '20px', borderLeft: `4px solid ${success}` }}>
               <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>Total sales</div>
               <div style={{ fontSize: '28px', fontWeight: '900', color: success }}>{fmt(totalRevenue)}</div>
@@ -340,56 +360,39 @@ export default function Reports({ brand, role, perms, embedded = false }) {
 
           {/* Revenue by method */}
           {Object.keys(byMethod).length > 0 && (
-            <Card style={{ padding: '20px', marginBottom: '20px' }}>
-              <div style={{ fontWeight: '800', fontSize: '15px', marginBottom: '14px', color: navy }}>Revenue by payment method</div>
-              {Object.entries(byMethod).sort((a, b) => b[1] - a[1]).map(([method, amt]) => (
-                <div key={method} style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
-                  <span style={{ fontSize: '12px', color: gray600, width: '80px', fontWeight: '600', flexShrink: 0 }}>{method}</span>
-                  <div style={{ flex: 1, height: '10px', background: gray100, borderRadius: '5px', overflow: 'hidden' }}>
-                    <div style={{ height: '100%', width: (totalRevenue > 0 ? (amt / totalRevenue) * 100 : 0) + '%', background: tealDeep, borderRadius: '5px' }} />
-                  </div>
-                  <span style={{ fontSize: '13px', fontWeight: '700', width: '100px', textAlign: 'right', flexShrink: 0, color: navy }}>{fmt(amt)}</span>
-                </div>
-              ))}
-            </Card>
+            <SectionCard title='Revenue by payment method' sub={`${fmt(totalRevenue)} after refunds · ${shownPeriod}`} headingLevel={3} style={{ marginBottom: '20px' }}>
+              <BarList label='Revenue by payment method' format={fmt} max={totalRevenue}
+                items={Object.entries(byMethod).sort((a, b) => b[1] - a[1]).map(([method, amt]) => ({
+                  id: method, label: method || 'Not recorded', value: amt,
+                  hint: totalRevenue > 0 ? `${Math.round((amt / totalRevenue) * 100)}% of revenue` : undefined,
+                }))} />
+            </SectionCard>
           )}
 
           {/* Expense breakdown */}
           {Object.keys(byExpCat).length > 0 && (
-            <Card style={{ padding: '20px', marginBottom: '20px' }}>
-              <div style={{ fontWeight: '800', fontSize: '15px', marginBottom: '4px', color: navy }}>Expense breakdown</div>
+            <SectionCard title='Expense breakdown' headingLevel={3} style={{ marginBottom: '20px' }}>
               {/* What the period's expenses cost, how much of it is paid and how much is still owed. */}
               <div role='group' aria-label='Expense payment status for this period' style={{ display: 'flex', gap: '6px 18px', flexWrap: 'wrap', fontSize: '12.5px', color: gray600, marginBottom: '14px' }}>
                 <span>Total <strong style={{ color: navy }}>{fmt(periodExpenses.total)}</strong></span>
                 <span>Paid <strong style={{ color: success }}>{fmt(periodExpenses.paid)}</strong></span>
                 <span>Still to pay <strong style={{ color: periodExpenses.outstanding > 0 ? danger : gray500 }}>{fmt(periodExpenses.outstanding)}</strong>{periodExpenses.open > 0 ? ` (${periodExpenses.open} expense${periodExpenses.open !== 1 ? 's' : ''})` : ''}</span>
               </div>
-              {Object.entries(byExpCat).sort((a, b) => b[1] - a[1]).map(([cat, amt]) => (
-                <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
-                  <span style={{ fontSize: '12px', color: gray600, width: '110px', fontWeight: '600', flexShrink: 0 }}>{cat}</span>
-                  <div style={{ flex: 1, height: '10px', background: gray100, borderRadius: '5px', overflow: 'hidden' }}>
-                    <div style={{ height: '100%', width: (totalExpenses > 0 ? (amt / totalExpenses) * 100 : 0) + '%', background: danger, borderRadius: '5px' }} />
-                  </div>
-                  <span style={{ fontSize: '13px', fontWeight: '700', width: '100px', textAlign: 'right', flexShrink: 0, color: navy }}>{fmt(amt)}</span>
-                </div>
-              ))}
-            </Card>
+              <BarList label='Expenses by category' tone='danger' format={fmt} max={totalExpenses}
+                items={Object.entries(byExpCat).sort((a, b) => b[1] - a[1]).map(([cat, amt]) => ({ id: cat, label: cat, value: amt }))} />
+            </SectionCard>
           )}
 
-          {/* Daily chart */}
-          {dailyDates.length > 0 && (
-            <Card style={{ padding: '20px', marginBottom: '20px' }}>
-              <div style={{ fontWeight: '800', fontSize: '15px', marginBottom: '14px', color: navy }}>Daily sales (last 14 days)</div>
-              {dailyDates.map(date => (
-                <div key={date} style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-                  <span style={{ fontSize: '11px', color: gray400, width: '60px', flexShrink: 0 }}>{date.slice(5)}</span>
-                  <div style={{ flex: 1, height: '8px', background: gray100, borderRadius: '4px', overflow: 'hidden' }}>
-                    <div style={{ height: '100%', width: ((dailySales[date] || 0) / maxDaily * 100) + '%', background: tealDeep, borderRadius: '4px' }} />
-                  </div>
-                  <span style={{ fontSize: '12px', fontWeight: '700', width: '90px', textAlign: 'right', flexShrink: 0, color: navy }}>{fmt(dailySales[date] || 0)}</span>
-                </div>
-              ))}
-            </Card>
+          {/* Sales over the period: a day-by-day line for up to three months, months as bars beyond that. */}
+          {fSales.length > 0 && (
+            <SectionCard title={salesSeries.byMonth ? 'Sales by month' : 'Daily sales'} sub={`Revenue after refunds · ${shownPeriod}`} headingLevel={3} style={{ marginBottom: '20px' }}>
+              {salesSeries.byMonth ? (
+                <BarList label='Sales by month' format={fmt} items={salesSeries.points.map((p) => ({ id: p.date, label: p.label, value: p.value }))} />
+              ) : (
+                <TrendChart label={`Daily sales, ${shownPeriod}`} current={salesSeries.points} currentLabel='Revenue after refunds'
+                  format={fmt} formatAxis={(v) => '₦' + new Intl.NumberFormat('en-NG', { notation: 'compact', maximumFractionDigits: 1 }).format(v)} />
+              )}
+            </SectionCard>
           )}
 
           {/* Transactions: every completed sale in the period, searchable. Opening one

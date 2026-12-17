@@ -15,6 +15,7 @@ import { useMemo } from 'react'
 import './builtins.js'
 import { getTemplate } from './registry.js'
 import { normalizeContent } from './content.js'
+import { designVars } from './designs.js'
 
 const EMPTY_CATALOGUE = { items: [], categories: [], total: 0 }
 
@@ -24,8 +25,13 @@ export default function WebsiteRenderer({ template, content, business, catalogue
   if (!def) return null
   const Component = def.component
   const fullCtx = { mode: 'live', timeZone: 'Africa/Lagos', ...ctx }
+  // The template gallery's design tokens become CSS custom properties on the site's root; the layouts read them with
+  // their own values as fallbacks, so a site without a design looks exactly as it did. Headings take the heading
+  // font through one scoped rule (inline styles cannot reach every heading); it is written only when a font is set.
+  const vars = designVars(clean.design, clean.branding)
   return (
-    <div data-website-template={def.key} data-mode={fullCtx.mode}>
+    <div data-website-template={def.key} data-mode={fullCtx.mode} data-website-design={clean.design.preset || undefined} style={vars}>
+      {vars['--site-heading-font'] && <style>{'[data-website-template] :is(h1,h2,h3){font-family:var(--site-heading-font)}'}</style>}
       <a href='#site-main' style={{ position: 'absolute', left: -9999, top: 0 }} onFocus={(e) => { e.currentTarget.style.left = '8px' }} onBlur={(e) => { e.currentTarget.style.left = '-9999px' }}>Skip to content</a>
       <Component template={def.key} content={clean} business={business || { name: '' }} catalogue={catalogue || EMPTY_CATALOGUE} reviews={reviews} ctx={fullCtx} />
     </div>

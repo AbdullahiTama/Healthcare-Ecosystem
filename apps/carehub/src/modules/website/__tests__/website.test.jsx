@@ -6,10 +6,12 @@ import { MemoryRouter } from 'react-router-dom'
 import { mount, byRole, queryByRole, allByRole, byLabel, byText, allByText, hasText, click, type, waitFor } from '../../../test/dom'
 import {
   WebsiteRenderer, normalizeContent, safeUrl, publishProblems, openState, whatsappHref, enquiryProblems, activePromotions, readableOn,
-  starterContent, suggestTemplate, registerTemplate, getTemplate,
+  starterContent, suggestTemplate, registerTemplate, getTemplate, WEBSITE_DESIGNS, TEMPLATE_KEYS, TEMPLATE_SECTIONS, applyDesign, designVars,
+  filterDesigns, getDesign, normalizeDesign, sampleTextLeft,
 } from '@care-ecosystem/shared-website'
-import { previewCatalogue, slugFromName, slugProblem, websiteStatus, domainProblem, websiteErrorMessage } from '../services/websiteService'
+import { previewCatalogue, slugFromName, slugProblem, websiteStatus, domainProblem, websiteErrorMessage, previousDesign, rememberPreviousDesign } from '../services/websiteService'
 import Website from '../Website'
+import SitePreview, { previewFit } from '../components/SitePreview'
 
 const ITEM = (o = {}) => ({ listing_id: 'l1', product_id: 'p1', name: 'Panadol 500mg', generic_name: 'Paracetamol', category: 'Pain relief', price_kobo: 55000, availability: 'in_stock', max_order_qty: 10, images: ['https://cdn.example/p.jpg'], ...o })
 const CAT = { items: [ITEM(), ITEM({ listing_id: 'l2', name: 'Zinc', availability: 'out_of_stock', max_order_qty: 0, images: [] })], categories: ['Pain relief', 'Vitamins'], total: 2 }
@@ -321,7 +323,9 @@ describe('website editor', () => {
     const repo = fakeRepo()
     globalThis.__websiteRepo = repo
     const host = await page()
-    await waitFor(() => expect(byRole(host, 'radio', /Community Pharmacies/).checked).toBe(true))
+    // A new website opens on the template gallery, on the layout suggested for the business type.
+    await waitFor(() => expect(byRole(host, 'tab', 'Templates').getAttribute('aria-selected')).toBe('true'))
+    expect(hasText(host, 'Your template: Community Pharmacies (original look)')).toBe(true)
     await click(byRole(host, 'button', 'Create website'))
     await waitFor(() => expect(repo.saveDraft).toHaveBeenCalled())
     const arg = repo.saveDraft.mock.calls[0][0]
@@ -371,8 +375,12 @@ describe('website editor', () => {
     globalThis.__websiteRepo = fakeRepo({ getWebsite: vi.fn().mockResolvedValue({ id: 'w1', slug: 'kemi', template: 'pharmacy', status: 'draft', draft: CONTENT, draft_revision: 1 }) })
     const host = await page({}, '/dashboard/website?tab=preview')
     await waitFor(() => expect(hasText(host, /Ordering and enquiries are turned off here/)).toBe(true))
-    expect(byRole(host, 'heading', 'Care you trust', { level: 1 })).toBeTruthy()
-    expect(host.querySelector('[data-mode="preview"]')).not.toBeNull()
+    // The site is drawn inside a frame, at the chosen device's width.
+    const site = () => host.querySelector('iframe[title="Website preview"]')?.contentDocument?.body
+    await waitFor(() => expect(site()?.querySelector('[data-mode="preview"]')).not.toBeNull())
+    expect(byRole(site(), 'heading', 'Care you trust', { level: 1 })).toBeTruthy()
+    await click(byRole(host, 'button', /Mobile/))
+    expect(byRole(host, 'button', /Mobile/).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('explains when the database update is missing, and shows load errors with retry', async () => {
@@ -383,5 +391,152 @@ describe('website editor', () => {
     host = await page()
     await waitFor(() => expect(hasText(host, 'boom')).toBe(true))
     expect(byRole(host, 'button', /Try again|Retry/)).toBeTruthy()
+  })
+})
+
+describe('website templates', () => {
+  it('every template is original data on a layout the database accepts, with a description and use cases', () => {
+    expect(WEBSITE_DESIGNS.length).toBeGreaterThanOrEqual(8)
+    const ids = new Set()
+    for (const d of WEBSITE_DESIGNS) {
+      expect(ids.has(d.id)).toBe(false)
+      ids.add(d.id)
+      expect(TEMPLATE_KEYS).toContain(d.layout)
+      expect(d.name && d.description && d.useCases.length && d.version).toBeTruthy()
+      expect(normalizeDesign({ preset: d.id, ...d.design })).toMatchObject(d.design)
+    }
+  })
+
+  it('searches and filters by business and style', () => {
+    expect(filterDesigns({ category: 'laboratory' }).map((d) => d.id)).toEqual(['diagnostic-lab'])
+    expect(filterDesigns({ query: 'appointment' }).every((d) => /appointment/i.test([d.name, d.description, ...d.useCases].join(' ')))).toBe(true)
+    expect(filterDesigns({ style: 'bold' }).every((d) => d.styles.includes('bold'))).toBe(true)
+    expect(filterDesigns({ query: 'zzz-nothing' })).toEqual([])
+  })
+
+  it('keeps only known template ids and token values', () => {
+    expect(normalizeDesign({ preset: 'nope', typography: 'comic-sans', shape: 'url(x)', header: 'brand' })).toEqual({ preset: '', version: 0, typography: '', shape: '', bands: '', hero: '', header: 'brand' })
+    expect(normalizeContent({ design: { preset: 'family-clinic', version: 1, typography: 'friendly' } }).design.preset).toBe('family-clinic')
+    // No design: no custom properties, so an existing site renders exactly as before.
+    expect(designVars(normalizeDesign(null), { primaryColor: '#0e6f5a' })).toEqual({})
+    expect(designVars({ typography: 'classic', shape: 'crisp', bands: 'tinted' }, { primaryColor: '#123456' })).toMatchObject({ '--site-radius': '4px', '--site-band': '#1234560f' })
+  })
+
+  it('applying keeps everything the business set, and fills only empty sections with sample text when asked', () => {
+    const content = normalizeContent({ ...CONTENT, seo: { description: 'Best in Ikeja' }, hours: { mon: { open: '08:00', close: '18:00' } }, enquiries: { enabled: false } }, 'pharmacy')
+    const design = getDesign('family-clinic')
+    const sections = TEMPLATE_SECTIONS[design.layout]
+    const plain = applyDesign({ template: 'pharmacy', content, design, sections })
+    expect(plain.template).toBe('hospital')
+    expect(plain.content.design).toMatchObject({ preset: 'family-clinic', hero: 'brand' })
+    expect(plain.content.branding.primaryColor).toBe(design.colors.primaryColor)
+    for (const key of ['about', 'contact', 'hours', 'seo', 'enquiries', 'services', 'social', 'products']) expect(plain.content[key]).toEqual(content[key])
+    expect(plain.content.departments).toEqual([])
+    const kept = applyDesign({ template: 'pharmacy', content, design, useColors: false, addSamples: true, sections })
+    expect(kept.content.branding.primaryColor).toBe(content.branding.primaryColor)
+    expect(kept.content.departments.length).toBeGreaterThan(0)
+    expect(kept.content.about.headline).toBe('Care you trust')
+    // Sample text has to be replaced before publishing.
+    expect(sampleTextLeft(kept.content)).toContain('Departments')
+    expect(publishProblems(kept.content).some((p) => /sample text/.test(p))).toBe(true)
+  })
+
+  it('renders a design with its tokens and the layout\'s full-colour banner', async () => {
+    const host = await show(<WebsiteRenderer template='pharmacy' content={{ ...CONTENT, design: { preset: 'pharmacy-express', hero: 'brand', header: 'brand', shape: 'crisp', typography: 'modern' } }} business={{ name: 'Kemi Pharmacy' }} catalogue={CAT} ctx={{ mode: 'preview' }} />)
+    const root = host.querySelector('[data-website-design="pharmacy-express"]')
+    expect(root.style.getPropertyValue('--site-btn-radius')).toBe('6px')
+    expect(byRole(host, 'heading', 'Care you trust', { level: 1 }).closest('section').style.background).not.toMatch(/gradient/)
+  })
+
+  it('a preview is laid out at the device width and scaled down when the space is narrower', () => {
+    expect(previewFit(390, null)).toEqual({ layoutWidth: null, scale: 1 })            // not measured yet: as before
+    expect(previewFit(768, 900)).toEqual({ layoutWidth: 768, scale: 1 })              // tablet fits
+    expect(previewFit('100%', 1200)).toEqual({ layoutWidth: null, scale: 1 })         // desktop uses the space there is
+    expect(previewFit('100%', 320)).toEqual({ layoutWidth: 1280, scale: 0.25 })       // a phone still sees the desktop layout
+    expect(previewFit(390, 273).layoutWidth).toBe(390)
+    expect(previewFit(390, 273).scale).toBeCloseTo(0.7)
+  })
+
+  it('says when a preview is scaled, and keeps the frame at the device width', async () => {
+    vi.stubGlobal('ResizeObserver', class { constructor(cb) { this.cb = cb } observe() { this.cb([{ contentRect: { width: 320 } }]) } disconnect() {} })
+    try {
+      const host = await show(<SitePreview title='Site preview' template='pharmacy' content={CONTENT} business={{ name: 'Kemi Pharmacy' }} catalogue={CAT} />)
+      await waitFor(() => expect(host.querySelector('[data-testid="preview-scale"]')).not.toBeNull())
+      expect(host.querySelector('[data-testid="preview-scale"]').textContent).toBe('Shown 1280 px wide at 25% to fit this screen.')
+      expect(host.querySelector('iframe[title="Site preview"]').parentElement.style.width).toBe('1280px')
+      await click(byRole(host, 'button', 'Mobile'))
+      await waitFor(() => expect(host.querySelector('[data-testid="preview-scale"]').textContent).toBe('Shown 390 px wide at 82% to fit this screen.'))
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('remembers the draft from before an apply on this device, per business', () => {
+    const store = new Map()
+    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }
+    expect(previousDesign('b1', storage)).toBeNull()
+    expect(rememberPreviousDesign('b1', { template: 'pharmacy', content: { about: {} }, label: 'Old' }, storage)).toBe(true)
+    expect(previousDesign('b1', storage)).toMatchObject({ template: 'pharmacy', label: 'Old' })
+    expect(previousDesign('b2', storage)).toBeNull()
+    const full = { setItem: () => { throw new Error('QuotaExceededError') } }
+    expect(rememberPreviousDesign('b1', { template: 'pharmacy', content: {} }, full)).toBe(false)
+  })
+
+  it('gallery: filters, previews with the business content, applies through a save and can be undone', async () => {
+    localStorage.clear()
+    const repo = fakeRepo({
+      getWebsite: vi.fn().mockResolvedValue({ id: 'w1', slug: 'kemi', template: 'pharmacy', status: 'published', draft: { ...CONTENT, seo: { description: 'Best in Ikeja' } }, draft_revision: 3, published_revision: 3, custom_domain: 'kemi.ng' }),
+      saveDraft: vi.fn()
+        .mockResolvedValueOnce({ id: 'w1', slug: 'kemi', template: 'hospital', status: 'published', draft_revision: 4, published_revision: 3 })
+        .mockResolvedValueOnce({ id: 'w1', slug: 'kemi', template: 'pharmacy', status: 'published', draft_revision: 5, published_revision: 3 }),
+    })
+    globalThis.__websiteRepo = repo
+    const showToast = vi.fn()
+    const host = await page({ showToast }, '/dashboard/website?tab=templates')
+    await waitFor(() => byRole(host, 'list', 'Website templates'))
+    // Templates for this kind of business come first.
+    expect(allByRole(host, 'heading', null, { level: 3 }).map((h) => h.textContent)).toContain('Neighbourhood Pharmacy')
+    await type(byLabel(host, 'Search templates'), 'zzz-nothing')
+    await waitFor(() => expect(hasText(host, 'No templates match')).toBe(true))
+    await click(byRole(host, 'button', 'Clear filters'))
+    // Preview: the business's own headline, in the template.
+    await click(byRole(host, 'button', 'Preview Family Clinic'))
+    const frame = () => host.querySelector('iframe[title="Family Clinic preview"]')?.contentDocument?.body
+    await waitFor(() => expect(frame()?.querySelector('[data-website-design="family-clinic"]')).not.toBeNull())
+    expect(byRole(frame(), 'heading', 'Care you trust', { level: 1 })).toBeTruthy()
+    await click(byRole(host, 'button', 'Use this template'))
+    // The confirmation says what stays.
+    await waitFor(() => expect(hasText(host, 'Your web address and custom domain')).toBe(true))
+    expect(repo.saveDraft).not.toHaveBeenCalled()
+    await click(byRole(host, 'button', 'Apply template'))
+    await waitFor(() => expect(repo.saveDraft).toHaveBeenCalledTimes(1))
+    const saved = repo.saveDraft.mock.calls[0][0]
+    expect(saved).toMatchObject({ businessId: 'b1', template: 'hospital', slug: 'kemi', baseRevision: 3 })
+    expect(saved.content.design.preset).toBe('family-clinic')
+    expect(saved.content.seo.description).toBe('Best in Ikeja')
+    expect(saved.content.contact.phone).toBe('08030000001')
+    expect(repo.publish).not.toHaveBeenCalled()
+    // Undo restores the previous draft with the newest revision.
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/Family Clinic/), expect.objectContaining({ actionLabel: 'Undo' })))
+    await waitFor(() => byRole(host, 'button', 'Restore previous design'))
+    const undo = showToast.mock.calls.find((c) => c[1]?.actionLabel === 'Undo')[1].onAction
+    await undo()
+    await waitFor(() => expect(repo.saveDraft).toHaveBeenCalledTimes(2))
+    expect(repo.saveDraft.mock.calls[1][0]).toMatchObject({ template: 'pharmacy', baseRevision: 4 })
+    expect(repo.saveDraft.mock.calls[1][0].content.design.preset).toBe('')
+  })
+
+  it('a failed apply says so in the dialog and changes nothing', async () => {
+    localStorage.clear()
+    const repo = fakeRepo({
+      getWebsite: vi.fn().mockResolvedValue({ id: 'w1', slug: 'kemi', template: 'pharmacy', status: 'draft', draft: CONTENT, draft_revision: 3 }),
+      saveDraft: vi.fn().mockRejectedValue(new Error('Supabase error (500): network down')),
+    })
+    globalThis.__websiteRepo = repo
+    const host = await page({}, '/dashboard/website?tab=templates')
+    await waitFor(() => byRole(host, 'button', 'Use Diagnostic Lab'))
+    await click(byRole(host, 'button', 'Use Diagnostic Lab'))
+    await click(byRole(host, 'button', 'Apply template'))
+    await waitFor(() => expect(byRole(host, 'alert').textContent).toMatch(/network down/))
+    expect(hasText(host, 'Your template: Community Pharmacies (original look)')).toBe(true)
+    expect(queryByRole(host, 'button', 'Restore previous design')).toBeNull()
   })
 })

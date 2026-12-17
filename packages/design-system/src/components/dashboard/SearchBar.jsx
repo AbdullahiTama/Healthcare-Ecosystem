@@ -11,17 +11,7 @@ import { theme } from '../../theme'
 // `onChange` receives the value (not the event) — the same contract as the
 // shared Input/Select. Focus styling mirrors PageHeader's so a search field
 // looks the same wherever it appears.
-const VISUALLY_HIDDEN = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  padding: 0,
-  margin: -1,
-  overflow: 'hidden',
-  clip: 'rect(0,0,0,0)',
-  whiteSpace: 'nowrap',
-  border: 0,
-}
+const VISUALLY_HIDDEN = theme.visuallyHidden
 
 export function SearchBar({
   label = 'Search',

@@ -205,6 +205,45 @@ export const theme = {
   },
 
   // ──────────────────────────────────────────────────────────────────────────────
+  // PAGE LAYOUT — one rhythm for every module page
+  // Every module renders under the route's TopBar inside one content wrapper, so
+  // Website, HR, Attendance and the rest start at the same left edge and the
+  // same distance below the header. Values are steps of the spacing scale.
+  // ──────────────────────────────────────────────────────────────────────────────
+  layout: {
+    pagePadding: { mobile: 16, desktop: 24 }, // Content wrapper under the TopBar (space[8] / space[11])
+    sectionGap: 20,      // Page intro → content, one section → the next (space[10])
+    stackGap: 16,        // Cards / blocks stacked inside a section; tab bar → panel (space[8])
+    toolbarGap: 8,       // Controls side by side in a toolbar (space[4])
+    panelPadding: { compact: 12, default: 16, roomy: 20 }, // Card/panel insides (space[6]/[8]/[10])
+    drawerWidth: 400,    // Side drawer / sheet on tablet and desktop
+  },
+
+  // ──────────────────────────────────────────────────────────────────────────────
+  // CHART COLOURS — data series, never decoration
+  // Ordered so neighbouring series stay distinguishable; charts always pair a
+  // colour with a legend label and a value, so no meaning rests on colour alone.
+  // `previous` is the comparison period, drawn dashed and muted beside `current`.
+  // ──────────────────────────────────────────────────────────────────────────────
+  chart: {
+    current: '#0E6F5A',  // tealDeep
+    previous: '#9AA69F', // gray400 — drawn dashed
+    grid: '#ECEAE0',     // gray200
+    axis: '#8B978F',     // gray500 — tick labels
+    series: ['#0E6F5A', '#2563eb', '#d97706', '#7c3aed', '#0891b2', '#9AA69F'],
+  },
+
+  // ──────────────────────────────────────────────────────────────────────────────
+  // VISUALLY HIDDEN — text for screen readers only (a field's label, a chart's data
+  // table, "up" / "down" beside an arrow). Spread it into a style; never write it by hand.
+  // A table must sit inside an element with this style: tables ignore width: 1px.
+  // ──────────────────────────────────────────────────────────────────────────────
+  visuallyHidden: {
+    position: 'absolute', width: 1, height: 1, padding: 0, margin: -1,
+    overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0,
+  },
+
+  // ──────────────────────────────────────────────────────────────────────────────
   // DASHBOARD LAYOUT GEOMETRY (DASHBOARD_FOUNDATION.md)
   // Lengths only — color, spacing, radius, type and elevation stay in their own
   // scales so a dashboard can never drift from the rest of the system.

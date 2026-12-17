@@ -66,7 +66,10 @@ export function Modal({ show, onClose, title, children, footer, wide, sheet, pre
 
   const blocking = preventClose ?? preventBackdropClose
   const v = sheet ? 'sheet' : variant || 'dialog'
-  const maxW = wide || size === 'lg' ? 700 : size === 'sm' ? 420 : 500
+  // Sizes: sm 420, md 500 (default), lg 700, xl 960, full 1280 — `full` also takes the viewport's height, for large
+  // previews (the website template gallery), and its body fills the card instead of scrolling at 65vh.
+  const full = size === 'full'
+  const maxW = full ? 1280 : size === 'xl' ? 960 : wide || size === 'lg' ? 700 : size === 'sm' ? 420 : 500
 
   useEffect(() => {
     if (!show) return
@@ -126,7 +129,7 @@ export function Modal({ show, onClose, title, children, footer, wide, sheet, pre
       <Card ref={cardRef} className="ds-modal-card" style={{
         width: '100%', maxWidth: maxW,
         maxHeight: v === 'sheet' ? '88vh' : v === 'drawer' ? '100%' : undefined,
-        height: v === 'drawer' ? '100%' : undefined,
+        height: v === 'drawer' ? '100%' : full && v === 'dialog' ? 'calc(100vh - 32px)' : undefined,
         margin: v === 'sheet' || v === 'drawer' ? 0 : 'auto',
         borderRadius: v === 'sheet' ? `${theme.radius.xl}px ${theme.radius.xl}px 0 0` : v === 'drawer' ? `${theme.radius.lg}px 0 0 ${theme.radius.lg}px` : theme.radius.lg,
         boxShadow: theme.elevation[4],
@@ -141,7 +144,7 @@ export function Modal({ show, onClose, title, children, footer, wide, sheet, pre
             </button>
           )}
         </div>
-        <div className="ds-modal-body" style={{ padding: '20px 24px', maxHeight: v === 'sheet' || v === 'drawer' ? undefined : '65vh', overflowY: 'auto' }}>{children}</div>
+        <div className="ds-modal-body" style={{ padding: '20px 24px', maxHeight: v === 'sheet' || v === 'drawer' || full ? undefined : '65vh', overflowY: 'auto', ...(full ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : {}) }}>{children}</div>
         {footer && <div style={{ padding: '14px 24px', borderTop: `1px solid ${theme.border}`, display: 'flex', gap: theme.space[6], flexShrink: 0 }}>{footer}</div>}
       </Card>
     </div>

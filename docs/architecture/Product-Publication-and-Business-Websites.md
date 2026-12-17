@@ -83,6 +83,65 @@ policy. Activate first checks completeness in CareHub (`ecommerceRepository.acti
 - **Rendering.** The shared renderer (`WebsiteRenderer`) shows content as text and drops unknown keys. It accepts only `https` links and images and only `#rrggbb` colours. The draft is capped at 256 KB.
 - **Images.** Logos, covers and banners go to the public `website-assets` bucket (images only, 5 MB each), written only under the business's own folder.
 
+### Template gallery: original designs, preview and apply (2026-12-17)
+
+**What a template is.** A reusable definition in `packages/shared-website/src/designs.js` (`WEBSITE_DESIGNS`), not a
+new page layout. Each one names one of the five layouts above (so a draft saved with it passes `save_website_draft`
+unchanged: **no migration**), design tokens the layouts read (`typography` modern / classic / friendly, `shape` soft /
+rounded / crisp, `bands` neutral / tinted / plain, `hero` and `header` standard / brand), brand colours, a description,
+use cases, and optional sample text for empty sections. The choice is stored in the draft as `content.design`
+(`{ preset, version, typography, shape, bands, hero, header }`); `normalizeDesign` keeps only known ids and token
+values, so nothing a business types can reach a style. `designVars` turns the tokens into CSS custom properties on the
+site's root; every place that reads one falls back to the layout's own value, so **a site with no design renders
+exactly as before** (CareFind included). `DESIGN_SCHEMA_VERSION` and each template's `version` leave room to migrate a
+template later without touching stored drafts.
+
+**The 11 templates** (all original CareHub designs): Neighbourhood Pharmacy, Pharmacy Express (pharmacy layout);
+Specialist Hospital, Family Clinic, Diagnostic Lab (hospital); Skin & Aesthetics, Spa & Wellness, Beauty Label
+(cosmetics); Manufacturer Trade, Distribution Network (manufacturer); Health Services (general). There is no dental
+template because CareHub has no dental business type; a dental practice uses Family Clinic or Health Services.
+
+**Licensing.** No third-party template, theme, image or font was copied or downloaded. Templates use system font stacks
+only and no images; a business adds its own logo, cover and photos (uploaded to its own folder as before). Gallery
+thumbnails are drawn from the template's tokens in plain markup. A future template that uses an external asset must
+have a licence that allows this use, recorded beside it in `designs.js`.
+
+**Gallery** (`apps/carehub/src/modules/website/components/TemplateGallery.jsx`, **Templates** tab of Business Website):
+search, **Business** and **Style** filters (`filterDesigns`), "Suits your business" on templates for the business's
+type, and a card per template (thumbnail, category and styles, description, use cases, **Preview**, **Use template**).
+
+**Preview** (`SitePreview` + `PreviewFrame`): the real `WebsiteRenderer` with the business's own draft content and
+catalogue, in an iframe so viewport units and fluid grids behave as on the device; ordering and enquiries are always
+off (`ctx.mode = 'preview'`). Desktop / Tablet (768 px) / Mobile (390 px) switch, section jump links, and an optional
+"Show sample text in empty sections". The frame starts from a standards-mode document (the public site is one). Where
+the space is narrower than the device, the page is laid out at the device's width and scaled to fit, with a line
+saying so ("Shown 1280 px wide at 24% to fit this screen."), so Desktop on a phone shows the desktop layout, not the
+phone one. The Preview tab of the editor uses the same component.
+
+**Apply** (`applyDesign`, pure, then the existing save):
+
+1. **Use template** opens a confirmation (`ApplyTemplateDialog`) that lists what will change (layout, fonts, corners
+   and section style, brand colours if "Use the template's colours" is on, sample text in empty sections if asked) and
+   what is always kept (`APPLY_KEEPS`): web address and custom domain, what is live, contact details, opening hours,
+   search description, logo, cover, everything the business wrote, products, enquiry settings and social links. If
+   the draft has unsaved changes it says so first.
+2. On confirm, the new draft goes through the normal `save_website_draft` with its revision check: a stale draft is
+   refused as before, and a failed save changes nothing (the dialog shows the error).
+3. **The public site does not change** until the owner publishes. The editor's **Publish** waits while template sample
+   text is left in (`publishProblems`: "Replace the sample text in … with your own before publishing."). This is an
+   editor check; the database's own publish rules are unchanged.
+4. **Rollback.** Only after the save succeeds, the draft as it was is kept on this device
+   (`carehub.website.beforeTemplate.{businessId}` in `localStorage`, one snapshot per business). The success toast has
+   **Undo**, and the page shows **Restore previous design** with a confirmation, until it is used. Restoring is another
+   ordinary revision-checked save.
+
+**Security implications.** No new tables, RPCs, grants or migrations; the apply is an ordinary draft save by someone
+who already has `canManageWebsite` or owner level, checked by the database as before. The snapshot is draft website
+content (public-facing text, no contact details beyond what the site shows, no secrets) on the owner's own device; it
+is per business id and is removed once restored. Storage that is full or switched off just means no Undo; the apply
+still works. Template tokens are validated to known values before they reach CSS, and the preview can never order or
+send.
+
 ### Addresses
 
 | Address | When it works |
@@ -176,6 +235,7 @@ CareFind, and a paused listing cannot be bought through either.
 | `apps/carefind/src/test/carehub-platform/businessWebsites.db.test.js` | Drafts, publishing, public reads, enquiries and domains |
 | `apps/carefind/src/test/carehub-platform/websiteCommerce.db.test.js` | Channels, per-line publication checks (CareFind and website), Paused on neither, idempotency, stock, the hidden-price rule and the order permission |
 | `apps/carehub/src/modules/website/__tests__/`, `apps/carehub/src/modules/ecommerce/__tests__/publication.test.jsx`, `OnlineStorePublication.test.jsx`, `orderChannels.test.js` | CareHub screens and services: the switches, Activate / Pause, the calls sent, history, and the website preview read |
+| `apps/carehub/src/modules/website/__tests__/website.test.jsx` (website templates block) | Every template is original data on a layout the database accepts; search and filters; only known ids and tokens survive; applying keeps everything the business set and fills only empty sections with sample text when asked; design tokens render; the on-device snapshot (per business, full storage); gallery filter, preview, apply through a save and Undo; a failed apply changes nothing; previews are laid out at the device width and scaled to fit |
 | `apps/carefind/src/modules/business-website/businessWebsite.test.jsx`, `shop/Checkout.website.test.jsx`, `api/_handlers/shop-payment.engine.test.js` | CareFind site, checkout and payment return |
 
 ## 6. Deployment steps

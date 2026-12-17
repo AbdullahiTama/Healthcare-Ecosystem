@@ -133,3 +133,35 @@ export function websiteErrorMessage(e) {
   if (/permission denied/i.test(detail)) return 'You do not have permission to do that.'
   return detail || 'Something went wrong. Please try again.'
 }
+
+// ── Restoring the design from before a template was applied ──────────────────────────────────────────────────────
+// Applying a template saves the draft; the draft as it was just before is kept on this device so the owner can restore
+// it (the published site is untouched either way until they publish). Kept per business, one snapshot (the latest
+// apply). It holds the website's own draft content, which is public-facing text, nothing secret. Storage can be full
+// or switched off (private browsing): then there is simply nothing to restore, and the apply itself still works.
+const SNAPSHOT_KEY = (businessId) => `carehub.website.beforeTemplate.${businessId}`
+
+export function rememberPreviousDesign(businessId, snapshot, storage = globalThis.localStorage) {
+  if (!businessId || !storage) return false
+  try {
+    storage.setItem(SNAPSHOT_KEY(businessId), JSON.stringify({ ...snapshot, savedAt: new Date().toISOString() }))
+    return true
+  } catch (e) {
+    console.warn('[website] could not keep the previous design on this device', e?.message)
+    return false
+  }
+}
+
+export function previousDesign(businessId, storage = globalThis.localStorage) {
+  if (!businessId || !storage) return null
+  try {
+    const raw = JSON.parse(storage.getItem(SNAPSHOT_KEY(businessId)) || 'null')
+    return raw && typeof raw.template === 'string' && raw.content && typeof raw.content === 'object' ? raw : null
+  } catch {
+    return null
+  }
+}
+
+export function forgetPreviousDesign(businessId, storage = globalThis.localStorage) {
+  try { storage?.removeItem(SNAPSHOT_KEY(businessId)) } catch { /* nothing to forget */ }
+}

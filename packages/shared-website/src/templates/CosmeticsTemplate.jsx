@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { Sparkles, Globe } from 'lucide-react'
 import {
   AddToCart, Address, Availability, CartButton, CatalogueControls, CatalogueState, ContactActions, EnquiryForm, Footer, LoadMore, Logo,
-  ProductImage, ProductName, Promotions, SectionTitle, Testimonials, font, sectionPad, useBrand, wrap,
+  ProductImage, ProductName, Promotions, SectionTitle, Testimonials, btnRadius, font, sectionPad, useBrand, wrap,
 } from '../sections.jsx'
 import { activePromotions, formatNaira } from '../content.js'
 
@@ -31,7 +31,7 @@ export default function CosmeticsTemplate({ content, business, catalogue, review
   }
 
   return (
-    <div style={{ fontFamily: "'Georgia', 'Times New Roman', serif", color: '#1f2937', background: '#fffaf7' }}>
+    <div style={{ fontFamily: "var(--site-font, 'Georgia', 'Times New Roman', serif)", color: '#1f2937', background: '#fffaf7' }}>
       <header style={{ borderBottom: '1px solid #f1e4dc', background: '#fffaf7' }}>
         <div style={{ ...wrap, display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', minHeight: 76, gap: 12 }}>
           <nav aria-label='Site' style={{ display: 'flex', gap: 16, fontFamily: font, fontSize: 14, overflowX: 'auto' }}>
@@ -56,7 +56,7 @@ export default function CosmeticsTemplate({ content, business, catalogue, review
           <div style={{ position: 'relative', padding: '0 20px', maxWidth: 760 }}>
             <h1 id='hero-title' style={{ margin: 0, fontWeight: 400, fontSize: 'clamp(34px, 6.5vw, 68px)', lineHeight: 1.05 }}>{current?.title || content.about.headline || business.name}</h1>
             {(current?.subtitle || content.about.tagline) && <p style={{ fontFamily: font, fontSize: 'clamp(16px, 2vw, 20px)', margin: '16px 0 0' }}>{current?.subtitle || content.about.tagline}</p>}
-            {content.products.show && <button type='button' onClick={() => goShop('')} style={{ marginTop: 26, minHeight: 50, padding: '0 34px', borderRadius: 0, border: 0, background: brand.primary, color: brand.onPrimary, fontFamily: font, fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', cursor: 'pointer' }}>Shop now</button>}
+            {content.products.show && <button type='button' onClick={() => goShop('')} style={{ marginTop: 26, minHeight: 50, padding: '0 34px', borderRadius: btnRadius(0), border: 0, background: brand.primary, color: brand.onPrimary, fontFamily: font, fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', cursor: 'pointer' }}>Shop now</button>}
           </div>
           {slides.length > 1 && (
             <div role='group' aria-label='Choose banner' style={{ position: 'absolute', bottom: 18, display: 'flex', gap: 8 }}>
@@ -111,7 +111,7 @@ export default function CosmeticsTemplate({ content, business, catalogue, review
                 <div role='group' aria-label='Shop by concern' style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginBottom: 18 }}>
                   {content.concerns.map((c) => (
                     <button key={c} type='button' onClick={() => ctx.onSearch?.(c)} aria-pressed={catalogue.search === c}
-                      style={{ minHeight: 38, padding: '0 16px', borderRadius: 999, border: `1px solid ${brand.primary}55`, background: catalogue.search === c ? brand.primary : 'transparent', color: catalogue.search === c ? brand.onPrimary : '#1f2937', cursor: 'pointer' }}>{c}</button>
+                      style={{ minHeight: 38, padding: '0 16px', borderRadius: btnRadius(), border: `1px solid ${brand.primary}55`, background: catalogue.search === c ? brand.primary : 'transparent', color: catalogue.search === c ? brand.onPrimary : '#1f2937', cursor: 'pointer' }}>{c}</button>
                   ))}
                 </div>
               )}

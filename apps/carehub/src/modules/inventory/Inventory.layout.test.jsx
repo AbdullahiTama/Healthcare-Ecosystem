@@ -18,7 +18,8 @@ import Inventory from './Inventory.jsx'
 
 const lows = Array.from({ length: 11 }, (_, i) => ({ id: 'l' + i, name: 'Low item ' + i, category: 'Medicines', price: 100, stock: 1, reorder_level: 5 }))
 const PRODUCTS = [
-  { id: 'a', name: 'Amoxil 500', generic_name: 'Amoxicillin', shelf_label: 'A-03', category: 'Antibiotics', price: 1500, wholesale_price: 1200, cost_price: 800, stock: 40, reorder_level: 5 },
+  { id: 'a', name: 'Amoxil 500', generic_name: 'Amoxicillin', shelf_label: 'A-03', category: 'Antibiotics', price: 1500, wholesale_price: 1200, cost_price: 800, stock: 40, reorder_level: 5, barcode: '6151234567890', updated_at: '2025-12-05T23:30:00Z' },
+  { id: 'q', name: 'Held syrup', category: 'Medicines', price: 700, cost_price: 300, stock: 6, reorder_level: 2, is_quarantined: true, updated_at: new Date().toISOString() },
   { id: 'b', name: 'Ferrous tonic', category: 'Blood tonics', price: 900, stock: 0, reorder_level: 2 },
   ...lows,
 ]
@@ -156,5 +157,46 @@ describe('Inventory fits a laptop (item 5)', () => {
     const out = [...host.querySelectorAll('tbody tr')].find(r => r.textContent.includes('Ferrous tonic'))
     expect(out.querySelector('td:last-child').style.getPropertyValue('--ds-row-bg')).not.toBe('')
     expect(out.querySelector('button[aria-label="Delete Ferrous tonic"]')).toBeTruthy()
+  })
+})
+
+describe('Inventory stock list details (Phase 4)', () => {
+  it('each row carries SKU, reorder level, value at cost of sellable units and last update, within the same nine columns', async () => {
+    await render()
+    expect([...host.querySelectorAll('thead th')]).toHaveLength(9)
+    const amox = [...host.querySelectorAll('tbody tr')].find(r => r.textContent.includes('Amoxil 500'))
+    expect(amox.textContent).toContain('SKU 6151234567890')
+    expect(amox.textContent).toContain('Reorder at 5')
+    expect(amox.textContent).toContain('Value ₦32,000')          // 40 × ₦800
+    expect(amox.textContent).toContain('Updated 6 Dec 2025')     // 23:30 UTC is the next day in Lagos; an earlier year is shown
+    // Held (quarantined) stock is said in words and has no value: it cannot be sold.
+    const held = [...host.querySelectorAll('tbody tr')].find(r => r.textContent.includes('Held syrup'))
+    expect(held.textContent).toContain('On hold')
+    expect(held.textContent).toMatch(/Updated \d{1,2} [A-Z][a-z]{2}(?! \d)/)  // this year: day and month only
+    expect(held.textContent).not.toContain('Value ₦')
+  })
+
+  it('the header keeps the everyday actions in view and the occasional ones under "More"', async () => {
+    await render()
+    expect(host.querySelector('h2').textContent).toBe('Inventory')
+    const more = host.querySelector('button[aria-label="More inventory actions"]')
+    expect(more.getAttribute('aria-haspopup')).toBe('menu')
+    await act(async () => { more.click() })
+    expect([...host.querySelectorAll('[role="menuitem"]')].map(b => b.textContent)).toEqual(['Download CSV template', 'Recently deleted', 'Recently merged', 'Delete all & re-upload'])
+    expect(document.activeElement.textContent).toBe('Download CSV template')
+  })
+
+  it('on a phone each product is a compact card: name, SKU, stock with its status in words, prices and the row actions', async () => {
+    vi.stubGlobal('innerWidth', 390)
+    await render()
+    const cards = [...host.querySelectorAll('input[aria-label^="Select "]')].map(i => i.closest('div[style*="flex-direction: column"]'))
+    const amox = cards.find(c => c.textContent.includes('Amoxil 500'))
+    expect(host.querySelector('table')).toBeNull()
+    expect(amox.textContent).toContain('Antibiotics · SKU 6151234567890 · Shelf A-03')
+    expect(amox.textContent).toContain('In Stock')
+    expect(amox.textContent).toContain('Price ₦1,500')
+    expect(amox.textContent).toContain('Reorder at 5')
+    expect(amox.querySelector('button[aria-label="Edit Amoxil 500"]')).not.toBeNull()
+    expect(amox.querySelector('button[aria-label="Delete Amoxil 500"]')).not.toBeNull()
   })
 })

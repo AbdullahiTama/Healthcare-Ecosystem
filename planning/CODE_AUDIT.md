@@ -143,6 +143,10 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A129 | Medium | Platform programme (publication, websites, website orders, HR, attendance, payroll) | HR migrations `carehub_20270328`–`_31` **applied 2026-12-17** (md5-verified). Publication **reworked 2026-12-17** onto production's `product_publications`: the two live 2026-12-14 migrations captured as `_32`/`_33`; `_25`–`_27` replaced by `_34`–`_36`, **applied 2026-12-17** (md5-verified, probed); CareHub's control, the website reads and the order checks moved onto it | Open: owner (domains, role switches; CareFind deploy blocked by A48). CareHub deployed (automatic from `main`; live at a89732a, 2026-12-17) |
 | A130 | Low | Tests (clock-dependent) | Four existing tests depend on the time of day; none of them is in code this programme changed. CareFind `hospitalContinuity.db.test.js` (arrival, 23:30–00:00 Lagos); CareHub `utils.test.js` "returns today" (00:00–01:00 Lagos), `CareCoordination.test.jsx` arrival (the runner's last hour of its day; 23:00–00:00 UTC in CI) and `OwnerActivity.test.jsx` money records (shortly after Lagos midnight). All pass with the clock at 12:00 Lagos. Verified 2026-12-16 | **Closed 2026-12-17**: the three CareHub tests pin `Date` (`vi.useFakeTimers({ toFake: ['Date'] })`, 12:00 Lagos); CareFind's was already fixed on main (`f55c4e4`). The old versions fail at 00:02 and 00:30 Lagos and the new pass, at those times, at noon and in four time zones. No product code changed |
 | A131 | Medium | CI (CareHub and CareFind) | "Test & build" fails on every `main` commit since 822da33 (2026-12-16 21:29 UTC), at the security audit step: critical GHSA-p4f5-76q4-ffq7 in `vite` 7.3.7 (development server only; production bundles are not affected). Lint, tests and build have not run in CI since. Vercel deploys CareHub regardless, so CareHub ships without a CI check meanwhile | **Fixed 2026-12-17**: `vite` 7.3.8 in both apps (Dependency-Upgrades.md); closes when CI on `main` is green. Next red: the picomatch exception expires 2026-12-18. See §A131 |
+| A132 | Medium | CareHub interface (layout, dashboards, POS, stock list, website templates) | Owner brief 2026-12-17. Module pages had their own padding and tab bars (Website, HR and Attendance off the shared edge); the dashboard had no comparison with an earlier period and no trend; Reports drew bars by hand; DataTable's sort control was not a button; the POS toolbar took three rows above the products; the stock list hid SKU, reorder level and value; the website had five fixed layouts and no gallery, preview or undo | **Closed 2026-12-17 (app only, no migration)**: shared page wrapper and tokens; Tabs, ActionMenu, TrendChart, ChangeIndicator; Sales performance on the dashboard from the Sales & Accounts read (Owner / View reports only); Reports charts; POS one-row toolbar, cards and 32% cart; stock list details and More menu; 11 original website templates with device preview, confirmed apply and on-device Undo. QA at five viewports also fixed two older overflows (Reports cards on a phone, dashboard quick actions at 768–1024 px). [CareHub-Interface-Design-System-and-Dashboards.md](../docs/architecture/CareHub-Interface-Design-System-and-Dashboards.md) |
+| A133 | Low | Inventory table width | The stock list needs 1238 px (1218 px before A132); on 1440 and 1366 px laptops the CareFind and Expiry columns are reached by scrolling the table sideways under the pinned Actions column. Found 2026-12-17 | Open: owner decision. Fitting without the scroll means moving History or Delete into a row menu, against the pharmacy-feedback decision that Edit and Delete stay in view. See §A133 |
+| A134 | Low | Accessibility (debt) | About 20 hand-written "visually hidden" styles across CareHub modules, several without `margin: -1px` or `white-space: nowrap`; `theme.visuallyHidden` exists since A132 and eight copies were moved onto it. Found 2026-12-17 | Open: move the rest onto `theme.visuallyHidden` module by module (no visible change) |
+| A135 | Low | Tests (flaky) | `src/App.reconcile.test.jsx` "does nothing when there is no cached identity to invalidate" failed once in a full CareHub run (2026-12-17) and passes alone: its `services/supabase` mock has no `sbFetch`, and the lazily loaded `SupportLauncher` (support repositories) reads it when its chunk resolves inside that test, which depends on load. Not in code A132 changed | Open: give the mock `sbFetch` (or mock `SupportLauncher`) |
 
 ## 2. Items
 
@@ -1510,6 +1514,18 @@ Do not add an exception: exceptions are for advisories with no fixed version, an
 - The picomatch exception (GHSA-fc5q-39xc-vjpf) expires on 2026-12-18. No fix has shipped, so the gate fails again from
   2026-12-19 UTC unless the owner renews it on purpose.
 
+### A133. Inventory table: two columns behind a sideways scroll on a laptop (Low) — open, owner decision
+
+**Evidence (2026-12-17, Chromium, the real Inventory module with 30 products, 210 px sidebar).** The table needs
+1238 px; the space is 1180 px at 1440 wide and 1106 px at 1366. Column widths: Select 71, Product 208, Category 122,
+Price 126, Cost Price 115, Stock 119, CareFind 85, Expiry 83, Actions 307. At HEAD before A132 it needed 1218 px, so the
+scroll is older; A132 added 20 px, 15 of them the header sort control, now a keyboard-reachable button that does not
+wrap. DataTable scrolls the table inside its own box and pins Actions to the right, so Edit and Delete stay in view.
+
+**Options.** (1) Accept the scroll. (2) Put History (and, if the owner agrees, Delete) in a row "More" menu
+(`ActionMenu`), saving about 120 px, which fits 1366 and 1440. (3) Move CareFind into the product cell. Each changes the
+pharmacy-feedback layout (A64), so it waits for the owner.
+
 ## 3. Open items recorded in other audits
 
 Not re-verified in this review; see each document for evidence and status.
@@ -1526,6 +1542,7 @@ Not re-verified in this review; see each document for evidence and status.
 
 | Item | Closed in |
 |---|---|
+| A132: CareHub interface programme (shared layout and tokens, dashboard comparison and charts, Reports charts, POS toolbar and cart, stock list details, website templates with preview, apply and Undo) | app only, no migration (2026-12-17); CareHub-Interface-Design-System-and-Dashboards.md |
 | A130: four tests depended on the hour they ran (Lagos midnight) | CareHub `utils.test.js`, `CareCoordination.test.jsx` and `OwnerActivity.test.jsx` pin the clock (2026-12-17); CareFind `hospitalContinuity.db.test.js` was already fixed on main (`f55c4e4`) |
 | A127: `scripts/db-tests/staff.pglite.mjs` loaded `carehub_20261123_staff_checkins.sql` (the file is `carehub_20261130_staff_checkins.sql`), so 3 checks failed before testing anything | path corrected in the script (2026-12-16); 29 passed, 0 failed |
 | A109: staff Activate failed for every business; Deactivate and other irreversible actions ran from one tap | `carehub_20270314_staff_reactivation` (applied and probed live), typed confirmations in `ConfirmDialog` (2026-12-14) |

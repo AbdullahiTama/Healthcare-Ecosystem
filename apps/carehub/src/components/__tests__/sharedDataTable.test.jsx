@@ -45,11 +45,15 @@ describe('design-system DataTable', () => {
   it('sorts ascending then descending when a sortable header is clicked', async () => {
     await act(async () => { root.render(<DataTable rows={ROWS} columns={COLUMNS} />) })
     const nameHeader = [...host.querySelectorAll('th')].find((t) => t.textContent.includes('Name'))
-    await act(async () => { nameHeader.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    // The sort control is a real button inside the header cell, so it is in the tab order and works from the keyboard.
+    const sortButton = nameHeader.querySelector('button')
+    expect(sortButton).not.toBeNull()
+    expect(sortButton.getAttribute('type')).toBe('button')
+    await act(async () => { sortButton.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     let cells = [...host.querySelectorAll('tbody tr')].map((r) => r.textContent.trim())
     expect(cells[0]).toContain('Bandages')
     expect(nameHeader.getAttribute('aria-sort')).toBe('ascending')
-    await act(async () => { nameHeader.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    await act(async () => { sortButton.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     cells = [...host.querySelectorAll('tbody tr')].map((r) => r.textContent.trim())
     expect(cells[0]).toContain('Tape')
     expect(nameHeader.getAttribute('aria-sort')).toBe('descending')
