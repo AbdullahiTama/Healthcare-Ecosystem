@@ -1,5 +1,6 @@
--- carehub_20270327_website_commerce.sql
--- Status: NOT APPLIED. Apply after carehub_20270326_business_websites.sql. Not to be run against production by an agent.
+-- carehub_20270336_website_commerce.sql
+-- Status: NOT APPLIED. Apply after carehub_20270335_business_websites.sql. (Was carehub_20270327; renumbered and reworked
+-- 2026-12-17 onto the live publication model, product_publications, carehub_20270332.)
 --
 -- WHAT
 --   Ordering from a business website (Part B, Stage 3) on the existing CareFind shop order aggregate, and the permission
@@ -11,11 +12,16 @@
 --      for the channel rules and the two new columns). Not callable by clients.
 --        * create_shop_order(...)          same 20-argument signature and grants → core('carefind', NULL, ...): unchanged.
 --        * create_website_order(slug, ...) → core('business_website', <published site>, ...).
---      Per-line eligibility by channel:
---        carefind          the listing is Active on the CareFind Shop (as before);
---        business_website  the listing is published to the website, unrestricted, not prescription-required and the
---                          product is not prescription-only/controlled (the website catalogue's own rules), on THIS
---                          site's business.
+--      Per-line eligibility by channel, from product_publications (the single authority, carehub_20270332) and the
+--      listing's lifecycle status, which applies to every channel:
+--        carefind          the listing is Active and its 'carefind' row is published. The published row is new here:
+--                          the live create_shop_order checked status only, so a listing unpublished from CareFind (hidden
+--                          by the live read policy) could still be ordered by calling the RPC with its id. At
+--                          2026-12-17 every Active listing has a published carefind row (13 of 13), so no order that
+--                          works today is refused;
+--        business_website  the listing is Active, its 'website' row is published, it is unrestricted, not
+--                          prescription-required and the product is not prescription-only/controlled (the website
+--                          catalogue's own rules, carehub_20270335), on THIS site's business.
 --      Everything else is shared: idempotency on payment_reference, the caller must be the customer, vendor approval,
 --      server-side price, stock reservation through the stock ledger (shop_take_stock), server-computed segment,
 --      commission, fulfilment and delivery, the pending shop_payments row, the customer notification. Payment then runs
@@ -106,7 +112,7 @@ DECLARE
   v_item_types text[]; v_commission_calc integer; v_fulfilment_calc integer;
   v_delivery_calc integer; v_total_calc integer;
   v_item_id uuid;
-  v_publish_website boolean; v_rx_required boolean; v_rx_status text;
+  v_rx_required boolean; v_rx_status text;
 BEGIN
   IF p_channel NOT IN ('carefind', 'business_website') THEN RAISE EXCEPTION 'Unknown order channel' USING ERRCODE = '22023'; END IF;
   IF (p_channel = 'business_website') <> (p_website_id IS NOT NULL) THEN RAISE EXCEPTION 'Website orders need their website' USING ERRCODE = '22023'; END IF;
@@ -122,7 +128,7 @@ BEGIN
   END IF;
   -- A112 (carefind_20270316, live): with "Show product prices on CareFind" (businesses.show_prices) off, nothing of the
   -- seller's can be bought on CareFind, including an item already in a cart. The setting is CareFind's (carefind_20270208);
-  -- a business website sells only what the business published to it (carehub_20270325), so it does not apply there
+  -- a business website sells only what the business published to it (its 'website' row), so it does not apply there
   -- (owner decision 2026-12-16).
   IF p_channel = 'carefind' AND EXISTS (SELECT 1 FROM businesses WHERE id = p_vendor_business_id AND show_prices = false) THEN
     RAISE EXCEPTION 'SELLER_PRICES_HIDDEN: this seller does not sell online at a shown price' USING ERRCODE='P0001';
@@ -183,16 +189,25 @@ BEGIN
     v_ecom_id := (v_item->>'ecommerce_product_id')::uuid;
     v_qty := (v_item->>'quantity')::int;
     IF v_qty IS NULL OR v_qty <= 0 THEN RAISE EXCEPTION 'Invalid quantity %', v_qty; END IF;
-    SELECT business_id, product_id, status, is_restricted, ecommerce_price_kobo, publish_website, COALESCE(prescription_required, false)
-    INTO v_ecom_business, v_product_id, v_ecom_status, v_ecom_restricted, v_ecom_price, v_publish_website, v_rx_required
+    SELECT business_id, product_id, status, is_restricted, ecommerce_price_kobo, COALESCE(prescription_required, false)
+    INTO v_ecom_business, v_product_id, v_ecom_status, v_ecom_restricted, v_ecom_price, v_rx_required
     FROM ecommerce_products WHERE id = v_ecom_id FOR UPDATE;
     IF v_product_id IS NULL THEN RAISE EXCEPTION 'E-commerce product not found %', v_ecom_id; END IF;
     IF v_ecom_business != p_vendor_business_id THEN RAISE EXCEPTION 'Product % does not belong to vendor', v_ecom_id; END IF;
     IF v_ecom_restricted THEN RAISE EXCEPTION 'Product % is restricted', v_ecom_id; END IF;
+    -- Lifecycle (status) applies to every channel; publication is per channel, in product_publications.
     IF p_channel = 'carefind' THEN
       IF v_ecom_status != 'Active' THEN RAISE EXCEPTION 'Product % is not active', v_ecom_id; END IF;
+      IF NOT EXISTS (SELECT 1 FROM product_publications pp
+                      WHERE pp.ecommerce_product_id = v_ecom_id AND pp.business_id = v_ecom_business
+                        AND pp.channel = 'carefind' AND pp.is_published) THEN
+        RAISE EXCEPTION 'Product % is not published on CareFind', v_ecom_id USING ERRCODE = '42501';
+      END IF;
     ELSE
-      IF NOT COALESCE(v_publish_website, false) OR v_rx_required THEN
+      IF v_ecom_status != 'Active' OR v_rx_required
+         OR NOT EXISTS (SELECT 1 FROM product_publications pp
+                         WHERE pp.ecommerce_product_id = v_ecom_id AND pp.business_id = v_ecom_business
+                           AND pp.channel = 'website' AND pp.is_published) THEN
         RAISE EXCEPTION 'Product % is not available on this website', v_ecom_id USING ERRCODE = '42501';
       END IF;
     END IF;

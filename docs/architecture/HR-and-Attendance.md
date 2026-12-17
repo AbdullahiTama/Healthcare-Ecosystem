@@ -11,7 +11,8 @@ This is Part C of the CareHub platform programme: employee records, time and att
 | `carehub_20270330_hr_core.sql` | 6 | Recruitment, onboarding, exit and rehire, leave types, holidays, entitlements and requests |
 | `carehub_20270331_hr_advanced.sql` | 7 | Pay settings, pay items, pay, pay runs, adjustments, payslips; performance; training; formal records; change requests; reminders; reports |
 
-Apply them in order, after `carehub_20270327`. Each has WHAT / WHY / SECURITY / ROLLBACK sections in its header.
+Apply them in order. They were applied to production on 2026-12-17 (§10). Each has WHAT / WHY / SECURITY / ROLLBACK
+sections in its header.
 
 ## 1. Principles
 
@@ -208,10 +209,14 @@ Every screen has loading, empty, error and "not switched on yet" states. The las
 
 The database tests run on PGlite (PostgreSQL in WebAssembly) with every migration applied in order, after the live roles guard (`carehub_20270322_roles_guard_capture`).
 
-## 10. Deployment steps (not done)
+## 10. Deployment steps
 
-1. Apply `carehub_20270328` to `carehub_20270331`, in order, after `carehub_20270325` to `_27` and after the live `carehub_20270322_roles_guard_capture`, to staging and then to production. An agent must not do this.
-2. Schedule, with pg_cron or a Vercel cron calling a service-role endpoint:
+1. Done 2026-12-17, with the owner's go-ahead. `carehub_20270328` to `carehub_20270331` were applied to production, in
+   order, after the live `carehub_20270322_roles_guard_capture`. Versions 20261217063837, 20261217065119,
+   20261217065524 and 20261217070245. Each recorded text is md5-identical to the file; the evidence is in each file's
+   Status line and in CODE_AUDIT A129. They do not depend on the publication migrations (now `carehub_20270332`
+   to `_36`). Every business's `timezone` is `Africa/Lagos` (41 of 41).
+2. Not done. Schedule, with pg_cron or a Vercel cron calling a service-role endpoint:
    - `hr_apply_due_assignments()` daily, shortly after midnight Lagos time;
    - `hr_send_due_reminders()` daily.
 3. Set each business's `timezone` if it is not in Lagos.

@@ -1,11 +1,13 @@
 // @vitest-environment node
-// carehub_20270327_website_commerce on PGlite: one order core, two channels. Website orders are recorded as such, sell only
-// what the website publishes, keep every shop rule (customer = caller, price, stock, idempotency); CareFind orders are
-// unchanged; staff need the online-orders permission to move orders; a role from before the switch keeps its access.
+// carehub_20270336_website_commerce on PGlite (on the live publication model, carehub_20270332/_33/_34, and
+// carehub_20270335): one order core, two channels. Each channel sells only an Active listing whose row for that channel
+// is published in product_publications; website orders are recorded as such and keep every shop rule (customer =
+// caller, price, stock, idempotency); staff need the online-orders permission to move orders; a role from before the
+// switch keeps its access to orders.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
 import {
-  startDatabase, migration, json, SHOP_SCHEMA, BIZ, OTHER, OWNER, MANAGER, PUBLISHER, CASHIER, NURSE, STRANGER, CUSTOMER, CUSTOMER2, UID,
-  P_PARA, L,
+  startDatabase, migration, json, SHOP_SCHEMA, publicationModel, publishAs,
+  BIZ, OTHER, OWNER, MANAGER, PUBLISHER, CASHIER, NURSE, STRANGER, CUSTOMER, CUSTOMER2, UID, P_PARA, L,
 } from './platformHarness.js'
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 120000 })
@@ -17,15 +19,15 @@ let siteId
 beforeAll(async () => {
   h = await startDatabase([
     SHOP_SCHEMA,
-    migration('carehub_20270325_product_publication.sql'),
-    migration('carehub_20270326_business_websites.sql'),
-    migration('carehub_20270327_website_commerce.sql'),
+    ...publicationModel(),
+    migration('carehub_20270335_business_websites.sql'),
+    migration('carehub_20270336_website_commerce.sql'),
   ])
   await h.as(OWNER, `select save_website_draft('${BIZ}', 'pharmacy', 'kemi-pharmacy', ${json(SITE)}, null)`)
   await h.as(OWNER, `select publish_website('${BIZ}', 1)`)
-  await h.as(OWNER, `select set_product_publication('${L(1)}', 'both')`)
-  await h.as(OWNER, `select set_product_publication('${L(2)}', 'website')`)
-  await h.as(OWNER, `select set_product_publication('${L(4)}', 'both')`)
+  await publishAs(h, OWNER, L(1), 'both')
+  await publishAs(h, OWNER, L(2), 'website')
+  await publishAs(h, OWNER, L(4), 'both')
   siteId = (await h.one(`select id from business_websites where business_id = '${BIZ}'`)).id
   // a custom role from before the publication/online-order switches, with the Online Store in its menu
   await h.one(`insert into roles (business_id, name, permissions) values ('${BIZ}', 'Legacy Shop', '{"nav":["dashboard","ecommerce"]}')`)
@@ -82,10 +84,31 @@ describe('website orders', () => {
   })
 
   it('each channel sells only what is published to it', async () => {
-    expect((await h.scenario(CUSTOMER, order({ fn: 'create_shop_order', items: [[L(2), 1, 120000]] }))).error).toMatch(/is not active/)
-    await h.as(OWNER, `select set_product_publication('${L(1)}', 'carefind')`)
+    // vitc is Active and on the website only: CareFind refuses it
+    expect((await h.scenario(CUSTOMER, order({ fn: 'create_shop_order', items: [[L(2), 1, 120000]] }))).error).toMatch(/not published on CareFind/)
+    await publishAs(h, OWNER, L(1), 'carefind')
     expect((await h.scenario(CUSTOMER, order())).error).toMatch(/not available on this website/)
-    await h.as(OWNER, `select set_product_publication('${L(1)}', 'both')`)
+    await publishAs(h, OWNER, L(1), 'both')
+  })
+
+  it('CareFind refuses an Active listing unpublished from CareFind, which the live order RPC did not check', async () => {
+    await h.as(OWNER, `select set_product_publication('${L(1)}', 'carefind', false)`)
+    try {
+      expect((await h.scenario(CUSTOMER, order({ fn: 'create_shop_order', items: [[L(1), 1, 55000]] }))).error).toMatch(/not published on CareFind/)
+    } finally {
+      await h.as(OWNER, `select set_product_publication('${L(1)}', 'carefind', true)`)
+    }
+    expect((await h.scenario(CUSTOMER, order({ fn: 'create_shop_order', items: [[L(1), 1, 55000]] }))).error).toBeUndefined()
+  })
+
+  it('a Paused listing is sold on neither channel, though its publication rows stay', async () => {
+    await h.db.exec(`update ecommerce_products set status = 'Paused' where id = '${L(1)}'`)
+    try {
+      expect((await h.scenario(CUSTOMER, order())).error).toMatch(/not available on this website/)
+      expect((await h.scenario(CUSTOMER, order({ fn: 'create_shop_order', items: [[L(1), 1, 55000]] }))).error).toMatch(/is not active/)
+    } finally {
+      await h.db.exec(`update ecommerce_products set status = 'Active' where id = '${L(1)}'`)
+    }
   })
 
   it('never sells a prescription product on a website, even when published', async () => {
@@ -151,9 +174,10 @@ describe('managing online orders', () => {
     expect((await h.scenario(CASHIER, move())).error).toMatch(/not allowed to manage online orders/)
     expect((await h.scenario(MANAGER, move())).error).toMatch(/not allowed to manage online orders/)
   })
-  it('a custom role from before the switch, with the Online Store in its menu, keeps its access (orders and publishing)', async () => {
+  it('a custom role from before the switch, with the Online Store in its menu, keeps its access to orders', async () => {
     expect((await h.scenario(NURSE, move())).error).toBeUndefined()
-    expect((await h.scenario(NURSE, `select set_product_publication('${L(2)}', 'none')`)).error).toBeUndefined()
+    // publishing is "Add products" (can_add_products, live), which this role was never given
+    expect((await h.scenario(NURSE, `select set_product_publication('${L(2)}', 'website', false)`)).error).toMatch(/Not authorized/)
   })
   it('the customer\'s own actions are unaffected', async () => {
     const r = await h.scenario(CUSTOMER, `select cancel_shop_order((select id from shop_orders where payment_reference = 'manage-ref'))`,

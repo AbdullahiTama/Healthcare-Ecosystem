@@ -1,5 +1,8 @@
 -- carehub_20270328_hr_employees.sql
--- Status: NOT APPLIED. Apply after carehub_20270327_website_commerce.sql. Not to be run against production by an agent.
+-- Status: APPLIED 2026-12-17 (version 20261217063837), owner's go-ahead. Applied text md5 12cfb42af25185ca7a106f5d94086c8b
+--   (this file as it was before this status line changed). Applied before the publication migrations (then _25-_27, now
+--   reworked as carehub_20270332-_36, CODE_AUDIT A129): nothing in the HR migrations depends on them. Probes after
+--   applying: carehub_20270331_hr_advanced.sql.
 --
 -- WHAT
 --   The employee foundation of CareHub HR (Part C, Stage 4).

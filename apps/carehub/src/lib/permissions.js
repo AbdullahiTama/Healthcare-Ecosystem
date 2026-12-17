@@ -10,12 +10,12 @@ import {
 } from 'lucide-react'
 
 // Role switches added by the CareHub platform programme. Each is read by the database from a custom role's permissions
-// (can_publish_products, website_can_manage, commerce_can_manage_orders, hr_can): the switch is what authorises the
+// (website_can_manage, commerce_can_manage_orders, hr_can): the switch is what authorises the
 // action, not just what the screen offers. Preset roles other than Owner hold none of them except self-service, so no
 // manager gets HR, payroll or disciplinary records by default; managers approve their own direct reports' leave and
 // attendance through the reporting line instead (docs/architecture/HR-and-Attendance.md).
 export const PLATFORM_FLAGS = [
-  'canPublishProducts', 'canManageWebsite', 'canManageCommerceOrders',
+  'canManageWebsite', 'canManageCommerceOrders',
   'canManageAttendance', 'canApproveAttendance',
   'canManageEmployees', 'canAdministerHR', 'canApproveLeave', 'canManagePayroll', 'canManagePerformance', 'canManageRecruitment',
   'canUseSelfService',
@@ -48,8 +48,8 @@ export const ROLES = {
     canViewSettings: true,
     canManageRepLedger: true,
     canViewRepLedger: true,
-    // CareHub platform programme (carehub_20270325 → carehub_20270331). The database reads each of these from a custom
-    // role's permissions; the Owner holds them all.
+    // CareHub platform programme (carehub_20270328 → carehub_20270331, carehub_20270335, carehub_20270336). The database
+    // reads each of these from a custom role's permissions; the Owner holds them all.
     ...Object.fromEntries(PLATFORM_FLAGS.map((k) => [k, true])),
     label: 'Owner (full access)',
   },
@@ -281,11 +281,11 @@ export function defaultCanAddProducts(permissions) {
   return !!p.canEditStock || (Array.isArray(p.nav) && p.nav.includes('purchases'))
 }
 
-// The Online Store switches a role gets when it never set them: on if its menu already had the Online Store.
+// The Online Store switch a role gets when it never set it: on if its menu already had the Online Store. (Publishing
+// products follows "Add products", as the database's set_product_publication does through can_add_products.)
 export function legacyStoreFlags(p) {
   const hadStore = Array.isArray(p?.nav) && p.nav.includes('ecommerce')
   return {
-    canPublishProducts: typeof p?.canPublishProducts === 'boolean' ? p.canPublishProducts : hadStore,
     canManageCommerceOrders: typeof p?.canManageCommerceOrders === 'boolean' ? p.canManageCommerceOrders : hadStore,
   }
 }
@@ -322,8 +322,8 @@ export function buildCustomPerms(permissions) {
     canViewRepLedger: !!p.canViewRepLedger,
     // Platform switches (read by the database too). Self-service is on unless the role turns it off, as in hr_can().
     ...Object.fromEntries(PLATFORM_FLAGS.map((k) => [k, k === 'canUseSelfService' ? p[k] !== false : !!p[k]])),
-    // A role saved before the Online Store switches existed keeps what its menu gave it (can_publish_products and
-    // commerce_can_manage_orders read the role the same way).
+    // A role saved before the online-orders switch existed keeps what its menu gave it (commerce_can_manage_orders
+    // reads the role the same way).
     ...legacyStoreFlags(p),
     label: p.label || 'Custom Role',
   }
@@ -438,7 +438,7 @@ export const MODULES = {
   'adr-reports': { label: 'Pharmacovigilance (ADR)', icon: AlertTriangle, types: ALL_TYPES, section: 'intelligence', path: '/dashboard/reports/adr' },
   'pv-tracker': { label: 'PV Tracker', icon: Factory, types: ENTERPRISE_TYPES, section: 'intelligence', path: '/dashboard/reports/pv-tracker' },
   ecommerce: { label: 'Online Store', icon: Store, types: ALL_TYPES, section: 'ecosystem' },
-  // The business's own public website (carehub_20270326): decided by the "Manage website" switch, not a nav entry.
+  // The business's own public website (carehub_20270335): decided by the "Manage website" switch, not a nav entry.
   website: { label: 'Website', icon: Globe, types: ALL_TYPES, section: 'ecosystem', access: 'website' },
   // Human resources (carehub_20270328 → carehub_20270331). Each page is decided by the HR switches (accessAllows); the
   // database decides again for every record (hr_can).

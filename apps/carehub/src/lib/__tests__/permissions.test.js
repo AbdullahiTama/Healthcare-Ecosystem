@@ -594,13 +594,21 @@ describe('operating model navigation', () => {
 })
 
 describe('Online Store switches for roles saved before they existed', () => {
-  it('a custom role whose menu had the Online Store keeps publishing and order access until the owner sets the switches', () => {
+  it('a custom role whose menu had the Online Store keeps order access until the owner sets the switch', () => {
     const legacy = buildCustomPerms({ nav: ['dashboard', 'ecommerce'] })
-    expect(legacy.canPublishProducts).toBe(true)
     expect(legacy.canManageCommerceOrders).toBe(true)
-    const narrowed = buildCustomPerms({ nav: ['dashboard', 'ecommerce'], canPublishProducts: false, canManageCommerceOrders: false })
-    expect(narrowed.canPublishProducts).toBe(false)
+    const narrowed = buildCustomPerms({ nav: ['dashboard', 'ecommerce'], canManageCommerceOrders: false })
     expect(narrowed.canManageCommerceOrders).toBe(false)
-    expect(buildCustomPerms({ nav: ['dashboard', 'pos'] }).canPublishProducts).toBe(false)
+    expect(buildCustomPerms({ nav: ['dashboard', 'pos'] }).canManageCommerceOrders).toBe(false)
+  })
+
+  it('publishing follows "Add products", as the database does (can_add_products); there is no separate switch', () => {
+    expect(buildCustomPerms({ nav: ['ecommerce'] })).not.toHaveProperty('canPublishProducts')
+    expect(buildCustomPerms({ nav: ['ecommerce'], canAddProducts: true }).canAddProducts).toBe(true)
+    // a role saved before "Add products" existed: what it could do then (Edit stock or Purchases)
+    expect(buildCustomPerms({ nav: ['ecommerce'] }).canAddProducts).toBe(false)
+    expect(buildCustomPerms({ nav: ['ecommerce'], canEditStock: true }).canAddProducts).toBe(true)
+    expect(getPerms('Manager').canAddProducts).toBe(true)
+    expect(getPerms('Owner').canAddProducts).toBe(true)
   })
 })

@@ -122,7 +122,7 @@ function StaffTeam({ brand, role, perms }) {
     ['canEditPrice', 'Edit prices', 'Can change selling prices in Inventory and POS.'],
     ['canEditStock', 'Edit stock', 'Can set stock levels: + Stock, opening stock on Add product and Upload CSV, and a product\'s stock in Edit. Sales, purchases and Stock Validation change stock through their own records.'],
     // Read by the database (can_add_products, carehub_20270304): without it a new product cannot be created.
-    ['canAddProducts', 'Add products', 'Can add new products to Inventory (Add product, Upload CSV) and record purchases of items not yet in Inventory. Opening stock also needs Edit stock. The Owner can always do this.'],
+    ['canAddProducts', 'Add products', 'Can add new products to Inventory (Add product, Upload CSV), record purchases of items not yet in Inventory, and set up Online Store products: activate or pause them and choose where each is published (CareFind, the business website). Opening stock also needs Edit stock. The Owner can always do this.'],
     ['canDelete', 'Delete records', 'Can delete products, clients and other records. Completed sales follow "Delete sales" below.'],
     // Read by the database (can_correct_sales, carehub_20270318). Independent of each other and of reports / finance.
     ['canProcessRefunds', 'Process refunds', 'Can refund a completed sale and record returned items and their condition. Saleable items go back into stock; damaged or expired items are recorded as written off. Every refund is recorded with who did it. The Owner can always do this.'],
@@ -147,9 +147,8 @@ function StaffTeam({ brand, role, perms }) {
     // (carehub_20270102_importer_operating_models). Importers and manufacturers only.
     ['canManageRepLedger', 'Manage representative accounts', 'Can record supplies, payments, returns, transfers and adjustments for representatives, approve returns and transfers, and reverse entries. The Owner can always do this.'],
     ['canViewRepLedger', 'View representative accounts', 'Can view every representative\'s statement and the consolidated summary, without recording anything.'],
-    // CareHub platform programme (carehub_20270325 → carehub_20270331). Each is read by the database, so the switch is
-    // what authorises the action. None is on for a preset role except self-service.
-    ['canPublishProducts', 'Publish products', 'Can choose where each Online Store product is published: CareFind, the business website, both or neither. Stock and sales are never affected. The Owner can always do this.'],
+    // CareHub platform programme (carehub_20270328 → carehub_20270331, carehub_20270335, carehub_20270336). Each is read
+    // by the database, so the switch is what authorises the action. None is on for a preset role except self-service.
     ['canManageWebsite', 'Manage website', 'Can edit, preview, publish and unpublish the business website and answer its enquiries and appointment requests. The Owner can always do this.'],
     ['canManageCommerceOrders', 'Manage online orders', 'Can see and progress CareFind and website customer orders (accept, prepare, hand over, deliver). Payments and refunds stay with the payment system.'],
     ['canManageAttendance', 'Manage attendance', 'Can set up work locations, shifts and attendance rules, assign shifts, see everyone\'s attendance and propose corrections.'],

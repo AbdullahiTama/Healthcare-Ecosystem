@@ -2,6 +2,8 @@
 // The database enforces every rule here again (slug format and reservation, revision, publish requirements); these
 // exist so the owner sees the problem before pressing a button.
 
+import { channelsOf } from '../../ecommerce/services/publication'
+
 const CAREFIND_ORIGIN = (import.meta.env.VITE_CAREFIND_URL || 'https://carefind.app').replace(/\/+$/, '')
 // Optional: the wildcard domain CareFind serves business subdomains on (e.g. sites.carefind.app). Unset → path URLs only.
 const BASE_DOMAIN = String(import.meta.env.VITE_WEBSITE_BASE_DOMAIN || '').trim().toLowerCase().replace(/^\.+|\.+$/g, '')
@@ -85,7 +87,8 @@ export function historyDetail(event) {
 
 // The editor's preview catalogue: the same rows website_public_catalogue serves (website_catalogue_rows), built from
 // the listings the business can already read and the catalogue the dashboard has loaded. Prescription and restricted
-// listings are left out exactly as the public site leaves them out.
+// listings are left out exactly as the public site leaves them out, and so is a listing that is not Active or not
+// published on the website channel (product_publications), whatever else it is published on.
 export function previewCatalogue({ listings = [], images = [], products = [], search = '', category = '', vendorApproved = true }) {
   if (!vendorApproved) return { items: [], categories: [], total: 0 }
   const byProduct = new Map(products.map((p) => [p.id, p]))
@@ -95,7 +98,7 @@ export function previewCatalogue({ listings = [], images = [], products = [], se
     imagesBy.get(img.ecommerce_product_id).push(img.url)
   }
   const rows = listings
-    .filter((l) => l.publish_website !== false && !l.is_restricted && !l.prescription_required)
+    .filter((l) => l.status === 'Active' && channelsOf(l).website && !l.is_restricted && !l.prescription_required)
     .map((l) => {
       const p = byProduct.get(l.product_id)
       if (!p || isRx(p)) return null

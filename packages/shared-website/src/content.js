@@ -9,7 +9,7 @@
 
 export const TEMPLATE_KEYS = ['manufacturer', 'pharmacy', 'hospital', 'cosmetics', 'general']
 
-// Mirrors website_templates.sections (carehub_20270326). The editor shows a section's fields only when the chosen
+// Mirrors website_templates.sections (carehub_20270335). The editor shows a section's fields only when the chosen
 // template has it; the templates render only these.
 export const TEMPLATE_SECTIONS = {
   manufacturer: ['hero', 'about', 'portfolio', 'certifications', 'capabilities', 'distribution', 'products', 'promotions', 'testimonials', 'contact'],

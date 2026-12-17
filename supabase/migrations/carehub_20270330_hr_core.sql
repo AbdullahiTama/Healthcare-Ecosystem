@@ -1,5 +1,7 @@
 -- carehub_20270330_hr_core.sql
--- Status: NOT APPLIED. Apply after carehub_20270329_hr_attendance.sql. Not to be run against production by an agent.
+-- Status: APPLIED 2026-12-17 (version 20261217065524), owner's go-ahead. Applied text md5 3065af882bb43ca760c2d12e96691fec
+--   (this file as it was before this status line changed), after carehub_20270329_hr_attendance.sql. Probes after
+--   applying: carehub_20270331_hr_advanced.sql.
 --
 -- WHAT
 --   Core HRM (Part C, Stage 6).
