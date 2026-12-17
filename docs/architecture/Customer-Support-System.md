@@ -3,7 +3,8 @@
 Status: `carehub_20270403_customer_support.sql` and the live chat migration `carehub_20270404_support_live_chat.sql`
 (§5a) are both applied to production. The visitor chat and instant-signal migration `carehub_20270405_support_guest_chat.sql`
 (§5b) is applied too (2026-12-17; function bodies, grants, triggers and catalog row verified against the file). The routing and
-files migration `carehub_20270406_support_routing_files.sql` (§5c) is **not applied** yet. (The "NOT APPLIED" line in a migration's header dates from when it was
+files migration `carehub_20270406_support_routing_files.sql` (§5c) is applied too (2026-12-17; bucket private with
+its limits, storage policies, RLS, triggers, grants and the conversation shape verified; auto-assign on, 5 chats per agent). (The "NOT APPLIED" line in a migration's header dates from when it was
 written; migrations are never edited afterwards.) Permissions: [../security/Affiliate-and-Support-Permissions.md](../security/Affiliate-and-Support-Permissions.md).
 
 ## 1. Decision

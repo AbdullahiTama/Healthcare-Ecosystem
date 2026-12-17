@@ -75,7 +75,7 @@ methods of `modules/ops/repositories` are superseded by `SupportDesk` and can be
   go to `service_role` only and are called by `POST /api/support-guest`, which hashes the visitor's token before the
   call. `support_guest_access` has RLS on and no grants. `_support_live_signal`, `_support_guest_ticket`,
   `_support_conversation_json` and the signal trigger function have no API grant.
-* Routing and files (`carehub_20270406`, not yet applied): `support_routing_info()` (staff),
+* Routing and files (`carehub_20270406`, applied 2026-12-17): `support_routing_info()` (staff),
   `admin_support_set_routing(boolean,int)` (support admins; checks itself) and the file-aware reply overloads
   `support_customer_reply(uuid,text,jsonb)` / `support_staff_reply(uuid,text,boolean,text,jsonb)` go to
   `authenticated` + `service_role`. `support_guest_reply(text,text,jsonb)`, `support_guest_file_slot` and
