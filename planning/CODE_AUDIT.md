@@ -140,7 +140,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A125 | Medium | Inventory movement history (item 5) | The stock ledger existed but no screen showed it per product; direct stock edits left no trace | **Applied and probed live 2026-12-16** (`20261216150533`), app on `main`. Close after the Owner checks one product's history. [CAREHUB_PRODUCT_MOVEMENT_HISTORY.md](../docs/architecture/CAREHUB_PRODUCT_MOVEMENT_HISTORY.md) |
 | A126 | Medium | Financial Reports period (item 6) | Only today, this week, a month, this year or all time (no specific day, past year or custom range); expenses read in full and filtered in the browser | **Released on `main` 2026-12-16 (app only)**: day, month, year, custom range, validated, half-open Lagos bounds sent to every query. Close after the Owner checks a past day. [CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md](../docs/architecture/CAREHUB_FINANCIAL_REPORT_DATE_FILTERS.md) |
 | A128 | Medium | Core tables `businesses`, `staff`, `roles` not in any migration | Created in the dashboard before `supabase/migrations/` existed: 30 of 55 `businesses` columns, 16 of 17 `staff` columns, all 5 `roles` columns, their keys and five indexes existed only in production. Also only in production: the trigger `guard_staff_writes` on `staff` (its CREATE TRIGGER only in a retired draft) and two read policies; `anon` holds every table privilege, TRUNCATE included, on `staff` and `roles`. Found 2026-12-16 | Tables captured 2026-12-16: `carehub_20260727_baseline_businesses_staff_roles` (203 PGlite checks against production values), applied as version 20261216213002 with no change in production. Access rules captured 2026-12-16: `carehub_20270323_staff_business_access_capture` (trigger `guard_staff_writes`, `staff_email_conflict`, `is_platform_admin`, five policies; 44 PGlite checks), applied as version 20261216214557 with no change in production. Anon grants narrowed in `carehub_20270324_core_tables_anon_grants` (52 PGlite checks), applied as version 20261216215621. Open: C21's `create_staff_invitation` is still only in production; authenticated's TRUNCATE/REFERENCES/TRIGGER/MAINTAIN on the three tables. [Core-Tables-Baseline.md](../docs/architecture/Core-Tables-Baseline.md) |
-| A129 | Medium | Platform programme (publication, websites, website orders, HR, attendance, payroll) | HR migrations `carehub_20270328`–`_31` **applied 2026-12-17** (md5-verified). Publication **reworked 2026-12-17** onto production's `product_publications`: the two live 2026-12-14 migrations captured as `_32`/`_33`; `_25`–`_27` replaced by `_34`–`_36`, **applied 2026-12-17** (md5-verified, probed); CareHub's control, the website reads and the order checks moved onto it | Open: owner (domains, role switches, deploy; blocked for CareFind by A48) |
+| A129 | Medium | Platform programme (publication, websites, website orders, HR, attendance, payroll) | HR migrations `carehub_20270328`–`_31` **applied 2026-12-17** (md5-verified). Publication **reworked 2026-12-17** onto production's `product_publications`: the two live 2026-12-14 migrations captured as `_32`/`_33`; `_25`–`_27` replaced by `_34`–`_36`, **applied 2026-12-17** (md5-verified, probed); CareHub's control, the website reads and the order checks moved onto it | Open: owner (domains, role switches; CareFind deploy blocked by A48). CareHub deployed (automatic from `main`; live at a89732a, 2026-12-17) |
 | A130 | Low | Tests (clock-dependent) | Four existing tests depend on the time of day; none of them is in code this programme changed. CareFind `hospitalContinuity.db.test.js` (arrival, 23:30–00:00 Lagos); CareHub `utils.test.js` "returns today" (00:00–01:00 Lagos), `CareCoordination.test.jsx` arrival (the runner's last hour of its day; 23:00–00:00 UTC in CI) and `OwnerActivity.test.jsx` money records (shortly after Lagos midnight). All pass with the clock at 12:00 Lagos. Verified 2026-12-16 | **Closed 2026-12-17**: the three CareHub tests pin `Date` (`vi.useFakeTimers({ toFake: ['Date'] })`, 12:00 Lagos); CareFind's was already fixed on main (`f55c4e4`). The old versions fail at 00:02 and 00:30 Lagos and the new pass, at those times, at noon and in four time zones. No product code changed |
 
 ## 2. Items
@@ -1290,7 +1290,7 @@ Built on `feature/al-jazeera-business-feedback`, merged to `main` 2026-12-16. De
 20270320 was corrected to keep. Each migration was then probed live in a rolled-back transaction; the evidence is in
 each migration's Status line.
 
-### A129. Platform programme: HR, publication, websites and website orders live in the database; apps not deployed (Medium, owner) — open
+### A129. Platform programme: HR, publication, websites and website orders live in the database and in CareHub; CareFind not deployed (Medium, owner) — open
 
 **What.** Parts A–C of the CareHub platform programme (2026-12-16): product publication, business websites, website
 orders, and `carehub_20270328_hr_employees`, `_20270329_hr_attendance`, `_20270330_hr_core`, `_20270331_hr_advanced`.
@@ -1370,6 +1370,25 @@ line. In short: anonymous CareFind visitors see the same 8 listings as before; a
 still goes through the channel checks, and one taken off CareFind or paused is refused; the new tables have RLS and no
 client write grant; advisors show no new ERROR.
 
+**Deployed (CareHub), checked 2026-12-17.** CareHub has no deploy step of its own: Vercel deploys every push to `main`
+to CareHub production (GitHub records each as "Production – carehub"). The head, a89732a, went live at 09:09 UTC; the
+reworked publication control went live with f2d622e at 08:15 UTC.
+
+The first version of the programme reached CareHub production earlier, with 3f9dc03 (2026-12-16 23:49 UTC), before
+any of its migrations was applied. The API logs for that window show:
+- **HR, Attendance and My HR:** 138 "not found" responses until `_28`–`_31` were applied (06:38–07:02 UTC).
+- **Website page:** 15 refused listing reads (a `publish_website` column production never had) until 08:15 UTC.
+  Another 36 "not found" responses (`business_websites`, `website_templates`) came until `_35` was applied at
+  08:22 UTC.
+- **No writes:** every one of those requests was a read. No call to `set_product_publication` was made, so no
+  owner's publish failed and no data was written or lost.
+- **Since then:** the same reads return 200.
+
+Details: Product-Publication-and-Business-Websites.md §6 step 6, HR-and-Attendance.md §10 step 6.
+
+The lesson: migrations must be applied before the CareHub code that needs them is pushed to `main`, because the push is
+the deploy.
+
 **Steps still open (owner).**
 1. Done: `_34`–`_36` applied (above).
 2. Done 2026-12-17: `carehub_20270337_hr_scheduled_jobs` (version 20261217083812, md5 0395f6bf…) scheduled pg_cron
@@ -1380,7 +1399,7 @@ client write grant; advisors show no new ERROR.
 4. For subdomains, add a wildcard DNS record and a Vercel domain.
 5. For each custom domain, add it to Vercel and to the Supabase Auth redirect URLs.
 6. Give roles the new switches in Staff → Roles. Nobody but the owner has them by default.
-7. Deploy CareHub and CareFind. CareFind's deploy is blocked by A48.
+7. CareHub: done (below). CareFind's deploy is blocked by A48.
 
 **Owner decision (2026-12-16).** "Show product prices on CareFind" (`businesses.show_prices`, A112) refuses CareFind orders, as live, but not website orders: websites stay separate. See Product-Publication-and-Business-Websites.md §3.
 

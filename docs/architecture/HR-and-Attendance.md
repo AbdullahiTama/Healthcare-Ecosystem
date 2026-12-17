@@ -1,7 +1,7 @@
 # HR, attendance and payroll
 
-Status: implemented on 2026-12-16; the migrations below were applied to production on 2026-12-17 (§10). The CareHub
-app is not yet deployed with this work.
+Status: implemented on 2026-12-16; the migrations below were applied to production on 2026-12-17 (§10). CareHub is
+deployed with this work: Vercel deploys `main` to CareHub production on every push (§10, step 6).
 
 This is Part C of the CareHub platform programme: employee records, time and attendance, core HR (recruitment, onboarding, lifecycle, leave) and advanced HR (payroll, performance, training, formal actions, self-service, reports).
 
@@ -231,3 +231,8 @@ The database tests run on PGlite (PostgreSQL in WebAssembly) with every migratio
 3. Set each business's `timezone` if it is not in Lagos.
 4. Terminals: build the server integration for the chosen device vendor. It should authenticate the device and call `attendance_ingest_device_event` with the service role. Register each terminal in Attendance → Setup.
 5. Give roles the HR switches in Staff → Roles. Nobody but the owner has HR access until a role is given a switch.
+6. CareHub: done. CareHub has no separate deploy step: Vercel deploys every push to `main` to CareHub production. The
+   HR screens went live with 3f9dc03 (2026-12-16 23:49 UTC), about seven hours before their tables existed. Until
+   `_28`–`_31` were applied (06:38–07:02 UTC on 2026-12-17), the HR, Attendance and My HR screens got "not found"
+   from the API: 138 requests, every one a read. No HR write was attempted, so nothing was lost. Since then,
+   the same reads return 200; checked in the API logs to 09:15 UTC.

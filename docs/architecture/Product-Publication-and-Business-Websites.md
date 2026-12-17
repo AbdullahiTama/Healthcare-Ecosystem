@@ -2,7 +2,9 @@
 
 Status: implemented on 2026-12-16; reworked on 2026-12-17 onto the publication model production already runs.
 `carehub_20270334`–`_36` were **applied to production on 2026-12-17** (§6). `carehub_20270332` and `_33` are records of
-what production already had. The CareHub and CareFind apps are not yet deployed with this work.
+what production already had. CareHub is deployed with this work: Vercel deploys `main` to CareHub production on every
+push, and the reworked control has been live since f2d622e (2026-12-17 08:15 UTC; §6). CareFind is not yet deployed
+with it (CODE_AUDIT A48).
 
 This document covers Parts A and B of the CareHub platform programme: one place where a business decides where each product is published, a branded website per business built from its CareHub account, and ordering from that website through the existing CareFind order and payment flow.
 
@@ -191,3 +193,16 @@ CareFind, and a paused listing cannot be bought through either.
    3. Mark it verified as a platform admin.
    4. Turn on `VITE_WEBSITE_CUSTOM_DOMAINS`.
 5. Deploy CareFind. Production CareFind has not been deployed since 2026-10-21 (CODE_AUDIT A48), so this deploy also ships everything merged since then.
+6. CareHub: done. CareHub has no separate deploy step: Vercel deploys every push to `main` to CareHub production. The
+   reworked control went live with f2d622e (2026-12-17 08:15 UTC) and the current head, a89732a, at 09:09 UTC.
+   Checked afterwards in the API logs: CareHub's publication and website reads return 200.
+
+   The first version reached CareHub production earlier, with 3f9dc03 (2026-12-16 23:49 UTC), before its migrations
+   existed. In that window:
+   - Until 08:15 UTC, the Website page's listings read asked for a `publish_website` column that production never had
+     and was refused (15 requests, two businesses).
+   - The `business_websites` and `website_templates` reads returned "not found" (18 each, the last at 08:17 UTC) until
+     `_35` created those tables at 08:22 UTC.
+
+   No call to `set_product_publication` was made in that window, so no owner's publish or unpublish failed and no
+   publication changed. Those reads only fetch data; nothing was written.
