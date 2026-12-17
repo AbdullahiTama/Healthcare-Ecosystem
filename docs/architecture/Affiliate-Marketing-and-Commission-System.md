@@ -182,6 +182,13 @@ Returning affiliates sign in on `/affiliate` with that e-mail and password. "For
 `/affiliate`, not the business login. The signed-in portal is their dashboard: referral link and code, clicks,
 sign-ups and earnings, referrals, commissions, payouts, payout details and support.
 
+**Where people find it.** The homepage promotes the affiliate programme: "Affiliates" in the top menu (desktop and
+the phone menu) and "Affiliate programme" in the footer, all linking to `/affiliate` (`pages/landing/data/navigation.js`,
+`SiteFooter.jsx`). These replaced the homepage's "Agent programme" links. The territory referral-agent programme is
+not removed: `/apply-agent` and the agent sign-in at `/agent` keep working for existing agents and their ledger, but
+the homepage no longer advertises them (covered by the landing test "promotes the affiliate programme, not the
+referral-agent programme").
+
 ## 9. Tests
 
 * `apps/carefind/src/test/affiliate/affiliateProgramme.db.test.js`: programme, attribution, settlement, manual

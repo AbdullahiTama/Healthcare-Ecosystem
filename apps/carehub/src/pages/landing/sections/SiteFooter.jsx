@@ -47,7 +47,8 @@ export function SiteFooter() {
       style={{
         background: '#ffffff',
         borderTop: `1px solid ${theme.border}`,
-        padding: 'clamp(48px, 6vw, 72px) 24px 32px',
+        // the bottom leaves room for the floating help-chat bubble (60 px, 20 px from the edge) so it never covers a link
+        padding: 'clamp(48px, 6vw, 72px) 24px calc(96px + env(safe-area-inset-bottom))',
       }}
     >
       <div style={{ maxWidth: 1200, margin: '0 auto' }}>
@@ -174,10 +175,10 @@ export function SiteFooter() {
               CareFind
             </a>
             <Link
-              to="/apply-agent"
+              to="/affiliate"
               style={{ fontSize: 12.5, fontWeight: 600, color: theme.gray600, textDecoration: 'none' }}
             >
-              Agent programme
+              Affiliate programme
             </Link>
             <Link
               to="/login"
