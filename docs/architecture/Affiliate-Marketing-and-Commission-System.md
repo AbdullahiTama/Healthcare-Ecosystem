@@ -208,8 +208,9 @@ If the e-mail cannot be queued, the application is left pending. The server give
 per address (`agent_affiliate_invite:<address>`, unique on `email_outbox (app, idempotency_key)`), so a double click, a
 second admin or a re-run after a failed status update never mails anyone twice. The bulk run goes one applicant at a
 time, shows progress and names anyone it could not invite. The admin dashboard's pending count already excludes the
-new status. `carehub_20270407` closes the table's anonymous INSERT policy, so nobody can add rows (and so email
-addresses) to that list any more.
+new status. `carehub_20270407` (applied to production 2026-12-17) closes the table's anonymous INSERT policy, so
+nobody can add rows (and so email addresses) to that list any more: only "agent_applications admin manage" remains,
+the 14 existing rows are unchanged, and an anonymous insert probe is refused.
 
 The same change fixed a gap in `/api/email/send`: the browser helpers send no subject, so agent e-mails were queued
 with an empty subject line. The handler now uses the CareHub subject for the template (`CAREHUB_SUBJECTS`).
