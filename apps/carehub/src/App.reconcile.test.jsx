@@ -43,6 +43,10 @@ vi.mock('./services/supabase', () => ({ resolveAccountByEmail: h.resolveAccountB
 // Lazy routes: stubbed so the harness never pulls the full dashboard tree into
 // jsdom (these suites must stay fast and deterministic).
 vi.mock('./pages/auth/Login', () => ({ default: () => <div data-testid="login" /> }))
+// The support chat is mounted lazily on every page. Its repository reads sbFetch / sbUpload / sbSignUrl when it loads,
+// which the supabase mock above does not have, so the chunk threw into whichever test was rendering when it resolved
+// (CI on main failed on this, at random tests here, from 2026-12-17). It is not what these tests are about: stub it.
+vi.mock('./modules/support/SupportChatMount', () => ({ default: () => null }))
 // The stub carries a real sign-out button wired to the app's own logout.
 vi.mock('./pages/dashboard/BusinessDashboard', async () => {
   const { useAuth } = await import('./providers/AuthProvider')
