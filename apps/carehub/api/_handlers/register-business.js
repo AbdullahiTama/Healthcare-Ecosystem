@@ -7,6 +7,7 @@
 // is accepted: one is never typed before ownership of the address is proven.
 
 import { createClient } from '@supabase/supabase-js'
+import { readAffiliateToken, clearAffiliateCookie } from '../_lib/affiliateAttribution.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const BUSINESS_FIELDS = [
@@ -91,6 +92,26 @@ export default async function handler(req, res) {
   if (isImporter && operatingModel) {
     const { error: modelError } = await supabase.rpc('set_registration_operating_model', { p_email: email, p_model: operatingModel })
     if (modelError) console.error('[register-business] operating model not recorded:', modelError.code)
+  }
+
+  // Affiliate attribution (carehub_20270401). The server reads the HttpOnly cookie set by /api/affiliate-referrals and
+  // the database binds the business to the affiliate once; a typed code is used only when there is no valid tracked
+  // visit, and a code that belongs to a legacy referral agent was already resolved by the businesses trigger above.
+  // Registration has succeeded either way, so a failure here is logged, never returned.
+  const affiliateToken = readAffiliateToken(req)
+  const typedCode = typeof business.referral_code_used === 'string' ? business.referral_code_used.trim() : ''
+  if (affiliateToken || typedCode) {
+    try {
+      const { data: attribution, error: attributionError } = await supabase.rpc('affiliate_attribute_registration', {
+        p_business_email: email,
+        p_token: affiliateToken,
+        p_typed_code: typedCode || null,
+      })
+      if (attributionError) console.error('[register-business] affiliate attribution failed:', attributionError.code)
+      else if (attribution?.attributed || attribution?.reason === 'self_referral') res.setHeader?.('Set-Cookie', clearAffiliateCookie())
+    } catch (err) {
+      console.error('[register-business] affiliate attribution error:', err?.message)
+    }
   }
 
   // Best effort: registration has succeeded. If the email cannot be sent, the owner recovers through

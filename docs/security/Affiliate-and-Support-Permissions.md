@@ -1,0 +1,104 @@
+# Affiliate and Support Permissions
+
+Scope: migrations `carehub_20270401_affiliate_programme`, `carehub_20270402_manual_plan_payments_and_reversals` and
+`carehub_20270403_customer_support`, the CareHub API handlers `affiliate-referrals`, `affiliate-signup`,
+`manual-plan-payments` and the attribution step of `register-business`. None of the migrations is applied to
+production yet.
+
+## 1. Enforcement model
+
+* **The database is the authority.** Every table is RLS-enabled. API roles (`anon`, `authenticated`, and
+  `service_role` too) have `SELECT` only, through policies; **nobody writes these tables directly**. All writes go
+  through `SECURITY DEFINER` functions with `search_path = public, pg_temp`. Each one checks the caller
+  (`auth.uid()`, `is_platform_admin()`, `is_business_owner()`, `support_role()`), validates its input and writes
+  the audit trail.
+* **The UI only hides what the database already refuses.** Admin-console sections are gated by platform permissions
+  (`Affiliates`, `Money`, `Ops`), but the functions re-check `is_platform_admin()` whatever the UI shows.
+* **The browser never supplies money or attribution.** Referral codes, cookie tokens, amounts, rates and "paid" flags
+  from a client are inputs to validate, not facts. The commission formula runs inside `renew_business_plan`.
+* **The service-role key stays on the server.** It is used only by the three API handlers and
+  `register-business`. No `VITE_*` variable carries it.
+* Every migration ends with assertion blocks that fail the deployment if a grant is wider than intended
+  (anon execute, table write privileges, the `renew_business_plan` grants).
+
+## 2. Roles
+
+| Actor | How identified | Can |
+|---|---|---|
+| Visitor (anon) | none | Visit a referral link (API only, rate limited); ask for an affiliate sign-up e-mail (API only, rate limited, no enumeration). No direct database access to any new table or function. |
+| Affiliate applicant / affiliate | confirmed auth user with an `affiliates` row (`user_id`) | Apply (confirmed e-mail required; platform admins cannot join), edit own profile, set own payout details (verification resets), read **own** record, codes, referrals (through `affiliate_my_dashboard`, business names and states only), commissions, payouts and rate history. Cannot see clicks, other affiliates, settings or anyone's events. Cannot change status, rate, code or any money. |
+| Business Owner | `is_business_owner(business_id)` | Report a bank transfer (a claim, never a payment); read own business's notices; read support conversations of their business. |
+| Business staff / any signed-in user | `auth.uid()` | Open and read **their own** support conversations; reply while not closed. |
+| Support agent | `support_staff.role = 'support_agent'`, active | Unassigned conversations and those assigned to them: read, reply, internal notes, take, set status. Losing the assignment removes access. |
+| Support supervisor | `support_supervisor` | Read every conversation, notes and history, analytics. Change nothing. |
+| Support admin | `support_admin`, or any platform admin | Everything in support, including assigning anyone, settings and categories. |
+| Platform admin | `is_platform_admin()` | Affiliate review, status, rates, codes, payout-detail verification, referral review, commission approval/rejection, payouts, settings, reconciliation; manual payment review, confirmation (through the API) and reversals; grant support roles. **Never on their own affiliate record** (`_affiliate_for_admin` refuses). With dual payout approval on, cannot approve a payout they created. |
+| Service role (API only) | server key | `affiliate_track_click`, `affiliate_attribute_registration`, `confirm_manual_plan_payment` and `support_invite_staff` (both re-check the acting user is a platform admin). Not `renew_business_plan`. |
+
+Support roles grant **no** access to business, clinical, inventory or financial tables. Support functions return
+only the requester's name, e-mail and business name. A support role on its own gives no affiliate rights, and
+affiliate status gives no support rights.
+
+## 3. Row-level security (SELECT policies)
+
+| Table | Who reads |
+|---|---|
+| `affiliates`, `affiliate_referral_codes`, `affiliate_commissions`, `affiliate_payouts`, `affiliate_rate_history` | the affiliate whose row it is; platform admins |
+| `affiliate_clicks`, `affiliate_referrals`, `affiliate_events`, `affiliate_programme_settings` | platform admins only (affiliates read referrals through their dashboard function, without the referred business's contact details) |
+| `manual_plan_payments` | the business Owner; platform admins |
+| `plan_payment_reversals` | platform admins |
+| `support_tickets` | the requester; the business Owner; support staff per §2 |
+| `support_messages` | support staff per §2; the customer side only where `is_internal = false` |
+| `support_events`, `support_staff` | support staff |
+| `support_categories`, `support_settings` | signed-in users (public reference data, no personal data) |
+
+The old Ops policy (`FOR ALL` to platform admins on `support_tickets` / `support_messages`) is dropped. The old
+admin-console `SupportInbox` component, which wrote those tables directly, is no longer routed. It and the ticket
+methods of `modules/ops/repositories` are superseded by `SupportDesk` and can be removed in a follow-up.
+
+## 4. Function grants
+
+* `authenticated` + `service_role`: the applicant/affiliate functions, admin functions (each checks
+  `is_platform_admin()` itself), `submit_manual_payment_notice`, `reject_manual_payment_notice`,
+  `admin_manual_payments`, `admin_reverse_plan_payment`, every `support_*` and `admin_support_*` function.
+* `service_role` only: `affiliate_track_click`, `affiliate_attribute_registration`, `confirm_manual_plan_payment`,
+  `support_invite_staff` (called by `POST /api/support-staff-invite` after `requirePlatformAdmin`; creates no
+  confirmed account, so the role is unusable until the person sets a password from the `support_setup` e-mail).
+  `admin_support_set_staff` still serves platform admins directly but accepts only confirmed accounts.
+* No API role: private helpers (`_record_affiliate_commission`, `_reverse_affiliate_commission`,
+  `_affiliate_*`, `_support_*`, `_billing_root`) and `renew_business_plan` (unchanged since
+  `carefind_20261010_central_settlement`; live ACL `{postgres=X/postgres}`).
+* Live chat (`carehub_20270404`): `support_heartbeat(boolean)` goes to `authenticated` + `service_role` and refuses
+  anyone without a support admin or agent role (42501). `support_public_info()` keeps its grants and only adds the
+  `agent_online` yes/no. `support_presence` has RLS on and no grants, and `_support_agent_online()` has no API grant.
+* `anon`: none of the new functions.
+
+## 5. Specific threats and controls
+
+| Threat | Control |
+|---|---|
+| Affiliate raises own rate or status | No write privileges; status/rate functions are admin-only and refuse the admin's own record; rate changes append to `affiliate_rate_history` (append-only). |
+| Forged commission or edited amount | Commissions are inserted only by `_record_affiliate_commission` inside the payment transaction; amount/base/rate columns are immutable (trigger); unique per source payment. |
+| Fake payment confirmation | Manual payments become real only via the API (verified session + platform admin) → service-role function that re-checks the actor. A customer notice activates nothing. |
+| Amount manipulation | The list price is computed server-side from the business's plan; a different amount requires a written reason, stored with the confirming admin's identity. |
+| Duplicate commission / payment | Unique `plan_payments.reference`; `already_processed` path; unique commission per source payment; idempotency key and unique bank reference for manual confirmations. |
+| Duplicate payout | An entry belongs to at most one payout; a payout is paid once; a paid payout cannot be cancelled; dual approval optional. |
+| Referral fraud | Self-referral refused; phone match, click bursts and registration bursts flag the referral; flagged commissions cannot be approved until cleared; legacy agents take precedence; tokens single-use and hashed. |
+| Cookie theft / XSS reading attribution | `ch_aff` is HttpOnly, Secure, SameSite=Lax, Path=/api; only its SHA-256 is stored. |
+| Account enumeration via affiliate sign-up | Same `{ ok: true }` answer for new, existing and failed addresses, padded to a minimum response time; rate limited per hashed IP and per address. |
+| Cross-tenant support reads | RLS on tickets and messages, plus `_support_customer_can_view` / `_support_staff_can_view` in every function; internal notes filtered in both. |
+| Support staff reaching business data | Support functions expose requester name, e-mail and business name only; no grants on business tables come with a support role. |
+| Message content leaking into e-mail or analytics | E-mails carry reference, subject or category only; analytics return counts and durations. |
+| Faking "agent online" | Presence is written only by `support_heartbeat` for admins and agents; it counts only while the role is still active and the heartbeat is under 90 s old; customers receive a boolean, not identities. |
+| Realtime leaking other conversations or internal notes | Realtime delivers a change only if the subscriber's SELECT policy admits the row (customer: own conversations, no internal notes); the apps use events only as a signal and re-read through `support_conversation()`. |
+| Personal data minimisation | No fingerprinting; IP and user agent kept only as keyed hashes; referrer host only; landing path without query. |
+
+## 6. Audit
+
+* `affiliate_events` (append-only): every application, review, status, rate, code, payout-detail, attribution,
+  commission, payout and reversal action with actor and metadata.
+* `admin_audit_log`: every platform-admin affiliate, settings, payout, manual-payment and reversal action
+  (before/after).
+* `support_events` (append-only): creation, replies, notes, assignment, every status change, notification failures.
+* Payout payments store method, reference, date and paying admin; confirmations store the confirming admin's id and
+  e-mail, expected and confirmed amounts, and the override reason.

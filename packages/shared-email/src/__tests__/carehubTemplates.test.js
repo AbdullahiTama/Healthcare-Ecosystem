@@ -2,7 +2,11 @@ import { describe, it, expect } from 'vitest'
 import { getTemplate } from '../templates/index.js'
 import { htmlToText } from '../utils/htmlToText.js'
 
-const TEMPLATE_KEYS = ['registration_owner', 'admin_new_registration', 'business_approved', 'business_rejected', 'appointment_confirmed', 'credit_reminder', 'staff_welcome', 'owner_setup', 'agent_approved', 'agent_rejected', 'business_wallet_topup', 'refund_completed', 'payout_account_review']
+const TEMPLATE_KEYS = ['registration_owner', 'admin_new_registration', 'business_approved', 'business_rejected', 'appointment_confirmed', 'credit_reminder', 'staff_welcome', 'owner_setup', 'agent_approved', 'agent_rejected', 'business_wallet_topup', 'refund_completed', 'payout_account_review', 'support_request_received', 'support_reply', 'support_resolved', 'support_team_alert', 'affiliate_setup', 'support_setup']
+
+// affiliate_setup carries only a link (it is sent from a public endpoint), so the text-field checks do not apply to it;
+// its link handling is tested below.
+const TEXT_TEMPLATE_KEYS = TEMPLATE_KEYS.filter((k) => k !== 'affiliate_setup' && k !== 'support_setup')
 
 const PAYLOADS = {
   registration_owner: { businessName: 'HealthPlus Pharmacy', ownerName: 'Chidi Okafor' },
@@ -18,6 +22,12 @@ const PAYLOADS = {
   business_wallet_topup: { businessName: 'Lifeline Pharmacy', amount: '₦5,000.00', reference: 'CF-TOPUP-8H2K', newBalance: '₦15,000.00' },
   refund_completed: { fullName: 'Tunde Bakare', amount: '₦12,500', reference: 'CF-ORD-7781' },
   payout_account_review: { fullName: 'Lifeline Pharmacy', outcome: 'verified', bankName: 'GTBank', accountNumber: '******6789' },
+  support_request_received: { reference: 'SUP-2026-000042', subject: 'Charged twice' },
+  support_reply: { reference: 'SUP-2026-000042', subject: 'Charged twice' },
+  support_resolved: { reference: 'SUP-2026-000042', subject: 'Charged twice' },
+  support_team_alert: { reference: 'SUP-2026-000042', category: 'payments', event: 'New request' },
+  affiliate_setup: { setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate' },
+  support_setup: { setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=support-desk' },
 }
 
 describe('CareHub templates — structural guarantees', () => {
@@ -48,7 +58,7 @@ describe('CareHub templates — structural guarantees', () => {
 
   it('escapes malicious HTML in every dynamic field', () => {
     const evil = '<script>alert(1)</script><img src=x onerror=alert(2)>'
-    for (const key of TEMPLATE_KEYS) {
+    for (const key of TEXT_TEMPLATE_KEYS) {
       const payload = Object.fromEntries(Object.keys(PAYLOADS[key]).map((k) => [k, evil]))
       const html = getTemplate(key, 'carehub')(payload)
       expect(html, key).not.toContain('<script>alert(1)</script>')
@@ -58,7 +68,7 @@ describe('CareHub templates — structural guarantees', () => {
 
   it('handles long names and special characters', () => {
     const longName = 'Adebayo Chukwuemeka Oluwaseun-Abiodun '.repeat(10) + 'Émile & Sons <Ltd>'
-    for (const key of TEMPLATE_KEYS) {
+    for (const key of TEXT_TEMPLATE_KEYS) {
       const payload = Object.fromEntries(Object.keys(PAYLOADS[key]).map((k) => [k, longName]))
       const html = getTemplate(key, 'carehub')(payload)
       expect(html).toContain('&amp;')
@@ -118,5 +128,44 @@ describe('hospital_patient_message', () => {
   it('is registered for CareHub only', () => {
     expect(getTemplate('hospital_patient_message', 'carehub')).toBeTypeOf('function')
     expect(getTemplate('hospital_patient_message', 'carefind')).toBeNull()
+  })
+})
+
+describe('CareHub support emails', () => {
+  it('never claims a live agent and never includes message text', () => {
+    for (const key of ['support_request_received', 'support_reply', 'support_resolved']) {
+      const html = getTemplate(key, 'carehub')({ reference: 'SUP-2026-000042', subject: 'Charged twice', message: 'SECRET BODY' })
+      expect(html).toContain('SUP-2026-000042')
+      expect(html).not.toContain('SECRET BODY')
+      expect(htmlToText(html)).not.toMatch(/online now|available 24\/7|live agent/i)
+    }
+  })
+  it('the team alert links to the support desk', () => {
+    expect(getTemplate('support_team_alert', 'carehub')({ reference: 'SUP-2026-000001', category: 'payments', event: 'New request' })).toContain('/support-desk')
+  })
+})
+
+describe('support_setup', () => {
+  it('links to the support-desk setup URL and neutralises unsafe links', () => {
+    const html = getTemplate('support_setup', 'carehub')({ setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=support-desk&token_hash=x&type=recovery' })
+    expect(html).toContain('portal=support-desk')
+    expect(html).not.toMatch(/online|24\/7/i)
+    const bad = getTemplate('support_setup', 'carehub')({ setupLink: 'javascript:alert(1)' })
+    expect(bad).not.toContain('javascript:')
+  })
+})
+
+describe('affiliate_setup', () => {
+  it('neutralises an unsafe link and shows no caller text', () => {
+    for (const setupLink of ['<script>alert(1)</script>', 'javascript:alert(1)']) {
+      const html = getTemplate('affiliate_setup', 'carehub')({ setupLink, fullName: 'PRIZE WINNER' })
+      expect(html).not.toContain('<script>alert(1)')
+      expect(html).not.toContain('javascript:')
+      expect(html).not.toContain('PRIZE WINNER')
+    }
+  })
+  it('links to the verification URL', () => {
+    const html = getTemplate('affiliate_setup', 'carehub')({ setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate&token_hash=x&type=recovery' })
+    expect(html).toContain('https://carefindhub.com/reset-password?welcome=1&amp;portal=affiliate')
   })
 })

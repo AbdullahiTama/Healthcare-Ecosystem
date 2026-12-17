@@ -18,6 +18,8 @@ export const BASE_COMMANDS = [
   { id: 'go-payouts', label: 'Go to Payouts', keywords: ['payouts','pay'], section: 'Navigation', perm: 'Payouts', shortcut: 'G O', action: 'navigate', target: 'payouts' },
   { id: 'go-coverage', label: 'Go to Coverage', keywords: ['coverage','territory','map'], section: 'Navigation', perm: 'Coverage', shortcut: 'G C', action: 'navigate', target: 'coverage' },
   { id: 'go-subscriptions', label: 'Go to Subscriptions', keywords: ['subscriptions','plans','billing','trial','complimentary','extend','renewal'], section: 'Navigation', perm: 'Money', shortcut: '', action: 'navigate', target: 'subscriptions' },
+  { id: 'go-affiliates', label: 'Go to Affiliates', keywords: ['affiliates','affiliate','commission','promoter','referral link'], section: 'Navigation', perm: 'Affiliates', shortcut: '', action: 'navigate', target: 'affiliates' },
+  { id: 'go-manual-payments', label: 'Go to Manual payments', keywords: ['bank transfer','manual payment','confirm payment','reverse','refund'], section: 'Navigation', perm: 'Money', shortcut: '', action: 'navigate', target: 'manual-payments' },
   { id: 'go-adr-reports', label: 'Go to ADR Reports', keywords: ['adr','adverse','drug reaction','pharmacovigilance','safety reports'], section: 'Navigation', perm: 'Compliance', shortcut: '', action: 'navigate', target: 'adr-reports' },
 
   // Actions — 12 (permission-gated where relevant)

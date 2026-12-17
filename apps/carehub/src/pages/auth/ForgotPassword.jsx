@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { portalKey, signInPathFor } from '../../lib/authPortal'
 import { ChevronLeft, AlertTriangle, Mail, CheckCircle } from 'lucide-react'
 import { Card, TealBtn, Logo } from '../../components/ui/index'
 import { theme } from '../../styles/theme'
@@ -11,6 +12,10 @@ export default function ForgotPassword() {
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
   const [sent, setSent] = useState(false)
+  // Affiliates and support staff reset from their own sign-in page and come back to it (lib/authPortal).
+  const [searchParams] = useSearchParams()
+  const portal = portalKey(searchParams)
+  const signInPath = signInPathFor(searchParams)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -25,7 +30,7 @@ export default function ForgotPassword() {
         body: JSON.stringify({
           action: 'password_reset',
           email: normalized,
-          redirectTo: window.location.origin + '/reset-password',
+          redirectTo: window.location.origin + '/reset-password' + (portal ? `?portal=${portal}` : ''),
         }),
       })
       if (!resp.ok) {
@@ -53,7 +58,7 @@ export default function ForgotPassword() {
             <div style={{ fontSize: 13, color: gray600, lineHeight: 1.7, marginBottom: 20 }}>
               If an account exists for <strong>{email.trim().toLowerCase()}</strong>, a password reset link has been sent. Please check your inbox and spam folder.
             </div>
-            <Link to="/login" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', padding: 15, borderRadius: theme.radius.full, background: tealDeep, color: 'white', fontWeight: 800, fontSize: 14, textDecoration: 'none', boxSizing: 'border-box' }}>Back to sign in</Link>
+            <Link to={signInPath} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', padding: 15, borderRadius: theme.radius.full, background: tealDeep, color: 'white', fontWeight: 800, fontSize: 14, textDecoration: 'none', boxSizing: 'border-box' }}>Back to sign in</Link>
             <div style={{ marginTop: 16 }}>
               <button onClick={() => setSent(false)} style={{ background: 'none', border: 'none', color: tealDeep, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>Try another email</button>
             </div>
@@ -67,7 +72,7 @@ export default function ForgotPassword() {
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: bg, padding: '20px' }}>
       <div style={{ width: '100%', maxWidth: 440 }}>
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
-          <Link to="/login" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 20, color: gray400, fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>
+          <Link to={signInPath} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 20, color: gray400, fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>
             <ChevronLeft size={15} /> Back to sign in
           </Link>
           <div style={{ margin: '0 auto 16px', display: 'flex', justifyContent: 'center' }}><Logo size={64} /></div>
@@ -92,7 +97,7 @@ export default function ForgotPassword() {
             </div>
           </form>
           <div style={{ textAlign: 'center', marginTop: 16 }}>
-            <Link to="/login" style={{ fontSize: 13, color: tealDeep, fontWeight: 700, textDecoration: 'none' }}>Remember your password? Sign in</Link>
+            <Link to={signInPath} style={{ fontSize: 13, color: tealDeep, fontWeight: 700, textDecoration: 'none' }}>Remember your password? Sign in</Link>
           </div>
         </Card>
       </div>

@@ -30,4 +30,10 @@ export {
   refundFailed,
   refundCompleted,
   payoutAccountReview,
+  supportRequestReceived,
+  supportReply,
+  supportResolved,
+  supportTeamAlert,
+  affiliateSetup,
+  supportSetup,
 } from '../CareHub/index.js'

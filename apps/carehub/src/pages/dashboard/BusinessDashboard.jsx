@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Routes, Route, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useState, useEffect, useMemo, Suspense, lazy } from 'react'
 import { Menu } from 'lucide-react'
 import { useAuth } from '../../providers/AuthProvider'
@@ -25,6 +25,7 @@ import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { MOBILE_MENU_TOP, MOBILE_MENU_LEFT, MOBILE_MENU_SIZE, MOBILE_MENU_CLEAR } from '../../components/layout/shellConstants'
 import { startRolePrefetching, stopPrefetching } from '../../utils/modulePrefetch'
 import OutboxRunner from '../../modules/live-activity/outbox/OutboxRunner'
+import SupportLauncher from '../../modules/support/SupportLauncher'
 import { useOperatingContext } from '../../modules/representatives/useOperatingContext'
 import { useHospitalAccess } from '../../modules/hospital/useHospitalAccess'
 
@@ -86,6 +87,7 @@ const PvTracker = lazy(() => import('../../modules/adr/PvTracker'))
 const PvCaseDetail = lazy(() => import('../../modules/adr/PvCaseDetail'))
 const Representatives = lazy(() => import('../../modules/representatives/Representatives'))
 const MyCompanyAccount = lazy(() => import('../../modules/representatives/MyCompanyAccount'))
+const CustomerSupport = lazy(() => import('../../modules/support/CustomerSupport'))
 
 const PAGE_TITLES = {
   dashboard: 'Dashboard', pos: 'POS / Sales', inventory: 'Inventory', mastercatalog: 'Master Catalog', transfers: 'Stock Transfers',
@@ -144,6 +146,10 @@ function BusinessDashboardContent() {
   )
   const perms = getPerms(role, customRoles)
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // The floating Help chat stays off Help & Support itself (the same conversations, full page) and off the till,
+  // where the bottom-right corner holds checkout controls.
+  const showSupportLauncher = !!brand?.id && !/^\/dashboard\/(support|pos)(\/|$)/.test(pathname)
   // Same business-type resolution Sidebar.jsx uses — kept identical so the
   // guard below never disagrees with what the sidebar actually shows.
   const bType = brand?.business_type || brand?.type || 'skincare'
@@ -316,6 +322,8 @@ function BusinessDashboardContent() {
               <Route path='adr-reports/:reportId/detail' element={bareGuard('adr-reports', <AdrReportPageRoute />)} />
               <Route path='reports/pv-tracker' element={guard('pv-tracker', <><TopBar title='PV Tracker' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><PvTracker {...pageProps} /></div></>)} />
               <Route path='reports/pv-tracker/:reportId' element={guard('pv-tracker', <><TopBar title='PV Case' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><PvCaseRoute {...pageProps} /></div></>)} />
+              {/* Help & Support: no module guard; the support RPCs scope every ticket to this business. */}
+              <Route path='support' element={<><TopBar title='Help & Support' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><CustomerSupport businessId={brand?.id} /></div></>} />
               <Route path='settings' element={guard('settings', <><TopBar title='Settings' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Settings {...pageProps} /></div></>)} />
               <Route path='carefind' element={guard('carefind', <><TopBar title='CareFind Profile' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><CareFind {...pageProps} /></div></>)} />
               <Route path='locations' element={guard('locations', <><TopBar title='Locations' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Locations {...pageProps} /></div></>)} />
@@ -367,6 +375,7 @@ function BusinessDashboardContent() {
           </Suspense>
         </>
       </DashboardShell>
+      {showSupportLauncher && <SupportLauncher businessId={brand.id} onShowAll={() => navigate('/dashboard/support')} />}
       <Toast msg={toastMsg} type={toastType} actionLabel={toastActionLabel} onAction={toastOnAction} />
     </PlanStatusProvider>
   )

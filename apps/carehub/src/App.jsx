@@ -9,6 +9,7 @@ import { purgeUnsentReports } from './modules/live-activity/outbox/purge'
 import { clearAllConsultationBackups, hasUnsyncedConsultations } from './modules/clinical-care/services/deviceBackup'
 import AuthProvider from './providers/AuthProvider'
 import BuildUpdateWatcher from './components/layout/BuildUpdateWatcher'
+import { captureReferralFromUrl } from './modules/affiliate/services/referralCapture'
 
 // Lazy-loaded pages for code splitting
 const SESSION_ENDED_KEY = 'carehub_session_ended'
@@ -27,6 +28,8 @@ const AgentLogin = lazy(() => import('./pages/agent/AgentLogin'))
 const ApplyAgent = lazy(() => import('./pages/agent/ApplyAgent'))
 const AgentDashboard = lazy(() => import('./modules/referral-agent/AgentDashboard'))
 const ReceiptPage = lazy(() => import('./pages/ReceiptPage'))
+const AffiliatePortal = lazy(() => import('./modules/affiliate/AffiliatePortal'))
+const SupportDeskPage = lazy(() => import('./pages/support/SupportDeskPage'))
 
 // Loading fallback component
 const LoadingFallback = () => (
@@ -185,6 +188,11 @@ let loggingOut = false
     return () => { cancelled = true }
   }, [])
 
+  // Affiliate referral links land on any page as ?ref=CODE. The server records
+  // the click and sets a first-party HttpOnly cookie; nothing here is trusted
+  // for attribution (see docs/architecture/Referral-Attribution-and-Payment-Settlement.md).
+  useEffect(() => { captureReferralFromUrl() }, [location.search])
+
   // Listen for auth state changes — redirect to login when session expires
   useEffect(() => {
     const { data: { subscription } } = authClient.auth.onAuthStateChange((event, session) => {
@@ -206,7 +214,13 @@ let loggingOut = false
             if (hadBusiness || hadAgent) sessionStorage.setItem(SESSION_ENDED_KEY, '1')
           } catch (e) {}
           try { clearAllDraftBackups() } catch (e) {}
-          window.location.href = hadAgent && !hadBusiness ? '/agent/login' : '/login'
+          // Affiliates and support staff sign in on their own pages, so send
+          // them back there rather than to the business sign-in.
+          const path = window.location.pathname
+          const portal = path.startsWith('/affiliate') ? '/affiliate'
+            : path.startsWith('/support-desk') ? '/support-desk'
+            : null
+          window.location.href = portal || (hadAgent && !hadBusiness ? '/agent/login' : '/login')
         }
       }
     })
@@ -233,6 +247,8 @@ let loggingOut = false
             <Route path='/admin' element={auth?.isAdmin ? <AdminDashboard /> : <Navigate to='/login' />} />
             <Route path='/dashboard/*' element={auth && !auth.isAdmin ? <BusinessDashboard /> : <Navigate to='/login' />} />
             <Route path='/receipt/:id' element={<ReceiptPage />} />
+            <Route path='/affiliate/*' element={<AffiliatePortal />} />
+            <Route path='/support-desk' element={<SupportDeskPage />} />
             <Route path='*' element={<Navigate to='/' />} />
           </Routes>
         </Suspense>

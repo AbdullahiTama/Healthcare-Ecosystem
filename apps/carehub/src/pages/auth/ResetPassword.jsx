@@ -4,6 +4,7 @@ import { ChevronLeft, AlertTriangle, CheckCircle } from 'lucide-react'
 import { authClient } from '../../lib/authClient'
 import { Card, TealBtn, Logo } from '../../components/ui/index'
 import { theme } from '../../styles/theme'
+import { signInPathFor, portalKey } from '../../lib/authPortal'
 
 const { tealDeep, fontDisplay, bg, navy, gray600, gray400, border } = theme
 
@@ -13,6 +14,10 @@ export default function ResetPassword() {
   // first password. Copy differs; the session/updateUser logic is identical.
   const [searchParams] = useSearchParams()
   const welcome = searchParams.get('welcome') === '1'
+  // Affiliate and support-desk links (?portal=…) return the person to their
+  // own sign-in page rather than the business sign-in (lib/authPortal).
+  const signInPath = signInPathFor(searchParams)
+  const portal = portalKey(searchParams)
   const [pass, setPass] = useState('')
   const [confirm, setConfirm] = useState('')
   const [show, setShow] = useState(false)
@@ -151,7 +156,7 @@ export default function ResetPassword() {
       // Sign out globally so the recovery session (and any stolen/old tokens)
       // die immediately; the user signs in fresh with the new password.
       try { await authClient.auth.signOut({ scope: 'global' }) } catch (e) { console.warn('[reset] global sign-out failed', e?.message) }
-      setTimeout(() => navigate('/login', { replace: true }), 1500)
+      setTimeout(() => navigate(signInPath, { replace: true }), 1500)
     } catch (e2) {
       setErr('Connection error. Please try again.')
     }
@@ -181,8 +186,8 @@ export default function ResetPassword() {
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}><AlertTriangle size={48} color={theme.danger} /></div>
             <div style={{ fontFamily: fontDisplay, fontSize: 22, fontWeight: 700, color: navy, marginBottom: 8 }}>Link expired</div>
             <div style={{ fontSize: 13, color: gray600, lineHeight: 1.7, marginBottom: 20 }}>This reset link is invalid or has expired. Please request a new one.</div>
-            <Link to="/forgot-password" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', padding: 15, borderRadius: theme.radius.full, background: tealDeep, color: 'white', fontWeight: 800, fontSize: 14, textDecoration: 'none' }}>Request new link</Link>
-            <div style={{ marginTop: 12 }}><Link to="/login" style={{ fontSize: 13, color: gray600, textDecoration: 'none' }}>Back to sign in</Link></div>
+            <Link to={portal ? `/forgot-password?portal=${portal}` : '/forgot-password'} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', padding: 15, borderRadius: theme.radius.full, background: tealDeep, color: 'white', fontWeight: 800, fontSize: 14, textDecoration: 'none' }}>Request new link</Link>
+            <div style={{ marginTop: 12 }}><Link to={signInPath} style={{ fontSize: 13, color: gray600, textDecoration: 'none' }}>Back to sign in</Link></div>
           </Card>
         </div>
       </div>
@@ -197,7 +202,7 @@ export default function ResetPassword() {
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}><AlertTriangle size={48} color={theme.danger} aria-hidden="true" /></div>
             <h1 style={{ fontFamily: fontDisplay, fontSize: 22, fontWeight: 700, color: navy, margin: '0 0 8px' }}>We could not verify your email</h1>
             <p role="alert" style={{ fontSize: 13, color: gray600, lineHeight: 1.7, margin: '0 0 20px' }}>Open the link in your most recent email, or request a new one from the sign-in page.</p>
-            <Link to="/login" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', padding: 15, borderRadius: theme.radius.full, background: tealDeep, color: 'white', fontWeight: 800, fontSize: 14, textDecoration: 'none', boxSizing: 'border-box' }}>Go to sign in</Link>
+            <Link to={signInPath} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', padding: 15, borderRadius: theme.radius.full, background: tealDeep, color: 'white', fontWeight: 800, fontSize: 14, textDecoration: 'none', boxSizing: 'border-box' }}>Go to sign in</Link>
           </Card>
         </div>
       </div>
@@ -220,7 +225,7 @@ export default function ResetPassword() {
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: bg, padding: 20 }}>
       <div style={{ width: '100%', maxWidth: 440 }}>
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
-          <Link to="/login" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 20, color: gray400, fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>
+          <Link to={signInPath} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 20, color: gray400, fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>
             <ChevronLeft size={15} /> Back to sign in
           </Link>
           <div style={{ margin: '0 auto 16px', display: 'flex', justifyContent: 'center' }}><Logo size={64} /></div>
