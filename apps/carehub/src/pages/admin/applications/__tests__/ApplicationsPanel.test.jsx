@@ -11,11 +11,11 @@ vi.mock('../../../../lib/carefindhubExports', async (orig) => ({ ...(await orig(
 
 import ApplicationsPanel from '../ApplicationsPanel.jsx'
 
-let host, root, service
+let host, root, service, inviteEmail
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)) })
 async function mount() {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
-  await act(async () => { root.render(<ApplicationsPanel service={service} businesses={[]} />) })
+  await act(async () => { root.render(<ApplicationsPanel service={service} businesses={[]} inviteEmail={inviteEmail} />) })
   await flush()
 }
 const button = (re) => [...document.querySelectorAll('button')].find((b) => re.test(b.textContent) || re.test(b.getAttribute('aria-label') || ''))
@@ -33,6 +33,7 @@ beforeEach(() => {
     reviewAgentApplication: vi.fn().mockResolvedValue(null),
     reviewApplication: vi.fn(), updateBusiness: vi.fn(), addAgentRow: vi.fn(),
   }
+  inviteEmail = vi.fn().mockResolvedValue({ success: true })
   health.logExport.mockReset().mockResolvedValue([{ id: 1 }]); exportsMock.downloadCsv.mockReset()
 })
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); document.body.innerHTML = '' })
@@ -84,5 +85,66 @@ describe('ApplicationsPanel', () => {
     service.getApplications.mockRejectedValue(new Error('x')); service.getAgentApplications.mockRejectedValue(new Error('x'))
     await mount()
     expect(host.textContent).toContain('Applications could not be loaded')
+  })
+
+  describe('inviting to the affiliate programme', () => {
+    const second = { id: 'a2', applicant_name: 'Ada Obi', contact_email: 'ada@x.com', requested_city: 'Lagos', requested_area: 'Yaba', status: 'submitted', submitted_at: '2026-10-31T09:00:00Z' }
+
+    it('invites one applicant from the application sheet and closes it as invited', async () => {
+      await mount()
+      await act(async () => button(/Open Ambassador \(agent\) application from Musa Bello/).click())
+      expect(document.querySelector('.ds-sheet-panel').textContent).toContain('promises no approval, commission or earnings')
+      await act(async () => button(/^\s*Invite to the affiliate programme/).click())
+      await flush()
+      expect(inviteEmail).toHaveBeenCalledWith({ agentName: 'Musa Bello', agentEmail: 'musa@x.com' })
+      expect(service.reviewAgentApplication).toHaveBeenCalledWith('a1', expect.objectContaining({ status: 'invited_to_affiliate' }))
+      expect(document.body.textContent).toContain('Invitation queued for Musa Bello')
+    })
+
+    it('does not change the application when the email fails', async () => {
+      inviteEmail.mockResolvedValue({ success: false, error: 'Forbidden' })
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      await mount()
+      await act(async () => button(/Musa Bello/).click())
+      await act(async () => button(/^\s*Invite to the affiliate programme/).click())
+      await flush()
+      expect(service.reviewAgentApplication).not.toHaveBeenCalled()
+      expect(document.body.textContent).toContain('left unchanged')
+    })
+
+    it('invites every waiting agent applicant after confirmation, and names any that failed', async () => {
+      service.getAgentApplications.mockResolvedValue([
+        { id: 'a1', applicant_name: 'Musa Bello', contact_email: 'musa@x.com', requested_city: 'Kano', requested_area: 'Fagge', status: 'submitted', submitted_at: '2026-10-30T09:00:00Z' },
+        second,
+        { ...second, id: 'a3', applicant_name: 'Old', contact_email: 'old@x.com', status: 'approved' },
+      ])
+      inviteEmail.mockImplementation(async ({ agentEmail }) => (agentEmail === 'ada@x.com' ? { success: false, error: 'x' } : { success: true }))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      await mount()
+      expect(document.body.textContent).toContain('2 agent applications are waiting')
+      await act(async () => button(/Invite all 2 to affiliates/).click())
+      expect(inviteEmail).not.toHaveBeenCalled()
+      expect(document.body.textContent).toContain('ada@x.com')
+      await act(async () => button(/Send 2 invitations/).click())
+      await flush()
+      expect(inviteEmail.mock.calls.map(([p]) => p.agentEmail).sort()).toEqual(['ada@x.com', 'musa@x.com'])
+      expect(service.reviewAgentApplication).toHaveBeenCalledTimes(1)
+      expect(document.body.textContent).toContain('Invitations queued for 1 of 2. Not done: Ada Obi.')
+    })
+
+    it('shows invited applications with their own label and offers no bulk invite when none wait', async () => {
+      service.getAgentApplications.mockResolvedValue([{ ...second, status: 'invited_to_affiliate' }])
+      await mount()
+      expect(document.body.textContent).toContain('invited to affiliates')
+      expect(button(/Invite all/)).toBeUndefined()
+      await act(async () => button(/Ada Obi/).click())
+      expect(button(/^\s*Invite to the affiliate programme/)).toBeUndefined()
+    })
+
+    it('never offers the invitation for store applications', async () => {
+      service.getAgentApplications.mockResolvedValue([])
+      await mount()
+      expect(button(/Invite all/)).toBeUndefined()
+    })
   })
 })

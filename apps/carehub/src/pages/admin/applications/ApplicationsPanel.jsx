@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { RefreshCw, FileText, Download, Search, Check, X, ChevronRight } from 'lucide-react'
-import { Card, GhostBtn, TealBtn, Sel, Textarea, Pill, Loading, Empty, ErrorState, useToast, Toast } from '../../../components/ui'
+import { RefreshCw, FileText, Download, Search, Check, X, ChevronRight, Send } from 'lucide-react'
+import { Card, GhostBtn, TealBtn, Sel, Textarea, Pill, Loading, Empty, ErrorState, ConfirmDialog, useToast, Toast } from '../../../components/ui'
 import Sheet from '../../../components/ui/Sheet'
 import { theme } from '../../../styles/theme'
 import { fmtDate } from '../../../lib/utils'
@@ -9,6 +9,7 @@ import { toCsv, recordToCsv, downloadCsv, exportStamp, fileSlug } from '../../..
 import RecordFields from '../shared/RecordFields'
 import { useAuditedExport } from '../shared/AuditedExport'
 import { normalizeApplications, filterApplications, applicationSections, applicationRecordFields, typeLabel, APPLICATION_EXPORT_COLUMNS } from './applicationRecords'
+import { INVITED, INVITED_LABEL, canInviteToAffiliates, inviteToAffiliates } from './affiliateInvite'
 
 // Admin > Applications: ambassador (agent), online-store and team applications. Every application opens in full
 // (applicant, location and selected areas, every answer on the form, review history) and can be exported.
@@ -16,8 +17,11 @@ import { normalizeApplications, filterApplications, applicationSections, applica
 // approved unified online-store application enables the store. Online-store applications from the store flow are
 // reviewed in CareFind Admin > Shop, where terms and commission are set, so they are view-only here (this screen used
 // to show "approved" for them without changing anything).
+// CareHub now recruits through the affiliate programme, so a pending agent application can instead be closed by
+// inviting the applicant to it, one at a time or all at once (see affiliateInvite.js).
 
-const STATUS_TONE = { approved: 'green', rejected: 'red', pending: 'amber' }
+const STATUS_TONE = { approved: 'green', rejected: 'red', pending: 'amber', [INVITED]: 'blue' }
+const statusLabel = (s) => (s === INVITED ? INVITED_LABEL : s)
 const TYPES = ['all', 'agent', 'ecommerce', 'team']
 
 async function loadAll(service) {
@@ -30,7 +34,7 @@ async function loadAll(service) {
   return { unified: unified || [], agentLegacy: agentLegacy || [], ecommerce: ecommerce || [], failed }
 }
 
-function ApplicationDetail({ app, onClose, onReview, busy, requestExport }) {
+function ApplicationDetail({ app, onClose, onReview, onInvite, busy, requestExport }) {
   const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
   useEffect(() => { setNotes(''); setError('') }, [app?.key])
@@ -49,6 +53,9 @@ function ApplicationDetail({ app, onClose, onReview, busy, requestExport }) {
   return (
     <Sheet show onClose={onClose} title={app.name || 'Application'} footer={
       <div style={{ display: 'flex', gap: 8, width: '100%', flexWrap: 'wrap' }}>
+        {canInviteToAffiliates(app) && (
+          <TealBtn disabled={busy} onClick={() => onInvite(app, notes.trim())} style={{ flex: '1 1 100%' }}><Send size={14} aria-hidden="true" /> Invite to the affiliate programme</TealBtn>
+        )}
         {app.reviewable && app.status === 'pending' && (
           <>
             <TealBtn disabled={busy} onClick={() => review('approved')} style={{ flex: '1 1 120px' }}><Check size={14} aria-hidden="true" /> Approve</TealBtn>
@@ -61,8 +68,13 @@ function ApplicationDetail({ app, onClose, onReview, busy, requestExport }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Pill label={typeLabel(app.type)} type="teal" />
-          <Pill label={app.status} type={STATUS_TONE[app.status] || 'gray'} />
+          <Pill label={statusLabel(app.status)} type={STATUS_TONE[app.status] || 'gray'} />
         </div>
+        {canInviteToAffiliates(app) && (
+          <div style={{ fontSize: 12, color: 'var(--muted)', padding: '10px 12px', background: 'var(--hairline)', borderRadius: 8 }}>
+            CareHub now recruits through the affiliate programme. Inviting sends one email that links to the affiliate sign-up page and promises no approval, commission or earnings, then closes this application.
+          </div>
+        )}
         <RecordFields sections={applicationSections(app)} />
         {!app.reviewable && (
           <div style={{ fontSize: 12, color: 'var(--muted)', padding: '10px 12px', background: 'var(--hairline)', borderRadius: 8 }}>
@@ -78,7 +90,7 @@ function ApplicationDetail({ app, onClose, onReview, busy, requestExport }) {
   )
 }
 
-export default function ApplicationsPanel({ service = api, businesses = [] }) {
+export default function ApplicationsPanel({ service = api, businesses = [], inviteEmail }) {
   const { msg, type, show: showToast } = useToast()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -86,6 +98,8 @@ export default function ApplicationsPanel({ service = api, businesses = [] }) {
   const [filters, setFilters] = useState({ type: 'all', status: '', search: '' })
   const [selectedKey, setSelectedKey] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [confirmInviteAll, setConfirmInviteAll] = useState(false)
+  const [inviteProgress, setInviteProgress] = useState(null)
   const { requestExport, exportDialog } = useAuditedExport({ onExported: () => showToast('Export recorded and downloaded.', { type: 'info' }) })
   const businessNames = useMemo(() => new Map((businesses || []).map(b => [b.id, b.name])), [businesses])
 
@@ -102,6 +116,48 @@ export default function ApplicationsPanel({ service = api, businesses = [] }) {
   const filtered = useMemo(() => filterApplications(apps, filters), [apps, filters])
   const selected = apps.find(a => a.key === selectedKey) || null
   const setFilter = (patch) => setFilters(f => ({ ...f, ...patch }))
+  const invitable = useMemo(() => apps.filter(canInviteToAffiliates), [apps])
+  const inviteDeps = { service, ...(inviteEmail ? { email: inviteEmail } : {}) }
+
+  const handleInvite = async (app, notes) => {
+    if (busy) return
+    setBusy(true)
+    const r = await inviteToAffiliates(app, notes, inviteDeps)
+    if (r.ok) {
+      showToast(`Invitation queued for ${app.name || app.email}. The application is closed as ${INVITED_LABEL}.`, { type: 'success' })
+      setSelectedKey(null)
+    } else {
+      console.error('[admin-applications] affiliate invite', { application: app.key, stage: r.stage, error: r.error })
+      showToast(r.stage === 'status'
+        ? 'The invitation was queued, but the application could not be updated. Try again: the email will not be sent twice.'
+        : 'The invitation could not be sent, so the application was left unchanged. ' + r.error, { type: r.stage === 'status' ? 'warning' : 'error' })
+    }
+    await load()
+    setBusy(false)
+  }
+
+  // One at a time, so progress is visible and a failure names the applicant. Safe to run again.
+  const inviteAll = async () => {
+    const list = invitable
+    setConfirmInviteAll(false)
+    if (busy || !list.length) return
+    setBusy(true)
+    const failed = []
+    for (let i = 0; i < list.length; i++) {
+      setInviteProgress({ done: i, total: list.length })
+      const r = await inviteToAffiliates(list[i], '', inviteDeps)
+      if (!r.ok) {
+        failed.push(list[i].name || list[i].email)
+        console.error('[admin-applications] affiliate invite', { application: list[i].key, stage: r.stage, error: r.error })
+      }
+    }
+    setInviteProgress(null)
+    await load()
+    setBusy(false)
+    const okCount = list.length - failed.length
+    if (!failed.length) showToast(`Invitations queued for all ${okCount} applicants.`, { type: 'success' })
+    else showToast(`Invitations queued for ${okCount} of ${list.length}. Not done: ${failed.join(', ')}. Run it again to retry; nobody is emailed twice.`, { type: okCount ? 'warning' : 'error' })
+  }
 
   const handleReview = async (app, status, notes) => {
     if (busy || !app.reviewable) return
@@ -156,13 +212,26 @@ export default function ApplicationsPanel({ service = api, businesses = [] }) {
             <input value={filters.search} onChange={e => setFilter({ search: e.target.value })} placeholder="Name, email, phone, city or area" aria-label="Search applications"
               style={{ width: '100%', padding: '9px 12px 9px 30px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--panel)', color: 'var(--fg)', fontSize: 13, boxSizing: 'border-box' }} />
           </div>
-          <Sel aria-label="Filter by status" value={filters.status} onChange={v => setFilter({ status: v })} placeholder="Any status" options={[{ value: 'pending', label: 'Pending' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }]} style={{ flex: '1 1 140px' }} />
+          <Sel aria-label="Filter by status" value={filters.status} onChange={v => setFilter({ status: v })} placeholder="Any status" options={[{ value: 'pending', label: 'Pending' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }, { value: INVITED, label: 'Invited to affiliates' }]} style={{ flex: '1 1 140px' }} />
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <GhostBtn onClick={load} disabled={loading}><RefreshCw size={13} style={{ marginRight: 6 }} aria-hidden="true" />Refresh</GhostBtn>
           <GhostBtn onClick={exportList} disabled={filtered.length === 0}><Download size={13} style={{ marginRight: 6 }} aria-hidden="true" />Export</GhostBtn>
         </div>
       </Card>
+      {invitable.length > 0 && (
+        <Card style={{ padding: 12, background: 'var(--panel)', border: '1px solid var(--border)', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ fontSize: 13, color: 'var(--muted)', flex: '1 1 260px' }}>
+            {invitable.length} agent application{invitable.length === 1 ? ' is' : 's are'} waiting. CareHub now recruits through the affiliate programme, so you can invite {invitable.length === 1 ? 'this applicant' : 'these applicants'} to join it instead.
+          </div>
+          <TealBtn disabled={busy} onClick={() => setConfirmInviteAll(true)} style={{ flex: '0 1 auto' }}>
+            <Send size={13} aria-hidden="true" /> {inviteProgress ? `Inviting ${inviteProgress.done + 1} of ${inviteProgress.total}…` : `Invite all ${invitable.length} to affiliates`}
+          </TealBtn>
+          <span role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
+            {inviteProgress ? `Inviting ${inviteProgress.done + 1} of ${inviteProgress.total}` : ''}
+          </span>
+        </Card>
+      )}
       {loadWarning && <div role="alert" style={{ fontSize: 12, color: 'var(--amber)', fontWeight: 600 }}>{loadWarning}</div>}
 
       {filtered.length === 0 ? (
@@ -180,7 +249,7 @@ export default function ApplicationsPanel({ service = api, businesses = [] }) {
                 </div>
               </div>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                <Pill label={a.status} type={STATUS_TONE[a.status] || 'gray'} />
+                <Pill label={statusLabel(a.status)} type={STATUS_TONE[a.status] || 'gray'} />
                 <ChevronRight size={14} aria-hidden="true" style={{ color: 'var(--muted)' }} />
               </span>
             </button>
@@ -188,7 +257,18 @@ export default function ApplicationsPanel({ service = api, businesses = [] }) {
         </div>
       )}
 
-      <ApplicationDetail app={selected} onClose={() => setSelectedKey(null)} onReview={handleReview} busy={busy} requestExport={requestExport} />
+      <ApplicationDetail app={selected} onClose={() => setSelectedKey(null)} onReview={handleReview} onInvite={handleInvite} busy={busy} requestExport={requestExport} />
+      <ConfirmDialog show={confirmInviteAll} onClose={() => setConfirmInviteAll(false)} onConfirm={inviteAll} danger={false}
+        title="Invite these applicants to the affiliate programme?" confirmLabel={`Send ${invitable.length} invitation${invitable.length === 1 ? '' : 's'}`}
+        consequence={
+          <>
+            <p style={{ margin: '0 0 8px' }}>Each applicant below gets one email. It thanks them, explains that CareHub no longer recruits territory agents, and links to the affiliate sign-up page. Their application is then closed as {INVITED_LABEL}.</p>
+            <p style={{ margin: '0 0 8px' }}>The email promises no approval, commission rate or earnings. Anyone who signs up still applies and is reviewed under Affiliates.</p>
+            <ul style={{ margin: 0, paddingLeft: 18, maxHeight: 180, overflowY: 'auto' }}>
+              {invitable.map(a => <li key={a.key}>{a.name || 'Unnamed applicant'} · {a.email}</li>)}
+            </ul>
+          </>
+        } />
       {exportDialog}
       <Toast msg={msg} type={type} />
     </div>

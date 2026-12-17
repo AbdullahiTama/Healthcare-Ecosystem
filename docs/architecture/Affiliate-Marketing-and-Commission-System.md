@@ -194,6 +194,26 @@ Kept on purpose, for the people and records already in the territory referral-ag
 applications, earnings and payouts), the agent approval/rejection e-mails sent from those tools, and every `agent_*`
 table. Legacy agent `?ref=` codes still attribute through `apply_referring_agent()`.
 
+**Inviting earlier agent applicants (2026-12-17).** Agent applications that were never reviewed (10 at the time) are
+closed by inviting the applicant to the affiliate programme. In Admin › Applications, a pending agent application
+offers "Invite to the affiliate programme", and a banner offers "Invite all N to affiliates" after a confirmation that
+lists every recipient. Each invitation (`pages/admin/applications/affiliateInvite.js`):
+
+1. Queues the `agent_affiliate_invite` e-mail through `/api/email/send` (platform admin only). The payload is the
+   applicant's name only. The e-mail links to `/affiliate`, explains that territory agents are no longer recruited, and
+   promises no approval, rate or earnings: the applicant still signs up and is reviewed like any affiliate.
+2. Only then sets the application's status to `invited_to_affiliate`, with `reviewed_at` and a review note.
+
+If the e-mail cannot be queued, the application is left pending. The server gives this event a fixed idempotency key
+per address (`agent_affiliate_invite:<address>`, unique on `email_outbox (app, idempotency_key)`), so a double click, a
+second admin or a re-run after a failed status update never mails anyone twice. The bulk run goes one applicant at a
+time, shows progress and names anyone it could not invite. The admin dashboard's pending count already excludes the
+new status. `carehub_20270407` closes the table's anonymous INSERT policy, so nobody can add rows (and so email
+addresses) to that list any more.
+
+The same change fixed a gap in `/api/email/send`: the browser helpers send no subject, so agent e-mails were queued
+with an empty subject line. The handler now uses the CareHub subject for the template (`CAREHUB_SUBJECTS`).
+
 ## 9. Tests
 
 * `apps/carefind/src/test/affiliate/affiliateProgramme.db.test.js`: programme, attribution, settlement, manual
@@ -202,7 +222,12 @@ table. Legacy agent `?ref=` codes still attribute through `apply_referring_agent
   and `manualPlanPayments.test.js` (admin confirmation endpoint).
 * `apps/carehub/src/modules/affiliate/**` (`services/affiliate.test.js`, `services/referralCapture.test.js`,
   `repositories/index.test.js`) and `src/modules/settings/BankTransferNotice.test.js`.
-* `packages/shared-email/src/__tests__/authEmail.test.js` and `carehubTemplates.test.js` (`affiliate_setup`).
+* `packages/shared-email/src/__tests__/authEmail.test.js` and `carehubTemplates.test.js` (`affiliate_setup`,
+  `agent_affiliate_invite`).
+* Inviting agent applicants: `apps/carehub/src/pages/admin/applications/__tests__/affiliateInvite.test.js` and
+  `ApplicationsPanel.test.jsx` ("inviting to the affiliate programme"), `apps/carehub/api/__tests__/email-send.test.js`
+  (subject fallback, one invitation per address), `src/lib/__tests__/email.test.js`, and
+  `apps/carefind/src/test/affiliate/closeAgentApplications.db.test.js` (carehub_20270407).
 
 The mandatory list is mapped to test names in
 [Referral-Attribution-and-Payment-Settlement.md](Referral-Attribution-and-Payment-Settlement.md) §8.

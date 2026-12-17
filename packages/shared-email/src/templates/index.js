@@ -22,6 +22,7 @@ const HUB_TEMPLATE_MAP = {
   creditReminder: 'credit_reminder',
   agentApproved: 'agent_approved',
   agentRejected: 'agent_rejected',
+  agentAffiliateInvite: 'agent_affiliate_invite',
   withdrawalRequested: 'withdrawal_requested',
   withdrawalCompleted: 'withdrawal_completed',
   withdrawalFailed: 'withdrawal_failed',
@@ -86,6 +87,9 @@ export const TEMPLATE_REGISTRY = { ...HUB_BY_KEY, ...FIND_BY_KEY }
 
 // Also export by original function names for backward compatibility
 export const CAREHUB_TEMPLATES = HubTemplates
+// CareHub subject lines by template key, for senders that do not pass their own subject. Exported here rather than
+// from Transactional/index.js, whose every export is treated as a template.
+export { SUBJECTS as CAREHUB_SUBJECTS } from './CareHub/index.js'
 export const CAREFIND_TEMPLATES = FindTemplates
 
 // Resolve the template for a key and the app that enqueued it.

@@ -20,6 +20,7 @@ export const SUBJECTS = {
   owner_setup: 'CareHub: verify your email and set your password',
   agent_approved: 'CareHub: referral agent application approved',
   agent_rejected: 'CareHub: referral agent application update',
+  agent_affiliate_invite: 'CareHub: join the CareHub affiliate programme',
 }
 
 const email = (options) => layout({ app: APP, ...options })
@@ -367,6 +368,24 @@ export function agentRejected({ agentName, reason } = {}) {
       paragraph(html`${hi(agentName)} thank you for your interest in the CareHub referral programme. After review, we are unable to approve your application at this time.`),
       reason ? notice('danger', html`<strong>Reason:</strong> ${reason}`) : '',
     ],
+  })
+}
+
+// Sent to a referral-agent applicant whose application was never reviewed, after CareHub stopped recruiting
+// territory agents. It invites them to the affiliate programme instead. It promises no approval, no commission rate
+// and no earnings: the programme's terms are shown on the sign-up page, and every affiliate is still reviewed.
+export function agentAffiliateInvite({ agentName } = {}) {
+  return email({
+    title: 'Join the CareHub affiliate programme',
+    preheader: 'CareHub now works with affiliates instead of territory agents.',
+    body: [
+      paragraph(html`${hi(agentName)} thank you for applying to become a CareHub referral agent. We have stopped recruiting territory agents, so your application will not be reviewed.`),
+      paragraph('Instead, we would like to invite you to the CareHub affiliate programme. Affiliates share their own link, and earn commission when businesses they refer subscribe to CareHub. You can see your referrals and earnings on your own dashboard.'),
+      paragraph('To join, create an affiliate account with this email address and submit a short application. The current terms are shown before you apply, and every application is reviewed.'),
+      smallPrint('This is a one-off invitation. If you are not interested, you do not need to do anything.'),
+    ],
+    cta: { href: siteLink(APP, '/affiliate'), label: 'Join the affiliate programme' },
+    reason: 'You are receiving this email because you applied to the CareHub referral agent programme.',
   })
 }
 
