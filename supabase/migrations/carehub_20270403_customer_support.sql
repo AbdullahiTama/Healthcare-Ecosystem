@@ -771,7 +771,9 @@ do $$
 declare bad text;
 begin
   select string_agg(p.oid::regprocedure::text, ', ') into bad from pg_proc p
-   where p.pronamespace = 'public'::regnamespace and p.proname like '%support%' and has_function_privilege('anon', p.oid, 'execute');
+   where p.pronamespace = 'public'::regnamespace and p.proname like '%support%' and has_function_privilege('anon', p.oid, 'execute')
+     -- extension members keep their own grants (production's PostGIS has geometry_sortsupport, postgis_index_supportfn, ...)
+     and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e');
   if bad is not null then raise exception 'anon can execute: %', bad; end if;
   if has_table_privilege('authenticated', 'public.support_messages', 'insert') or has_table_privilege('authenticated', 'public.support_tickets', 'update') then
     raise exception 'support tables must not be writable by API roles';
