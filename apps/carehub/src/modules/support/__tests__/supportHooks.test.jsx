@@ -9,17 +9,22 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const repo = vi.hoisted(() => ({ heartbeat: vi.fn() }))
 vi.mock('../repositories', () => ({ supportRepository: repo }))
-const rt = vi.hoisted(() => ({ subs: [] }))
+const rt = vi.hoisted(() => ({ subs: [], channels: [] }))
 vi.mock('../../../lib/realtime', () => ({
   subscribeChanges: vi.fn((spec, onRow, onStatus) => { const s = { spec, onRow, onStatus, stopped: false }; rt.subs.push(s); onStatus('connecting'); return () => { s.stopped = true } }),
+  openLiveChannel: vi.fn((topic, opts) => {
+    const c = { topic, opts, sent: [], tracked: null, stopped: false }
+    c.send = (e, p) => c.sent.push([e, p]); c.track = (st) => { c.tracked = st }; c.stop = () => { c.stopped = true }
+    rt.channels.push(c); return c
+  }),
 }))
 
-import { useLiveConversation, POLL_WHEN_LIVE_MS, POLL_WHEN_OFFLINE_MS } from '../hooks/useLiveConversation'
+import { useLiveConversation, POLL_WHEN_LIVE_MS, POLL_WHEN_OFFLINE_MS, POLL_WHEN_PEER_PRESENT_MS, TYPING_SHOWN_MS } from '../hooks/useLiveConversation'
 import { useSupportPresence, HEARTBEAT_MS, AVAILABLE_KEY } from '../hooks/useSupportPresence'
 
 let host, root, result
 const advance = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
-function Live({ id, load }) { result = useLiveConversation(id, load); return null }
+function Live({ id, load, opts }) { result = useLiveConversation(id, load, opts); return null }
 function Presence({ enabled }) { result = useSupportPresence(enabled); return null }
 const render = (el) => act(async () => { root.render(el) })
 const setStatus = (status) => act(async () => { for (const s of rt.subs) s.onStatus(status) })
@@ -28,6 +33,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   host = document.createElement('div'); root = createRoot(host)
   rt.subs.length = 0
+  rt.channels.length = 0
   repo.heartbeat.mockReset().mockResolvedValue(true)
   window.localStorage.clear()
 })
@@ -87,6 +93,67 @@ describe('useLiveConversation', () => {
   })
 })
 
+describe('useLiveConversation: the conversation channel', () => {
+  const withKey = (extra = {}) => ({ ticket: { live_key: 'k1' }, messages: [], ...extra })
+
+  it('joins support-live:<live_key> as its role and re-reads on the database signal', async () => {
+    const load = vi.fn().mockResolvedValue(withKey())
+    await render(<Live id='t1' load={load} opts={{ role: 'support' }} />)
+    await advance(0)
+    const ch = rt.channels[0]
+    expect(ch.topic).toBe('support-live:k1')
+    expect(ch.tracked).toEqual({ role: 'support' })
+    await act(async () => { ch.opts.onEvent('changed', {}) })
+    await advance(150)
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('visitors use only the channel: no table subscriptions', async () => {
+    const load = vi.fn().mockResolvedValue(withKey())
+    await render(<Live id='t1' load={load} opts={{ role: 'customer', postgres: false }} />)
+    await advance(0)
+    expect(rt.subs).toHaveLength(0)
+    expect(rt.channels).toHaveLength(1)
+    await act(async () => { rt.channels[0].opts.onStatus('live') })
+    expect(result.live).toBe(true)
+  })
+
+  it('shows the other side typing (not its own), and the indicator fades on its own', async () => {
+    const load = vi.fn().mockResolvedValue(withKey())
+    await render(<Live id='t1' load={load} opts={{ role: 'customer', postgres: false }} />)
+    await advance(0)
+    const ch = rt.channels[0]
+    await act(async () => { ch.opts.onEvent('typing', { role: 'customer', typing: true }) })
+    expect(result.peerTyping).toBe(false)
+    await act(async () => { ch.opts.onEvent('typing', { role: 'support', typing: true }) })
+    expect(result.peerTyping).toBe(true)
+    await advance(TYPING_SHOWN_MS + 100)
+    expect(result.peerTyping).toBe(false)
+  })
+
+  it('sends typing at most every two seconds', async () => {
+    const load = vi.fn().mockResolvedValue(withKey())
+    await render(<Live id='t1' load={load} opts={{ role: 'customer', postgres: false }} />)
+    await advance(0)
+    await act(async () => { result.sendTyping(true); result.sendTyping(true); result.sendTyping(true) })
+    expect(rt.channels[0].sent).toEqual([['typing', { role: 'customer', typing: true }]])
+    await advance(2100)
+    await act(async () => { result.sendTyping(true) })
+    expect(rt.channels[0].sent).toHaveLength(2)
+  })
+
+  it('polls every few seconds while the other side is in the chat', async () => {
+    const load = vi.fn().mockResolvedValue(withKey())
+    await render(<Live id='t1' load={load} opts={{ role: 'customer', postgres: false }} />)
+    await advance(0)
+    await act(async () => { rt.channels[0].opts.onStatus('live'); rt.channels[0].opts.onPresence([{ role: 'support' }]) })
+    expect(result.peerPresent).toBe(true)
+    const before = load.mock.calls.length
+    await advance(POLL_WHEN_PEER_PRESENT_MS * 2)
+    expect(load.mock.calls.length - before).toBe(2)
+  })
+})
+
 describe('useSupportPresence', () => {
   it('sends heartbeats while available and the tab is visible, and goes offline on unmount', async () => {
     await render(<Presence enabled />)
@@ -119,6 +186,15 @@ describe('useSupportPresence', () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
     expect(repo.heartbeat).toHaveBeenCalledWith(true)
     vis.mockRestore()
+  })
+
+  it('keeps every switch in this browser in step (desk and agent bubble)', async () => {
+    let other
+    function Two() { result = useSupportPresence(true); other = useSupportPresence(true); return null }
+    await render(<Two />)
+    await advance(0)
+    await act(async () => { result.setAvailable(false) })
+    expect(other.available).toBe(false)
   })
 
   it('does nothing for supervisors and customers', async () => {

@@ -1,6 +1,6 @@
-// The floating Help chat: honest online status, the unread badge, starting a chat, live replies through the shared
-// hook, keyboard and focus behaviour, and the loading / error / empty states. Realtime is mocked; the database side
-// is covered by apps/carefind/src/test/support/customerSupport.db.test.js.
+// The floating chat bubble: honest online status, unread badge and reply preview, starting a chat (signed in and as a
+// visitor), instant replies, optimistic sending, typing and presence, keyboard and focus, and the loading / error /
+// empty states. Realtime is mocked; the database side is covered by apps/carefind/src/test/support/customerSupport.db.test.js.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
@@ -9,46 +9,57 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const repo = vi.hoisted(() => ({ publicInfo: vi.fn(), myConversations: vi.fn(), create: vi.fn(), conversation: vi.fn(), reply: vi.fn() }))
 vi.mock('../repositories', () => ({ supportRepository: repo }))
-const rt = vi.hoisted(() => ({ subs: [] }))
+const guest = vi.hoisted(() => ({ list: vi.fn(), start: vi.fn(), conversation: vi.fn(), reply: vi.fn() }))
+vi.mock('../repositories/guest', () => ({ guestRepository: guest, guestProfile: () => ({ name: 'Ada', email: 'ada@x.test' }) }))
+const rt = vi.hoisted(() => ({ subs: [], channels: [] }))
 vi.mock('../../../lib/realtime', () => ({
   subscribeChanges: vi.fn((spec, onRow, onStatus) => { const s = { spec, onRow, onStatus, stopped: false }; rt.subs.push(s); onStatus?.('connecting'); return () => { s.stopped = true } }),
+  openLiveChannel: vi.fn((topic, opts) => {
+    const c = { topic, opts, sent: [], tracked: null, stopped: false }
+    c.send = (event, payload) => c.sent.push([event, payload]); c.track = (s) => { c.tracked = s }; c.stop = () => { c.stopped = true }
+    rt.channels.push(c); return c
+  }),
 }))
 
 import SupportLauncher from '../SupportLauncher.jsx'
 
 const INFO = { working_hours_text: 'Mon–Fri, 9am–5pm WAT', response_target_hours: 8, agent_online: false,
   categories: [{ key: 'payments', label: 'Payments and billing' }, { key: 'technical', label: 'Technical problem' }] }
-const CONVO = (messages, status = 'open') => ({ ticket: { id: 't1', reference: 'SUP-2026-000042', subject: 'Charged twice', status }, messages })
+const MSG = (id, kind, body, extra = {}) => ({ id, author_kind: kind, author_name: kind === 'support' ? 'CareHub Support' : 'Ada', body, created_at: '2026-12-16T10:00:00Z', mine: kind === 'customer', ...extra })
+const CONVO = (messages, status = 'open') => ({ ticket: { id: 't1', reference: 'SUP-2026-000042', subject: 'Charged twice', status, live_key: 'k1', last_activity_at: '2026-12-16T10:00:00Z' }, messages })
 let host, root
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)) })
-const launcher = () => host.querySelector('.chl-launcher button')
-const panel = () => document.querySelector('[role="dialog"]')
+const bubble = () => host.querySelector('.chl-fab button')
+const panel = () => host.querySelector('[role="dialog"]')
 const button = (label) => [...host.querySelectorAll('button')].find((b) => b.textContent.trim().includes(label) || b.getAttribute('aria-label') === label)
 function setValue(el, value) {
-  const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLTextAreaElement.prototype
+  const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
   Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value)
   el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
 }
+const enter = (el, opts = {}) => act(async () => { el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...opts })) })
 async function render(props = {}) {
   await act(async () => { root.render(<SupportLauncher businessId="b1" {...props} />) })
   await flush()
 }
-async function openPanel() { await act(async () => { launcher().click() }); await flush() }
+async function openPanel() { await act(async () => { bubble().click() }); await flush() }
 
 beforeEach(() => {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
-  for (const fn of Object.values(repo)) fn.mockReset()
-  rt.subs.length = 0
+  for (const fn of [...Object.values(repo), ...Object.values(guest)]) fn.mockReset()
+  rt.subs.length = 0; rt.channels.length = 0
+  window.localStorage.clear()
   repo.publicInfo.mockResolvedValue(INFO)
   repo.myConversations.mockResolvedValue([])
+  guest.list.mockResolvedValue([])
 })
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers() })
+afterEach(() => { act(() => root.unmount()); host.remove() })
 
-describe('SupportLauncher', () => {
-  it('shows a closed Help button and says nobody is online when no agent is', async () => {
+describe('SupportLauncher (signed in)', () => {
+  it('is a round chat bubble that says nobody is online when no agent is', async () => {
     await render()
-    expect(launcher().getAttribute('aria-expanded')).toBe('false')
-    expect(launcher().getAttribute('aria-label')).not.toMatch(/online/)
+    expect(bubble().getAttribute('aria-expanded')).toBe('false')
+    expect(bubble().getAttribute('aria-label')).toBe('Chat with CareHub support')
     expect(panel()).toBeNull()
     await openPanel()
     expect(panel().getAttribute('aria-modal')).toBe('false')
@@ -58,15 +69,13 @@ describe('SupportLauncher', () => {
     expect(panel().textContent).toContain('No open conversations')
   })
 
-  it('says an agent is online only when the database reports one', async () => {
+  it('says an agent is online only when the database reports one; an older database reads as offline', async () => {
     repo.publicInfo.mockResolvedValue({ ...INFO, agent_online: true })
     await render()
-    expect(launcher().getAttribute('aria-label')).toMatch(/an agent is online/)
+    expect(bubble().getAttribute('aria-label')).toMatch(/an agent is online/)
     await openPanel()
     expect(panel().textContent).toContain('A support agent is online')
-  })
-
-  it('treats an older database without the flag as offline', async () => {
+    act(() => root.unmount()); root = createRoot(host)
     const { agent_online: _omit, ...older } = INFO
     repo.publicInfo.mockResolvedValue(older)
     await render()
@@ -74,71 +83,106 @@ describe('SupportLauncher', () => {
     expect(panel().textContent).toContain('No agents online right now')
   })
 
-  it('badges conversations waiting for the customer and opens them', async () => {
-    repo.myConversations.mockResolvedValue([
-      { id: 't1', subject: 'Charged twice', status: 'awaiting_customer', last_activity_at: '2026-12-16T10:00:00Z' },
-      { id: 't2', subject: 'Old one', status: 'closed', last_activity_at: '2026-12-01T10:00:00Z' },
-    ])
-    repo.conversation.mockResolvedValue(CONVO([{ id: 'm1', author_kind: 'support', author_name: 'CareHub Support', body: 'Refund sent.', created_at: '2026-12-16T10:00:00Z' }], 'awaiting_customer'))
+  it('listens for changes to my conversations, then badges, previews and chimes a new reply', async () => {
     await render()
-    expect(repo.myConversations).toHaveBeenCalledWith('b1')
-    expect(launcher().getAttribute('aria-label')).toMatch(/1 conversation waiting for your reply/)
-    await openPanel()
-    expect(panel().textContent).toContain('New reply from support')
-    expect(panel().textContent).not.toContain('Old one')
-    await act(async () => { button('Charged twice').click() })
+    const ticketsSub = rt.subs.find((s) => s.spec.table === 'support_tickets')
+    expect(ticketsSub).toBeTruthy()
+    repo.myConversations.mockResolvedValue([{ id: 't1', subject: 'Charged twice', status: 'awaiting_customer', last_author: 'support', last_activity_at: '2026-12-16T10:05:00Z' }])
+    await act(async () => { ticketsSub.onRow({}) })
+    await act(async () => { await new Promise((r) => setTimeout(r, 200)) })
+    expect(bubble().getAttribute('aria-label')).toMatch(/1 new reply/)
+    expect(host.querySelector('.chl-peek').textContent).toContain('New reply from CareHub Support')
+    repo.conversation.mockResolvedValue(CONVO([MSG('m1', 'support', 'Refund sent.')], 'awaiting_customer'))
+    await act(async () => { button('Open chat').click() })
     await flush()
     expect(panel().querySelector('[role="log"]').textContent).toContain('Refund sent.')
+    // opening it marks it read
+    act(() => root.unmount()); root = createRoot(host)
+    await render()
+    expect(bubble().getAttribute('aria-label')).not.toMatch(/new repl/)
   })
 
-  it('starts a chat: requires a category, derives the subject, then shows the thread with the reference', async () => {
+  it('a reply that was already waiting at page load shows the badge, without a pop-up', async () => {
+    repo.myConversations.mockResolvedValue([{ id: 't1', subject: 'Charged twice', status: 'awaiting_customer', last_author: 'support', last_activity_at: '2026-12-16T10:05:00Z' }])
+    await render()
+    expect(bubble().getAttribute('aria-label')).toMatch(/1 new reply/)
+    expect(host.querySelector('.chl-peek')).toBeNull()
+  })
+
+  it('starts a chat: requires a category, derives the subject, shows the reference and joins the live channel', async () => {
     repo.create.mockResolvedValue({ id: 't1', reference: 'SUP-2026-000042' })
-    repo.conversation.mockResolvedValue(CONVO([{ id: 'm1', author_kind: 'customer', mine: true, body: 'Charged twice\nfor the renewal', created_at: '2026-12-16T10:00:00Z' }]))
+    repo.conversation.mockResolvedValue(CONVO([MSG('m1', 'customer', 'Charged twice\nfor the renewal')]))
     await render()
     await openPanel()
     await act(async () => { button('Start a new chat').click() })
+    expect(host.querySelector('#chat-name')).toBeNull()   // signed in: no name or e-mail asked
     const message = host.querySelector('#chat-message')
     await act(async () => { setValue(message, 'Charged twice\nfor the renewal') })
-    // Enter sends; without a category it is refused locally
-    await act(async () => { message.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    await enter(message)
     expect(repo.create).not.toHaveBeenCalled()
     expect(panel().textContent).toContain('Choose what your message is about.')
     await act(async () => { setValue(host.querySelector('#chat-category'), 'payments') })
-    await act(async () => { message.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    await enter(message)
     await flush()
     expect(repo.create).toHaveBeenCalledWith({ businessId: 'b1', category: 'payments', subject: 'Charged twice', message: 'Charged twice\nfor the renewal' })
     expect(panel().textContent).toContain('SUP-2026-000042')
-    expect(panel().querySelector('[role="log"]').getAttribute('aria-live')).toBe('polite')
+    expect(rt.channels.map((c) => c.topic)).toContain('support-live:k1')
+    expect(rt.channels.find((c) => c.topic === 'support-live:k1').tracked).toEqual({ role: 'customer' })
   })
 
-  it('shows a support reply as soon as the live event arrives, and sends with Enter but not Shift+Enter', async () => {
+  it('a reply appears at once, then is confirmed; typing and presence from support are shown', async () => {
     repo.myConversations.mockResolvedValue([{ id: 't1', subject: 'Charged twice', status: 'open', last_activity_at: '2026-12-16T10:00:00Z' }])
-    repo.conversation.mockResolvedValue(CONVO([{ id: 'm1', author_kind: 'customer', mine: true, body: 'Hello', created_at: '2026-12-16T10:00:00Z' }]))
+    repo.conversation.mockResolvedValue(CONVO([MSG('m1', 'customer', 'Hello')]))
     await render()
     await openPanel()
     await act(async () => { button('Charged twice').click() })
     await flush()
-    const messagesSub = rt.subs.find((s) => s.spec.table === 'support_messages')
-    expect(messagesSub.spec.filter).toBe('ticket_id=eq.t1')
-    repo.conversation.mockResolvedValue(CONVO([
-      { id: 'm1', author_kind: 'customer', mine: true, body: 'Hello', created_at: '2026-12-16T10:00:00Z' },
-      { id: 'm2', author_kind: 'support', author_name: 'CareHub Support', body: 'Hi, looking now.', created_at: '2026-12-16T10:01:00Z' },
-    ]))
-    await act(async () => { messagesSub.onRow({ new: { id: 'm2' } }) })
-    await act(async () => { await new Promise((r) => setTimeout(r, 300)) })
-    expect(panel().querySelector('[role="log"]').textContent).toContain('Hi, looking now.')
+    const ch = rt.channels.find((c) => c.topic === 'support-live:k1')
+    await act(async () => { ch.opts.onPresence([{ role: 'support' }]); ch.opts.onEvent('typing', { role: 'support', typing: true }) })
+    expect(panel().textContent).toContain('A support agent is in this chat')
+    expect(panel().textContent).toContain('CareHub Support is typing…')
 
-    repo.reply.mockResolvedValue({})
+    let release
+    repo.reply.mockReturnValue(new Promise((r) => { release = r }))
     const box = host.querySelector('#chat-reply')
     await act(async () => { setValue(box, 'Thanks') })
-    await act(async () => { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })) })
+    expect(ch.sent).toContainEqual(['typing', { role: 'customer', typing: true }])
+    await enter(box, { shiftKey: true })
     expect(repo.reply).not.toHaveBeenCalled()
-    await act(async () => { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
-    await flush()
+    await enter(box)
     expect(repo.reply).toHaveBeenCalledWith('t1', 'Thanks')
+    expect(panel().querySelector('[role="log"]').textContent).toContain('Thanks')
+    expect(panel().textContent).toContain('Sending…')
+    expect(box.value).toBe('')
+    repo.conversation.mockResolvedValue(CONVO([MSG('m1', 'customer', 'Hello'), MSG('m2', 'customer', 'Thanks', { created_at: new Date().toISOString() })]))
+    await act(async () => { release({}) })
+    await flush()
+    expect(panel().textContent).not.toContain('Sending…')
+    expect(panel().querySelector('[role="log"]').textContent.match(/Thanks/g)).toHaveLength(1)
   })
 
-  it('closes on Escape and returns focus to the Help button; stops listening when the thread closes', async () => {
+  it('keeps a message that failed to send, with Retry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    repo.myConversations.mockResolvedValue([{ id: 't1', subject: 'Charged twice', status: 'open', last_activity_at: '2026-12-16T10:00:00Z' }])
+    repo.conversation.mockResolvedValue(CONVO([]))
+    repo.reply.mockRejectedValueOnce(new Error('Supabase error (400): You have sent 30 messages in the last hour.'))
+    await render()
+    await openPanel()
+    await act(async () => { button('Charged twice').click() })
+    await flush()
+    const box = host.querySelector('#chat-reply')
+    await act(async () => { setValue(box, 'Still there?') })
+    await enter(box)
+    await flush()
+    expect(panel().querySelector('[role="alert"]').textContent).toContain('Not sent')
+    expect(panel().textContent).toContain('Still there?')
+    repo.reply.mockResolvedValue({})
+    await act(async () => { button('Retry').click() })
+    await flush()
+    expect(repo.reply).toHaveBeenCalledTimes(2)
+  })
+
+  it('closes on Escape and returns focus to the bubble; stops listening when the chat closes', async () => {
     repo.myConversations.mockResolvedValue([{ id: 't1', subject: 'Charged twice', status: 'open', last_activity_at: '2026-12-16T10:00:00Z' }])
     repo.conversation.mockResolvedValue(CONVO([]))
     await render()
@@ -149,28 +193,57 @@ describe('SupportLauncher', () => {
     await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
     await act(async () => { await new Promise((r) => requestAnimationFrame(r)) })
     expect(panel()).toBeNull()
-    expect(document.activeElement).toBe(launcher())
-    expect(rt.subs.every((s) => s.stopped)).toBe(true)
+    expect(document.activeElement).toBe(bubble())
+    expect(rt.subs.filter((s) => s.spec.table === 'support_messages').every((s) => s.stopped)).toBe(true)
+    expect(rt.channels.every((c) => c.stopped)).toBe(true)
   })
 
-  it('shows an error with a retry when support cannot load', async () => {
+  it('shows an error with a retry when support cannot load, and offers the full page', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     repo.publicInfo.mockRejectedValue(new Error('Supabase error (500): boom'))
-    await render()
+    const onShowAll = vi.fn()
+    await render({ onShowAll })
     await openPanel()
     expect(button('Retry')).toBeTruthy()
     repo.publicInfo.mockResolvedValue(INFO)
     await act(async () => { button('Retry').click() })
     await flush()
     expect(panel().textContent).toContain('No agents online right now')
-  })
-
-  it('offers the full Help & Support page when the host page has one', async () => {
-    const onShowAll = vi.fn()
-    await render({ onShowAll })
-    await openPanel()
     await act(async () => { button('See all requests').click() })
     expect(onShowAll).toHaveBeenCalled()
-    expect(panel()).toBeNull()
+  })
+})
+
+describe('SupportLauncher (visitor)', () => {
+  it('asks for name and e-mail (prefilled from last time), starts through the guest API and needs no database session', async () => {
+    guest.start.mockResolvedValue({ id: 'g1', reference: 'SUP-2026-000050', live_key: 'gk' })
+    guest.conversation.mockResolvedValue({ ...CONVO([MSG('m1', 'customer', 'Where is pricing?')]), ticket: { ...CONVO([]).ticket, id: 'g1', live_key: 'gk' } })
+    await render({ mode: 'guest', businessId: null })
+    expect(rt.subs).toHaveLength(0)   // no table subscriptions for visitors
+    await openPanel()
+    expect(panel().textContent).toContain('No conversations on this device yet')
+    await act(async () => { button('Start a new chat').click() })
+    expect(host.querySelector('#chat-name').value).toBe('Ada')
+    expect(host.querySelector('#chat-email').value).toBe('ada@x.test')
+    await act(async () => { setValue(host.querySelector('#chat-email'), 'nope') })
+    await act(async () => { setValue(host.querySelector('#chat-category'), 'technical') })
+    await act(async () => { setValue(host.querySelector('#chat-message'), 'Where is pricing?') })
+    await enter(host.querySelector('#chat-message'))
+    expect(guest.start).not.toHaveBeenCalled()
+    expect(panel().textContent).toContain('valid email')
+    await act(async () => { setValue(host.querySelector('#chat-email'), 'ada@x.test') })
+    await enter(host.querySelector('#chat-message'))
+    await flush()
+    expect(guest.start).toHaveBeenCalledWith({ name: 'Ada', email: 'ada@x.test', category: 'technical', message: 'Where is pricing?', website: '' })
+    expect(panel().textContent).toContain('SUP-2026-000050')
+    expect(rt.subs).toHaveLength(0)
+    expect(rt.channels.map((c) => c.topic)).toContain('support-live:gk')
+  })
+
+  it('opens by itself from the reply e-mail link (?support=open)', async () => {
+    window.history.pushState({}, '', '/?support=open')
+    await render({ mode: 'guest', businessId: null })
+    expect(panel()).not.toBeNull()
+    window.history.pushState({}, '', '/')
   })
 })

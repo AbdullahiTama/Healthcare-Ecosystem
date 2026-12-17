@@ -1,7 +1,8 @@
 # Customer Support System
 
 Status: `carehub_20270403_customer_support.sql` and the live chat migration `carehub_20270404_support_live_chat.sql`
-(§5a) are both applied to production. (The "NOT APPLIED" line in the migration's header dates from when it was
+(§5a) are both applied to production. The visitor chat and instant-signal migration `carehub_20270405_support_guest_chat.sql`
+(§5b) is **not yet applied**. (The "NOT APPLIED" line in a migration's header dates from when it was
 written; migrations are never edited afterwards.) Permissions: [../security/Affiliate-and-Support-Permissions.md](../security/Affiliate-and-Support-Permissions.md).
 
 ## 1. Decision
@@ -134,6 +135,55 @@ phones (≤ 640 px) with safe-area insets.
 **Before the migration is applied:** a missing `support_heartbeat` hides the availability switch, a missing
 `agent_online` reads as offline, and an unpublished table means polling only.
 
+## 5b. Chat bubble on every page, visitor chat and the agent console (`carehub_20270405`)
+
+**Where the bubble appears.** `SupportChatMount` (rendered once in `App.jsx`) chooses the launcher from the path and
+the signed-in identity (`chatModeFor`):
+
+| Page | Launcher |
+|---|---|
+| Public pages (`/`, `/login`, `/register`, signed-out `/agent/*`) | Round chat bubble, **visitor** mode |
+| Signed-in business user outside the dashboard | Bubble, customer mode |
+| `/dashboard/*`, `/affiliate/*` | The page's own launcher (§5a); hidden on Help & Support and the till |
+| `/admin` (platform admin), `/support-desk` | **Agent console** bubble |
+| Receipts | None |
+
+**Visitor (guest) chat.** Someone who is not signed in gives a name, e-mail, category and message. `POST
+/api/support-guest` (`action: start`) creates a 32-byte random token, stores only its SHA-256 through the
+service-role function `support_guest_start`, and returns the token once. The browser keeps it in `localStorage`
+(`carehub.support.guestChats`, at most 10 chats), so the conversation continues on the same device and browser.
+The visitor never signs in and never sees another conversation: every read or reply presents the token, and an
+unknown token answers 404. Guest conversations show as **Website visitor** on the desk and follow §4 exactly; a
+closed conversation is final. Staff replies e-mail `support_guest_reply` to the address typed (reference and
+subject only, "open CareHub on the same device"); no "received" e-mail is sent, so the form cannot be used to
+send mail to strangers.
+
+**Instant signals.** Every conversation has an unguessable `live_key`. After a visible message (never an internal
+note) or a status/assignee change, a trigger calls `realtime.send` on the public broadcast topic
+`support-live:<live_key>` with `{ changed: true }` only. Browsers on that topic re-read through the normal
+functions, so the signal carries no content. The same channel carries **typing** (`{ role, typing }`, sent at
+most every 2 s, shown for 5 s) and **presence** (`customer` / `support`), so each side sees "is in the chat now" and
+"is typing…". A failure of `realtime.send` raises a warning and never rolls back the message.
+
+**Speed.** `useLiveConversation` re-reads 100 ms after a signal, polls every 4 s while the other side is present,
+every 30 s while the live channel is up and every 10 s while it is down. Messages are sent **optimistically**: they
+show at once as "Sending…", then become "Not sent · Retry · Discard" on failure (`useOptimisticSend`). Enter sends,
+Shift+Enter adds a line; agents have five quick replies.
+
+**Agent console** (`AgentLauncher`). A navy bubble for support admins, agents and supervisors: the live queue (open
+chats, waiting ones first, longest wait first, "Waiting 3m"), an Available/Away switch (the same heartbeat as §5a,
+kept in step across tabs), a chime and optional desktop notifications for new waiting chats, and the count in the
+tab title. Agents take unassigned chats, reply and resolve inside the bubble; supervisors read only. Alerts fire only
+for chats that become waiting after the page has loaded.
+
+**Customer alerts.** The bubble shows an unread badge and a "New reply from CareHub Support" pop-up with a chime when
+support replies while it is closed (`carehub.support.seen` records what was read). `?support=open` opens the panel,
+which is the link the guest e-mail uses.
+
+**Before the migration is applied:** the visitor form fails with a generic error (the functions are missing), public
+pages read "No agents online" (anon cannot call `support_public_info`), and conversations have no `live_key`, so
+typing, presence and instant signals are off and polling applies (§5a).
+
 ## 6. Notifications
 
 | Event | Who | Channel |
@@ -152,6 +202,11 @@ and **never rolls back** the saved conversation or message. In-app kind `support
 
 10 new requests and 30 customer messages per user per hour; message length 1–5000; subjects 3–160; category from the active list only;
 replies only by the requester (or their business Owner) and only while not closed.
+
+Visitors: per hashed IP 5 new chats per hour, per e-mail 5 per hour, 200 visitor chats per 10 minutes across the
+platform, 30 replies per conversation per hour (database); per serverless instance 5 starts per 10 minutes, 120 reads
+and 20 replies per minute per hashed IP (API); a honeypot field; strict token shape. The IP is stored only as an HMAC
+(`visitorHash`), never in clear.
 
 ## 8. Test map (mandatory list → tests)
 
@@ -194,3 +249,19 @@ Live chat (`carehub_20270404`):
 | Live replies, polling fallback, catch-up after reconnect | UI supportHooks, SupportLauncher |
 | Heartbeat only while available and visible; off on leave | UI supportHooks |
 | Keyboard, focus and Escape; error, empty and loading states | UI SupportLauncher |
+
+Visitor chat and instant signals (`carehub_20270405`; UI files `AgentLauncher.test.jsx`, `supportChatMount.test.js`,
+`repositories/guest.test.js`; API `api/__tests__/supportGuest.test.js`):
+
+| Requirement | Test |
+|---|---|
+| Guest functions are service-role only; anon reads public info | DB "only the server can start a guest chat…", "visitors see the public live status without signing in" |
+| Input validation and rate limits | DB "validates the visitor and the message", "limits new guest chats per connection and per address"; API "a filled honeypot stores nothing", "rejects other methods and actions, and rate limits…" |
+| A token opens only its own conversation | DB "the token opens only its own conversation…"; API "reads and replies only with a well-formed token, sent as a hash" |
+| No e-mail to the typed address on start; reply e-mail without content | DB "starts a guest chat…", "agents see visitors in the inbox…" |
+| Signal on visible messages and status changes, never on internal notes | DB "agents see visitors in the inbox…"; every conversation has a key: "signed-in conversations also carry a live key…" |
+| Closed is final for visitors | DB "the guest replies; closed chats are final; message limits apply" |
+| Bubble on every page in the right mode | UI supportChatMount |
+| Optimistic send, retry, typing and presence | UI SupportLauncher, supportHooks |
+| Agent queue order, alerts only for new waiting chats, take/reply/resolve, supervisor read-only | UI AgentLauncher |
+| No pop-up for replies that were waiting at page load | UI SupportLauncher regression test |

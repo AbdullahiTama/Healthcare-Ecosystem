@@ -373,7 +373,7 @@ export default function AffiliatePortal() {
   }
 
   if (session === undefined) return <Shell><Loading text='Loading…' /></Shell>
-  if (!session) return <Shell><SignedOut /></Shell>
+  if (!session) return <Shell><SignedOut /><SupportLauncher mode='guest' /></Shell>
 
   const email = session.user?.email
   const confirmed = !!session.user?.email_confirmed_at

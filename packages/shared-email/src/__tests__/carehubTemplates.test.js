@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { getTemplate } from '../templates/index.js'
 import { htmlToText } from '../utils/htmlToText.js'
 
-const TEMPLATE_KEYS = ['registration_owner', 'admin_new_registration', 'business_approved', 'business_rejected', 'appointment_confirmed', 'credit_reminder', 'staff_welcome', 'owner_setup', 'agent_approved', 'agent_rejected', 'business_wallet_topup', 'refund_completed', 'payout_account_review', 'support_request_received', 'support_reply', 'support_resolved', 'support_team_alert', 'affiliate_setup', 'support_setup']
+const TEMPLATE_KEYS = ['registration_owner', 'admin_new_registration', 'business_approved', 'business_rejected', 'appointment_confirmed', 'credit_reminder', 'staff_welcome', 'owner_setup', 'agent_approved', 'agent_rejected', 'business_wallet_topup', 'refund_completed', 'payout_account_review', 'support_request_received', 'support_reply', 'support_guest_reply', 'support_resolved', 'support_team_alert', 'affiliate_setup', 'support_setup']
 
 // affiliate_setup carries only a link (it is sent from a public endpoint), so the text-field checks do not apply to it;
 // its link handling is tested below.
@@ -24,6 +24,7 @@ const PAYLOADS = {
   payout_account_review: { fullName: 'Lifeline Pharmacy', outcome: 'verified', bankName: 'GTBank', accountNumber: '******6789' },
   support_request_received: { reference: 'SUP-2026-000042', subject: 'Charged twice' },
   support_reply: { reference: 'SUP-2026-000042', subject: 'Charged twice' },
+  support_guest_reply: { reference: 'SUP-2026-000042', subject: 'Charged twice' },
   support_resolved: { reference: 'SUP-2026-000042', subject: 'Charged twice' },
   support_team_alert: { reference: 'SUP-2026-000042', category: 'payments', event: 'New request' },
   affiliate_setup: { setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate' },
@@ -133,12 +134,18 @@ describe('hospital_patient_message', () => {
 
 describe('CareHub support emails', () => {
   it('never claims a live agent and never includes message text', () => {
-    for (const key of ['support_request_received', 'support_reply', 'support_resolved']) {
+    for (const key of ['support_request_received', 'support_reply', 'support_guest_reply', 'support_resolved']) {
       const html = getTemplate(key, 'carehub')({ reference: 'SUP-2026-000042', subject: 'Charged twice', message: 'SECRET BODY' })
       expect(html).toContain('SUP-2026-000042')
       expect(html).not.toContain('SECRET BODY')
       expect(htmlToText(html)).not.toMatch(/online now|available 24\/7|live agent/i)
     }
+  })
+  it('the visitor reply e-mail asks them to reopen the chat, with no sign-in or token', () => {
+    const text = htmlToText(getTemplate('support_guest_reply', 'carehub')({ reference: 'SUP-2026-000042', subject: 'Charged twice' }))
+    expect(text).toMatch(/same device and browser/)
+    expect(text).not.toMatch(/sign in/i)
+    expect(getTemplate('support_guest_reply', 'carehub')({ reference: 'SUP-2026-000042', subject: 'x' })).toContain('?support=open')
   })
   it('the team alert links to the support desk', () => {
     expect(getTemplate('support_team_alert', 'carehub')({ reference: 'SUP-2026-000001', category: 'payments', event: 'New request' })).toContain('/support-desk')

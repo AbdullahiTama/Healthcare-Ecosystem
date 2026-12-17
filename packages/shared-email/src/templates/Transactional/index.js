@@ -32,6 +32,7 @@ export {
   payoutAccountReview,
   supportRequestReceived,
   supportReply,
+  supportGuestReply,
   supportResolved,
   supportTeamAlert,
   affiliateSetup,

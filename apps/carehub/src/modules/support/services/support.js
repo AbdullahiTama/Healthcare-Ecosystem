@@ -66,6 +66,32 @@ export function chatSubject(message) {
 // Conversations the customer still needs to answer: the launcher's badge.
 export const awaitingReplyCount = (rows) => (Array.isArray(rows) ? rows.filter((r) => r.status === 'awaiting_customer').length : 0)
 
+// Who started a conversation, as the support team sees it. 'guest': a visitor who was not signed in (carehub_20270405).
+export const REQUESTER_KIND_LABELS = { owner: 'Business owner', staff: 'Business staff', affiliate: 'Affiliate', agent: 'Referral agent', user: 'Signed-in user', guest: 'Website visitor' }
+
+// Quick replies for agents: inserted into the message box to edit before sending, never sent on their own.
+export const QUICK_REPLIES = [
+  'Hi, thanks for reaching out. I am looking into this now.',
+  'Could you share a screenshot or the exact error message you see?',
+  'Could you tell me the email address or business name on the account?',
+  'Thanks for your patience. This is fixed now; could you check on your side?',
+  'Is there anything else I can help you with today?',
+]
+
+// Conversations an agent should look at now: still open, and the customer spoke last.
+export const isWaitingOnSupport = (r) => r && r.last_author === 'customer' && !['resolved', 'closed'].includes(r.status)
+export const isActiveChat = (r) => r && !['resolved', 'closed'].includes(r.status)
+
+// "3m", "1h 5m", "2d": how long a customer has been waiting.
+export function waitedFor(since, now = Date.now()) {
+  const mins = Math.max(0, Math.floor((now - new Date(since).getTime()) / 60000))
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins}m`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h ${mins % 60}m`
+  return `${Math.floor(hours / 24)}d`
+}
+
 export const formatDateTime = (value) => (value ? new Date(value).toLocaleString('en-NG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
 
 export function readableError(error) {

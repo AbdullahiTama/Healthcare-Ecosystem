@@ -141,3 +141,94 @@ export function watchTable(tableName, businessId, onInsert, onStatus) {
     onStatus,
   )
 }
+
+// A broadcast channel for one live conversation (carehub_20270405), e.g. 'support-live:<live_key>'.
+//
+//   events      names of broadcast events to receive, e.g. ['changed', 'typing']
+//   onEvent     (event, payload) => void
+//   onPresence  (list of tracked states of everyone else in the channel) => void
+//   onStatus    'connecting' | 'live' | 'disconnected'
+//
+// Returns { send(event, payload), track(state), stop() }. Unlike subscribeChanges this works without a session:
+// broadcast channels are not tied to table rows, so visitors who are not signed in can use them. Only signals travel
+// here (typing, presence, "something changed"): message text is always read through the database functions.
+// Reconnects with the same backoff; the tracked presence state is re-sent after every reconnect.
+export function openLiveChannel(topic, { events = [], onEvent, onPresence, onStatus } = {}) {
+  const report = function (status) { try { if (onStatus) onStatus(status) } catch (e) { /* best effort: a live channel never breaks the chat */ } }
+  const noop = { send: function () {}, track: function () {}, stop: function () {} }
+  if (!client || !topic) { report('disconnected'); return noop }
+
+  let channel = null
+  let stopped = false
+  let retryTimer = null
+  let attempts = 0
+  let tracked = null
+  report('connecting')
+
+  function teardown() {
+    const c = channel
+    channel = null
+    try { if (c) client.removeChannel(c) } catch (e) { /* best effort: a live channel never breaks the chat */ }
+  }
+  function scheduleRetry() {
+    if (stopped || retryTimer) return
+    const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * Math.pow(2, attempts))
+    attempts++
+    retryTimer = setTimeout(function () { retryTimer = null; start() }, delay)
+  }
+  function start() {
+    if (stopped) return
+    try {
+      const mine = client.channel(topic, { config: { broadcast: { self: false }, presence: { key: 'p-' + Math.random().toString(36).slice(2, 10), enabled: true } } })
+      events.forEach(function (name) {
+        mine.on('broadcast', { event: name }, function (msg) {
+          try { if (onEvent) onEvent(name, (msg && msg.payload) || {}) } catch (e) { /* best effort: a live channel never breaks the chat */ }
+        })
+      })
+      if (onPresence) {
+        mine.on('presence', { event: 'sync' }, function () {
+          try {
+            const state = mine.presenceState() || {}
+            const mineKey = mine.params && mine.params.config && mine.params.config.presence ? mine.params.config.presence.key : null
+            const others = Object.keys(state).filter(function (k) { return k !== mineKey })
+              .reduce(function (all, k) { return all.concat(state[k] || []) }, [])
+            onPresence(others)
+          } catch (e) { /* best effort: a live channel never breaks the chat */ }
+        })
+      }
+      channel = mine
+      mine.subscribe(function (status) {
+        if (stopped || channel !== mine) return
+        if (status === 'SUBSCRIBED') {
+          attempts = 0
+          report('live')
+          if (tracked) { try { mine.track(tracked) } catch (e) { /* best effort: a live channel never breaks the chat */ } }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          report('disconnected')
+          teardown()
+          scheduleRetry()
+        }
+      })
+    } catch (e) {
+      report('disconnected')
+      scheduleRetry()
+    }
+  }
+  start()
+
+  return {
+    send: function (event, payload) {
+      try { if (channel) channel.send({ type: 'broadcast', event: event, payload: payload || {} }) } catch (e) { /* best effort: a live channel never breaks the chat */ }
+    },
+    track: function (state) {
+      tracked = state
+      try { if (channel) channel.track(state) } catch (e) { /* best effort: a live channel never breaks the chat */ }
+    },
+    stop: function () {
+      stopped = true
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null }
+      try { if (channel) channel.untrack() } catch (e) { /* best effort: a live channel never breaks the chat */ }
+      teardown()
+    },
+  }
+}

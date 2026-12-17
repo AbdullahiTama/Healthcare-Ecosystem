@@ -34,6 +34,7 @@ const HUB_TEMPLATE_MAP = {
   payoutAccountReview: 'payout_account_review',
   supportRequestReceived: 'support_request_received',
   supportReply: 'support_reply',
+  supportGuestReply: 'support_guest_reply',
   supportResolved: 'support_resolved',
   supportTeamAlert: 'support_team_alert',
   affiliateSetup: 'affiliate_setup',

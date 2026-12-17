@@ -27,6 +27,9 @@ const BusinessDashboard = lazy(() => import('./pages/dashboard/BusinessDashboard
 const AgentLogin = lazy(() => import('./pages/agent/AgentLogin'))
 const ApplyAgent = lazy(() => import('./pages/agent/ApplyAgent'))
 const AgentDashboard = lazy(() => import('./modules/referral-agent/AgentDashboard'))
+// The floating support chat bubble (visitor, customer or agent console, by page). Lazy so the landing page's first
+// paint does not wait for it.
+const SupportChatMount = lazy(() => import('./modules/support/SupportChatMount'))
 const ReceiptPage = lazy(() => import('./pages/ReceiptPage'))
 const AffiliatePortal = lazy(() => import('./modules/affiliate/AffiliatePortal'))
 const SupportDeskPage = lazy(() => import('./pages/support/SupportDeskPage'))
@@ -252,6 +255,7 @@ let loggingOut = false
             <Route path='*' element={<Navigate to='/' />} />
           </Routes>
         </Suspense>
+        <Suspense fallback={null}><SupportChatMount /></Suspense>
       </div>
     </AuthProvider>
     </Sentry.ErrorBoundary>

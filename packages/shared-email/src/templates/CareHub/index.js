@@ -528,6 +528,21 @@ export function supportReply({ reference, subject } = {}) {
   })
 }
 
+// A visitor who chatted without an account (carehub_20270405). There is no account to sign in to and the chat token
+// never travels by e-mail, so the visitor reopens the chat in the browser they used.
+export function supportGuestReply({ reference, subject } = {}) {
+  return email({
+    title: 'Support replied to your chat',
+    preheader: reference ? `New reply on ${reference}.` : 'There is a new reply on your support chat.',
+    body: [
+      paragraph('There is a new reply on your support chat. Open CareHub on the same device and browser you used, then select the chat button to read it and respond.'),
+      detailsTable([['Reference', reference], ['Subject', subject]]),
+      smallPrint('Changed device or browser? Start a new chat and mention your reference. For your privacy, the message itself is only shown in the chat.'),
+    ],
+    cta: { href: siteLink(APP, '/?support=open'), label: 'Open the chat' },
+  })
+}
+
 export function supportResolved({ reference, subject } = {}) {
   return email({
     title: 'Your support request was resolved',

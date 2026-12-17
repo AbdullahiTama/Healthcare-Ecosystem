@@ -9,6 +9,7 @@ import { supportRepository } from '../repositories'
 
 export const HEARTBEAT_MS = 45000
 export const AVAILABLE_KEY = 'carehub.support.availableForChat'
+const SYNC_EVENT = 'carehub:support-availability'
 
 function readPreference() {
   try { return window.localStorage.getItem(AVAILABLE_KEY) !== 'off' } catch { return true }
@@ -22,6 +23,16 @@ export function useSupportPresence(enabled) {
   const setAvailable = useCallback((next) => {
     setAvailableState(next)
     try { window.localStorage.setItem(AVAILABLE_KEY, next ? 'on' : 'off') } catch { /* private mode: keep it for this visit */ }
+    // The desk and the agent chat bubble can both be on screen: keep every switch in this browser in step.
+    try { window.dispatchEvent(new CustomEvent(SYNC_EVENT, { detail: !!next })) } catch { /* old browser */ }
+  }, [])
+
+  useEffect(() => {
+    const onSync = (e) => setAvailableState(!!e.detail)
+    const onStorage = (e) => { if (e.key === AVAILABLE_KEY) setAvailableState(e.newValue !== 'off') }   // other tabs
+    window.addEventListener(SYNC_EVENT, onSync)
+    window.addEventListener('storage', onStorage)
+    return () => { window.removeEventListener(SYNC_EVENT, onSync); window.removeEventListener('storage', onStorage) }
   }, [])
 
   useEffect(() => {

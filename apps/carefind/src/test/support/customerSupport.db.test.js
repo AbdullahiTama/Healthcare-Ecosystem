@@ -311,3 +311,107 @@ describe('live chat presence (carehub_20270404)', () => {
     await rejects(as('anon', ({ q }) => q('select public.support_heartbeat(true)')), /permission denied/)
   })
 })
+
+describe('visitor chat and instant signals (carehub_20270405)', () => {
+  const hash = (n) => String(n).repeat(64).slice(0, 64)
+  const service = (fn, args) => as('service', ({ one: o }) => o(`select ${fn}(${args.map((_, i) => '$' + (i + 1)).join(', ')}) r`, args)).then((r) => r.r)
+  const start = (token, ip, name, email, message, category = 'general_feedback') =>
+    service('public.support_guest_start', [token, ip, name, email, category, message])
+  let guest
+
+  beforeAll(async () => {
+    // stand-in for Supabase's realtime.send: records what the database broadcasts
+    await db.exec(`create schema if not exists realtime;
+      create table realtime.sent (payload jsonb, event text, topic text, private boolean);
+      create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void
+        language sql as $$ insert into realtime.sent values (payload, event, topic, private) $$;`)
+  })
+
+  it('only the server can start a guest chat; browsers cannot call the guest functions', async () => {
+    for (const u of ['anon', owner1]) {
+      await rejects(as(u, ({ q }) => q(`select support_guest_start($1, null, 'Ada', 'ada@x.test', 'general_feedback', 'Hi')`, [hash(1)])), /permission denied/)
+      await rejects(as(u, ({ q }) => q('select support_guest_conversation($1)', [hash(1)])), /permission denied/)
+      await rejects(as(u, ({ q }) => q(`select support_guest_reply($1, 'x')`, [hash(1)])), /permission denied/)
+      await rejects(as(u, ({ q }) => q('select * from support_guest_access')), /permission denied/)
+    }
+    await rejects(as('anon', ({ q }) => q('select support_conversation($1)', ['00000000-0000-4000-8000-000000000000'])), /permission denied/)
+  })
+
+  it('visitors see the public live status without signing in', async () => {
+    const info = await as('anon', ({ one: o }) => o('select support_public_info() r')).then((r) => r.r)
+    expect(info).toHaveProperty('agent_online')
+    expect(info.categories.length).toBeGreaterThan(0)
+  })
+
+  it('validates the visitor and the message', async () => {
+    await rejects(start('not-a-hash', 'ip1', 'Ada', 'ada@x.test', 'Hi'), /Invalid chat token/)
+    await rejects(start(hash(1), 'ip1', 'A', 'ada@x.test', 'Hi'), /Enter your name/)
+    await rejects(start(hash(1), 'ip1', 'Ada', 'not-an-email', 'Hi'), /valid email/)
+    await rejects(start(hash(1), 'ip1', 'Ada', 'ada@x.test', '   '), /Write a message/)
+    await rejects(start(hash(1), 'ip1', 'Ada', 'ada@x.test', 'Hi', 'nope'), /Choose a category/)
+  })
+
+  it('starts a guest chat: subject from the first line, team alerted, no e-mail to the typed address', async () => {
+    const outboxBefore = (await one(`select count(*)::int n from email_outbox where to_email = 'ada@x.test'`)).n
+    guest = await start(hash('a'), 'ip-guest', 'Ada Visitor', 'Ada@X.test', 'Cannot find the pricing page\nwhere is it?', 'navigation_usage')
+    expect(guest).toMatchObject({ reference: expect.stringMatching(/^SUP-/), subject: 'Cannot find the pricing page', live_key: expect.any(String) })
+    const t = await one('select requester_kind, requester_email, user_id, live_key::text from support_tickets where id = $1', [guest.id])
+    expect(t).toEqual({ requester_kind: 'guest', requester_email: 'ada@x.test', user_id: null, live_key: guest.live_key })
+    expect((await one(`select count(*)::int n from email_outbox where to_email = 'ada@x.test'`)).n).toBe(outboxBefore)
+    expect((await one(`select token_hash from support_guest_access where ticket_id = $1`, [guest.id])).token_hash).toBe(hash('a'))
+    const sent = await all(`select event, topic, private from realtime.sent where topic = $1`, ['support-live:' + guest.live_key])
+    expect(sent).toEqual([{ event: 'changed', topic: 'support-live:' + guest.live_key, private: false }])
+  })
+
+  it('the token opens only its own conversation, as a customer view', async () => {
+    const c = await service('public.support_guest_conversation', [hash('a')])
+    expect(c.viewer).toBe('customer')
+    expect(c.ticket).toMatchObject({ id: guest.id, live_key: guest.live_key, requester_email: null, assignee_user_id: null })
+    expect(c.messages).toEqual([expect.objectContaining({ author_kind: 'customer', mine: true })])
+    await rejects(service('public.support_guest_conversation', [hash('b')]), /Conversation not found/)
+    // a signed-in customer's ticket is never reachable as a guest
+    const own = await one(`select g.token_hash from support_guest_access g join support_tickets t on t.id = g.ticket_id where t.requester_kind <> 'guest'`)
+    expect(own).toBeUndefined()
+  })
+
+  it('agents see visitors in the inbox; a reply signals the chat, e-mails the guest, and internal notes stay silent', async () => {
+    const inbox = await rpc(admin, 'public.support_inbox', ['all', null, null, guest.reference, 200])
+    expect(inbox).toEqual([expect.objectContaining({ id: guest.id, requester_kind: 'guest', requester_email: 'ada@x.test' })])
+    const staffView = await conversation(agentA, guest.id)
+    expect(staffView.ticket.live_key).toBe(guest.live_key)
+
+    await db.query('delete from realtime.sent')
+    await as(admin, ({ q }) => q(`select support_staff_reply($1, 'Internal: check the menu', true, null)`, [guest.id]))
+    expect((await one('select count(*)::int n from realtime.sent')).n).toBe(0)
+    await as(agentA, ({ q }) => q(`select support_staff_reply($1, 'It is under Plans in the menu.', false, null)`, [guest.id]))
+    expect((await one('select count(*)::int n from realtime.sent where topic = $1', ['support-live:' + guest.live_key])).n).toBeGreaterThanOrEqual(1)
+    const mail = await all(`select event_key, payload from email_outbox where to_email = 'ada@x.test'`)
+    expect(mail.map((m) => m.event_key)).toEqual(['support_guest_reply'])
+    expect(JSON.stringify(mail[0].payload)).not.toContain('under Plans')
+
+    const c = await service('public.support_guest_conversation', [hash('a')])
+    expect(c.messages.map((m) => [m.author_kind, m.author_name])).toEqual([['customer', 'Ada Visitor'], ['support', 'CareHub Support']])
+    expect(JSON.stringify(c)).not.toContain('Internal: check the menu')
+  })
+
+  it('the guest replies; closed chats are final; message limits apply', async () => {
+    expect(await service('public.support_guest_reply', [hash('a'), 'Found it, thanks!'])).toMatchObject({ status: 'awaiting_support' })
+    await rejects(service('public.support_guest_reply', [hash('a'), '  ']), /Write a message/)
+    await as(admin, ({ q }) => q(`select support_set_status($1, 'closed', null)`, [guest.id]))
+    await rejects(service('public.support_guest_reply', [hash('a'), 'one more']), /closed/)
+  })
+
+  it('limits new guest chats per connection and per address', async () => {
+    for (let i = 0; i < 4; i++) await start(hash(`c${i}`), 'ip-guest', 'Ada Visitor', `ada${i}@x.test`, 'Hello there')
+    await rejects(start(hash('c9'), 'ip-guest', 'Ada Visitor', 'other@x.test', 'Hello there'), /from this connection/)
+    for (let i = 0; i < 5; i++) await start(hash(`d${i}`), `ip-${i}`, 'Bo', 'bo@x.test', 'Hello there')
+    await rejects(start(hash('d9'), 'ip-9', 'Bo', 'BO@x.test', 'Hello there'), /for this email address/)
+  })
+
+  it('signed-in conversations also carry a live key; their own view is unchanged', async () => {
+    const c = await conversation(owner1, st.t1 || (await one('select id from support_tickets where user_id = $1 limit 1', [owner1.id])).id)
+    expect(c.ticket.live_key).toMatch(/^[0-9a-f-]{36}$/)
+    expect(c.viewer).toBe('customer')
+    expect(c.ticket.requester_email).toBeNull()
+  })
+})

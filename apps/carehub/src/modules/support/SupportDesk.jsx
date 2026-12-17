@@ -23,7 +23,7 @@ const MOVE_OPTIONS = ['in_progress', 'awaiting_customer', 'awaiting_support', 'r
 
 function Detail({ ticketId, role, staff, selfId, onBack, onChanged, notify }) {
   // New customer messages appear without reloading (carehub_20270404), with polling as the fallback.
-  const state = useLiveConversation(ticketId, supportRepository.conversation)
+  const state = useLiveConversation(ticketId, supportRepository.conversation, { role: 'support' })
   const load = state.reload
   const [text, setText] = useState('')
   const [internal, setInternal] = useState(false)
@@ -91,6 +91,13 @@ function Detail({ ticketId, role, staff, selfId, onBack, onChanged, notify }) {
             </li>
           ))}
         </ol>
+        <div role='status' aria-live='polite' style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12, color: gray600, marginTop: 10 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span aria-hidden='true' style={{ width: 8, height: 8, borderRadius: '50%', background: state.peerPresent ? '#22c55e' : '#94a3b8' }} />
+            {state.peerPresent ? 'Customer is in the chat now' : 'Customer is not in the chat'}
+          </span>
+          {state.peerTyping && <span style={{ color: tealDeep, fontWeight: 700 }}>Customer is typing…</span>}
+        </div>
         {canAct && (
           <form style={{ marginTop: 14 }} noValidate onSubmit={(e) => {
             e.preventDefault()
@@ -99,7 +106,8 @@ function Detail({ ticketId, role, staff, selfId, onBack, onChanged, notify }) {
             act(async () => { await supportRepository.staffReply(t.id, body, { internal, nextStatus: nextStatus || null }); setText(''); setNextStatus('') }, internal ? 'Note added' : 'Reply sent')
           }}>
             {error && <div role='alert' style={{ color: theme.danger, fontSize: 13, marginBottom: 8 }}>{error}</div>}
-            <Textarea label={internal ? 'Internal note (never shown to the customer)' : 'Reply to the customer'} id='desk-reply' value={text} onChange={setText} rows={4} maxLength={MESSAGE_MAX} />
+            <Textarea label={internal ? 'Internal note (never shown to the customer)' : 'Reply to the customer'} id='desk-reply' value={text} rows={4} maxLength={MESSAGE_MAX}
+              onChange={(v) => { setText(v); if (!internal && v.trim()) state.sendTyping(true) }} />
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginTop: 8 }}>
               <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
                 <input type='checkbox' checked={internal} onChange={(e) => setInternal(e.target.checked)} /> <StickyNote size={14} aria-hidden='true' /> Internal note

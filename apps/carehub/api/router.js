@@ -37,6 +37,7 @@ import affiliateReferralsHandler from './_handlers/affiliate-referrals.js'
 import affiliateSignupHandler from './_handlers/affiliate-signup.js'
 import manualPlanPaymentsHandler from './_handlers/manual-plan-payments.js'
 import supportStaffInviteHandler from './_handlers/support-staff-invite.js'
+import supportGuestHandler from './_handlers/support-guest.js'
 
 export const config = { api: { bodyParser: false } }
 
@@ -111,6 +112,7 @@ const HANDLERS = {
   'affiliate-signup':             affiliateSignupHandler,
   'manual-plan-payments':         manualPlanPaymentsHandler,
   'support-staff-invite':         supportStaffInviteHandler,
+  'support-guest':                supportGuestHandler,
 }
 
 export default async function handler(req, res) {

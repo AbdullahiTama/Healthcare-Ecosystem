@@ -71,7 +71,12 @@ methods of `modules/ops/repositories` are superseded by `SupportDesk` and can be
 * Live chat (`carehub_20270404`): `support_heartbeat(boolean)` goes to `authenticated` + `service_role` and refuses
   anyone without a support admin or agent role (42501). `support_public_info()` keeps its grants and only adds the
   `agent_online` yes/no. `support_presence` has RLS on and no grants, and `_support_agent_online()` has no API grant.
-* `anon`: none of the new functions.
+* Visitor chat (`carehub_20270405`): `support_guest_start`, `support_guest_conversation` and `support_guest_reply`
+  go to `service_role` only and are called by `POST /api/support-guest`, which hashes the visitor's token before the
+  call. `support_guest_access` has RLS on and no grants. `_support_live_signal`, `_support_guest_ticket`,
+  `_support_conversation_json` and the signal trigger function have no API grant.
+* `anon`: only `support_public_info()` (from `carehub_20270405`, so public pages can show the honest online/offline
+  line). It returns hours, response target, categories and a yes/no; no identities or counts.
 
 ## 5. Specific threats and controls
 
@@ -91,6 +96,9 @@ methods of `modules/ops/repositories` are superseded by `SupportDesk` and can be
 | Message content leaking into e-mail or analytics | E-mails carry reference, subject or category only; analytics return counts and durations. |
 | Faking "agent online" | Presence is written only by `support_heartbeat` for admins and agents; it counts only while the role is still active and the heartbeat is under 90 s old; customers receive a boolean, not identities. |
 | Realtime leaking other conversations or internal notes | Realtime delivers a change only if the subscriber's SELECT policy admits the row (customer: own conversations, no internal notes); the apps use events only as a signal and re-read through `support_conversation()`. |
+| Guessing or stealing a visitor conversation | 256-bit random token held only by the visitor's browser; the database stores its SHA-256; every call presents it; unknown tokens give 404, the same as a missing conversation. |
+| Visitor form used for spam or mail-bombing | No e-mail on start; reply e-mails go only after a staff member replies; database limits per hashed IP, per address and platform-wide; per-instance API limits; honeypot. |
+| Public broadcast channel leaking content | Topic is `support-live:<live_key>` (random UUID, given only to people who can already read the conversation); payloads are `{changed:true}`, typing flags and presence roles only; data is always re-read through the access-checked functions. Anyone holding the key learns only that something changed. |
 | Personal data minimisation | No fingerprinting; IP and user agent kept only as keyed hashes; referrer host only; landing path without query. |
 
 ## 6. Audit
