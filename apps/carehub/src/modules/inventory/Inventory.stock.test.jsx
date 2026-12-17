@@ -85,6 +85,9 @@ const type = async (input, value) => {
 }
 const click = (el) => act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 const button = (text) => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === text)
+// The occasional actions are under "More".
+const openMore = () => click(host.querySelector('button[aria-label="More inventory actions"]'))
+const menuItem = (label) => [...host.querySelectorAll('[role="menuitem"]')].find(b => b.textContent.includes(label))
 // Find a form field by the start of its visible label (ids are derived from
 // label text, asterisks included, so they are not a stable selector).
 const byLabel = (text) => {
@@ -395,13 +398,16 @@ describe('Inventory — stock is never written back from the stale page list', (
     it('is not offered to roles that cannot delete products', async () => {
       await render({ canEditPrice: true, canEditStock: true, canDelete: false }, list)
       expect(cleanupButton()).toBeUndefined()
-      expect([...host.querySelectorAll('button')].find(b => b.textContent.includes('Recently merged'))).toBeUndefined()
+      await openMore()
+      expect(host.querySelector('[role="menu"]')).not.toBeNull()
+      expect(menuItem('Recently merged')).toBeUndefined()
     })
   })
 
   describe('Recently merged', () => {
     const openMerged = async () => {
-      await click([...host.querySelectorAll('button')].find(b => b.textContent.includes('Recently merged')))
+      await openMore()
+      await click(menuItem('Recently merged'))
       await flush()
     }
     const MERGE = { merge_id: 'm1', merged_at: '2026-12-06T10:00:00Z', by: 'Ada', keeper_name: 'Lofnac Plus', count: 2, restored: 0, products: [

@@ -2,12 +2,13 @@ import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Download, Upload, AlertTriangle, Package, Search,
-  ArrowRight, Clipboard, Plus, Loader2, Trash2, RotateCcw, Pencil, GitMerge,
+  ArrowRight, Clipboard, Plus, Loader2, Trash2, RotateCcw, Pencil, GitMerge, MoreHorizontal,
 } from 'lucide-react'
 import { productRepository } from './repositories'
 import { buildInventoryTemplateCsv } from './csvImport'
 import { downloadBlob } from '../business-directory/services/exportService'
-import { computeInventoryStats } from './inventoryStats'
+import { computeInventoryStats, availableQuantity, unavailableReason } from './inventoryStats'
+import { businessDate, businessDateOf } from '../../lib/businessDay'
 import { filterBySearchAndCategory, filterByAlerts, countStockAlerts, alertsFromParams, toggleAlert } from './inventoryFilters'
 import { exportInventoryXlsx } from './inventoryExport'
 import { auditRepository } from '../audit/repositories'
@@ -34,12 +35,12 @@ import RecentlyMergedModal from './components/RecentlyMergedModal'
 import { hasBarcodeConflict, describeForReview, describeRestore } from './mergeReview'
 import { runBulkUpdates, keptReasonText } from './bulkEdit'
 import { theme } from '../../styles/theme'
-import { Card, SectionHead, Modal, ConfirmDialog, Pill, Inp, Sel, Textarea, Toggle, GhostBtn, TealBtn, RedBtn, Loading, Empty, ErrorState, DataTable, useToast, Toast } from '../../components/ui'
+import { Card, SectionHead, Modal, ConfirmDialog, Pill, Inp, Sel, Textarea, Toggle, GhostBtn, TealBtn, RedBtn, Loading, Empty, ErrorState, DataTable, useToast, Toast, Button, ActionMenu } from '../../components/ui'
 import { planLimitsFor, PLAN_LABELS } from '../../lib/planLimits'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { markupPct, formatPct } from '../../lib/pricingMath'
 
-const { tealDeep, tealMist, navy, gray500, gray400, gray300, border, danger, dangerBg, warning, warningBg, success, successBg, bg } = theme
+const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray300, border, danger, dangerBg, warning, warningBg, success, successBg, bg } = theme
 
 // One lucide icon per product row/tile — Clipboard for services, Package for
 // stock goods — replacing the per-product emoji.
@@ -591,40 +592,60 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
     onScan: (code, snap) => { setSearch(snap.search); openScanned(code) },
   }, { window: true, enabled: catalogReady && !scanning && !dialogOpen })
 
+  // The occasional actions, under "More" (each still behind its own permission).
+  const moreActions = [
+    { label: 'Download CSV template', icon: <Download size={15} />, onClick: downloadTemplate },
+    ...(canBulkDelete ? [
+      { label: 'Recently deleted', icon: <RotateCcw size={15} />, onClick: () => setShowDeleted(true) },
+      { label: 'Recently merged', icon: <GitMerge size={15} />, onClick: () => setShowMerged(true) },
+    ] : []),
+    ...(isOwner && canBulkDelete && catalogReady && products.length > 0 ? [
+      { separator: true },
+      { label: 'Delete all & re-upload', icon: <Trash2 size={15} />, danger: true, onClick: () => setDeleteMode('all') },
+    ] : []),
+  ]
+
+  // The row's actions, shared by the table's pinned Actions column and the phone card.
+  const rowActions = (p, wrap = false) => (
+    <div style={{ display: 'flex', gap: '5px', flexWrap: wrap ? 'wrap' : 'nowrap' }}>
+      {perms?.canEditStock && (p.cat || p.category || '') !== 'Services' && <button onClick={() => setShowRestock(p)} aria-label={'Add stock to ' + p.name} style={{ minHeight: 32, padding: '5px 10px', borderRadius: theme.radius.sm, border: 'none', background: tealDeep, color: 'white', fontWeight: '700', fontSize: '11px', cursor: 'pointer' }}>+ Stock</button>}
+      {(p.cat || p.category || '') !== 'Services' && <GhostBtn onClick={() => setHistoryItem(p)} aria-label={'Movement history of ' + p.name}>History</GhostBtn>}
+      <GhostBtn onClick={() => setEditItem(p)} aria-label={'Edit ' + p.name}>Edit</GhostBtn>
+      {perms?.canDelete && <RedBtn onClick={() => askDelete(p)} aria-label={'Delete ' + p.name}>Delete</RedBtn>}
+    </div>
+  )
+
   return (
     <>
     <style>{`.spin{animation:spin 0.8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}`}</style>
     <div ref={inventoryRoot}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
-        <div><div style={{ fontSize: '20px', fontWeight: '900', color: navy }}>Inventory</div><div style={{ fontSize: '13px', color: gray500, marginTop: '3px' }}>Manage products, stock and CareFind listings</div></div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button onClick={downloadTemplate} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}><Download size={14} /> Template</button>
-          {/* An upload creates products with opening stock: "Add products" and "Edit stock" (the database refuses
-              either without its permission: carehub_20270304, carehub_20270303). */}
-          {perms?.canAddProducts && perms?.canEditStock && <button onClick={() => setShowUpload(true)} disabled={!catalogReady} title={waitTitle} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '12px', cursor: catalogReady ? 'pointer' : 'not-allowed', opacity: catalogReady ? 1 : 0.6 }}><Upload size={14} /> Upload CSV</button>}
-          {perms?.canExportReports && (
-            <button onClick={() => exportExcel()} disabled={exporting || !catalogReady} title={waitTitle} aria-busy={exporting} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '12px', cursor: exporting ? 'wait' : catalogReady ? 'pointer' : 'not-allowed', opacity: exporting || !catalogReady ? 0.6 : 1 }}>
-              {exporting ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Download size={14} aria-hidden="true" />} {exporting ? 'Exporting…' : 'Export Excel'}
-            </button>
-          )}
-          {perms?.canDelete && catalogReady && totalDuplicateItems > 0 && (
-            <button onClick={openCleanup} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${warning}`, background: warningBg, color: warning, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>
-              <AlertTriangle size={14} /> Clean up {totalDuplicateItems} duplicate{totalDuplicateItems > 1 ? 's' : ''}
-            </button>
-          )}
-          {canBulkDelete && (
-            <button onClick={() => setShowDeleted(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}><RotateCcw size={14} aria-hidden='true' /> Recently deleted</button>
-          )}
-          {canBulkDelete && (
-            <button onClick={() => setShowMerged(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}><GitMerge size={14} aria-hidden='true' /> Recently merged</button>
-          )}
-          {isOwner && canBulkDelete && catalogReady && products.length > 0 && (
-            <button onClick={() => setDeleteMode('all')} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: theme.radius.md, border: `1px solid ${danger}`, background: 'white', color: danger, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}><Trash2 size={14} aria-hidden='true' /> Delete all &amp; re-upload</button>
-          )}
-          {/* Opening stock in the form needs "Edit stock" too: without it the field is read-only and the product starts at 0. */}
-          {perms?.canAddProducts && <TealBtn onClick={() => plan.allow('adding products') && setShowAdd(true)} disabled={!catalogReady} title={waitTitle} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={15} /> Add product</TealBtn>}
-        </div>
-      </div>
+      {/* The page heading and one row of actions: the everyday ones on the row (upload, export, add), the occasional
+          ones (template, recently deleted / merged, delete all) under "More", so the row stays one line on a laptop. */}
+      <SectionHead title='Inventory' sub='Manage products, stock and CareFind listings' actions={<>
+        {perms?.canDelete && catalogReady && totalDuplicateItems > 0 && (
+          <button onClick={openCleanup} style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: 40, padding: '8px 14px', borderRadius: theme.radius.md, border: `1px solid ${warning}`, background: warningBg, color: theme.amberText, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>
+            <AlertTriangle size={14} aria-hidden='true' /> Clean up {totalDuplicateItems} duplicate{totalDuplicateItems > 1 ? 's' : ''}
+          </button>
+        )}
+        {/* An upload creates products with opening stock: "Add products" and "Edit stock" (the database refuses
+            either without its permission: carehub_20270304, carehub_20270303). */}
+        {perms?.canAddProducts && perms?.canEditStock && (
+          <Button variant='ghost' size='sm' onClick={() => setShowUpload(true)} disabled={!catalogReady} title={waitTitle} leftIcon={<Upload size={14} aria-hidden='true' />}>Upload CSV</Button>
+        )}
+        {perms?.canExportReports && (
+          <Button variant='ghost' size='sm' onClick={() => exportExcel()} disabled={exporting || !catalogReady} title={waitTitle} aria-busy={exporting}
+            leftIcon={exporting ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}>
+            {exporting ? 'Exporting…' : 'Export Excel'}
+          </Button>
+        )}
+        <ActionMenu items={moreActions} triggerLabel='More inventory actions' menuLabel='More inventory actions'
+          triggerStyle={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 40, padding: '8px 14px', borderRadius: theme.radius.sm, border: `1px solid ${border}`, background: 'white', color: navy, fontWeight: 700, fontSize: 12 }}
+          openTriggerStyle={{ background: tealMist, borderColor: tealDeep }}>
+          <MoreHorizontal size={15} aria-hidden='true' /> More
+        </ActionMenu>
+        {/* Opening stock in the form needs "Edit stock" too: without it the field is read-only and the product starts at 0. */}
+        {perms?.canAddProducts && <TealBtn onClick={() => plan.allow('adding products') && setShowAdd(true)} disabled={!catalogReady} title={waitTitle} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={15} aria-hidden='true' /> Add product</TealBtn>}
+      </>} />
 
       <CatalogStatusBanner catalog={catalogState} />
 
@@ -699,6 +720,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
                           {[generic, p.shelf_label ? 'Shelf ' + p.shelf_label : null].filter(Boolean).join(' · ')}
                         </div>
                       )}
+                      {p.barcode && <div style={{ fontSize: '11px', color: gray600, marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>SKU {p.barcode}</div>}
                     </div>
                   </div>
                 )
@@ -731,6 +753,8 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
                   <div style={{ whiteSpace: 'nowrap' }}>
                     <div style={{ fontSize: '13px', color: gray500 }}>{p.cost_price ? fmt(p.cost_price) : 'Not set'}</div>
                     {markup !== null && <div style={{ fontSize: '11.5px', fontWeight: '700', marginTop: 2, color: markup < 0 ? danger : success }}>{formatPct(markup)} markup</div>}
+                    {/* Value at cost of the units that can be sold (the summary's rule: no expired, held or negative stock). */}
+                    {p.cost_price > 0 && availableQuantity(p) > 0 && <div style={{ fontSize: '11.5px', color: gray600, marginTop: 2 }}>Value {fmt(Math.round(availableQuantity(p) * p.cost_price * 100) / 100)}</div>}
                   </div>
                 )
               },
@@ -746,6 +770,9 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                     <span style={{ fontSize: '14px', fontWeight: '900', color: out ? danger : low ? warning : navy }}>{service ? '∞' : p.stock}</span>
                     {service ? <Pill label='Service' type='blue' /> : out ? <Pill label='Out of Stock' type='red' /> : low ? <Pill label='Low Stock' type='amber' /> : <Pill label='In Stock' type='green' />}
+                    {!service && unavailableReason(p) === 'quarantined' && <Pill label='On hold' type='gray' />}
+                    {!service && <span style={{ fontSize: '11px', color: gray600, whiteSpace: 'nowrap' }}>Reorder at {reorderLevelOf(p)}</span>}
+                    {p.updated_at && <span style={{ fontSize: '11px', color: gray500, whiteSpace: 'nowrap' }} title={'Last updated ' + String(p.updated_at)}>Updated {shortDay(p.updated_at)}</span>}
                   </div>
                 )
               },
@@ -762,18 +789,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
             {
               key: 'expiry_date', label: 'Expiry', sortable: true,
               sortValue: p => p.expiry_date || '',
-              render: p => {
-                const days = (() => {
-                  if (!p.expiry_date) return null
-                  const d = new Date(p.expiry_date)
-                  const now = new Date()
-                  return Math.ceil((d - now) / (1000 * 60 * 60 * 24))
-                })()
-                if (!p.expiry_date) return <span style={{ color: gray500 }}>Not set</span>
-                if (days < 0) return <span style={{ color: danger, fontWeight: '700' }}>EXPIRED</span>
-                if (days <= 60) return <span style={{ color: warning, fontWeight: '700' }}>{days} days left</span>
-                return <span style={{ color: navy, fontWeight: '700' }}>Exp {new Date(p.expiry_date).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' })}</span>
-              },
+              render: p => <ExpiryText p={p} />,
             },
           ]}
           rowStyle={p => {
@@ -782,14 +798,8 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
             const out = cat !== 'Services' && p.stock <= 0
             return { background: out ? dangerBg : low ? warningBg : 'white' }
           }}
-          actions={p => (
-            <div style={{ display: 'flex', gap: '5px', flexWrap: 'nowrap' }}>
-              {perms?.canEditStock && (p.cat || p.category || '') !== 'Services' && <button onClick={() => setShowRestock(p)} style={{ padding: '5px 10px', borderRadius: theme.radius.sm, border: 'none', background: tealDeep, color: 'white', fontWeight: '700', fontSize: '11px', cursor: 'pointer' }}>+ Stock</button>}
-              {(p.cat || p.category || '') !== 'Services' && <GhostBtn onClick={() => setHistoryItem(p)} aria-label={'Movement history of ' + p.name}>History</GhostBtn>}
-              <GhostBtn onClick={() => setEditItem(p)}>Edit</GhostBtn>
-              {perms?.canDelete && <RedBtn onClick={() => askDelete(p)} aria-label={'Delete ' + p.name}>Delete</RedBtn>}
-            </div>
-          )}
+          actions={p => rowActions(p)}
+          mobileCard={p => <InventoryRowCard p={p} canSelect={canSelect} selected={selected.has(p.id)} onToggle={() => toggleSelected(p.id)} canSeeCost={canSeeCost} actions={rowActions(p, true)} />}
         />
         </>
       )}
@@ -974,6 +984,62 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
 // barcode, then the most stock (the rule the cleanup has always used, shown in
 // the dialog so the owner sees it before merging). Its id also identifies the
 // group for the ticks.
+// "12 Dec 2026": the business day of a stored time (lib/businessDay.js), formatted as a calendar date.
+function shortDay(value, today = businessDate()) {
+  const d = businessDateOf(value)
+  if (!d) return ''
+  // The year only when it is not this business year: "6 Dec" keeps the Stock column narrow, "6 Dec 2025" stays unambiguous.
+  const year = d.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }
+  return new Date(d + 'T00:00:00Z').toLocaleDateString('en-NG', { day: 'numeric', month: 'short', ...year, timeZone: 'UTC' })
+}
+
+// A product's expiry in words: Not set, EXPIRED, "N days left" (60 days or fewer) or "Exp Mon YYYY".
+function ExpiryText({ p }) {
+  if (!p.expiry_date) return <span style={{ color: gray500 }}>Not set</span>
+  const days = Math.ceil((new Date(p.expiry_date) - new Date()) / (1000 * 60 * 60 * 24))
+  if (days < 0) return <span style={{ color: danger, fontWeight: '700' }}>EXPIRED</span>
+  if (days <= 60) return <span style={{ color: theme.amberText, fontWeight: '700' }}>{days} days left</span>
+  return <span style={{ color: navy, fontWeight: '700' }}>Exp {new Date(p.expiry_date).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' })}</span>
+}
+
+// One product on a phone: name, category and SKU; stock with its status in words; prices, reorder level and expiry;
+// then the same actions as the table row. Selection keeps its checkbox.
+function InventoryRowCard({ p, canSelect, selected, onToggle, canSeeCost, actions }) {
+  const cat = p.cat || p.category || ''
+  const service = cat === 'Services'
+  const low = isLowStock(p)
+  const out = !service && p.stock <= 0
+  const [label, type] = service ? ['Service', 'blue'] : out ? ['Out of Stock', 'red'] : low ? ['Low Stock', 'amber'] : ['In Stock', 'green']
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+        {canSelect && (
+          <input type='checkbox' checked={selected} onChange={onToggle} onClick={e => e.stopPropagation()} aria-label={'Select ' + p.name}
+            style={{ width: 20, height: 20, marginTop: 2, cursor: 'pointer', accentColor: tealDeep, flexShrink: 0 }} />
+        )}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 700, fontSize: 13.5, color: navy, overflowWrap: 'anywhere' }}>{p.name}</div>
+          <div style={{ fontSize: 11.5, color: gray600, marginTop: 2 }}>
+            {[cat, p.barcode ? 'SKU ' + p.barcode : null, p.shelf_label ? 'Shelf ' + p.shelf_label : null].filter(Boolean).join(' · ')}
+          </div>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
+          <span style={{ fontSize: 16, fontWeight: 900, color: out ? danger : low ? warning : navy }}>{service ? '∞' : p.stock}</span>
+          <Pill label={label} type={type} />
+        </div>
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: 12, color: gray600 }}>
+        <span>Price <strong style={{ color: navy }}>{retailPrice(p) != null ? fmt(p.price) : 'Not set'}</strong></span>
+        {wholesalePrice(p) != null && <span>Wholesale <strong style={{ color: navy }}>{fmt(p.wholesale_price)}</strong></span>}
+        {canSeeCost && <span>Cost <strong style={{ color: navy }}>{p.cost_price ? fmt(p.cost_price) : 'Not set'}</strong></span>}
+        {!service && <span>Reorder at {reorderLevelOf(p)}</span>}
+        {!service && <span>Expiry <ExpiryText p={p} /></span>}
+      </div>
+      {actions}
+    </div>
+  )
+}
+
 function keeperOf(group) {
   return [...group].sort((a, b) => {
     const aScore = (a.cost_price > 0 ? 2 : 0) + (a.barcode ? 1 : 0)

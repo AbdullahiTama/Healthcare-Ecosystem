@@ -230,6 +230,16 @@ function BusinessDashboardContent() {
   const online = useOnlineStatus()
 
   const pageProps = { brand, products, setProducts, catalog, role, perms, showToast, loadProducts, staffName: staffUser?.full_name || '' }
+  // One page holder for every module: the route's TopBar (the page's h1) and one content wrapper with the shared page
+  // padding, so every module — Website, HR and Attendance included — starts at the same edge under the header. A
+  // function returning elements, not a component defined here, so a re-render never remounts the module.
+  const pagePadding = isMobile ? theme.layout.pagePadding.mobile : theme.layout.pagePadding.desktop
+  const modulePage = (title, element) => (
+    <>
+      <TopBar title={title} brand={brand} role={role} />
+      <div style={{ padding: pagePadding }}>{element}</div>
+    </>
+  )
 
   return (
     <PlanStatusProvider brand={brand}>
@@ -292,27 +302,27 @@ function BusinessDashboardContent() {
               {/* The till's Sales & Accounts report, opened from the POS search bar. Same
                   permission as the POS itself, so it exists for every business type that sells. */}
               <Route path='pos/report' element={bareGuard('pos', <SalesReport {...pageProps} />)} />
-              <Route path='inventory' element={guard('inventory', <><TopBar title='Stock Management' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><StockManagement {...pageProps} /></div></>)} />
-              <Route path='clients' element={guard('clients', <><TopBar title={brand?.business_type === 'hospital' ? 'Patients' : 'Clients'} brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Clients {...pageProps} /></div></>)} />
-              <Route path='appointments' element={guard('appointments', <><TopBar title='Appointments' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Appointments {...pageProps} /></div></>)} />
+              <Route path='inventory' element={guard('inventory', modulePage('Stock Management', <StockManagement {...pageProps} />))} />
+              <Route path='clients' element={guard('clients', modulePage(brand?.business_type === 'hospital' ? 'Patients' : 'Clients', <Clients {...pageProps} />))} />
+              <Route path='appointments' element={guard('appointments', modulePage('Appointments', <Appointments {...pageProps} />))} />
               {/* Pharmacies: Clinical Care, with its sections under consultation/<section>. Other verticals keep Consultations. */}
               {bType === 'pharmacy' ? (
                 <>
                   <Route path='consultation' element={guard('consultation', <ClinicalCare {...pageProps} staffId={staffUser?.id || null} />)} />
-                  <Route path='consultation/:section' element={guard('consultation', <><TopBar title='Clinical Care' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><ClinicalCare {...pageProps} staffId={staffUser?.id || null} /></div></>)} />
+                  <Route path='consultation/:section' element={guard('consultation', modulePage('Clinical Care', <ClinicalCare {...pageProps} staffId={staffUser?.id || null} />))} />
                 </>
               ) : (
-                <Route path='consultation' element={guard('consultation', <><TopBar title='Consultations' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Consultation {...pageProps} /></div></>)} />
+                <Route path='consultation' element={guard('consultation', modulePage('Consultations', <Consultation {...pageProps} />))} />
               )}
-              <Route path='expenses' element={guard('expenses', <><TopBar title='Expenses' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Expenses {...pageProps} /></div></>)} />
-              <Route path='debts' element={guard('debts', <><TopBar title='Debts' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Debts {...pageProps} /></div></>)} />
-              <Route path='wallet' element={guard('wallet', <><TopBar title='Wallet' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Wallet {...pageProps} /></div></>)} />
-              <Route path='purchases' element={guard('purchases', <><TopBar title='Purchases' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Purchases {...pageProps} /></div></>)} />
-              <Route path='demand' element={guard('demand', <><TopBar title='Demand' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Demand {...pageProps} /></div></>)} />
-              <Route path='staff' element={guard('staff', <><TopBar title='Staff' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Staff {...pageProps} /></div></>)} />
-              <Route path='hr' element={guard('hr', <><TopBar title='Human Resources' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><HR {...pageProps} /></div></>)} />
-              <Route path='attendance' element={guard('attendance', <><TopBar title='Attendance' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Attendance {...pageProps} /></div></>)} />
-              <Route path='my-hr' element={guard('my-hr', <><TopBar title='My HR' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><MyHR {...pageProps} /></div></>)} />
+              <Route path='expenses' element={guard('expenses', modulePage('Expenses', <Expenses {...pageProps} />))} />
+              <Route path='debts' element={guard('debts', modulePage('Debts', <Debts {...pageProps} />))} />
+              <Route path='wallet' element={guard('wallet', modulePage('Wallet', <Wallet {...pageProps} />))} />
+              <Route path='purchases' element={guard('purchases', modulePage('Purchases', <Purchases {...pageProps} />))} />
+              <Route path='demand' element={guard('demand', modulePage('Demand', <Demand {...pageProps} />))} />
+              <Route path='staff' element={guard('staff', modulePage('Staff', <Staff {...pageProps} />))} />
+              <Route path='hr' element={guard('hr', modulePage('Human Resources', <HR {...pageProps} />))} />
+              <Route path='attendance' element={guard('attendance', modulePage('Attendance', <Attendance {...pageProps} />))} />
+              <Route path='my-hr' element={guard('my-hr', modulePage('My HR', <MyHR {...pageProps} />))} />
               <Route path='reports' element={reportHubGuard(<ReportsHub {...pageProps} role={role} customRoles={customRoles} />)} />
               <Route path='reports/:tab' element={reportHubGuard(<ReportsHub {...pageProps} role={role} customRoles={customRoles} />)} />
               {/* Back-compat: the legacy /dashboard/adr-reports list now lives at
@@ -320,19 +330,19 @@ function BusinessDashboardContent() {
                   pages keep their own URL below. */}
               <Route path='adr-reports' element={guard('adr-reports', <Navigate to='/dashboard/reports/adr' replace />)} />
               <Route path='adr-reports/:reportId/detail' element={bareGuard('adr-reports', <AdrReportPageRoute />)} />
-              <Route path='reports/pv-tracker' element={guard('pv-tracker', <><TopBar title='PV Tracker' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><PvTracker {...pageProps} /></div></>)} />
-              <Route path='reports/pv-tracker/:reportId' element={guard('pv-tracker', <><TopBar title='PV Case' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><PvCaseRoute {...pageProps} /></div></>)} />
+              <Route path='reports/pv-tracker' element={guard('pv-tracker', modulePage('PV Tracker', <PvTracker {...pageProps} />))} />
+              <Route path='reports/pv-tracker/:reportId' element={guard('pv-tracker', modulePage('PV Case', <PvCaseRoute {...pageProps} />))} />
               {/* Help & Support: no module guard; the support RPCs scope every ticket to this business. */}
-              <Route path='support' element={<><TopBar title='Help & Support' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><CustomerSupport businessId={brand?.id} /></div></>} />
-              <Route path='settings' element={guard('settings', <><TopBar title='Settings' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Settings {...pageProps} /></div></>)} />
-              <Route path='carefind' element={guard('carefind', <><TopBar title='CareFind Profile' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><CareFind {...pageProps} /></div></>)} />
-              <Route path='locations' element={guard('locations', <><TopBar title='Locations' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Locations {...pageProps} /></div></>)} />
-              <Route path='mastercatalog' element={guard('mastercatalog', <><TopBar title='Master Catalog' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><MasterCatalog {...pageProps} /></div></>)} />
-              <Route path='transfers' element={guard('transfers', <><TopBar title='Stock Transfers' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><StockTransfers {...pageProps} /></div></>)} />
-              <Route path='ecommerce' element={guard('ecommerce', <><TopBar title='Online Store' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Ecommerce {...pageProps} /></div></>)} />
+              <Route path='support' element={modulePage('Help & Support', <CustomerSupport businessId={brand?.id} />)} />
+              <Route path='settings' element={guard('settings', modulePage('Settings', <Settings {...pageProps} />))} />
+              <Route path='carefind' element={guard('carefind', modulePage('CareFind Profile', <CareFind {...pageProps} />))} />
+              <Route path='locations' element={guard('locations', modulePage('Locations', <Locations {...pageProps} />))} />
+              <Route path='mastercatalog' element={guard('mastercatalog', modulePage('Master Catalog', <MasterCatalog {...pageProps} />))} />
+              <Route path='transfers' element={guard('transfers', modulePage('Stock Transfers', <StockTransfers {...pageProps} />))} />
+              <Route path='ecommerce' element={guard('ecommerce', modulePage('Online Store', <Ecommerce {...pageProps} />))} />
               {/* a shop order opened from a notification: the same page, with that order's drawer open */}
-              <Route path='ecommerce/orders/:orderId' element={guard('ecommerce', <><TopBar title='Online Store' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Ecommerce {...pageProps} /></div></>)} />
-              <Route path='website' element={guard('website', <><TopBar title='Business Website' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Website {...pageProps} /></div></>)} />
+              <Route path='ecommerce/orders/:orderId' element={guard('ecommerce', modulePage('Online Store', <Ecommerce {...pageProps} />))} />
+              <Route path='website' element={guard('website', modulePage('Business Website', <Website {...pageProps} />))} />
               <Route path='warehouses' element={bareGuard('warehouses', <Warehouses {...pageProps} />)} />
               <Route path='territories' element={bareGuard('territories', <Territories {...pageProps} />)} />
               <Route path='messages' element={bareGuard('messages', <Messages {...pageProps} />)} />
@@ -341,34 +351,34 @@ function BusinessDashboardContent() {
               <Route path='activity' element={bareGuard('activity', <LiveActivity {...pageProps} />)} />
               {/* Field team: managing the field team. Each is guarded by its access-ruled module (lib/permissions.js). */}
               <Route path='field-team/reports' element={bareGuard('field-reports', <LiveActivity {...pageProps} mode='team' />)} />
-              <Route path='field-team/map' element={guard('field-map', <><TopBar title='Team map' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><TeamMapPage brand={brand} customRoles={customRoles} /></div></>)} />
-              <Route path='field-team/customers' element={guard('field-customers', <><TopBar title='Customers' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><CustomersPage brand={brand} /></div></>)} />
-              <Route path='field-team/checkins' element={guard('field-checkins', <><TopBar title='Team check-ins' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><TeamLocations businessId={brand?.id} /></div></>)} />
+              <Route path='field-team/map' element={guard('field-map', modulePage('Team map', <TeamMapPage brand={brand} customRoles={customRoles} />))} />
+              <Route path='field-team/customers' element={guard('field-customers', modulePage('Customers', <CustomersPage brand={brand} />))} />
+              <Route path='field-team/checkins' element={guard('field-checkins', modulePage('Team check-ins', <TeamLocations businessId={brand?.id} />))} />
               <Route path='field-team/approvals' element={bareGuard('field-approvals', <Orders {...pageProps} view='approvals' />)} />
-              <Route path='field-team/places' element={guard('field-places', <><TopBar title='Places to confirm' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><PlacesToConfirm businessId={brand?.id} /></div></>)} />
-              <Route path='field-team/fields' element={guard('field-fields', <><TopBar title='Report fields' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><ReportFieldsSetup businessId={brand?.id} /></div></>)} />
+              <Route path='field-team/places' element={guard('field-places', modulePage('Places to confirm', <PlacesToConfirm businessId={brand?.id} />))} />
+              <Route path='field-team/fields' element={guard('field-fields', modulePage('Report fields', <ReportFieldsSetup businessId={brand?.id} />))} />
               <Route path='discovery' element={bareGuard('discovery', <FacilityDiscovery {...pageProps} />)} />
               {/* Importer / manufacturer operating models (lib/permissions.js decides who reaches each). */}
-              <Route path='representatives' element={guard('representatives', <><TopBar title='Representatives' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Representatives {...pageProps} accountProfile={operating.profile} /></div></>)} />
-              <Route path='company-account' element={guard('company-account', <><TopBar title='My company account' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><MyCompanyAccount repProfile={operating.repProfile} /></div></>)} />
+              <Route path='representatives' element={guard('representatives', modulePage('Representatives', <Representatives {...pageProps} accountProfile={operating.profile} />))} />
+              <Route path='company-account' element={guard('company-account', modulePage('My company account', <MyCompanyAccount repProfile={operating.repProfile} />))} />
               {/* The Business Directory, Business Discovery and Territory Intelligence live only in the platform
                   admin console now; keep old bookmarks from dead-ending. */}
               <Route path='directory' element={<Navigate to='/dashboard' replace />} />
               <Route path='business-discovery' element={<Navigate to='/dashboard/activity' replace />} />
               <Route path='intelligence' element={<Navigate to='/dashboard' replace />} />
-              <Route path='reception' element={guard('reception', <><TopBar title='Reception' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Reception {...pageProps} /></div></>)} />
-              <Route path='triage' element={guard('triage', <><TopBar title='Triage' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Triage {...pageProps} /></div></>)} />
-              <Route path='doctor' element={guard('doctor', <><TopBar title='Doctor Consultation' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Doctor {...pageProps} /></div></>)} />
-              <Route path='rx_inbox' element={guard('rx_inbox', <><TopBar title='Prescription Inbox' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><RxInbox {...pageProps} /></div></>)} />
-              <Route path='lab' element={guard('lab', <><TopBar title='Laboratory' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Lab {...pageProps} /></div></>)} />
-              <Route path='patient-records' element={guard('patient-records', <><TopBar title='Patient Records' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><PatientRecord brand={brand} role={role} modules={hospital.access?.modules ?? (perms?.nav || [])} /></div></>)} />
-              <Route path='care' element={guard('care', <><TopBar title='Care Coordination' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><CareCoordination businessId={brand?.id} modules={hospital.access?.modules ?? (perms?.nav || [])} canConfigure={!!hospital.access?.canConfigure} /></div></>)} />
-              <Route path='inpatient' element={guard('inpatient', <><TopBar title='Wards & Inpatients' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><InpatientWorkspace businessId={brand?.id} brand={brand} modules={hospital.access?.modules || []} isOwner={role === 'Owner'} /></div></>)} />
-              <Route path='procedures' element={guard('procedures', <><TopBar title='Procedures' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><ProceduresWorkspace businessId={brand?.id} modules={hospital.access?.modules || []} /></div></>)} />
-              <Route path='referrals' element={guard('referrals', <><TopBar title='Referrals' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><ReferralsWorkspace businessId={brand?.id} modules={hospital.access?.modules || []} /></div></>)} />
-              <Route path='chronic-care' element={guard('chronic-care', <><TopBar title='Chronic Care' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><ChronicCareWorkspace businessId={brand?.id} modules={hospital.access?.modules || []} /></div></>)} />
-              <Route path='hospital-setup' element={guard('hospital-setup', <><TopBar title='Hospital Setup' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><HospitalSetup brand={brand} /></div></>)} />
-              <Route path='imaging' element={guard('imaging', <><TopBar title='Imaging / Radiology' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Imaging {...pageProps} /></div></>)} />
+              <Route path='reception' element={guard('reception', modulePage('Reception', <Reception {...pageProps} />))} />
+              <Route path='triage' element={guard('triage', modulePage('Triage', <Triage {...pageProps} />))} />
+              <Route path='doctor' element={guard('doctor', modulePage('Doctor Consultation', <Doctor {...pageProps} />))} />
+              <Route path='rx_inbox' element={guard('rx_inbox', modulePage('Prescription Inbox', <RxInbox {...pageProps} />))} />
+              <Route path='lab' element={guard('lab', modulePage('Laboratory', <Lab {...pageProps} />))} />
+              <Route path='patient-records' element={guard('patient-records', modulePage('Patient Records', <PatientRecord brand={brand} role={role} modules={hospital.access?.modules ?? (perms?.nav || [])} />))} />
+              <Route path='care' element={guard('care', modulePage('Care Coordination', <CareCoordination businessId={brand?.id} modules={hospital.access?.modules ?? (perms?.nav || [])} canConfigure={!!hospital.access?.canConfigure} />))} />
+              <Route path='inpatient' element={guard('inpatient', modulePage('Wards & Inpatients', <InpatientWorkspace businessId={brand?.id} brand={brand} modules={hospital.access?.modules || []} isOwner={role === 'Owner'} />))} />
+              <Route path='procedures' element={guard('procedures', modulePage('Procedures', <ProceduresWorkspace businessId={brand?.id} modules={hospital.access?.modules || []} />))} />
+              <Route path='referrals' element={guard('referrals', modulePage('Referrals', <ReferralsWorkspace businessId={brand?.id} modules={hospital.access?.modules || []} />))} />
+              <Route path='chronic-care' element={guard('chronic-care', modulePage('Chronic Care', <ChronicCareWorkspace businessId={brand?.id} modules={hospital.access?.modules || []} />))} />
+              <Route path='hospital-setup' element={guard('hospital-setup', modulePage('Hospital Setup', <HospitalSetup brand={brand} />))} />
+              <Route path='imaging' element={guard('imaging', modulePage('Imaging / Radiology', <Imaging {...pageProps} />))} />
               <Route path='*' element={<Navigate to={'/dashboard/' + landing} replace />} />
             </Routes>
             )}

@@ -2,11 +2,11 @@ import { ArrowLeft } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Button, Input, Select } from '@care-ecosystem/design-system/components/ui'
 export { useToast } from '../../hooks/useToast'
-export { Button, Card, Pill, Badge, StatusBadge, Avatar, Loading, Skeleton, CardSkeleton, Empty, ErrorState, Input, Select, Textarea, Toggle, Label, HelperText, ErrorMessage, Modal, ConfirmDialog, Toast, DataTable, StatCard } from '@care-ecosystem/design-system/components/ui'
+export { Button, Card, Pill, Badge, StatusBadge, Avatar, Loading, Skeleton, CardSkeleton, Empty, ErrorState, Input, Select, Textarea, Toggle, Label, HelperText, ErrorMessage, Modal, ConfirmDialog, Toast, DataTable, StatCard, Tabs, TabPanel, ActionMenu } from '@care-ecosystem/design-system/components/ui'
 // Dashboard primitives (docs/design/DASHBOARD_FOUNDATION.md) — shared shell,
 // metric grid, section/chart cards, charts, activity list, filters and account
 // menu used by Business Dashboard and Admin Dashboard alike.
-export { DashboardShell, PageHeader, MetricGrid, SectionCard, ChartCard, Sparkline, BarList, ActivityList, SearchBar, FilterBar, QuickAction, UserMenu } from '@care-ecosystem/design-system/components/ui'
+export { DashboardShell, PageHeader, MetricGrid, SectionCard, ChartCard, Sparkline, TrendChart, ChangeIndicator, BarList, ActivityList, SearchBar, FilterBar, QuickAction, UserMenu } from '@care-ecosystem/design-system/components/ui'
 // A filter choice you can type into (long product / customer / staff lists).
 export { default as SearchSelect } from './SearchSelect.jsx'
 
@@ -73,26 +73,36 @@ export const GhostBtn = (props) => <Button variant="ghost" size="sm" {...props} 
 export const RedBtn = (props) => <Button variant="danger" size="sm" {...props} />
 
 // ── SECTION HEAD ─────────────────────────────────────────────────────────────
+// The page intro every module opens with, under the route's TopBar: title,
+// one line of explanation, and the page's actions on the right. The title is an
+// h2 — the TopBar holds the page's h1 — set in the page-title type role so the
+// intro still reads as the page's heading. Spacing comes from theme.layout, so
+// every module puts its content the same distance below the intro.
 // `extraBtn`: an optional secondary button rendered beside the primary one
-// (e.g. "Export CSV") — { label, icon, onClick }. `extraBtns` renders a whole
-// row of them with the same style, for pages that offer several secondary
-// actions (Clients: Export CSV + Upload CSV).
-export function SectionHead({ title, sub, btn, onBtn, extraBtn, extraBtns }) {
+// (e.g. "Export CSV") — { label, icon, onClick, disabled, title }. `extraBtns`
+// renders a whole row of them, for pages that offer several secondary actions
+// (Clients: Export CSV + Upload CSV). `actions` takes any other node (a status
+// pill, a save button with its own state) for pages that need more than buttons.
+export function SectionHead({ title, sub, btn, onBtn, extraBtn, extraBtns, actions }) {
   const secondaries = extraBtns || (extraBtn ? [extraBtn] : [])
+  const { h1, body } = theme.type
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: theme.space[10], flexWrap: 'wrap', gap: theme.space[6] }}>
-      <div>
-        <div style={{ fontSize: theme.type.h1.size, fontWeight: theme.type.h1.weight, color: theme.textDark }}>{title}</div>
-        {sub && <div style={{ fontSize: theme.type.body.size, color: theme.textLight, marginTop: 3 }}>{sub}</div>}
+    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: theme.layout.sectionGap, flexWrap: 'wrap', gap: theme.space[6] }}>
+      <div style={{ minWidth: 0 }}>
+        <h2 style={{ margin: 0, fontSize: h1.size, fontWeight: h1.weight, lineHeight: h1.lineHeight, letterSpacing: h1.letterSpacing, color: theme.textDark }}>{title}</h2>
+        {sub && <p style={{ margin: `${theme.space[2]}px 0 0`, fontSize: body.size, fontWeight: body.weight, lineHeight: body.lineHeight, color: theme.textLight }}>{sub}</p>}
       </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {secondaries.map((b) => (
-          <button key={b.label} type='button' onClick={b.onClick} disabled={b.disabled} title={b.title} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 16px', borderRadius: theme.radius.md, border: `1px solid ${theme.border}`, background: 'white', color: theme.textDark, fontWeight: 700, fontSize: 13, cursor: b.disabled ? 'not-allowed' : 'pointer', opacity: b.disabled ? 0.6 : 1 }}>
-            {b.icon} {b.label}
-          </button>
-        ))}
-        {btn && <TealBtn onClick={onBtn}>{btn}</TealBtn>}
-      </div>
+      {(secondaries.length > 0 || btn || actions) && (
+        <div style={{ display: 'flex', gap: theme.layout.toolbarGap, flexWrap: 'wrap', alignItems: 'center' }}>
+          {secondaries.map((b) => (
+            <Button key={b.label} variant='ghost' size='md' onClick={b.onClick} disabled={b.disabled} title={b.title} leftIcon={b.icon}>
+              {b.label}
+            </Button>
+          ))}
+          {actions}
+          {btn && <TealBtn onClick={onBtn}>{btn}</TealBtn>}
+        </div>
+      )}
     </div>
   )
 }

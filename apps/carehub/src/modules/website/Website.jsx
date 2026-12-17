@@ -1,38 +1,47 @@
-// Business website builder (Part B). Choose a template, brand it, write the content, preview the draft with the
-// products published to the website, then publish. The public site is served by CareFind at /site/<address> (and a
+// Business website builder (Part B). Choose a template from the gallery, brand it, write the content, preview the
+// draft with the products published to the website, then publish. The public site is served by CareFind at /site/<address> (and a
 // subdomain or verified custom domain where configured) from the published snapshot only.
 //
 // Security: every write is a SECURITY DEFINER RPC that checks website_can_manage (Owner or canManageWebsite) on the
 // server; the route guard and the hidden buttons are conveniences. Publishing takes the revision being previewed,
 // so a teammate's later save can never be published unseen. Products come from the central catalogue by their
 // publication settings (Online Store), never from a second product list.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+//
+// Templates (shared-website designs.js) are applied through the same save_website_draft call as the Save button: the
+// server checks the permission, the business, the template key and the revision. Applying never touches the web
+// address, domain, publishing status, search description, contact details, hours, enquiry settings or the business's
+// own text; the draft as it was just before is kept on this device so it can be restored.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Globe, ExternalLink, Copy } from 'lucide-react'
+import { Globe, ExternalLink, Copy, LayoutTemplate, RotateCcw } from 'lucide-react'
 import {
-  DEFAULT_COLORS, SECTION_LABELS, TEMPLATE_SECTIONS, WebsiteRenderer, normalizeContent, publishProblems, starterContent, suggestTemplate,
+  SECTION_LABELS, TEMPLATE_SECTIONS, applyDesign, categoryLabel, getDesign, normalizeContent, publishProblems, starterContent, suggestTemplate,
 } from '@care-ecosystem/shared-website'
 import { theme } from '../../styles/theme'
-import { Card, ConfirmDialog, Empty, ErrorState, GhostBtn, Inp, Loading, Pill, Sel, TealBtn, Textarea, Toggle } from '../../components/ui'
+import {
+  Button, Card, ConfirmDialog, Empty, ErrorState, GhostBtn, Inp, Loading, Pill, SectionHead, Sel, TabPanel, Tabs, TealBtn, Textarea, Toggle,
+} from '../../components/ui'
 import { createWebsiteRepository } from './repositories/websiteRepository'
 import { createEcommerceRepository } from '../ecommerce/repositories'
 import {
-  DOMAIN_STATUS_LABELS, HISTORY_LABELS, domainProblem, historyDetail, previewCatalogue, publicSiteUrl, slugFromName, slugProblem,
-  subdomainUrl, websiteErrorMessage, websiteStatus,
+  DOMAIN_STATUS_LABELS, HISTORY_LABELS, domainProblem, forgetPreviousDesign, historyDetail, previewCatalogue, previousDesign, publicSiteUrl,
+  rememberPreviousDesign, slugFromName, slugProblem, subdomainUrl, websiteErrorMessage, websiteStatus,
 } from './services/websiteService'
 import { FieldGroup, HoursEditor, ImageField, ItemsEditor, TagsEditor } from './components/EditorFields'
 import EnquiriesInbox from './components/EnquiriesInbox'
+import TemplateGallery from './components/TemplateGallery'
+import SitePreview from './components/SitePreview'
 
-const { gray600, gray500, border, tealDeep, danger, warning } = theme
+const { gray600, gray500, border, danger, warning } = theme
 
-const TABS = [['design', 'Design'], ['content', 'Content'], ['products', 'Products'], ['preview', 'Preview'], ['enquiries', 'Enquiries'], ['publish', 'Publish']]
+const TABS = [['templates', 'Templates'], ['design', 'Design'], ['content', 'Content'], ['products', 'Products'], ['preview', 'Preview'], ['enquiries', 'Enquiries'], ['publish', 'Publish']]
 
 export default function Website({ brand, role, perms, products = [], showToast }) {
   const canManage = role === 'Owner' || !!perms?.canManageWebsite
   const repo = useMemo(() => createWebsiteRepository(), [])
   const ecommerce = useMemo(() => createEcommerceRepository(), [])
   const [params, setParams] = useSearchParams()
-  const tab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'design'
+  const requestedTab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : null
   const setTab = (k) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', k); return n }, { replace: true })
 
   const [state, setState] = useState({ status: 'loading', error: '' })
@@ -48,6 +57,11 @@ export default function Website({ brand, role, perms, products = [], showToast }
   const [approved, setApproved] = useState(false)
   const [previewQuery, setPreviewQuery] = useState({ search: '', category: '' })
   const [device, setDevice] = useState('desktop')
+  const [previous, setPrevious] = useState(null)
+  const [confirmRestore, setConfirmRestore] = useState(false)
+  // The draft revision this page last loaded or saved. A ref, because Undo runs from a toast created before the
+  // apply's own save finished: it must send the newest revision, not the one its render saw.
+  const revision = useRef(null)
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
   const [unpublishReason, setUnpublishReason] = useState('')
   const [domain, setDomain] = useState('')
@@ -64,9 +78,11 @@ export default function Website({ brand, role, perms, products = [], showToast }
       if (site?.unavailable) { setState({ status: 'unavailable', error: '' }); return }
       setTemplates(tpl)
       setWebsite(site)
+      revision.current = site?.draft_revision ?? null
       setPublished(pub)
       setApproved(app?.status === 'Approved')
       setDomain(site?.custom_domain || '')
+      setPrevious(previousDesign(businessId))
       if (site) {
         setForm({ template: site.template, slug: site.slug, content: normalizeContent(site.draft, site.template) })
         setHistory(await repo.getHistory(site.id))
@@ -94,14 +110,20 @@ export default function Website({ brand, role, perms, products = [], showToast }
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
+  const intro = (actions) => (
+    <SectionHead title='Business website' sub='Your own site with your products, opening hours and contact details. Orders and payments run through CareFind.' actions={actions} />
+  )
   if (!canManage) {
-    return <Card><Empty title='No access to the website builder' description='Ask the business owner for the "Manage website" permission.' /></Card>
+    return <div>{intro()}<Card><Empty title='No access to the website builder' description='Ask the business owner for the "Manage website" permission.' /></Card></div>
   }
-  if (state.status === 'loading' || (state.status === 'ready' && !form)) return <Loading text='Loading your website…' />
+  if (state.status === 'loading' || (state.status === 'ready' && !form)) return <div>{intro()}<Loading text='Loading your website…' /></div>
   if (state.status === 'unavailable') {
-    return <Card><Empty icon={<Globe size={40} color={gray500} />} title='Website builder is not available yet' description='The database update for business websites has not been applied to this environment.' /></Card>
+    return <div>{intro()}<Card><Empty icon={<Globe size={40} color={gray500} />} title='Website builder is not available yet' description='The database update for business websites has not been applied to this environment.' /></Card></div>
   }
-  if (state.status === 'error') return <ErrorState message={state.error} onRetry={load} />
+  if (state.status === 'error') return <div>{intro()}<ErrorState message={state.error} onRetry={load} /></div>
+
+  // A new website starts in the gallery; an existing one in Design. A link with ?tab= opens that tab.
+  const tab = requestedTab || (website ? 'design' : 'templates')
 
   const content = form.content
   const sections = new Set(TEMPLATE_SECTIONS[form.template] || TEMPLATE_SECTIONS.general)
@@ -121,29 +143,63 @@ export default function Website({ brand, role, perms, products = [], showToast }
     })
     setDirty(true)
   }
-  const chooseTemplate = (key) => {
-    const was = DEFAULT_COLORS[form.template]
-    const branding = content.branding.primaryColor === was?.primaryColor && content.branding.accentColor === was?.accentColor
-      ? { ...content.branding, ...DEFAULT_COLORS[key] } : content.branding
-    update({ template: key, content: { ...content, branding, enquiries: { ...content.enquiries, appointments: key === 'hospital' || content.enquiries.appointments } } })
-  }
   const upload = (kind) => (file) => repo.uploadAsset(businessId, file, kind)
+
+  // Saves a draft (the editor's, a template applied to it, or a restored one) through save_website_draft, with the
+  // revision this page loaded so a teammate's newer save is never overwritten unseen. Throws a plain message.
+  async function persist(template, draft) {
+    const clean = normalizeContent(draft, template)
+    try {
+      const saved = await repo.saveDraft({ businessId, template, slug: form.slug.trim().toLowerCase(), content: clean, baseRevision: revision.current })
+      revision.current = saved.draft_revision ?? revision.current
+      setWebsite((w) => ({ ...(w || {}), ...saved, business_id: businessId, template, draft: clean }))
+      setForm((f) => ({ ...f, template, slug: saved.slug, content: clean }))
+      setDirty(false)
+      if (saved.id) setHistory(await repo.getHistory(saved.id))
+    } catch (e) {
+      const msg = websiteErrorMessage(e)
+      if (/someone else saved/i.test(msg)) setConflict(true)
+      throw new Error(msg)
+    }
+  }
 
   async function save() {
     if (slugError) { setActionError(slugError); setTab('publish'); return }
     setBusy('save'); setActionError(''); setConflict(false)
     try {
-      const clean = normalizeContent(content, form.template)
-      const saved = await repo.saveDraft({ businessId, template: form.template, slug: form.slug.trim().toLowerCase(), content: clean, baseRevision: website?.draft_revision ?? null })
-      setWebsite((w) => ({ ...(w || {}), ...saved, business_id: businessId, draft: clean }))
-      setForm((f) => ({ ...f, slug: saved.slug, content: clean }))
-      setDirty(false)
-      if (saved.id) setHistory(await repo.getHistory(saved.id))
+      await persist(form.template, content)
       showToast?.('Website saved', { type: 'success' })
     } catch (e) {
-      const msg = websiteErrorMessage(e)
-      if (/someone else saved/i.test(msg)) setConflict(true)
-      setActionError(msg)
+      setActionError(e.message)
+    } finally { setBusy('') }
+  }
+
+  // Applies a gallery template to the draft and saves it. The draft as it was is kept on this device only once the
+  // save succeeded, so "Restore" never offers a version that was not replaced.
+  async function applyTemplate(design, { useColors, addSamples }) {
+    if (slugError) throw new Error(`${slugError} Set your web address under Publish first.`)
+    const before = { template: form.template, content: normalizeContent(content, form.template), label: currentDesignLabel }
+    const sections = TEMPLATE_SECTIONS[design.layout] || TEMPLATE_SECTIONS.general
+    const next = applyDesign({ template: form.template, content, design, useColors, addSamples, sections })
+    setActionError(''); setConflict(false)
+    await persist(next.template, next.content)
+    if (rememberPreviousDesign(businessId, before)) setPrevious(previousDesign(businessId))
+    console.info('[website] template applied', { businessId, template: design.id, layout: design.layout })
+    showToast?.(`“${design.name}” applied to your draft. Publish when you are ready.`, { type: 'success', duration: 8000, actionLabel: 'Undo', onAction: () => restorePrevious(before) })
+  }
+
+  async function restorePrevious(snapshot = previous) {
+    if (!snapshot) return
+    setBusy('restore'); setActionError('')
+    try {
+      await persist(snapshot.template, snapshot.content)
+      forgetPreviousDesign(businessId)
+      setPrevious(null)
+      setConfirmRestore(false)
+      showToast?.('Your previous design is back in your draft', { type: 'success' })
+    } catch (e) {
+      setConfirmRestore(false)
+      setActionError(e.message)
     } finally { setBusy('') }
   }
 
@@ -180,51 +236,61 @@ export default function Website({ brand, role, perms, products = [], showToast }
   const catalogue = previewCatalogue({ ...published, products, ...previewQuery, vendorApproved: approved })
   const siteUrl = website?.slug ? publicSiteUrl(website.slug) : ''
   const subUrl = website?.slug ? subdomainUrl(website.slug) : ''
+  const appliedDesign = getDesign(content.design?.preset)
+  const layoutLabel = templates.find((t) => t.key === form.template)?.label || form.template
+  const currentDesignLabel = appliedDesign ? appliedDesign.name : `${layoutLabel} (original look)`
+  const previewBusiness = { name: brand.name, city: brand.city, state: brand.state }
+  const previewCtx = { commerceEnabled: approved, onSearch: (search) => setPreviewQuery((q) => ({ ...q, search })), onCategory: (category) => setPreviewQuery((q) => ({ ...q, category })) }
   const canPublish = !!website && !dirty && problems.length === 0 && !slugError
   const publishBlock = !website ? 'Save your website first.' : dirty ? 'Save your changes before publishing.' : problems[0] || slugError || null
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div>
-            <h1 style={{ margin: 0, fontSize: 20, display: 'flex', alignItems: 'center', gap: 8 }}><Globe size={20} aria-hidden color={tealDeep} /> Business website</h1>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: gray600 }}>Your own site with your products, opening hours and contact details. Orders and payments run through CareFind.</p>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <Pill label={status.label} type={status.tone} />
-            {dirty && <span role='status' style={{ fontSize: 12, color: warning }}>Unsaved changes</span>}
-            <TealBtn type='button' onClick={save} disabled={busy === 'save' || !dirty && !!website}>{busy === 'save' ? 'Saving…' : website ? 'Save changes' : 'Create website'}</TealBtn>
-          </div>
+    <div>
+      {intro(
+        <>
+          <Pill label={status.label} type={status.tone} />
+          {dirty && <span role='status' style={{ fontSize: theme.type.bodySm.size, fontWeight: 600, color: theme.amberText }}>Unsaved changes</span>}
+          <TealBtn type='button' onClick={save} disabled={busy === 'save' || !dirty && !!website}>{busy === 'save' ? 'Saving…' : website ? 'Save changes' : 'Create website'}</TealBtn>
+        </>,
+      )}
+      {actionError && (
+        <div role='alert' style={{ marginBottom: theme.layout.stackGap, padding: theme.space[6], borderRadius: theme.radius.md, background: theme.dangerBg, color: danger, fontSize: theme.type.body.size }}>
+          {actionError}
+          {conflict && <> <GhostBtn type='button' onClick={load}>Reload the latest version</GhostBtn> <span style={{ color: gray600 }}>(your unsaved edits will be lost)</span></>}
         </div>
-        {actionError && (
-          <div role='alert' style={{ marginTop: 12, padding: 12, borderRadius: 10, background: theme.dangerBg, color: danger, fontSize: 13 }}>
-            {actionError}
-            {conflict && <> <GhostBtn type='button' onClick={load}>Reload the latest version</GhostBtn> <span style={{ color: gray600 }}>(your unsaved edits will be lost)</span></>}
+      )}
+      <Tabs label='Website builder' idPrefix='website' tabs={TABS.map(([key, label]) => ({ key, label }))} value={tab} onChange={setTab} />
+
+      <TabPanel id={tab} idPrefix='website'>
+        {tab === 'templates' && (
+          <div style={{ display: 'grid', gap: theme.layout.stackGap }}>
+            <Card style={{ display: 'flex', gap: theme.space[8], alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: theme.layout.panelPadding.default }}>
+              <div style={{ display: 'flex', gap: theme.space[6], alignItems: 'center', minWidth: 0 }}>
+                <LayoutTemplate size={22} aria-hidden='true' color={theme.tealDeep} style={{ flex: 'none' }} />
+                <div>
+                  <h3 style={{ margin: 0, fontSize: theme.type.h3.size, fontWeight: theme.type.h3.weight, color: theme.textDark }}>Your template: {currentDesignLabel}</h3>
+                  <p style={{ margin: `${theme.space[1]}px 0 0`, fontSize: theme.type.bodySm.size, color: gray600 }}>
+                    {appliedDesign ? `${categoryLabel(appliedDesign.category)} · applied to your draft.` : 'Choose a template below to change the look. Your content is kept.'} Your public site changes only when you publish.
+                  </p>
+                </div>
+              </div>
+              {previous && (
+                <Button variant='ghost' size='sm' leftIcon={<RotateCcw size={15} aria-hidden='true' />} onClick={() => setConfirmRestore(true)} disabled={busy === 'restore'}>
+                  Restore previous design
+                </Button>
+              )}
+            </Card>
+            <TemplateGallery businessType={brand.business_type} template={form.template} content={content} business={previewBusiness}
+              catalogue={catalogue} ctx={previewCtx} dirty={dirty} onApply={applyTemplate} />
           </div>
         )}
-        <div role='tablist' aria-label='Website builder' style={{ display: 'flex', gap: 4, marginTop: 14, overflowX: 'auto', borderBottom: `1px solid ${border}` }}>
-          {TABS.map(([k, label]) => (
-            <button key={k} role='tab' id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} type='button' onClick={() => setTab(k)}
-              style={{ flex: 'none', padding: '10px 14px', border: 0, background: 'none', cursor: 'pointer', fontWeight: tab === k ? 700 : 500, color: tab === k ? tealDeep : gray600, borderBottom: `2px solid ${tab === k ? tealDeep : 'transparent'}` }}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </Card>
 
-      <div role='tabpanel' id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'design' && (
           <Card>
-            <FieldGroup title='Template' description='Each template has its own layout and sections for your kind of business. You can switch at any time; your content is kept.'>
-              <div role='radiogroup' aria-label='Template' style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
-                {(templates.length ? templates : Object.keys(TEMPLATE_SECTIONS).map((key) => ({ key, label: key }))).map((t) => (
-                  <label key={t.key} style={{ display: 'block', padding: 12, borderRadius: 10, cursor: 'pointer', border: `2px solid ${form.template === t.key ? tealDeep : border}` }}>
-                    <input type='radio' name='website-template' value={t.key} checked={form.template === t.key} onChange={() => chooseTemplate(t.key)} style={{ marginRight: 8 }} />
-                    <strong>{t.label}</strong>
-                    {t.description && <span style={{ display: 'block', fontSize: 12, color: gray600, marginTop: 4 }}>{t.description}</span>}
-                  </label>
-                ))}
+            <FieldGroup title='Template' description='The layout and look of your site. Your content is kept when you change it.'>
+              <div style={{ display: 'flex', gap: theme.space[6], alignItems: 'center', flexWrap: 'wrap' }}>
+                <p style={{ margin: 0, fontSize: theme.type.body.size }}><strong>{currentDesignLabel}</strong></p>
+                <GhostBtn type='button' onClick={() => setTab('templates')}>Browse templates</GhostBtn>
               </div>
             </FieldGroup>
             <FieldGroup title='Brand'>
@@ -331,19 +397,9 @@ export default function Website({ brand, role, perms, products = [], showToast }
 
         {tab === 'preview' && (
           <Card>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-              <p style={{ margin: 0, fontSize: 13, color: gray600 }}>Preview of your {dirty ? 'unsaved ' : ''}draft. Ordering and enquiries are turned off here.</p>
-              <div role='group' aria-label='Preview width' style={{ display: 'flex', gap: 6 }}>
-                {[['desktop', 'Desktop'], ['mobile', 'Mobile']].map(([k, label]) => (
-                  <GhostBtn key={k} type='button' aria-pressed={device === k} onClick={() => setDevice(k)} style={{ fontWeight: device === k ? 700 : 400 }}>{label}</GhostBtn>
-                ))}
-              </div>
-            </div>
-            <div style={{ border: `1px solid ${border}`, borderRadius: 12, overflow: 'auto', maxHeight: '75vh', margin: '0 auto', width: device === 'mobile' ? 390 : '100%', maxWidth: '100%' }}>
-              <WebsiteRenderer template={form.template} content={content} business={{ name: brand.name, city: brand.city, state: brand.state }}
-                catalogue={catalogue} reviews={null}
-                ctx={{ mode: 'preview', commerceEnabled: approved, onSearch: (search) => setPreviewQuery((q) => ({ ...q, search })), onCategory: (category) => setPreviewQuery((q) => ({ ...q, category })) }} />
-            </div>
+            <p style={{ margin: `0 0 ${theme.space[6]}px`, fontSize: theme.type.body.size, color: gray600 }}>Preview of your {dirty ? 'unsaved ' : ''}draft. Ordering and enquiries are turned off here.</p>
+            <SitePreview title='Website preview' template={form.template} content={content} business={previewBusiness} catalogue={catalogue} ctx={previewCtx}
+              device={device} onDeviceChange={setDevice} />
           </Card>
         )}
 
@@ -382,7 +438,7 @@ export default function Website({ brand, role, perms, products = [], showToast }
               </FieldGroup>
             </Card>
             <Card>
-              <h2 style={{ margin: '0 0 10px', fontSize: 15 }}>History</h2>
+              <h3 style={{ margin: '0 0 10px', fontSize: theme.type.h3.size, fontWeight: theme.type.h3.weight }}>History</h3>
               {history.length === 0 ? <p style={{ margin: 0, fontSize: 13, color: gray500 }}>No changes recorded yet.</p> : (
                 <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>
                   {history.map((h) => (
@@ -396,7 +452,13 @@ export default function Website({ brand, role, perms, products = [], showToast }
             </Card>
           </div>
         )}
-      </div>
+      </TabPanel>
+
+      <ConfirmDialog show={confirmRestore} onClose={() => setConfirmRestore(false)} onConfirm={() => restorePrevious()} danger={false}
+        title='Restore your previous design?' confirmLabel='Restore' busy={busy === 'restore'} busyLabel='Restoring…'
+        consequence={previous && (
+          <p style={{ margin: 0 }}>Your draft goes back to how it was before you last applied a template ({previous.label || 'previous design'}, saved {new Date(previous.savedAt).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })}). Text you changed since then is replaced too. Your public site does not change until you publish.</p>
+        )} />
 
       <ConfirmDialog show={confirmUnpublish} onClose={() => setConfirmUnpublish(false)} onConfirm={unpublish} title='Take your website offline?' confirmLabel={busy === 'unpublish' ? 'Unpublishing…' : 'Unpublish'}
         consequence={(

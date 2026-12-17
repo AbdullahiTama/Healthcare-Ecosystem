@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   Pause, Clock, CreditCard, Camera, ShoppingCart,
   Minus, Plus, Printer, Trash2, Play, CheckCircle,
-  DollarSign, Repeat, Divide, Search, Package, PackageX, Clipboard, ReceiptText, ChevronRight, UserPlus, CloudOff, Eye, EyeOff,
+  DollarSign, Repeat, Divide, Search, Package, PackageX, Clipboard, ReceiptText, ChevronRight, UserPlus, CloudOff, Eye, EyeOff, SlidersHorizontal,
 } from 'lucide-react'
 import { saleRepository, HeldSaleClosedError } from './repositories'
 import { usePersistentDraft } from '../../hooks/usePersistentDraft'
@@ -121,30 +121,40 @@ const ProductCard = memo(function ProductCard({ p, qty, onAdd, showCost = false,
   const service = isService(p)
   const low = isLowStock(p)
   const Icon = productIcon(p)
+  // The product's own picture when it has one (http(s) only); the category icon when it has none or it fails to load.
+  const [imageFailed, setImageFailed] = useState(false)
+  const image = !imageFailed && /^https?:\/\//i.test(String(p.image_url || '')) ? p.image_url : null
+  // Stock in words as well as colour: "Service", "3 left · Low", "12 in stock".
   const badge = service ? { t: 'Service', bg: tealMist, fg: tealDeep }
-    : low ? { t: p.stock + ' left', bg: warningBg, fg: warning }
-    : { t: String(p.stock), bg: gray100, fg: gray500 }
+    : low ? { t: p.stock + ' left · Low', bg: warningBg, fg: theme.amberText }
+    : { t: p.stock + ' in stock', bg: gray100, fg: gray600 }
+  const sku = p.barcode ? String(p.barcode) : ''
   return (
     // The whole card adds the product (a larger target for mouse and touch). The Add button stays the keyboard and
     // screen-reader control; its click stops here so one tap never adds twice. No role on the card: a button inside
     // a role="button" would be a nested interactive control.
-    <div data-testid='pos-product-card' onClick={() => onAdd(p)}
-      style={{ background: 'white', border: `1px solid ${qty > 0 ? tealDeep : border}`, borderRadius: theme.radius.lg, padding: 12, display: 'flex', flexDirection: 'column', gap: 10, boxShadow: qty > 0 ? '0 2px 10px rgba(15,118,110,0.15)' : 'none', cursor: 'pointer' }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+    <div data-testid='pos-product-card' onClick={() => onAdd(p)} className={`pos-product${qty > 0 ? ' is-in-sale' : ''}`}
+      style={{ background: 'white', border: `1px solid ${qty > 0 ? tealDeep : border}`, borderRadius: theme.radius.lg, padding: 10, display: 'flex', flexDirection: 'column', gap: 8, boxShadow: qty > 0 ? '0 2px 10px rgba(15,118,110,0.15)' : 'none', cursor: 'pointer', minWidth: 0 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 }}>
         <div style={{ position: 'relative', flexShrink: 0 }}>
-          <div style={{ width: 34, height: 34, borderRadius: theme.radius.full, background: tealMist, color: tealDeep, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon size={17} /></div>
-          {qty > 0 && <div style={{ position: 'absolute', top: -7, right: -7, minWidth: 18, height: 18, padding: '0 4px', borderRadius: theme.radius.full, background: tealDeep, color: 'white', fontSize: 10, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box' }}>{qty}</div>}
+          <div style={{ width: 40, height: 40, borderRadius: theme.radius.md, background: tealMist, color: tealDeep, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+            {image
+              ? <img src={image} alt='' loading='lazy' decoding='async' referrerPolicy='no-referrer' onError={() => setImageFailed(true)} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+              : <Icon size={18} aria-hidden='true' />}
+          </div>
+          {qty > 0 && <div aria-hidden='true' style={{ position: 'absolute', top: -7, right: -7, minWidth: 18, height: 18, padding: '0 4px', borderRadius: theme.radius.full, background: tealDeep, color: 'white', fontSize: 10, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box' }}>{qty}</div>}
         </div>
-        <span style={{ padding: '2px 8px', borderRadius: theme.radius.full, background: badge.bg, color: badge.fg, fontSize: 10.5, fontWeight: 700, flexShrink: 0 }}>{badge.t}</span>
+        <span style={{ padding: '2px 7px', borderRadius: theme.radius.full, background: badge.bg, color: badge.fg, fontSize: 10.5, fontWeight: 700, lineHeight: 1.4, whiteSpace: 'nowrap' }}>{badge.t}</span>
       </div>
-      <div>
-        <div style={{ fontSize: 12.5, fontWeight: 700, color: navy, lineHeight: 1.3, textTransform: 'uppercase' }}>{p.name}</div>
+      <div style={{ minWidth: 0 }}>
+        <div title={p.name} style={{ fontSize: 12.5, fontWeight: 700, color: navy, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>{p.name}</div>
+        {sku && <div style={{ fontSize: 10.5, fontWeight: 600, color: gray600, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><span style={{ color: gray500 }}>SKU</span> {sku}</div>}
         <ProductPrices p={p} mode={mode} />
         {showCost && !service && <CostLine price={priceFor(p, mode).price} cost={unitCost(p)} />}
       </div>
       <button type='button' onClick={e => { e.stopPropagation(); onAdd(p) }} aria-label={`Add ${p.name}${qty > 0 ? ` (${qty} in sale)` : ''}`}
-        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, padding: '8px 0', borderRadius: theme.radius.sm, border: `1px solid ${qty > 0 ? tealDeep : border}`, background: qty > 0 ? tealMist : 'white', color: qty > 0 ? tealDeep : navy, fontWeight: 700, fontSize: 12, cursor: 'pointer', marginTop: 'auto' }}>
-        <Plus size={14} /> Add
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 34, padding: '6px 0', borderRadius: theme.radius.sm, border: `1px solid ${qty > 0 ? tealDeep : border}`, background: qty > 0 ? tealMist : 'white', color: qty > 0 ? tealDeep : navy, fontWeight: 700, fontSize: 12, cursor: 'pointer', marginTop: 'auto' }}>
+        <Plus size={14} aria-hidden='true' /> Add
       </button>
     </div>
   )
@@ -360,6 +370,23 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
   // catalogue must not build thousands of cards on one key press.
   const [gridLimit, setGridLimit] = useState(GRID_PAGE)
   useEffect(() => { setGridLimit(GRID_PAGE) }, [deferredQuery, filter, stockFilter, expiryFilter, sortBy])
+  // Stock level and expiry are used less than search, category and sort, so they sit in a "Filters" popover that
+  // closes on Escape (back to its button) or a click outside it.
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const filtersRef = useRef(null)
+  const filtersBtnRef = useRef(null)
+  const activeFilters = (stockFilter !== 'All' ? 1 : 0) + (expiryFilter !== 'All' ? 1 : 0)
+  useEffect(() => {
+    if (!filtersOpen) return undefined
+    const onDown = (e) => { if (filtersRef.current && !filtersRef.current.contains(e.target)) setFiltersOpen(false) }
+    const onKey = (e) => { if (e.key === 'Escape') { setFiltersOpen(false); filtersBtnRef.current?.focus() } }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [filtersOpen])
+  // On a phone the cart sits below the products: the sticky total bar jumps to it.
+  const cartPanelRef = useRef(null)
+  const cartHeadingRef = useRef(null)
   // One barcode rule for every scan entry point (camera, hardware scanner,
   // fallback prompt): trim only — a stray space from a scanner or a saved
   // label must not break the lookup.
@@ -548,6 +575,8 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
   const sub = cart.reduce((s, c) => s + c.price * c.qty, 0)
   const discAmt = disc ? (discPct ? Math.round(sub * parseFloat(disc) / 100) : parseFloat(disc) || 0) : 0
   const total = Math.max(0, sub - discAmt)
+  // Units in the sale (2 × Amoxil + 1 × Panadol is 3), for the cart's count and the phone's total bar.
+  const cartUnits = cart.reduce((n, c) => n + c.qty, 0)
   // The catalogue's current cost of each cart line (the line itself may predate a cost change).
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products])
   // Lines asking for more than is on hand now (stock fell after they were added, or a held sale was resumed).
@@ -1122,71 +1151,86 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
 
       {/* Products panel */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: isMobile ? 'visible' : 'hidden' }}>
-        {/* Search (desktop; on a phone it is the sticky row above), filters and tabs */}
-        <div style={{ padding: isMobile ? '12px 16px 0' : '14px 20px 0', flexShrink: 0 }}>
+        {/* Tabs first, then one toolbar: search, scan, report and cost (on a phone that row is the sticky bar above),
+            then categories, sort, the less-used filters in a popover, and the out-of-stock list. Kept to two short rows
+            so the products start high on the screen. */}
+        <div style={{ padding: isMobile ? '4px 16px 0' : '4px 20px 0', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {tabBar('pos')}
           {!isMobile && searchRow}
 
-          {/* Category pills */}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-            {cats.map(c => {
-              const on = filter === c
-              return (
-                <button key={c} onClick={() => setFilter(c)}
-                  style={{ padding: '7px 14px', borderRadius: theme.radius.full, border: `1px solid ${on ? tealDeep : border}`, background: on ? tealDeep : 'white', color: on ? 'white' : gray600, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
-                  {c}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+            {/* Category chips: one line that scrolls sideways, so a long list never pushes the products down. */}
+            <div role='group' aria-label='Category' style={{ display: 'flex', gap: 6, overflowX: 'auto', flex: '1 1 220px', minWidth: 0, paddingBottom: 2, scrollbarWidth: 'thin' }}>
+              {cats.map(c => {
+                const on = filter === c
+                return (
+                  <button key={c} type='button' onClick={() => setFilter(c)} aria-pressed={on}
+                    style={{ flexShrink: 0, minHeight: 32, padding: '5px 12px', borderRadius: theme.radius.full, border: `1px solid ${on ? tealDeep : border}`, background: on ? tealDeep : 'white', color: on ? 'white' : gray600, fontWeight: 700, fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                    {c}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, marginLeft: 'auto' }}>
+              <select aria-label='Sort products' value={sortBy} onChange={e => setSortBy(e.target.value)}
+                style={{ minHeight: 32, padding: '5px 8px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12, fontWeight: 600, color: navy, background: 'white', cursor: 'pointer' }}>
+                <option value='name_asc'>Name A-Z</option>
+                <option value='name_desc'>Name Z-A</option>
+                <option value='price_asc'>Price low-high</option>
+                <option value='price_desc'>Price high-low</option>
+              </select>
+
+              <div ref={filtersRef} style={{ position: 'relative' }}>
+                <button ref={filtersBtnRef} type='button' onClick={() => setFiltersOpen(o => !o)} aria-expanded={filtersOpen} aria-controls='pos-more-filters'
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '5px 10px', borderRadius: theme.radius.md, border: `1px solid ${activeFilters ? tealDeep : border}`, background: activeFilters ? tealMist : 'white', color: activeFilters ? tealDeep : gray600, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                  <SlidersHorizontal size={14} aria-hidden='true' /> Filters
+                  {activeFilters > 0 && <span style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: theme.radius.full, background: tealDeep, color: 'white', fontSize: 10.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box' }}>{activeFilters}<span style={theme.visuallyHidden}> on</span></span>}
                 </button>
-              )
-            })}
-          </div>
+                {filtersOpen && (
+                  <div id='pos-more-filters' role='group' aria-label='More filters'
+                    style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 20, width: 240, maxWidth: 'calc(100vw - 32px)', background: 'white', border: `1px solid ${border}`, borderRadius: theme.radius.lg, boxShadow: theme.elevation[2], padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, fontWeight: 700, color: gray600 }}>
+                      Stock level
+                      <select value={stockFilter} onChange={e => setStockFilter(e.target.value)}
+                        style={{ minHeight: 36, padding: '6px 10px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12.5, color: navy, background: 'white' }}>
+                        <option value='All'>All stock levels</option>
+                        <option value='low'>Low stock</option>
+                        <option value='out'>Out of stock</option>
+                      </select>
+                    </label>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, fontWeight: 700, color: gray600 }}>
+                      Expiry
+                      <select value={expiryFilter} onChange={e => setExpiryFilter(e.target.value)}
+                        style={{ minHeight: 36, padding: '6px 10px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12.5, color: navy, background: 'white' }}>
+                        <option value='All'>Any expiry</option>
+                        <option value='expiring'>Expiring soon</option>
+                        <option value='expired'>Expired</option>
+                      </select>
+                    </label>
+                    {activeFilters > 0 && (
+                      <button type='button' onClick={() => { setStockFilter('All'); setExpiryFilter('All') }}
+                        style={{ alignSelf: 'flex-start', minHeight: 32, padding: '4px 0', border: 'none', background: 'none', color: tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                        Clear filters
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
 
-          {/* Stock filter */}
-          <div style={{ marginTop: 8 }}>
-            <select
-              value={stockFilter}
-              onChange={e => setStockFilter(e.target.value)}
-              style={{ padding: '7px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12, color: navy, background: bg, minWidth: 120 }}>
-              <option value='All'>All stock levels</option>
-              <option value='low'>Low stock</option>
-              <option value='out'>Out of stock</option>
-            </select>
+              {/* Out-of-stock badge: opens the sheet listing the products hidden from the grid. */}
+              {outOfStock.length > 0 && (
+                <button type='button' onClick={() => setShowOutOfStock(true)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '5px 10px', borderRadius: theme.radius.md, border: `1px solid ${dangerBg}`, background: dangerBg, color: danger, fontWeight: 700, fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                  <PackageX size={13} aria-hidden='true' /> Out of Stock ({outOfStock.length})
+                </button>
+              )}
+            </div>
           </div>
-
-          {/* Expiry filter */}
-          <div style={{ marginTop: 8, marginLeft: 12 }}>
-            <select
-              value={expiryFilter}
-              onChange={e => setExpiryFilter(e.target.value)}
-              style={{ padding: '7px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12, color: navy, background: bg, minWidth: 120 }}>
-              <option value='All'>Any expiry</option>
-              <option value='expiring'>Expiring soon</option>
-              <option value='expired'>Expired</option>
-            </select>
-          </div>
-
-          {/* Grid / List toggle and sort */}
-          <div style={{ marginTop: 8, marginLeft: 12 }}>
-            <select
-              value={sortBy}
-              onChange={e => setSortBy(e.target.value)}
-              style={{ padding: '7px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12, color: navy, background: bg, minWidth: 140 }}>
-              <option value='name_asc'>Name A-Z</option>
-              <option value='name_desc'>Name Z-A</option>
-              <option value='price_asc'>Price low-high</option>
-              <option value='price_desc'>Price high-low</option>
-            </select>
-          </div>
-
-          {/* Out-of-stock badge — opens the sheet listing unavailable products */}
-          {outOfStock.length > 0 && (
-            <button onClick={() => setShowOutOfStock(true)}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10, padding: '8px 14px', borderRadius: theme.radius.full, border: `1px solid ${dangerBg}`, background: dangerBg, color: danger, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
-              <PackageX size={13} /> Out of Stock ({outOfStock.length})
-            </button>
-          )}
 
           {/* Results kept from the last search after a pick: say so, and offer the full list. */}
           {heldQuery && (
-            <div role='status' aria-live='polite' style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10, fontSize: 12, color: gray600 }}>
+            <div role='status' aria-live='polite' style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12, color: gray600 }}>
               <span>Showing results for <strong style={{ color: navy }}>"{heldQuery}"</strong></span>
               <button type='button' onClick={() => searchFor('')}
                 style={{ padding: '4px 10px', borderRadius: theme.radius.full, border: `1px solid ${border}`, background: 'white', color: tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
@@ -1194,9 +1238,6 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
               </button>
             </div>
           )}
-
-          {/* Tabs */}
-          <div style={{ marginTop: 12 }}>{tabBar('pos')}</div>
         </div>
 
         {scanning && (
@@ -1210,7 +1251,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
         {catalog && <div style={{ padding: isMobile ? '12px 16px 0' : '12px 20px 0' }}><CatalogStatusBanner catalog={catalog} /></div>}
 
         {/* Product grid — only sellable items; out-of-stock live in the sheet */}
-        <div aria-busy={gridStale} style={{ flex: 1, overflowY: isMobile ? 'visible' : 'auto', padding: isMobile ? '14px 16px' : '16px 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(150px,1fr))', gap: 12, alignContent: 'start', opacity: gridStale ? 0.75 : 1, transition: 'opacity 120ms' }}>
+        <div aria-busy={gridStale} style={{ flex: 1, overflowY: isMobile ? 'visible' : 'auto', padding: isMobile ? '12px 16px' : '12px 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(140px,1fr))', gap: 10, alignContent: 'start', opacity: gridStale ? 0.75 : 1, transition: 'opacity 120ms' }}>
           {catalogStatus === 'loading' ? (
             <>
               <div role="status" aria-live="polite" style={{ gridColumn: '1 / -1', fontSize: 13, fontWeight: 700, color: gray500 }}>{loadingLabel(catalog?.loadedCount || 0)}</div>
@@ -1249,24 +1290,39 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
             </>
           )}
         </div>
+
+        {/* On a phone the cart is below the products: the sale's total stays in view, and one tap goes to it. */}
+        {isMobile && cart.length > 0 && (
+          <div data-testid='pos-mobile-total' style={{ position: 'sticky', bottom: 0, zIndex: 10, display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', background: 'white', borderTop: `1px solid ${border}`, boxShadow: '0 -4px 16px rgba(15,23,42,0.08)' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 600, color: gray600 }}>{cartUnits} item{cartUnits === 1 ? '' : 's'} in this sale</div>
+              <div style={{ fontSize: 18, fontWeight: 900, color: navy }}>{fmt(total)}</div>
+            </div>
+            <button type='button' onClick={() => { cartPanelRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); cartHeadingRef.current?.focus({ preventScroll: true }) }}
+              style={{ minHeight: 44, padding: '0 18px', borderRadius: theme.radius.md, border: 'none', background: tealDeep, color: 'white', fontWeight: 800, fontSize: 13, cursor: 'pointer', flexShrink: 0 }}>
+              Review and pay
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Cart panel — "Current sale" */}
-        <div style={{ width: isMobile ? 'auto' : 340, flexShrink: 0, background: 'white', borderLeft: isMobile ? 'none' : `1px solid ${border}`, borderTop: isMobile ? `1px solid ${border}` : 'none', display: 'flex', flexDirection: 'column', ...(isMobile ? {} : { height: '100%' }) }}>
+        <div ref={cartPanelRef} style={{ width: isMobile ? 'auto' : '32%', minWidth: isMobile ? undefined : 300, maxWidth: isMobile ? undefined : 420, flexShrink: 0, background: 'white', borderLeft: isMobile ? 'none' : `1px solid ${border}`, borderTop: isMobile ? `1px solid ${border}` : 'none', display: 'flex', flexDirection: 'column', ...(isMobile ? {} : { height: '100%' }) }}>
         {/* Header + client */}
-        <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexShrink: 0 }}>
+        {/* Wraps on a narrow cart (its 300 px minimum on a small laptop): the customer field then takes its own line. */}
+        <div style={{ padding: '14px 16px', borderBottom: `1px solid ${border}`, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexShrink: 0 }}>
           <div style={{ fontSize: 16, fontWeight: 800, color: navy, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ width: 32, height: 32, borderRadius: theme.radius.md, background: tealMist, color: tealDeep, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><ShoppingCart size={18} aria-hidden='true' /></span>
-            <span>Current Sale</span>
+            <span ref={cartHeadingRef} tabIndex={-1} style={{ outline: 'none' }}>Current Sale</span>
             {cart.length > 0 && (
               <span style={{ fontSize: 11, fontWeight: 800, color: tealDeep, background: tealMist, borderRadius: theme.radius.full, padding: '2px 8px', flexShrink: 0 }}>
-                {cart.reduce((s, c) => s + c.qty, 0)}
+                {cartUnits}
               </span>
             )}
           </div>
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 182px', justifyContent: 'flex-end', minWidth: 0 }}>
             <input list='pos-clients' value={client} onChange={e => setClient(e.target.value)} placeholder='Walk-in' aria-label='Customer for this sale'
-              style={{ width: 140, padding: '8px 12px', borderRadius: theme.radius.full, border: `1px solid ${border}`, fontSize: 12.5, outline: 'none', boxSizing: 'border-box', background: bg, color: navy }} />
+              style={{ flex: '1 1 140px', width: 140, minWidth: 0, padding: '8px 12px', borderRadius: theme.radius.full, border: `1px solid ${border}`, fontSize: 12.5, outline: 'none', boxSizing: 'border-box', background: bg, color: navy }} />
             <datalist id='pos-clients'>
               {clients.map(c => <option key={c.id} value={c.full_name} />)}
             </datalist>

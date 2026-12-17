@@ -2,7 +2,7 @@
 // the screen. Every read and write is checked again by the database (row level security and the HR functions), so a
 // role that reaches a tab it should not see gets nothing back. The selected tab is kept in ?tab= so notification
 // links (for example /dashboard/hr?tab=leave) open the right view.
-import { Card, Empty } from '../../components/ui'
+import { Card, Empty, SectionHead } from '../../components/ui'
 import { TabBar, TabPanel, useTabParam } from './components/common'
 import EmployeesPanel from './components/EmployeesPanel'
 import StructurePanel from './components/StructurePanel'
@@ -24,14 +24,16 @@ export default function HR({ brand, role, perms, showToast = () => {}, repo = hr
   const businessId = brand?.id
   const today = todayIn(brand?.timezone || 'Africa/Lagos')
 
-  if (!businessId) return <Card><Empty title='No business selected' description='Choose a business to manage its people.' /></Card>
+  const intro = <SectionHead title='Human Resources' sub='Employees, leave, payroll, performance and training for this business' />
+  if (!businessId) return <div>{intro}<Card><Empty title='No business selected' description='Choose a business to manage its people.' /></Card></div>
   if (tabs.length === 0) {
-    return <Card><Empty title='No HR access' description='Your role does not include any HR permissions. Ask the business owner if you need access.' /></Card>
+    return <div>{intro}<Card><Empty title='No HR access' description='Your role does not include any HR permissions. Ask the business owner if you need access.' /></Card></div>
   }
 
   const props = { businessId, brand, caps, showToast, today, repo }
   return (
     <div>
+      {intro}
       <TabBar label='HR areas' idPrefix='hr' tabs={tabs} value={tab} onChange={setTab} />
       <TabPanel id={tab} idPrefix='hr'>
         {tab === 'employees' && <EmployeesPanel {...props} />}

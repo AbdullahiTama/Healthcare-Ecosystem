@@ -4,13 +4,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { theme } from '../../../styles/theme'
-import { Card, Empty, ErrorState, Loading, Modal, Pill, Textarea, TealBtn, GhostBtn, RedBtn } from '../../../components/ui'
+import { Card, Empty, ErrorState, Loading, Modal, Pill, Textarea, TealBtn, GhostBtn, RedBtn, Tabs, TabPanel } from '../../../components/ui'
 import { hrErrorMessage, isUnavailable } from '../services/hrService'
 
-const { border, gray500, gray600, tealDeep, navy, danger, dangerBg } = theme
+const { gray500, navy, danger, dangerBg } = theme
 
 // Read by screen readers, not shown.
-export const srOnly = { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0 }
+export const srOnly = theme.visuallyHidden
 
 // Loads data and tracks loading, error and "not switched on" (the migration is not applied yet). A reload keeps what
 // is on screen until the new data arrives; an older response never overwrites a newer one.
@@ -53,25 +53,11 @@ export function useTabParam(keys, name = 'tab') {
   return [current, set]
 }
 
-export function TabBar({ label, tabs, value, onChange, idPrefix = 'tab' }) {
-  return (
-    <div role='tablist' aria-label={label} style={{ display: 'flex', gap: 4, overflowX: 'auto', borderBottom: `1px solid ${border}`, marginBottom: 16 }}>
-      {tabs.map(({ key, label: text, count }) => (
-        <button key={key} role='tab' type='button' id={`${idPrefix}-${key}`} aria-selected={value === key} aria-controls={`${idPrefix}-panel-${key}`}
-          onClick={() => onChange(key)}
-          style={{ flex: 'none', padding: '10px 14px', border: 0, background: 'none', cursor: 'pointer', fontSize: 13.5, fontWeight: value === key ? 700 : 500,
-            color: value === key ? tealDeep : gray600, borderBottom: `2px solid ${value === key ? tealDeep : 'transparent'}`, minHeight: 44 }}>
-          {text}
-          {count > 0 && <span style={{ marginLeft: 6, padding: '1px 7px', borderRadius: 999, background: tealDeep, color: 'white', fontSize: 11 }}>{count}<span style={srOnly}> waiting</span></span>}
-        </button>
-      ))}
-    </div>
-  )
+// The tab bar is the shared one (design-system Tabs); a count reads as "3 waiting" to a screen reader.
+export function TabBar(props) {
+  return <Tabs countLabel='waiting' {...props} />
 }
-
-export function TabPanel({ id, idPrefix = 'tab', children }) {
-  return <div role='tabpanel' id={`${idPrefix}-panel-${id}`} aria-labelledby={`${idPrefix}-${id}`}>{children}</div>
-}
+export { TabPanel }
 
 // A card with a heading, an optional line of explanation and actions on the right.
 export function Section({ title, description, actions, children, style }) {

@@ -113,3 +113,41 @@ describe('Financial Reports: choosing the period', () => {
     expect(button('Month').getAttribute('aria-pressed')).toBe('false')
   })
 })
+
+describe('Financial Reports: sales over the period', () => {
+  const sale = (id, at, total, extra = {}) => ({ id, txn_no: id, created_at: at, total, amount_paid: total, status: 'completed', payment_method: 'Cash', items: [], ...extra })
+
+  it('a custom range shows every day of it, a day with no sale as zero, and revenue after refunds', async () => {
+    h.sales = [
+      sale('T1', '2026-01-10T09:00:00Z', 1000),
+      sale('T2', '2026-01-12T09:00:00Z', 3000, { refunded_amount: 500, payment_method: 'Transfer' }),
+    ]
+    await mount()
+    await click(button('Custom range'))
+    await type(field('From'), '2026-01-10')
+    await type(field('To'), '2026-01-12')
+    const chart = host.querySelector('[aria-roledescription="chart"]')
+    expect(chart.getAttribute('aria-label')).toContain('Daily sales')
+    const rows = [...host.querySelectorAll('figure table tbody tr')].map((r) => r.textContent)
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toContain('₦1,000')
+    expect(rows[1]).toContain('₦0')
+    expect(rows[2]).toContain('₦2,500')
+    // Payment methods as a labelled list with each share in words.
+    const methods = host.querySelector('[aria-label="Revenue by payment method"]')
+    expect(methods.textContent).toContain('Transfer')
+    expect(methods.textContent).toContain('71% of revenue')
+  })
+
+  it('a whole year is shown by month', async () => {
+    h.sales = [sale('T1', '2025-02-10T09:00:00Z', 1000), sale('T2', '2025-02-11T09:00:00Z', 500), sale('T3', '2025-07-01T09:00:00Z', 200)]
+    await mount()
+    await click(button('Year'))
+    await type(field('Year'), '2025')
+    expect(host.querySelector('[aria-roledescription="chart"]')).toBeNull()
+    const months = host.querySelector('[aria-label="Sales by month"]')
+    expect(months.textContent).toContain('February 2025')
+    expect(months.textContent).toContain('₦1,500')
+    expect(months.textContent).toContain('July 2025')
+  })
+})

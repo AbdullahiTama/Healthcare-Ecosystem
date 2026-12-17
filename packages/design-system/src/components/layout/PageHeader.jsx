@@ -127,7 +127,7 @@ export const PageHeader = forwardRef(function PageHeader(
           {contextActions}
           {search && (
             <div style={{ flex: 1, maxWidth: 400, position: 'relative' }}>
-              <label htmlFor="page-header-search" style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0 }}>
+              <label htmlFor="page-header-search" style={theme.visuallyHidden}>
                 Search
               </label>
               <Search size={18} aria-hidden="true" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: theme.gray400, pointerEvents: 'none' }} />
