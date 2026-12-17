@@ -26,6 +26,13 @@ add their own padding and headings; they now sit on the same left edge and the s
 Stock Management, Clients, Expenses and the rest, and open with the shared `SectionHead` (an `h2`, the page's own
 heading under the `TopBar`'s `h1`, with an optional `actions` slot on the right).
 
+**Card insides (A137, same day).** The shared `Card` has no padding of its own, so each card must add it. HR's `Section`
+card (every card on the HR and Attendance tabs), My HR's clock card and the seven Website editing cards (Design,
+Content, Products, Preview, Enquiries, Publish, History) set none, so their headings, buttons and field groups touched
+the card's edge even though the page edge was right. They now use `theme.layout.panelPadding.default` (16 px), as the
+Templates tab already did; the Website editing cards space their field groups with `theme.layout.stackGap`. A new card
+on any page passes `panelPadding` too.
+
 ## 2. Design tokens added (`packages/design-system/src/theme.js`)
 
 Added to the existing theme (CareHub re-exports it from `apps/carehub/src/styles/theme.js`); no second theme.
@@ -118,7 +125,7 @@ The hand-drawn bars were replaced by shared pieces, with the same figures:
 
 Checked in Chromium (Playwright) with a local harness that renders the real modules against fixture data through a
 stubbed `fetch` (it is not committed), at **1440 × 900, 1366 × 768, 1024 × 768, 768 × 1024 and 390 × 844**, for
-Dashboard, POS, Inventory, Website (gallery and preview) and Reports: no horizontal page overflow, no console errors,
+Dashboard, POS, Inventory, Website (gallery, preview and, for A137, every editing tab), HR, Attendance and Reports: no horizontal page overflow, no console errors,
 and no visible element past the screen edge (a check verified against a known overflow at HEAD). Fixed during QA:
 
 - Reports summary cards ran off a phone (pre-existing).
@@ -152,6 +159,7 @@ audit of every CareHub page against WCAG 2.2 AA, and testing with a real screen 
 | Sales performance on the dashboard: owner view and 7 / 30 days from one read that does not poll, keyboard read-out, loading / error / empty, hidden from a cashier | `apps/carehub/src/modules/dashboard-home/__tests__/DashboardHome.test.jsx` (Sales performance block) |
 | Reports: daily rows for a custom range, a year shown by month | `apps/carehub/src/modules/reports/Reports.period.test.jsx` |
 | DataTable sort button in the header | `apps/carehub/src/components/__tests__/sharedDataTable.test.jsx` |
+| Cards on the Website, HR and Attendance tabs are padded (A137) | `website.test.jsx`, `hr.test.jsx`, `attendance.test.jsx` |
 | POS, Inventory, Website | see their documents |
 
 ## 9. Manual test plan
@@ -162,5 +170,7 @@ audit of every CareHub page against WCAG 2.2 AA, and testing with a real screen 
    (custom range ending yesterday): they match.
 2. As a Cashier: the dashboard has no Sales performance section.
 3. Turn the network off and reload the dashboard: the section says it couldn't load and offers **Retry**.
-4. Open Website, Human Resource and Attendance: same left edge and spacing as Stock Management.
+4. Open Website, Human Resource and Attendance: same left edge and spacing as Stock Management, and on every tab
+   (Website Design, Content, Products, Preview, Enquiries, Publish; each HR and Attendance tab) nothing inside a card
+   touches the card's edge.
 5. Repeat 1 on a tablet and a phone: nothing runs off the screen; on a phone the cards stack.
