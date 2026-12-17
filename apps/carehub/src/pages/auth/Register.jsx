@@ -35,9 +35,10 @@ export default function Register() {
   const [saving, setSaving] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
-  // Referral agent attribution — `?ref=CODE` on the register URL. The client
-  // never sends an agent id; the DB `apply_referring_agent()` trigger resolves
-  // the code to a live agent at insert (planning/20260802_referral_agent_program_plan.md §2).
+  // Referral attribution — `?ref=CODE` on the register URL (affiliate links use it). The client never sends
+  // an affiliate or agent id: the server resolves the code at registration (affiliate attribution in
+  // /api/register-business; a code that still belongs to a legacy referral agent is resolved by the DB
+  // `apply_referring_agent()` trigger, planning/20260802_referral_agent_program_plan.md §2).
   const refCode = new URLSearchParams(location.search).get('ref') || ''
   const { msg, type, actionLabel, onAction, show: showToast } = useToast()
   const STEPS = ['Business Info', 'Contact & Location', 'Owner Info', 'Terms', 'Review']
@@ -181,7 +182,7 @@ export default function Register() {
             <div style={{ marginBottom: '16px', padding: '12px 14px', borderRadius: theme.radius.md, background: theme.tealMist, border: `1px solid ${tealDeep}`, display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Sparkles size={16} color={tealDeep} style={{ flexShrink: 0 }} />
               <div style={{ fontSize: '13px', color: tealDeep, fontWeight: '700' }}>
-                Invited by a CareHub Referral Agent (code {refCode.toUpperCase()})
+                Invited by a CareHub affiliate (code {refCode.toUpperCase()})
               </div>
             </div>
           )}

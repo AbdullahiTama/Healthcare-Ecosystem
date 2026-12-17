@@ -182,12 +182,17 @@ Returning affiliates sign in on `/affiliate` with that e-mail and password. "For
 `/affiliate`, not the business login. The signed-in portal is their dashboard: referral link and code, clicks,
 sign-ups and earnings, referrals, commissions, payouts, payout details and support.
 
-**Where people find it.** The homepage promotes the affiliate programme: "Affiliates" in the top menu (desktop and
-the phone menu) and "Affiliate programme" in the footer, all linking to `/affiliate` (`pages/landing/data/navigation.js`,
-`SiteFooter.jsx`). These replaced the homepage's "Agent programme" links. The territory referral-agent programme is
-not removed: `/apply-agent` and the agent sign-in at `/agent` keep working for existing agents and their ledger, but
-the homepage no longer advertises them (covered by the landing test "promotes the affiliate programme, not the
-referral-agent programme").
+**Where people find it.** The affiliate programme is CareHub's only public recruitment route (2026-12-17):
+"Affiliates" in the homepage's top menu (desktop and phone) and "Affiliate programme" in the footer link to
+`/affiliate`; the old public agent application page was removed and `/apply-agent` redirects to `/affiliate`; the
+agent sign-in page sends newcomers to the affiliate programme; the registration banner for a `?ref=` code says
+"Invited by a CareHub affiliate". Tests: landing "promotes the affiliate programme, not the referral-agent programme",
+`pages/agent/__tests__/AgentLogin.test.jsx`.
+
+Kept on purpose, for the people and records already in the territory referral-agent programme: the agent sign-in
+(`/agent/login`) and dashboard for existing agents, the admin console's agent tools (Team · Agents, agent
+applications, earnings and payouts), the agent approval/rejection e-mails sent from those tools, and every `agent_*`
+table. Legacy agent `?ref=` codes still attribute through `apply_referring_agent()`.
 
 ## 9. Tests
 
