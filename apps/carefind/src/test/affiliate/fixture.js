@@ -1,5 +1,5 @@
 // Shared PGlite fixture for the affiliate programme, manual plan payments and customer support migrations
-// (carehub_20270401 .. carehub_20270405). It builds the live shapes these migrations depend on (checked against the
+// (carehub_20270401 .. carehub_20270406). It builds the live shapes these migrations depend on (checked against the
 // production catalogue) and applies the real subscription-billing migration, so renew_business_plan is the one that
 // runs in production plus the affiliate step.
 import { PGlite } from '@electric-sql/pglite'
@@ -140,6 +140,17 @@ export async function createDb({ support = false } = {}) {
     await db.exec(migration('carehub_20270403_customer_support.sql'))
     await db.exec(migration('carehub_20270404_support_live_chat.sql'))
     await db.exec(migration('carehub_20270405_support_guest_chat.sql'))
+    // Supabase storage as it is live (the columns 20270406 reads: owner, owner_id, metadata size/mimetype, created_at).
+    await db.exec(`
+      create schema if not exists storage;
+      grant usage on schema storage to anon, authenticated, service_role;
+      create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+      create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid, owner_id text,
+        created_at timestamptz default now(), metadata jsonb, unique (bucket_id, name));
+      alter table storage.objects enable row level security;
+      grant select, insert, update, delete on storage.objects to anon, authenticated, service_role;
+    `)
+    await db.exec(migration('carehub_20270406_support_routing_files.sql'))
   }
 
   const one = async (s, p) => (await db.query(s, p)).rows[0]

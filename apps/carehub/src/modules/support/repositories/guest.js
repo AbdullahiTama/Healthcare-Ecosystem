@@ -4,6 +4,8 @@
 // put in a URL or an e-mail), so the visitor can come back to the chat later on the same device. At most
 // GUEST_KEEP conversations are remembered; the visitor's name and e-mail are remembered to prefill the next chat.
 
+import { uploadFiles, cachedLink, displayName } from '../services/attachments'
+
 export const GUEST_STORE_KEY = 'carehub.support.guestChats'
 export const GUEST_PROFILE_KEY = 'carehub.support.guestProfile'
 export const GUEST_KEEP = 10
@@ -60,7 +62,19 @@ export function createGuestRepository({ fetchImpl = (...a) => fetch(...a) } = {}
         throw err
       }
     },
-    reply: async (id, message) => post({ action: 'reply', token: tokenFor(id), message }, fetchImpl),
+    // Files (carehub_20270406): the API checks the chat and hands out a one-time upload link for a path it chose;
+    // the browser sends the file straight to storage with it.
+    reply: async (id, message, files = []) => {
+      if (!files.length) return post({ action: 'reply', token: tokenFor(id), message }, fetchImpl)
+      const list = await uploadFiles(files, async (file) => {
+        const slot = await post({ action: 'upload', token: tokenFor(id), type: file.type }, fetchImpl)
+        const res = await fetchImpl(slot.signed_url, { method: 'PUT', headers: { 'Content-Type': file.type, 'x-upsert': 'false' }, body: file })
+        if (!res.ok) { const err = new Error(`Could not upload ${displayName(file.name)} (${res.status}).`); err.status = res.status; throw err }
+        return slot.path
+      })
+      return post({ action: 'reply', token: tokenFor(id), message: message || '', files: list }, fetchImpl)
+    },
+    fileUrl: (id, attachment) => cachedLink(`guest:${attachment.id}`, async () => (await post({ action: 'file', token: tokenFor(id), id: attachment.id }, fetchImpl)).url),
   }
 }
 

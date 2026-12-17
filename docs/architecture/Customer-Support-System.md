@@ -2,7 +2,9 @@
 
 Status: `carehub_20270403_customer_support.sql` and the live chat migration `carehub_20270404_support_live_chat.sql`
 (§5a) are both applied to production. The visitor chat and instant-signal migration `carehub_20270405_support_guest_chat.sql`
-(§5b) is **not yet applied**. (The "NOT APPLIED" line in a migration's header dates from when it was
+(§5b) is applied too (2026-12-17; function bodies, grants, triggers and catalog row verified against the file). The routing and
+files migration `carehub_20270406_support_routing_files.sql` (§5c) is applied too (2026-12-17; bucket private with
+its limits, storage policies, RLS, triggers, grants and the conversation shape verified; auto-assign on, 5 chats per agent). (The "NOT APPLIED" line in a migration's header dates from when it was
 written; migrations are never edited afterwards.) Permissions: [../security/Affiliate-and-Support-Permissions.md](../security/Affiliate-and-Support-Permissions.md).
 
 ## 1. Decision
@@ -184,6 +186,69 @@ which is the link the guest e-mail uses.
 pages read "No agents online" (anon cannot call `support_public_info`), and conversations have no `live_key`, so
 typing, presence and instant signals are off and polling applies (§5a).
 
+## 5c. Routing, "connecting you to an agent" and files (`carehub_20270406`)
+
+Humans only for now. The design keeps routing in the database so that a different kind of agent can be added later
+behind the same assignment, without changing the customer side.
+
+**Routing.** `support_settings.auto_assign` (default on) and `chats_per_agent` (default 5, 1–50). `_support_route()`
+runs from statement triggers whenever a ticket is created or its status or assignee changes, and whenever presence
+changes (an agent goes available or away). Under an advisory lock it:
+
+1. hands back to the queue every chat that routing gave an agent who is no longer online **and has not replied yet**
+   (a chat an agent has answered, or one assigned by hand, stays with them);
+2. gives the waiting chats (unassigned, `open` or `awaiting_support`), oldest first, to the online agent with the
+   fewest open chats (active in the last 12 h) who is below the limit.
+
+Each assignment or hand-back is logged as an `assigned` event (`{from, to, auto}`), and a trigger stamps
+`assigned_at`/`auto_assigned`. Routing is best effort: if it fails, the triggering write still succeeds and the
+chat stays in the queue for an agent to take. Support admins switch it on or off and set the limit in **Support
+desk → Team & settings → Live chat routing** (`admin_support_set_routing`, logged as `routing_updated`), where
+everyone on the team also sees who is available, their open chats and how many customers are waiting
+(`support_routing_info`).
+
+**What the customer sees** (from `_support_conversation_json`: `ticket.agent {name, online, since}`,
+`ticket.queue_position`, `ticket.agent_online`, top-level `agent_events`):
+
+| State | Banner (role=status, announced) |
+|---|---|
+| Waiting, someone online | "Connecting you to an agent…" + "You're number N in the queue" / "You are next" |
+| Still waiting after 2 minutes (this browser's clock) | "Our agents are busy right now" + queue place + "stay here, or leave: we will email you" |
+| Waiting, nobody online | "No agents are online right now" + the published reply target and hours |
+| Agent has the chat, online | "You're chatting with Ada" (green dot); a chime when they join; "Ada joined the chat" in the conversation |
+| Agent has the chat, not online | "Ada is away right now. They will reply here…, and we will email you." |
+| Resolved, closed, or a database without 20270406 | no banner |
+
+Support replies now carry the agent's display name (`support_staff.display_name`, else "CareHub Support"), and the
+typing line uses it. The agent console tags chats "Assigned to you" and alerts (chime, desktop notification) when one
+is routed to the agent.
+
+**Files.** Pictures (JPEG, PNG, WebP, GIF) and PDFs, up to 10 MB each and 5 per message, from the customer, a
+visitor or staff (including internal notes). A message may be files only.
+
+* Choosing: paperclip (phones offer the camera), drag and drop onto the composer, or paste a screenshot. Chips show a
+  preview, name and size, with Remove.
+* Before upload the browser re-draws JPEG/PNG/WebP photos (longer side ≤ 2560 px), which removes EXIF metadata such
+  as GPS location; GIFs and PDFs are sent as they are.
+* Storage: private bucket `support-files`, path `<ticket id>/<random uuid>.<ext>`, bucket-level type and size limits.
+  Signed-in people upload with their own session; the INSERT policy (`_support_can_upload`) requires the path to be
+  inside a conversation they may write to that is not closed, and at most 40 uploads per person per hour. Visitors
+  get a one-time signed upload URL from `/api/support-guest` (`upload` action → `support_guest_file_slot`, 20 per
+  conversation per hour) and the browser PUTs the file straight to storage.
+* Attaching: the reply functions take `p_files [{path, name}]` and check every file: in this conversation's
+  folder, present in the bucket, uploaded by the caller (visitors: by the server), stored type matches the
+  extension, size within limits, not already attached. All or nothing.
+* Reading: the SELECT policy (`_support_can_read_file`) admits whoever may read the message (customers never see
+  internal-note files). Links are signed for 5 minutes; visitors get them via the API's `file` action.
+* Shown as thumbnails (click opens full size in a new tab, `rel="noopener noreferrer"`) and PDF chips.
+
+**Not done yet:** uploads that are never attached (the person closed the tab before sending) stay in the bucket
+until a clean-up job is added; files are not virus-scanned (types are limited to pictures and PDFs, served from the
+storage domain as downloads/images, never rendered as HTML).
+
+**Deploy order:** apply the migration first. The code keeps the old call shapes when no files are sent, so replies
+work on either side, but the paperclip would fail against a database without the bucket and functions.
+
 ## 6. Notifications
 
 | Event | Who | Channel |
@@ -225,7 +290,7 @@ UI = `apps/carehub/src/modules/support/__tests__/CustomerSupport.test.jsx`, `Sup
 | 7 | Support admin sees it | DB "agents see unassigned conversations; supervisors see all but cannot act" |
 | 8 | Agent opens it | same |
 | 9 | Assignment | DB "an agent takes an unassigned conversation; another agent then loses access" |
-| 10 | Support response | DB "internal notes are hidden from the customer; replies show as CareHub Support" |
+| 10 | Support response | DB "internal notes are hidden from the customer; replies show the agent's display name (carehub_20270406)" |
 | 11 | Customer notification | same test (one in-app notification and one `support_reply` e-mail for the reply, none for the note) |
 | 12 | Internal notes hidden | same test (functions and direct table reads) |
 | 13 | Status changes | DB "status history records every change with its actor…" |
@@ -265,3 +330,24 @@ Visitor chat and instant signals (`carehub_20270405`; UI files `AgentLauncher.te
 | Optimistic send, retry, typing and presence | UI SupportLauncher, supportHooks |
 | Agent queue order, alerts only for new waiting chats, take/reply/resolve, supervisor read-only | UI AgentLauncher |
 | No pop-up for replies that were waiting at page load | UI SupportLauncher regression test |
+
+Routing, connection state and files (`carehub_20270406`; DB block "routing, connection state and attachments";
+UI `SupportLauncher.test.jsx` "connecting to an agent, and files", `AgentLauncher.test.jsx`, `services/support.test.js`,
+`repositories/*.test.js`; API `supportGuest.test.js`):
+
+| Requirement | Test |
+|---|---|
+| Queue position while waiting | DB "waiting chats have a place in the queue…"; UI "says it is connecting, with the place in the queue…" |
+| An agent coming online takes the oldest chat; fewest open chats first; the customer sees the name and a joined line | DB routing tests; UI same test |
+| Capacity per agent, freed slots refill | DB capacity test |
+| An agent going away hands back unanswered routed chats only | DB hand-back test |
+| Routing settings: support admins only, 1–50 | DB settings test; repository test |
+| Honest states: busy after a wait, nobody online, agent away, nothing for finished chats | services "connection to an agent"; UI "is honest when nobody is online…" |
+| Private bucket, type and size limits | DB bucket test |
+| Upload only into a conversation you may write to; rate limit | DB upload policy test |
+| Attach checks owner, type, size, folder, duplicates, count; all or nothing | DB attach validation test |
+| Customers never read internal-note files | DB read visibility test |
+| Visitors: upload slots and file links via the API only | DB visitor files test; API upload/file tests; guest repository tests |
+| Old two-argument replies still work | DB legacy test; UI tests assert unchanged call shapes |
+| Composer: type check, preview, remove, files-only message; thumbnails via signed links | UI "attaches a PDF…", "opens a visitor's pictures…"; services "file checks" |
+| Agent: "Assigned to you", alert on routing, can attach | UI AgentLauncher "a chat routed to me…" |
