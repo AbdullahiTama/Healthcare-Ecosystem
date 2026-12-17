@@ -1,10 +1,13 @@
 import { sbFetch } from '../../services/supabase'
+import { isOrderChannel } from './services/orderChannels'
 
 export function createShopVendorRepository({ request = sbFetch } = {}) {
   return {
-    async listOrders(businessId, { status, search } = {}) {
+    async listOrders(businessId, { status, search, channel } = {}) {
       let q = `shop_orders?vendor_business_id=eq.${businessId}&order=created_at.desc&select=*,shop_order_items(*),shop_order_status_history(*)`
       if (status) q += `&status=eq.${status}`
+      // Orders from before the channel column are CareFind orders (the column defaults to 'carefind').
+      if (channel && isOrderChannel(channel)) q += `&source_channel=eq.${channel}`
       const rows = await request(q)
       let list = rows || []
       if (search) {

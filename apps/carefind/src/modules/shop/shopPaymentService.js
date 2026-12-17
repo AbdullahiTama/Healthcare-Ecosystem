@@ -7,7 +7,8 @@ import { supabase } from '../../config/supabaseClient'
 export function createShopPaymentService({ supabaseClient = supabase, fetchImpl = (...args) => fetch(...args) } = {}) {
   // Resolves to { url }: the Paystack checkout page for a new attempt, or - when the server finds an earlier
   // attempt was already paid - the order page, which verifies the reference instead of charging twice.
-  async function startShopPayment(orderId) {
+  // orderPath: where this order's page lives for the customer (the CareFind Shop, or a business website's own pages).
+  async function startShopPayment(orderId, { orderPath = `/orders/${orderId}` } = {}) {
     const { data: { session } } = await supabaseClient.auth.getSession()
     if (!session) throw new Error('Please sign in again to pay')
 
@@ -20,7 +21,7 @@ export function createShopPaymentService({ supabaseClient = supabase, fetchImpl 
     if (!res.ok) throw new Error(data.error || 'Could not start Paystack payment')
 
     if (data.alreadyPaid && data.reference) {
-      return { url: `/orders/${orderId}?reference=${encodeURIComponent(data.reference)}` }
+      return { url: `${orderPath}?reference=${encodeURIComponent(data.reference)}` }
     }
     if (!data.authorization_url) throw new Error('No authorization_url from Paystack')
     return { url: data.authorization_url }

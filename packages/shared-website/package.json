@@ -1,0 +1,17 @@
+{
+  "name": "@care-ecosystem/shared-website",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Business websites for CareHub + CareFind: the content model, its validation and the industry templates. CareHub previews a draft with it; CareFind serves the published site with it. Commerce and enquiries are injected, so the templates hold no data access.",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./content": "./src/content.js",
+    "./registry": "./src/registry.js"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "lucide-react": ">=0.400.0"
+  }
+}

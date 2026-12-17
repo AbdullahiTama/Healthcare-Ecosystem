@@ -3,6 +3,7 @@
 import { useState, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useCart } from './CartProvider'
+import { useShopChannel } from './shopChannel'
 import { useAuth } from '../../providers/AuthContext'
 import { theme } from '../../styles/theme'
 import { Card, Button, Empty, Loading } from '../../components/ui'
@@ -55,6 +56,9 @@ function SwipeToDelete({ onDelete, children }) {
 export default function Cart() {
   const { user } = useAuth()
   const { isMobile } = useBreakpoint()
+  const { channel } = useShopChannel()
+  // On a business website the site's own header frames the page; CareFind's social navigation would take the customer away.
+  if (channel === 'business_website') return <CartContent />
   if (isMobile) {
     return (
       <>
@@ -86,6 +90,7 @@ const qtyButton = (size) => ({
 
 function CartContent() {
   const { items, count, total, updateQuantity, removeItem } = useCart()
+  const { paths } = useShopChannel()
   const { user } = useAuth()
   const navigate = useNavigate()
   const { isMobile } = useBreakpoint()
@@ -98,7 +103,7 @@ function CartContent() {
           title="Your cart is empty"
           description="Browse our shop and add products to your cart"
           action="Continue Shopping"
-          onAction={() => navigate('/search?tab=shop')}
+          onAction={() => navigate(paths.shop)}
         />
       </div>
     )
@@ -106,15 +111,15 @@ function CartContent() {
 
   const handleCheckout = () => {
     if (!user) {
-      navigate('/login', { state: { from: '/checkout' } })
+      navigate('/login', { state: { from: paths.checkout } })
       return
     }
-    navigate('/checkout')
+    navigate(paths.checkout)
   }
 
   return (
     <div style={{ maxWidth: 800, margin: '0 auto', padding: isMobile ? '16px 16px calc(90px + env(safe-area-inset-bottom))' : '24px 16px' }}>
-      <Link to="/search?tab=shop" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 12, minHeight: 44, color: theme.tealDeep, fontSize: 14, fontWeight: 700, textDecoration: 'none' }}>
+      <Link to={paths.shop} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 12, minHeight: 44, color: theme.tealDeep, fontSize: 14, fontWeight: 700, textDecoration: 'none' }}>
         <ChevronLeft size={16} aria-hidden="true" /> Continue shopping
       </Link>
       <h1 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 700, marginBottom: isMobile ? 16 : 24, color: theme.navy }}>

@@ -7,9 +7,12 @@ import { sbFetch, sbUpload } from '../../services/supabase'
 import { authClient } from '../../lib/authClient'
 import { theme } from '../../styles/theme'
 import { Card, SectionHead, DataTable, Empty, Pill, Inp, Textarea, Sel, TealBtn, GhostBtn, Loading, useToast, Toast } from '../../components/ui'
+import { ORDER_CHANNELS, orderChannel, orderChannelLabel } from './services/orderChannels'
 import { resolveEcommerceSegment, SEGMENT_RATES, SEGMENT_LABELS, SEGMENT_COMMISSION_LABELS, SEGMENT_CHECKBOX_LABELS, commissionExample } from '../../lib/ecommerceSegments'
 import VendorTrackingPanel from './VendorTrackingPanel'
 import QuoteDeliveryForm from './QuoteDeliveryForm'
+import PublicationControl from './components/PublicationControl'
+import { PUBLICATION_OPTIONS, publicationOf, publicationLabel, publicationBlockers, matchesPublicationFilter } from './services/publication'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, border, danger, success, warning, bg } = theme
 
@@ -19,8 +22,12 @@ const shopVendorRepository = createShopVendorRepository({ request: sbFetch })
 // `products`/`catalog` are the dashboard's shared catalog
 // (inventory/hooks/useProductCatalog.js); only the store's own listing rows are
 // fetched here, and the two are combined in memory.
-export default function Ecommerce({ brand, role, products, catalog }) {
+export default function Ecommerce({ brand, role, perms, products, catalog }) {
   const isOwner = role === 'Owner'
+  // The seller application stays with the Owner. Publishing products and running online orders are role switches the
+  // database reads too (can_publish_products, commerce_can_manage_orders).
+  const canPublish = isOwner || !!perms?.canPublishProducts
+  const canOrders = isOwner || !!perms?.canManageCommerceOrders
   // /dashboard/ecommerce/orders/:orderId (the link in every shop order notification) opens that order's drawer
   const { orderId: routeOrderId } = useParams()
   const navigate = useNavigate()
@@ -44,17 +51,19 @@ export default function Ecommerce({ brand, role, products, catalog }) {
   const [invError, setInvError] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [channelFilter, setChannelFilter] = useState('all')
+  const [publicationHistory, setPublicationHistory] = useState([])
   const [selected, setSelected] = useState(null)
   const [ecomForm, setEcomForm] = useState({ description: '', category: '', ecommerce_price: '', prescription_required: false, warnings: '', restrictions: '', is_restricted: false })
   const [images, setImages] = useState([])
   const [savingProduct, setSavingProduct] = useState(false)
   const [uploadingImage, setUploadingImage] = useState(false)
-  const [activating, setActivating] = useState(false)
   const [orders, setOrders] = useState([])
   const [ordersLoading, setOrdersLoading] = useState(false)
   const [ordersError, setOrdersError] = useState('')
   const [orderSearch, setOrderSearch] = useState('')
   const [orderStatus, setOrderStatus] = useState('all')
+  const [orderChannelFilter, setOrderChannelFilter] = useState('all')
   const [selectedOrder, setSelectedOrder] = useState(null)
   const [orderDetail, setOrderDetail] = useState(null)
   const [orderMsg, setOrderMsg] = useState('')
@@ -88,11 +97,15 @@ export default function Ecommerce({ brand, role, products, catalog }) {
   }
 
   // statusFilter is passed when the filter has just changed: the state update has not reached this closure yet
-  async function loadOrders(statusFilter = orderStatus) {
+  async function loadOrders(statusFilter = orderStatus, channelFilter = orderChannelFilter) {
     if (!brand?.id) return
     setOrdersLoading(true); setOrdersError('')
     try {
-      const rows = await shopVendorRepository.listOrders(brand.id, { status: statusFilter !== 'all' ? statusFilter : undefined, search: orderSearch || undefined })
+      const rows = await shopVendorRepository.listOrders(brand.id, {
+        status: statusFilter !== 'all' ? statusFilter : undefined,
+        search: orderSearch || undefined,
+        channel: channelFilter !== 'all' ? channelFilter : undefined,
+      })
       setOrders(rows || [])
     } catch (e) { setOrdersError('Could not load orders'); setOrders([]) }
     setOrdersLoading(false)
@@ -245,8 +258,10 @@ export default function Ecommerce({ brand, role, products, catalog }) {
       restrictions: e?.restrictions || '',
       is_restricted: !!e?.is_restricted,
     })
+    setPublicationHistory([])
     if (e?.id) {
       ecommerceRepository.getImages(e.id).then(setImages).catch(() => setImages([]))
+      ecommerceRepository.getPublicationHistory(e.id).then(setPublicationHistory).catch(() => setPublicationHistory([]))
     } else setImages([])
   }
 
@@ -331,45 +346,29 @@ export default function Ecommerce({ brand, role, products, catalog }) {
     } catch (e) { showToast('Could not reorder', { type: 'error' }); loadInventory() }
   }
 
-  async function handleActivate() {
-    if (!selected) return
-    if (selected?.status==='Active') {
-      showToast('Already activated. This product is live for your store.', { type: 'warning' })
-      return
+  // The one publication control (carehub_20270325). The database refuses what is not allowed and says why.
+  async function handlePublish(channels, listing = selected?.ecommerce) {
+    if (!listing?.id) throw new Error('Save the product details first.')
+    const res = await ecommerceRepository.setPublication(listing.id, channels)
+    showToast(`Now: ${publicationLabel(res?.channels || channels)}`, { type: 'success' })
+    loadInventory()
+    const updated = await ecommerceRepository.getEcommerceProduct(brand.id, listing.product_id)
+    if (updated && selected?.ecommerce?.id === updated.id) {
+      setSelected(prev => (prev ? { ...prev, ecommerce: updated, status: updated.status, publication: publicationOf(updated) } : prev))
+      ecommerceRepository.getPublicationHistory(updated.id).then(setPublicationHistory).catch(() => {})
     }
-    setActivating(true)
-    try {
-      await ecommerceRepository.activate(brand.id, selected.product.id)
-      showToast('Product activated. It is now visible in Shop.', { type: 'success' })
-      loadInventory()
-      setSelected(null)
-    } catch (e) {
-      const msg = String(e.message || '')
-      const isDuplicate = msg.includes('23505') || msg.includes('business_id_product_id_key') || msg.includes('Already activated')
-      if (isDuplicate) {
-        showToast('Already activated. This product is live for your store.', { type: 'warning' })
-      } else {
-        showToast(e.message || 'Could not activate', { type: 'error' })
-      }
-    } finally {
-      setActivating(false)
-    }
+    return res
   }
 
-  async function handlePause() {
-    if (!selected) return
-    try {
-      await ecommerceRepository.setStatus(brand.id, selected.product.id, 'Paused')
-      showToast('Product paused', { type: 'success' })
-      loadInventory()
-      setSelected(null)
-    } catch (e) { showToast('Could not pause', { type: 'error' }) }
+  async function handleUnpublish(row) {
+    if (!isApproved) { handleSetupBlocked(); return }
+    try { await handlePublish('none', row.ecommerce) } catch (e) { showToast(e.message || 'Could not unpublish', { type: 'error' }) }
   }
 
   const filtered = inventory.filter(row => {
     const matchesSearch = !search || row.product.name.toLowerCase().includes(search.toLowerCase()) || (row.product.generic_name || '').toLowerCase().includes(search.toLowerCase())
     const matchesStatus = statusFilter === 'all' || row.status === statusFilter
-    return matchesSearch && matchesStatus
+    return matchesSearch && matchesStatus && matchesPublicationFilter(row.publication, channelFilter)
   })
 
   const statusPillType = (s) => {
@@ -384,16 +383,16 @@ export default function Ecommerce({ brand, role, products, catalog }) {
   const isApproved = app?.status === 'Approved'
   const needsApplication = !app || ['Not Applied','Draft','Rejected','Suspended'].includes(app.status)
 
-  if (!isOwner) return (
+  if (!isOwner && !canPublish && !canOrders) return (
     <div style={{ padding: 32, textAlign: 'center', color: gray400 }}>
       <ShoppingBag size={40} style={{ margin: '0 auto 12px', display: 'block' }} />
-      <div style={{ fontWeight: 700, color: gray600 }}>Only the business Owner can run the online store</div>
+      <div style={{ fontWeight: 700, color: gray600 }}>Only the business Owner, or a role with "Publish products" or "Manage online orders", can run the online store</div>
     </div>
   )
 
   return (
     <div>
-      <SectionHead title="E-commerce" sub="Prepare your inventory for CareFind Shop: apply to sell, set up products, then activate them" />
+      <SectionHead title="Online Store" sub="One catalogue for every channel: set up each product once, then publish it on CareFind, your business website, both or neither" />
 
       {/* Application — segment-specific mandatory gate */}
       <Card style={{ padding: 20, marginBottom: 20 }}>
@@ -439,6 +438,10 @@ export default function Ecommerce({ brand, role, products, catalog }) {
                 </label>
               </div>
             </div>
+          </div>
+        ) : needsApplication && !isOwner ? (
+          <div ref={termsRef} style={{ padding: 12, borderRadius: 8, background: bg, border: `1px solid ${border}`, fontSize: 13, color: gray600 }}>
+            The online store has not been set up yet. Only the Owner can accept the terms and apply.
           </div>
         ) : needsApplication ? (
           <div ref={termsRef} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -505,7 +508,7 @@ export default function Ecommerce({ brand, role, products, catalog }) {
       )}
 
       {/* Inventory */}
-      <Card style={{ padding: 20, marginBottom: 20, opacity: isApproved ? 1 : 0.78 }}>
+      {canPublish && <Card style={{ padding: 20, marginBottom: 20, opacity: isApproved ? 1 : 0.78 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
           <ShoppingBag size={18} color={tealDeep} />
           <div style={{ fontWeight: 800, color: navy }}>Inventory → Online Store</div>
@@ -518,6 +521,7 @@ export default function Ecommerce({ brand, role, products, catalog }) {
             <input aria-label="Search products" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search products..." style={{ flex: 1, border: 'none', outline: 'none', padding: '8px 0', fontSize: 13 }} />
           </div>
           <Sel value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: 'All statuses' }, { value: 'Active', label: 'Active' }, { value: 'Not Activated', label: 'Not Activated' }, { value: 'Incomplete', label: 'Incomplete' }, { value: 'Paused', label: 'Paused' }, { value: 'Out of Stock', label: 'Out of Stock' }, { value: 'Restricted', label: 'Restricted' }]} />
+          <Sel value={channelFilter} onChange={setChannelFilter} aria-label="Published on" options={[{ value: 'all', label: 'All channels' }, ...PUBLICATION_OPTIONS.map(o => ({ value: o.value, label: o.label }))]} />
           <button onClick={() => { if (sharedCatalog) catalog.reload(); loadInventory() }} style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${border}`, background: '#fff', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>Refresh</button>
         </div>
         <DataTable
@@ -545,7 +549,8 @@ export default function Ecommerce({ brand, role, products, catalog }) {
                 })()}
               </span>
             )},
-            { key: 'status', label: 'Application status', render: r => <Pill label={r.status} type={statusPillType(r.status)} /> },
+            { key: 'status', label: 'Listing status', render: r => <Pill label={r.status} type={statusPillType(r.status)} /> },
+            { key: 'publication', label: 'Published on', render: r => <Pill label={publicationLabel(r.publication)} type={r.publication === 'none' ? 'gray' : r.publication === 'both' ? 'green' : 'teal'} /> },
             { key: 'hint', label: 'Missing', render: r => {
               const missing = []
               if (!r.ecommerce?.description) missing.push('description')
@@ -557,14 +562,14 @@ export default function Ecommerce({ brand, role, products, catalog }) {
           actions={r => (
             <div style={{ display: 'flex', gap: 6 }}>
               <TealBtn onClick={() => openProduct(r)} style={{ padding: '6px 10px', fontSize: 11 }}>{isApproved ? 'Setup' : 'Locked'}</TealBtn>
-              {r.status === 'Active' ? <GhostBtn onClick={() => { if (!isApproved) { handleSetupBlocked(); return } setSelected(r); handlePause() }} style={{ padding: '6px 10px', fontSize: 11 }}>Pause</GhostBtn> : null}
+              {canPublish && r.publication !== 'none' ? <GhostBtn onClick={() => handleUnpublish(r)} aria-label={`Unpublish ${r.product.name}`} style={{ padding: '6px 10px', fontSize: 11 }}>Unpublish</GhostBtn> : null}
             </div>
           )}
         />
-      </Card>
+      </Card>}
 
       {/* Orders — vendor order inbox (A8/A9) */}
-      <Card style={{ padding: 20, marginBottom: 20 }}>
+      {canOrders && <Card style={{ padding: 20, marginBottom: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap:'wrap' }}>
           <Package size={18} color={tealDeep} />
           <div style={{ fontWeight: 800, color: navy }}>Orders</div>
@@ -574,20 +579,21 @@ export default function Ecommerce({ brand, role, products, catalog }) {
               <Search size={14} color={gray400} />
               <input aria-label="Search orders" value={orderSearch} onChange={e=>setOrderSearch(e.target.value)} onKeyDown={e=>{ if(e.key==='Enter') loadOrders() }} placeholder="Order ref, customer, product..." style={{ border:'none', outline:'none', padding:'6px 0', fontSize: 12, minWidth: 140 }} />
             </div>
-            <Sel value={orderStatus} onChange={v=>{ setOrderStatus(v); loadOrders(v) }} options={[{value:'all',label:'All'},{value:'pending_payment',label:'Pending Payment'},{value:'delivery_quote_pending',label:'Quote Pending'},{value:'paid',label:'Paid'},{value:'accepted',label:'Accepted'},{value:'processing',label:'Processing'},{value:'ready_for_pickup',label:'Ready for Pickup'},{value:'in_transit',label:'In Transit'},{value:'delivered',label:'Delivered'},{value:'cancelled',label:'Cancelled'}]} />
+            <Sel aria-label="Sales channel" value={orderChannelFilter} onChange={v=>{ setOrderChannelFilter(v); loadOrders(orderStatus, v) }} options={[{ value: 'all', label: 'All channels' }, ...ORDER_CHANNELS]} />
+            <Sel aria-label="Order status" value={orderStatus} onChange={v=>{ setOrderStatus(v); loadOrders(v) }} options={[{value:'all',label:'All'},{value:'pending_payment',label:'Pending Payment'},{value:'delivery_quote_pending',label:'Quote Pending'},{value:'paid',label:'Paid'},{value:'accepted',label:'Accepted'},{value:'processing',label:'Processing'},{value:'ready_for_pickup',label:'Ready for Pickup'},{value:'in_transit',label:'In Transit'},{value:'delivered',label:'Delivered'},{value:'cancelled',label:'Cancelled'}]} />
             <button onClick={() => loadOrders()} style={{ padding:'6px 10px', borderRadius:8, border:`1px solid ${border}`, background:'#fff', cursor:'pointer', fontSize:11, fontWeight:700 }}>Search</button>
           </div>
         </div>
         {ordersLoading ? <Loading text="Loading orders..." /> : ordersError ? (
           <div role="alert" style={{ padding:10, borderRadius:8, background:danger+'10', border:`1px solid ${danger}30`, color:danger, fontSize:12 }}>{ordersError} <button onClick={() => loadOrders()} style={{ marginLeft:8, background:'none', border:`1px solid ${danger}`, color:danger, borderRadius:6, padding:'2px 8px', cursor:'pointer' }}>Retry</button></div>
         ) : orders.length === 0 ? (
-          <Empty icon={<ShoppingBag size={32} />} message={orderSearch||orderStatus!=='all' ? 'No orders match this filter' : 'No Shop orders yet. Activate products and share your Shop.'} />
+          <Empty icon={<ShoppingBag size={32} />} message={orderSearch||orderStatus!=='all'||orderChannelFilter!=='all' ? 'No orders match this filter' : 'No online orders yet. Activate products on CareFind or publish them on your business website.'} />
         ) : (
           <div style={{ display:'flex', flexDirection:'column', gap: 8 }}>
             {orders.map(o=>(
               <div key={o.id} role="button" tabIndex={0} aria-label={`Open order ${o.order_ref}`} onClick={()=>openOrder(o)} onKeyDown={e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); openOrder(o) } }} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:10, border:`1px solid ${border}`, borderRadius:8, background:'#fff', cursor:'pointer' }}>
                 <div>
-                  <div style={{ fontWeight:800, color:navy, fontSize:13 }}>{o.order_ref}</div>
+                  <div style={{ fontWeight:800, color:navy, fontSize:13, display:'flex', alignItems:'center', gap:6, flexWrap:'wrap' }}>{o.order_ref} <Pill label={orderChannelLabel(o)} type={orderChannel(o) === 'business_website' ? 'blue' : 'gray'} /></div>
                   <div style={{ fontSize:11, color:gray500 }}>{o.customer_name || o.customer_id?.slice(0,8)} · {new Date(o.created_at).toLocaleDateString()} · {o.delivery_preference==='pickup'?'Pickup':'Home'} {o.is_approved_city===false && <span style={{ color:warning }}>(quote pending)</span>}</div>
                   <div style={{ fontSize:11, color:gray500, marginTop:2 }}>{(o.shop_order_items||[]).slice(0,2).map(i=>`${i.product_name}×${i.quantity}`).join(', ')}{(o.shop_order_items||[]).length>2?'…':''}</div>
                 </div>
@@ -599,7 +605,7 @@ export default function Ecommerce({ brand, role, products, catalog }) {
             ))}
           </div>
         )}
-      </Card>
+      </Card>}
 
       {/* Order detail drawer (vendor ↔ CareFind communication A9) */}
       {selectedOrder && (
@@ -612,6 +618,7 @@ export default function Ecommerce({ brand, role, products, catalog }) {
             {orderDetail ? (
               <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
                 <div style={{ fontSize:12, color:gray600 }}>
+                  <div><b>Ordered on:</b> {orderChannelLabel(orderDetail)}</div>
                   <div><b>Customer:</b> {orderDetail.customer_name || orderDetail.customer_id} · {orderDetail.delivery_phone || ''} {orderDetail.delivery_email || ''}</div>
                   <div><b>Address:</b> {orderDetail.delivery_address} {orderDetail.delivery_city?`, ${orderDetail.delivery_city}`:''} {orderDetail.delivery_state?`, ${orderDetail.delivery_state}`:''}</div>
                   <div><b>Preference:</b> {orderDetail.delivery_preference} {orderDetail.distance_km!=null?`· ${orderDetail.distance_km}km`:''} {orderDetail.is_approved_city===false?'(quote pending)':''}</div>
@@ -729,13 +736,15 @@ export default function Ecommerce({ brand, role, products, catalog }) {
                 <div style={{ fontSize: 11, color: gray400, marginTop: 6 }}>{uploadingImage ? 'Uploading image, please wait…' : 'Supports JPEG/PNG/WebP/GIF, max 5MB. The first image is the cover. To change it, delete an image and upload it again.'}</div>
               </div>
 
+              <PublicationControl
+                value={selected.ecommerce && !selected.ecommerce.is_restricted ? selected.publication || 'none' : 'none'}
+                canPublish={canPublish}
+                blockers={publicationBlockers({ approved: isApproved, listing: selected.ecommerce, imageCount: images.length })}
+                onSave={(channels) => handlePublish(channels)}
+                history={publicationHistory}
+              />
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                 <GhostBtn onClick={() => setSelected(null)} style={{ flex: 1, padding: 10 }}>Close</GhostBtn>
-                {selected.status === 'Active' ? (
-                  <GhostBtn onClick={handlePause} style={{ flex: 1, padding: 10, borderColor: warning, color: warning }}>Pause</GhostBtn>
-                ) : (
-                  <TealBtn onClick={handleActivate} disabled={activating || selected.status==='Active'} aria-busy={activating} style={{ flex: 1, padding: 10 }}>{activating ? 'Activating...' : 'Activate for Shop'}</TealBtn>
-                )}
               </div>
               {app?.status !== 'Approved' && <div style={{ fontSize: 11, color: danger, textAlign: 'center' }}>Your business must be approved before you can activate products. Please review and accept the applicable Terms & Conditions and apply for E-commerce access before setting up products.</div>}
             </div>

@@ -26,11 +26,14 @@ export function createOrderRepository(supabaseClient = supabase) {
     customer_name,
     payment_reference,
     pickup_station_id
-  }) {
+  }, { websiteSlug = null } = {}) {
     const vendorBusinessId = vendor_business_id || vendor_id
     const subtotal = subtotal_kobo ?? total_kobo ?? items.reduce((s, i) => s + i.unit_price_kobo * i.quantity, 0)
     const total = total_kobo ?? (subtotal + (fulfilment_kobo||0) + (delivery_kobo||0))
-    const { data, error } = await supabaseClient.rpc('create_shop_order', {
+    // A business website's order goes through create_website_order, which checks the site is published and sells
+    // only what the website publishes; everything else (price, stock, idempotency, fees) is the same order core.
+    const { data, error } = await supabaseClient.rpc(websiteSlug ? 'create_website_order' : 'create_shop_order', {
+      ...(websiteSlug ? { p_website_slug: websiteSlug } : {}),
       p_customer_id: customer_id,
       p_vendor_business_id: vendorBusinessId,
       p_items: items.map(i => ({ ecommerce_product_id: i.ecommerce_product_id, quantity: i.quantity, unit_price_kobo: i.unit_price_kobo })),
@@ -55,6 +58,7 @@ export function createOrderRepository(supabaseClient = supabase) {
     if (error) {
       if (error.message && error.message.includes('Insufficient stock')) throw new Error('INSUFFICIENT_STOCK')
       if (error.message && error.message.includes('Price mismatch')) throw new Error('PRICE_CHANGED: ' + error.message)
+      if (error.message && /not available on this website|website is not available/.test(error.message)) throw new Error('WEBSITE_UNAVAILABLE: ' + error.message)
       throw error
     }
     return data
@@ -75,7 +79,7 @@ export function createOrderRepository(supabaseClient = supabase) {
     return { ...order, shop_order_items: items || [], order_items: items || [], shop_order_status_history: history || [], order_status_history: history || [] }
   }
 
-  async function getByCustomer(customerId, { status, limit = 50, offset = 0 } = {}) {
+  async function getByCustomer(customerId, { status, websiteId, limit = 50, offset = 0 } = {}) {
     let query = supabaseClient
       .from('shop_orders')
       .select('*, shop_order_items(*)')
@@ -83,6 +87,7 @@ export function createOrderRepository(supabaseClient = supabase) {
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1)
     if (status) query = query.eq('status', status)
+    if (websiteId) query = query.eq('website_id', websiteId)
     const { data, error } = await query
     if (error) throw error
     // Normalize for OrderList which expects order_items

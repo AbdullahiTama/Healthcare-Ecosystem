@@ -35,6 +35,10 @@ window.addEventListener('load', () => {
 import RequireAuth from './modules/account/RequireAuth.jsx'
 import { CartProvider } from './modules/shop/CartProvider.jsx'
 import { WishlistProvider } from './modules/shop/WishlistProvider.jsx'
+import { resolveSiteHost } from './modules/business-website/siteHost.js'
+
+// A business website's own host (subdomain or verified custom domain) serves only that site; CareFind hosts serve CareFind.
+const SITE_HOST = resolveSiteHost(window.location.hostname)
 
 const ForBusiness = lazy(() => import('./modules/marketing/ForBusiness.jsx'))
 const About = lazy(() => import('./modules/marketing/About.jsx'))
@@ -92,6 +96,8 @@ const TrackReportPage = lazy(() => import('./modules/safety-report/TrackReportPa
 // Business Directory & Discovery
 const BusinessDirectoryPage = lazy(() => import('./modules/business-directory/BusinessDirectoryPage'))
 const BusinessDiscoveryPage = lazy(() => import('./modules/business-discovery/BusinessDiscoveryPage'))
+const SiteRoutes = lazy(() => import('./modules/business-website/SiteRoutes.jsx').then((m) => ({ default: m.SiteRoutes })))
+const HostSiteApp = lazy(() => import('./modules/business-website/SiteRoutes.jsx').then((m) => ({ default: m.HostSiteApp })))
 
 const Loading = () => (
   <div role="status" aria-live="polite" aria-busy="true" style={{ minHeight: '60vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
@@ -106,6 +112,8 @@ const SuspenseWrapper = ({ children }) => (
 
 const RoutesWithKey = () => {
   const location = useLocation()
+  // Business websites keep their own router (not keyed by location) so moving between a site's pages does not reload it.
+  if (location.pathname === '/site' || location.pathname.startsWith('/site/')) return <SuspenseWrapper><SiteRoutes /></SuspenseWrapper>
   return (
     <Routes key={location.key}>
       {/* Public — no login required */}
@@ -192,7 +200,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <CartProvider>
         <BrowserRouter>
           <ErrorBoundary>
-            <RoutesWithKey />
+            {SITE_HOST.kind === 'carefind' ? <RoutesWithKey /> : <SuspenseWrapper><HostSiteApp site={SITE_HOST} /></SuspenseWrapper>}
           </ErrorBoundary>
         </BrowserRouter>
     </CartProvider>

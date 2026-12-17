@@ -416,7 +416,8 @@ describe('getNavGroups (workflow sections)', () => {
     const labels = groups.map(g => g.label)
     expect(labels[0]).toBe('Overview')
     expect(labels).not.toContain('Finance')
-    expect(labels).not.toContain('People')
+    // People holds only the Pharmacist's own self-service page (My HR), never Staff or Human Resources
+    expect(groups.find(g => g.id === 'people').items.map(([id]) => id)).toEqual(['my-hr'])
     expect(labels).not.toContain('Admin')
     expect(labels).not.toContain('Clinical')
   })
@@ -436,7 +437,10 @@ describe('getNavGroups (workflow sections)', () => {
     // so exercise the override through a non-Owner role instead.
     const groups = getNavGroups('Manager', 'pharmacy', { Manager: { nav: ['dashboard', 'pos'] } })
     const ids = groups.flatMap(g => g.items.map(([id]) => id))
-    expect(ids).toEqual(['dashboard', 'pos'])
+    // plus the person's own self-service page, which a role keeps unless it turns canUseSelfService off
+    expect(ids).toEqual(['dashboard', 'pos', 'my-hr'])
+    const noSelfService = getNavGroups('Manager', 'pharmacy', { Manager: { nav: ['dashboard', 'pos'], canUseSelfService: false } })
+    expect(noSelfService.flatMap(g => g.items.map(([id]) => id))).toEqual(['dashboard', 'pos'])
   })
 })
 
@@ -586,5 +590,17 @@ describe('operating model navigation', () => {
     expect(getPerms('X', { X: {} })).toMatchObject({ canManageRepLedger: false, canViewRepLedger: false })
     expect(getPerms('X', { X: { canManageRepLedger: true } }).canManageRepLedger).toBe(true)
     expect(getPerms('Owner')).toMatchObject({ canManageRepLedger: true, canViewRepLedger: true })
+  })
+})
+
+describe('Online Store switches for roles saved before they existed', () => {
+  it('a custom role whose menu had the Online Store keeps publishing and order access until the owner sets the switches', () => {
+    const legacy = buildCustomPerms({ nav: ['dashboard', 'ecommerce'] })
+    expect(legacy.canPublishProducts).toBe(true)
+    expect(legacy.canManageCommerceOrders).toBe(true)
+    const narrowed = buildCustomPerms({ nav: ['dashboard', 'ecommerce'], canPublishProducts: false, canManageCommerceOrders: false })
+    expect(narrowed.canPublishProducts).toBe(false)
+    expect(narrowed.canManageCommerceOrders).toBe(false)
+    expect(buildCustomPerms({ nav: ['dashboard', 'pos'] }).canPublishProducts).toBe(false)
   })
 })

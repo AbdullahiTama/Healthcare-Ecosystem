@@ -2,7 +2,7 @@
 // health; appointment booking and front-desk actions; tasks with the completion note; staff messages with the
 // "not the record" notice; patient contact (consent with how it was given, retry); handover given and acknowledged.
 // The repository is injected. docs/architecture/Hospital-Continuity-and-Communication.md
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 
@@ -30,9 +30,14 @@ async function mount(repo, modules = ['reception'], canConfigure = false) {
   await act(async () => { root.render(<CareCoordination businessId='b1' modules={modules} canConfigure={canConfigure} repository={repo} />) })
   await settle()
 }
-afterEach(() => { act(() => root.unmount()); host.remove() })
+// A fixed midday (11:00 UTC, 12:00 in Lagos): the appointment an hour later is the same day in any time zone the suite
+// runs in. With the real clock it was the next day during the last hour of the day, so Arrived was rightly not
+// offered. Only Date is faked; real timers keep rendering and settling as before.
+const NOON = new Date('2026-12-16T11:00:00Z')
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOON) })
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers() })
 
-const soon = new Date(Date.now() + 3600000).toISOString()
+const soon = new Date(NOON.getTime() + 3600000).toISOString()
 const MEMBERS = [{ user_id: 'u-me', name: 'Nkem Nurse', role: 'Nurse', modules: ['triage'], me: true }, { user_id: 'u-doc', name: 'Dr Dayo', role: 'Doctor', modules: ['doctor'] }]
 const APPT = { id: 'a1', client_id: 'c1', patient_name: 'Chi Eze', status: 'confirmed', starts_at: soon, time: '10:00', clinician_name: 'Dr Dayo', duration_minutes: 15, visit_type: 'outpatient' }
 const repoWith = (over = {}) => ({

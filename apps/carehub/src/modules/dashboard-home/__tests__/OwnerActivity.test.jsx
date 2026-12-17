@@ -19,7 +19,9 @@ import OwnerActivity from '../OwnerActivity.jsx'
 import { fmt } from '../../../lib/utils'
 
 const BRAND = { id: 'biz-1' }
-const now = Date.now()
+// A fixed midday (11:00 UTC, 12:00 in Lagos), so records stamped minutes ago are "Today" in Lagos at any hour the suite
+// runs. With the real clock they read "Yesterday 23:56" just after Lagos midnight. Only Date is faked.
+const now = new Date('2026-12-16T11:00:00Z').getTime()
 const ago = (min) => new Date(now - min * 60000).toISOString()
 const FEED = [
   { kind: 'sale', ref: 'T1', amount: 500, summary: 'T1 · Walk-in · Cash', actor_name: 'Rep One', occurred_at: ago(5) },
@@ -49,13 +51,15 @@ const button = (t) => [...host.querySelectorAll('button')].find((b) => b.textCon
 const loc = () => host.querySelector('[data-testid="loc"]').textContent
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(now)
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
   localStorage.clear()
   repos.feed.mockResolvedValue(FEED)
   repos.balances.mockResolvedValue([{ supplier_name: 'Emzor', balance: 30000 }])
   repos.debts.mockResolvedValue([{ direction: 'we_owe', party_name: 'Landlord', balance: 120000, due_date: '2026-01-01', status: 'pending', source: 'manual' }])
 })
-afterEach(async () => { await act(async () => { root.unmount() }); host.remove() })
+afterEach(async () => { await act(async () => { root.unmount() }); host.remove(); vi.useRealTimers() })
 
 describe('OwnerActivity', () => {
   it('lists money records with what, who, when and how much, and leaves routine sales out', async () => {

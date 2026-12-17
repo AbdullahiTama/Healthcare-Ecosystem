@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { fmt, fmtDate, todayDate, currentMonth, genId, businessIcon, businessName } from '../utils.js'
 
 describe('value formatting', () => {
@@ -19,15 +19,29 @@ describe('value formatting', () => {
   })
 })
 
+// todayDate() is the business date in Lagos (businessDay.js), not the machine's date: the clock is pinned so the
+// test means the same at every hour (it used to fail between 23:00 and 24:00 UTC, 00:00–01:00 in Lagos).
 describe('date helpers', () => {
-  it('returns today as YYYY-MM-DD', () => {
-    const local = new Date()
-    const expected = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, '0')}-${String(local.getDate()).padStart(2, '0')}`
-    expect(todayDate()).toBe(expected)
+  const at = (iso) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(iso)) }
+  afterEach(() => { vi.useRealTimers() })
+
+  it('returns today as YYYY-MM-DD, the business date in Lagos', () => {
+    at('2026-12-16T11:00:00Z') // 12:00 in Lagos
+    expect(todayDate()).toBe('2026-12-16')
   })
 
-  it('returns the current month as YYYY-MM', () => {
-    expect(currentMonth()).toMatch(/^\d{4}-\d{2}$/)
+  it('is already the next day in Lagos when it is still the evening before in UTC', () => {
+    at('2026-12-16T23:30:00Z') // 00:30 on the 17th in Lagos
+    expect(todayDate()).toBe('2026-12-17')
+    at('2026-12-16T22:59:59Z') // 23:59:59 on the 16th in Lagos
+    expect(todayDate()).toBe('2026-12-16')
+  })
+
+  it('returns the current month as YYYY-MM, in Lagos too', () => {
+    at('2026-12-31T23:30:00Z') // 00:30 on 1 January in Lagos
+    expect(currentMonth()).toBe('2027-01')
+    at('2026-12-16T11:00:00Z')
+    expect(currentMonth()).toBe('2026-12')
   })
 })
 

@@ -28,7 +28,7 @@ export default async function handler(req, res) {
 
   const { data: order, error: orderErr } = await supabase
     .from('shop_orders')
-    .select('id, customer_id, vendor_business_id, total_kobo, subtotal_kobo, payment_reference, paystack_reference, status, payment_status, order_ref')
+    .select('id, customer_id, vendor_business_id, total_kobo, subtotal_kobo, payment_reference, paystack_reference, status, payment_status, order_ref, source_channel, website_id')
     .eq('id', oid)
     .maybeSingle()
   if (orderErr || !order) return res.status(404).json({ error: 'Order not found' })
@@ -149,13 +149,14 @@ export default async function handler(req, res) {
   const host = req.headers['x-forwarded-host'] || req.headers.host || ''
   const proto = req.headers['x-forwarded-proto'] || 'https'
   const origin = host ? `${proto}://${host}` : ''
+  const orderPath = await customerOrderPath(order, host)
 
   try {
     const init = await provider.initializePayment({
       email: user.email || `order+${order.id}@carefind.app`,
       amountKobo: intent.expected_amount,
       reference,
-      callbackUrl: `${origin}/orders/${order.id}?reference=${reference}`,
+      callbackUrl: `${origin}${orderPath}?reference=${reference}`,
       metadata: { intent_id: intent.id, purpose: 'shop_order', order_id: order.id },
     })
     await markIntentPending(supabase, intent.id)
@@ -164,5 +165,33 @@ export default async function handler(req, res) {
     // A definite refusal closes the intent; an ambiguous failure leaves it open to expire (the customer was never sent a checkout link).
     if (!err.ambiguous) await markIntentFailed(supabase, intent.id).catch(() => {})
     return res.status(err.code === 'config' ? 500 : 502).json({ error: err.message || 'Could not start payment' })
+  }
+}
+
+// Where the customer comes back to after Paystack: the order's page on the channel that sold it. Decided from the
+// order row (never from the request body), so the redirect can only ever be this site's own order page:
+//   CareFind Shop order                      /orders/<id>
+//   website order on its verified domain     /orders/<id>   (the site's own pages are at the root there)
+//   website order on <slug>.<base domain>    /orders/<id>
+//   website order on CareFind                /site/<slug>/orders/<id>
+// Any lookup failure falls back to the CareFind order page, which shows every order of the customer.
+export async function customerOrderPath(order, host) {
+  const plain = `/orders/${order.id}`
+  if (order.source_channel !== 'business_website' || !order.website_id) return plain
+  try {
+    const { data: site } = await supabase
+      .from('business_websites')
+      .select('slug, custom_domain, custom_domain_status')
+      .eq('id', order.website_id)
+      .maybeSingle()
+    if (!site?.slug) return plain
+    const h = String(host || '').toLowerCase().replace(/:\d+$/, '')
+    const base = String(process.env.WEBSITE_BASE_DOMAIN || '').toLowerCase().replace(/^\.+|\.+$/g, '')
+    if (site.custom_domain && site.custom_domain_status === 'verified' && h === String(site.custom_domain).toLowerCase()) return plain
+    if (base && h === `${site.slug}.${base}`) return plain
+    return `/site/${encodeURIComponent(site.slug)}/orders/${order.id}`
+  } catch (err) {
+    paymentLogger.warn('payment.shop.website_return_path_failed', { order: order.id, message: err?.message })
+    return plain
   }
 }

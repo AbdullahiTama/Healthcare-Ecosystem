@@ -1,0 +1,365 @@
+// Business websites (Part B): the shared content model and templates, the CareHub repository and service, and the
+// editor page. The database side (permissions, publishing, public catalogue) is covered by
+// apps/carefind/src/test/carehub-platform/businessWebsites.db.test.js.
+import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { mount, byRole, queryByRole, allByRole, byLabel, byText, allByText, hasText, click, type, waitFor } from '../../../test/dom'
+import {
+  WebsiteRenderer, normalizeContent, safeUrl, publishProblems, openState, whatsappHref, enquiryProblems, activePromotions, readableOn,
+  starterContent, suggestTemplate, registerTemplate, getTemplate,
+} from '@care-ecosystem/shared-website'
+import { previewCatalogue, slugFromName, slugProblem, websiteStatus, domainProblem, websiteErrorMessage } from '../services/websiteService'
+import Website from '../Website'
+
+const ITEM = (o = {}) => ({ listing_id: 'l1', product_id: 'p1', name: 'Panadol 500mg', generic_name: 'Paracetamol', category: 'Pain relief', price_kobo: 55000, availability: 'in_stock', max_order_qty: 10, images: ['https://cdn.example/p.jpg'], ...o })
+const CAT = { items: [ITEM(), ITEM({ listing_id: 'l2', name: 'Zinc', availability: 'out_of_stock', max_order_qty: 0, images: [] })], categories: ['Pain relief', 'Vitamins'], total: 2 }
+const CONTENT = { about: { headline: 'Care you trust', description: 'Since 1999' }, contact: { phone: '08030000001', email: 'hi@kemi.ng' }, services: [{ title: 'BP checks' }] }
+
+describe('content model', () => {
+  it('accepts only https links and images', () => {
+    expect(safeUrl('https://cdn.example/a.png')).toBe('https://cdn.example/a.png')
+    for (const bad of ['javascript:alert(1)', 'data:image/png;base64,xx', 'http://cdn.example/a.png', 'https://user:pw@x.com/a', '//x.com/a', 'nonsense']) expect(safeUrl(bad)).toBe('')
+    const c = normalizeContent({ branding: { logoUrl: 'javascript:alert(1)', primaryColor: 'red; background:url(x)' }, social: { instagram: 'javascript:x' } }, 'pharmacy')
+    expect(c.branding.logoUrl).toBe('')
+    expect(c.branding.primaryColor).toBe('#0e6f5a')
+    expect(c.social.instagram).toBe('')
+  })
+  it('caps text and lists and drops unknown keys', () => {
+    const c = normalizeContent({ about: { headline: 'x'.repeat(500) }, services: Array.from({ length: 40 }, (_, i) => ({ title: `S${i}` })), evil: { a: 1 } })
+    expect(c.about.headline).toHaveLength(120)
+    expect(c.services).toHaveLength(24)
+    expect(c).not.toHaveProperty('evil')
+  })
+  it('mirrors the publish rules', () => {
+    expect(publishProblems({})).toHaveLength(2)
+    expect(publishProblems(CONTENT)).toEqual([])
+  })
+  it('suggests the industry template from the business type', () => {
+    expect(suggestTemplate('pharmacy')).toBe('pharmacy')
+    expect(suggestTemplate('clinic')).toBe('hospital')
+    expect(suggestTemplate('manufacturer_importer')).toBe('manufacturer')
+    expect(suggestTemplate('aesthetic')).toBe('cosmetics')
+    expect(suggestTemplate('something-new')).toBe('general')
+    expect(starterContent('hospital', { name: 'St Mary', phone: '0803' }).enquiries.appointments).toBe(true)
+  })
+  it('works out open now in Lagos time, including overnight hours', () => {
+    const hours = { mon: { open: '08:00', close: '20:00' }, tue: { open: '22:00', close: '06:00' }, wed: { open: '08:00', close: '20:00' } }
+    // Monday 2026-12-14 10:00 Lagos (09:00 UTC)
+    expect(openState(hours, new Date('2026-12-14T09:00:00Z')).label).toBe('Open now · closes 20:00')
+    // Monday 21:00 Lagos → closed, opens tomorrow 22:00
+    expect(openState(hours, new Date('2026-12-14T20:00:00Z')).label).toBe('Closed · opens tomorrow 22:00')
+    // Wednesday 03:00 Lagos → still open from Tuesday night
+    expect(openState(hours, new Date('2026-12-16T02:00:00Z'))).toEqual({ open: true, label: 'Open now · closes 06:00' })
+    expect(openState({})).toBeNull()
+  })
+  it('builds WhatsApp links from Nigerian numbers', () => {
+    expect(whatsappHref('0803 000 0001')).toBe('https://wa.me/2348030000001')
+    expect(whatsappHref('12')).toBe('')
+  })
+  it('validates enquiries before sending', () => {
+    expect(enquiryProblems({})).toMatchObject({ name: expect.any(String), contact: expect.any(String), message: expect.any(String) })
+    expect(enquiryProblems({ name: 'Ada', email: 'a@b.co', message: 'Hi' })).toEqual({})
+  })
+  it('shows promotions only within their dates', () => {
+    const items = [{ title: 'Old', endsOn: '2026-01-01' }, { title: 'Now' }, { title: 'Soon', startsOn: '2027-06-01' }]
+    expect(activePromotions(items, '2026-12-15').map((p) => p.title)).toEqual(['Now'])
+  })
+  it('picks readable text on the brand colour', () => {
+    expect(readableOn('#0e6f5a')).toBe('#ffffff')
+    expect(readableOn('#fde68a')).toBe('#111827')
+  })
+})
+
+let view
+afterEach(async () => { if (view) await view.unmount(); view = null })
+const show = async (el) => { if (view) await view.unmount(); view = await mount(el); return view.host }
+
+describe('templates', () => {
+  const draw = (template, ctx = {}, content = CONTENT, catalogue = CAT) => show(<WebsiteRenderer template={template} content={content} business={{ name: 'Kemi Pharmacy' }} catalogue={catalogue} ctx={ctx} />)
+
+  it.each(['manufacturer', 'pharmacy', 'hospital', 'cosmetics', 'general'])('%s renders its own layout with the business and products', async (template) => {
+    const host = await draw(template, { mode: 'live', commerceEnabled: true })
+    expect(host.querySelector(`[data-website-template="${template}"]`)).not.toBeNull()
+    expect(byRole(host, 'heading', null, { level: 1 }).textContent).toBe('Care you trust')
+    expect(allByText(host, 'Panadol 500mg').length).toBeGreaterThan(0)
+  })
+
+  it('the layouts differ: a trade table for manufacturers, an emergency line for hospitals, collections for cosmetics', async () => {
+    let host = await draw('manufacturer', { commerceEnabled: true })
+    expect(queryByRole(host, 'table')).not.toBeNull()
+    expect(hasText(host, 'Request a quote')).toBe(true)
+    host = await draw('hospital', {}, { ...CONTENT, emergency: { phone: '0700112' } })
+    expect(byRole(host, 'region', 'Emergency').textContent).toMatch('0700112')
+    expect(hasText(host, 'Request an appointment')).toBe(true)
+    expect(queryByRole(host, 'table', null)?.querySelector('thead')).toBeFalsy()
+    host = await draw('cosmetics', {}, { ...CONTENT, collections: [{ title: 'Glow', category: 'Skincare' }] })
+    expect(byRole(host, 'button', 'Shop the Glow collection')).toBeTruthy()
+    host = await draw('pharmacy')
+    expect(byRole(host, 'heading', 'Opening hours')).toBeTruthy()
+  })
+
+  it('preview mode never orders or sends', async () => {
+    const onAddToCart = vi.fn()
+    const onEnquiry = vi.fn()
+    const host = await draw('pharmacy', { mode: 'preview', commerceEnabled: true, onAddToCart, onEnquiry })
+    const add = byRole(host, 'button', 'Add Panadol 500mg to cart')
+    expect(add.disabled).toBe(true)
+    await click(add)
+    expect(onAddToCart).not.toHaveBeenCalled()
+    expect(byRole(host, 'button', 'Send').disabled).toBe(true)
+  })
+
+  it('live mode adds to the cart; out of stock and not-approved stores cannot', async () => {
+    const onAddToCart = vi.fn()
+    let host = await draw('pharmacy', { mode: 'live', commerceEnabled: true, onAddToCart })
+    await click(byRole(host, 'button', 'Add Panadol 500mg to cart'))
+    expect(onAddToCart).toHaveBeenCalledWith(expect.objectContaining({ listing_id: 'l1' }), 1)
+    expect(byRole(host, 'button', 'Add Zinc to cart').disabled).toBe(true)
+    host = await draw('pharmacy', { mode: 'live', commerceEnabled: false, onAddToCart })
+    expect(byRole(host, 'button', 'Add Panadol 500mg to cart').disabled).toBe(true)
+  })
+
+  it('cosmetics cards choose a quantity, capped at what may be ordered', async () => {
+    const onAddToCart = vi.fn()
+    const host = await draw('cosmetics', { mode: 'live', commerceEnabled: true, onAddToCart }, CONTENT, { items: [ITEM({ max_order_qty: 2 })], total: 1 })
+    const plus = byRole(host, 'button', 'Increase quantity')
+    await click(plus)
+    expect(plus.disabled).toBe(true)
+    await click(byRole(host, 'button', 'Add Panadol 500mg to cart'))
+    expect(onAddToCart).toHaveBeenCalledWith(expect.anything(), 2)
+  })
+
+  it('sends a valid enquiry and shows field errors otherwise', async () => {
+    const onEnquiry = vi.fn().mockResolvedValue(undefined)
+    const host = await draw('general', { mode: 'live', onEnquiry })
+    await click(byRole(host, 'button', 'Send'))
+    expect(hasText(host, 'Enter your name.')).toBe(true)
+    expect(onEnquiry).not.toHaveBeenCalled()
+    await type(byLabel(host, 'Your name'), 'Ada Obi')
+    await type(byLabel(host, 'Email'), 'ada@example.com')
+    await type(byLabel(host, 'Message'), 'Do you deliver?')
+    await click(byRole(host, 'button', 'Send'))
+    await waitFor(() => expect(allByRole(host, 'status').some((s) => /message was sent/.test(s.textContent))).toBe(true))
+    expect(onEnquiry).toHaveBeenCalledWith(expect.objectContaining({ kind: 'enquiry', name: 'Ada Obi', email: 'ada@example.com' }))
+  })
+
+  it('shows a refused enquiry (rate limit) to the visitor', async () => {
+    const onEnquiry = vi.fn().mockRejectedValue(new Error('Too many requests. Please try again later or call the business.'))
+    const host = await draw('general', { mode: 'live', onEnquiry })
+    await type(byLabel(host, 'Your name'), 'Ada Obi')
+    await type(byLabel(host, 'Phone'), '08030000001')
+    await type(byLabel(host, 'Message'), 'Hello')
+    await click(byRole(host, 'button', 'Send'))
+    await waitFor(() => expect(byRole(host, 'alert').textContent).toMatch(/Too many requests/))
+  })
+
+  it('shows loading, error and empty product states', async () => {
+    const onRetry = vi.fn()
+    let host = await draw('pharmacy', {}, CONTENT, { loading: true })
+    expect(hasText(host, 'Loading products…')).toBe(true)
+    host = await draw('pharmacy', { onRetry }, CONTENT, { error: 'x', items: [] })
+    await click(byRole(byRole(host, 'alert'), 'button', 'Try again'))
+    expect(onRetry).toHaveBeenCalled()
+    host = await draw('pharmacy', {}, CONTENT, { items: [], total: 0 })
+    expect(hasText(host, 'No products are available online yet.')).toBe(true)
+  })
+
+  it('a malicious link in stored content never reaches the page', async () => {
+    const host = await draw('cosmetics', {}, { ...CONTENT, social: { instagram: 'javascript:alert(1)' }, branding: { logoUrl: 'javascript:alert(1)', coverUrl: 'javascript:alert(1)' } })
+    expect(host.innerHTML).not.toMatch(/javascript:/)
+  })
+
+  it('is extensible: a registered template renders, an unknown key falls back to general', async () => {
+    registerTemplate('optical', { label: 'Optical', component: ({ business }) => <p>Optical site for {business.name}</p> })
+    const host = await show(<WebsiteRenderer template='optical' content={{}} business={{ name: 'Eye Care' }} />)
+    expect(hasText(host, 'Optical site for Eye Care')).toBe(true)
+    expect(getTemplate('retired-template').key).toBe('general')
+  })
+})
+
+describe('website service', () => {
+  it('makes and checks web addresses', () => {
+    expect(slugFromName('Kemi & Sons Pharmacy Ltd.')).toBe('kemi-and-sons-pharmacy-ltd')
+    expect(slugFromName('Ẹ')).toBe('e-site')
+    expect(slugProblem('kemi-pharmacy')).toBeNull()
+    expect(slugProblem('admin')).toMatch(/reserved/)
+    expect(slugProblem('-bad')).toMatch(/3 to 48/)
+  })
+  it('checks custom domains', () => {
+    expect(domainProblem('www.kemi.ng')).toBeNull()
+    expect(domainProblem('https://kemi.ng/')).toMatch(/no https/)
+    expect(domainProblem('kemi.carefind.app')).toMatch(/you own/)
+    expect(domainProblem('')).toBeNull()
+  })
+  it('describes the website status, including unpublished changes', () => {
+    expect(websiteStatus(null).key).toBe('none')
+    expect(websiteStatus({ status: 'draft', draft_revision: 1 }).label).toBe('Draft')
+    expect(websiteStatus({ status: 'published', draft_revision: 3, published_revision: 3 })).toMatchObject({ label: 'Published', changes: false })
+    expect(websiteStatus({ status: 'published', draft_revision: 4, published_revision: 3 }).changes).toBe(true)
+  })
+  it('builds the preview catalogue exactly like the public one', () => {
+    const products = [
+      { id: 'p1', name: 'Panadol', price: 500, stock: 80, reorder_level: 5 },
+      { id: 'p2', name: 'Amoxil', price: 900, stock: 10, rx_status: 'prescription_only' },
+      { id: 'p3', name: 'Zinc', price: 200, stock: 0 },
+      { id: 'p4', name: 'Vit C', price: 1200, stock: 3, reorder_level: 5 },
+    ]
+    const listings = [
+      { id: 'l1', product_id: 'p1', ecommerce_price_kobo: 55000, category: 'Pain' },
+      { id: 'l2', product_id: 'p2' },
+      { id: 'l3', product_id: 'p3' },
+      { id: 'l4', product_id: 'p4', category: 'Vitamins' },
+      { id: 'l5', product_id: 'p1', is_restricted: true },
+      { id: 'l6', product_id: 'p1', prescription_required: true },
+    ]
+    const images = [{ ecommerce_product_id: 'l1', url: 'b', position: 2 }, { ecommerce_product_id: 'l1', url: 'a', position: 1 }]
+    const c = previewCatalogue({ listings, images, products })
+    expect(c.items.map((i) => i.name)).toEqual(['Panadol', 'Vit C', 'Zinc'])
+    expect(c.items[0]).toMatchObject({ price_kobo: 55000, max_order_qty: 50, images: ['a', 'b'], availability: 'in_stock' })
+    expect(c.items[1]).toMatchObject({ price_kobo: 120000, availability: 'low_stock', max_order_qty: 3 })
+    expect(c.items[2]).toMatchObject({ availability: 'out_of_stock', max_order_qty: 0 })
+    expect(JSON.stringify(c)).not.toMatch(/cost|supplier/)
+    expect(previewCatalogue({ listings, images, products, search: 'vit' }).items.map((i) => i.name)).toEqual(['Vit C'])
+    expect(previewCatalogue({ listings, images, products, vendorApproved: false }).items).toEqual([])
+  })
+  it('turns database errors into plain messages', () => {
+    expect(websiteErrorMessage(new Error("Supabase error (400): You are not allowed to manage this business's website"))).toMatch(/do not have permission/)
+    expect(websiteErrorMessage(new Error('Supabase error (409): That web address is already taken'))).toBe('That web address is already taken')
+  })
+})
+
+describe('website repository', () => {
+  // the editor tests below replace the factory; these use the real one
+  let createWebsiteRepository
+  beforeAll(async () => { ({ createWebsiteRepository } = await vi.importActual('../repositories/websiteRepository')) })
+  it('saves, publishes and unpublishes through the RPCs only', async () => {
+    const request = vi.fn().mockResolvedValue({ id: 'w1', draft_revision: 2 })
+    const repo = createWebsiteRepository({ request })
+    await repo.saveDraft({ businessId: 'b1', template: 'pharmacy', slug: 'kemi', content: { a: 1 }, baseRevision: 1 })
+    expect(request).toHaveBeenLastCalledWith('rpc/save_website_draft', { method: 'POST', body: JSON.stringify({ p_business_id: 'b1', p_template: 'pharmacy', p_slug: 'kemi', p_draft: { a: 1 }, p_base_revision: 1 }) })
+    await repo.publish('b1', 2)
+    expect(request).toHaveBeenLastCalledWith('rpc/publish_website', expect.objectContaining({ body: JSON.stringify({ p_business_id: 'b1', p_revision: 2 }) }))
+    await expect(repo.publish('b1', undefined)).rejects.toThrow(/Save the website/)
+    await repo.unpublish('b1', '')
+    expect(request).toHaveBeenLastCalledWith('rpc/unpublish_website', expect.objectContaining({ body: JSON.stringify({ p_business_id: 'b1', p_reason: null }) }))
+    for (const [, opts] of request.mock.calls) expect(opts.method).toBe('POST')
+  })
+  it('reports a missing migration as unavailable rather than failing', async () => {
+    const repo = createWebsiteRepository({ request: vi.fn().mockRejectedValue(new Error('Supabase error (404): relation "public.business_websites" does not exist')) })
+    expect(await repo.getWebsite('b1')).toEqual({ unavailable: true })
+  })
+  it('uploads images only into the business folder, and only images up to 5 MB', async () => {
+    const upload = vi.fn().mockResolvedValue('https://sb/storage/v1/object/public/website-assets/b1/logo.png')
+    const repo = createWebsiteRepository({ request: vi.fn(), upload })
+    await repo.uploadAsset('b1', { type: 'image/png', size: 1000 }, 'logo')
+    expect(upload.mock.calls[0][0]).toBe('website-assets')
+    expect(upload.mock.calls[0][1]).toMatch(/^b1\/logo-\d+-[a-z0-9]+\.png$/)
+    await expect(repo.uploadAsset('b1', { type: 'image/svg+xml', size: 10 })).rejects.toThrow(/JPEG, PNG/)
+    await expect(repo.uploadAsset('b1', { type: 'image/png', size: 6 * 1024 * 1024 })).rejects.toThrow(/5 MB/)
+  })
+})
+
+// ── The editor page ───────────────────────────────────────────────────────────
+
+vi.mock('../repositories/websiteRepository', async (orig) => {
+  const real = await orig()
+  return { ...real, createWebsiteRepository: () => globalThis.__websiteRepo }
+})
+vi.mock('../../ecommerce/repositories', async (orig) => {
+  const real = await orig()
+  return { ...real, createEcommerceRepository: () => ({ getApplication: async () => ({ status: 'Approved' }) }) }
+})
+
+const BRAND = { id: 'b1', name: 'Kemi Pharmacy', business_type: 'pharmacy', phone: '08030000001' }
+function fakeRepo(over = {}) {
+  return {
+    getTemplates: vi.fn().mockResolvedValue([{ key: 'pharmacy', label: 'Community Pharmacies' }, { key: 'hospital', label: 'Hospitals' }]),
+    getWebsite: vi.fn().mockResolvedValue(null),
+    getHistory: vi.fn().mockResolvedValue([]),
+    getPublishedListings: vi.fn().mockResolvedValue({ listings: [], images: [] }),
+    saveDraft: vi.fn().mockResolvedValue({ id: 'w1', slug: 'kemi-pharmacy', template: 'pharmacy', status: 'draft', draft_revision: 1, published_revision: null }),
+    publish: vi.fn().mockResolvedValue({ status: 'published' }),
+    unpublish: vi.fn(), requestDomain: vi.fn(), listEnquiries: vi.fn().mockResolvedValue([]), updateEnquiry: vi.fn(), uploadAsset: vi.fn(),
+    ...over,
+  }
+}
+const page = (props = {}, path = '/dashboard/website') => show(
+  <MemoryRouter initialEntries={[path]}><Website brand={BRAND} role='Owner' perms={{}} products={[]} showToast={vi.fn()} {...props} /></MemoryRouter>,
+)
+
+describe('website editor', () => {
+  it('refuses staff without the website permission', async () => {
+    globalThis.__websiteRepo = fakeRepo()
+    const host = await page({ role: 'Cashier', perms: { canManageWebsite: false } })
+    expect(hasText(host, 'No access to the website builder')).toBe(true)
+    expect(globalThis.__websiteRepo.getWebsite).not.toHaveBeenCalled()
+  })
+
+  it('starts a new site from the business details with the suggested template, and creates it', async () => {
+    const repo = fakeRepo()
+    globalThis.__websiteRepo = repo
+    const host = await page()
+    await waitFor(() => expect(byRole(host, 'radio', /Community Pharmacies/).checked).toBe(true))
+    await click(byRole(host, 'button', 'Create website'))
+    await waitFor(() => expect(repo.saveDraft).toHaveBeenCalled())
+    const arg = repo.saveDraft.mock.calls[0][0]
+    expect(arg).toMatchObject({ businessId: 'b1', template: 'pharmacy', slug: 'kemi-pharmacy', baseRevision: null })
+    expect(arg.content.about.headline).toBe('Kemi Pharmacy')
+    expect(arg.content.contact.phone).toBe('08030000001')
+  })
+
+  it('a staff member with canManageWebsite may edit', async () => {
+    globalThis.__websiteRepo = fakeRepo()
+    const host = await page({ role: 'Store Lead', perms: { canManageWebsite: true } })
+    await waitFor(() => byRole(host, 'button', 'Create website'))
+  })
+
+  it('shows a save conflict with a way to reload', async () => {
+    const repo = fakeRepo({
+      getWebsite: vi.fn().mockResolvedValue({ id: 'w1', slug: 'kemi', template: 'pharmacy', status: 'draft', draft: CONTENT, draft_revision: 3, published_revision: null }),
+      saveDraft: vi.fn().mockRejectedValue(new Error('Supabase error (409): Someone else saved this website after you opened it. Reload to see their changes.')),
+    })
+    globalThis.__websiteRepo = repo
+    const host = await page()
+    await waitFor(() => byLabel(host, 'Headline'))
+    await type(byLabel(host, 'Headline'), 'New headline')
+    await click(byRole(host, 'button', 'Save changes'))
+    await waitFor(() => expect(byRole(host, 'alert').textContent).toMatch(/Someone else saved/))
+    expect(repo.saveDraft.mock.calls[0][0].baseRevision).toBe(3)
+    expect(byRole(host, 'button', 'Reload the latest version')).toBeTruthy()
+  })
+
+  it('publishes the saved revision', async () => {
+    const repo = fakeRepo({ getWebsite: vi.fn().mockResolvedValue({ id: 'w1', slug: 'kemi', template: 'pharmacy', status: 'draft', draft: CONTENT, draft_revision: 3, published_revision: null }) })
+    globalThis.__websiteRepo = repo
+    const host = await page({}, '/dashboard/website?tab=publish')
+    await waitFor(() => expect(byRole(host, 'button', 'Publish website').disabled).toBe(false))
+    await click(byRole(host, 'button', 'Publish website'))
+    await waitFor(() => expect(repo.publish).toHaveBeenCalledWith('b1', 3))
+  })
+
+  it('needs changes saved, and a way to contact the business, before publishing', async () => {
+    globalThis.__websiteRepo = fakeRepo({ getWebsite: vi.fn().mockResolvedValue({ id: 'w1', slug: 'kemi', template: 'pharmacy', status: 'draft', draft: { about: { headline: 'Hi' } }, draft_revision: 1 }) })
+    const host = await page({}, '/dashboard/website?tab=publish')
+    await waitFor(() => expect(byRole(host, 'button', 'Publish website').disabled).toBe(true))
+    expect(hasText(host, /phone number, WhatsApp number or email/)).toBe(true)
+  })
+
+  it('previews the draft with ordering turned off', async () => {
+    globalThis.__websiteRepo = fakeRepo({ getWebsite: vi.fn().mockResolvedValue({ id: 'w1', slug: 'kemi', template: 'pharmacy', status: 'draft', draft: CONTENT, draft_revision: 1 }) })
+    const host = await page({}, '/dashboard/website?tab=preview')
+    await waitFor(() => expect(hasText(host, /Ordering and enquiries are turned off here/)).toBe(true))
+    expect(byRole(host, 'heading', 'Care you trust', { level: 1 })).toBeTruthy()
+    expect(host.querySelector('[data-mode="preview"]')).not.toBeNull()
+  })
+
+  it('explains when the database update is missing, and shows load errors with retry', async () => {
+    globalThis.__websiteRepo = fakeRepo({ getWebsite: vi.fn().mockResolvedValue({ unavailable: true }) })
+    let host = await page()
+    await waitFor(() => expect(hasText(host, 'Website builder is not available yet')).toBe(true))
+    globalThis.__websiteRepo = fakeRepo({ getWebsite: vi.fn().mockRejectedValue(new Error('Supabase error (500): boom')) })
+    host = await page()
+    await waitFor(() => expect(hasText(host, 'boom')).toBe(true))
+    expect(byRole(host, 'button', /Try again|Retry/)).toBeTruthy()
+  })
+})

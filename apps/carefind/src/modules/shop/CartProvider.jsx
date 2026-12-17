@@ -6,35 +6,36 @@ import { cartRepository } from './cartRepository'
 
 const CartContext = createContext(null)
 
-export function CartProvider({ children }) {
+// repository: the CareFind Shop cart by default; a business website passes its own (createCartRepository(websiteCartKey(slug))).
+export function CartProvider({ children, repository = cartRepository }) {
   const [items, setItems] = useState([])
   const [count, setCount] = useState(0)
   const [total, setTotal] = useState(0)
 
   // Sync with localStorage on mount
   useEffect(() => {
-    const loadedItems = cartRepository.getAll()
+    const loadedItems = repository.getAll()
     setItems(loadedItems)
-    setCount(cartRepository.getCount())
-    setTotal(cartRepository.getTotal())
-  }, [])
+    setCount(repository.getCount())
+    setTotal(repository.getTotal())
+  }, [repository])
 
   // Actions are stable (they only touch the repository singleton and state setters) so memoized consumers,
   // such as the product cards, are not re-rendered by an unrelated cart change.
   const refresh = useCallback((updated) => {
     setItems(updated)
-    setCount(cartRepository.getCount())
-    setTotal(cartRepository.getTotal())
-  }, [])
+    setCount(repository.getCount())
+    setTotal(repository.getTotal())
+  }, [repository])
 
-  const addItem = useCallback((item) => refresh(cartRepository.add(item)), [refresh])
-  const removeItem = useCallback((ecommerce_product_id) => refresh(cartRepository.remove(ecommerce_product_id)), [refresh])
-  const updateQuantity = useCallback((ecommerce_product_id, quantity) => refresh(cartRepository.updateQuantity(ecommerce_product_id, quantity)), [refresh])
+  const addItem = useCallback((item) => refresh(repository.add(item)), [refresh, repository])
+  const removeItem = useCallback((ecommerce_product_id) => refresh(repository.remove(ecommerce_product_id)), [refresh, repository])
+  const updateQuantity = useCallback((ecommerce_product_id, quantity) => refresh(repository.updateQuantity(ecommerce_product_id, quantity)), [refresh, repository])
   const clearCart = useCallback(() => {
-    setItems(cartRepository.clear())
+    setItems(repository.clear())
     setCount(0)
     setTotal(0)
-  }, [])
+  }, [repository])
 
   const value = useMemo(() => ({
     items,

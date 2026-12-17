@@ -5,9 +5,21 @@ import {
   Home, ShoppingCart, Package, Users, Calendar, Clipboard, Receipt, Landmark,
   Truck, Search, Building2, User, BarChart2, Settings, UserCheck, Activity,
   Stethoscope, Pill, Microscope, Scan, Radio, FileText, Factory, Boxes, Map as MapIcon, Mail,
-  ClipboardList, LayoutDashboard, Layers, AlertTriangle, FileCheck, CalendarClock, Store,
+  ClipboardList, LayoutDashboard, Layers, AlertTriangle, FileCheck, CalendarClock, Store, Globe, IdCard, Clock,
   MapPin, ListChecks, Sliders, ArrowLeftRight, Wallet, BookOpen, Hospital, FolderOpen, BedDouble, Syringe, Send, HeartPulse,
 } from 'lucide-react'
+
+// Role switches added by the CareHub platform programme. Each is read by the database from a custom role's permissions
+// (can_publish_products, website_can_manage, commerce_can_manage_orders, hr_can): the switch is what authorises the
+// action, not just what the screen offers. Preset roles other than Owner hold none of them except self-service, so no
+// manager gets HR, payroll or disciplinary records by default; managers approve their own direct reports' leave and
+// attendance through the reporting line instead (docs/architecture/HR-and-Attendance.md).
+export const PLATFORM_FLAGS = [
+  'canPublishProducts', 'canManageWebsite', 'canManageCommerceOrders',
+  'canManageAttendance', 'canApproveAttendance',
+  'canManageEmployees', 'canAdministerHR', 'canApproveLeave', 'canManagePayroll', 'canManagePerformance', 'canManageRecruitment',
+  'canUseSelfService',
+]
 
 export const ROLES = {
   Owner: {
@@ -36,6 +48,9 @@ export const ROLES = {
     canViewSettings: true,
     canManageRepLedger: true,
     canViewRepLedger: true,
+    // CareHub platform programme (carehub_20270325 → carehub_20270331). The database reads each of these from a custom
+    // role's permissions; the Owner holds them all.
+    ...Object.fromEntries(PLATFORM_FLAGS.map((k) => [k, true])),
     label: 'Owner (full access)',
   },
   Manager: {
@@ -216,6 +231,13 @@ export const ROLES = {
   },
 }
 
+// Every preset other than Owner: the platform switches off, except employee self-service (an employee may always see
+// their own records). A business that wants a preset to do more defines a custom role with the switch on.
+for (const [name, preset] of Object.entries(ROLES)) {
+  if (name === 'Owner') continue
+  for (const key of PLATFORM_FLAGS) if (!(key in preset)) preset[key] = key === 'canUseSelfService'
+}
+
 // Fallback for any role name not in ROLES above — used for custom-typed titles
 // (Manufacturer/Importer and Wholesale let companies type their own role names,
 // so "Regional Manager", "Business Development Manager" etc won't be in the list above).
@@ -240,6 +262,7 @@ export const DEFAULT_STAFF_PERMS = {
   canViewSettings: false,
   canManageRepLedger: false,
   canViewRepLedger: false,
+  ...Object.fromEntries(PLATFORM_FLAGS.map((k) => [k, k === 'canUseSelfService'])),
   label: 'Staff',
 }
 
@@ -256,6 +279,15 @@ export const REP_LEDGER_FLAGS = ['canManageRepLedger', 'canViewRepLedger']
 export function defaultCanAddProducts(permissions) {
   const p = permissions || {}
   return !!p.canEditStock || (Array.isArray(p.nav) && p.nav.includes('purchases'))
+}
+
+// The Online Store switches a role gets when it never set them: on if its menu already had the Online Store.
+export function legacyStoreFlags(p) {
+  const hadStore = Array.isArray(p?.nav) && p.nav.includes('ecommerce')
+  return {
+    canPublishProducts: typeof p?.canPublishProducts === 'boolean' ? p.canPublishProducts : hadStore,
+    canManageCommerceOrders: typeof p?.canManageCommerceOrders === 'boolean' ? p.canManageCommerceOrders : hadStore,
+  }
 }
 
 export function buildCustomPerms(permissions) {
@@ -288,6 +320,11 @@ export function buildCustomPerms(permissions) {
     // Read by the database too (rep_ledger_can).
     canManageRepLedger: !!p.canManageRepLedger,
     canViewRepLedger: !!p.canViewRepLedger,
+    // Platform switches (read by the database too). Self-service is on unless the role turns it off, as in hr_can().
+    ...Object.fromEntries(PLATFORM_FLAGS.map((k) => [k, k === 'canUseSelfService' ? p[k] !== false : !!p[k]])),
+    // A role saved before the Online Store switches existed keeps what its menu gave it (can_publish_products and
+    // commerce_can_manage_orders read the role the same way).
+    ...legacyStoreFlags(p),
     label: p.label || 'Custom Role',
   }
 }
@@ -401,6 +438,14 @@ export const MODULES = {
   'adr-reports': { label: 'Pharmacovigilance (ADR)', icon: AlertTriangle, types: ALL_TYPES, section: 'intelligence', path: '/dashboard/reports/adr' },
   'pv-tracker': { label: 'PV Tracker', icon: Factory, types: ENTERPRISE_TYPES, section: 'intelligence', path: '/dashboard/reports/pv-tracker' },
   ecommerce: { label: 'Online Store', icon: Store, types: ALL_TYPES, section: 'ecosystem' },
+  // The business's own public website (carehub_20270326): decided by the "Manage website" switch, not a nav entry.
+  website: { label: 'Website', icon: Globe, types: ALL_TYPES, section: 'ecosystem', access: 'website' },
+  // Human resources (carehub_20270328 → carehub_20270331). Each page is decided by the HR switches (accessAllows); the
+  // database decides again for every record (hr_can).
+  hr: { label: 'Human Resources', icon: IdCard, types: ALL_TYPES, section: 'people', access: 'hr' },
+  attendance: { label: 'Attendance', icon: Clock, types: ALL_TYPES, section: 'people', access: 'attendance' },
+  // Employee self-service: the signed-in staff member's own employment, attendance, shifts, leave and requests.
+  'my-hr': { label: 'My HR', icon: User, types: ALL_TYPES, section: 'people', access: 'self-service' },
   settings: { label: 'Settings', icon: Settings, types: ALL_TYPES, section: 'admin' },
   reception: { label: 'Reception', icon: UserCheck, types: HOSPITAL_TYPES, section: 'clinical' },
   triage: { label: 'Triage', icon: Activity, types: HOSPITAL_TYPES, section: 'clinical' },
@@ -480,11 +525,11 @@ export const SECTION_ORDER = ['overview', 'field', 'field-team', 'operations', '
 // legacy nav lists ordered their modules differently and nothing should
 // depend on a reorder happening silently.
 const NAV_ORDER = {
-   default: ['overview', 'dashboard', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'appointments', 'consultation', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'settings'],
+   default: ['overview', 'dashboard', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'appointments', 'consultation', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'settings'],
     // Clinics lead with the appointment book and consultation notes.
-    clinic: ['overview', 'dashboard', 'appointments', 'consultation', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'settings'],
-    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'patient-records', 'care', 'inpatient', 'procedures', 'referrals', 'chronic-care', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'reports', 'adr-reports', 'ecommerce', 'hospital-setup', 'settings'],
-    enterprise: ['overview', 'dashboard', 'activity', 'field-reports', 'field-map', 'field-customers', 'field-checkins', 'field-approvals', 'field-places', 'field-fields', 'discovery', 'orders', 'warehouses', 'stock', 'mastercatalog', 'transfers', 'staff', 'representatives', 'company-account', 'territories', 'messages', 'wallet', 'reports', 'adr-reports', 'pv-tracker', 'carefind', 'ecommerce', 'settings'],
+    clinic: ['overview', 'dashboard', 'appointments', 'consultation', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'settings'],
+    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'patient-records', 'care', 'inpatient', 'procedures', 'referrals', 'chronic-care', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'hospital-setup', 'settings'],
+    enterprise: ['overview', 'dashboard', 'activity', 'field-reports', 'field-map', 'field-customers', 'field-checkins', 'field-approvals', 'field-places', 'field-fields', 'discovery', 'orders', 'warehouses', 'stock', 'mastercatalog', 'transfers', 'staff', 'hr', 'attendance', 'my-hr', 'representatives', 'company-account', 'territories', 'messages', 'wallet', 'reports', 'adr-reports', 'pv-tracker', 'carefind', 'ecommerce', 'website', 'settings'],
 }
 
 function familyOf(businessType) {
@@ -548,6 +593,10 @@ function accessAllows(module, { role, perms, context = {} }) {
   if (module.access === 'representative') return !!context.isRepresentative
   if (context.accountKind === 'rep_account' && module.access === 'field-manager') return false
   if (module.access === 'owner') return role === 'Owner'
+  if (module.access === 'website') return role === 'Owner' || !!perms.canManageWebsite
+  if (module.access === 'hr') return role === 'Owner' || HR_FLAGS.some((k) => !!perms[k])
+  if (module.access === 'attendance') return role === 'Owner' || !!perms.canManageAttendance || !!perms.canApproveAttendance
+  if (module.access === 'self-service') return role !== 'Owner' && perms.canUseSelfService !== false
   if (module.access === 'place-reviewer') return role === 'Owner' || isManagerRole(role)
   if (module.access === 'field-manager') return canSeeAllActivity({ isOwner: role === 'Owner', role, perms })
   // Off unless the database says the service is on and the person has a module that uses it (no fallback: the
@@ -564,6 +613,9 @@ function accessAllows(module, { role, perms, context = {} }) {
   return false
 }
 
+// The switches that open the Human Resources page (each tab inside checks its own).
+export const HR_FLAGS = ['canManageEmployees', 'canAdministerHR', 'canApproveLeave', 'canManagePayroll', 'canManagePerformance', 'canManageRecruitment']
+
 // Whether the Roles editor may offer a module as a switch. Access-ruled modules are never role-granted.
 export function isRoleGrantable(id) {
   return !!MODULES[id] && !MODULES[id].access
@@ -573,7 +625,7 @@ export function isRoleGrantable(id) {
 // every operating module, but not the ones that would publish it, open branches under it, or administer the company.
 // 'field-places' too: confirming places needs is_business_manager(), which a representative running their own account
 // (staff with role Owner, not the owner by email) does not pass, so the page could only fail for them.
-export const REP_ACCOUNT_HIDDEN = ['overview', 'locations', 'mastercatalog', 'carefind', 'ecommerce', 'warehouses', 'staff', 'wallet', 'field-fields', 'field-places']
+export const REP_ACCOUNT_HIDDEN = ['overview', 'locations', 'mastercatalog', 'carefind', 'ecommerce', 'website', 'warehouses', 'staff', 'hr', 'attendance', 'wallet', 'field-fields', 'field-places']
 
 // context: { isMainAccount, accountKind, isRepresentative, hospitalAccess } from the signed-in account
 // (BusinessDashboard). Omitted, it changes nothing, so callers that do not know it (role editor, eligibility checks)

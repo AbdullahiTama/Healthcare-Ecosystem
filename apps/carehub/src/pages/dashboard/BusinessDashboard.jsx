@@ -49,6 +49,10 @@ const Locations = lazy(() => import('../../modules/locations/Locations'))
 const MasterCatalog = lazy(() => import('../../modules/master-catalog/MasterCatalog'))
 const StockTransfers = lazy(() => import('../../modules/transfers/StockTransfers'))
 const Ecommerce = lazy(() => import('../../modules/ecommerce/Ecommerce'))
+const Website = lazy(() => import('../../modules/website/Website'))
+const HR = lazy(() => import('../../modules/hr/HR'))
+const Attendance = lazy(() => import('../../modules/attendance/Attendance'))
+const MyHR = lazy(() => import('../../modules/my-hr/MyHR'))
 const Warehouses = lazy(() => import('../../modules/warehouses/Warehouses'))
 const Territories = lazy(() => import('../../modules/territories/Territories'))
 const Messages = lazy(() => import('../../modules/messages/Messages'))
@@ -88,9 +92,9 @@ const PAGE_TITLES = {
   dashboard: 'Dashboard', pos: 'POS / Sales', inventory: 'Inventory', mastercatalog: 'Master Catalog', transfers: 'Stock Transfers',
   clients: 'Clients', appointments: 'Appointments', consultation: 'Consultations',
   expenses: 'Expenses', debts: 'Debts', purchases: 'Purchases', demand: 'Demand',
-  staff: 'Staff', reports: 'Financial Reports', settings: 'Settings', carefind: 'CareFind Profile',
+  staff: 'Staff', hr: 'Human Resources', attendance: 'Attendance', 'my-hr': 'My HR', reports: 'Financial Reports', settings: 'Settings', carefind: 'CareFind Profile',
   reception: 'Reception', triage: 'Triage', doctor: 'Doctor Consultation', rx_inbox: 'Prescription Inbox', 'hospital-setup': 'Hospital Setup', 'patient-records': 'Patient Records', care: 'Care Coordination', inpatient: 'Wards & Inpatients', procedures: 'Procedures', referrals: 'Referrals', 'chronic-care': 'Chronic Care',
-  overview: 'Overview', 'adr-reports': 'Pharmacovigilance (ADR)', ecommerce: 'Online Store',
+  overview: 'Overview', 'adr-reports': 'Pharmacovigilance (ADR)', ecommerce: 'Online Store', website: 'Business Website',
   discovery: 'Facility Discovery', activity: 'Live Field Activity', representatives: 'Representatives', 'company-account': 'My company account',
 }
 
@@ -301,6 +305,9 @@ function BusinessDashboardContent() {
               <Route path='purchases' element={guard('purchases', <><TopBar title='Purchases' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Purchases {...pageProps} /></div></>)} />
               <Route path='demand' element={guard('demand', <><TopBar title='Demand' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Demand {...pageProps} /></div></>)} />
               <Route path='staff' element={guard('staff', <><TopBar title='Staff' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Staff {...pageProps} /></div></>)} />
+              <Route path='hr' element={guard('hr', <><TopBar title='Human Resources' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><HR {...pageProps} /></div></>)} />
+              <Route path='attendance' element={guard('attendance', <><TopBar title='Attendance' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Attendance {...pageProps} /></div></>)} />
+              <Route path='my-hr' element={guard('my-hr', <><TopBar title='My HR' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><MyHR {...pageProps} /></div></>)} />
               <Route path='reports' element={reportHubGuard(<ReportsHub {...pageProps} role={role} customRoles={customRoles} />)} />
               <Route path='reports/:tab' element={reportHubGuard(<ReportsHub {...pageProps} role={role} customRoles={customRoles} />)} />
               {/* Back-compat: the legacy /dashboard/adr-reports list now lives at
@@ -320,6 +327,7 @@ function BusinessDashboardContent() {
               <Route path='ecommerce' element={guard('ecommerce', <><TopBar title='Online Store' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Ecommerce {...pageProps} /></div></>)} />
               {/* a shop order opened from a notification: the same page, with that order's drawer open */}
               <Route path='ecommerce/orders/:orderId' element={guard('ecommerce', <><TopBar title='Online Store' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Ecommerce {...pageProps} /></div></>)} />
+              <Route path='website' element={guard('website', <><TopBar title='Business Website' brand={brand} role={role} /><div style={{ padding: isMobile ? '16px' : '24px' }}><Website {...pageProps} /></div></>)} />
               <Route path='warehouses' element={bareGuard('warehouses', <Warehouses {...pageProps} />)} />
               <Route path='territories' element={bareGuard('territories', <Territories {...pageProps} />)} />
               <Route path='messages' element={bareGuard('messages', <Messages {...pageProps} />)} />
