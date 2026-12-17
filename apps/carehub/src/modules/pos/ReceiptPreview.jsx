@@ -3,14 +3,22 @@ import { theme } from '../../styles/theme'
 import { Modal, Loading, GhostBtn } from '../../components/ui'
 import DocumentPreview from '../../components/documents/DocumentPreview'
 import { prepareReceipt } from './receiptDocument'
+import { saleRepository } from './repositories'
+import { withSignature } from './recipientDetails'
 
 const { danger } = theme
+// Read when needed, so a page whose tests replace the repository still renders.
+const readSignature = (businessId, saleId) => saleRepository.getRecipientSignature(businessId, saleId)
 
 // A receipt or invoice shown in full, then Print (the thermal printer first), Save PDF or Share (Part D). Used
 // wherever a receipt is opened: after a sale, the recent and held sales, a sale's details, the QR lookup.
 //   receipt   the receipt shape (receiptPrint.js: saleToReceipt, heldSaleToInvoice, or the sale just made); null hides
-//   actions   DocumentPreview's PDF and device actions (tests replace them); prepare: tests replace it too
-export default function ReceiptPreview({ receipt, business, settings, onClose, actions, prepare = prepareReceipt }) {
+//   actions   DocumentPreview's PDF and device actions (tests replace them); prepare and loadSignature: tests replace
+//             them too
+// A past sale's recipient signature is not on its row (carehub_20270408): when the receipt says one is on record, it is
+// read here first, so every receipt opened again (Recent, a sale's details, the QR lookup) prints it. If it cannot be
+// read, the receipt is still shown and says the signature is on record.
+export default function ReceiptPreview({ receipt, business, settings, onClose, actions, prepare = prepareReceipt, loadSignature = readSignature }) {
   const [doc, setDoc] = useState(null)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -20,7 +28,17 @@ export default function ReceiptPreview({ receipt, business, settings, onClose, a
     setError(false)
     if (!receipt) return undefined
     let live = true
-    prepare({ receipt, business: business || {}, settings: settings || {} })
+    const needsSignature = receipt.recipient?.signed === true && !receipt.recipient.signature && receipt.saleId && business?.id
+    const ready = needsSignature
+      ? Promise.resolve().then(() => loadSignature(business.id, receipt.saleId))
+        .then((signature) => ({ ...receipt, recipient: withSignature(receipt.recipient, signature) }))
+        .catch((e) => {
+          console.error('Receipts: the recipient signature could not be read:', e?.message)
+          return receipt
+        })
+      : Promise.resolve(receipt)
+    ready
+      .then((r) => prepare({ receipt: r, business: business || {}, settings: settings || {} }))
       .then((d) => { if (live) setDoc(d) })
       .catch((e) => {
         console.error('Receipts: the receipt could not be prepared:', e?.message)

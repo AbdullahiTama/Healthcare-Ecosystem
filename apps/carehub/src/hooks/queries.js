@@ -21,6 +21,9 @@ export const keys = {
   settings: (brandId) => ['settings', brandId],
   products: (brandId) => ['products', brandId],
   salePayments: (saleId) => ['sales', 'payments', saleId],
+  // One sale as recorded, for a transaction's record: under 'sales', so a sale change refreshes it.
+  saleRecord: (brandId, saleId) => ['sales', 'record', brandId, saleId],
+  recipientSignature: (brandId, saleId) => ['sales', 'recipient-signature', brandId, saleId],
   creditAccount: (brandId, accountKey) => ['sales', 'creditAccount', brandId, accountKey],
   supplierBalances: (brandId) => ['purchases', 'suppliers', brandId],
   supplierPurchases: (brandId, supplierKey) => ['purchases', 'supplier', brandId, supplierKey],
@@ -86,6 +89,27 @@ export function useRecentSales(brandId, limit = 50) {
     queryFn: () => saleRepository.getRecent(brandId, limit),
     enabled: !!brandId,
     staleTime: 30_000,
+  })
+}
+
+// One sale as it was saved (sales.*), for a credit transaction's details and its printed record; null when not found.
+export function useSaleRecord(brandId, saleId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: keys.saleRecord(brandId, saleId),
+    queryFn: async () => (await saleRepository.getByIds(brandId, [saleId]))[0] || null,
+    enabled: enabled && !!brandId && !!saleId,
+    staleTime: 60_000,
+  })
+}
+
+// The recipient signature recorded with a sale (a PNG data URL, or ''), read only for a sale that has one on record:
+// it is kept apart from the sale row (carehub_20270408). Never changes once recorded.
+export function useRecipientSignature(brandId, sale, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: keys.recipientSignature(brandId, sale?.id),
+    queryFn: () => saleRepository.getRecipientSignature(brandId, sale.id),
+    enabled: enabled && !!brandId && sale?.recipient_signed === true,
+    staleTime: Infinity,
   })
 }
 

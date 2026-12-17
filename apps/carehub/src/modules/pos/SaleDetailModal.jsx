@@ -9,6 +9,8 @@ import { draftLines, addLine, editTotals, validateEdit, toPayload, describeCorre
 import { parseItems, parseDbTime, saleReceived, saleOutstanding, saleRefunded, paymentStatus, methodLabel, shiftLabel, METHODS } from './salesReport'
 import { saleToReceipt } from './receiptPrint'
 import ReceiptPreview from './ReceiptPreview'
+import RecipientDetails from './RecipientDetails'
+import { recipientFromSale, saleHasSignature, withSignature } from './recipientDetails'
 import { returnedByProduct, returnedByCondition, returnableItems, clampQty, suggestedRefund, returnsPayload, describeReturnPlan, splitReturned, RETURN_CONDITIONS } from './refundReturns'
 import { intentKey } from '../../lib/intentKey'
 
@@ -81,6 +83,21 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
       .catch((e) => { console.warn('[sales report] payments for sale failed:', e); if (live) setPayments('error') })
     return () => { live = false }
   }, [show, sale?.id, ledgerAvailable, brand?.id])
+
+  // The recipient's signature, when one was recorded with the sale: kept apart from the sale row (carehub_20270408).
+  const [signature, setSignature] = useState({ status: 'idle', value: '' })
+  const [signatureAttempt, setSignatureAttempt] = useState(0)
+  const signed = saleHasSignature(sale)
+  useEffect(() => {
+    if (!show || !sale?.id || !signed || !brand?.id) { setSignature({ status: 'idle', value: '' }); return }
+    let live = true
+    setSignature({ status: 'loading', value: '' })
+    saleRepository.getRecipientSignature(brand.id, sale.id)
+      .then((value) => { if (live) setSignature({ status: 'ready', value: value || '' }) })
+      .catch((e) => { console.warn('[sale detail] recipient signature failed:', e?.message); if (live) setSignature({ status: 'error', value: '' }) })
+    return () => { live = false }
+  }, [show, sale?.id, signed, brand?.id, signatureAttempt])
+  const recipient = withSignature(recipientFromSale(sale), signature.value)
 
   // The audit trail, for whoever may correct this sale.
   useEffect(() => {
@@ -349,6 +366,10 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
             <Fact label='Method' value={methodLabel(sale)} />
             <Fact label='Status' value={<span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><Pill label={paymentStatus(sale)} type={STATUS_PILL[paymentStatus(sale)]} />{saleRefunded(sale) > 0 && <Pill label='Refund' type='gray' />}</span>} />
           </div>
+
+          {/* Who collected the products, when recorded with this sale (nothing is shown for a sale without). */}
+          <RecipientDetails recipient={recipient} accountName={shownName}
+            signature={{ loading: signature.status === 'loading', error: signature.status === 'error', onRetry: () => setSignatureAttempt((n) => n + 1) }} />
 
           <div style={{ border: `1px solid ${gray100}`, borderRadius: theme.radius.md, overflow: 'hidden' }}>
             {items.length === 0 ? <div style={{ padding: 14, fontSize: 13, color: gray400 }}>No line items were recorded on this sale.</div> : items.map((it, i) => (

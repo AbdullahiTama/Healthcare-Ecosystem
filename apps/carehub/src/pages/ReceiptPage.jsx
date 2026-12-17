@@ -110,6 +110,14 @@ export default function ReceiptPage({ receiptActions } = {}) {
             {rows(c.totals)}
             {line}
             {rows(c.payment)}
+            {/* Who collected the products, when recorded (the image of a signature is on the printed receipt). */}
+            {c.recipient && (
+              <div data-testid='receipt-recipient'>
+                {line}
+                <div style={{ fontWeight: 800, fontSize: 12, letterSpacing: 1, color: '#0B4A3E', marginBottom: 4 }}>{c.recipient.heading}</div>
+                {rows(c.recipient.rows)}
+              </div>
+            )}
           </section>
         )}
       </div>

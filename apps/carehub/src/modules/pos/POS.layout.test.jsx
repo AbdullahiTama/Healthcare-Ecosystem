@@ -145,8 +145,9 @@ describe('POS product cards', () => {
 describe('POS cart panel', () => {
   it('takes about a third of the width beside the products on a desktop', async () => {
     const host = await renderPOS()
-    const heading = [...host.querySelectorAll('span')].find((el) => el.textContent === 'Current Sale')
-    const panel = heading.closest('div[style*="max-width"]')
+    const panel = host.querySelector('section[data-testid="pos-cart-panel"]')
+    // A named region: its heading is "Current Sale".
+    expect(host.querySelector('#' + panel.getAttribute('aria-labelledby')).textContent).toMatch(/^Current Sale/)
     // 32% of the till, never narrower than 300px or wider than 420px.
     expect([panel.style.width, panel.style.minWidth, panel.style.maxWidth]).toEqual(['32%', '300px', '420px'])
     expect(host.querySelector('[data-testid="pos-mobile-total"]')).toBeNull()

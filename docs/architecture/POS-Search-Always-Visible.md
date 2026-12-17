@@ -144,7 +144,11 @@ adds the product; the **Add** button stays the keyboard and screen-reader contro
 340 px). At the 300 px floor (a 1024 px laptop) the header wraps: "Current Sale"
 on the first line, the customer field and **New customer** button full width on
 the second, so nothing runs off the edge. The cart list scrolls on its own; the
-totals and payment block stay at its foot.
+totals and payment block stay at its foot. *Follow-up the same day (A138):* the
+payment block did not shrink, so at 100% zoom on a laptop it hid the cart list;
+the list now keeps a minimum height and the payment details scroll beneath it, with
+Total, Hold and Charge pinned — see
+[POS-Cart-Layout-and-Recipient-Details.md](POS-Cart-Layout-and-Recipient-Details.md).
 
 **Phone**: a sticky bar at the foot of the till (`data-testid="pos-mobile-total"`)
 shows "{n} item(s) in this sale", the total, and **Review and pay**, which scrolls

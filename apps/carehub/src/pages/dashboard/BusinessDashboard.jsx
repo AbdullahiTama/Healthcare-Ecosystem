@@ -150,6 +150,7 @@ function BusinessDashboardContent() {
   // The floating Help chat stays off Help & Support itself (the same conversations, full page) and off the till,
   // where the bottom-right corner holds checkout controls.
   const showSupportLauncher = !!brand?.id && !/^\/dashboard\/(support|pos)(\/|$)/.test(pathname)
+  const isPosTill = /^\/dashboard\/pos\/?$/.test(pathname)
   // Same business-type resolution Sidebar.jsx uses — kept identical so the
   // guard below never disagrees with what the sidebar actually shows.
   const bType = brand?.business_type || brand?.type || 'skincare'
@@ -211,16 +212,28 @@ function BusinessDashboardContent() {
   async function syncOfflineSales() {
     const r = await saleRepository.syncQueued(brand.id)
     if (r.synced > 0) invalidateSalesFigures(queryClient)
-    if (r.synced > 0) showToast(r.synced + ' offline sale(s) synced!')
-    if (r.rejected.length > 0) showToast(r.rejected.length + ' queued sale(s) were blocked by the server: ' + shortReason(r.rejected[0].error), { type: 'warning' })
+    const lost = recipientLostNote(r)
+    if (r.rejected.length > 0) showToast(r.rejected.length + ' queued sale(s) were blocked by the server: ' + shortReason(r.rejected[0].error) + lost, { type: 'warning', duration: lost ? 12000 : 4000 })
+    else if (lost) showToast(r.synced + ' offline sale(s) synced.' + lost, { type: 'warning', duration: 12000 })
+    else if (r.synced > 0) showToast(r.synced + ' offline sale(s) synced!')
+  }
+
+  // Sales rung up offline with recipient details, recorded without them because the database update that stores them
+  // (carehub_20270408) is not applied yet (saleRepository.syncQueued). Named, so the cashier can note who collected.
+  function recipientLostNote(r) {
+    const lost = (r.withoutRecipient || []).filter(Boolean)
+    return lost.length ? ` Recorded without their recipient details, which cannot be stored yet: ${lost.join(', ')}.` : ''
   }
 
   const handleSync = async () => {
     setSyncing(true)
     const r = await saleRepository.syncQueued(brand?.id)
     if (r.synced > 0) invalidateSalesFigures(queryClient)
+    const lost = recipientLostNote(r)
     if (r.rejected.length > 0) {
-      showToast((r.synced > 0 ? r.synced + ' sale(s) synced. ' : '') + r.rejected.length + ' sale(s) blocked by the server: ' + shortReason(r.rejected[0].error), { type: 'warning' })
+      showToast((r.synced > 0 ? r.synced + ' sale(s) synced. ' : '') + r.rejected.length + ' sale(s) blocked by the server: ' + shortReason(r.rejected[0].error) + lost, { type: 'warning', duration: lost ? 12000 : 4000 })
+    } else if (lost) {
+      showToast(r.synced + ' sale(s) synced.' + lost, { type: 'warning', duration: 12000 })
     } else {
       showToast(r.synced > 0 ? r.synced + ' sale(s) synced!' : 'All sales already synced.')
     }
@@ -249,6 +262,9 @@ function BusinessDashboardContent() {
         // Sidebar's literal widths (210 desktop / 64 tablet) — must stay in
         // lockstep with Sidebar.jsx, which owns those numbers.
         collapsed={isTablet}
+        // The till (Sell view) is a full-screen tool: it uses the whole width on a large monitor instead of stopping at
+        // the content width every other page keeps (docs/architecture/POS-Cart-Layout-and-Recipient-Details.md).
+        contentMaxWidth={isPosTill ? 'none' : undefined}
         navWidth={210}
         navCollapsedWidth={64}
         nav={<Sidebar brand={brand} role={role} customRoles={customRoles} navContext={navContext} mobileOpen={drawerOpen} onClose={() => setDrawerOpen(false)} />}

@@ -6,6 +6,7 @@ import { businessDateOf, businessDateTime } from '../../../lib/businessDay'
 import { useReceivableActivity } from '../../../hooks/queries'
 import { openTransactions, transactionLines, paymentHistory } from '../accountPayments'
 import AccountPaymentForm from './AccountPaymentForm'
+import CreditTransactionRecord from './CreditTransactionRecord'
 
 const { navy, gray600, gray500, gray400, border, success, danger, gray50 } = theme
 const th = { textAlign: 'left', padding: '6px 8px', fontSize: 11, fontWeight: 800, color: gray500, textTransform: 'uppercase', whiteSpace: 'nowrap', borderBottom: `1px solid ${border}` }
@@ -17,8 +18,10 @@ const txnLabel = (t) => (t.kind === 'credit_sale' ? `Sale ${t.txn_no || ''}`.tri
 
 // One customer's account (CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md): every credit sale and debt with its products,
 // quantities, prices and discounts; every payment with the method, staff, reference and the transaction's balance after
-// it; and Record Payment over the transactions the person chooses.
-export default function ReceivableAccountProfile({ brandId, account, onClose, showToast }) {
+// it; and Record Payment over the transactions the person chooses. An opened transaction shows its full record (when,
+// cashier, status, the recipient recorded with it) with Print, Save PDF and Share (CreditTransactionRecord).
+//   brand: the business (the printed record's header); documentActions: tests replace DocumentPreview's actions
+export default function ReceivableAccountProfile({ brandId, brand, account, onClose, showToast, documentActions }) {
   const activity = useReceivableActivity(brandId, account.account_key)
   const [paying, setPaying] = useState(false)
   const [openTxn, setOpenTxn] = useState(null)
@@ -88,6 +91,8 @@ export default function ReceivableAccountProfile({ brandId, account, onClose, sh
                               {t.subtotal != null && <>Subtotal {fmt(t.subtotal)} · </>}Discount {fmt(t.discount || 0)}{Number(t.refunded) > 0 ? ` · Refunded ${fmt(t.refunded)}` : ''} · On credit {fmt(t.amount)}
                             </div>
                           )}
+                          <CreditTransactionRecord brand={brand || { id: brandId }} account={account} transaction={t} documentActions={documentActions}
+                            payments={payments.filter((p) => String(p.debt_id) === String(t.id))} />
                         </div>
                       )}
                     </li>

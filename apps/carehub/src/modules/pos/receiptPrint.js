@@ -13,6 +13,7 @@ import { fmt, nowStr } from '../../lib/utils.js'
 import QRCode from 'qrcode'
 import { parseDbTime } from './salesReport.js'
 import { BUSINESS_TZ } from '../../lib/businessDay.js'
+import { recipientForReceipt, recipientFromSale, recipientRows } from './recipientDetails.js'
 
 // A stored `sales` row → the receipt shape buildReceiptHtml/buildReceiptEscpos
 // read. Used to reprint a past sale (POS Recent tab, Sales & Accounts report).
@@ -40,6 +41,10 @@ export function saleToReceipt(s) {
     // created_at is stored as UTC with no zone; read as-is it would print in
     // the device's zone as if it were local time (an hour early in Lagos).
     date: parseDbTime(s.created_at)?.toISOString() || s.created_at,
+    // Who collected the products, as recorded with the sale; null for a sale without (nothing is assumed). Its
+    // signature image is not on the sale row: ReceiptPreview reads it (by saleId) before the receipt is drawn.
+    recipient: recipientFromSale(s),
+    saleId: s.id || null,
   }
 }
 
@@ -47,7 +52,7 @@ export function saleToReceipt(s) {
 // lines and a plain "not a receipt" note. Nothing has been paid on a held sale.
 export function heldSaleToInvoice(s) {
   const r = saleToReceipt(s)
-  return { ...r, kind: 'invoice', method: null, cashGiven: 0, splitAmounts: null, amtPaid: 0, balance: Number(s.total) || 0, note: s.notes || '' }
+  return { ...r, kind: 'invoice', method: null, cashGiven: 0, splitAmounts: null, amtPaid: 0, balance: Number(s.total) || 0, note: s.notes || '', recipient: null }
 }
 
 // Display-only tax. The tax line is a computed total × rate shown on the
@@ -128,6 +133,10 @@ export function receiptContent({ receipt = {}, business = {}, settings = {} } = 
     }
   }
 
+  // Who collected the products, when recorded (receipts only: an invoice is issued before anything is collected). The
+  // customer row then says Customer/Account, so the account holder and the person who collected are never confused.
+  const recipient = isInvoice ? null : recipientForReceipt(r.recipient)
+
   return {
     kind: isInvoice ? 'invoice' : 'receipt',
     title: isInvoice ? 'Invoice' : 'Receipt',
@@ -139,7 +148,7 @@ export function receiptContent({ receipt = {}, business = {}, settings = {} } = 
       lines: [biz.address || '', biz.phone || '', biz.whatsapp ? 'WhatsApp: ' + biz.whatsapp : ''],
       note: s.receipt_header || '',
     },
-    meta: [row(isInvoice ? 'Invoice:' : 'Receipt:', r.id), row('Date:', fmtReceiptDate(r.date)), row('Client:', r.client)],
+    meta: [row(isInvoice ? 'Invoice:' : 'Receipt:', r.id), row('Date:', fmtReceiptDate(r.date)), row(recipient ? 'Customer/Account:' : 'Client:', r.client)],
     items: items.map((i) => ({
       name: (i.emoji ? i.emoji + ' ' : '') + i.name,
       // A line charged at the wholesale price says so (POS price tiers, priceTiers.js).
@@ -148,6 +157,10 @@ export function receiptContent({ receipt = {}, business = {}, settings = {} } = 
     })),
     totals,
     payment,
+    // { heading, rows (label/value, empty fields left out), signature (PNG data URL or '') } or null.
+    recipient: recipient
+      ? { heading: 'RECIPIENT DETAILS', rows: recipientRows(recipient).map(([label, value]) => row(label + ':', value)), signature: recipient.signature }
+      : null,
     invoiceNote: isInvoice ? { note: r.note || '', lines: ['This is an invoice, not a receipt.', 'Payment has not been received. A receipt is issued when the sale is paid.'] } : null,
     refundPolicy: isInvoice ? '' : s.refund_policy || '',
     footer: isInvoice ? '' : s.receipt_footer || 'Thank you for your patronage!',
@@ -198,12 +211,22 @@ export function buildReceiptHtml({ receipt = {}, business = {}, settings = {}, q
   const discount = c.totals.find((x) => x.label === 'Discount')
   const totalsHtml = [rowHtml(c.totals[0]), discount ? rowHtml(discount) : '', rowHtml(c.totals[at]), rows(c.totals.slice(at + 1))].join('\n    ')
 
+  // Recipient details under the payment: the heading, who collected and the note (each only when entered), then the
+  // drawn signature. Values are escaped; the image is only ever a PNG data URL (recipientForReceipt checks it).
+  const recipientHtml = c.recipient
+    ? hr + '<div style="font-weight:bold;letter-spacing:1px">' + esc(c.recipient.heading) + '</div>' +
+      c.recipient.rows.map((x) => '<div style="margin-top:3px;word-break:break-word;overflow-wrap:anywhere"><span style="font-weight:bold">' + esc(x.label) + '</span> ' + esc(x.value) + '</div>').join('') +
+      (c.recipient.signature
+        ? '<div style="margin-top:4px">Signature:</div><img src="' + c.recipient.signature + '" alt="' + esc('Signature of ' + (c.recipient.rows.find((x) => x.label === 'Received by:')?.value || 'the recipient')) + '" style="display:block;width:100%;max-width:60mm;max-height:24mm;object-fit:contain;object-position:left;margin-top:2px;border-bottom:1px solid #999" />'
+        : '')
+    : ''
+
   const ending = isInvoice
     ? rows(c.payment) + hr +
       (c.invoiceNote.note ? '<div style="margin-bottom:6px">Note: ' + esc(c.invoiceNote.note) + '</div>' : '') +
       '<div style="text-align:center;font-weight:bold">' + esc(c.invoiceNote.lines[0]) + '</div>' +
       '<div style="text-align:center;margin-top:2px">' + esc(c.invoiceNote.lines[1]) + '</div>'
-    : rows(c.payment) + hr +
+    : rows(c.payment) + recipientHtml + hr +
       (c.refundPolicy ? '<div style="text-align:center;margin-bottom:6px">' + esc(c.refundPolicy) + '</div>' + hr : '') +
       '<div style="text-align:center;margin-top:6px">' + esc(c.footer) + '</div>' +
       '<div style="text-align:center;margin-top:8px">' + qrCode + '</div>'

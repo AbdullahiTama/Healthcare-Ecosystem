@@ -149,6 +149,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A135 | Medium | Tests (flaky) / CI | `src/App.reconcile.test.jsx` failed at random tests (the cached-identity and remembered-location cases): its `services/supabase` mock has no `sbFetch` / `sbUpload` / `sbSignUrl`, and the support chat (`SupportChatMount`, lazily mounted on every page since cb2929d) loads a repository that reads them, so the chunk threw into whichever test was rendering when it resolved. Reproduced deterministically by importing `SupportChatMount` under that mock. This is what kept CareHub CI red on `main` at 0ff4b21 ("Run tests") and 3ee6795 ("Test coverage"), 2026-12-17 | **Fixed 2026-12-17**: the test stubs `SupportChatMount`, as it already stubs its lazy routes (test only; nothing skipped). Close when CareHub CI is green on `main` |
 | A136 | Low | Repository hygiene | `apps/carehub/coverage/` (371 generated HTML/JS files, last committed in 6f59a76) is tracked, so every `npm run test:coverage` rewrites hundreds of tracked files and adds untracked ones; easy to commit by mistake. Found 2026-12-17 | Open: remove the folder from git and add `coverage/` to `.gitignore` |
 | A137 | Medium | CareHub interface (A132 follow-up) | Reported by the owner after A132: the Website, Human Resources and Attendance tabs still looked unpadded. The page wrapper was already the same as every module's; the gap was **inside** their cards. The shared `Card` has no padding of its own, and HR's `Section` card (54 uses across HR and Attendance), My HR's clock card and all seven Website editing cards set none, so headings, buttons, fields and the Website field groups touched the card's edge. A132's QA compared page edges, not card insides, so it missed this. Found 2026-12-17 | **Fixed 2026-12-17 (app only)**: those cards use `theme.layout.panelPadding.default` (16 px); Website's editing cards also space their field groups with `theme.layout.stackGap` instead of each group's own bottom margin. Tests in `hr.test.jsx`, `attendance.test.jsx` and `website.test.jsx` fail without the fix |
+| A138 | Medium | POS cart layout, recipient details, credit transaction records | Owner brief 2026-12-17 (urgent). At 100% zoom on a 1366 × 768 laptop the POS payment block took the whole Current Sale panel and hid the products in the sale; the till could not record who collected a sale (name, note, signature); a credit transaction under a customer's account showed only its lines, with no time, cashier, status or print / share | **App done 2026-12-17; migration `carehub_20270408` NOT APPLIED (owner approval)**: cart list keeps its own scrolling area and the payment details scroll beneath it with Total / Hold / Charge pinned (measured at seven sizes); optional Recipient Details dialog; recipient on printed, PDF, shared and thermal receipts; full credit transaction record with Print, Save PDF and Share. Until the migration is applied a sale with recipient details is refused at the till (nothing recorded, the cashier is told), offline ones sync without them. See §A138 and [POS-Cart-Layout-and-Recipient-Details.md](../docs/architecture/POS-Cart-Layout-and-Recipient-Details.md) |
 
 ## 2. Items
 
@@ -1527,6 +1528,33 @@ wrap. DataTable scrolls the table inside its own box and pins Actions to the rig
 **Options.** (1) Accept the scroll. (2) Put History (and, if the owner agrees, Delete) in a row "More" menu
 (`ActionMenu`), saving about 120 px, which fits 1366 and 1440. (3) Move CareFind into the product cell. Each changes the
 pharmacy-feedback layout (A64), so it waits for the owner.
+
+### A138. POS cart at 100% zoom, recipient details, credit transaction records (Medium) — app done, migration not applied
+
+**Evidence (2026-12-17).** Chromium on the real `POS.jsx` with a 210 px sidebar: at 1366 × 657 (the content area of a
+1366 × 768 laptop at 100%), the payment block never shrank: the list of products in the sale was 146 px (one line
+fully visible) for a cash sale and 16 px (none, and Charge pushed below the window) for a credit sale; at 1280 × 609,
+98 px and 16 px. The `sales` table had no place for the person who collected the products, and the
+customer account's transaction view showed lines and payments only.
+
+**Done (app).** See [POS-Cart-Layout-and-Recipient-Details.md](../docs/architecture/POS-Cart-Layout-and-Recipient-Details.md):
+the cart list keeps at least `clamp(150px, 34%, 280px)` and scrolls on its own; the payment details scroll beneath it;
+Total, Hold and Charge are pinned; measured at 1366 × 657, 1366 × 768, 1440 × 789, 1920 × 969, 1280 × 609, 1024 × 768
+and 768 × 1024 (list 207–511 px, heading and Charge always in view, no page scroll). Optional Recipient Details
+(name, note, signature) at the till; on the receipt (HTML, PDF, share, ESC/POS raster); on the sale window and the
+credit visits; in a full credit transaction record under the customer's account with Print, Save PDF and Share.
+Account ownership, debt matching, balances, payments and receipts are unchanged.
+
+**Migration `carehub_20270408_sale_recipient_details.sql` — NOT APPLIED.** Adds `sales.recipient_name`,
+`recipient_note`, `recipient_signed` and the write-only `recipient_signature` (always NULL once stored), and
+`sale_recipient_signatures` (RLS; SELECT for the business's own members only; written only by a SECURITY DEFINER
+BEFORE INSERT trigger). No grant on `sales` changes. Tested on PGlite against the live grants and policy (13 tests).
+Applying it needs the owner's approval. Until then: a sale with recipient details is refused at the till and nothing is
+recorded (the cashier is told to remove them); an offline sale with them is recorded at sync without them and named in
+the sync message; nothing changes for other sales.
+
+**Close when** the migration is applied and its *Verify* probe (in the migration header) passes as an Owner and as a
+non-Owner staff member.
 
 ## 3. Open items recorded in other audits
 

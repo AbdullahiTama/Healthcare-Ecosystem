@@ -10,13 +10,15 @@
 // staff member, so it is restored exactly as it was.
 //
 // What it holds: everything typed for the sale that is not yet recorded —
-// the cart, the customer, discount, payment inputs, the hold note, and which
+// the cart, the customer, discount, payment inputs, the hold note, the
+// optional recipient details (who collects the products), and which
 // held sale is open for editing (so a restored edit is saved back onto THAT
 // held sale, never held again as a second copy). Nothing here is money that
 // changed hands: a sale exists only once it is charged and recorded.
 //
 // Kept small on purpose: the picked customer is stored as id and name only
 // (no phone or other details), and the held sale as id, number and note.
+import { blankRecipient, normalizeRecipient } from './recipientDetails'
 
 export function blankPosDraft() {
   return {
@@ -32,6 +34,7 @@ export function blankPosDraft() {
     creditMethod: 'Cash',
     holdNote: '',
     resumedSale: null,
+    recipient: blankRecipient(),
   }
 }
 
@@ -89,6 +92,7 @@ export function normalizePosDraft(value) {
     creditMethod: DEPOSIT_METHODS.includes(value.creditMethod) ? value.creditMethod : blank.creditMethod,
     holdNote: str(value.holdNote),
     resumedSale: heldSaleRef(value.resumedSale),
+    recipient: normalizeRecipient(value.recipient),
   }
 }
 

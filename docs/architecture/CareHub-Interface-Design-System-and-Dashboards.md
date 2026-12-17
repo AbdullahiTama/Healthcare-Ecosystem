@@ -11,6 +11,7 @@ Where each part is documented:
 |---|---|
 | Shared page layout, tokens, components, dashboard and Reports charts, QA | this document |
 | POS toolbar, product cards, cart width, phone total bar | [POS-Search-Always-Visible.md](POS-Search-Always-Visible.md), *Layout refresh* |
+| POS Current Sale panel at 100% zoom (follow-up, A138) | [POS-Cart-Layout-and-Recipient-Details.md](POS-Cart-Layout-and-Recipient-Details.md) |
 | Stock list rows, header actions, phone card | [Inventory-Stock-Position.md](Inventory-Stock-Position.md), section 6 |
 | Website templates, preview, apply and rollback | [Product-Publication-and-Business-Websites.md](Product-Publication-and-Business-Websites.md), *Template gallery* |
 

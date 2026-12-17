@@ -43,6 +43,16 @@ describe('posDraft', () => {
     expect(d).toMatchObject({ method: 'Cash', creditMethod: 'Cash', discPct: false, client: '42', splitAmounts: { Cash: '', Transfer: '', POS: '' }, resumedSale: null })
   })
 
+  it('keeps the recipient details entered for this sale, and drops a signature that is not a PNG image', () => {
+    const sig = 'data:image/png;base64,iVBORw0KGgo='
+    expect(blankPosDraft().recipient).toEqual({ name: '', note: '', signature: '' })
+    expect(isPosDraftEmpty({ ...blankPosDraft(), recipient: { name: 'Tama', note: '', signature: '' } })).toBe(true)
+    expect(normalizePosDraft({ cart: [], recipient: { name: 'Tama', note: 'Gate 2', signature: sig } }).recipient).toEqual({ name: 'Tama', note: 'Gate 2', signature: sig })
+    expect(normalizePosDraft({ cart: [], recipient: { name: 7, signature: 'data:image/svg+xml;base64,PHN2Zz4=' } }).recipient).toEqual({ name: '', note: '', signature: '' })
+    // a draft saved before recipient details existed
+    expect(normalizePosDraft({ cart: [{ id: 'p1', qty: 1, price: 5 }] }).recipient).toEqual({ name: '', note: '', signature: '' })
+  })
+
   it('anything that is not a draft becomes a blank one', () => {
     for (const v of [null, undefined, 'cart', 7, []]) expect(normalizePosDraft(v)).toEqual(blankPosDraft())
   })
