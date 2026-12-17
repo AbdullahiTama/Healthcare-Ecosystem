@@ -16,6 +16,7 @@ import { templateProblems } from '../components/OnboardingPanel'
 import { changedFields } from '../components/ReportsPanel'
 import Payslip from '../components/Payslip'
 import HR from '../HR'
+import { theme } from '../../../styles/theme'
 
 const BRAND = { id: 'b1', name: 'Kemi Pharmacy', timezone: 'Africa/Lagos' }
 
@@ -219,6 +220,14 @@ describe('HR page', () => {
     const { host, unmount } = await renderHR({ repo })
     expect(hasText(host, 'No HR access')).toBe(true)
     expect(repo.employees.list).not.toHaveBeenCalled()
+    await unmount()
+  })
+
+  it('pads its cards like every other module, so nothing touches the card edge', async () => {
+    const { host, unmount } = await renderHR({ repo: fakeRepo(), perms: { canApproveLeave: true } })
+    const heading = await waitFor(() => byRole(host, 'heading', 'Employees'))
+    // The shared Card has no padding of its own: the HR section card must add the shared panel padding.
+    expect(heading.closest('[style*="border-radius"]').style.padding).toBe(`${theme.layout.panelPadding.default}px`)
     await unmount()
   })
 

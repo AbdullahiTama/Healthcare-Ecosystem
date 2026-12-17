@@ -33,6 +33,10 @@ import TemplateGallery from './components/TemplateGallery'
 import SitePreview from './components/SitePreview'
 
 const { gray600, gray500, border, danger, warning } = theme
+// Inside every card on this page: the shared panel padding, so nothing touches the card's edge, and for the editing
+// cards the shared gap between field groups.
+const PANEL = { padding: theme.layout.panelPadding.default }
+const FORM_PANEL = { ...PANEL, display: 'grid', gap: theme.layout.stackGap }
 
 const TABS = [['templates', 'Templates'], ['design', 'Design'], ['content', 'Content'], ['products', 'Products'], ['preview', 'Preview'], ['enquiries', 'Enquiries'], ['publish', 'Publish']]
 
@@ -286,7 +290,7 @@ export default function Website({ brand, role, perms, products = [], showToast }
         )}
 
         {tab === 'design' && (
-          <Card>
+          <Card style={FORM_PANEL}>
             <FieldGroup title='Template' description='The layout and look of your site. Your content is kept when you change it.'>
               <div style={{ display: 'flex', gap: theme.space[6], alignItems: 'center', flexWrap: 'wrap' }}>
                 <p style={{ margin: 0, fontSize: theme.type.body.size }}><strong>{currentDesignLabel}</strong></p>
@@ -318,7 +322,7 @@ export default function Website({ brand, role, perms, products = [], showToast }
         )}
 
         {tab === 'content' && (
-          <Card>
+          <Card style={FORM_PANEL}>
             <FieldGroup title='Contact and location' description='At least one of phone, WhatsApp or email is needed to publish.'>
               <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
                 <Inp label='Phone' value={content.contact.phone} onChange={(v) => setContent(['contact', 'phone'], v)} type='tel' />
@@ -383,7 +387,7 @@ export default function Website({ brand, role, perms, products = [], showToast }
         )}
 
         {tab === 'products' && (
-          <Card>
+          <Card style={FORM_PANEL}>
             <FieldGroup title='Products on your website' description='Your website shows the products you publish to the website in Online Store, from the same catalogue as your inventory and CareFind. Prices, stock and images update everywhere at once.'>
               <Toggle label='Show the products section' value={content.products.show} onChange={(v) => setContent(['products', 'show'], v)} />
               <Inp label='Section title' value={content.products.title} onChange={(v) => setContent(['products', 'title'], v)} placeholder='e.g. Shop our pharmacy' maxLength={80} />
@@ -396,18 +400,18 @@ export default function Website({ brand, role, perms, products = [], showToast }
         )}
 
         {tab === 'preview' && (
-          <Card>
+          <Card style={PANEL}>
             <p style={{ margin: `0 0 ${theme.space[6]}px`, fontSize: theme.type.body.size, color: gray600 }}>Preview of your {dirty ? 'unsaved ' : ''}draft. Ordering and enquiries are turned off here.</p>
             <SitePreview title='Website preview' template={form.template} content={content} business={previewBusiness} catalogue={catalogue} ctx={previewCtx}
               device={device} onDeviceChange={setDevice} />
           </Card>
         )}
 
-        {tab === 'enquiries' && <Card>{website ? <EnquiriesInbox repo={repo} businessId={businessId} showToast={showToast} /> : <Empty title='No website yet' description='Create and publish your website to receive enquiries.' />}</Card>}
+        {tab === 'enquiries' && <Card style={PANEL}>{website ? <EnquiriesInbox repo={repo} businessId={businessId} showToast={showToast} /> : <Empty title='No website yet' description='Create and publish your website to receive enquiries.' />}</Card>}
 
         {tab === 'publish' && (
-          <div style={{ display: 'grid', gap: 16 }}>
-            <Card>
+          <div style={{ display: 'grid', gap: theme.layout.stackGap }}>
+            <Card style={FORM_PANEL}>
               <FieldGroup title='Web address'>
                 <Inp label='Address' value={form.slug} onChange={(v) => update({ slug: v.toLowerCase().replace(/\s+/g, '-') })} error={slugError || undefined}
                   helperText={`Your site: ${publicSiteUrl(form.slug || 'your-name')}`} maxLength={48} />
@@ -437,7 +441,7 @@ export default function Website({ brand, role, perms, products = [], showToast }
                 {website?.custom_domain && <p style={{ margin: 0, fontSize: 13 }}>{website.custom_domain}: <strong>{DOMAIN_STATUS_LABELS[website.custom_domain_status] || website.custom_domain_status}</strong></p>}
               </FieldGroup>
             </Card>
-            <Card>
+            <Card style={PANEL}>
               <h3 style={{ margin: '0 0 10px', fontSize: theme.type.h3.size, fontWeight: theme.type.h3.weight }}>History</h3>
               {history.length === 0 ? <p style={{ margin: 0, fontSize: 13, color: gray500 }}>No changes recorded yet.</p> : (
                 <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>

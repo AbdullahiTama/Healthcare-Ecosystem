@@ -48,7 +48,7 @@ export function ClockCard({ status: s, onClocked, showToast = () => {}, repo = a
   }
 
   return (
-    <Card style={{ marginBottom: 16 }}>
+    <Card style={{ padding: theme.layout.panelPadding.default, marginBottom: theme.layout.stackGap }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
         <div>
           <div style={{ fontSize: 12, fontWeight: 700, color: theme.gray500, textTransform: 'uppercase' }}>{formatDate(s.today)}</div>

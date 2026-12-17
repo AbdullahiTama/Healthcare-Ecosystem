@@ -59,10 +59,11 @@ export function TabBar(props) {
 }
 export { TabPanel }
 
-// A card with a heading, an optional line of explanation and actions on the right.
+// A card with a heading, an optional line of explanation and actions on the right, padded like every module's panels
+// (the shared Card has no padding of its own).
 export function Section({ title, description, actions, children, style }) {
   return (
-    <Card style={{ marginBottom: 16, ...style }}>
+    <Card style={{ padding: theme.layout.panelPadding.default, marginBottom: theme.layout.stackGap, ...style }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: children ? 12 : 0 }}>
         <div style={{ minWidth: 0 }}>
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: navy }}>{title}</h2>

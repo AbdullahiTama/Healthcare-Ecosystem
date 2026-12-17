@@ -11,6 +11,7 @@ import {
 } from '@care-ecosystem/shared-website'
 import { previewCatalogue, slugFromName, slugProblem, websiteStatus, domainProblem, websiteErrorMessage, previousDesign, rememberPreviousDesign } from '../services/websiteService'
 import Website from '../Website'
+import { theme } from '../../../styles/theme'
 import SitePreview, { previewFit } from '../components/SitePreview'
 
 const ITEM = (o = {}) => ({ listing_id: 'l1', product_id: 'p1', name: 'Panadol 500mg', generic_name: 'Paracetamol', category: 'Pain relief', price_kobo: 55000, availability: 'in_stock', max_order_qty: 10, images: ['https://cdn.example/p.jpg'], ...o })
@@ -353,6 +354,19 @@ describe('website editor', () => {
     await waitFor(() => expect(byRole(host, 'alert').textContent).toMatch(/Someone else saved/))
     expect(repo.saveDraft.mock.calls[0][0].baseRevision).toBe(3)
     expect(byRole(host, 'button', 'Reload the latest version')).toBeTruthy()
+  })
+
+  it('pads every editing card, so field groups never touch the card edge', async () => {
+    globalThis.__websiteRepo = fakeRepo({ getWebsite: vi.fn().mockResolvedValue({ id: 'w1', slug: 'kemi', template: 'pharmacy', status: 'draft', draft: CONTENT, draft_revision: 1 }) })
+    const pad = `${theme.layout.panelPadding.default}px`
+    for (const [tab, field] of [['design', 'Headline'], ['content', 'Phone'], ['products', 'Section title'], ['publish', 'Address']]) {
+      const host = await page({}, `/dashboard/website?tab=${tab}`)
+      const card = (await waitFor(() => byLabel(host, field))).closest('fieldset').parentElement
+      expect([tab, card.style.padding]).toEqual([tab, pad])
+    }
+    const host = await page({}, '/dashboard/website?tab=publish')
+    const history = await waitFor(() => byRole(host, 'heading', 'History'))
+    expect(history.parentElement.style.padding).toBe(pad)
   })
 
   it('publishes the saved revision', async () => {
