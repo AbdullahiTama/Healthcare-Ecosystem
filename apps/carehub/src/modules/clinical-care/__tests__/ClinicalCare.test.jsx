@@ -7,6 +7,7 @@ import { act } from 'react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { memoryStorage } from '../../../test/memoryStorage.js'
+import { byLabel } from '../../../test/dom'
 import { fakeConsultations, fakePatients, fakeVitals, fakeFollowUps, fakeTreatments, fakeMedications, fakeChronic, completeData, fakeReports, fakePreviewActions } from './fakes.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -38,6 +39,9 @@ async function click(el) {
   await act(async () => { el.click() })
   await advance(0)
 }
+// Fields whose id the shared field generates are found by their label (CODE_AUDIT A140).
+const ASSESSMENT = /^pharmacist['’]s assessment$/i
+const FOLLOW_UP_DATE = /^follow-up date$/i
 async function typeInto(el, value) {
   if (!el) throw new Error('field not found')
   const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
@@ -130,7 +134,7 @@ describe('Clinical Care', () => {
     await typeInto(q('input[placeholder^="Name, phone number"]'), 'Ada')
     await advance(400)
     await click(q('button[aria-label^="Start consultation for Ada Obi"]'))
-    await typeInto(document.getElementById("pharmacist's-assessment"), 'Tension headache')
+    await typeInto(byLabel(document.body, ASSESSMENT), 'Tension headache')
     expect(q('[data-status]').getAttribute('data-status')).toBe('unsaved')
     await advance(1300)
     expect(repository.db.rows[0].data.assessment.problem).toBe('Tension headache')
@@ -154,7 +158,7 @@ describe('Clinical Care', () => {
     expect(new URLSearchParams(h.location.search).get('draft')).toBe('d1')
     expect(hasText('Picked up where you left off.')).toBe(true)
     expect(hasText('Changes kept on this device were restored')).toBe(true)
-    expect(document.getElementById("pharmacist's-assessment").value).toBe('typed while offline')
+    expect(byLabel(document.body, ASSESSMENT).value).toBe('typed while offline')
     await advance(1300)
     expect(repository.saveDraft.mock.calls[0][0].baseRevision).toBe(2)
     expect(repository.db.rows[0].data.assessment.problem).toBe('typed while offline')
@@ -168,13 +172,13 @@ describe('Clinical Care', () => {
     backup.save(SCOPE, { draftId: 'd1', clientId: 'c1', clientName: 'Ada Obi', content: local, baseRevision: 2, synced: false })
     await renderAt('/dashboard/consultation/new?draft=d1', { repository, patients: fakePatients({ patients: [ADA] }) })
     expect(hasText('This draft was changed on another tab or device.')).toBe(true)
-    expect(document.getElementById("pharmacist's-assessment").value).toBe('mine, older')
+    expect(byLabel(document.body, ASSESSMENT).value).toBe('mine, older')
     await advance(3000)
     expect(repository.saveDraft).not.toHaveBeenCalled()
     expect(button('Complete and sign').disabled).toBe(true)
     await click(button('Load the saved version'))
     await advance(0)
-    expect(document.getElementById("pharmacist's-assessment").value).toBe('from the other tab')
+    expect(byLabel(document.body, ASSESSMENT).value).toBe('from the other tab')
     expect(backup.load(SCOPE, 'd1')).toBeNull()
     expect(repository.db.rows[0].data.assessment.problem).toBe('from the other tab')
   })
@@ -199,7 +203,7 @@ describe('Clinical Care', () => {
     await click(followUpYes)
     await click(all('button').find((b) => b.textContent.includes('Complete and sign')))
     expect(q('[role="alert"]').textContent).toContain('Before completing, add: follow-up date.')
-    await typeInto(document.getElementById('follow-up-date'), '2026-12-01')
+    await typeInto(byLabel(document.body, FOLLOW_UP_DATE), '2026-12-01')
     await click(all('button').find((b) => b.textContent.includes('Complete and sign')))
     expect(q('[role="alert"]').textContent).toContain('The follow-up date is before the consultation date.')
     expect(h.saleCreate).not.toHaveBeenCalled()

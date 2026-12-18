@@ -1,5 +1,6 @@
 import { Search, X } from 'lucide-react'
 import { theme } from '../../theme'
+import { useFieldId } from '../ui/Form'
 
 // SearchBar — the one dashboard search field.
 //
@@ -23,7 +24,8 @@ export function SearchBar({
   className,
   style = {},
 }) {
-  const inputId = id || `ds-search-${label.toLowerCase().replace(/\s+/g, '-')}`
+  // Unique per field (CODE_AUDIT A140): two search boxes with the same label must not share an id.
+  const inputId = useFieldId(id, `ds-search ${label}`)
 
   return (
     <div role="search" className={className} style={{ position: 'relative', flex: '1 1 200px', minWidth: 0, maxWidth: 380, ...style }}>

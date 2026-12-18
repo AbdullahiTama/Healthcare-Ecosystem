@@ -131,9 +131,12 @@ describe('HR ▸ Employees with the Staff page', () => {
     const dialog = document.querySelector('[role="dialog"]')
     expect(byLabel(dialog, /^First name/).value).toBe('Ben')
     expect(byLabel(dialog, 'CareHub login').value).toBe('s2')
-    // The list's filter has a "Status" field too, and the shared fields take their id from the label (CODE_AUDIT A140):
-    // read the dialog's own select (an #id lookup would return the filter's).
-    expect([...dialog.querySelectorAll('select')].find((el) => el.id === 'status').value).toBe('onboarding')
+    // The list's filter behind the dialog has a "Status" field too. Each label must name its own field (CODE_AUDIT A140):
+    // the dialog's "Status" label once pointed at the filter, because both took the id "status".
+    const status = byLabel(dialog, 'Status')
+    expect(dialog.contains(status)).toBe(true)
+    expect(status.value).toBe('onboarding')
+    expect(byLabel(document.body, 'Status')).not.toBe(status) // the filter's label still names the filter
     await click(byRole(dialog, 'button', 'Add employee'))
     await waitFor(() => expect(repo.employees.linkLogin).toHaveBeenCalledWith('e-new', 's2'))
     await unmount()

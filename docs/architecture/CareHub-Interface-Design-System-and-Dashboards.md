@@ -75,6 +75,13 @@ All in `packages/design-system/src/components/`, exported from its `ui` and `das
 - **`DataTable`** (changed). The sort control is a real `button` inside each sortable `th` (keyboard reachable, with
   `aria-sort` on the `th`); header text darkened to gray600 for contrast.
 - **`Modal`** (changed). Sizes `xl` (960) and `full` (1280, and the viewport's height) for previews.
+- **`Input`, `Select`, `Textarea` and `SearchBar`** (changed 2026-12-18, A140). Each field's id is unique: the
+  caller's `id` when given, otherwise the label made readable plus React's `useId` (for example `status-r3`, with no
+  colons, so it also works in a CSS selector). Before, the id was the label itself, so two fields with the same label
+  on one screen shared it. On HR → Employees, the add-employee dialog's Status and Department labels pointed at the
+  list's filters behind it: clicking a label focused the wrong field, and a screen reader named the wrong one. The
+  error and helper text ids follow the field's id (`<id>-error`, `<id>-help`). Code that needs to find a field by id
+  passes its own `id`; tests find fields by their label (`byLabel` in `apps/carehub/src/test/dom.jsx`).
 
 ## 4. Dashboard: Sales performance (`apps/carehub/src/modules/dashboard-home/`)
 
@@ -161,6 +168,7 @@ audit of every CareHub page against WCAG 2.2 AA, and testing with a real screen 
 | Reports: daily rows for a custom range, a year shown by month | `apps/carehub/src/modules/reports/Reports.period.test.jsx` |
 | DataTable sort button in the header | `apps/carehub/src/components/__tests__/sharedDataTable.test.jsx` |
 | Cards on the Website, HR and Attendance tabs are padded (A137) | `website.test.jsx`, `hr.test.jsx`, `attendance.test.jsx` |
+| Every shared field has its own id; equal labels never share one; an explicit `id` wins; HR's add-employee dialog labels name the dialog's own fields (A140) | `sharedForm.test.jsx`, `sharedDashboard.test.jsx` (SearchBar), `modules/hr/__tests__/staffLink.test.jsx` |
 | POS, Inventory, Website | see their documents |
 
 ## 9. Manual test plan
