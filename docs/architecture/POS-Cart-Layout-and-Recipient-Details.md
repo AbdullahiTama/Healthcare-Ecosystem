@@ -11,7 +11,8 @@ transaction management"), in the owner's order of priority:
 
 The customer stays the account holder throughout: the sale, its debt and the customer's balance are theirs, whoever
 collects. Nothing is assumed for sales recorded without recipient details. Database change: one migration,
-`supabase/migrations/carehub_20270408_sale_recipient_details.sql` (**not applied**, see *Rollout* and CODE_AUDIT A138).
+`supabase/migrations/carehub_20270408_sale_recipient_details.sql`, applied to production 2026-12-18 (see *Rollout* and
+CODE_AUDIT A138).
 
 ## 1. The Current Sale panel at 100% zoom
 
@@ -156,17 +157,37 @@ still requires a customer.
   `[debts] credit transaction record opened`), never the name, note or image. Until the sale is charged, the details
   sit in the till's draft on that device, like the cart.
 
-## 8. Rollout: until carehub_20270408 is applied
+## 8. Rollout
 
-* Sales **without** recipient details record exactly as before (nothing new is sent).
-* At the till, a sale **with** recipient details is refused by the database (unknown column). Nothing is recorded; the
-  cashier sees "Recipient details cannot be saved yet … Remove the recipient details to complete this sale now."
-* A sale rung up **offline** with recipient details is recorded at sync without them (the money, stock and credit
-  matter more, and it would otherwise be refused on every sync); the sync message names those sales
-  (`syncQueued(...).withoutRecipient`).
-* Credit records and the sale window show no recipient (the columns are absent, so every sale reads as one without).
+**Applied to production 2026-12-18** with the owner's approval. Before applying: the live `sales` grants, row policy and
+13 triggers were re-read and matched what the PGlite tests use; no BEFORE INSERT trigger on `sales` can skip a row (so
+a signature can never be left without its sale). After applying: the self-check passed; the trigger function's source
+matches the file; `sale_recipient_signatures` is SELECT-only for `authenticated`, closed to `anon`, RLS on; the
+function is executable only by `postgres` and `service_role`; no existing sale (9 522) has recipient data. The
+security advisor reports nothing for these objects.
 
-After applying, run the *Verify* probe in the migration header, and record it in CODE_AUDIT A138.
+**Live probe** (rolled back, nothing kept), as the Owner and the Cashier of Test Pharmacy — QA and the Owner of Test
+Hospital — QA:
+
+| Check | Result |
+|---|---|
+| Sale with name, note and signature (Owner; Cashier) | stored; `recipient_signature` NULL, `recipient_signed` true; one signature row |
+| Sale without recipient details | `recipient_signed` false, no signature row |
+| `recipient_signed: true` sent without a signature | stored as false |
+| UPDATE `recipient_name` / `recipient_signed` (Owner; Cashier) | permission denied |
+| INSERT / UPDATE / DELETE on `sale_recipient_signatures` (Owner; Cashier) | permission denied |
+| Signature that is not a PNG data URL; name with leading spaces | refused, no sale recorded |
+| The same sale sent again | duplicate key (the app's replay treats it as already recorded) |
+| Signatures read by the pharmacy's Owner and Cashier | visible (2 of 2) |
+| Signatures and sales read by the other business's Owner; its insert into the pharmacy | 0 rows; refused |
+| `anon` reads signatures or recipient columns | permission denied |
+| Deferred link checked immediately | both signatures linked to their sales |
+
+**If it is ever rolled back** (rollback in the migration header), the app falls back as it did before 2026-12-18: sales
+without recipient details record as before; at the till a sale with them is refused and nothing is recorded (the
+cashier sees "Recipient details cannot be saved yet … Remove the recipient details to complete this sale now."); a sale
+rung up offline with them is recorded at sync without them and named in the sync message
+(`syncQueued(...).withoutRecipient`); records show no recipient.
 
 ## 9. Tests
 

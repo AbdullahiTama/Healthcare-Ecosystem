@@ -1,7 +1,9 @@
 -- carehub_20270408_sale_recipient_details
 --
--- Status: NOT APPLIED. Tested on PGlite (apps/carefind/src/test/pos/saleRecipientDetails.db.test.js) against the live
--- sales grants and row policy read 2026-12-17. Applying it to production needs the owner's approval (CODE_AUDIT A138).
+-- Status: APPLIED to production 2026-12-18 with the owner's approval (Supabase migration
+-- carehub_20270408_sale_recipient_details; the trigger function's source matches this file). Self-check passed;
+-- the VERIFY probe below passed as an Owner and a non-Owner staff member (CODE_AUDIT A138). Tested beforehand on
+-- PGlite (apps/carefind/src/test/pos/saleRecipientDetails.db.test.js) against the live sales grants and row policy.
 --
 -- PROBLEM (owner brief 2026-12-17, "Recipient details")
 -- ----------------------------------------------------

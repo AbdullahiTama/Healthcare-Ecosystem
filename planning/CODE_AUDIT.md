@@ -149,7 +149,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A135 | Medium | Tests (flaky) / CI | `src/App.reconcile.test.jsx` failed at random tests (the cached-identity and remembered-location cases): its `services/supabase` mock has no `sbFetch` / `sbUpload` / `sbSignUrl`, and the support chat (`SupportChatMount`, lazily mounted on every page since cb2929d) loads a repository that reads them, so the chunk threw into whichever test was rendering when it resolved. Reproduced deterministically by importing `SupportChatMount` under that mock. This is what kept CareHub CI red on `main` at 0ff4b21 ("Run tests") and 3ee6795 ("Test coverage"), 2026-12-17 | **Fixed 2026-12-17**: the test stubs `SupportChatMount`, as it already stubs its lazy routes (test only; nothing skipped). Close when CareHub CI is green on `main` |
 | A136 | Low | Repository hygiene | `apps/carehub/coverage/` (371 generated HTML/JS files, last committed in 6f59a76) is tracked, so every `npm run test:coverage` rewrites hundreds of tracked files and adds untracked ones; easy to commit by mistake. Found 2026-12-17 | Open: remove the folder from git and add `coverage/` to `.gitignore` |
 | A137 | Medium | CareHub interface (A132 follow-up) | Reported by the owner after A132: the Website, Human Resources and Attendance tabs still looked unpadded. The page wrapper was already the same as every module's; the gap was **inside** their cards. The shared `Card` has no padding of its own, and HR's `Section` card (54 uses across HR and Attendance), My HR's clock card and all seven Website editing cards set none, so headings, buttons, fields and the Website field groups touched the card's edge. A132's QA compared page edges, not card insides, so it missed this. Found 2026-12-17 | **Fixed 2026-12-17 (app only)**: those cards use `theme.layout.panelPadding.default` (16 px); Website's editing cards also space their field groups with `theme.layout.stackGap` instead of each group's own bottom margin. Tests in `hr.test.jsx`, `attendance.test.jsx` and `website.test.jsx` fail without the fix |
-| A138 | Medium | POS cart layout, recipient details, credit transaction records | Owner brief 2026-12-17 (urgent). At 100% zoom on a 1366 × 768 laptop the POS payment block took the whole Current Sale panel and hid the products in the sale; the till could not record who collected a sale (name, note, signature); a credit transaction under a customer's account showed only its lines, with no time, cashier, status or print / share | **App done 2026-12-17; migration `carehub_20270408` NOT APPLIED (owner approval)**: cart list keeps its own scrolling area and the payment details scroll beneath it with Total / Hold / Charge pinned (measured at seven sizes); optional Recipient Details dialog; recipient on printed, PDF, shared and thermal receipts; full credit transaction record with Print, Save PDF and Share. Until the migration is applied a sale with recipient details is refused at the till (nothing recorded, the cashier is told), offline ones sync without them. See §A138 and [POS-Cart-Layout-and-Recipient-Details.md](../docs/architecture/POS-Cart-Layout-and-Recipient-Details.md) |
+| A138 | Medium | POS cart layout, recipient details, credit transaction records | Owner brief 2026-12-17 (urgent). At 100% zoom on a 1366 × 768 laptop the POS payment block took the whole Current Sale panel and hid the products in the sale; the till could not record who collected a sale (name, note, signature); a credit transaction under a customer's account showed only its lines, with no time, cashier, status or print / share | **Closed 2026-12-18**: app shipped 2026-12-17 (cart list keeps its own scrolling area, payment details scroll beneath it, Total / Hold / Charge pinned, measured at seven sizes; optional Recipient Details; recipient on printed, PDF, shared and thermal receipts; full credit transaction record with Print, Save PDF and Share). Migration `carehub_20270408` applied to production 2026-12-18 with the owner's approval; self-check and live probe (Owner, Cashier, another business, anon) passed. See §A138 and [POS-Cart-Layout-and-Recipient-Details.md](../docs/architecture/POS-Cart-Layout-and-Recipient-Details.md) |
 
 ## 2. Items
 
@@ -1529,7 +1529,7 @@ wrap. DataTable scrolls the table inside its own box and pins Actions to the rig
 (`ActionMenu`), saving about 120 px, which fits 1366 and 1440. (3) Move CareFind into the product cell. Each changes the
 pharmacy-feedback layout (A64), so it waits for the owner.
 
-### A138. POS cart at 100% zoom, recipient details, credit transaction records (Medium) — app done, migration not applied
+### A138. POS cart at 100% zoom, recipient details, credit transaction records (Medium) — closed 2026-12-18
 
 **Evidence (2026-12-17).** Chromium on the real `POS.jsx` with a 210 px sidebar: at 1366 × 657 (the content area of a
 1366 × 768 laptop at 100%), the payment block never shrank: the list of products in the sale was 146 px (one line
@@ -1545,16 +1545,21 @@ and 768 × 1024 (list 207–511 px, heading and Charge always in view, no page s
 credit visits; in a full credit transaction record under the customer's account with Print, Save PDF and Share.
 Account ownership, debt matching, balances, payments and receipts are unchanged.
 
-**Migration `carehub_20270408_sale_recipient_details.sql` — NOT APPLIED.** Adds `sales.recipient_name`,
+**Migration `carehub_20270408_sale_recipient_details.sql` — applied to production 2026-12-18** (owner approval). Adds `sales.recipient_name`,
 `recipient_note`, `recipient_signed` and the write-only `recipient_signature` (always NULL once stored), and
 `sale_recipient_signatures` (RLS; SELECT for the business's own members only; written only by a SECURITY DEFINER
 BEFORE INSERT trigger). No grant on `sales` changes. Tested on PGlite against the live grants and policy (13 tests).
-Applying it needs the owner's approval. Until then: a sale with recipient details is refused at the till and nothing is
-recorded (the cashier is told to remove them); an offline sale with them is recorded at sync without them and named in
-the sync message; nothing changes for other sales.
+Before applying, the live grants, policy and triggers were re-read and matched; no BEFORE INSERT trigger on `sales`
+can skip a row. After applying: self-check passed, the trigger function's source matches the file, no existing sale
+(9 522) has recipient data, and the security advisor reports nothing for these objects.
 
-**Close when** the migration is applied and its *Verify* probe (in the migration header) passes as an Owner and as a
-non-Owner staff member.
+**Live probe 2026-12-18** (rolled back; nothing kept), as the Owner and the Cashier of Test Pharmacy — QA and the Owner
+of Test Hospital — QA: a sale with name, note and signature is stored with `recipient_signature` NULL,
+`recipient_signed` true and one signature row (Owner and Cashier); without details, false and no row; a forged
+`recipient_signed` is stored false; UPDATE of the recipient columns and any write to `sale_recipient_signatures` is
+denied; a non-PNG signature or an untrimmed name is refused with no sale recorded; a replay is a duplicate key (which
+the till's replay treats as already recorded); the pharmacy's Owner and Cashier read its signatures, the other business
+reads none and cannot insert into the pharmacy; `anon` is denied; the deferred link holds. Details in the doc, §8.
 
 ## 3. Open items recorded in other audits
 
@@ -1572,6 +1577,7 @@ Not re-verified in this review; see each document for evidence and status.
 
 | Item | Closed in |
 |---|---|
+| A138: POS cart hidden at 100% zoom; recipient details (name, note, signature) on sales, receipts and credit transaction records | app 2026-12-17; migration carehub_20270408 applied 2026-12-18, live probe passed; POS-Cart-Layout-and-Recipient-Details.md |
 | A137: Website, HR and Attendance cards had no inner padding (A132 follow-up) | app only: shared panel padding on HR `Section`, My HR's clock card and the Website editing cards, with tests |
 | A132: CareHub interface programme (shared layout and tokens, dashboard comparison and charts, Reports charts, POS toolbar and cart, stock list details, website templates with preview, apply and Undo) | app only, no migration (2026-12-17); CareHub-Interface-Design-System-and-Dashboards.md |
 | A130: four tests depended on the hour they ran (Lagos midnight) | CareHub `utils.test.js`, `CareCoordination.test.jsx` and `OwnerActivity.test.jsx` pin the clock (2026-12-17); CareFind `hospitalContinuity.db.test.js` was already fixed on main (`f55c4e4`) |
