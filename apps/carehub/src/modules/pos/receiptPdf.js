@@ -44,6 +44,18 @@ export function receiptPdfDefinition(c, { logo = '' } = {}) {
     unbreakable: true,
   }))
 
+  // Who collected the products (receipts only), under the payment: heading, the filled rows, then the drawn signature
+  // (a PNG data URL, which pdfmake draws directly).
+  const recipient = c.recipient
+    ? [
+        line(),
+        { text: c.recipient.heading, bold: true, characterSpacing: 1 },
+        ...c.recipient.rows.map((x) => ({ text: [{ text: x.label + ' ', bold: true }, x.value], margin: [0, 2, 0, 0] })),
+        c.recipient.signature ? { text: 'Signature:', margin: [0, 3, 0, 1] } : '',
+        c.recipient.signature ? { image: c.recipient.signature, fit: [Math.min(inner, 60 * MM), 24 * MM] } : '',
+      ]
+    : []
+
   const ending = c.kind === 'invoice'
     ? [
         ...rows(c.payment), line(),
@@ -52,7 +64,7 @@ export function receiptPdfDefinition(c, { logo = '' } = {}) {
         { text: c.invoiceNote.lines[1], alignment: 'center', margin: [0, 2, 0, 0] },
       ]
     : [
-        ...rows(c.payment), line(),
+        ...rows(c.payment), ...recipient, line(),
         c.refundPolicy ? { text: c.refundPolicy, alignment: 'center', margin: [0, 0, 0, 4] } : '',
         c.refundPolicy ? line() : '',
         { text: c.footer, alignment: 'center', margin: [0, 4, 0, 0] },

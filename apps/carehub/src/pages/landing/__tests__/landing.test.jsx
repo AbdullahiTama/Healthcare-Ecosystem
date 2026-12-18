@@ -33,7 +33,7 @@ import {
 // Every route App.jsx actually serves, plus the dynamic receipt pattern. A
 // marketing link outside this set lands on the catch-all and silently returns
 // the visitor to the landing page.
-const REAL_ROUTES = new Set(['/', '/login', '/register', '/forgot-password', '/apply-agent'])
+const REAL_ROUTES = new Set(['/', '/login', '/register', '/forgot-password', '/affiliate', '/apply-agent'])
 
 let host, root
 const originalWidth = window.innerWidth
@@ -150,6 +150,13 @@ describe('Landing', () => {
       internal.forEach((h) => {
         expect(REAL_ROUTES.has(h) || h.startsWith('/receipt/')).toBe(true)
       })
+    })
+
+    it('promotes the affiliate programme, not the referral-agent programme', () => {
+      const hrefs = anchorsIn(dom).map((a) => a.getAttribute('href'))
+      expect(hrefs.filter((h) => h === '/affiliate').length).toBeGreaterThanOrEqual(3)   // top menu, footer group, footer bar
+      expect(hrefs).not.toContain('/apply-agent')
+      expect(dom.textContent).not.toMatch(/Agent programme/)
     })
 
     it('marks external links as safe and reachable', () => {
@@ -346,7 +353,7 @@ describe('Landing', () => {
       const hrefs = Array.from(host.querySelectorAll('#landing-mobile-nav a')).map((a) =>
         a.getAttribute('href')
       )
-      expect(hrefs).toEqual(expect.arrayContaining(['#product', '#features', '#built-for', '#pricing']))
+      expect(hrefs).toEqual(expect.arrayContaining(['#product', '#features', '#built-for', '#pricing', '/affiliate']))
     })
   })
 

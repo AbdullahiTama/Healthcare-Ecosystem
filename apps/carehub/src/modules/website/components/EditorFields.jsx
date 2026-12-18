@@ -10,7 +10,7 @@ const { gray600, gray500, border, danger, tealDeep } = theme
 
 export function FieldGroup({ title, description, children }) {
   return (
-    <fieldset style={{ border: `1px solid ${border}`, borderRadius: 12, padding: '14px 16px 16px', margin: '0 0 16px', minWidth: 0 }}>
+    <fieldset style={{ border: `1px solid ${border}`, borderRadius: 12, padding: '14px 16px 16px', margin: 0, minWidth: 0 }}>
       <legend style={{ fontWeight: 700, fontSize: 14, padding: '0 6px' }}>{title}</legend>
       {description && <p style={{ margin: '0 0 10px', fontSize: 12, color: gray600 }}>{description}</p>}
       <div style={{ display: 'grid', gap: 12 }}>{children}</div>

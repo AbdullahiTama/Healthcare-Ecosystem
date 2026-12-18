@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { AlertTriangle, Info, ChevronLeft, MapPin } from 'lucide-react'
+import { AlertTriangle, Info, ChevronLeft, Users } from 'lucide-react'
 import { useAuth } from '../../providers/AuthProvider'
 import { getAgentByEmail } from '../../services/supabase'
 import { authClient } from '../../lib/authClient'
@@ -59,7 +59,7 @@ export default function AgentLogin() {
           </Link>
           <div style={{ margin: '0 auto 16px', display: 'flex', justifyContent: 'center' }}><Logo size={64} /></div>
           <div style={{ fontFamily: fontDisplay, fontSize: 30, fontWeight: 700, color: navy }}>CareHub</div>
-          <div style={{ fontSize: 14, color: gray600, marginTop: 6 }}>Referral Agent sign in</div>
+          <div style={{ fontSize: 14, color: gray600, marginTop: 6 }}>Sign in for existing referral agents</div>
         </div>
 
         <Card style={{ padding: 32, borderRadius: theme.radius.xl, border: 'none', boxShadow: theme.elevation[3] }}>
@@ -89,9 +89,9 @@ export default function AgentLogin() {
         </Card>
 
         <div style={{ textAlign: 'center', marginTop: 24 }}>
-          <div style={{ fontSize: 13, color: gray600, marginBottom: 12 }}>Want to cover your area?</div>
-          <Link to='/apply-agent' style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', padding: 15, borderRadius: theme.radius.full, border: `1.5px solid ${tealDeep}`, color: tealDeep, fontWeight: 700, fontSize: 14, textDecoration: 'none', boxSizing: 'border-box' }}>
-            <MapPin size={16} /> Apply to become a Referral Agent
+          <div style={{ fontSize: 13, color: gray600, marginBottom: 12 }}>New here? CareHub now recruits through its affiliate programme.</div>
+          <Link to='/affiliate' style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', padding: 15, borderRadius: theme.radius.full, border: `1.5px solid ${tealDeep}`, color: tealDeep, fontWeight: 700, fontSize: 14, textDecoration: 'none', boxSizing: 'border-box' }}>
+            <Users size={16} aria-hidden='true' /> Join the affiliate programme
           </Link>
         </div>
       </div>

@@ -198,6 +198,65 @@ Every report is a database function that checks the caller. Nothing is filtered 
 
 Every screen has loading, empty, error and "not switched on yet" states. The last appears when the migrations are not applied: a missing function or table is recognised and explained instead of shown as an error. Forms are checked before sending, and the database's own message is shown when it refuses.
 
+### Staff, HR and Attendance together (A139, 2026-12-18)
+
+The Staff page manages **logins**: who can sign in, their role and what they can open. HR manages **employment**:
+records, leave and pay. Attendance reads employees. The only link between them is `employees.staff_id`
+(`hr_link_staff`). Without that link a person:
+- cannot clock in (`attendance_clock` needs their employee record);
+- cannot use My HR (`hr_my_employee_ids`);
+- cannot request leave or see payslips.
+
+Each page now shows the other side and links to it.
+
+| Where | What it shows | Who sees it |
+|---|---|---|
+| Staff, each person's card | **Employee record:** the linked record's job title and status, or **No employee record**. Two mismatches are shown as warnings: HR recorded an exit but the login can still sign in, or the login is deactivated but HR still employs them. **Open in HR** (`/dashboard/hr?tab=employees&employee=<id>`) and **Add to HR**. | Roles that may read employee records (`staffLink.canSeeEmployees`, which mirrors `hr_can_any`): the owner and any HR or attendance switch. **Add to HR** needs `canManageEmployees`. **Open in HR** needs the Employees tab. Owner-level logins are not asked for a record. |
+| Staff, Add Staff Member | **Add them to Human Resources too**, on by default. After the invitation is sent, the employee form opens, filled in from it: onboarding, linked to the new login. It can be cancelled. | The owner, when they can read and manage employees |
+| HR, Employees | **N people have a login but no employee record**, active or invited, owner level left out. Each has **Add to HR**, which opens the form filled in from the login and linked to it. | `canManageEmployees` |
+| HR, an employee's record | **No login:** "Without a CareHub login they cannot clock in or use My HR". The owner also gets **Invite <name> to CareHub** (`/dashboard/staff?invite=<employee id>`). It opens Add Staff Member filled in from the record and links the new login to the record once the invitation is sent. **Left, login still active:** a warning. The owner also gets **Deactivate their login** (`/dashboard/staff?deactivate=<staff id>`), which opens the usual confirmation with DEACTIVATE typed. | Anyone who can open the record. The links are for the owner only; others are told the owner can do it. |
+| Attendance, Today | The same list of logins without a record (they are not in the timesheet because they cannot clock in). **Add them in HR** appears when the role can also manage employees. | `canManageAttendance` or `canApproveAttendance` |
+
+**One way to add an employee.**
+- The form is `hr/components/AddEmployeeDialog.jsx`, used by HR, the Staff page and the invitation.
+- The calls are in `hr/services/employeeRecords.js`: the insert, then `hr_link_staff`. If the link is refused, the
+  record is kept and the database's reason is shown.
+- The rules are in `hr/services/staffLink.js`, which has no network calls.
+
+**Nothing changes the other side by itself.**
+- Deactivating a login does not record an exit.
+- Recording an exit does not deactivate the login.
+
+Deactivating can be temporary, and an exit has a date, a reason and pay consequences that only HR can record. Coupling
+them would make one confirmation do more than the person agreed to. Instead each page says what the other side still
+needs and links to it.
+
+Other rules:
+- Removing a login keeps the employee record (`ON DELETE SET NULL`); the Remove and Revoke confirmations say so.
+- The Deactivate confirmation says the employee record is not changed.
+- Field check-ins (`staff_checkins`, visits by an enterprise's field representatives) are a separate feature, not
+  attendance, and are unchanged.
+
+**Security implications.**
+- No migration, grant, endpoint or permission was added.
+- Every read and write is an existing one that the database checks:
+  - reading employees: `hr_can_any`, self or line manager;
+  - creating one: the insert policy, `canManageEmployees`;
+  - linking a login: `hr_link_staff` (the same switch, the same business, and a login not already linked);
+  - inviting: `api/staff-invitations`, owner only;
+  - deactivating: the existing `staff` update and its guards.
+- The screens ask for no more than the database grants.
+  - A role that cannot read employees makes no employee request from the Staff page and is shown nothing. A refused
+    or empty read is never shown as "No employee record".
+  - A staff list that cannot be read hides the "no employee record" lists.
+- Attendance and HR read the `staff` list. That is the same read the Staff page makes, and any staff member of the
+  business may already make it (the policy "authenticated staff view own business"). The screens show only a name,
+  role and invited status.
+- The links only open existing dialogs. Each dialog keeps its confirmation and its server check.
+  - A link naming a record outside the business finds nothing, because the lists are already limited by row level
+    security.
+  - Anyone but the owner following `?invite=` or `?deactivate=` gets nothing.
+
 ## 9. Tests
 
 | Where | What |
@@ -209,6 +268,8 @@ Every screen has loading, empty, error and "not switched on yet" states. The las
 | `apps/carehub/src/modules/hr/__tests__/hr.test.jsx` | Capabilities, change helpers, formatting, repositories, the HR page and reports |
 | `apps/carehub/src/modules/attendance/__tests__/attendance.test.jsx` | Workplace time, corrections, timesheets, setup checks, repository, the Attendance page |
 | `apps/carehub/src/modules/my-hr/__tests__/myHr.test.jsx` | Who gets My HR, the unlinked state, clocking, the line-manager tab, profile changes |
+| `apps/carehub/src/modules/hr/__tests__/staffLink.test.jsx` | Staff ↔ HR ↔ Attendance: who may see records, the form filled in from a login, mismatches, creating and linking (a refused link keeps the record), HR's and Attendance's "no employee record" lists, the `?employee=` link and the invite and deactivate links (owner only) |
+| `apps/carehub/src/modules/staff/Staff.hr.test.jsx` | The Staff page's employee-record line, Add to HR, the employee record after an invitation (and with the switch off), `?invite=` and `?deactivate=` (owner only), the Remove and Deactivate wording |
 
 The database tests run on PGlite (PostgreSQL in WebAssembly) with every migration applied in order, after the live roles guard (`carehub_20270322_roles_guard_capture`).
 

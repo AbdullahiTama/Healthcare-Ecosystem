@@ -5,6 +5,9 @@
 // Keep the keys and ranges in step with carehub_20270312_pharmacy_chronic_care (the database refuses any other).
 import { ADHERENCE_OPTIONS } from './consultationForm'
 import { MG_PER_MMOL, chartUnit, measureByKey, seriesFor } from './vitals'
+import { splitMedications } from './medications'
+import { orderFollowUps } from './followUps'
+import { sortProgrammes } from './treatments'
 
 // trends: the vital-signs series drawn on the condition's page (seriesKey of services/vitals), in order.
 // readings: the measures its enrolment and review forms ask for. targets: the targets its plan offers.
@@ -378,4 +381,54 @@ export function conditionTrends(c, readings = []) {
     return { key, measure, label: key.startsWith('other:') ? latest.label : measureByKey(key).label, series,
       unit: MG_PER_MMOL[key] ? unit : '', targets: targetLines(key, c.targets, unit), latest, check: targetCheck(latest, c.targets) }
   }).filter(Boolean)
+}
+
+// ── Records linked to a condition ────────────────────────────────────────────
+// Medicines, follow-ups and treatment programmes name their condition in free text (a medicine's indication, a
+// follow-up's condition and reason, a programme's condition and title), so the condition page finds them by the words
+// a pharmacist writes for it. Whole words only: "dm" matches "DM type 2", never "admitted". A named other condition
+// is found by its name. Hard links count as well: medicines named in the medication records linked to the condition's
+// reviews, and follow-ups and medicines that belong to a programme found here.
+export const CONDITION_TERMS = {
+  hypertension: ['hypertension', 'hypertensive', 'high blood pressure', 'blood pressure', 'hbp', 'htn', 'bp'],
+  diabetes: ['diabetes', 'diabetic', 'dm', 't1dm', 't2dm', 'blood sugar', 'hyperglycaemia', 'hyperglycemia'],
+  asthma: ['asthma', 'asthmatic', 'wheeze', 'wheezing'],
+  heart_disease: ['heart', 'cardiac', 'cardiovascular', 'cvd', 'angina', 'ihd', 'chd', 'heart failure', 'arrhythmia'],
+  sickle_cell: ['sickle', 'sickle cell', 'scd', 'sca'],
+  epilepsy: ['epilepsy', 'epileptic', 'seizure', 'seizures', 'convulsion', 'convulsions'],
+  thyroid: ['thyroid', 'hypothyroid', 'hypothyroidism', 'hyperthyroid', 'hyperthyroidism', 'goitre', 'goiter'],
+  kidney: ['kidney', 'renal', 'ckd', 'nephropathy'],
+  other: [],
+}
+
+const words = (v) => ' ' + String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' '
+
+// The words that name the condition: its own terms, and for an other condition its name.
+export function conditionTerms(c) {
+  const own = CONDITION_TERMS[c?.condition] || []
+  const label = c?.condition === 'other' ? [t(c?.condition_label)] : []
+  return [...new Set([...own, ...label].map((w) => words(w)).filter((w) => w.trim()))]
+}
+
+// Whether any of the texts names the condition.
+export function mentionsCondition(c, ...texts) {
+  const terms = conditionTerms(c)
+  if (!terms.length) return false
+  return texts.some((x) => {
+    const text = words(x)
+    return text.trim() !== '' && terms.some((w) => text.includes(w))
+  })
+}
+
+// The patient's records linked to one condition, each list in the order its own screen uses.
+// medications: { medications, entries } as the medication repository returns them; followUps and programmes: lists.
+export function linkedRecords(c, { medications = [], entries = [], followUps = [], programmes = [] } = {}, today) {
+  const reviewed = new Set((c?.reviews || []).flatMap((r) => r.medication_entry_ids || []))
+  const fromEntries = new Set(entries.filter((e) => reviewed.has(e.id)).flatMap((e) => e.medication_ids || []))
+  const progs = programmes.filter((p) => mentionsCondition(c, p.condition, p.title))
+  const progIds = new Set(progs.map((p) => p.id))
+  const meds = medications.filter((m) => fromEntries.has(m.id) || (m.programme_id && progIds.has(m.programme_id)) || mentionsCondition(c, m.indication))
+  const fus = followUps.filter((f) => (f.programme_id && progIds.has(f.programme_id)) || mentionsCondition(c, f.condition, f.reason))
+  const { current, previous } = splitMedications(meds)
+  return { medications: [...current, ...previous], followUps: orderFollowUps(fus, today), programmes: sortProgrammes(progs, today) }
 }

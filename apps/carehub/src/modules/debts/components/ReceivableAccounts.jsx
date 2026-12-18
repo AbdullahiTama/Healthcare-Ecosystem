@@ -17,7 +17,7 @@ const right = { textAlign: 'right' }
 // Receivables by customer (CAREHUB_DEBT_ACCOUNT_CONSOLIDATION.md): one row per customer, from the database
 // (get_receivable_accounts): a customer profile is one account; debts with no profile are grouped by exact name only,
 // and marked so. Two customers who share a name are never merged.
-export default function ReceivableAccounts({ brandId, showToast, onShowDebts }) {
+export default function ReceivableAccounts({ brandId, brand, showToast, onShowDebts }) {
   const query = useReceivableAccounts(brandId)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('owing')
@@ -120,7 +120,7 @@ export default function ReceivableAccounts({ brandId, showToast, onShowDebts }) 
         One row per customer profile. Debts recorded without a customer profile are grouped by exact name and marked &quot;No profile&quot;: link them to a profile from All debts to bring them into the customer&apos;s account.
       </p>
 
-      {openAccount && <ReceivableAccountProfile brandId={brandId} account={openAccount} showToast={showToast} onClose={() => setOpenKey(null)} />}
+      {openAccount && <ReceivableAccountProfile brandId={brandId} brand={brand} account={openAccount} showToast={showToast} onClose={() => setOpenKey(null)} />}
     </div>
   )
 }

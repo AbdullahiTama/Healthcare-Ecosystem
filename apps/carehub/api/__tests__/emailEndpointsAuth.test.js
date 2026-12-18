@@ -17,6 +17,7 @@ vi.mock('@care-ecosystem/shared-email', () => ({
     processBatch(...a) { return h.processBatch(...a) }
   },
   isValidEmail: (v) => typeof v === 'string' && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v),
+  CAREHUB_SUBJECTS: { agent_approved: 'CareHub: referral agent application approved', business_approved: 'CareHub: your business has been approved' },
   getTemplate: (key, app) => (app === 'carehub' && ['agent_approved', 'business_approved'].includes(key) ? () => '' : null),
 }))
 

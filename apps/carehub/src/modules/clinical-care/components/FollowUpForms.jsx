@@ -45,9 +45,10 @@ const detailsOf = (f) => Object.fromEntries(Object.entries({
 }).filter(([, v]) => v !== ''))
 
 // Schedule a follow-up. patient: given (from a record) or chosen here. previous: the follow-up this one continues
-// (its reason, condition and consultation carry over). consultations: the repository that lists the patient's
-// consultations, to link one; optional.
-export function ScheduleFollowUpModal({ show, businessId, patient: given = null, previous = null, today, followUps, patients, consultations, treatments = null, onClose, onSaved }) {
+// (its reason, condition and consultation carry over). preset: the fields a new follow-up starts with when it continues
+// none (reason, condition, programme_id; the programme page sets its own). consultations: the repository that lists
+// the patient's consultations, to link one; optional.
+export function ScheduleFollowUpModal({ show, businessId, patient: given = null, previous = null, preset = null, today, followUps, patients, consultations, treatments = null, onClose, onSaved }) {
   const [patient, setPatient] = useState(given)
   const [form, setForm] = useState({ due_date: '', due_time: '', reason: '', condition: '', consultation_id: '', programme_id: '' })
   const [linkable, setLinkable] = useState([])
@@ -60,7 +61,8 @@ export function ScheduleFollowUpModal({ show, businessId, patient: given = null,
   useEffect(() => {
     if (!show) return
     setPatient(given)
-    setForm({ due_date: '', due_time: '', reason: previous?.reason || '', condition: previous?.condition || '', consultation_id: previous?.consultation_id || '', programme_id: previous?.programme_id || '' })
+    const from = previous || preset || {}
+    setForm({ due_date: '', due_time: '', reason: from.reason || '', condition: from.condition || '', consultation_id: from.consultation_id || '', programme_id: from.programme_id || '' })
     setId(newUuid())
     setErrors({})
     setError('')

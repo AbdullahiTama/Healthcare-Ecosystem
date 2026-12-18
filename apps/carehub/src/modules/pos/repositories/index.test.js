@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { createSaleRepository, createMemoryOfflineQueue, isServerRejection, HeldSaleClosedError } from './index.js'
 import { createInMemoryClient } from '../../../test/inMemoryClient.js'
 
@@ -417,6 +417,46 @@ describe('saleRepository', () => {
     expect(written.map((r) => r.txn_no)).toEqual(['TXN-ok'])
   })
 
+  // Rung up offline with recipient details before carehub_20270408 is applied: the database has no such columns, so
+  // the sale (money, stock, the customer's credit) is recorded without them rather than refused on every sync.
+  it('syncQueued records a queued sale without its recipient details when the database cannot store them yet, and says which', async () => {
+    const offline = createMemoryOfflineQueue([
+      { id: 's1', txn_no: 'TXN-r', total: 300, client_name: 'Ibrahim Musa', recipient_name: 'Tama', recipient_note: 'Gate', recipient_signature: 'data:image/png;base64,AAA' },
+      { id: 's2', txn_no: 'TXN-plain', total: 100 },
+    ])
+    const written = []
+    const repo = createSaleRepository({
+      request: async (_path, options) => {
+        const row = JSON.parse(options.body)
+        if ('recipient_name' in row) throw new Error("Supabase error (400): Could not find the 'recipient_name' column of 'sales' in the schema cache")
+        written.push(row)
+        return [row]
+      },
+      offline,
+      isOnline: () => true,
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const result = await repo.syncQueued(A)
+    expect(result).toMatchObject({ synced: 2, rejected: [], withoutRecipient: ['TXN-r'] })
+    expect(written[0]).toEqual({ id: 's1', txn_no: 'TXN-r', total: 300, client_name: 'Ibrahim Musa', business_id: A })
+    expect(offline.all()).toEqual([])
+  })
+
+  it('syncQueued keeps a queued sale with recipient details when the server refuses it for another reason', async () => {
+    const offline = createMemoryOfflineQueue([{ id: 's1', txn_no: 'TXN-r', total: 300, recipient_name: 'Tama' }])
+    const calls = []
+    const repo = createSaleRepository({
+      request: async (_path, options) => { calls.push(JSON.parse(options.body)); throw new Error('Supabase error (403): Price override not allowed') },
+      offline,
+      isOnline: () => true,
+    })
+    const result = await repo.syncQueued(A)
+    expect(calls).toHaveLength(1)   // not retried without the details
+    expect(result).toMatchObject({ synced: 0, withoutRecipient: [] })
+    expect(result.rejected[0].txn_no).toBe('TXN-r')
+    expect(offline.all().map((s) => s.recipient_name)).toEqual(['Tama'])
+  })
+
   // Idempotency: every sale is given its id before the first attempt and keeps it in the queue.
   it('create gives every sale a row id before the first attempt, and keeps it when the sale is queued', async () => {
     const { repo, client } = build()
@@ -450,7 +490,7 @@ describe('saleRepository', () => {
       isOnline: () => true,
     })
     const result = await repo2.syncQueued(A)
-    expect(result).toEqual({ synced: 2, rejected: [] })
+    expect(result).toEqual({ synced: 2, rejected: [], withoutRecipient: [] })
     expect(offline.all()).toHaveLength(0)
     expect(client.rows('sales').filter((s) => s.txn_no === 'HLD-1')).toHaveLength(1)
     expect(posted).toEqual(['HLD-1', 'TXN-2'])

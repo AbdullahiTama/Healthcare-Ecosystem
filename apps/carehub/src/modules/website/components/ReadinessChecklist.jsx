@@ -6,7 +6,6 @@ import { theme } from '../../../styles/theme'
 import { GhostBtn, Pill } from '../../../components/ui'
 
 const { gray600, gray500, border, success, warning } = theme
-const srOnly = { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0 }
 
 export default function ReadinessChecklist({ readiness, onGoTo, onSave, saving, compact = false }) {
   const items = compact ? readiness.items.filter((i) => !i.done) : readiness.items
@@ -27,7 +26,7 @@ export default function ReadinessChecklist({ readiness, onGoTo, onSave, saving, 
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 13, fontWeight: 700 }}>{item.label}</span>
-                    <span style={srOnly}>{item.done ? '(done)' : '(to do)'}</span>
+                    <span style={theme.visuallyHidden}>{item.done ? '(done)' : '(to do)'}</span>
                     {!item.done && <Pill label={item.required ? 'Required' : 'Recommended'} type={item.required ? 'amber' : 'gray'} />}
                   </div>
                   <div style={{ fontSize: 12, color: gray600, marginTop: 2 }}>{item.detail}</div>

@@ -14,6 +14,7 @@ const repo = vi.hoisted(() => ({
 vi.mock('./repositories', () => ({ staffRepository: repo, staffActivityRepository: { get: vi.fn(async () => []) }, ACTIVITY_LIMIT: 1000 }))
 
 import Staff from './Staff.jsx'
+import { fakeHrRepository } from '../../test/fakeHr'
 
 let host, root
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)) })
@@ -22,7 +23,7 @@ const switchFor = (label) => [...document.querySelectorAll('[role="dialog"] labe
 async function mount(brand) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
-  await act(async () => { root.render(<QueryClientProvider client={qc}><Staff brand={brand} role='Owner' perms={{}} /></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={qc}><Staff brand={brand} role='Owner' perms={{}} hr={fakeHrRepository()} /></QueryClientProvider>) })
   await settle()
 }
 

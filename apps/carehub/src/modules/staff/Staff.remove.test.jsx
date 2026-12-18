@@ -12,6 +12,7 @@ const repo = vi.hoisted(() => ({
 vi.mock('./repositories', () => ({ staffRepository: repo, staffActivityRepository: { get: vi.fn(async () => []) }, ACTIVITY_LIMIT: 1000 }))
 
 import Staff from './Staff.jsx'
+import { fakeHrRepository } from '../../test/fakeHr'
 import { typeConfirmWord, confirmWordInput } from '../../test/confirmWord'
 
 const BRAND = { id: 'biz-1', name: 'Pharm Tama', business_type: 'pharmacy' }
@@ -21,7 +22,7 @@ const button = (re) => [...document.querySelectorAll('button')].find((b) => re.t
 async function mount() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
-  await act(async () => { root.render(<QueryClientProvider client={qc}><Staff brand={BRAND} role='Owner' perms={{}} /></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={qc}><Staff brand={BRAND} role='Owner' perms={{}} hr={fakeHrRepository()} /></QueryClientProvider>) })
   await settle()
 }
 

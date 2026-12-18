@@ -54,6 +54,29 @@ describe('saleRepository.getByIds', () => {
   })
 })
 
+describe('saleRepository.getRecipientSignature', () => {
+  it('reads the signature recorded with one of the tenant’s sales, and nothing for another business or sale', async () => {
+    const client = createInMemoryClient({
+      sale_recipient_signatures: [
+        { sale_id: 'a', business_id: A, signature: 'data:image/png;base64,AAA' },
+        { sale_id: 'x', business_id: B, signature: 'data:image/png;base64,XXX' },
+      ],
+    })
+    const repo = createSaleRepository({ request: client })
+    expect(await repo.getRecipientSignature(A, 'a')).toBe('data:image/png;base64,AAA')
+    expect(await repo.getRecipientSignature(A, 'x')).toBe('')   // B's sale: the tenant filter keeps it out
+    expect(await repo.getRecipientSignature(A, 'none')).toBe('')
+  })
+
+  it('asks for nothing without a business or a sale', async () => {
+    const { request, calls } = rpcStub()
+    const repo = createSaleRepository({ request })
+    expect(await repo.getRecipientSignature(A, null)).toBe('')
+    expect(await repo.getRecipientSignature(null, 'a')).toBe('')
+    expect(calls).toEqual([])
+  })
+})
+
 describe('paymentRepository', () => {
   it('getRange returns the tenant’s ledger rows in range and says the ledger is available', async () => {
     const client = createInMemoryClient({

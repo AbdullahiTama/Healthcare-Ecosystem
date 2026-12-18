@@ -14,7 +14,7 @@
 --     authenticated, not a member of that business: commerce_payment_summary -> 42501 Not authorized.
 --     anon: commerce_payment_summary -> permission denied for function; website_public_link -> null for a draft
 --       website and for an unknown business (no website on production was published yet).
---   CODE_AUDIT A132.
+--   CODE_AUDIT A142.
 --
 -- Needs: carehub_20270336_website_commerce (commerce_can_manage_orders), the payment engine (carefind_20261003 ..
 -- carefind_20261012: payment_intents, refunds, shop_vendor_credits), carefind_20261014_reconciliation

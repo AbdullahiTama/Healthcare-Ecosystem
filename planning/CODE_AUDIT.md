@@ -143,7 +143,17 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A129 | Medium | Platform programme (publication, websites, website orders, HR, attendance, payroll) | HR migrations `carehub_20270328`–`_31` **applied 2026-12-17** (md5-verified). Publication **reworked 2026-12-17** onto production's `product_publications`: the two live 2026-12-14 migrations captured as `_32`/`_33`; `_25`–`_27` replaced by `_34`–`_36`, **applied 2026-12-17** (md5-verified, probed); CareHub's control, the website reads and the order checks moved onto it | Open: owner (domains, role switches; CareFind deploy blocked by A48). CareHub deployed (automatic from `main`; live at a89732a, 2026-12-17) |
 | A130 | Low | Tests (clock-dependent) | Four existing tests depend on the time of day; none of them is in code this programme changed. CareFind `hospitalContinuity.db.test.js` (arrival, 23:30–00:00 Lagos); CareHub `utils.test.js` "returns today" (00:00–01:00 Lagos), `CareCoordination.test.jsx` arrival (the runner's last hour of its day; 23:00–00:00 UTC in CI) and `OwnerActivity.test.jsx` money records (shortly after Lagos midnight). All pass with the clock at 12:00 Lagos. Verified 2026-12-16 | **Closed 2026-12-17**: the three CareHub tests pin `Date` (`vi.useFakeTimers({ toFake: ['Date'] })`, 12:00 Lagos); CareFind's was already fixed on main (`f55c4e4`). The old versions fail at 00:02 and 00:30 Lagos and the new pass, at those times, at noon and in four time zones. No product code changed |
 | A131 | Medium | CI (CareHub and CareFind) | "Test & build" fails on every `main` commit since 822da33 (2026-12-16 21:29 UTC), at the security audit step: critical GHSA-p4f5-76q4-ffq7 in `vite` 7.3.7 (development server only; production bundles are not affected). Lint, tests and build have not run in CI since. Vercel deploys CareHub regardless, so CareHub ships without a CI check meanwhile | **Fixed 2026-12-17**: `vite` 7.3.8 in both apps (Dependency-Upgrades.md); closes when CI on `main` is green. Next red: the picomatch exception expires 2026-12-18. See §A131 |
-| A132 | Medium | Commerce Management Centre (CareHub), CareFind store page | Implemented 2026-12-18 in the working tree, **not committed**. The CareHub Payments and Activity sections call `carehub_20270409_commerce_management` functions. That migration is **applied to production** (2026-12-18, version `20261218124144`; PGlite 20/20, then checked live). CareFind needs A48's manual promotion | Open: owner go-ahead to merge `origin/main`, commit and push |
+| A132 | Medium | CareHub interface (layout, dashboards, POS, stock list, website templates) | Owner brief 2026-12-17. Module pages had their own padding and tab bars (Website, HR and Attendance off the shared edge); the dashboard had no comparison with an earlier period and no trend; Reports drew bars by hand; DataTable's sort control was not a button; the POS toolbar took three rows above the products; the stock list hid SKU, reorder level and value; the website had five fixed layouts and no gallery, preview or undo | **Closed 2026-12-17 (app only, no migration)**: shared page wrapper and tokens; Tabs, ActionMenu, TrendChart, ChangeIndicator; Sales performance on the dashboard from the Sales & Accounts read (Owner / View reports only); Reports charts; POS one-row toolbar, cards and 32% cart; stock list details and More menu; 11 original website templates with device preview, confirmed apply and on-device Undo. QA at five viewports also fixed two older overflows (Reports cards on a phone, dashboard quick actions at 768–1024 px). [CareHub-Interface-Design-System-and-Dashboards.md](../docs/architecture/CareHub-Interface-Design-System-and-Dashboards.md) |
+| A133 | Low | Inventory table width | The stock list needs 1238 px (1218 px before A132); on 1440 and 1366 px laptops the CareFind and Expiry columns are reached by scrolling the table sideways under the pinned Actions column. Found 2026-12-17 | Open: owner decision. Fitting without the scroll means moving History or Delete into a row menu, against the pharmacy-feedback decision that Edit and Delete stay in view. See §A133 |
+| A134 | Low | Accessibility (debt) | About 20 hand-written "visually hidden" styles across CareHub modules, several without `margin: -1px` or `white-space: nowrap`; `theme.visuallyHidden` exists since A132 and eight copies were moved onto it. Found 2026-12-17 | Open: move the rest onto `theme.visuallyHidden` module by module (no visible change) |
+| A135 | Medium | Tests (flaky) / CI | `src/App.reconcile.test.jsx` failed at random tests (the cached-identity and remembered-location cases): its `services/supabase` mock has no `sbFetch` / `sbUpload` / `sbSignUrl`, and the support chat (`SupportChatMount`, lazily mounted on every page since cb2929d) loads a repository that reads them, so the chunk threw into whichever test was rendering when it resolved. Reproduced deterministically by importing `SupportChatMount` under that mock. This is what kept CareHub CI red on `main` at 0ff4b21 ("Run tests") and 3ee6795 ("Test coverage"), 2026-12-17 | **Fixed 2026-12-17**: the test stubs `SupportChatMount`, as it already stubs its lazy routes (test only; nothing skipped). Close when CareHub CI is green on `main` |
+| A136 | Low | Repository hygiene | `apps/carehub/coverage/` (371 generated HTML/JS files, last committed in 6f59a76) is tracked, so every `npm run test:coverage` rewrites hundreds of tracked files and adds untracked ones; easy to commit by mistake. Found 2026-12-17 | Open: remove the folder from git and add `coverage/` to `.gitignore` |
+| A137 | Medium | CareHub interface (A132 follow-up) | Reported by the owner after A132: the Website, Human Resources and Attendance tabs still looked unpadded. The page wrapper was already the same as every module's; the gap was **inside** their cards. The shared `Card` has no padding of its own, and HR's `Section` card (54 uses across HR and Attendance), My HR's clock card and all seven Website editing cards set none, so headings, buttons, fields and the Website field groups touched the card's edge. A132's QA compared page edges, not card insides, so it missed this. Found 2026-12-17 | **Fixed 2026-12-17 (app only)**: those cards use `theme.layout.panelPadding.default` (16 px); Website's editing cards also space their field groups with `theme.layout.stackGap` instead of each group's own bottom margin. Tests in `hr.test.jsx`, `attendance.test.jsx` and `website.test.jsx` fail without the fix |
+| A138 | Medium | POS cart layout, recipient details, credit transaction records | Owner brief 2026-12-17 (urgent). At 100% zoom on a 1366 × 768 laptop the POS payment block took the whole Current Sale panel and hid the products in the sale; the till could not record who collected a sale (name, note, signature); a credit transaction under a customer's account showed only its lines, with no time, cashier, status or print / share | **Closed 2026-12-18**: app shipped 2026-12-17 (cart list keeps its own scrolling area, payment details scroll beneath it, Total / Hold / Charge pinned, measured at seven sizes; optional Recipient Details; recipient on printed, PDF, shared and thermal receipts; full credit transaction record with Print, Save PDF and Share). Migration `carehub_20270408` applied to production 2026-12-18 with the owner's approval; self-check and live probe (Owner, Cashier, another business, anon) passed. See §A138 and [POS-Cart-Layout-and-Recipient-Details.md](../docs/architecture/POS-Cart-Layout-and-Recipient-Details.md) |
+| A139 | Medium | Staff, HR and Attendance working together | Owner brief 2026-12-18: "harmonise the staff, human resource, and attendance. synchronize so that they can work together". The three pages shared one link (`employees.staff_id`), but none of them showed the other side. The Staff page did not say who had an employee record, so a person could be invited and then be unable to clock in or use My HR, with nothing saying why. HR's record of someone who had left did not say their login could still sign in. Attendance did not show who was missing from the timesheet because they had no record. An employee could only be added inside HR's list, with that list's own form | **Closed 2026-12-18 (app only, no migration)**. Each Staff card shows the person's employee record, flags mismatches, and links to Open in HR and Add to HR. Add Staff Member offers the employee record after the invitation. HR → Employees and Attendance → Today list logins without a record. An employee's record links the owner to invite or deactivate them on the Staff page. There is one add-employee form and one create-and-link service. Nothing changes the other side by itself (reasons in the doc). Also fixed: the doubled asterisk on the Add Staff Member labels. 30 new tests (`hr/__tests__/staffLink.test.jsx`, `staff/Staff.hr.test.jsx`). [HR-and-Attendance.md §8](../docs/architecture/HR-and-Attendance.md) |
+| A140 | Low | Accessibility (shared form fields) | The shared `Input`, `Select` and `Textarea` (`packages/design-system/src/components/ui/Form.jsx`) take their `id` from the label when none is given (lower case, spaces as dashes), so two fields with the same label on one screen share an id. On HR → Employees, the list's Status and Department filters and the add-employee dialog's Status and Department fields have the same ids. The dialog's labels therefore point at the filters behind it: clicking a label focuses the wrong field, and a screen reader names the wrong one. This predates A139, which kept the same labels. Found 2026-12-18 while testing A139 | **Closed 2026-12-18 (app only, no migration)**. A field's id is now the caller's `id`, or the label made readable plus React's `useId` (`status-r3`, without colons). `SearchBar` had the same problem and gets the same fix. CareHub and CareFind both use these fields. No app code looked a field up by its label-derived id; 16 CareHub tests did, and now find fields by their label (`byLabel`, which also ignores the hidden required marker, as a screen reader does). Checked in a browser: the dialog's labels focus its own fields, and the page has no duplicate ids. New tests fail on the old code. [CareHub-Interface-Design-System-and-Dashboards.md §3](../docs/architecture/CareHub-Interface-Design-System-and-Dashboards.md) |
+| A141 | Low | CareHub pharmacy Clinical Care (linking) | Two gaps recorded when Clinical Care shipped (Pharmacy-Clinical-Care.md §10 and §11). A treatment programme's page did not list its follow-ups, though follow-ups carry `programme_id`. A chronic condition's page did not list the medicines, follow-ups or programmes for that condition, so a pharmacist reviewing hypertension had to piece them together from the Medications tab and the patient record. Read 2026-12-18 | **Closed 2026-12-18 (app only, no migration)**. The programme page lists its follow-ups, open first, with their actions. Schedule a follow-up there is already part of the programme. On the patient record, the Follow-ups card and the chronic care links reload after a follow-up is saved there. A condition's details list its medicines, follow-ups and treatment programmes. Medicines, follow-ups and programmes name their condition in free text, so they are matched by whole words (`services/chronic.js` `CONDITION_TERMS`, `linkedRecords`), and also by hard links: medicines in the medication records linked to the condition's reviews, and follow-ups and medicines that belong to a matched programme. The page says how they were found. Reads only tables the screens already read, under the same `pharmacy_clinical_access` policies. 5 UI and 4 service tests; 5 mutants, all caught. [Pharmacy-Clinical-Care.md §14](../docs/architecture/Pharmacy-Clinical-Care.md) |
+| A142 | Medium | Commerce Management Centre (CareHub), CareFind store page | Implemented 2026-12-18. The CareHub Payments and Activity sections call `carehub_20270409_commerce_management` functions. That migration was **applied to production first** (2026-12-18, version `20261218124144`; PGlite 20/20, then checked live). The code was then merged with `origin/main` and pushed to `main` (2026-12-18), so CareHub has it. CareFind needs A48's manual promotion | Open: promote CareFind (A48) |
 
 ## 2. Items
 
@@ -1511,7 +1521,51 @@ Do not add an exception: exceptions are for advisories with no fixed version, an
 - The picomatch exception (GHSA-fc5q-39xc-vjpf) expires on 2026-12-18. No fix has shipped, so the gate fails again from
   2026-12-19 UTC unless the owner renews it on purpose.
 
-### A132. Commerce Management Centre and CareFind store page: migration applied, code not committed (Medium, owner) — open
+### A133. Inventory table: two columns behind a sideways scroll on a laptop (Low) — open, owner decision
+
+**Evidence (2026-12-17, Chromium, the real Inventory module with 30 products, 210 px sidebar).** The table needs
+1238 px; the space is 1180 px at 1440 wide and 1106 px at 1366. Column widths: Select 71, Product 208, Category 122,
+Price 126, Cost Price 115, Stock 119, CareFind 85, Expiry 83, Actions 307. At HEAD before A132 it needed 1218 px, so the
+scroll is older; A132 added 20 px, 15 of them the header sort control, now a keyboard-reachable button that does not
+wrap. DataTable scrolls the table inside its own box and pins Actions to the right, so Edit and Delete stay in view.
+
+**Options.** (1) Accept the scroll. (2) Put History (and, if the owner agrees, Delete) in a row "More" menu
+(`ActionMenu`), saving about 120 px, which fits 1366 and 1440. (3) Move CareFind into the product cell. Each changes the
+pharmacy-feedback layout (A64), so it waits for the owner.
+
+### A138. POS cart at 100% zoom, recipient details, credit transaction records (Medium) — closed 2026-12-18
+
+**Evidence (2026-12-17).** Chromium on the real `POS.jsx` with a 210 px sidebar: at 1366 × 657 (the content area of a
+1366 × 768 laptop at 100%), the payment block never shrank: the list of products in the sale was 146 px (one line
+fully visible) for a cash sale and 16 px (none, and Charge pushed below the window) for a credit sale; at 1280 × 609,
+98 px and 16 px. The `sales` table had no place for the person who collected the products, and the
+customer account's transaction view showed lines and payments only.
+
+**Done (app).** See [POS-Cart-Layout-and-Recipient-Details.md](../docs/architecture/POS-Cart-Layout-and-Recipient-Details.md):
+the cart list keeps at least `clamp(150px, 34%, 280px)` and scrolls on its own; the payment details scroll beneath it;
+Total, Hold and Charge are pinned; measured at 1366 × 657, 1366 × 768, 1440 × 789, 1920 × 969, 1280 × 609, 1024 × 768
+and 768 × 1024 (list 207–511 px, heading and Charge always in view, no page scroll). Optional Recipient Details
+(name, note, signature) at the till; on the receipt (HTML, PDF, share, ESC/POS raster); on the sale window and the
+credit visits; in a full credit transaction record under the customer's account with Print, Save PDF and Share.
+Account ownership, debt matching, balances, payments and receipts are unchanged.
+
+**Migration `carehub_20270408_sale_recipient_details.sql` — applied to production 2026-12-18** (owner approval). Adds `sales.recipient_name`,
+`recipient_note`, `recipient_signed` and the write-only `recipient_signature` (always NULL once stored), and
+`sale_recipient_signatures` (RLS; SELECT for the business's own members only; written only by a SECURITY DEFINER
+BEFORE INSERT trigger). No grant on `sales` changes. Tested on PGlite against the live grants and policy (13 tests).
+Before applying, the live grants, policy and triggers were re-read and matched; no BEFORE INSERT trigger on `sales`
+can skip a row. After applying: self-check passed, the trigger function's source matches the file, no existing sale
+(9 522) has recipient data, and the security advisor reports nothing for these objects.
+
+**Live probe 2026-12-18** (rolled back; nothing kept), as the Owner and the Cashier of Test Pharmacy — QA and the Owner
+of Test Hospital — QA: a sale with name, note and signature is stored with `recipient_signature` NULL,
+`recipient_signed` true and one signature row (Owner and Cashier); without details, false and no row; a forged
+`recipient_signed` is stored false; UPDATE of the recipient columns and any write to `sale_recipient_signatures` is
+denied; a non-PNG signature or an untrimmed name is refused with no sale recorded; a replay is a duplicate key (which
+the till's replay treats as already recorded); the pharmacy's Owner and Cashier read its signatures, the other business
+reads none and cannot insert into the pharmacy; `anon` is denied; the deferred link holds. Details in the doc, §8.
+
+### A142. Commerce Management Centre and CareFind store page: on main, CareFind promotion pending (Medium, owner) — open
 
 **What (2026-12-18).**
 - CareHub Online Store becomes the Commerce Management Centre: Overview, Products, Orders, Payments, Storefront,
@@ -1531,16 +1585,23 @@ Do not add an exception: exceptions are for advisories with no fixed version, an
    - anon can execute only `website_public_link`;
    - a business owner's calls all return;
    - a signed-in non-member gets `42501`, and a signed-out caller is refused.
-2. Owner go-ahead needed: merge `origin/main` (it has moved on, with CODE_AUDIT items up to A141, so this item takes
-   the next free number), then commit and push. A push deploys CareHub.
+2. **Done 2026-12-18, owner's go-ahead.** Merged with `origin/main` and pushed to `main`, so CareHub has it. While
+   this work was under way, `origin/main` had gained CODE_AUDIT items up to A141, including A132, so this item became
+   A142. Main had also gained its own template gallery, site preview and apply dialog with Undo (A132, A137). The merge
+   keeps main's versions and drops this work's copies of them. The guided setup's Design step and the Design and
+   content tab now use main's gallery. The website cards keep A137's panel padding (`panelStyles.js`). One conflict
+   did not show as a conflict: the merged `Inventory.jsx` used `reorderLevelOf` without importing it. Lint caught it,
+   and the import is restored.
 3. Promote CareFind (A48).
 
 **Verified locally (2026-12-18).**
 - The migration on PGlite: 20/20 tests. They found and fixed a query named `found`, which clashed with PL/pgSQL's
   `FOUND`. Production has since run it (step 1 above).
-- CareHub: 5,461 tests passed.
-- CareFind: 5,787 tests passed, 72 skipped (the real-PostgreSQL concurrency suites).
-- Lint: 0 errors in both apps. Both builds succeed.
+- After the merge with `origin/main`:
+  - CareHub: 531 files, 5,647 tests passed, the website module's 63 among them.
+  - CareFind: 5,815 tests passed, 72 skipped (the real-PostgreSQL concurrency suites).
+  - Lint and `lint:undef`: 0 errors in both apps. Both builds succeed.
+- Before the merge: 5,461 and 5,787 tests.
 - No browser check yet.
 
 **Known limitations, recorded in the doc §9.**
@@ -1551,8 +1612,8 @@ Do not add an exception: exceptions are for advisories with no fixed version, an
 - The cancel confirmation is a dialog nested in a dialog.
 - The return read is widened to "Manage online orders" (deciding stays owner-only).
 
-**Close when:** the code is on `main` and CareFind is promoted. (The migration is applied and was checked live on
-2026-12-18.)
+**Close when:** CareFind is promoted. The migration was applied and checked live on 2026-12-18, and the code reached
+`main` the same day.
 
 ## 3. Open items recorded in other audits
 
@@ -1570,6 +1631,12 @@ Not re-verified in this review; see each document for evidence and status.
 
 | Item | Closed in |
 |---|---|
+| A141: Clinical Care linking (a programme's follow-ups on its page; a chronic condition's medicines, follow-ups and programmes on its page) | app only, no migration (2026-12-18); Pharmacy-Clinical-Care.md §14 |
+| A140: shared form fields took their id from the label, so equal labels on one screen shared an id (HR's add-employee dialog labels pointed at the list's filters) | app only, no migration (2026-12-18): unique ids via `useId`, `SearchBar` too; CareHub-Interface-Design-System-and-Dashboards.md §3 |
+| A139: Staff, HR and Attendance working together (employee record on each Staff card, the record offered after an invitation, logins without a record listed in HR and Attendance, invite and deactivate links from HR) | app only, no migration (2026-12-18); HR-and-Attendance.md §8, Staff-Membership.md |
+| A138: POS cart hidden at 100% zoom; recipient details (name, note, signature) on sales, receipts and credit transaction records | app 2026-12-17; migration carehub_20270408 applied 2026-12-18, live probe passed; POS-Cart-Layout-and-Recipient-Details.md |
+| A137: Website, HR and Attendance cards had no inner padding (A132 follow-up) | app only: shared panel padding on HR `Section`, My HR's clock card and the Website editing cards, with tests |
+| A132: CareHub interface programme (shared layout and tokens, dashboard comparison and charts, Reports charts, POS toolbar and cart, stock list details, website templates with preview, apply and Undo) | app only, no migration (2026-12-17); CareHub-Interface-Design-System-and-Dashboards.md |
 | A130: four tests depended on the hour they ran (Lagos midnight) | CareHub `utils.test.js`, `CareCoordination.test.jsx` and `OwnerActivity.test.jsx` pin the clock (2026-12-17); CareFind `hospitalContinuity.db.test.js` was already fixed on main (`f55c4e4`) |
 | A127: `scripts/db-tests/staff.pglite.mjs` loaded `carehub_20261123_staff_checkins.sql` (the file is `carehub_20261130_staff_checkins.sql`), so 3 checks failed before testing anything | path corrected in the script (2026-12-16); 29 passed, 0 failed |
 | A109: staff Activate failed for every business; Deactivate and other irreversible actions ran from one tap | `carehub_20270314_staff_reactivation` (applied and probed live), typed confirmations in `ConfirmDialog` (2026-12-14) |

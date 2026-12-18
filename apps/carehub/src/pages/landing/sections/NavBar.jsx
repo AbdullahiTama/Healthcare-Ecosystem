@@ -6,6 +6,12 @@ import { Logo } from '../../../components/ui'
 import { useBreakpoint } from '../../../hooks/useBreakpoint'
 import { NAV_LINKS } from '../data/navigation'
 
+// Section anchors stay plain links; app routes (such as /affiliate) go through the router.
+function NavItem({ href, children, ...rest }) {
+  if (href.startsWith('/')) return <Link to={href} {...rest}>{children}</Link>
+  return <a href={href} {...rest}>{children}</a>
+}
+
 // Sticky bar, not a floating pill.
 //
 // The previous nav was a 720px glass pill that inverted between white and
@@ -124,7 +130,7 @@ export function NavBar() {
             >
               {NAV_LINKS.map((l) => (
                 <li key={l.label}>
-                  <a
+                  <NavItem
                     href={l.href}
                     style={{
                       display: 'inline-block',
@@ -137,7 +143,7 @@ export function NavBar() {
                     }}
                   >
                     {l.label}
-                  </a>
+                  </NavItem>
                 </li>
               ))}
             </ul>
@@ -223,7 +229,7 @@ export function NavBar() {
             <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
               {NAV_LINKS.map((l) => (
                 <li key={l.label}>
-                  <a
+                  <NavItem
                     href={l.href}
                     onClick={() => setOpen(false)}
                     style={{
@@ -237,7 +243,7 @@ export function NavBar() {
                     }}
                   >
                     {l.label}
-                  </a>
+                  </NavItem>
                 </li>
               ))}
             </ul>

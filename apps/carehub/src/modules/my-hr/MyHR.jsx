@@ -3,7 +3,7 @@
 // for a line manager). No HR permission is needed and none is granted by this page. Notification links open
 // /dashboard/my-hr?tab=… on the matching tab.
 import { useState } from 'react'
-import { Card, Empty } from '../../components/ui'
+import { Card, Empty, SectionHead } from '../../components/ui'
 import { ResourceView, Section, TabBar, TabPanel, useResource, useTabParam } from '../hr/components/common'
 import { buildDirectory } from '../hr/components/useDirectory'
 import { DocumentsSection, TrainingSection, ActionsSection } from '../hr/components/records'
@@ -25,14 +25,18 @@ export default function MyHR({ role, perms, showToast = () => {}, hr = hrReposit
   const caps = hrCapabilities(role, perms)
   const status = useResource(() => (caps.selfService ? att.myStatus() : Promise.resolve(null)), [caps.selfService, att])
 
-  if (caps.owner) return <Card><Empty title='My HR is for employees' description='As the owner, manage people from HR and Attendance.' /></Card>
-  if (!caps.selfService) return <Card><Empty title='Self-service is turned off' description='Your role does not include HR self-service. Ask the business owner if you need it.' /></Card>
+  const intro = <SectionHead title='My HR' sub='Your clockings, leave, payslips, reviews and records' />
+  if (caps.owner) return <div>{intro}<Card><Empty title='My HR is for employees' description='As the owner, manage people from HR and Attendance.' /></Card></div>
+  if (!caps.selfService) return <div>{intro}<Card><Empty title='Self-service is turned off' description='Your role does not include HR self-service. Ask the business owner if you need it.' /></Card></div>
   return (
-    <ResourceView resource={status} loadingText='Loading your record…'>
-      {(s) => (s?.linked
-        ? <MyRecord status={s} caps={caps} showToast={showToast} hr={hr} att={att} payroll={payroll} reloadStatus={status.reload} />
-        : <Card><Empty title='No employee record linked' description='Your login is not linked to an employee record yet. Ask HR to link it; until then your clockings, leave and payslips cannot be shown.' /></Card>)}
-    </ResourceView>
+    <div>
+      {intro}
+      <ResourceView resource={status} loadingText='Loading your record…'>
+        {(s) => (s?.linked
+          ? <MyRecord status={s} caps={caps} showToast={showToast} hr={hr} att={att} payroll={payroll} reloadStatus={status.reload} />
+          : <Card><Empty title='No employee record linked' description='Your login is not linked to an employee record yet. Ask HR to link it; until then your clockings, leave and payslips cannot be shown.' /></Card>)}
+      </ResourceView>
+    </div>
   )
 }
 

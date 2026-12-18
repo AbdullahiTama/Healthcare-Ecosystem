@@ -1,11 +1,11 @@
-// The guided website setup and the management view: the readiness rules (services/readiness.js), the template order
-// and template switch, the five-step wizard for a business with no website, and the overview for one that has a
-// website. The database still decides on save and publish (businessWebsites.db.test.js on PGlite).
+// The guided website setup and the management view: the readiness rules (services/readiness.js), the five-step wizard
+// for a business with no website (its first step is the template gallery, covered in website.test.jsx), and the
+// overview for one that has a website. The database still decides on save and publish (businessWebsites.db.test.js on
+// PGlite).
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { mount, byRole, queryByRole, byLabel, hasText, click, type, waitFor } from '../../../test/dom'
-import { starterContent, DEFAULT_COLORS } from '@care-ecosystem/shared-website'
-import { websiteReadiness, orderTemplates, templateChangeSummary, applyTemplateToContent, SETUP_STEPS, stepComplete } from '../services/readiness'
+import { websiteReadiness, SETUP_STEPS, stepComplete } from '../services/readiness'
 import Website from '../Website'
 
 const CONTENT = { about: { headline: 'Care you trust', description: 'Since 1999' }, contact: { phone: '08030000001', city: 'Lagos' } }
@@ -43,32 +43,6 @@ describe('website readiness', () => {
     expect(SETUP_STEPS.map((s) => s.key)).toEqual(['design', 'business', 'products', 'preview', 'publish'])
     expect(stepComplete(SETUP_STEPS[1], res)).toBe(true)
     expect(stepComplete(SETUP_STEPS[4], res)).toBe(false)
-  })
-})
-
-describe('templates', () => {
-  const TEMPLATES = [
-    { key: 'manufacturer', label: 'Manufacturers', business_types: ['manufacturer_importer'] },
-    { key: 'pharmacy', label: 'Community Pharmacies', business_types: ['pharmacy'] },
-    { key: 'general', label: 'General', business_types: [] },
-  ]
-  it('puts the templates made for the business type first and marks them', () => {
-    const list = orderTemplates(TEMPLATES, 'pharmacy', 'pharmacy')
-    expect(list.map((t) => t.key)).toEqual(['pharmacy', 'manufacturer', 'general'])
-    expect(list.map((t) => t.recommended)).toEqual([true, false, false])
-    expect(orderTemplates(TEMPLATES, 'spa', 'cosmetics').map((t) => t.key)).toEqual(['manufacturer', 'pharmacy', 'general'])
-  })
-  it('switching keeps every field and the business own colours', () => {
-    const start = starterContent('pharmacy', { name: 'Kemi' })
-    const next = applyTemplateToContent(start, 'pharmacy', 'hospital')
-    expect(next.about).toEqual(start.about)
-    expect(next.branding.primaryColor).toBe(DEFAULT_COLORS.hospital.primaryColor)
-    expect(next.enquiries.appointments).toBe(true)
-    const own = { ...start, branding: { ...start.branding, primaryColor: '#123456' } }
-    expect(applyTemplateToContent(own, 'pharmacy', 'hospital').branding.primaryColor).toBe('#123456')
-    const { added, hidden } = templateChangeSummary('pharmacy', 'hospital')
-    expect(added).toContain('departments')
-    expect(hidden).toContain('hours')
   })
 })
 
@@ -120,9 +94,10 @@ describe('guided setup (no website yet)', () => {
     globalThis.__websiteSetupEcommerce = ECOMMERCE()
     const host = await page()
     await waitFor(() => expect(hasText(host, 'Set up your website in five steps')).toBe(true))
-    // step 1: the suggested template is chosen and listed first
-    expect(byRole(host, 'radio', /Community Pharmacies/).checked).toBe(true)
-    expect(host.querySelectorAll('input[type="radio"]')[0].value).toBe('pharmacy')
+    // step 1: the template gallery, on the template suggested for the business type, and the brand
+    expect(byRole(host, 'list', 'Website templates')).toBeTruthy()
+    expect(hasText(host, 'Your template: Community Pharmacies (original look)')).toBe(true)
+    expect(hasText(host, 'Colours, logo and cover')).toBe(true)
     expect(queryByRole(host, 'tablist')).toBeNull()
 
     // step 2: prefilled from the business profile
@@ -130,6 +105,7 @@ describe('guided setup (no website yet)', () => {
     expect(byLabel(host, 'Headline').value).toBe('Kemi Pharmacy')
     expect(byLabel(host, 'Phone').value).toBe('08030000001')
     expect(byLabel(host, 'City').value).toBe('Lagos')
+    expect(byLabel(host, 'Search engine description')).toBeTruthy()
 
     // step 3: the listed products with their channels
     await click(stepButton(host, 'Products and services'))
@@ -152,12 +128,32 @@ describe('guided setup (no website yet)', () => {
     const host = await page()
     await waitFor(() => stepButton(host, 'Preview'))
     await click(stepButton(host, 'Preview'))
-    expect(host.querySelector('[data-mode="preview"]')).not.toBeNull()
+    expect(hasText(host, /Ordering and enquiries are turned off here/)).toBe(true)
+    const site = () => host.querySelector('iframe[title="Website preview"]')?.contentDocument?.body
+    await waitFor(() => expect(site()?.querySelector('[data-mode="preview"]')).not.toBeNull())
     await click(byRole(host, 'button', /Tablet/))
-    expect(host.querySelector('[data-device]').getAttribute('data-device')).toBe('tablet')
-    expect(host.querySelector('[data-device]').style.width).toBe('768px')
+    expect(byRole(host, 'button', /Tablet/).getAttribute('aria-pressed')).toBe('true')
     await click(byRole(host, 'button', /Mobile/))
-    expect(host.querySelector('[data-device]').style.width).toBe('390px')
+    expect(byRole(host, 'button', /Mobile/).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('the full editor is one click away', async () => {
+    globalThis.__websiteSetupRepo = fakeRepo()
+    globalThis.__websiteSetupEcommerce = ECOMMERCE()
+    const host = await page()
+    await waitFor(() => byRole(host, 'button', 'Open the full editor'))
+    await click(byRole(host, 'button', 'Open the full editor'))
+    await waitFor(() => expect(byRole(host, 'tab', 'Design and content').getAttribute('aria-selected')).toBe('true'))
+    expect(hasText(host, 'Set up your website in five steps')).toBe(false)
+  })
+
+  it('a link to a tab opens that tab, even before the website exists', async () => {
+    globalThis.__websiteSetupRepo = fakeRepo()
+    globalThis.__websiteSetupEcommerce = ECOMMERCE()
+    const host = await page('/dashboard/website?tab=enquiries')
+    await waitFor(() => expect(byRole(host, 'tab', 'Enquiries').getAttribute('aria-selected')).toBe('true'))
+    expect(hasText(host, 'No website yet')).toBe(true)
+    expect(hasText(host, 'Set up your website in five steps')).toBe(false)
   })
 })
 
@@ -183,19 +179,14 @@ describe('management view (website exists)', () => {
     expect(byLabel(host, 'Headline').value).toBe('Care you trust')
   })
 
-  it('previews another template with the business content before applying it, and keeps the content', async () => {
+  it('Design and content names the template in use, and Browse templates opens the gallery', async () => {
     globalThis.__websiteSetupRepo = fakeRepo({ getWebsite: vi.fn().mockResolvedValue(SITE()) })
     globalThis.__websiteSetupEcommerce = ECOMMERCE()
     const host = await page('/dashboard/website?tab=design')
-    await waitFor(() => byRole(host, 'radio', /Hospitals/))
-    await click(byRole(host, 'radio', /Hospitals/))
-    const dialog = await waitFor(() => byRole(host, 'dialog'))
-    expect(dialog.textContent).toMatch(/Your text, images, contact details and products are kept/)
-    expect(byRole(host, 'radio', /Community Pharmacies/).checked).toBe(true)
-    await click(byRole(host, 'button', 'Use this template'))
-    expect(byRole(host, 'radio', /Hospitals/).checked).toBe(true)
-    expect(byLabel(host, 'Headline').value).toBe('Care you trust')
-    expect(hasText(host, 'Unsaved changes')).toBe(true)
+    await waitFor(() => expect(hasText(host, 'Community Pharmacies (original look)')).toBe(true))
+    await click(byRole(host, 'button', 'Browse templates'))
+    await waitFor(() => expect(byRole(host, 'tab', 'Templates').getAttribute('aria-selected')).toBe('true'))
+    expect(byRole(host, 'list', 'Website templates')).toBeTruthy()
   })
 
   it('a staff member without the website permission sees nothing and loads nothing', async () => {

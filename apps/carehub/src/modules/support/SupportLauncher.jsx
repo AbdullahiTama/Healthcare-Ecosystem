@@ -10,6 +10,11 @@
 // Honest: "A support agent is online" only when support_public_info() reports an available agent with the desk open;
 // otherwise the panel says nobody is online and when to expect a reply. It never claims round-the-clock cover.
 //
+// Connected (carehub_20270406): an open chat says where the customer stands: "Connecting you to an agent…" with
+// their place in the queue, "Our agents are busy" after a couple of minutes, "You're chatting with Ada" once an
+// agent has the chat (with "Ada joined the chat" in the conversation and a chime), or that nobody is online.
+// Customers and visitors can send pictures and PDFs.
+//
 // `businessId`: the business a signed-in chat is about (null for affiliates and agents).
 // `onShowAll`: optional; opens the full Help & Support page.
 
@@ -23,7 +28,9 @@ import { useLiveConversation } from './hooks/useLiveConversation'
 import { playChime, markSeen, unreadRows, useSoundPreference } from './hooks/useChatAlerts'
 import { ChatMessages, ChatComposer, useOptimisticSend, CHAT_CSS, srOnly } from './components/ChatParts'
 import { subscribeChanges, openLiveChannel } from '../../lib/realtime'
-import { statusMeta, isAgentOnline, liveStatusText, chatSubject, formatDateTime, readableError, MESSAGE_MAX } from './services/support'
+import {
+  statusMeta, isAgentOnline, liveStatusText, chatSubject, formatDateTime, readableError, MESSAGE_MAX, connectionState, agentEventLines,
+} from './services/support'
 
 const { navy, gray500, gray600, tealDeep } = theme
 export const REFRESH_CLOSED_MS = 60000
@@ -38,13 +45,15 @@ function useAdapter(mode, businessId) {
     list: () => guestRepository.list(),
     create: ({ name, email, category, message, website }) => guestRepository.start({ name, email, category, message, website }),
     conversation: (id) => guestRepository.conversation(id),
-    reply: (id, text) => guestRepository.reply(id, text),
+    reply: (id, text, files = []) => (files.length ? guestRepository.reply(id, text, files) : guestRepository.reply(id, text)),
+    fileUrl: (id, attachment) => guestRepository.fileUrl(id, attachment),
   } : {
     mode,
     list: () => supportRepository.myConversations(businessId),
     create: ({ category, message }) => supportRepository.create({ businessId, category, subject: chatSubject(message), message }),
     conversation: (id) => supportRepository.conversation(id),
-    reply: (id, text) => supportRepository.reply(id, text),
+    reply: (id, text, files = []) => (files.length ? supportRepository.reply(id, text, files) : supportRepository.reply(id, text)),
+    fileUrl: (_id, attachment) => supportRepository.fileUrl(attachment),
   }), [mode, businessId])
 }
 
@@ -161,30 +170,76 @@ function NewChat({ info, adapter, onCreated }) {
   )
 }
 
-function ChatThread({ ticketId, created, adapter, online }) {
+const BANNER_TONE = {
+  connected: { bg: theme.successBg, dot: true },
+  away: { bg: theme.gray50, dot: false },
+  connecting: { bg: '#eff6ff', dot: null },
+  busy: { bg: '#fff7e6', dot: null },
+  offline: { bg: theme.gray50, dot: false },
+}
+
+// "Connecting you to an agent…" / "You're chatting with Ada": announced to screen readers as it changes.
+function ConnectionBanner({ state }) {
+  if (!state) return null
+  const tone = BANNER_TONE[state.kind]
+  return (
+    <div role='status' aria-live='polite' data-connection={state.kind}
+      style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 16px', background: tone.bg, borderBottom: `1px solid ${theme.gray100}`, fontSize: 12, lineHeight: 1.45 }}>
+      <span style={{ marginTop: 3 }}>{tone.dot === null ? <span className='chl-dots' aria-hidden='true' style={{ display: 'inline-flex', gap: 3, color: tealDeep }}><span /><span /><span /></span> : <StatusDot online={tone.dot} size={9} />}</span>
+      <span><strong style={{ display: 'block', color: navy, fontSize: 13 }}>{state.title}</strong><span style={{ color: gray600 }}>{state.detail}</span></span>
+    </div>
+  )
+}
+
+const WAIT_TICK_MS = 15000
+
+function ChatThread({ ticketId, created, adapter, info, sound }) {
   const live = useLiveConversation(ticketId, adapter.conversation, { role: 'customer', postgres: adapter.mode === 'customer' })
   const { loading, error, data, reload, peerTyping, peerPresent, sendTyping } = live
-  const send = useCallback((text) => adapter.reply(ticketId, text), [adapter, ticketId])
+  const send = useCallback((text, files = []) => adapter.reply(ticketId, text, files), [adapter, ticketId])
+  const openFile = useCallback((attachment) => adapter.fileUrl(ticketId, attachment), [adapter, ticketId])
   const { pending, submit, retry, discard } = useOptimisticSend(send, reload)
+  const t = data?.ticket
 
   // Everything shown in an open chat counts as read.
-  useEffect(() => { if (data?.ticket) markSeen(ticketId, data.ticket.last_activity_at) }, [ticketId, data])
+  useEffect(() => { if (t) markSeen(ticketId, t.last_activity_at) }, [ticketId, t])
+
+  // How long this browser has seen the chat waiting for an agent: after a while the banner says so honestly.
+  const queued = !!t && !t.agent && t.queue_position != null
+  const queuedSince = useRef(null)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!queued) { queuedSince.current = null; return undefined }
+    if (!queuedSince.current) queuedSince.current = Date.now()
+    const timer = setInterval(() => setNow(Date.now()), WAIT_TICK_MS)
+    return () => clearInterval(timer)
+  }, [queued])
+  const waitingMs = queued && queuedSince.current ? now - queuedSince.current : 0
+
+  // An agent picking up the chat is news: a chime (if sounds are on), and the banner and a line in the chat say so.
+  const agentName = t?.agent?.name || null
+  const lastAgent = useRef(undefined)
+  useEffect(() => {
+    if (!t) return
+    if (lastAgent.current !== undefined && agentName && agentName !== lastAgent.current && sound) playChime()
+    lastAgent.current = agentName
+  }, [t, agentName, sound])
 
   if (loading && !data) return <div style={{ padding: 16 }}><Loading text='Loading conversation…' /></div>
   if (error) return <div style={{ padding: 16 }}><ErrorState message={error} onRetry={() => reload()} /></div>
-  const t = data.ticket
   const closed = t.status === 'closed'
-  const presence = peerPresent ? 'A support agent is in this chat' : online ? 'An agent is online' : 'No agents online · we will reply by email too'
+  const connection = connectionState(t, { waitingMs, info })
   return (
     <>
       <div style={{ padding: '10px 16px', borderBottom: `1px solid ${theme.gray100}`, fontSize: 12, color: gray500 }}>
         <strong style={{ display: 'block', color: navy, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.subject}</strong>
         <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <StatusDot online={peerPresent || online} size={8} /> {presence} · Ref {t.reference}
+          {peerPresent && <StatusDot online size={8} />}{peerPresent ? 'A support agent is in this chat' : statusMeta(t.status).customer} · Ref {t.reference}
         </span>
       </div>
-      <ChatMessages messages={data.messages} pending={pending} viewer='customer' peerTyping={peerTyping} typingLabel='CareHub Support is typing…'
-        onRetry={retry} onDiscard={discard}
+      <ConnectionBanner state={connection} />
+      <ChatMessages messages={data.messages} pending={pending} viewer='customer' peerTyping={peerTyping} typingLabel={`${agentName || 'CareHub Support'} is typing…`}
+        onRetry={retry} onDiscard={discard} events={agentEventLines(data.agent_events)} openFile={openFile}
         intro={created && (
           <div role='status' style={{ fontSize: 12, color: theme.success, background: theme.successBg, padding: '8px 10px', borderRadius: 10 }}>
             Message received. Your reference is <strong>{created.reference}</strong>. Replies appear here{adapter.mode === 'guest' ? ' and we will email you too' : ' and we will let you know by email'}.
@@ -193,7 +248,7 @@ function ChatThread({ ticketId, created, adapter, online }) {
       {closed ? (
         <div role='status' style={{ padding: 16, fontSize: 13, color: gray600, borderTop: `1px solid ${theme.gray100}` }}>This conversation is closed. Start a new chat and mention {t.reference} if you need more help.</div>
       ) : (
-        <ChatComposer id='chat-reply' onSend={submit} onTyping={sendTyping}
+        <ChatComposer id='chat-reply' onSend={submit} onTyping={sendTyping} allowFiles
           above={t.status === 'resolved' && <div role='status' style={{ display: 'flex', gap: 6, fontSize: 12, color: theme.success }}><CheckCircle2 size={14} aria-hidden='true' /> Marked resolved. Replying reopens it.</div>} />
       )}
     </>
@@ -340,7 +395,7 @@ export default function SupportLauncher({ mode = 'customer', businessId = null, 
               onNew={() => setView({ name: 'new' })} onOpen={(id) => setView({ name: 'thread', id })} onShowAll={onShowAll ? () => { close(); onShowAll() } : null} />
           )}
           {view.name === 'new' && <NewChat info={state.info} adapter={adapter} onCreated={(c) => { setView({ name: 'thread', id: c.id, created: c }); load({ silent: true }) }} />}
-          {view.name === 'thread' && <ChatThread key={view.id} ticketId={view.id} created={view.created} adapter={adapter} online={online} />}
+          {view.name === 'thread' && <ChatThread key={view.id} ticketId={view.id} created={view.created} adapter={adapter} info={state.info} sound={sound} />}
         </div>
       )}
       {!open && peek && (

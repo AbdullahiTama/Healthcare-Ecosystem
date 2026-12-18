@@ -7,6 +7,7 @@ import { act } from 'react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { memoryStorage } from '../../../test/memoryStorage.js'
+import { byLabel } from '../../../test/dom'
 import { fakeConsultations, fakePatients, fakeVitals, fakeFollowUps, fakeTreatments, fakeMedications, fakeChronic, completeData, fakeReports, fakePreviewActions } from './fakes.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -38,6 +39,9 @@ async function click(el) {
   await act(async () => { el.click() })
   await advance(0)
 }
+// Fields whose id the shared field generates are found by their label (CODE_AUDIT A140).
+const ASSESSMENT = /^pharmacist['’]s assessment$/i
+const FOLLOW_UP_DATE = /^follow-up date$/i
 async function typeInto(el, value) {
   if (!el) throw new Error('field not found')
   const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
@@ -130,7 +134,7 @@ describe('Clinical Care', () => {
     await typeInto(q('input[placeholder^="Name, phone number"]'), 'Ada')
     await advance(400)
     await click(q('button[aria-label^="Start consultation for Ada Obi"]'))
-    await typeInto(document.getElementById("pharmacist's-assessment"), 'Tension headache')
+    await typeInto(byLabel(document.body, ASSESSMENT), 'Tension headache')
     expect(q('[data-status]').getAttribute('data-status')).toBe('unsaved')
     await advance(1300)
     expect(repository.db.rows[0].data.assessment.problem).toBe('Tension headache')
@@ -154,7 +158,7 @@ describe('Clinical Care', () => {
     expect(new URLSearchParams(h.location.search).get('draft')).toBe('d1')
     expect(hasText('Picked up where you left off.')).toBe(true)
     expect(hasText('Changes kept on this device were restored')).toBe(true)
-    expect(document.getElementById("pharmacist's-assessment").value).toBe('typed while offline')
+    expect(byLabel(document.body, ASSESSMENT).value).toBe('typed while offline')
     await advance(1300)
     expect(repository.saveDraft.mock.calls[0][0].baseRevision).toBe(2)
     expect(repository.db.rows[0].data.assessment.problem).toBe('typed while offline')
@@ -168,13 +172,13 @@ describe('Clinical Care', () => {
     backup.save(SCOPE, { draftId: 'd1', clientId: 'c1', clientName: 'Ada Obi', content: local, baseRevision: 2, synced: false })
     await renderAt('/dashboard/consultation/new?draft=d1', { repository, patients: fakePatients({ patients: [ADA] }) })
     expect(hasText('This draft was changed on another tab or device.')).toBe(true)
-    expect(document.getElementById("pharmacist's-assessment").value).toBe('mine, older')
+    expect(byLabel(document.body, ASSESSMENT).value).toBe('mine, older')
     await advance(3000)
     expect(repository.saveDraft).not.toHaveBeenCalled()
     expect(button('Complete and sign').disabled).toBe(true)
     await click(button('Load the saved version'))
     await advance(0)
-    expect(document.getElementById("pharmacist's-assessment").value).toBe('from the other tab')
+    expect(byLabel(document.body, ASSESSMENT).value).toBe('from the other tab')
     expect(backup.load(SCOPE, 'd1')).toBeNull()
     expect(repository.db.rows[0].data.assessment.problem).toBe('from the other tab')
   })
@@ -199,7 +203,7 @@ describe('Clinical Care', () => {
     await click(followUpYes)
     await click(all('button').find((b) => b.textContent.includes('Complete and sign')))
     expect(q('[role="alert"]').textContent).toContain('Before completing, add: follow-up date.')
-    await typeInto(document.getElementById('follow-up-date'), '2026-12-01')
+    await typeInto(byLabel(document.body, FOLLOW_UP_DATE), '2026-12-01')
     await click(all('button').find((b) => b.textContent.includes('Complete and sign')))
     expect(q('[role="alert"]').textContent).toContain('The follow-up date is before the consultation date.')
     expect(h.saleCreate).not.toHaveBeenCalled()
@@ -720,6 +724,55 @@ describe('Clinical Care', () => {
       await click(button('Schedule'))
       expect(followUps.schedule).toHaveBeenCalledWith(expect.any(String), 'c1', expect.objectContaining({ programme_id: 'p1' }))
     })
+
+    it('the programme page lists the programme’s own follow-ups, open first, and schedules one already part of it', async () => {
+      const treatments = fakeTreatments({ patients: [ADA], staff: STAFF, rows: [course({ condition: 'Pneumonia' })] })
+      const followUps = fakeFollowUps({ patients: [ADA], rows: [
+        { id: 'f1', client_id: 'c1', status: 'attended', due_date: '2026-12-05', reason: 'Chest check', programme_id: 'p1', outcome: 'Improving' },
+        { id: 'f2', client_id: 'c1', status: 'scheduled', due_date: '2026-12-16', reason: 'Review after the course', programme_id: 'p1' },
+        { id: 'f3', client_id: 'c1', status: 'scheduled', due_date: '2026-12-15', reason: 'BP check', programme_id: null },
+      ] })
+      await renderAt('/dashboard/consultation/treatments?programme=p1', { treatments, followUps, patients: fakePatients({ patients: [ADA] }), repository: fakeConsultations() })
+      expect(followUps.listForPatient).toHaveBeenCalledWith('c1', 'biz')
+      const list = () => q('ul[aria-label="Follow-ups of the programme Ceftriaxone injection, open first"]')
+      expect(hasText('Follow-ups (2)')).toBe(true)
+      expect([...list().querySelectorAll('li')].map((li) => li.textContent.includes('Review after the course'))).toEqual([true, false])
+      expect(list().textContent).toContain('Improving')
+      expect(list().textContent).not.toContain('BP check')
+      // Scheduled from the programme: linked to it, with its condition, without choosing it again.
+      await click(q('button[aria-label="Schedule a follow-up as part of the programme Ceftriaxone injection"]'))
+      expect(document.getElementById('schedule-fu-reason').value).toBe('Ceftriaxone injection')
+      await click(button('In 2 weeks'))
+      await click(button('Schedule'))
+      expect(followUps.schedule).toHaveBeenCalledWith(expect.any(String), 'c1', expect.objectContaining({ programme_id: 'p1', condition: 'Pneumonia', reason: 'Ceftriaxone injection' }))
+      expect(hasText('Follow-ups (3)')).toBe(true)
+    })
+
+    it('says when the programme’s follow-ups cannot be loaded, keeps the programme usable, and loads them on retry', async () => {
+      const treatments = fakeTreatments({ patients: [ADA], staff: STAFF, rows: [course()] })
+      const followUps = fakeFollowUps({ patients: [ADA], rows: [{ id: 'f2', client_id: 'c1', status: 'scheduled', due_date: '2026-12-16', reason: 'Review after the course', programme_id: 'p1' }] })
+      followUps.listForPatient.mockRejectedValueOnce(new Error('Failed to fetch'))
+      await renderAt('/dashboard/consultation/treatments?programme=p1', { treatments, followUps, patients: fakePatients({ patients: [ADA] }), repository: fakeConsultations() })
+      expect(hasText('The follow-ups could not be loaded.')).toBe(true)
+      expect(hasText('Sessions (5)')).toBe(true)
+      await click(button('Try again') || buttonStarting('Retry'))
+      expect(hasText('Follow-ups (1)')).toBe(true)
+    })
+
+    it('on the patient record, a follow-up scheduled from a programme also appears in the Follow-ups card', async () => {
+      const treatments = fakeTreatments({ patients: [ADA], staff: STAFF, rows: [course()] })
+      const followUps = fakeFollowUps({ patients: [ADA] })
+      await renderAt('/dashboard/consultation/patients?patient=c1', { repository: fakeConsultations(), patients: fakePatients({ patients: [ADA] }), treatments, followUps })
+      expect(hasText('No follow-ups yet')).toBe(true)
+      await click(q('button[aria-label="Open the programme Ceftriaxone injection"]'))
+      expect(hasText('No follow-up is part of this programme.')).toBe(true)
+      await click(q('button[aria-label="Schedule a follow-up as part of the programme Ceftriaxone injection"]'))
+      await click(button('In 2 weeks'))
+      await click(button('Schedule'))
+      await advance(0)
+      expect(q('ul[aria-label="Scheduled follow-ups"]').textContent).toContain('Ceftriaxone injection')
+      expect(hasText('No follow-ups yet')).toBe(false)
+    })
   })
 
   describe('Medication Management', () => {
@@ -1092,6 +1145,49 @@ describe('Clinical Care', () => {
       expect(h.location.search).toBe('?patient=c1&condition=k2')
       expect(q('button[aria-label="Hide the details of Diabetes"]')).not.toBeNull()
       expect(hasText('Care plan')).toBe(true)
+    })
+
+    it('the condition’s page lists the medicines, follow-ups and programmes for it, and opens a programme', async () => {
+      const chronic = fakeChronic({ patients: [ADA], conditions: [htn()] })
+      const medications = fakeMedications({ patients: [ADA], medications: [
+        { id: 'm1', client_id: 'c1', drug_name: 'Amlodipine', strength: '5 mg', frequency: 'Once daily', indication: 'High blood pressure', start_date: '2026-11-01', status: 'active', changes: [] },
+        { id: 'm2', client_id: 'c1', drug_name: 'Metformin', strength: '500 mg', indication: 'Diabetes', start_date: '2026-11-01', status: 'active', changes: [] },
+      ] })
+      const followUps = fakeFollowUps({ patients: [ADA], rows: [
+        { id: 'f1', client_id: 'c1', status: 'scheduled', due_date: '2026-12-20', reason: 'BP check', condition: '' },
+        { id: 'f2', client_id: 'c1', status: 'scheduled', due_date: '2026-12-21', reason: 'Sugar check', condition: 'Diabetes' },
+      ] })
+      const treatments = fakeTreatments({ patients: [ADA], rows: [
+        { id: 'p1', client_id: 'c1', title: 'Home BP monitoring', condition: 'HTN', schedule: 'manual', start_date: '2026-12-01', total_sessions: 4, sessions: [] },
+        { id: 'p2', client_id: 'c1', title: 'Insulin start', condition: 'Diabetes', schedule: 'manual', start_date: '2026-12-01', total_sessions: 2, sessions: [] },
+      ] })
+      await page({ chronic, medications, followUps, treatments })
+      await click(q('button[aria-label="Show the details of Hypertension"]'))
+      const linked = q('section[aria-label="Records linked to Hypertension"]')
+      expect(linked.textContent).toContain('Medicines (1)')
+      expect(q('ul[aria-label="Medicines for Hypertension"]').textContent).toContain('Amlodipine 5 mg')
+      expect(linked.textContent).not.toContain('Metformin')
+      expect(q('ul[aria-label="Follow-ups for Hypertension, open first"]').textContent).toContain('BP check')
+      expect(linked.textContent).not.toContain('Sugar check')
+      expect(q('ul[aria-label="Treatment programmes for Hypertension"]').textContent).toContain('0 of 4 sessions done')
+      expect(linked.textContent).not.toContain('Insulin start')
+      await click(q('button[aria-label="Open the programme Home BP monitoring"]'))
+      expect(h.location.pathname).toBe('/dashboard/consultation/treatments')
+      expect(h.location.search).toBe('?programme=p1')
+    })
+
+    it('says when the linked records cannot be loaded, keeps the condition usable, and loads them on retry', async () => {
+      const chronic = fakeChronic({ patients: [ADA], conditions: [htn()] })
+      const followUps = fakeFollowUps({ patients: [ADA], rows: [{ id: 'f1', client_id: 'c1', status: 'scheduled', due_date: '2026-12-20', reason: 'BP check', condition: 'Hypertension' }] })
+      followUps.listForPatient.mockRejectedValueOnce(new Error('Failed to fetch'))
+      await page({ chronic, followUps })
+      await click(q('button[aria-label="Show the details of Hypertension"]'))
+      expect(hasText('The medicines, follow-ups and programmes could not be loaded.')).toBe(true)
+      expect(hasText('Care plan')).toBe(true)
+      expect(button('Record review')).toBeTruthy()
+      const section = q('section[aria-label="Records linked to Hypertension"]')
+      await click([...section.querySelectorAll('button')].find((b) => /Try again|Retry/.test(b.textContent)))
+      expect(q('ul[aria-label="Follow-ups for Hypertension, open first"]').textContent).toContain('BP check')
     })
 
     it('says when the conditions, the readings or the reviews due cannot be loaded, and loads them on retry', async () => {

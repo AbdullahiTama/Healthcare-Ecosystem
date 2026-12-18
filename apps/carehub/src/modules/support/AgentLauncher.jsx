@@ -9,6 +9,9 @@
 //     a badge and a pulse on the bubble. All arrive instantly through realtime, with polling as the safety net.
 //   * Replying without leaving the page: optimistic sending, quick replies, the customer's typing and presence,
 //     Take (agents), Resolve, and internal notes stay internal.
+//   * Routing (carehub_20270406): waiting chats are handed to available agents automatically, fewest open chats
+//     first. A chat handed to this agent is marked "Assigned to you" and announced with a chime and a notification.
+//     Agents can send and open pictures and PDFs.
 // Every action goes through the same support_* functions as the desk, which enforce who may do what.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -23,7 +26,7 @@ import { useSupportPresence } from './hooks/useSupportPresence'
 import { playChime, notifyDesktop, useTitleBadge, useSoundPreference, useDesktopAlerts } from './hooks/useChatAlerts'
 import { ChatMessages, ChatComposer, useOptimisticSend, CHAT_CSS } from './components/ChatParts'
 import {
-  statusMeta, readableError, REQUESTER_KIND_LABELS, QUICK_REPLIES, isWaitingOnSupport, isActiveChat, waitedFor, ROLE_LABELS,
+  statusMeta, readableError, REQUESTER_KIND_LABELS, QUICK_REPLIES, isWaitingOnSupport, isActiveChat, waitedFor, ROLE_LABELS, agentEventLines,
 } from './services/support'
 
 const { navy, gray500, gray600 } = theme
@@ -33,7 +36,9 @@ const QUEUE_LIMIT = 200
 const chip = (on) => ({ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, cursor: 'pointer', fontWeight: 700, fontSize: 12,
   border: `1px solid ${on ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.45)'}`, background: on ? 'rgba(255,255,255,0.18)' : 'transparent', color: 'white' })
 
-function Queue({ rows, loading, error, onRetry, onOpen, now }) {
+const mineTag = { fontSize: 10, fontWeight: 800, color: '#1d4ed8', background: '#dbeafe', padding: '1px 6px', borderRadius: 999, marginLeft: 6, verticalAlign: 'middle' }
+
+function Queue({ rows, loading, error, onRetry, onOpen, now, selfId }) {
   if (loading && !rows.length) return <div style={{ padding: 16 }}><Loading text='Loading chats…' /></div>
   if (error) return <div style={{ padding: 16 }}><ErrorState message={error} onRetry={onRetry} /></div>
   if (!rows.length) return <div style={{ padding: 16 }}><Empty title='No open chats' description='New conversations appear here the moment a customer writes.' /></div>
@@ -45,7 +50,9 @@ function Queue({ rows, loading, error, onRetry, onOpen, now }) {
           <li key={r.id}>
             <button onClick={() => onOpen(r.id)} style={{ width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 12, cursor: 'pointer', background: waiting ? '#f0fdf4' : 'white', border: `1px solid ${waiting ? '#86efac' : theme.gray200}`, display: 'grid', gap: 2 }}>
               <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <strong style={{ color: navy, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.requester_name || r.requester_email || 'Customer'}</strong>
+                <strong style={{ color: navy, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {r.requester_name || r.requester_email || 'Customer'}{selfId && r.assignee_user_id === selfId && <span style={mineTag}>Assigned to you</span>}
+                </strong>
                 <span style={{ fontSize: 12, fontWeight: 700, color: waiting ? '#15803d' : gray500, whiteSpace: 'nowrap' }}>{waiting ? `Waiting ${waitedFor(r.last_activity_at, now)}` : statusMeta(r.status).label}</span>
               </span>
               <span style={{ fontSize: 12, color: gray600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.subject}</span>
@@ -63,7 +70,7 @@ function Queue({ rows, loading, error, onRetry, onOpen, now }) {
 function AgentChat({ ticketId, role, selfId, notify, onChanged }) {
   const live = useLiveConversation(ticketId, supportRepository.conversation, { role: 'support' })
   const { loading, error, data, reload, peerTyping, peerPresent, sendTyping } = live
-  const send = useCallback((text) => supportRepository.staffReply(ticketId, text), [ticketId])
+  const send = useCallback((text, files = []) => (files.length ? supportRepository.staffReply(ticketId, text, { files }) : supportRepository.staffReply(ticketId, text)), [ticketId])
   const { pending, submit, retry, discard } = useOptimisticSend(send, reload)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
@@ -74,7 +81,7 @@ function AgentChat({ ticketId, role, selfId, notify, onChanged }) {
     catch (err) { setActionError(readableError(err)) }
     setBusy(false)
   }
-  const sendAndRefresh = useCallback(async (text) => { const ok = await submit(text); if (ok) onChanged() }, [submit, onChanged])
+  const sendAndRefresh = useCallback(async (text, files) => { const ok = await submit(text, files); if (ok) onChanged() }, [submit, onChanged])
 
   if (loading && !data) return <div style={{ padding: 16 }}><Loading text='Loading conversation…' /></div>
   if (error) return <div style={{ padding: 16 }}><ErrorState message={error} onRetry={() => reload()} /></div>
@@ -111,7 +118,8 @@ function AgentChat({ ticketId, role, selfId, notify, onChanged }) {
         )}
         {actionError && <div role='alert' style={{ color: theme.danger, fontSize: 12 }}>{actionError}</div>}
       </div>
-      <ChatMessages messages={data.messages} pending={pending} viewer='support' peerTyping={peerTyping} typingLabel='Customer is typing…' onRetry={retry} onDiscard={discard} />
+      <ChatMessages messages={data.messages} pending={pending} viewer='support' peerTyping={peerTyping} typingLabel='Customer is typing…' onRetry={retry} onDiscard={discard}
+        events={agentEventLines(data.agent_events)} openFile={supportRepository.fileUrl} />
       {!canAct ? (
         <div role='status' style={{ padding: 14, fontSize: 13, color: gray600, borderTop: `1px solid ${theme.gray100}` }}>
           {role === 'support_supervisor' ? 'Supervisors can read chats but not reply.' : 'This chat is assigned to someone else.'}
@@ -119,7 +127,7 @@ function AgentChat({ ticketId, role, selfId, notify, onChanged }) {
       ) : closed ? (
         <div role='status' style={{ padding: 14, fontSize: 13, color: gray600, borderTop: `1px solid ${theme.gray100}` }}>This conversation is closed. Reopen it from the support desk to reply.</div>
       ) : (
-        <ChatComposer id='agent-reply' onSend={sendAndRefresh} onTyping={sendTyping} placeholder='Reply to the customer…' label='Reply to the customer' suggestions={QUICK_REPLIES} />
+        <ChatComposer id='agent-reply' onSend={sendAndRefresh} onTyping={sendTyping} placeholder='Reply to the customer…' label='Reply to the customer' suggestions={QUICK_REPLIES} allowFiles />
       )}
     </>
   )
@@ -200,6 +208,20 @@ export default function AgentLauncher() {
     notifyDesktop(`${r.requester_name || 'A customer'} needs help`, r.subject)
   }, [waiting, sound, loaded])
 
+  // A chat handed to me by routing (or a colleague) is news too, even before the customer writes again.
+  const knownMine = useRef(null)
+  const mine = useMemo(() => (selfId ? rows.filter((r) => r.assignee_user_id === selfId) : []), [rows, selfId])
+  useEffect(() => {
+    if (!loaded || !selfId) return
+    const before = knownMine.current
+    knownMine.current = new Set(mine.map((r) => r.id))
+    if (!before) return
+    const fresh = mine.filter((r) => !before.has(r.id) && !(openRef.current && chatRef.current === r.id))
+    if (!fresh.length) return
+    if (sound) playChime()
+    notifyDesktop('New chat assigned to you', `${fresh[0].requester_name || 'A customer'}: ${fresh[0].subject}`)
+  }, [mine, selfId, sound, loaded])
+
   const notify = useCallback((m) => { setToast(m); setTimeout(() => setToast(''), 2500) }, [])
   const close = useCallback(() => { setOpen(false); setChatId(null); requestAnimationFrame(() => buttonRef.current?.focus()) }, [])
   useEffect(() => { if (open) panelRef.current?.focus() }, [open, chatId])
@@ -248,7 +270,7 @@ export default function AgentLauncher() {
           {toast && <div role='status' style={{ padding: '6px 14px', background: theme.successBg, color: theme.success, fontSize: 12 }}>{toast}</div>}
           {chatId
             ? <AgentChat key={chatId} ticketId={chatId} role={role} selfId={selfId} notify={notify} onChanged={() => load({ silent: true })} />
-            : <Queue rows={rows} loading={state.loading} error={state.error} onRetry={() => load()} onOpen={setChatId} now={now} />}
+            : <Queue rows={rows} loading={state.loading} error={state.error} onRetry={() => load()} onOpen={setChatId} now={now} selfId={selfId} />}
         </div>
       )}
       <div className='chl-fab'>

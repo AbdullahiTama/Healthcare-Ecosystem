@@ -8,6 +8,7 @@
 // always render the same business info, items, totals, payment block and
 // footer from one source of truth.
 import { computeTax, fmtReceiptDate } from './receiptPrint.js'
+import { recipientForReceipt, recipientRows } from './recipientDetails.js'
 
 const WIDTH_COLS = { '58': 32, '80': 48 }
 
@@ -96,11 +97,45 @@ const centerPad = (value, cols) => {
   return ' '.repeat(pad) + v
 }
 
+// An image (the recipient's signature) as 1-bit printer rows for GS v 0: `rgba` is canvas ImageData pixels, `width` by
+// `height`. A dot is printed where the pixel is dark and not transparent. Each row is a whole number of bytes, 8 dots a
+// byte, most significant bit first. Blank rows above and below the ink are dropped, to save paper. → { widthBytes,
+// height, data } or null when there is no ink.
+export function packRaster(rgba, width, height, threshold = 160) {
+  const widthBytes = Math.ceil(width / 8)
+  const rows = []
+  for (let y = 0; y < height; y++) {
+    const row = new Uint8Array(widthBytes)
+    let ink = false
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4
+      const lum = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]
+      if (rgba[i + 3] >= 128 && lum < threshold) { row[x >> 3] |= 0x80 >> (x & 7); ink = true }
+    }
+    rows.push({ row, ink })
+  }
+  const first = rows.findIndex((r) => r.ink)
+  if (first < 0) return null
+  let last = rows.length - 1
+  while (!rows[last].ink) last--
+  const kept = rows.slice(first, last + 1)
+  const data = new Uint8Array(widthBytes * kept.length)
+  kept.forEach((r, k) => data.set(r.row, k * widthBytes))
+  return { widthBytes, height: kept.length, data }
+}
+
+// GS v 0 (print raster bit image, normal density) for a packRaster() image.
+function rasterCommand({ widthBytes, height, data }) {
+  return [0x1d, 0x76, 0x30, 0x00, widthBytes & 0xff, (widthBytes >> 8) & 0xff, height & 0xff, (height >> 8) & 0xff, ...data]
+}
+
 // CP437-safe amount: same digits/thousands separators as fmt(), but an ASCII
 // "N" prefix instead of ₦, which the printer cannot render.
 const money = (n) => 'N' + Number(n || 0).toLocaleString('en-US')
 
-export function buildReceiptEscpos({ receipt = {}, business = {}, settings = {} }) {
+// signatureRaster: the recipient's signature as packRaster() dots (receiptDocument.js draws it), or null: the receipt
+// then says the signature is on record.
+export function buildReceiptEscpos({ receipt = {}, business = {}, settings = {}, signatureRaster = null }) {
   const r = receipt
   const biz = business
   const cols = WIDTH_COLS[settings.receipt_width === '58' ? '58' : '80'] || WIDTH_COLS['80']
@@ -109,6 +144,8 @@ export function buildReceiptEscpos({ receipt = {}, business = {}, settings = {} 
   const date = fmtReceiptDate(r.date)
   const rate = Number(settings.tax_rate) || 0
   const total = Number(r.total) || 0
+  // Who collected the products, when recorded: the same rows as the printed and PDF receipt (receiptContent).
+  const recipient = r.kind === 'invoice' ? null : recipientForReceipt(r.recipient)
 
   const bytes = []
   const cmd = (...seqs) => { for (const seq of seqs) bytes.push(...seq) }
@@ -143,7 +180,7 @@ export function buildReceiptEscpos({ receipt = {}, business = {}, settings = {} 
   sep()
   twoCol('Receipt:', r.id, cols).forEach(line)
   twoCol('Date:', date, cols).forEach(line)
-  twoCol('Client:', r.client, cols).forEach(line)
+  twoCol(recipient ? 'Customer/Account:' : 'Client:', r.client, cols).forEach(line)
   sep()
 
   for (const i of items) {
@@ -181,6 +218,22 @@ export function buildReceiptEscpos({ receipt = {}, business = {}, settings = {} 
       .map(([k, v]) => k + ': ' + money(parseFloat(v)))
       .join(' | ')
     if (split) wrapText(split, cols).forEach(line)
+  }
+  if (recipient) {
+    sep()
+    cmd(CMD.BOLD_ON)
+    line('RECIPIENT DETAILS')
+    cmd(CMD.BOLD_OFF)
+    for (const [label, value] of recipientRows(recipient)) wrapText(label + ': ' + value, cols).forEach(line)
+    if (recipient.signature) {
+      if (signatureRaster) {
+        line('Signature:')
+        cmd(rasterCommand(signatureRaster))
+        blank()
+      } else {
+        line('Signature: on record')
+      }
+    }
   }
   sep()
 

@@ -4,11 +4,12 @@ import { ClipboardList, Plus, Syringe } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Card, Loading, Empty, ErrorState, TealBtn, GhostBtn } from '../../components/ui'
 import { todayDate } from '../../lib/utils'
-import { treatmentRepository as defaultTreatments, patientRepository as defaultPatients, embeddedPatientNo as patientNo } from './repositories'
+import { treatmentRepository as defaultTreatments, patientRepository as defaultPatients, followUpRepository as defaultFollowUps, embeddedPatientNo as patientNo } from './repositories'
 import { consultationRepository as defaultConsultations } from '../consultation/repositories'
 import { addDays, dueSessions, formatSlot, sortProgrammes } from './services/treatments'
 import { ProgrammeItem, ProgrammeView, SessionBadge } from './components/TreatmentParts'
 import { TreatmentModals } from './components/TreatmentForms'
+import ProgrammeFollowUps from './components/ProgrammeFollowUps'
 
 const { navy, gray500, gray600, border } = theme
 const h2 = { fontSize: 15, fontWeight: 800, color: navy, margin: 0 }
@@ -24,7 +25,7 @@ const VIEWS = [
 // treatment over days or weeks), every attendance a session record with the staff member who attended. The queue of
 // sessions due today comes first. Docs: docs/architecture/Pharmacy-Clinical-Care.md §10.
 // staffId: the signed-in staff member (null for the owner), the default "attended by" choice.
-export default function Treatments({ brand, staffId = null, showToast = () => {}, treatments = defaultTreatments, patients = defaultPatients, repository = defaultConsultations }) {
+export default function Treatments({ brand, staffId = null, showToast = () => {}, treatments = defaultTreatments, patients = defaultPatients, repository = defaultConsultations, followUps = defaultFollowUps }) {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const today = todayDate()
@@ -116,7 +117,10 @@ export default function Treatments({ brand, staffId = null, showToast = () => {}
         {state === 'ready' && open && (
           <Card style={{ padding: 18 }}>
             <ProgrammeView programme={open} today={today} onAction={setModal} onBack={() => setParams(view === 'due' ? {} : { view })}
-              onOpenRecord={() => navigate(`${BASE}/patients?patient=${open.client_id}`)} />
+              onOpenRecord={() => navigate(`${BASE}/patients?patient=${open.client_id}`)}>
+              <ProgrammeFollowUps brand={brand} programme={open} today={today} followUps={followUps} patients={patients} consultations={repository}
+                treatments={treatments} showToast={showToast} />
+            </ProgrammeView>
           </Card>
         )}
         {modals}

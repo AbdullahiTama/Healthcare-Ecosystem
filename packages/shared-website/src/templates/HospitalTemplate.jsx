@@ -4,7 +4,7 @@
 import { Siren, Stethoscope, Building2 } from 'lucide-react'
 import {
   AddToCart, Address, Availability, CardList, CartButton, CatalogueControls, CatalogueState, ContactActions, EnquiryForm, Footer, HoursTable,
-  LoadMore, Logo, OpenBadge, ProductImage, ProductName, Promotions, SectionTitle, Tags, Testimonials, font, sectionPad, useBrand, wrap,
+  LoadMore, Logo, OpenBadge, ProductImage, ProductName, Promotions, SectionTitle, Tags, Testimonials, font, sectionPad, useBrand, wrap, band, btnRadius, radius,
 } from '../sections.jsx'
 import { activePromotions, formatNaira, telHref } from '../content.js'
 
@@ -13,6 +13,10 @@ export default function HospitalTemplate({ content, business, catalogue, reviews
   const promos = activePromotions(content.promotions)
   const emergency = content.emergency.phone
   const shop = content.products.show && (ctx.mode === 'preview' || catalogue.loading || catalogue.items?.length > 0 || catalogue.search || catalogue.category)
+  // Template gallery choices: a full-colour header and/or banner instead of the light ones.
+  const brandHeader = content.design.header === 'brand'
+  const brandHero = content.design.hero === 'brand'
+  const lightOnBrand = brand.onPrimary === '#ffffff'
   return (
     <div style={{ fontFamily: font, color: '#0f172a', background: '#fff' }}>
       {emergency && (
@@ -24,36 +28,36 @@ export default function HospitalTemplate({ content, business, catalogue, reviews
           </div>
         </div>
       )}
-      <header style={{ borderBottom: '1px solid #e2e8f0', background: '#fff' }}>
+      <header style={{ borderBottom: '1px solid #e2e8f0', background: brandHeader ? brand.primary : '#fff', color: brandHeader ? brand.onPrimary : undefined }}>
         <div style={{ ...wrap, display: 'flex', alignItems: 'center', gap: 14, minHeight: 72, flexWrap: 'wrap' }}>
-          <Logo content={content} business={business} size={46} />
+          <Logo content={content} business={business} size={46} light={brandHeader && lightOnBrand} />
           <div style={{ flex: 1, minWidth: 180 }}>
             <p style={{ margin: 0, fontWeight: 800, fontSize: 19 }}>{business.name}</p>
-            {[business.city, business.state].filter(Boolean).length > 0 && <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>{[business.city, business.state].filter(Boolean).join(', ')}</p>}
+            {[business.city, business.state].filter(Boolean).length > 0 && <p style={{ margin: 0, fontSize: 13, color: brandHeader ? 'inherit' : '#64748b' }}>{[business.city, business.state].filter(Boolean).join(', ')}</p>}
           </div>
           <nav aria-label='Site' style={{ display: 'flex', gap: 16, fontSize: 15, overflowX: 'auto' }}>
             {content.departments.length > 0 && <a href='#departments' style={{ color: 'inherit' }}>Departments</a>}
             {content.team.length > 0 && <a href='#team' style={{ color: 'inherit' }}>Our team</a>}
             {shop && <a href='#pharmacy' style={{ color: 'inherit' }}>Pharmacy</a>}
           </nav>
-          {content.enquiries.enabled && <a href='#appointments' style={{ minHeight: 44, padding: '0 18px', borderRadius: 8, background: brand.primary, color: brand.onPrimary, display: 'inline-flex', alignItems: 'center', fontWeight: 700, textDecoration: 'none' }}>Request an appointment</a>}
-          <CartButton ctx={ctx} brand={brand} />
+          {content.enquiries.enabled && <a href='#appointments' style={{ minHeight: 44, padding: '0 18px', borderRadius: btnRadius(8), background: brandHeader ? brand.accent : brand.primary, color: brandHeader ? brand.onAccent : brand.onPrimary, display: 'inline-flex', alignItems: 'center', fontWeight: 700, textDecoration: 'none' }}>Request an appointment</a>}
+          <CartButton ctx={ctx} brand={brand} light={brandHeader && lightOnBrand} />
         </div>
       </header>
 
       <main id='site-main'>
-        <section aria-labelledby='hero-title' style={{ background: '#f1f5f9' }}>
+        <section aria-labelledby='hero-title' style={{ background: brandHero ? brand.primary : '#f1f5f9', color: brandHero ? brand.onPrimary : undefined }}>
           <div style={{ ...wrap, ...sectionPad, display: 'grid', gap: 32, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', alignItems: 'center' }}>
             <div>
               <OpenBadge hours={content.hours} timeZone={ctx.timeZone} />
               <h1 id='hero-title' style={{ margin: '12px 0 0', fontSize: 'clamp(28px, 4.6vw, 46px)', lineHeight: 1.1 }}>{content.about.headline || business.name}</h1>
-              {content.about.tagline && <p style={{ fontSize: 18, color: '#334155' }}>{content.about.tagline}</p>}
-              {content.about.description && <p style={{ lineHeight: 1.7, color: '#475569', whiteSpace: 'pre-line' }}>{content.about.description}</p>}
-              <div style={{ marginTop: 18 }}><ContactActions contact={content.contact} brand={brand} /></div>
+              {content.about.tagline && <p style={{ fontSize: 18, color: brandHero ? 'inherit' : '#334155' }}>{content.about.tagline}</p>}
+              {content.about.description && <p style={{ lineHeight: 1.7, color: brandHero ? 'inherit' : '#475569', whiteSpace: 'pre-line' }}>{content.about.description}</p>}
+              <div style={{ marginTop: 18 }}><ContactActions contact={content.contact} brand={brand} inverse={brandHero} /></div>
             </div>
             {content.branding.coverUrl
-              ? <img src={content.branding.coverUrl} alt='' style={{ width: '100%', aspectRatio: '4/3', objectFit: 'cover', borderRadius: 20 }} />
-              : <div aria-hidden style={{ aspectRatio: '4/3', borderRadius: 20, background: `linear-gradient(135deg, ${brand.primary}, ${brand.primary}99)`, display: 'grid', placeItems: 'center' }}><Stethoscope size={88} color={brand.onPrimary} /></div>}
+              ? <img src={content.branding.coverUrl} alt='' style={{ width: '100%', aspectRatio: '4/3', objectFit: 'cover', borderRadius: radius(20) }} />
+              : <div aria-hidden style={{ aspectRatio: '4/3', borderRadius: radius(20), background: brandHero ? `${brand.onPrimary}1f` : `linear-gradient(135deg, ${brand.primary}, ${brand.primary}99)`, display: 'grid', placeItems: 'center' }}><Stethoscope size={88} color={brand.onPrimary} /></div>}
           </div>
         </section>
 
@@ -67,7 +71,7 @@ export default function HospitalTemplate({ content, business, catalogue, reviews
         )}
 
         {content.team.length > 0 && (
-          <section id='team' aria-labelledby='team-title' style={{ ...sectionPad, background: '#f8fafc' }}>
+          <section id='team' aria-labelledby='team-title' style={{ ...sectionPad, background: band('#f8fafc') }}>
             <div style={wrap}>
               <SectionTitle id='team-title' title='Our care team' color={brand.primary} />
               <ul role='list' style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 18, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 200px), 1fr))' }}>
@@ -128,7 +132,7 @@ export default function HospitalTemplate({ content, business, catalogue, reviews
               {!catalogue.loading && !catalogue.error && catalogue.items?.length > 0 && (
                 <ul role='list' style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))' }}>
                   {catalogue.items.map((item) => (
-                    <li key={item.listing_id} style={{ display: 'grid', gridTemplateColumns: '72px 1fr', gap: 12, padding: 12, border: '1px solid #e2e8f0', borderRadius: 12, alignItems: 'center' }}>
+                    <li key={item.listing_id} style={{ display: 'grid', gridTemplateColumns: '72px 1fr', gap: 12, padding: 12, border: '1px solid #e2e8f0', borderRadius: radius(12), alignItems: 'center' }}>
                       <ProductImage item={item} radius={8} />
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -150,7 +154,7 @@ export default function HospitalTemplate({ content, business, catalogue, reviews
         )}
 
         {(content.testimonials.length > 0 || (content.showReviews && reviews?.count > 0)) && (
-          <section aria-labelledby='stories-title' style={{ ...sectionPad, background: '#f8fafc' }}>
+          <section aria-labelledby='stories-title' style={{ ...sectionPad, background: band('#f8fafc') }}>
             <div style={wrap}>
               <SectionTitle id='stories-title' title='Patient experiences' />
               <Testimonials items={content.testimonials} reviews={reviews} showReviews={content.showReviews} brand={brand} />

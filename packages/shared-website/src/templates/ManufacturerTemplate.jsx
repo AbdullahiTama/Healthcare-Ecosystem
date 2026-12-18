@@ -5,7 +5,7 @@
 import { Award, Factory, Truck } from 'lucide-react'
 import {
   AddToCart, Address, Availability, CardList, CartButton, CatalogueControls, CatalogueState, ContactActions, EnquiryForm, Footer, LoadMore,
-  Logo, ProductName, Promotions, SectionTitle, Tags, Testimonials, font, sectionPad, useBrand, wrap,
+  Logo, ProductName, Promotions, SectionTitle, Tags, Testimonials, band, btnRadius, font, sectionPad, useBrand, wrap,
 } from '../sections.jsx'
 import { activePromotions, formatNaira } from '../content.js'
 
@@ -38,8 +38,8 @@ export default function ManufacturerTemplate({ content, business, catalogue, rev
             <h1 id='hero-title' style={{ margin: 0, fontSize: 'clamp(30px, 5.5vw, 56px)', lineHeight: 1.05, maxWidth: 820 }}>{content.about.headline || business.name}</h1>
             {content.about.tagline && <p style={{ fontSize: 'clamp(16px, 2vw, 20px)', maxWidth: 700, opacity: 0.92 }}>{content.about.tagline}</p>}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 18 }}>
-              <a href='#contact' style={{ minHeight: 46, padding: '0 22px', borderRadius: 6, background: brand.accent, color: brand.onAccent, display: 'inline-flex', alignItems: 'center', fontWeight: 700, textDecoration: 'none' }}>Request a quote</a>
-              <a href='#contact' style={{ minHeight: 46, padding: '0 22px', borderRadius: 6, border: '2px solid #fff', color: '#fff', display: 'inline-flex', alignItems: 'center', fontWeight: 700, textDecoration: 'none' }}>Become a distributor</a>
+              <a href='#contact' style={{ minHeight: 46, padding: '0 22px', borderRadius: btnRadius(6), background: brand.accent, color: brand.onAccent, display: 'inline-flex', alignItems: 'center', fontWeight: 700, textDecoration: 'none' }}>Request a quote</a>
+              <a href='#contact' style={{ minHeight: 46, padding: '0 22px', borderRadius: btnRadius(6), border: '2px solid #fff', color: '#fff', display: 'inline-flex', alignItems: 'center', fontWeight: 700, textDecoration: 'none' }}>Become a distributor</a>
             </div>
           </div>
         </section>
@@ -60,7 +60,7 @@ export default function ManufacturerTemplate({ content, business, catalogue, rev
         </section>
 
         {content.portfolio.length > 0 && (
-          <section id='ranges' aria-labelledby='ranges-title' style={{ ...sectionPad, background: '#f8fafc' }}>
+          <section id='ranges' aria-labelledby='ranges-title' style={{ ...sectionPad, background: band('#f8fafc') }}>
             <div style={wrap}>
               <SectionTitle id='ranges-title' eyebrow='Portfolio' title='Our product ranges' color={brand.accent} />
               <CardList items={content.portfolio} columns={2} brand={brand} />
@@ -110,7 +110,7 @@ export default function ManufacturerTemplate({ content, business, catalogue, rev
         {promos.length > 0 && <section aria-label='Trade offers' style={{ padding: '8px 0 32px' }}><div style={wrap}><Promotions items={promos} brand={brand} /></div></section>}
 
         {content.products.show && (
-          <section id='catalogue' aria-labelledby='catalogue-title' style={{ ...sectionPad, background: '#f8fafc' }}>
+          <section id='catalogue' aria-labelledby='catalogue-title' style={{ ...sectionPad, background: band('#f8fafc') }}>
             <div style={wrap}>
               <SectionTitle id='catalogue-title' eyebrow='Catalogue' title={content.products.title || 'Product catalogue'} color={brand.accent}
                 intro='Order online, or request a quote for trade volumes below.' />

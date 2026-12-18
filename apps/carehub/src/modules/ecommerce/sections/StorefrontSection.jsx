@@ -40,7 +40,7 @@ function Fact({ label, children }) {
 function OutLink({ href, children }) {
   return (
     <a href={href} target='_blank' rel='noopener noreferrer' style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: tealDeep, fontWeight: 700 }}>
-      {children} <ExternalLink size={13} aria-hidden /><span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0,0,0,0)' }}> (opens in a new tab)</span>
+      {children} <ExternalLink size={13} aria-hidden /><span style={theme.visuallyHidden}> (opens in a new tab)</span>
     </a>
   )
 }

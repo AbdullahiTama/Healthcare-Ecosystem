@@ -20,6 +20,7 @@ export {
   creditReminder,
   agentApproved,
   agentRejected,
+  agentAffiliateInvite,
   withdrawalRequested,
   withdrawalCompleted,
   withdrawalFailed,

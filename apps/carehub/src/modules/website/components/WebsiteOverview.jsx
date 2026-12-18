@@ -14,8 +14,8 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString('en-NG', { dateStyle: 
 
 export default function WebsiteOverview({ website, status, readiness, websiteProductCount, newEnquiries, siteUrl, subUrl, onGoTo, onSave, busy, showToast }) {
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <SectionCard title='Your website' sub={status.key === 'published' ? `Live since ${when(website?.published_at)}` : 'Not visible to the public yet.'}
+    <div style={{ display: 'grid', gap: theme.layout.stackGap }}>
+      <SectionCard headingLevel={3} title='Your website' sub={status.key === 'published' ? `Live since ${when(website?.published_at)}` : 'Not visible to the public yet.'}
         actions={<Pill label={status.label} type={status.tone} />}>
         {status.key === 'published'
           ? <SiteLinks siteUrl={siteUrl} subUrl={subUrl} customDomain={website?.custom_domain} customDomainStatus={website?.custom_domain_status} showToast={showToast} />
@@ -29,7 +29,7 @@ export default function WebsiteOverview({ website, status, readiness, websitePro
         <StatCard icon={status.changes ? <Palette /> : <Eye />} label='Draft' value={status.changes ? 'Unpublished' : 'Up to date'} sub={`Last saved revision ${website?.draft_revision ?? 0}`} tone={status.changes && status.key === 'published' ? 'warning' : undefined} onClick={() => onGoTo(status.changes ? 'publish' : 'preview')} />
       </MetricGrid>
 
-      <SectionCard title='Readiness' sub='What your website needs to go live and take orders.'>
+      <SectionCard headingLevel={3} title='Readiness' sub='What your website needs to go live and take orders.'>
         <ReadinessChecklist readiness={readiness} onGoTo={onGoTo} onSave={onSave} saving={busy === 'save'} />
       </SectionCard>
     </div>

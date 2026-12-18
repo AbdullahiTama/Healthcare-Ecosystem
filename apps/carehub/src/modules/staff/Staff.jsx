@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useQueryParamAction } from '../../hooks/useQueryParamAction'
 import { AlertTriangle, Bell, Check, X, User, CheckCircle, Pause, Shield, Plus, Sparkles } from 'lucide-react'
 import { staffRepository } from './repositories'
@@ -7,17 +7,25 @@ import NotificationAccessModal from './components/NotificationAccessModal'
 import { CATEGORY_LABELS, NOTIFICATION_CATEGORIES } from '../../lib/notificationCategories'
 import { useAuth } from '../../providers/AuthProvider'
 import StaffActivity from './StaffActivity'
+import EmployeeRecordLine from './components/EmployeeRecordLine'
+import { useTabParam } from '../../hooks/useTabParam'
+import { hrRepository } from '../hr/repositories/hrRepository'
+import { hrCapabilities, hrTabsFor, todayIn } from '../hr/services/hrService'
+import { canSeeEmployees, employeeDraftFromStaff, employeesByStaff } from '../hr/services/staffLink'
+import { linkEmployeeLogin } from '../hr/services/employeeRecords'
+import { useDirectory } from '../hr/components/useDirectory'
+import AddEmployeeDialog from '../hr/components/AddEmployeeDialog'
 import { invitationService, readableError } from './services/invitations'
 import { rolesForType, getModulesForType, isRoleGrantable, REP_LEDGER_FLAGS, defaultCanAddProducts, legacyStoreFlags } from '../../lib/permissions'
 import { planLimitsFor, PLAN_LABELS } from '../../lib/planLimits'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { getTemplatesForBusinessType, applyTemplate } from '../../lib/roleTemplates'
 import { theme } from '../../styles/theme'
-import { Card, StatCard, SectionHead, Modal, ConfirmDialog, Pill, Inp, Sel, GhostBtn, TealBtn, RedBtn, Avatar, Loading, Empty, useToast, Toast } from '../../components/ui'
+import { Card, StatCard, SectionHead, Modal, ConfirmDialog, Pill, Inp, Sel, GhostBtn, TealBtn, RedBtn, Avatar, Loading, Empty, Toggle, useToast, Toast, Tabs, TabPanel } from '../../components/ui'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray100, border, danger, dangerBg, success, successBg, warning, warningBg, bg } = theme
 
-function StaffTeam({ brand, role, perms }) {
+function StaffTeam({ brand, role, perms, addRequest = 0, onAddHandled = () => {}, hr = hrRepository }) {
   const [staff, setStaff] = useState([])
   const [claims, setClaims] = useState([])
   const [roles, setRoles] = useState([])
@@ -56,7 +64,51 @@ function StaffTeam({ brand, role, perms }) {
   const bType = brand?.business_type || brand?.type
   const isEnterprise = bType === 'manufacturer_importer' || bType === 'wholesale'
 
+  // Each person's employee record in Human Resources (employees.staff_id), for roles that may read employee records
+  // (staffLink.canSeeEmployees mirrors the database's hr_can_any). Without that permission the database returns no
+  // employees, so nothing is shown rather than "no record".
+  const hrCaps = hrCapabilities(role, perms)
+  const seeHR = canSeeEmployees(hrCaps)
+  const hrDir = useDirectory(seeHR ? brand?.id : null, hr)
+  const hrReady = seeHR && hrDir.status === 'ready'
+  const employeeOf = useMemo(() => employeesByStaff(hrReady ? hrDir.data.employees : []), [hrReady, hrDir.data])
+  const canOpenHR = hrTabsFor(hrCaps).some((t) => t.key === 'employees')
+  const today = todayIn(brand?.timezone || 'Africa/Lagos')
+  const [adding, setAdding] = useState(null) // the employee form to start from (AddEmployeeDialog), or null
+  const [addingFor, setAddingFor] = useState(null) // the staff member it is for
+  const [inviteFor, setInviteFor] = useState(null) // an employee from HR being invited, linked once the invitation exists
+  const [alsoHR, setAlsoHR] = useState(true) // Add Staff Member: open their employee record next
+  const offerHR = isOwner && hrReady && hrCaps.employees
+
+  function startAddToHR(s) { setAddingFor(s); setAdding(employeeDraftFromStaff(s, today)) }
+
   useEffect(() => { load() }, [brand?.id])
+
+  // "+ Add Staff Member" sits in the page header (Staff below); it asks this panel to open the dialog, once: the
+  // request is handed back so switching tabs (which remounts this panel) never reopens it.
+  useEffect(() => {
+    if (!addRequest) return
+    onAddHandled()
+    if (isOwner && plan.allow('adding staff')) setShowAdd(true)
+    // Only a new request opens it: a change of role or plan must not reopen a dialog the owner closed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addRequest])
+
+  // Links from HR open the matching dialog here, where the existing confirmations and checks live:
+  //   ?deactivate=<staff id>  the Deactivate confirmation (an employee who has left but can still sign in)
+  //   ?invite=<employee id>   Add Staff Member filled in from the employee record, linked to it once sent
+  useQueryParamAction('deactivate', (id) => {
+    const target = staff.find((x) => x.id === id)
+    if (isOwner && target?.status === 'active') setStatusTarget(target)
+  }, !loading)
+  useQueryParamAction('invite', (id) => {
+    const e = hrDir.data?.byId.get(id)
+    if (!isOwner || !e) return
+    if (e.staff_id) { showToast('They already have a CareHub login.', { type: 'info' }); return }
+    setInviteFor(e)
+    setForm({ fullName: [e.first_name, e.last_name].filter(Boolean).join(' '), email: e.work_email || '', phone: e.work_phone || '' })
+    setShowAdd(true)
+  }, !loading && hrReady)
 
   async function load() {
     setLoading(true)
@@ -253,10 +305,23 @@ function StaffTeam({ brand, role, perms }) {
       // link. The staff member sets their own password on /accept-invite, so
       // no credential is ever created, shown or emailed here. The database
       // refuses direct staff inserts (guard_staff_writes).
-      const { emailSent } = await invitationService.invite(brand.id, form)
-      if (emailSent) showToast('Invitation sent. They can join once they accept it.', { type: 'success' })
-      else showToast('Invitation created, but the email could not be sent. Use "Resend invite" to try again.', { type: 'warning' })
-      setForm({}); setShowAdd(false); load()
+      const { invitation, emailSent } = await invitationService.invite(brand.id, form)
+      const staffId = invitation?.staff_id
+      let msg = emailSent ? 'Invitation sent. They can join once they accept it.' : 'Invitation created, but the email could not be sent. Use "Resend invite" to try again.'
+      let type = emailSent ? 'success' : 'warning'
+      // Invited from an employee record in HR: link the new login to it (hr_link_staff checks the permission again).
+      if (inviteFor && staffId) {
+        const linkError = await linkEmployeeLogin(inviteFor.id, staffId, hr)
+        if (linkError) { msg += ` It was not linked to their employee record: ${linkError}`; type = 'error' } else msg += ' It is linked to their employee record in HR.'
+        hrDir.reload()
+      }
+      showToast(msg, { type })
+      // New to the business: their employee record next, filled in from the invitation, so they can clock in and use
+      // My HR once they accept. The owner can still cancel it.
+      if (!inviteFor && offerHR && alsoHR && staffId) {
+        startAddToHR({ id: staffId, full_name: form.fullName, email: (form.email || '').trim().toLowerCase(), phone: form.phone, role: form.role, status: 'invited' })
+      }
+      setForm({}); setShowAdd(false); setInviteFor(null); load()
     } catch (e) {
       showToast('Could not add staff member: ' + readableError(e, 'Please try again.'), { type: 'error' })
     }
@@ -348,9 +413,6 @@ function StaffTeam({ brand, role, perms }) {
 
   return (
     <div>
-      <SectionHead title={isEnterprise ? 'Sales Team' : 'Staff Management'} sub='Manage your team and their access levels'
-        btn={isOwner ? '+ Add Staff Member' : undefined} onBtn={isOwner ? () => plan.allow('adding staff') && setShowAdd(true) : undefined} />
-
       {!isOwner && (
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 16px', borderRadius: theme.radius.md, background: warningBg, border: `1px solid ${warning}`, marginBottom: '20px', fontSize: '13px', color: warning }}>
           <AlertTriangle size={15} style={{ flexShrink: 0 }} /> Only the business Owner can add or remove staff members.
@@ -408,15 +470,23 @@ function StaffTeam({ brand, role, perms }) {
         </div>
       )}
 
+      {seeHR && hrDir.status === 'error' && staff.length > 0 && (
+        <div role='alert' style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12, color: danger, marginBottom: 12 }}>
+          Could not load employee records from Human Resources.
+          <button type='button' onClick={hrDir.reload} style={{ padding: '5px 10px', borderRadius: theme.radius.sm, border: `1px solid ${border}`, background: 'white', color: tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Try again</button>
+        </div>
+      )}
+
       {loading ? <Loading /> : staff.length === 0 ? (
         <Empty icon={<User size={40} />} message='No staff added yet' action={isOwner ? '+ Add Staff Member' : undefined} onAction={() => plan.allow('adding staff') && setShowAdd(true)} />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {staff.map(s => (
             <Card key={s.id} style={{ padding: '18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              {/* A fixed basis, not the text's width, decides when the actions wrap below: every card wraps at the same width. */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: '1 1 320px', minWidth: 0 }}>
                 <Avatar name={s.full_name} size={44} />
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: '800', fontSize: '15px', color: navy }}>{s.full_name}</div>
                   <div style={{ fontSize: '12px', color: gray500, marginTop: '2px' }}>{s.email}{s.phone ? ' · ' + s.phone : ''}</div>
                   {s.public_title && <div style={{ fontSize: '12px', color: tealDeep, fontWeight: '600', marginTop: '2px' }}>{s.public_title}</div>}
@@ -429,6 +499,10 @@ function StaffTeam({ brand, role, perms }) {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '12px', color: gray600, marginTop: '6px' }}>
                       <Bell size={12} aria-hidden='true' /> {notifSummary(s)}
                     </div>
+                  )}
+                  {hrReady && (
+                    <EmployeeRecordLine staff={s} employee={employeeOf.get(s.id)} canOpen={canOpenHR}
+                      canAdd={hrCaps.employees && s.status !== 'inactive'} onAdd={() => startAddToHR(s)} />
                   )}
                 </div>
               </div>
@@ -470,11 +544,11 @@ function StaffTeam({ brand, role, perms }) {
         </div>
       )}
 
-      <Modal show={showAdd} onClose={() => { setShowAdd(false); setForm({}) }} title='Add Staff Member'
-        footer={<><GhostBtn onClick={() => { setShowAdd(false); setForm({}) }} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn><TealBtn onClick={save} style={{ flex: 1, padding: '12px' }}>{saving ? 'Sending...' : 'Send Invitation'}</TealBtn></>}>
+      <Modal show={showAdd} onClose={() => { setShowAdd(false); setForm({}); setInviteFor(null) }} title={inviteFor ? `Invite ${inviteFor.preferred_name || inviteFor.first_name} to CareHub` : 'Add Staff Member'}
+        footer={<><GhostBtn onClick={() => { setShowAdd(false); setForm({}); setInviteFor(null) }} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn><TealBtn onClick={save} style={{ flex: 1, padding: '12px' }}>{saving ? 'Sending...' : 'Send Invitation'}</TealBtn></>}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <Inp label='Full Name *' value={form.fullName} onChange={v => f('fullName', v)} placeholder='Staff full name' required />
-          <Inp label='Email Address *' value={form.email} onChange={v => f('email', v)} type='email' placeholder='staff@yourbusiness.ng' required />
+          <Inp label='Full Name' value={form.fullName} onChange={v => f('fullName', v)} placeholder='Staff full name' required />
+          <Inp label='Email Address' value={form.email} onChange={v => f('email', v)} type='email' placeholder='staff@yourbusiness.ng' required />
           <Inp label='Phone Number' value={form.phone} onChange={v => f('phone', v)} placeholder='08012345678' />
 
           {isEnterprise ? (
@@ -496,7 +570,7 @@ function StaffTeam({ brand, role, perms }) {
             </div>
           ) : (
             <div>
-              <Sel label='Role *' value={form.role} onChange={v => f('role', v)} options={roleOptions} required />
+              <Sel label='Role' value={form.role} onChange={v => f('role', v)} options={roleOptions} required />
               {customRoleNames.length > 0 && <div style={{ fontSize: '11px', color: gray400, marginTop: '4px' }}>Custom roles appear alongside the presets. Manage them in Roles and Permissions below.</div>}
             </div>
           )}
@@ -519,6 +593,14 @@ function StaffTeam({ brand, role, perms }) {
               </div>
             )}
           </div>
+          {inviteFor ? (
+            <div role='note' style={{ fontSize: '12px', color: gray600 }}>
+              The invitation is linked to their employee record in Human Resources, so once they accept they can clock in and use My HR.
+            </div>
+          ) : offerHR && (
+            <Toggle label='Add them to Human Resources too' value={alsoHR} onChange={setAlsoHR}
+              desc='After the invitation is sent, their employee record opens, filled in from these details. Without one they cannot clock in or use My HR.' />
+          )}
 
         </div>
       </Modal>
@@ -550,7 +632,7 @@ function StaffTeam({ brand, role, perms }) {
               {/* A legacy assignment outside this type's preset list (e.g. a
                   Doctor created before the picker was type-scoped) must still
                   render, so it is appended rather than silently blanked. */}
-              <Sel label='Role *' value={editRole} onChange={setEditRole} options={roleOptions.includes(editRole) ? roleOptions : [...roleOptions, editRole]} required />
+              <Sel label='Role' value={editRole} onChange={setEditRole} options={roleOptions.includes(editRole) ? roleOptions : [...roleOptions, editRole]} required />
             </div>
           )}
           {editTarget?.role === 'Owner' && (
@@ -672,6 +754,7 @@ function StaffTeam({ brand, role, perms }) {
               ))}
             </div>
           </div>
+
           <div style={{ padding: '12px', borderRadius: theme.radius.md, background: tealMist, fontSize: '12px', color: tealDeep, lineHeight: '1.7' }}>
             Staff assigned this role see only the modules and actions you check. Roles apply immediately to everyone already using them.
           </div>
@@ -680,9 +763,10 @@ function StaffTeam({ brand, role, perms }) {
 
       <ConfirmDialog show={!!deleteTarget} onClose={() => setDeleteTarget(null)} onConfirm={handleDelete}
         title={deleteTarget?.status === 'invited' ? 'Revoke this invitation?' : 'Remove this staff member?'}
-        consequence={deleteTarget?.status === 'invited'
+        consequence={(deleteTarget?.status === 'invited'
           ? `The invitation link sent to ${deleteTarget?.email || 'this person'} stops working immediately.`
-          : `${deleteTarget?.full_name || 'This staff member'} is removed from your business and signed out for good: their login, notifications, territory and customer lists are deleted. Sales, payments, shifts, orders, reports and attendance they recorded stay in your records under their name. This cannot be undone.`}
+          : `${deleteTarget?.full_name || 'This staff member'} is removed from your business and signed out for good: their login, notifications, territory and customer lists are deleted. Sales, payments, shifts, orders, reports and attendance they recorded stay in your records under their name. This cannot be undone.`)
+          + (deleteTarget && employeeOf.get(deleteTarget.id) ? ' Their employee record stays in Human Resources, without a login.' : '')}
         confirmLabel={deleteTarget?.status === 'invited' ? 'Revoke' : 'Remove'}
         confirmWord={deleteTarget?.status === 'invited' ? undefined : 'REMOVE'} />
 
@@ -695,6 +779,7 @@ function StaffTeam({ brand, role, perms }) {
           : `Activate ${statusTarget?.full_name || 'this staff member'}?`}
         consequence={statusTarget?.status === 'active'
           ? `${statusTarget?.full_name || 'This staff member'} loses access to ${brand?.name || 'this business'} straight away: they cannot sign in, make sales or open any records until you activate them again. Their login, role (${statusTarget?.role || 'none'}) and everything they recorded are kept.`
+            + (statusTarget && employeeOf.get(statusTarget.id) && employeeOf.get(statusTarget.id).status !== 'exited' ? ' Their employee record in Human Resources is not changed: if they have left, record their exit there too.' : '')
           : `${statusTarget?.full_name || 'This staff member'} can sign in to ${brand?.name || 'this business'} again with their existing login, with the access their role (${statusTarget?.role || 'none'}) allows.`}
         confirmLabel={statusTarget?.status === 'active' ? 'Deactivate' : 'Activate'}
         danger={statusTarget?.status === 'active'}
@@ -705,34 +790,39 @@ function StaffTeam({ brand, role, perms }) {
         consequence={`Staff currently assigned the "${roleDeleteTarget?.name || 'custom'}" role will lose their custom access and fall back to the default staff permissions until you assign them another role. This cannot be undone.`}
         confirmLabel='Delete Role' confirmWord='DELETE' />
 
+      <AddEmployeeDialog initial={adding} businessId={brand?.id} directory={hrReady ? hrDir.data : null} repo={hr} showToast={showToast}
+        title={addingFor ? `Add ${addingFor.full_name || addingFor.email || 'them'} to Human Resources` : undefined}
+        staffOptions={addingFor ? [{ value: addingFor.id, label: `${addingFor.full_name || addingFor.email} · ${addingFor.role || 'Staff'}` }] : []}
+        onClose={() => { setAdding(null); setAddingFor(null) }} onCreated={() => hrDir.reload()} />
+
       <Toast msg={msg} type={type} actionLabel={actionLabel} onAction={onAction} />
     </div>
   )
 }
 
-// Staff page: the team (accounts, roles, permissions) and, for the Owner only,
-// an Activity tab showing what every staff member has done. The Owner is the
-// business login (role 'Owner'); the database enforces it for the activity data.
+// Staff page: the team (accounts, roles, permissions) and, for the Owner only, an Activity tab showing what every
+// staff member has done. Laid out like Human Resources and Attendance: the page heading, then the shared tabs (kept
+// in ?tab=, so the dashboard's "See all" link lands on Activity). The Owner is the business login (role 'Owner'); the
+// database enforces it for the activity data.
 export default function Staff(props) {
-  const [tab, setTab] = useState('team')
   const isOwner = props.role === 'Owner'
-  // "See all" from the dashboard's business activity lands on the Activity tab.
-  useQueryParamAction('tab', (t) => { if (t === 'activity' && isOwner) setTab('activity') })
-  const tabs = isOwner ? [['team', 'Team'], ['activity', 'Activity']] : []
+  const bType = props.brand?.business_type || props.brand?.type
+  const isEnterprise = bType === 'manufacturer_importer' || bType === 'wholesale'
+  const tabs = isOwner ? [{ key: 'team', label: 'Team' }, { key: 'activity', label: 'Activity' }] : [{ key: 'team', label: 'Team' }]
+  const [tab, setTab] = useTabParam(tabs.map((t) => t.key))
+  const [addRequest, setAddRequest] = useState(0)
+  const team = <StaffTeam {...props} addRequest={addRequest} onAddHandled={() => setAddRequest(0)} />
   return (
     <div>
-      {tabs.length > 0 && (
-        <div role='tablist' aria-label='Staff' style={{ display: 'flex', gap: 4, padding: '0 0 0', marginBottom: 16, borderBottom: `1px solid ${border}` }}>
-          {tabs.map(([id, label]) => {
-            const on = tab === id
-            return (
-              <button key={id} role='tab' aria-selected={on} onClick={() => setTab(id)}
-                style={{ padding: '10px 16px', fontSize: 13, fontWeight: on ? 800 : 600, color: on ? tealDeep : gray600, background: on ? tealMist : 'transparent', border: 'none', borderBottom: `2px solid ${on ? tealDeep : 'transparent'}`, cursor: 'pointer', borderRadius: '10px 10px 0 0' }}>{label}</button>
-            )
-          })}
-        </div>
-      )}
-      {isOwner && tab === 'activity' ? <StaffActivity brand={props.brand} /> : <StaffTeam {...props} />}
+      <SectionHead title={isEnterprise ? 'Sales Team' : 'Staff Management'}
+        sub='Who can sign in, their roles and what they can open. Employment records, leave and pay are in Human Resources.'
+        btn={isOwner ? '+ Add Staff Member' : undefined} onBtn={isOwner ? () => { setTab('team'); setAddRequest((n) => n + 1) } : undefined} />
+      {isOwner ? (
+        <>
+          <Tabs label='Staff' idPrefix='staff' tabs={tabs} value={tab} onChange={setTab} />
+          <TabPanel id={tab} idPrefix='staff'>{tab === 'activity' ? <StaffActivity brand={props.brand} /> : team}</TabPanel>
+        </>
+      ) : team}
     </div>
   )
 }

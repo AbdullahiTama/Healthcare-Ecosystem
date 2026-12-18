@@ -11,6 +11,7 @@ import { FlagBadge } from './VitalsEntry'
 import { sortProgrammes } from '../services/treatments'
 import { ProgrammeItem, ProgrammeView } from './TreatmentParts'
 import { TreatmentModals } from './TreatmentForms'
+import ProgrammeFollowUps from './ProgrammeFollowUps'
 
 const { navy, gray500, gray600, border } = theme
 const h2 = { fontSize: 15, fontWeight: 800, color: navy, margin: 0 }
@@ -71,8 +72,9 @@ export function VitalsCard({ brand, client, vitals }) {
   )
 }
 
-// The patient record's follow-ups: open ones first with their actions, earlier ones on request.
-export function FollowUpsCard({ brand, client, followUps, patients, consultations, treatments = null, showToast }) {
+// The patient record's follow-ups: open ones first with their actions, earlier ones on request. refreshKey: changed by
+// the record when a follow-up is saved from another card, to reload.
+export function FollowUpsCard({ brand, client, followUps, patients, consultations, treatments = null, showToast, refreshKey = 0 }) {
   const [state, setState] = useState('loading')
   const [list, setList] = useState([])
   const [modal, setModal] = useState(null)
@@ -93,6 +95,8 @@ export function FollowUpsCard({ brand, client, followUps, patients, consultation
     }
   }, [client.id, brand?.id, followUps])
   useEffect(() => { load() }, [load])
+  // A follow-up saved elsewhere on the record (a programme's page): reload quietly.
+  useEffect(() => { if (refreshKey) load({ quiet: true }) }, [refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const g = groupFollowUps(list, today)
   const open = [...g.overdue, ...g.upcoming]
@@ -142,9 +146,10 @@ export function FollowUpsCard({ brand, client, followUps, patients, consultation
   )
 }
 
-// The patient record's treatment programmes: active ones first, each opened in place with its sessions and history,
-// and every earlier one (the record holds them all, however old).
-export function TreatmentsCard({ brand, client, treatments, patients, consultations, staffId = null, showToast }) {
+// The patient record's treatment programmes: active ones first, each opened in place with its sessions, follow-ups and
+// history, and every earlier one (the record holds them all, however old). followUps: the follow-up repository (the
+// programme's follow-ups are shown when given). onFollowUpsChanged: after one is saved there (the Follow-ups card reloads).
+export function TreatmentsCard({ brand, client, treatments, patients, consultations, followUps = null, staffId = null, showToast, onFollowUpsChanged = () => {} }) {
   const [state, setState] = useState('loading')
   const [list, setList] = useState([])
   const [staff, setStaff] = useState([])
@@ -203,7 +208,12 @@ export function TreatmentsCard({ brand, client, treatments, patients, consultati
           description='Programmes of repeated treatment or procedures appear here with every session recorded.' />
       )}
       {state === 'ready' && open && (
-        <ProgrammeView programme={{ ...open, client: patient }} today={today} onAction={setModal} onBack={() => setOpenId(null)} showPatient={false} />
+        <ProgrammeView programme={{ ...open, client: patient }} today={today} onAction={setModal} onBack={() => setOpenId(null)} showPatient={false}>
+          {followUps && (
+            <ProgrammeFollowUps brand={brand} programme={{ ...open, client: patient }} today={today} followUps={followUps} patients={patients}
+              consultations={consultations} treatments={treatments} showToast={showToast} onChanged={onFollowUpsChanged} />
+          )}
+        </ProgrammeView>
       )}
       {state === 'ready' && !open && list.length > 0 && (
         <ul aria-label='Treatment programmes, active first' style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>

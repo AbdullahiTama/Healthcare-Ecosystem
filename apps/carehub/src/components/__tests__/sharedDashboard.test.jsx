@@ -345,6 +345,17 @@ describe('SearchBar / FilterBar', () => {
     await m.unmount()
   })
 
+  it('gives two search boxes with the same label different ids (CODE_AUDIT A140)', async () => {
+    const m = await mount(<><SearchBar value="" onChange={() => {}} /><SearchBar value="" onChange={() => {}} /></>)
+    const [a, b] = m.host.querySelectorAll('input')
+    expect(a.id).not.toBe(b.id)
+    expect(a.id).toMatch(/^ds-search-search-/)
+    const labels = m.host.querySelectorAll('label')
+    expect(labels[0].getAttribute('for')).toBe(a.id)
+    expect(labels[1].getAttribute('for')).toBe(b.id)
+    await m.unmount()
+  })
+
   it('groups filters and right-aligns the action slot', async () => {
     const m = await mount(
       <FilterBar label="Stock filters" right={<button>Export</button>}>

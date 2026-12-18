@@ -2,12 +2,21 @@
 // write the support tables directly, and the database decides who may see a conversation, an internal note or an
 // e-mail address.
 
-import { sbFetch } from '../../../services/supabase'
+import { sbFetch, sbUpload, sbSignUrl } from '../../../services/supabase'
 import { fetchWithSession } from '../../../lib/sessionFetch'
+import { SUPPORT_FILES_BUCKET, newFilePath, uploadFiles, cachedLink } from '../services/attachments'
 
 const rpc = (request, name, args = {}) => request(`rpc/${name}`, { method: 'POST', body: JSON.stringify(args) })
 
-export function createSupportRepository({ request = sbFetch, sessionFetch = fetchWithSession } = {}) {
+// Files (carehub_20270406) are uploaded straight to the private bucket with the person's own session; the storage
+// policy only accepts a path inside a conversation they may write to. The reply then attaches them. Without files
+// the original function signatures are used, so replies keep working on a database without carehub_20270406.
+export function createSupportRepository({ request = sbFetch, sessionFetch = fetchWithSession, upload = sbUpload, signUrl = sbSignUrl } = {}) {
+  const uploadAll = (ticketId, files) => uploadFiles(files, async (file) => {
+    const path = newFilePath(ticketId, file.type)
+    await upload(SUPPORT_FILES_BUCKET, path, file, file.type, 'Could not upload the file')
+    return path
+  })
   return {
     // customers (business owners and staff, affiliates, any signed-in user)
     publicInfo: () => rpc(request, 'support_public_info'),
@@ -15,7 +24,13 @@ export function createSupportRepository({ request = sbFetch, sessionFetch = fetc
       rpc(request, 'support_create_conversation', { p_business_id: businessId, p_category: category, p_subject: subject, p_message: message }),
     myConversations: (businessId = null) => rpc(request, 'support_my_conversations', { p_business_id: businessId }),
     conversation: (ticketId) => rpc(request, 'support_conversation', { p_ticket_id: ticketId }),
-    reply: (ticketId, message) => rpc(request, 'support_customer_reply', { p_ticket_id: ticketId, p_message: message }),
+    reply: async (ticketId, message, files = []) => {
+      if (!files.length) return rpc(request, 'support_customer_reply', { p_ticket_id: ticketId, p_message: message })
+      const list = await uploadAll(ticketId, files)
+      return rpc(request, 'support_customer_reply', { p_ticket_id: ticketId, p_message: message || '', p_files: list })
+    },
+    // A short-lived link to an attachment; the storage policy decides who may open it.
+    fileUrl: (attachment) => cachedLink(attachment.path, () => signUrl(SUPPORT_FILES_BUCKET, attachment.path, 300)),
 
     // support staff
     role: () => rpc(request, 'support_role'),
@@ -23,8 +38,15 @@ export function createSupportRepository({ request = sbFetch, sessionFetch = fetc
     heartbeat: (available = true) => rpc(request, 'support_heartbeat', { p_available: available }),
     inbox: ({ view = 'all', status = null, category = null, search = null, limit = 200 } = {}) =>
       rpc(request, 'support_inbox', { p_view: view, p_status: status || null, p_category: category || null, p_search: search || null, p_limit: limit }),
-    staffReply: (ticketId, message, { internal = false, nextStatus = null } = {}) =>
-      rpc(request, 'support_staff_reply', { p_ticket_id: ticketId, p_message: message, p_internal: internal, p_next_status: nextStatus || null }),
+    staffReply: async (ticketId, message, { internal = false, nextStatus = null, files = [] } = {}) => {
+      const args = { p_ticket_id: ticketId, p_message: message || '', p_internal: internal, p_next_status: nextStatus || null }
+      if (files.length) args.p_files = await uploadAll(ticketId, files)
+      return rpc(request, 'support_staff_reply', args)
+    },
+    // Routing (carehub_20270406): who is online, how many chats are waiting, and the auto-assign settings.
+    routingInfo: () => rpc(request, 'support_routing_info'),
+    setRouting: (autoAssign, chatsPerAgent) =>
+      rpc(request, 'admin_support_set_routing', { p_auto_assign: !!autoAssign, p_chats_per_agent: Number(chatsPerAgent) }),
     assign: (ticketId, assigneeUserId) => rpc(request, 'support_assign', { p_ticket_id: ticketId, p_assignee: assigneeUserId || null }),
     setStatus: (ticketId, status, note) => rpc(request, 'support_set_status', { p_ticket_id: ticketId, p_status: status, p_note: note || null }),
     analytics: (from = null, to = null) => rpc(request, 'support_analytics', { p_from: from, p_to: to }),

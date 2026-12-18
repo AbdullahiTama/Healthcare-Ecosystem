@@ -39,6 +39,8 @@ import { useOpenSales, useAppointments, useUnpaidExpenses } from '../../../hooks
 import { useSalesReportData } from '../../pos/useSalesReportData'
 import { periodRange, reportView } from '../../pos/salesReport'
 import { fmt } from '../../../lib/utils'
+import { businessDate } from '../../../lib/businessDay'
+import { addDays } from '../../../lib/datePeriods'
 
 const BRAND = { id: 'biz-1', name: 'Pharma Hub', city: 'Lagos' }
 const futureDate = () => new Date(Date.now() + 86400000).toISOString().split('T')[0]
@@ -59,9 +61,17 @@ function LocationProbe() {
   return <div data-testid="loc">{loc.pathname}</div>
 }
 
-async function mountHome({ today, all, appts, bills, products = [], perms = {}, role = 'Owner', brand = BRAND, staffId = null } = {}) {
+async function mountHome({ today, trend, all, appts, bills, products = [], perms = {}, role = 'Owner', brand = BRAND, staffId = null } = {}) {
   const t = today ?? query()
-  useSalesReportData.mockReturnValue({ ...t, data: Array.isArray(t.data) ? reportData(t.data) : t.data })
+  const todayValue = { ...t, data: Array.isArray(t.data) ? reportData(t.data) : t.data }
+  if (trend) {
+    // Today's read and the Sales performance read (complete past days) answer separately.
+    const trendValue = { ...trend, data: Array.isArray(trend.data) ? reportData(trend.data, trend.payments) : trend.data }
+    const todayStart = periodRange('today').start.getTime()
+    useSalesReportData.mockImplementation((id, range) => (range && range.start.getTime() === todayStart ? todayValue : trendValue))
+  } else {
+    useSalesReportData.mockReturnValue(todayValue)
+  }
   useOpenSales.mockReturnValue(all ?? query())
   useAppointments.mockReturnValue(appts ?? query())
   useUnpaidExpenses.mockReturnValue(bills ?? query())
@@ -288,8 +298,11 @@ describe('DashboardHome', () => {
     // The very figure Sales & Accounts computes from the same rows.
     expect(reportView(data).summary.totalSales).toBe(6000)
 
-    // It reads the business day's Today, and refreshes on its own.
-    const [brandId, range, opts] = useSalesReportData.mock.calls.at(-1)
+    // It reads the business day's Today, and refreshes on its own. (The Sales performance section makes its own,
+    // separate read for complete past days; that one does not poll.)
+    const todayCalls = useSalesReportData.mock.calls.filter(([, r]) => r && r.start.getTime() === periodRange('today').start.getTime())
+    expect(todayCalls.length).toBeGreaterThan(0)
+    const [brandId, range, opts] = todayCalls.at(-1)
     expect(brandId).toBe(BRAND.id)
     expect(range).toEqual(periodRange('today'))
     expect(opts.refetchInterval).toBeGreaterThan(0)
@@ -467,6 +480,90 @@ describe('DashboardHome: bills to pay (expense payment status)', () => {
     m = await mountHome({ bills: query({ isError: true }) })
     expect(kpi(m.host, 'Bills to pay').textContent).toContain("Couldn't load")
     expect(kpi(m.host, 'Bills to pay').textContent).not.toContain('₦0')
+  })
+
+  describe('Sales performance', () => {
+    const day = (offset) => addDays(businessDate(), offset)
+    const sale = (id, date, total, extra = {}) => ({ id, created_at: `${date}T10:00:00Z`, total, amount_paid: total, status: 'completed', payment_method: 'Cash', items: [], ...extra })
+    const TREND_SALES = [
+      sale('y1', day(-1), 3000, { items: [{ id: 'p1', name: 'Amoxil', price: 1500, qty: 2 }] }),
+      sale('y2', day(-2), 1000, { items: [{ id: 'p2', name: 'Panadol', price: 500, qty: 2 }] }),
+      sale('o1', day(-10), 2000),
+    ]
+    const TREND_PAYMENTS = [
+      { id: 'x1', sale_id: 'y1', received_at: `${day(-1)}T10:00:00Z`, amount: 3000, method: 'Cash', kind: 'sale' },
+      { id: 'x2', sale_id: 'y2', received_at: `${day(-2)}T10:00:00Z`, amount: 1000, method: 'Transfer', kind: 'sale' },
+    ]
+    const section = (host) => host.querySelector('section[aria-labelledby="sales-performance-title"]')
+
+    it('shows the owner the last 7 complete days against the 7 before, from one read that does not poll', async () => {
+      m = await mountHome({ trend: { ...query(), data: TREND_SALES, payments: TREND_PAYMENTS } })
+      const s = section(m.host)
+      expect(s).toBeTruthy()
+      expect(s.querySelector('h2').textContent).toBe('Sales performance')
+      const kpis = s.querySelector('[role="group"][aria-label="Sales, last 7 days"]')
+      expect(kpis.textContent).toContain(fmt(4000))
+      // ₦4,000 against ₦2,000: up 100%.
+      expect(kpis.textContent).toContain('up +100%')
+      expect(kpis.textContent).toContain('vs previous 7 days')
+      // Breakdowns: money by method and top products, from the same rows.
+      expect(s.querySelector('[aria-label="Money received by payment method"]').textContent).toContain('Transfer')
+      expect(s.querySelector('[aria-label="Top products, last 7 days"]').textContent).toContain('Amoxil')
+      // The chart: one focusable group, readable without the picture.
+      const chart = s.querySelector('[aria-roledescription="chart"]')
+      expect(chart.getAttribute('aria-label')).toContain('Daily sales, last 7 days')
+      expect(s.querySelectorAll('table tbody tr')).toHaveLength(7)
+
+      const trendCall = useSalesReportData.mock.calls.find(([, r]) => r && r.start.getTime() !== periodRange('today').start.getTime())
+      expect(trendCall[1]).toEqual(periodRange('custom', { from: day(-14), to: day(-1) }))
+      expect(trendCall[2]).toBeUndefined()
+    })
+
+    it('reads each day aloud from the keyboard', async () => {
+      m = await mountHome({ trend: { ...query(), data: TREND_SALES, payments: TREND_PAYMENTS } })
+      const chart = section(m.host).querySelector('[aria-roledescription="chart"]')
+      await act(async () => { chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })) })
+      const live = section(m.host).querySelector('[aria-live="polite"]')
+      expect(live.textContent).toContain(fmt(3000))
+      await act(async () => { chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })) })
+      expect(live.textContent).toContain(fmt(1000))
+    })
+
+    it('switches to 30 days, which reads 60 days in one go', async () => {
+      m = await mountHome({ trend: { ...query(), data: TREND_SALES, payments: TREND_PAYMENTS } })
+      const btn = [...section(m.host).querySelectorAll('button[aria-pressed]')].find((b) => b.textContent === '30 days')
+      await act(async () => { click(btn) })
+      expect(btn.getAttribute('aria-pressed')).toBe('true')
+      const last = useSalesReportData.mock.calls.filter(([, r]) => r && r.start.getTime() !== periodRange('today').start.getTime()).at(-1)
+      expect(last[1]).toEqual(periodRange('custom', { from: day(-60), to: day(-1) }))
+      // Every sale falls in the last 30 days, so there is nothing earlier to compare with: said in words, not as +∞%.
+      expect(section(m.host).textContent).toContain('No sales in the previous 30 days')
+    })
+
+    it('loading, failed and empty reads each say so, and a failure offers Retry', async () => {
+      m = await mountHome({ trend: query({ data: null, isLoading: true }) })
+      expect(section(m.host).querySelector('[aria-busy="true"]')).toBeTruthy()
+      await m.unmount()
+      const refetch = vi.fn()
+      m = await mountHome({ trend: query({ data: null, isError: true, refetch }) })
+      expect(section(m.host).textContent).toContain('Sales for this period could not be loaded.')
+      expect(section(m.host).textContent).not.toContain(fmt(0))
+      click([...section(m.host).querySelectorAll('button')].find((b) => b.textContent.trim() === 'Retry'))
+      expect(refetch).toHaveBeenCalled()
+      await m.unmount()
+      m = await mountHome({ trend: { ...query(), data: [] } })
+      expect(section(m.host).textContent).toContain('No sales in the last 7 days or the 7 days before.')
+    })
+
+    it('is shown only to people who see every cashier\'s sales in Sales & Accounts', async () => {
+      m = await mountHome({ role: 'Cashier', perms: { nav: ['dashboard', 'pos'] }, trend: { ...query(), data: TREND_SALES } })
+      expect(section(m.host)).toBeNull()
+      // No business-wide read is made for them either.
+      expect(useSalesReportData.mock.calls.every(([, r]) => r && r.start.getTime() === periodRange('today').start.getTime())).toBe(true)
+      await m.unmount()
+      m = await mountHome({ role: 'Manager', perms: { canViewReports: true }, trend: { ...query(), data: TREND_SALES } })
+      expect(section(m.host)).toBeTruthy()
+    })
   })
 
   it('without access to Expenses the top row keeps its four cards', async () => {

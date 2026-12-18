@@ -11,6 +11,7 @@ vi.mock('../../lib/authClient', () => ({
 import WithdrawalPinField from './WithdrawalPinField.jsx'
 import { startBusinessWithdrawal, withdrawalErrorMessage } from './withdrawalApi.js'
 import { authClient } from '../../lib/authClient'
+import { byLabel, queryByLabel } from '../../test/dom'
 
 let root, host, fetchMock
 
@@ -20,8 +21,9 @@ function Harness({ needsPin = false, onPin }) {
   return <WithdrawalPinField pin={pin} onPinChange={(v) => { setPin(v); onPin?.(v) }} needsPin={needsPin} />
 }
 
-const type = async (id, value) => {
-  const el = host.querySelector(`#${id}`)
+// Fields are found by their label, as a person finds them: the shared fields' ids are generated (CODE_AUDIT A140).
+const type = async (label, value) => {
+  const el = byLabel(host, label)
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
   await act(async () => { setter.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })) })
 }
@@ -45,12 +47,12 @@ describe('WithdrawalPinField', () => {
   it('renders an accessible numeric password field and keeps only digits (max 6)', async () => {
     const seen = []
     await mount({ onPin: (v) => seen.push(v) })
-    const input = host.querySelector('#withdrawal-pin')
+    const input = queryByLabel(host, 'Withdrawal PIN')
     expect(input.type).toBe('password')
     expect(input.getAttribute('inputmode')).toBe('numeric')
     expect(input.getAttribute('autocomplete')).toBe('off')
-    expect(host.querySelector('label[for="withdrawal-pin"]')).toBeTruthy()
-    await type('withdrawal-pin', '12ab34567')
+    expect(host.querySelector(`label[for="${input.id}"]`).textContent).toMatch(/^Withdrawal PIN/)
+    await type('Withdrawal PIN', '12ab34567')
     expect(seen.at(-1)).toBe('123456')
   })
 
@@ -59,19 +61,19 @@ describe('WithdrawalPinField', () => {
     const seen = []
     await mount({ onPin: (v) => seen.push(v) })
     await click('Set or change PIN')
-    expect(host.querySelector('#current-pin')).toBeNull()           // nothing to confirm on a first PIN
-    expect(host.querySelector('#new-pin')).toBeNull()               // the form only appears once a code was emailed
+    expect(queryByLabel(host, 'Current PIN')).toBeNull()           // nothing to confirm on a first PIN
+    expect(queryByLabel(host, 'New PIN')).toBeNull()               // the form only appears once a code was emailed
     await click('Email me a code')
     expect(host.textContent).toContain('o**@x.com')
-    await type('pin-code', '123456')
-    await type('new-pin', '4321'); await type('confirm-new-pin', '4321')
+    await type('6-digit code', '123456')
+    await type('New PIN', '4321'); await type('Confirm new PIN', '4321')
     await click('Save PIN')
     const set = fetchMock.mock.calls.find(([u]) => u.endsWith('/set'))
     expect(JSON.parse(set[1].body)).toEqual({ pin: '4321', otp: '123456' })
     expect(set[1].headers.Authorization).toBe('Bearer tok-test')
     expect(seen.at(-1)).toBe('4321')
     expect(host.textContent).toContain('PIN saved')
-    expect(host.querySelector('#new-pin')).toBeNull()               // form closed
+    expect(queryByLabel(host, 'New PIN')).toBeNull()               // form closed
   })
 
   it('refuses locally: not 4-6 digits, or the two entries differ; nothing is sent', async () => {
@@ -79,13 +81,13 @@ describe('WithdrawalPinField', () => {
     await mount()
     await click('Set or change PIN')
     await click('Email me a code')
-    await type('new-pin', '12'); await type('confirm-new-pin', '12')
+    await type('New PIN', '12'); await type('Confirm new PIN', '12')
     await click('Save PIN')
     expect(host.querySelector('[role="alert"]').textContent).toMatch(/4 to 6 digits/)
-    await type('new-pin', '1234'); await type('confirm-new-pin', '4321')
+    await type('New PIN', '1234'); await type('Confirm new PIN', '4321')
     await click('Save PIN')
     expect(host.querySelector('[role="alert"]').textContent).toMatch(/do not match/)
-    await type('confirm-new-pin', '1234')
+    await type('Confirm new PIN', '1234')
     await click('Save PIN')
     expect(host.querySelector('[role="alert"]').textContent).toMatch(/6-digit code/)
     expect(fetchMock.mock.calls.some(([u]) => u.endsWith('/set'))).toBe(false)
@@ -96,16 +98,16 @@ describe('WithdrawalPinField', () => {
     await mount()
     await click('Set or change PIN')
     await click('Email me a code')
-    expect(host.querySelector('#current-pin')).toBeTruthy()
-    await type('pin-code', '123456')
-    await type('new-pin', '9999'); await type('confirm-new-pin', '9999')
+    expect(queryByLabel(host, 'Current PIN')).toBeTruthy()
+    await type('6-digit code', '123456')
+    await type('New PIN', '9999'); await type('Confirm new PIN', '9999')
     await click('Save PIN')
     expect(host.querySelector('[role="alert"]').textContent).toMatch(/current PIN/)
-    await type('current-pin', '0000')
+    await type('Current PIN', '0000')
     await click('Save PIN')
     expect(JSON.parse(fetchMock.mock.calls.at(-1)[1].body)).toEqual({ pin: '9999', otp: '123456', currentPin: '0000' })
     expect(host.querySelector('[role="alert"]').textContent).toBe('Incorrect withdrawal PIN.')
-    expect(host.querySelector('#new-pin')).toBeTruthy()             // stays open so the owner can retry
+    expect(queryByLabel(host, 'New PIN')).toBeTruthy()             // stays open so the owner can retry
   })
 
   it('"I forgot my PIN" drops the current-PIN field and sends forgot instead', async () => {
@@ -114,9 +116,9 @@ describe('WithdrawalPinField', () => {
     await click('Set or change PIN')
     await click('Email me a code')
     await act(async () => { host.querySelector('input[type="checkbox"]').click() })
-    expect(host.querySelector('#current-pin')).toBeNull()
-    await type('pin-code', '654321')
-    await type('new-pin', '2468'); await type('confirm-new-pin', '2468')
+    expect(queryByLabel(host, 'Current PIN')).toBeNull()
+    await type('6-digit code', '654321')
+    await type('New PIN', '2468'); await type('Confirm new PIN', '2468')
     await click('Save PIN')
     expect(JSON.parse(fetchMock.mock.calls.at(-1)[1].body)).toEqual({ pin: '2468', otp: '654321', forgot: true })
   })
@@ -127,7 +129,7 @@ describe('WithdrawalPinField', () => {
     await click('Set or change PIN')
     await click('Email me a code')
     expect(host.querySelector('[role="alert"]').textContent).toMatch(/wait a minute/)
-    expect(host.querySelector('#new-pin')).toBeNull()
+    expect(queryByLabel(host, 'New PIN')).toBeNull()
   })
 
   it('the server saying "no PIN yet" (needsPin) opens the create step straight away', async () => {
@@ -142,8 +144,8 @@ describe('WithdrawalPinField', () => {
     await mount()
     await click('Set or change PIN')
     await click('Email me a code')
-    await type('pin-code', '123456')
-    await type('new-pin', '1234'); await type('confirm-new-pin', '1234')
+    await type('6-digit code', '123456')
+    await type('New PIN', '1234'); await type('Confirm new PIN', '1234')
     await click('Save PIN')
     expect(host.querySelector('[role="alert"]').textContent).toMatch(/Network error/)
     expect([...host.querySelectorAll('button')].find((b) => b.textContent.includes('Save PIN')).disabled).toBe(false)

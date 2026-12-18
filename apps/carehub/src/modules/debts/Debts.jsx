@@ -432,7 +432,7 @@ export default function Debts({ brand, role, perms, staffName }) {
         </div>
       )}
       {accountsView ? (
-        <ReceivableAccounts brandId={brand?.id} showToast={showToast} onShowDebts={() => chooseView('debts')} />
+        <ReceivableAccounts brandId={brand?.id} brand={brand} showToast={showToast} onShowDebts={() => chooseView('debts')} />
       ) : (<>
       {/* Totals for the debts on screen: the tab and every filter recalculate them. Amount = paid + outstanding. */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: '14px', marginBottom: '20px' }}>

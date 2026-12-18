@@ -14,6 +14,7 @@ vi.mock('./repositories', () => ({
 }))
 
 import Staff from './Staff.jsx'
+import { fakeHrRepository } from '../../test/fakeHr'
 
 const BRAND = { id: 'biz-1', name: 'Pharm Tama', business_type: 'pharmacy' }
 const row = (o) => ({ occurred_at: new Date().toISOString(), kind: 'sale', staff_id: 's1', actor_name: 'Rep One', actor_role: 'Cashier', summary: 'T1 · Ada · Cash', amount: 1500, ref: 'T1', ...o })
@@ -23,7 +24,7 @@ const tab = (name) => [...host.querySelectorAll('[role="tab"]')].find((b) => b.t
 async function mount(role) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
-  await act(async () => { root.render(<QueryClientProvider client={qc}><Staff brand={BRAND} role={role} perms={{}} /></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={qc}><Staff brand={BRAND} role={role} perms={{}} hr={fakeHrRepository()} /></QueryClientProvider>) })
   await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
 }
 async function open() { await act(async () => { tab('Activity').click() }); await act(async () => { await new Promise((r) => setTimeout(r, 20)) }) }

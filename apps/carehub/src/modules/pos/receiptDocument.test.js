@@ -96,7 +96,7 @@ describe('printing a receipt', () => {
     const d = deps()
     expect(await printReceipt(args, d)).toBe('printed')
     expect(d.send).toHaveBeenCalledWith(expect.any(Uint8Array), { id: 'printer' })
-    expect(d.escpos).toHaveBeenCalledWith({ receipt: CASH, business: BIZ, settings: {} })
+    expect(d.escpos).toHaveBeenCalledWith({ receipt: CASH, business: BIZ, settings: {}, signatureRaster: null })
     expect(d.dialog).not.toHaveBeenCalled()
   })
 

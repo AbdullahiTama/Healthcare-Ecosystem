@@ -24,6 +24,7 @@ import { useOnlineStatus } from '../../hooks/useOnlineStatus'
 import { canSeeAllActivity, isManagerRole } from '../../lib/permissions'
 import FieldTeamToday from './FieldTeamToday.jsx'
 import OwnerActivity from './OwnerActivity.jsx'
+import SalesPerformance from './SalesPerformance.jsx'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useOpenSales, useAppointments, useSettings, useInvalidateSales, useUnpaidExpenses, useClients } from '../../hooks/queries'
 import { clientsById, withCurrentClientNames } from '../../lib/clientNames'
@@ -64,6 +65,9 @@ export default function DashboardHome({ brand, products, catalog, role, perms, s
   const canSeeAppts = !perms?.nav || perms.nav.includes('appointments')
   // Expenses still to pay: for the Owner and anyone who can open Expenses (they see the same figures there).
   const canSeeExpenses = !perms?.nav || perms.nav.includes('expenses')
+  // Sales performance (business-wide trends): the same people Sales & Accounts shows every cashier's sales to
+  // (SalesReport.jsx `seeAll`). Anyone else sees only their own sales there, so business-wide trends are not shown.
+  const canSeeSalesTrend = role === 'Owner' || !!perms?.canViewReports
 
   // "Sales today" is the Sales & Accounts report for Today: the same query, the
   // same rows and the same arithmetic (salesReport.reportView), so the two
@@ -272,6 +276,10 @@ export default function DashboardHome({ brand, products, catalog, role, perms, s
           )}
         </MetricGrid>
 
+        {canSeeSalesTrend && (
+          <SalesPerformance businessId={brand?.id} today={businessToday} isMobile={isMobile} onOpenReport={() => navigate('/dashboard/pos/report')} />
+        )}
+
         {/* Worklist (left) + recent sales & quick actions (right). A grid with
             `minmax(0, …)` tracks — one column on mobile, ~2:1 on wider screens.
             The `minmax(0, …)` (rather than the default `minmax(auto, …)`) is
@@ -392,9 +400,11 @@ export default function DashboardHome({ brand, products, catalog, role, perms, s
 
             {/* Quick actions — compact, role-aware (only actions this role can
                 actually reach, per lib/permissions.js). Kept in the app's own
-                3-up grid: the right column is too narrow for MetricGrid's
-                auto-fit floor. */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+                grid: the right column is too narrow for MetricGrid's auto-fit
+                floor. Three across where the column allows (laptop and up);
+                on a tablet or small laptop they wrap rather than run off the
+                edge, since a 1fr track cannot shrink below its label. */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 96px), 1fr))', gap: 10 }}>
               {[[Plus, 'Add product', 'inventory'], [Receipt, 'Add expense', 'expenses'], [FileText, 'Export report', 'reports']]
                 .filter(([, , key]) => !perms?.nav || perms.nav.includes(key))
                 .map(([Icon, label, key]) => (

@@ -10,7 +10,13 @@ import {
   telHref, whatsappHref,
 } from './content.js'
 
-export const font = "'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif"
+// Design tokens from the template gallery arrive as CSS custom properties (designs.js → WebsiteRenderer). Every read
+// falls back to the original value, so a site without a design renders unchanged.
+export const font = "var(--site-font, 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif)"
+export const radius = (px) => `var(--site-radius, ${px}px)`
+export const radiusSm = (px) => `var(--site-radius-sm, ${px}px)`
+export const btnRadius = (px = 999) => `var(--site-btn-radius, ${px}px)`
+export const band = (fallback = '#f9fafb') => `var(--site-band, ${fallback})`
 export const wrap = { maxWidth: 1160, margin: '0 auto', padding: '0 clamp(16px, 4vw, 32px)' }
 export const sectionPad = { padding: 'clamp(40px, 7vw, 72px) 0' }
 
@@ -35,16 +41,17 @@ export function ActionLink({ href, children, solid, color, textColor, ...rest })
   const external = href.startsWith('https:')
   return (
     <a href={href} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} {...rest}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 18px', borderRadius: 999, fontWeight: 600, fontSize: 15, textDecoration: 'none',
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 18px', borderRadius: btnRadius(), fontWeight: 600, fontSize: 15, textDecoration: 'none',
         background: solid ? color : 'transparent', color: solid ? textColor : color, border: `2px solid ${color}` }}>
       {children}
     </a>
   )
 }
 
-export function ContactActions({ contact, brand, light }) {
-  const color = light ? '#ffffff' : brand.primary
-  const textColor = light ? brand.primary : brand.onPrimary
+// `inverse`: the actions sit on the brand colour (a full-colour banner), so they take the text colour that reads on it.
+export function ContactActions({ contact, brand, light, inverse }) {
+  const color = inverse ? brand.onPrimary : light ? '#ffffff' : brand.primary
+  const textColor = inverse ? brand.primary : light ? brand.primary : brand.onPrimary
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
       <ActionLink href={telHref(contact.phone)} solid color={color} textColor={textColor}><Phone size={16} aria-hidden /> Call</ActionLink>
@@ -103,7 +110,7 @@ export function CardList({ items, columns = 3, brand, icon: Icon }) {
   return (
     <ul role='list' style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 16, gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${columns === 2 ? 320 : 240}px), 1fr))` }}>
       {items.map((x) => (
-        <li key={x.title} style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, overflow: 'hidden' }}>
+        <li key={x.title} style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: radius(14), overflow: 'hidden' }}>
           {x.imageUrl && <img src={x.imageUrl} alt='' loading='lazy' style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover', display: 'block' }} />}
           <div style={{ padding: 18 }}>
             {Icon && <Icon size={22} aria-hidden color={brand?.primary} />}
@@ -142,13 +149,13 @@ export function Testimonials({ items, reviews, showReviews, brand, scroll }) {
       <ul role='list' style={{ listStyle: 'none', margin: 0, padding: 0, display: scroll ? 'flex' : 'grid', gap: 16, overflowX: scroll ? 'auto' : undefined,
         gridTemplateColumns: scroll ? undefined : 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', scrollSnapType: scroll ? 'x mandatory' : undefined }}>
         {quotes.map((t, i) => (
-          <li key={`q${i}`} style={{ flex: scroll ? '0 0 min(85%, 340px)' : undefined, scrollSnapAlign: 'start', background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: 20 }}>
+          <li key={`q${i}`} style={{ flex: scroll ? '0 0 min(85%, 340px)' : undefined, scrollSnapAlign: 'start', background: '#fff', border: '1px solid #e5e7eb', borderRadius: radius(14), padding: 20 }}>
             <blockquote style={{ margin: 0, lineHeight: 1.6 }}>“{t.quote}”</blockquote>
             {t.author && <p style={{ margin: '10px 0 0', fontWeight: 600, fontSize: 14 }}>— {t.author}</p>}
           </li>
         ))}
         {(rv?.items || []).map((r, i) => (
-          <li key={`r${i}`} style={{ flex: scroll ? '0 0 min(85%, 340px)' : undefined, scrollSnapAlign: 'start', background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: 20 }}>
+          <li key={`r${i}`} style={{ flex: scroll ? '0 0 min(85%, 340px)' : undefined, scrollSnapAlign: 'start', background: '#fff', border: '1px solid #e5e7eb', borderRadius: radius(14), padding: 20 }}>
             <p style={{ margin: '0 0 6px' }} aria-label={`${r.rating} out of 5 stars`}>{'★'.repeat(r.rating)}<span style={{ color: '#d1d5db' }}>{'★'.repeat(5 - r.rating)}</span></p>
             {r.comment && <p style={{ margin: 0, lineHeight: 1.6 }}>{r.comment}</p>}
             <p style={{ margin: '8px 0 0', fontSize: 12, color: '#6b7280' }}>Verified CareFind review</p>
@@ -164,7 +171,7 @@ export function Promotions({ items, brand }) {
   return (
     <ul role='list' style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))' }}>
       {items.map((p) => (
-        <li key={p.title} style={{ borderRadius: 16, padding: '20px 22px', background: brand.accent, color: brand.onAccent }}>
+        <li key={p.title} style={{ borderRadius: radius(16), padding: '20px 22px', background: brand.accent, color: brand.onAccent }}>
           <p style={{ margin: 0, fontWeight: 700, fontSize: 18 }}>{p.title}</p>
           {p.body && <p style={{ margin: '6px 0 0', lineHeight: 1.5 }}>{p.body}</p>}
           {p.endsOn && <p style={{ margin: '8px 0 0', fontSize: 13, opacity: 0.9 }}>Until {p.endsOn}</p>}
@@ -207,7 +214,7 @@ export function AddToCart({ item, ctx, brand, compact }) {
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
       {!block && !compact && <Quantity value={qty} max={item.max_order_qty} onChange={setQty} label={item.name} />}
       <button type='button' onClick={add} disabled={!!block} title={block || undefined} aria-label={`Add ${item.name} to cart`}
-        style={{ minHeight: 40, padding: '0 16px', borderRadius: 999, border: 0, fontWeight: 600, cursor: block ? 'not-allowed' : 'pointer',
+        style={{ minHeight: 40, padding: '0 16px', borderRadius: btnRadius(), border: 0, fontWeight: 600, cursor: block ? 'not-allowed' : 'pointer',
           background: block ? '#e5e7eb' : brand.primary, color: block ? '#6b7280' : brand.onPrimary, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         <ShoppingCart size={15} aria-hidden /> {added ? 'Added' : 'Add to cart'}
       </button>
@@ -221,7 +228,7 @@ export function Availability({ item }) {
   return <span style={{ fontSize: 12, fontWeight: 600, padding: '2px 8px', borderRadius: 999, color: tone[0], background: tone[1] }}>{AVAILABILITY_LABELS[item.availability] || 'Availability unknown'}</span>
 }
 
-export function ProductImage({ item, ratio = '1/1', radius = 12 }) {
+export function ProductImage({ item, ratio = '1/1', radius = radiusSm(12) }) {
   const src = item.images?.[0]
   if (!src) return <div aria-hidden style={{ aspectRatio: ratio, borderRadius: radius, background: '#f3f4f6', display: 'grid', placeItems: 'center' }}><ImageOff size={28} color='#9ca3af' /></div>
   return <img src={src} alt={item.name} loading='lazy' style={{ width: '100%', aspectRatio: ratio, objectFit: 'cover', borderRadius: radius, display: 'block', background: '#f3f4f6' }} />
@@ -235,8 +242,8 @@ export function CatalogueControls({ catalogue, ctx, brand, placeholder = 'Search
       <form role='search' onSubmit={(e) => { e.preventDefault(); ctx.onSearch?.(q.trim()) }} style={{ display: 'flex', gap: 8, maxWidth: 520 }}>
         <label htmlFor='site-product-search' style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{placeholder}</label>
         <input id='site-product-search' type='search' value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder}
-          style={{ flex: 1, minHeight: 44, padding: '0 14px', borderRadius: 999, border: '1px solid #d1d5db', fontSize: 15 }} />
-        <button type='submit' aria-label='Search' style={{ minWidth: 44, minHeight: 44, borderRadius: 999, border: 0, background: brand.primary, color: brand.onPrimary, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Search size={18} aria-hidden /></button>
+          style={{ flex: 1, minHeight: 44, padding: '0 14px', borderRadius: btnRadius(), border: '1px solid #d1d5db', fontSize: 15 }} />
+        <button type='submit' aria-label='Search' style={{ minWidth: 44, minHeight: 44, borderRadius: btnRadius(), border: 0, background: brand.primary, color: brand.onPrimary, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Search size={18} aria-hidden /></button>
       </form>
       {cats.length > 1 && (
         <div role='group' aria-label='Filter by category' style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
@@ -244,7 +251,7 @@ export function CatalogueControls({ catalogue, ctx, brand, placeholder = 'Search
             const on = (catalogue.category || '') === c
             return (
               <button key={c || 'all'} type='button' aria-pressed={on} onClick={() => ctx.onCategory?.(c)}
-                style={{ flex: 'none', minHeight: 36, padding: '0 14px', borderRadius: 999, cursor: 'pointer', fontSize: 14, border: `1px solid ${on ? brand.primary : '#d1d5db'}`, background: on ? brand.primary : '#fff', color: on ? brand.onPrimary : '#111827' }}>
+                style={{ flex: 'none', minHeight: 36, padding: '0 14px', borderRadius: btnRadius(), cursor: 'pointer', fontSize: 14, border: `1px solid ${on ? brand.primary : '#d1d5db'}`, background: on ? brand.primary : '#fff', color: on ? brand.onPrimary : '#111827' }}>
                 {c || 'All'}
               </button>
             )
@@ -273,7 +280,7 @@ export function LoadMore({ catalogue, ctx }) {
   if (!catalogue.items?.length || catalogue.items.length >= (catalogue.total || 0) || !ctx.onLoadMore) return null
   return (
     <div style={{ textAlign: 'center', marginTop: 24 }}>
-      <button type='button' onClick={ctx.onLoadMore} disabled={catalogue.loadingMore} style={{ minHeight: 44, padding: '0 22px', borderRadius: 999, border: '1px solid #d1d5db', background: '#fff', cursor: 'pointer', fontWeight: 600 }}>
+      <button type='button' onClick={ctx.onLoadMore} disabled={catalogue.loadingMore} style={{ minHeight: 44, padding: '0 22px', borderRadius: btnRadius(), border: '1px solid #d1d5db', background: '#fff', cursor: 'pointer', fontWeight: 600 }}>
         {catalogue.loadingMore ? 'Loading…' : `Show more (${catalogue.total - catalogue.items.length} more)`}
       </button>
     </div>
@@ -298,7 +305,7 @@ export function CartButton({ ctx, brand, light }) {
 
 // ── Enquiries ──────────────────────────────────────────────────────────────────
 
-const field = { width: '100%', minHeight: 44, padding: '10px 12px', borderRadius: 10, border: '1px solid #d1d5db', fontSize: 15, boxSizing: 'border-box', fontFamily: 'inherit' }
+const field = { width: '100%', minHeight: 44, padding: '10px 12px', borderRadius: radiusSm(10), border: '1px solid #d1d5db', fontSize: 15, boxSizing: 'border-box', fontFamily: 'inherit' }
 const labelStyle = { display: 'block', fontWeight: 600, fontSize: 14, marginBottom: 6 }
 const errStyle = { color: '#b91c1c', fontSize: 13, margin: '4px 0 0' }
 
@@ -328,7 +335,7 @@ export function EnquiryForm({ template, content, ctx, brand, defaultKind, title 
   const id = (k) => `enquiry-${k}`
   const describedBy = (k) => (errors[k] ? `${id(k)}-error` : undefined)
   return (
-    <form onSubmit={submit} noValidate aria-labelledby='enquiry-title' style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: 'clamp(16px, 3vw, 28px)' }}>
+    <form onSubmit={submit} noValidate aria-labelledby='enquiry-title' style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: radius(16), padding: 'clamp(16px, 3vw, 28px)' }}>
       <h3 id='enquiry-title' style={{ margin: '0 0 16px', fontSize: 20 }}>{title}</h3>
       {kinds.length > 1 && (
         <fieldset style={{ border: 0, padding: 0, margin: '0 0 14px' }}>
@@ -386,7 +393,7 @@ export function EnquiryForm({ template, content, ctx, brand, defaultKind, title 
       </div>
       <p style={{ fontSize: 12, color: '#6b7280', margin: '12px 0' }}>Please do not include medical records or card details. Your details go only to this business.</p>
       <button type='submit' disabled={preview || state.status === 'sending'} title={preview ? 'Sending is turned off in preview.' : undefined}
-        style={{ minHeight: 46, padding: '0 24px', borderRadius: 999, border: 0, fontWeight: 700, fontSize: 15, cursor: preview ? 'not-allowed' : 'pointer', background: preview ? '#e5e7eb' : brand.primary, color: preview ? '#6b7280' : brand.onPrimary }}>
+        style={{ minHeight: 46, padding: '0 24px', borderRadius: btnRadius(), border: 0, fontWeight: 700, fontSize: 15, cursor: preview ? 'not-allowed' : 'pointer', background: preview ? '#e5e7eb' : brand.primary, color: preview ? '#6b7280' : brand.onPrimary }}>
         {state.status === 'sending' ? 'Sending…' : isAppointment(form.kind) ? 'Request appointment' : 'Send'}
       </button>
       {preview && <p style={{ fontSize: 13, color: '#6b7280', margin: '8px 0 0' }}>Sending is turned off in preview.</p>}

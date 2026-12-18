@@ -6,6 +6,7 @@ import { theme } from '../../../styles/theme'
 import { Card, GhostBtn, Inp, TealBtn } from '../../../components/ui'
 import { DOMAIN_STATUS_LABELS, HISTORY_LABELS, domainProblem, historyDetail, publicSiteUrl } from '../services/websiteService'
 import { FieldGroup } from './EditorFields'
+import { FORM_PANEL, PANEL } from './panelStyles'
 
 const { gray600, gray500, border, warning } = theme
 
@@ -26,8 +27,8 @@ export default function PublishingPanel({
   siteUrl, subUrl, onSlugChange, onPublish, onUnpublish, onSaveDomain, showToast,
 }) {
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <Card>
+    <div style={{ display: 'grid', gap: theme.layout.stackGap }}>
+      <Card style={FORM_PANEL}>
         <FieldGroup title='Web address'>
           <Inp label='Address' value={form.slug} onChange={onSlugChange} error={slugError || undefined}
             helperText={`Your site: ${publicSiteUrl(form.slug || 'your-name')}`} maxLength={48} />
@@ -51,8 +52,8 @@ export default function PublishingPanel({
           {website?.custom_domain && <p style={{ margin: 0, fontSize: 13 }}>{website.custom_domain}: <strong>{DOMAIN_STATUS_LABELS[website.custom_domain_status] || website.custom_domain_status}</strong></p>}
         </FieldGroup>
       </Card>
-      <Card>
-        <h2 style={{ margin: '0 0 10px', fontSize: 15 }}>History</h2>
+      <Card style={PANEL}>
+        <h3 style={{ margin: `0 0 ${theme.space[5]}px`, fontSize: theme.type.h3.size, fontWeight: theme.type.h3.weight }}>History</h3>
         {history.length === 0 ? <p style={{ margin: 0, fontSize: 13, color: gray500 }}>No changes recorded yet.</p> : (
           <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>
             {history.map((h) => (

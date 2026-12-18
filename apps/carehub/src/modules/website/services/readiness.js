@@ -7,7 +7,7 @@
 //               the business). These mirror the database rules; the database still checks them on publish.
 //   recommended the site works without it but sells or reads worse (logo, location, hours, products, SEO text).
 // Each item names where it is fixed: a tab of the website builder or a page elsewhere in CareHub.
-import { DEFAULT_COLORS, TEMPLATE_SECTIONS, normalizeContent, publishProblems } from '@care-ecosystem/shared-website'
+import { TEMPLATE_SECTIONS, normalizeContent, publishProblems } from '@care-ecosystem/shared-website'
 import { slugProblem } from './websiteService'
 
 export const COMMERCE_PRODUCTS_PATH = '/dashboard/ecommerce?section=products'
@@ -35,7 +35,7 @@ export function websiteReadiness({ website = null, form, dirty = false, websiteP
   const items = [
     {
       key: 'template', label: 'Choose a design', required: true, done: !!template,
-      detail: 'A template laid out for your kind of business.', fix: { tab: 'design' },
+      detail: 'A template laid out for your kind of business.', fix: { tab: 'templates' },
     },
     {
       key: 'about', label: 'Describe your business', required: true, done: hasAbout,
@@ -115,39 +115,4 @@ export const SETUP_STEPS = [
 
 export function stepComplete(step, readiness) {
   return step.items.every((k) => readiness.items.find((i) => i.key === k)?.done)
-}
-
-// Templates in the order a business should see them: those made for its business type first (website_templates
-// .business_types), then the one suggested by the shared content model, then the rest in the database's order.
-export function orderTemplates(templates, businessType, suggested) {
-  const rank = (t) => {
-    if (businessType && Array.isArray(t.business_types) && t.business_types.includes(businessType)) return 0
-    if (t.key === suggested) return 1
-    return 2
-  }
-  return templates.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i).map(({ t }) => ({ ...t, recommended: rank(t) < 2 }))
-}
-
-// The content after switching template: everything typed is kept. The colours follow the new template only while they
-// are still the old template's defaults (a business's own colours are never replaced), and a hospital template turns
-// appointment requests on.
-export function applyTemplateToContent(content, fromTemplate, toTemplate) {
-  const was = DEFAULT_COLORS[fromTemplate]
-  const untouched = content.branding.primaryColor === was?.primaryColor && content.branding.accentColor === was?.accentColor
-  return {
-    ...content,
-    branding: untouched ? { ...content.branding, ...DEFAULT_COLORS[toTemplate] } : content.branding,
-    enquiries: { ...content.enquiries, appointments: toTemplate === 'hospital' || content.enquiries.appointments },
-  }
-}
-
-// What applying a template does to the content on screen, said before the owner applies it. Content is never
-// deleted: a section the new template does not show is kept in the draft and comes back with a template that has it.
-export function templateChangeSummary(fromTemplate, toTemplate) {
-  const from = new Set(TEMPLATE_SECTIONS[fromTemplate] || TEMPLATE_SECTIONS.general)
-  const to = new Set(TEMPLATE_SECTIONS[toTemplate] || TEMPLATE_SECTIONS.general)
-  return {
-    added: [...to].filter((s) => !from.has(s)),
-    hidden: [...from].filter((s) => !to.has(s)),
-  }
 }

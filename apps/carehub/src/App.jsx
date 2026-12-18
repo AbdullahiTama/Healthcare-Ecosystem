@@ -25,7 +25,6 @@ const AcceptInvite = lazy(() => import('./pages/auth/AcceptInvite'))
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
 const BusinessDashboard = lazy(() => import('./pages/dashboard/BusinessDashboard'))
 const AgentLogin = lazy(() => import('./pages/agent/AgentLogin'))
-const ApplyAgent = lazy(() => import('./pages/agent/ApplyAgent'))
 const AgentDashboard = lazy(() => import('./modules/referral-agent/AgentDashboard'))
 // The floating support chat bubble (visitor, customer or agent console, by page). Lazy so the landing page's first
 // paint does not wait for it.
@@ -244,7 +243,8 @@ let loggingOut = false
             <Route path='/reset-password' element={<ResetPassword />} />
             <Route path='/link-expired' element={<LinkExpired />} />
             <Route path='/accept-invite' element={<AcceptInvite />} />
-            <Route path='/apply-agent' element={<ApplyAgent />} />
+            {/* Recruitment moved to the affiliate programme: old "become an agent" links land there. */}
+            <Route path='/apply-agent' element={<Navigate to='/affiliate' replace />} />
             <Route path='/agent/login' element={agent ? <Navigate to='/agent' /> : <AgentLogin />} />
             <Route path='/agent/*' element={agent ? <AgentDashboard /> : <Navigate to='/agent/login' />} />
             <Route path='/admin' element={auth?.isAdmin ? <AdminDashboard /> : <Navigate to='/login' />} />

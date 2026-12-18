@@ -1,6 +1,7 @@
 // A status pill that says which status it is. Each kind (services/commerceStatus.js) has its own icon and a spoken
 // prefix, so "Paid" as a payment never reads like a step of fulfilment, and colour is never the only signal.
 import { CreditCard, Truck, ClipboardList, Package, RotateCcw, Boxes, Wallet, Undo2, Send, Globe, Store } from 'lucide-react'
+import { theme } from '../../../styles/theme'
 import { Pill } from '../../../components/ui'
 import { KIND_PREFIX, statusInfo, stockState } from '../services/commerceStatus'
 
@@ -8,13 +9,12 @@ const ICONS = {
   payment: CreditCard, intent: CreditCard, attempt: CreditCard, fulfilment: Truck, order: ClipboardList, listing: Package,
   refund: RotateCcw, stock: Boxes, credit: Wallet, return: Undo2, payout: Send,
 }
-const srOnly = { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0 }
 
 function Body({ kind, icon: Icon, label }) {
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
       {Icon && <Icon size={11} aria-hidden strokeWidth={2.5} />}
-      <span style={srOnly}>{KIND_PREFIX[kind] || kind}: </span>
+      <span style={theme.visuallyHidden}>{KIND_PREFIX[kind] || kind}: </span>
       {label}
     </span>
   )

@@ -1,10 +1,10 @@
 # Commerce Management Centre, guided website setup and the CareFind store page
 
-Status: implemented on 2026-12-18 in the working tree on `main`. **The code is not committed and not deployed.** The
-migration `carehub_20270409_commerce_management.sql` is **applied to production** (2026-12-18, version
-`20261218124144`, owner's go-ahead; the checks made are in §10 and in the migration's header). So the database is
-ready for the CareHub code, which reaches production when it is pushed to `main`: Vercel deploys every push to CareHub
-production. CareFind production is deployed only by manual promotion (CODE_AUDIT A48). Tracked in CODE_AUDIT A132.
+Status: on `main` since 2026-12-18 (merged with `origin/main` and pushed, owner's go-ahead), so CareHub production
+has it: Vercel deploys every push to CareHub production. The migration `carehub_20270409_commerce_management.sql` was
+**applied to production first** (2026-12-18, version `20261218124144`; the checks made are in §10 and in the
+migration's header). CareFind production is deployed only by manual promotion (CODE_AUDIT A48), so the store page is
+not live until then. Tracked in CODE_AUDIT A142.
 
 This builds on [Product-Publication-and-Business-Websites.md](Product-Publication-and-Business-Websites.md) (one
 catalogue, publication per channel, business websites, website orders) and
@@ -43,10 +43,19 @@ messages. Every action uses an existing RPC: `update_shop_order_status`, `quote_
 `cancel_shop_order`, `process_shop_return` and `shop_add_message`. **No control marks an order paid.**
 
 **Business Website** (`apps/carehub/src/modules/website/`). A business with no website gets a five-step guided setup:
-Design, Business information, Products and services, Preview, Publish (`components/SetupWizard.jsx`). A business with a
-website gets an overview, a simplified editor (design and content, publishing, products) and a readiness checklist
-(`services/readiness.js`). The required items mirror `publish_website`'s own checks; the recommended items do not block
-publishing. Publishing is still `publish_website`; nothing becomes public on save.
+Design, Business information, Products and services, Preview, Publish (`components/SetupWizard.jsx`). Its first step is
+the template gallery of the CareHub interface programme (A132 on `main`: `TemplateGallery`, `ApplyTemplateDialog`,
+`SitePreview`, with apply through the revision-checked save and Undo/Restore), then the brand. A business with a website
+gets tabs: Overview (with the readiness checklist), Templates (the same gallery), Design and content (one tab, its
+fields in sections that open on demand; an old `?tab=content` link opens it), Products (the listed products and their
+channels), Preview (desktop, tablet, phone), Enquiries, Domain and publishing. A link with `?tab=` opens that tab even
+before the website exists. The readiness checklist is `services/readiness.js`: the required items mirror
+`publish_website`'s own checks; the recommended items do not block publishing. Publishing is still `publish_website`;
+nothing becomes public on save.
+
+When this work was merged with `main` (2026-12-18), `main` already had its own template gallery, preview and apply
+dialog. This work had built simpler ones under the same names; those were dropped for `main`'s, and the setup wizard
+and the Design and content tab were changed to use them, so there is one gallery, one preview and one apply path.
 
 **Statuses** have one vocabulary (`services/commerceStatus.js`, `components/CommerceBadge.jsx`). Listing, stock,
 payment, fulfilment, order, refund, payment intent, payment attempt, vendor credit, return and payout statuses each
@@ -186,10 +195,10 @@ Checkout, payment and order creation are unchanged.
 |---|---|---|
 | `apps/carefind/src/test/carehub-platform/commerceManagement.db.test.js` | The migration on PGlite, on top of `_35`/`_36` and the payment engine tables with their production columns: who may read, no table grants, figures, ledger (dedupe, filters, escaping, paging, cap), order detail, reconciliation (and that it changes nothing), activity (all kinds, nothing private, keyset paging across tied timestamps), `website_public_link` (verified domains only; hidden, suspended, deleted or unpublished give null), re-applying, prerequisites | 20/20 passed. It found one bug, now fixed: a query named `found` clashed with PL/pgSQL's `FOUND` |
 | `apps/carehub/src/modules/ecommerce/__tests__/` (`commerceCentre`, `commerceSections`, `Ecommerce`, `addProduct`, `OnlineStorePublication`, `orderChannels`, …) | Sections by permission, deep links, inbox filters, payment and fulfilment kept apart, no mark-paid control, cancel and returns through the existing RPCs, figures, alerts, product table, add product, store problems | 167/167 passed |
-| `apps/carehub/src/modules/website/__tests__/` | Guided setup, readiness, editor, publishing | passed (in the full run) |
+| `apps/carehub/src/modules/website/__tests__/` | Guided setup (its Design step is `main`'s template gallery), readiness, the Design and content tab, old `?tab=` links, preview devices, publishing, and `main`'s own gallery, apply and Undo tests | 63/63 passed after the merge |
 | `apps/carefind/src/modules/shop/StorePage.test.jsx`, `shopRepository.store.test.js`, `ProductDetail.price.test.jsx`, `business-profiles-reviews/BusinessProfile.test.jsx` | Who has a store, slugged address, website links, search, empty and error states with retry, cart; publication and prescription filtering for members; the store links | passed |
-| Full suites | CareHub `npm test`: 519 files, 5,461 tests passed. CareFind `npm test`: 404 files passed, 10 skipped (the payment concurrency tests that need a real PostgreSQL); 5,787 tests passed, 72 skipped | passed |
-| Lint and build | CareHub lint: 0 errors, 428 warnings. Most were there before; the new sections add `exhaustive-deps` warnings in the project's usual load-in-effect pattern. CareFind lint: 0 errors, 291 warnings, none in the new store code. `lint:undef` is clean in both apps, and both builds succeed | passed |
+| Full suites, after the merge with `main` | CareHub `npm test`: 531 files, 5,647 tests passed. CareFind `npm test`: 406 files passed, 10 skipped (the payment concurrency tests that need a real PostgreSQL); 5,815 tests passed, 72 skipped. Before the merge: 5,461 and 5,787 | passed |
+| Lint and build, after the merge | CareHub lint: 0 errors, 425 warnings. Most were there before; the new sections add `exhaustive-deps` warnings in the project's usual load-in-effect pattern. During the merge, lint found that `Inventory.jsx` used `reorderLevelOf` without importing it; the import was restored. CareFind lint: 0 errors, 291 warnings, none in the new store code. `lint:undef` is clean in both apps, and both builds succeed | passed |
 
 Not run: a browser check of the screens, and the PostgreSQL concurrency suites (they need a real database).
 
@@ -224,9 +233,8 @@ Not run: a browser check of the screens, and the PostgreSQL concurrency suites (
    - a signed-in person who is not a member of that business: `42501 Not authorized`;
    - signed out: `commerce_payment_summary` is refused (permission denied); `website_public_link` answers, and gives
      null for a draft website and an unknown business (no production website is published yet).
-2. **Owner go-ahead needed.** Commit and push the CareHub and CareFind code. `origin/main` has moved on since this
-   work began (other migrations `20270406`–`20270408`, CODE_AUDIT items up to A141, CareHub interface changes), so it
-   must be merged first; this work's CODE_AUDIT item then takes the next free number. A push to `main` deploys
-   CareHub.
+2. **Done 2026-12-18 (owner's go-ahead).** The CareHub and CareFind code was merged with `origin/main` and pushed to
+   `main`. A push to `main` deploys CareHub. The merge is described under "Business Website" in §1. This work's
+   CODE_AUDIT item became A142, because main already had items up to A141.
 3. CareFind: promote a deployment manually (CODE_AUDIT A48). The store page works with the applied migration,
    including the website link once a merchant publishes a website.
