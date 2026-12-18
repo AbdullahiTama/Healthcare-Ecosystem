@@ -1602,6 +1602,12 @@ reads none and cannot insert into the pharmacy; `anon` is denied; the deferred l
   - CareFind: 5,815 tests passed, 72 skipped (the real-PostgreSQL concurrency suites).
   - Lint and `lint:undef`: 0 errors in both apps. Both builds succeed.
 - Before the merge: 5,461 and 5,787 tests.
+- CI on the pushed merge (`4f2681e`):
+  - Passed: CareHub, the real-PostgreSQL financial suite and the mutation gate.
+  - Failed: CareFind, on one test that this work did not touch. `businessWebsite.test.jsx` read the page title once,
+    but `SiteShell` sets it in an effect after the render, so a busy machine could read it before the effect ran.
+  - Reproduced locally under CPU load (2 of 12 runs failed). The test now waits for the title (0 of 12), and still
+    fails if the title is not set.
 - No browser check yet.
 
 **Known limitations, recorded in the doc §9.**

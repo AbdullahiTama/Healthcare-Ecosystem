@@ -130,7 +130,9 @@ describe('Business website (public)', () => {
     expect(screen.getByRole('status').textContent).toMatch(/loading/i)
     expect(await screen.findByText('Your neighbourhood pharmacy')).toBeTruthy()
     expect(document.querySelector('[data-website-template="pharmacy"][data-mode="live"]')).toBeTruthy()
-    expect(document.title).toBe('Mercy Pharmacy')
+    // SiteShell sets the title in an effect after the render that shows the site. On a busy machine findByText can
+    // see that render before the effect has run, so wait for the title rather than read it once.
+    await waitFor(() => expect(document.title).toBe('Mercy Pharmacy'))
     expect(r.getSite).toHaveBeenCalledWith('mercy')
   })
 
