@@ -211,7 +211,7 @@ function fakeRepo(over = {}) {
   }
 }
 const renderHR = (props, path = '/dashboard/hr') => mount(
-  <MemoryRouter initialEntries={[path]}><HR brand={BRAND} role='Staff' perms={{}} showToast={vi.fn()} {...props} /></MemoryRouter>,
+  <MemoryRouter initialEntries={[path]}><HR brand={BRAND} role='Staff' perms={{}} showToast={vi.fn()} staffRepo={{ getAll: vi.fn().mockResolvedValue([]) }} {...props} /></MemoryRouter>,
 )
 
 describe('HR page', () => {

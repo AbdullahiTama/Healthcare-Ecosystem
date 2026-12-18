@@ -2,7 +2,6 @@
 // bar kept in the URL, a form dialog, an approve/decline dialog and a few layout pieces. They only shape the screen:
 // every decision is made again by the database (row level security and the HR functions).
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { theme } from '../../../styles/theme'
 import { Card, Empty, ErrorState, Loading, Modal, Pill, Textarea, TealBtn, GhostBtn, RedBtn, Tabs, TabPanel } from '../../../components/ui'
 import { hrErrorMessage, isUnavailable } from '../services/hrService'
@@ -45,13 +44,8 @@ export function ResourceView({ resource, loadingText = 'Loading…', children })
   return children(resource.data)
 }
 
-// The selected tab, kept in ?tab= so a refresh or a shared link opens the same view.
-export function useTabParam(keys, name = 'tab') {
-  const [params, setParams] = useSearchParams()
-  const current = keys.includes(params.get(name)) ? params.get(name) : keys[0]
-  const set = useCallback((k) => setParams((p) => { const n = new URLSearchParams(p); n.set(name, k); return n }, { replace: true }), [setParams, name])
-  return [current, set]
-}
+// The selected tab, kept in ?tab= (shared with the Staff page: hooks/useTabParam.js).
+export { useTabParam } from '../../../hooks/useTabParam'
 
 // The tab bar is the shared one (design-system Tabs); a count reads as "3 waiting" to a screen reader.
 export function TabBar(props) {

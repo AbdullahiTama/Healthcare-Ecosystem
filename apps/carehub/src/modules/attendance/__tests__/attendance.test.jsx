@@ -139,7 +139,7 @@ const fakeHr = () => ({
   reports: { attendance: vi.fn().mockResolvedValue([]), audit: vi.fn().mockResolvedValue([]) },
 })
 const renderPage = (props, path = '/dashboard/attendance') => mount(
-  <MemoryRouter initialEntries={[path]}><Attendance brand={BRAND} role='Staff' perms={{}} showToast={vi.fn()} hr={fakeHr()} {...props} /></MemoryRouter>,
+  <MemoryRouter initialEntries={[path]}><Attendance brand={BRAND} role='Staff' perms={{}} showToast={vi.fn()} hr={fakeHr()} staffRepo={{ getAll: vi.fn().mockResolvedValue([]) }} {...props} /></MemoryRouter>,
 )
 
 describe('Attendance page', () => {

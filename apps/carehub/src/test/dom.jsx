@@ -37,7 +37,7 @@ export function nameOf(el) {
 const ROLE_SELECTORS = {
   button: 'button,[role="button"]', radio: 'input[type="radio"],[role="radio"]', checkbox: 'input[type="checkbox"]', link: 'a[href]',
   heading: 'h1,h2,h3,h4,h5,h6', table: 'table', alert: '[role="alert"]', status: '[role="status"]', region: '[role="region"],section[aria-label]',
-  tab: '[role="tab"]', switch: '[role="switch"]', textbox: 'input:not([type]),input[type="text"],input[type="email"],input[type="tel"],textarea',
+  tab: '[role="tab"]', switch: '[role="switch"]', list: 'ul,ol,[role="list"]', textbox: 'input:not([type]),input[type="text"],input[type="email"],input[type="tel"],textarea',
 }
 
 export function allByRole(host, role, name, { level } = {}) {

@@ -15,9 +15,10 @@ import RequestsPanel from './components/RequestsPanel'
 import PayrollPanel from './components/PayrollPanel'
 import ReportsPanel from './components/ReportsPanel'
 import { hrRepository } from './repositories/hrRepository'
+import { staffRepository } from '../staff/repositories'
 import { hrCapabilities, hrTabsFor, todayIn } from './services/hrService'
 
-export default function HR({ brand, role, perms, showToast = () => {}, repo = hrRepository }) {
+export default function HR({ brand, role, perms, showToast = () => {}, repo = hrRepository, staffRepo = staffRepository }) {
   const caps = hrCapabilities(role, perms)
   const tabs = hrTabsFor(caps)
   const [tab, setTab] = useTabParam(tabs.map((t) => t.key))
@@ -36,7 +37,7 @@ export default function HR({ brand, role, perms, showToast = () => {}, repo = hr
       {intro}
       <TabBar label='HR areas' idPrefix='hr' tabs={tabs} value={tab} onChange={setTab} />
       <TabPanel id={tab} idPrefix='hr'>
-        {tab === 'employees' && <EmployeesPanel {...props} />}
+        {tab === 'employees' && <EmployeesPanel {...props} staffRepo={staffRepo} />}
         {tab === 'structure' && <StructurePanel {...props} />}
         {tab === 'leave' && <LeavePanel {...props} />}
         {tab === 'recruitment' && <RecruitmentPanel {...props} />}

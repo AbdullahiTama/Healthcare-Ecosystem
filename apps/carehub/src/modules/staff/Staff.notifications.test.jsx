@@ -15,6 +15,7 @@ vi.mock('../notifications/repositories', () => ({ notificationRepository: notif 
 vi.mock('../../providers/AuthProvider', () => ({ useAuth: () => authState }))
 
 import Staff from './Staff.jsx'
+import { fakeHrRepository } from '../../test/fakeHr'
 
 const BRAND = { id: 'biz-1', name: 'Pharm Tama', business_type: 'pharmacy' }
 let host, root
@@ -24,7 +25,7 @@ const checkbox = (text) => [...document.querySelectorAll('[role="dialog"] label'
 async function mount(role = 'Owner', perms = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
-  await act(async () => { root.render(<QueryClientProvider client={qc}><Staff brand={BRAND} role={role} perms={perms} /></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={qc}><Staff brand={BRAND} role={role} perms={perms} hr={fakeHrRepository()} /></QueryClientProvider>) })
   await settle()
 }
 
