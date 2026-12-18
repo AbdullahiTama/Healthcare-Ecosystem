@@ -37,6 +37,15 @@ function mount() {
 
 beforeEach(() => { h.addItem.mockClear() })
 
+describe('ProductDetail: the seller', () => {
+  it('names the seller and links its CareFind store', async () => {
+    h.product = item({ show_prices: true, name: 'MediPlus', phone: '08031234567' })
+    mount()
+    expect(await screen.findByText('MediPlus', { exact: false })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Visit store' }).getAttribute('href')).toBe('/store/b1')
+  })
+})
+
 describe('ProductDetail: seller price setting', () => {
   it('shows the price and adds to the cart when the seller shows prices', async () => {
     h.product = item({ show_prices: true, name: 'MediPlus', phone: '08031234567' })

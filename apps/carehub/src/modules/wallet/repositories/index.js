@@ -10,8 +10,9 @@ export function createWalletRepository({ request = sbFetch } = {}) {
       return request(`business_wallet_transactions?business_id=eq.${businessId}&order=created_at.desc&limit=100`)
     },
 
-    async getWithdrawals(businessId) {
-      return request(`business_withdrawal_requests?business_id=eq.${businessId}&order=created_at.desc&limit=50`)
+    // `columns`: a narrower select for screens that must not carry bank account details (Commerce > Payments).
+    async getWithdrawals(businessId, { columns } = {}) {
+      return request(`business_withdrawal_requests?business_id=eq.${businessId}&order=created_at.desc&limit=50${columns ? `&select=${columns}` : ''}`)
     },
 
   }

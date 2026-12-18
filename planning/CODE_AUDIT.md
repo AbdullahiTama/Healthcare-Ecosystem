@@ -143,6 +143,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A129 | Medium | Platform programme (publication, websites, website orders, HR, attendance, payroll) | HR migrations `carehub_20270328`–`_31` **applied 2026-12-17** (md5-verified). Publication **reworked 2026-12-17** onto production's `product_publications`: the two live 2026-12-14 migrations captured as `_32`/`_33`; `_25`–`_27` replaced by `_34`–`_36`, **applied 2026-12-17** (md5-verified, probed); CareHub's control, the website reads and the order checks moved onto it | Open: owner (domains, role switches; CareFind deploy blocked by A48). CareHub deployed (automatic from `main`; live at a89732a, 2026-12-17) |
 | A130 | Low | Tests (clock-dependent) | Four existing tests depend on the time of day; none of them is in code this programme changed. CareFind `hospitalContinuity.db.test.js` (arrival, 23:30–00:00 Lagos); CareHub `utils.test.js` "returns today" (00:00–01:00 Lagos), `CareCoordination.test.jsx` arrival (the runner's last hour of its day; 23:00–00:00 UTC in CI) and `OwnerActivity.test.jsx` money records (shortly after Lagos midnight). All pass with the clock at 12:00 Lagos. Verified 2026-12-16 | **Closed 2026-12-17**: the three CareHub tests pin `Date` (`vi.useFakeTimers({ toFake: ['Date'] })`, 12:00 Lagos); CareFind's was already fixed on main (`f55c4e4`). The old versions fail at 00:02 and 00:30 Lagos and the new pass, at those times, at noon and in four time zones. No product code changed |
 | A131 | Medium | CI (CareHub and CareFind) | "Test & build" fails on every `main` commit since 822da33 (2026-12-16 21:29 UTC), at the security audit step: critical GHSA-p4f5-76q4-ffq7 in `vite` 7.3.7 (development server only; production bundles are not affected). Lint, tests and build have not run in CI since. Vercel deploys CareHub regardless, so CareHub ships without a CI check meanwhile | **Fixed 2026-12-17**: `vite` 7.3.8 in both apps (Dependency-Upgrades.md); closes when CI on `main` is green. Next red: the picomatch exception expires 2026-12-18. See §A131 |
+| A132 | Medium | Commerce Management Centre (CareHub), CareFind store page | Implemented 2026-12-18 in the working tree, **not committed**. The CareHub Payments and Activity sections call `carehub_20270409_commerce_management` functions. That migration is **applied to production** (2026-12-18, version `20261218124144`; PGlite 20/20, then checked live). CareFind needs A48's manual promotion | Open: owner go-ahead to merge `origin/main`, commit and push |
 
 ## 2. Items
 
@@ -1509,6 +1510,49 @@ Do not add an exception: exceptions are for advisories with no fixed version, an
   dependencies only.
 - The picomatch exception (GHSA-fc5q-39xc-vjpf) expires on 2026-12-18. No fix has shipped, so the gate fails again from
   2026-12-19 UTC unless the owner renews it on purpose.
+
+### A132. Commerce Management Centre and CareFind store page: migration applied, code not committed (Medium, owner) — open
+
+**What (2026-12-18).**
+- CareHub Online Store becomes the Commerce Management Centre: Overview, Products, Orders, Payments, Storefront,
+  Activity, Settings.
+- Also: unified Add product, product and order drawers, a guided website setup and readiness checklist.
+- CareFind gets a store page, `/store/<business>`.
+- One new migration, `carehub_20270409_commerce_management.sql`. It contains read-only functions for payments,
+  ledger, order payment detail, reconciliation and activity, plus `website_public_link`. It adds no write path and no
+  table grants.
+- Details: [Commerce-Management-Centre.md](../docs/architecture/Commerce-Management-Centre.md).
+
+**Order of release (the lesson of A129).**
+1. **Done 2026-12-18, owner's go-ahead.** `_409` applied to production as version `20261218124144` (renumbered from
+   `_406` first: production already had `20270406`–`20270408`). The applied text's md5 matches the tested file. Checked
+   live (doc §10):
+   - the eight functions are `SECURITY DEFINER`, `STABLE` and have a pinned `search_path`; the index exists;
+   - anon can execute only `website_public_link`;
+   - a business owner's calls all return;
+   - a signed-in non-member gets `42501`, and a signed-out caller is refused.
+2. Owner go-ahead needed: merge `origin/main` (it has moved on, with CODE_AUDIT items up to A141, so this item takes
+   the next free number), then commit and push. A push deploys CareHub.
+3. Promote CareFind (A48).
+
+**Verified locally (2026-12-18).**
+- The migration on PGlite: 20/20 tests. They found and fixed a query named `found`, which clashed with PL/pgSQL's
+  `FOUND`. Production has since run it (step 1 above).
+- CareHub: 5,461 tests passed.
+- CareFind: 5,787 tests passed, 72 skipped (the real-PostgreSQL concurrency suites).
+- Lint: 0 errors in both apps. Both builds succeed.
+- No browser check yet.
+
+**Known limitations, recorded in the doc §9.**
+- Payouts cover the whole wallet.
+- `is_restricted` has no database guard (pre-existing).
+- The CareFind Shop list shows a signed-in member their own unpublished Active listings (pre-existing; ordering them
+  is refused).
+- The cancel confirmation is a dialog nested in a dialog.
+- The return read is widened to "Manage online orders" (deciding stays owner-only).
+
+**Close when:** the code is on `main` and CareFind is promoted. (The migration is applied and was checked live on
+2026-12-18.)
 
 ## 3. Open items recorded in other audits
 

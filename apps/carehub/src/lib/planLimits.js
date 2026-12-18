@@ -48,6 +48,14 @@ export function planLimitsFor(plan) {
   return PLAN_LIMITS[plan] || PLAN_LIMITS.basic
 }
 
+// Why one more product cannot be added on this plan, or null when it can. Shared by every "add product" door
+// (Inventory, Commerce) so the cap and its message are the same everywhere.
+export function productCapMessage(plan, productCount) {
+  const limit = planLimitsFor(plan)
+  if (limit.maxProducts === Infinity || productCount < limit.maxProducts) return null
+  return `Your ${PLAN_LABELS[plan] || 'Basic'} plan allows up to ${limit.maxProducts.toLocaleString()} products. Upgrade your plan in Settings to add more.`
+}
+
 export function planYearlyNairaFor(plan) {
   return PLAN_YEARLY_NAIRA[plan] ?? null
 }

@@ -342,7 +342,7 @@ describe('website editor', () => {
       saveDraft: vi.fn().mockRejectedValue(new Error('Supabase error (409): Someone else saved this website after you opened it. Reload to see their changes.')),
     })
     globalThis.__websiteRepo = repo
-    const host = await page()
+    const host = await page({}, '/dashboard/website?tab=design')
     await waitFor(() => byLabel(host, 'Headline'))
     await type(byLabel(host, 'Headline'), 'New headline')
     await click(byRole(host, 'button', 'Save changes'))

@@ -113,6 +113,11 @@ Managing the website needs the owner level or `canManageWebsite`. Enquiries cont
 
 ### CareFind side
 
+A seller's store page on CareFind (`/store/<business id>`) links the published website by its public addresses only
+(`/site/<slug>`, or a verified custom domain, through `website_public_link`): see
+[Commerce-Management-Centre.md](Commerce-Management-Centre.md) §6. The guided website setup, readiness checklist and
+the Commerce centre's Storefront section are described there too (2026-12-18, not yet deployed).
+
 `apps/carefind/src/modules/business-website/` serves the site:
 
 - `SiteShell` resolves the slug or host.

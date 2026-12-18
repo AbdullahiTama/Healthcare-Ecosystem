@@ -5,6 +5,7 @@ import {
   ArrowRight, Clipboard, Plus, Loader2, Trash2, RotateCcw, Pencil, GitMerge,
 } from 'lucide-react'
 import { productRepository } from './repositories'
+import { inventoryProductPayload, productFormProblem } from './productPayload'
 import { buildInventoryTemplateCsv } from './csvImport'
 import { downloadBlob } from '../business-directory/services/exportService'
 import { computeInventoryStats } from './inventoryStats'
@@ -16,9 +17,9 @@ import { parseOptionalPrice, priceSummary, retailPrice, wholesalePrice, referenc
 import CategoryField from './components/CategoryField'
 import InventorySearchBar from './components/InventorySearchBar'
 import InventorySummary from './components/InventorySummary'
-import { isLowStock, parseReorderLevel, reorderLevelOf } from '../../lib/reorderLevel'
+import { isLowStock, parseReorderLevel } from '../../lib/reorderLevel'
 import { useProductCategories } from './hooks/useProductCategories'
-import { SALE_TYPES, SALE_TYPE_LABELS, unitLabel, unitsForSaleType, isUnitValidForSaleType, saleUnitError } from '@care-ecosystem/shared-marketplace'
+import { SALE_TYPES, SALE_TYPE_LABELS, unitLabel, unitsForSaleType, isUnitValidForSaleType } from '@care-ecosystem/shared-marketplace'
 import { findAllDuplicateGroups, createDuplicateIndex, productIdentity } from '../../lib/productMatches'
 import { intentKey } from '../../lib/intentKey'
 import { findProductByBarcode } from '../../lib/barcodeScanner'
@@ -35,7 +36,7 @@ import { hasBarcodeConflict, describeForReview, describeRestore } from './mergeR
 import { runBulkUpdates, keptReasonText } from './bulkEdit'
 import { theme } from '../../styles/theme'
 import { Card, SectionHead, Modal, ConfirmDialog, Pill, Inp, Sel, Textarea, Toggle, GhostBtn, TealBtn, RedBtn, Loading, Empty, ErrorState, DataTable, useToast, Toast } from '../../components/ui'
-import { planLimitsFor, PLAN_LABELS } from '../../lib/planLimits'
+import { planLimitsFor, productCapMessage } from '../../lib/planLimits'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { markupPct, formatPct } from '../../lib/pricingMath'
 
@@ -186,41 +187,16 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
 
   async function saveProduct(data, isEdit) {
     try {
-      const category = data.cat || data.category || 'Medicines'
-      // Build clean productData — explicitly exclude 'cat' since Supabase only has 'category'
-      const { cat, stock, ...rest } = data
-      const productData = {
-        ...rest,
-        category,
-        price: parseFloat(data.price) || 0,
-        // Optional, like the retail price: null when not entered (lib/productPricing.js).
-        wholesale_price: Number(data.wholesale_price) > 0 ? Number(data.wholesale_price) : null,
-        cost_price: parseFloat(data.cost_price) || 0,
-        reorder_level: reorderLevelOf(data),
-        shelf_label: data.shelf_label || null,
-      }
-      // Someone who cannot see costs never sends one: they never had it to send back, so an edit would otherwise
-      // save their blank cost over the real one (CODE_AUDIT A25). A new product starts with no cost.
-      if (!canSeeCost) delete productData.cost_price
-      // An edit by someone without "Edit prices" sends no prices: the fields were read-only, and the database refuses
-      // a price change from them (carehub_20270224). Sending the prices the page loaded (possibly older than the
-      // product's current ones) would be refused, or before that put back an old price.
-      if (isEdit && !perms?.canEditPrice) {
-        delete productData.price
-        delete productData.wholesale_price
-        delete productData.cost_price
-      }
-      // Stock is only written when the caller sent it: ProductModal omits it on
-      // an edit that did not change it (see ProductModal.save).
-      if (category === 'Services') productData.stock = 999
-      else if (stock !== undefined) productData.stock = parseInt(stock) || 0
+      // One payload rule for every product form (productPayload.js): no cost from someone who cannot see costs, no
+      // prices on an edit by someone without "Edit prices", stock only when the form sent it.
+      const productData = inventoryProductPayload(data, { canSeeCost, canEditPrice: !!perms?.canEditPrice, isEdit })
 
       if (!isEdit) {
         if (!plan.allow('adding products')) return
-        // Enforce product cap for Basic (5,000)
-        const limit = planLimitsFor(brand?.plan)
-        if (limit.maxProducts !== Infinity && products.length >= limit.maxProducts) {
-          showToast(`Your ${PLAN_LABELS[brand?.plan] || 'Basic'} plan allows up to ${limit.maxProducts.toLocaleString()} products. Upgrade your plan in Settings to add more.`, { type: 'warning' })
+        // Enforce the plan's product cap (lib/planLimits.js, shared with Commerce's Add product)
+        const capMessage = productCapMessage(brand?.plan, products.length)
+        if (capMessage) {
+          showToast(capMessage, { type: 'warning' })
           return
         }
         // Potential duplicate: the same brand name, generic name and strength (lib/productMatches.js); only when the
@@ -1016,20 +992,12 @@ function ProductModal({ product, products = [], perms, onSave, onClose, showToas
   }
 
   const save = async () => {
-    // Retail and wholesale prices are both optional; a price that is entered must be a number, 0 or more.
-    if (!String(form.name || '').trim()) { showToast('Please enter the product name.', { type: 'warning' }); return }
-    if (Number.isNaN(parseOptionalPrice(form.price)) || Number.isNaN(parseOptionalPrice(form.wholesale_price))) {
-      showToast('Prices must be numbers, 0 or more. Leave a price blank if you do not sell at it.', { type: 'warning' })
-      return
-    }
-    const listedOnCareFind = form.list_on_carefind !== false
-    if (hasSaleFields && listedOnCareFind && form.price_unit && !isUnitValidForSaleType(form.price_unit, form.sale_type || 'retail')) {
-      showToast(saleUnitError(form.price_unit, form.sale_type || 'retail'), { type: 'error' })
-      return
-    }
+    // Retail and wholesale prices are both optional; a price that is entered must be a number, 0 or more
+    // (productFormProblem, shared with Commerce's Add product).
+    const problem = productFormProblem(form)
+    if (problem) { showToast(problem, { type: /not valid for/.test(problem) ? 'error' : 'warning' }); return }
     // The reorder level is the user's: 0 stays 0, blank is 1 (lib/reorderLevel.js).
     const reorderLevel = parseReorderLevel(form.reorder_level)
-    if (reorderLevel === null) { showToast('Enter the reorder level as a whole number, 0 or more, or leave it blank for 1.', { type: 'warning' }); return }
     setSaving(true)
     const { sale_type: _st, price_unit: _pu, min_purchase: _mp, show_price: _sp, expiry_date: _ed, ...restForm } = form
     const saleData = hasSaleFields

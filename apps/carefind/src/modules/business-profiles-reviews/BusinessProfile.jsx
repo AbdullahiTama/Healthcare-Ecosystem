@@ -22,6 +22,8 @@ import VerifiedBadge from '../../components/VerifiedBadge.jsx'
 import { idFromParam } from '../../lib/seo/slugs.js'
 import { businessPage } from '../../lib/seo/pages.js'
 import { useSeoPage, appSiteUrl } from '../../lib/seo/useSeo.js'
+import { shopRepository } from '../shop/shopRepository'
+import { storePath } from '../shop/storePath.js'
 
 function PatientAppointmentLookup({ bizId }) {
   const toast = useToast()
@@ -573,6 +575,8 @@ function BusinessProfile() {
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
   const [biz, setBiz] = useState(null)
   const [products, setProducts] = useState([])
+  // Whether the business sells on the CareFind Shop (its online store is approved): then the profile links its store.
+  const [sellsOnline, setSellsOnline] = useState(false)
   const [businessServices, setBusinessServices] = useState([])
   const [profileQuery, setProfileQuery] = useState('')
   const [reviews, setReviews] = useState([])
@@ -599,12 +603,19 @@ function BusinessProfile() {
     // a direct URL must not render as a live profile.
     if (!bizData || bizData.status !== 'active' || bizData.visible_on_carefind === false) {
       setBiz(null)
+      setSellsOnline(false)
       setProducts([])
       setBusinessServices([])
       setReviews([])
       setLoading(false)
       return
     }
+
+    // Not awaited: the store link is extra and must not hold up (or fail) the profile.
+    shopRepository.isStoreOpen(bizData.id).then(setSellsOnline).catch((err) => {
+      console.warn('[business-profile] could not check whether the business sells online', err)
+      setSellsOnline(false)
+    })
 
     const productData = await businessProfileRepository.getBusinessProducts(id)
 
@@ -755,6 +766,14 @@ function BusinessProfile() {
               Directions
             </a>
           )}
+          {sellsOnline && (
+            <Link
+              to={storePath(biz.id)}
+              style={{ textAlign: 'center', minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '11px 16px', background: theme.tealMist, color: theme.tealDeep, borderRadius: 12, textDecoration: 'none', fontSize: 13.5, fontWeight: 700, boxSizing: 'border-box' }}
+            >
+              Shop online
+            </Link>
+          )}
         </div>
       </SidebarSection>
     </StickySidebar>
@@ -839,6 +858,14 @@ function BusinessProfile() {
                 >
                   Directions
                 </a>
+              )}
+              {sellsOnline && (
+                <Link
+                  to={storePath(biz.id)}
+                  style={{ flex: 1, textAlign: 'center', minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '11px 16px', background: theme.tealMist, color: theme.tealDeep, borderRadius: 14, textDecoration: 'none', fontSize: 13.5, fontWeight: 700, boxSizing: 'border-box' }}
+                >
+                  Shop online
+                </Link>
               )}
             </div>
           </>
