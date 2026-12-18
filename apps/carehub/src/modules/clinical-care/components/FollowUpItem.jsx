@@ -25,13 +25,13 @@ export function ViewBadge({ view }) {
   )
 }
 
-// The four forms, as one piece both the Follow-ups tab and the patient record open. patient: fixes the patient of a
-// new follow-up (from a record).
+// The four forms, as one piece the Follow-ups tab, the patient record and the programme page open. patient: fixes the
+// patient of a new follow-up (from a record). modal.preset: the fields a new follow-up starts with (a programme's link).
 export function FollowUpModals({ modal, brand, today, followUps, patients, consultations, treatments = null, patient = null, onClose, onDone }) {
   const fu = modal?.followUp || null
   return (
     <>
-      <ScheduleFollowUpModal show={modal?.kind === 'schedule'} businessId={brand?.id} patient={patient || (fu ? fu.client : null)} previous={fu}
+      <ScheduleFollowUpModal show={modal?.kind === 'schedule'} businessId={brand?.id} patient={patient || (fu ? fu.client : null)} previous={fu} preset={modal?.preset || null}
         today={today} followUps={followUps} patients={patients} consultations={consultations} treatments={treatments} onClose={onClose}
         onSaved={(row) => onDone(row?.replayed ? 'That follow-up was already scheduled.' : 'Follow-up scheduled for ' + formatDueDate(row) + '.')} />
       <OutcomeModal followUp={modal?.kind === 'outcome' ? fu : null} today={today} followUps={followUps} onClose={onClose}

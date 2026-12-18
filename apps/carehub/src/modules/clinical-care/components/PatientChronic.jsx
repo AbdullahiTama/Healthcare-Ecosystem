@@ -4,12 +4,15 @@ import { AlertTriangle, CalendarClock, CheckCircle2, ChevronDown, ChevronUp, Hea
 import { theme } from '../../../styles/theme'
 import { Loading, Empty, ErrorState, TealBtn, GhostBtn } from '../../../components/ui'
 import { ageInYears, flattenSessions, formatReading } from '../services/vitals'
-import { formatDay } from '../services/treatments'
-import { ENTRY_LABEL } from '../services/medications'
+import { formatDay, formatSlot, programmeSummary } from '../services/treatments'
+import { ENTRY_LABEL, medicationLine } from '../services/medications'
+import { dueLabel, viewOf } from '../services/followUps'
 import {
-  CONTROL_LABEL, STATUS_LABEL, changeText, conditionName, conditionTrends, intervalLabel, reviewState, sortReviews, splitConditions, targetsText,
+  CONTROL_LABEL, STATUS_LABEL, changeText, conditionName, conditionTrends, intervalLabel, linkedRecords, reviewState, sortReviews, splitConditions, targetsText,
 } from '../services/chronic'
 import TrendChart from './TrendChart'
+import { ViewBadge } from './FollowUpItem'
+import { ProgrammeBadge } from './TreatmentParts'
 import { ConditionModal, PlanModal, ReviewModal, ReviewNoteModal, StatusModal } from './ChronicForms'
 
 const { navy, gray500, gray600, border } = theme
@@ -30,13 +33,17 @@ const text = (label, value) => (value ? <div style={{ fontSize: 12.5, color: nav
 // A patient's chronic conditions (item 8): each with its baseline, plan, trends against its targets, reviews and the
 // history of its plan. Used by the Chronic Disease Management tab and, in place, by the patient record.
 // focus: a condition id to open (from the reviews-due list). onChanged: after a condition is added (it is added to
-// the profile's medical conditions, which the patient record shows). Docs: Pharmacy-Clinical-Care.md §11.
-export default function PatientChronic({ brand, client, today, chronic, vitals, medications, focus = '', showToast = () => {}, onChanged = () => {} }) {
+// the profile's medical conditions, which the patient record shows). followUps and treatments: the repositories whose
+// records each condition lists as linked (optional). linksKey: changed by the record when a follow-up is saved
+// elsewhere on it, to reload those links. Docs: Pharmacy-Clinical-Care.md §11.
+export default function PatientChronic({ brand, client, today, chronic, vitals, medications, followUps = null, treatments = null, linksKey = 0, focus = '', showToast = () => {}, onChanged = () => {} }) {
   const navigate = useNavigate()
   const [state, setState] = useState('loading')
   const [conditions, setConditions] = useState([])
   const [readings, setReadings] = useState({ state: 'loading', list: [], sessions: {} })
-  const [entries, setEntries] = useState([])
+  // The patient's medicines, medication records, follow-ups and programmes: the review form's links, and what each
+  // condition lists as linked. A failure leaves the conditions usable and says what is missing.
+  const [links, setLinks] = useState({ state: 'loading', medications: [], entries: [], followUps: [], programmes: [] })
   const [open, setOpen] = useState(focus || null)
   const [modal, setModal] = useState(null)
   const toast = useRef(showToast)
@@ -67,14 +74,29 @@ export default function PatientChronic({ brand, client, today, chronic, vitals, 
     }
   }, [client.id, brand?.id, vitals])
   useEffect(() => { loadReadings() }, [loadReadings])
-  useEffect(() => {
-    let live = true
-    if (!medications) return undefined
-    medications.listForPatient(client.id, brand.id)
-      .then((r) => { if (live) setEntries((r?.entries || []).slice().sort((a, b) => String(b.entry_date).localeCompare(String(a.entry_date)))) })
-      .catch((e) => console.warn('Clinical Care: medication records failed to load:', e?.message))
-    return () => { live = false }
-  }, [client.id, brand?.id, medications])
+  const loadLinks = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setLinks((l) => ({ ...l, state: 'loading' }))
+    try {
+      const [meds, fus, progs] = await Promise.all([
+        medications ? medications.listForPatient(client.id, brand.id) : null,
+        followUps ? followUps.listForPatient(client.id, brand.id) : null,
+        treatments ? treatments.listForPatient(client.id, brand.id) : null,
+      ])
+      setLinks({
+        state: 'ready',
+        medications: meds?.medications || [],
+        entries: (meds?.entries || []).slice().sort((a, b) => String(b.entry_date).localeCompare(String(a.entry_date))),
+        followUps: fus || [],
+        programmes: progs || [],
+      })
+    } catch (e) {
+      console.warn('Clinical Care: records linked to the chronic conditions failed to load:', e?.message)
+      setLinks((l) => (quiet ? l : { ...l, state: 'error' }))
+    }
+  }, [client.id, brand?.id, medications, followUps, treatments])
+  useEffect(() => { loadLinks() }, [loadLinks])
+  useEffect(() => { if (linksKey) loadLinks({ quiet: true }) }, [linksKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const entries = links.entries
 
   function done(message, withReadings = false) {
     setModal(null)
@@ -97,6 +119,71 @@ export default function PatientChronic({ brand, client, today, chronic, vitals, 
     if (s === 'due') return tag(CalendarClock, 'Review due ' + formatDay(c.next_review_date), theme.warningBg, theme.warning)
     if (s === 'later') return <span style={small}>Next review {formatDay(c.next_review_date)}</span>
     return null
+  }
+
+  // What the condition's page lists as linked to it (services/chronic linkedRecords says how they are found).
+  const linked = (c, name) => {
+    if (links.state === 'loading') return <Loading text='Loading linked records...' />
+    if (links.state === 'error') return <ErrorState message='The medicines, follow-ups and programmes could not be loaded.' onRetry={() => loadLinks()} />
+    const r = linkedRecords(c, links, today)
+    const none = (what) => <div style={small}>None {what}.</div>
+    const go = (path) => navigate(`/dashboard/consultation/${path}`)
+    return (
+      <>
+        <div style={{ ...small, marginBottom: 2 }}>Found by the condition written on them (a medicine&apos;s indication, a follow-up&apos;s condition or reason, a programme&apos;s condition or name) and by the medication records linked in its reviews.</div>
+        <h4 style={h4}>Medicines ({r.medications.length})</h4>
+        {r.medications.length === 0 ? none(`has ${name} as its indication`) : (
+          <ul aria-label={`Medicines for ${name}`} style={{ ...list, gap: 4 }}>
+            {r.medications.map((m) => (
+              <li key={m.id} style={{ fontSize: 12.5, color: navy }}>
+                <strong>{medicationLine(m)}</strong>
+                <span style={{ color: gray600 }}>{[m.status === 'active' ? ' · current' : ' · stopped' + (m.stop_date ? ' ' + formatDay(m.stop_date) : ''), m.indication && 'for ' + m.indication].filter(Boolean).join(' · ')}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {medications && <div style={{ marginTop: 6 }}><GhostBtn onClick={() => go(`medications?patient=${client.id}`)} aria-label={`Open the medications of ${client.full_name}`}>Medications</GhostBtn></div>}
+
+        {followUps && (
+          <>
+            <h4 style={h4}>Follow-ups ({r.followUps.length})</h4>
+            {r.followUps.length === 0 ? none(`is for ${name}`) : (
+              <ul aria-label={`Follow-ups for ${name}, open first`} style={{ ...list, gap: 6 }}>
+                {r.followUps.map((f) => (
+                  <li key={f.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5, color: navy }}>
+                    <ViewBadge view={viewOf(f, today)} />
+                    <strong>{dueLabel(f, today)}</strong>
+                    <span>{f.reason}{f.condition ? <span style={{ color: gray600 }}> · {f.condition}</span> : null}</span>
+                    {f.outcome && <span style={{ color: gray600 }}>· {f.outcome}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+
+        {treatments && (
+          <>
+            <h4 style={h4}>Treatment programmes ({r.programmes.length})</h4>
+            {r.programmes.length === 0 ? none(`is for ${name}`) : (
+              <ul aria-label={`Treatment programmes for ${name}`} style={{ ...list, gap: 6 }}>
+                {r.programmes.map((p) => {
+                  const sum = programmeSummary(p, today)
+                  return (
+                    <li key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5, color: navy }}>
+                      <strong>{p.title}</strong>
+                      <ProgrammeBadge status={p.status} />
+                      <span style={{ color: gray600 }}>{sum.total === null ? `${sum.completed} session${sum.completed === 1 ? '' : 's'} done, ongoing` : `${sum.completed} of ${sum.total} sessions done`}{p.status === 'active' && sum.next ? ' · next ' + formatSlot(sum.next) : ''}</span>
+                      <GhostBtn onClick={() => go(`treatments?programme=${p.id}`)} aria-label={`Open the programme ${p.title}`}>Open</GhostBtn>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </>
+        )}
+      </>
+    )
   }
 
   const item = (c) => {
@@ -205,6 +292,8 @@ export default function PatientChronic({ brand, client, today, chronic, vitals, 
                 </li>
               ))}
             </ul>
+
+            <section aria-label={`Records linked to ${name}`}>{linked(c, name)}</section>
 
             <h4 style={h4}>History of the plan</h4>
             <ol aria-label={`History of ${name}`} style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: navy }}>

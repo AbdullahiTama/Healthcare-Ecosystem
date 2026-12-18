@@ -6,7 +6,8 @@ import { Card, Loading, Empty, ErrorState, TealBtn, GhostBtn } from '../../compo
 import { todayDate } from '../../lib/utils'
 import {
   chronicRepository as defaultChronic, vitalsRepository as defaultVitals, medicationRepository as defaultMedications,
-  patientRepository as defaultPatients, embeddedPatientNo as patientNo,
+  patientRepository as defaultPatients, followUpRepository as defaultFollowUps, treatmentRepository as defaultTreatments,
+  embeddedPatientNo as patientNo,
 } from './repositories'
 import { CONTROL_LABEL, addDays, conditionName, dueList, reviewState } from './services/chronic'
 import { formatDay } from './services/treatments'
@@ -22,7 +23,7 @@ const SOON = 14 // days ahead the reviews-due list looks
 // and trends. The tab opens on the reviews overdue or due in the next two weeks, across patients.
 // `?patient=<id>` opens a patient's chronic care page (`&condition=<id>` opens that condition).
 // Docs: docs/architecture/Pharmacy-Clinical-Care.md §11.
-export default function Chronic({ brand, showToast = () => {}, chronic = defaultChronic, vitals = defaultVitals, medications = defaultMedications, patients = defaultPatients }) {
+export default function Chronic({ brand, showToast = () => {}, chronic = defaultChronic, vitals = defaultVitals, medications = defaultMedications, patients = defaultPatients, followUps = defaultFollowUps, treatments = defaultTreatments }) {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const today = todayDate()
@@ -72,7 +73,7 @@ export default function Chronic({ brand, showToast = () => {}, chronic = default
         {patient.state === 'error' && <ErrorState message='The patient could not be loaded. Check your connection and try again.' onRetry={() => setAttempt((n) => n + 1)} />}
         {patient.state === 'missing' && <Empty title='Patient not found' description='They may belong to another business, or have been merged into another record.' />}
         {patient.state === 'ready' && (
-          <PatientChronic brand={brand} client={c} today={today} chronic={chronic} vitals={vitals} medications={medications}
+          <PatientChronic brand={brand} client={c} today={today} chronic={chronic} vitals={vitals} medications={medications} followUps={followUps} treatments={treatments}
             focus={params.get('condition') || ''} showToast={showToast} />
         )}
       </Card>

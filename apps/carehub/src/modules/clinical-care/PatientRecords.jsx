@@ -60,6 +60,8 @@ function PatientRecord({ brand, clientId, consultationId, repository, patients, 
   const [editing, setEditing] = useState(false)
   const [assigning, setAssigning] = useState(false)
   const [reporting, setReporting] = useState(false)
+  // Counts follow-ups saved from a programme's page, so the Follow-ups card and the chronic care links reload.
+  const [followUpsSaved, setFollowUpsSaved] = useState(0)
 
   const load = useCallback(async () => {
     setState('loading')
@@ -188,7 +190,8 @@ function PatientRecord({ brand, clientId, consultationId, repository, patients, 
 
       <Card style={{ padding: 18 }}>
         <h2 style={{ ...h2, marginBottom: 10 }}>Chronic care</h2>
-        <PatientChronic brand={brand} client={client} today={todayDate()} chronic={chronic} vitals={vitals} medications={medications} showToast={showToast}
+        <PatientChronic brand={brand} client={client} today={todayDate()} chronic={chronic} vitals={vitals} medications={medications} followUps={followUps} treatments={treatments}
+          linksKey={followUpsSaved} showToast={showToast}
           onChanged={() => patients.getProfile(clientId).then(setProfile).catch((e) => console.warn('Clinical Care: profile failed to refresh:', e?.message))} />
       </Card>
       <Card style={{ padding: 18 }}>
@@ -196,8 +199,9 @@ function PatientRecord({ brand, clientId, consultationId, repository, patients, 
         <PatientMedications brand={brand} client={client} today={todayDate()} medications={medications} consultations={repository} treatments={treatments} showToast={showToast} />
       </Card>
       <VitalsCard brand={brand} client={client} vitals={vitals} />
-      <TreatmentsCard brand={brand} client={client} treatments={treatments} patients={patients} consultations={repository} staffId={staffId} showToast={showToast} />
-      <FollowUpsCard brand={brand} client={client} followUps={followUps} patients={patients} consultations={repository} treatments={treatments} showToast={showToast} />
+      <TreatmentsCard brand={brand} client={client} treatments={treatments} patients={patients} consultations={repository} followUps={followUps} staffId={staffId} showToast={showToast}
+        onFollowUpsChanged={() => setFollowUpsSaved((n) => n + 1)} />
+      <FollowUpsCard brand={brand} client={client} followUps={followUps} patients={patients} consultations={repository} treatments={treatments} showToast={showToast} refreshKey={followUpsSaved} />
 
       <Card style={{ padding: 18 }}>
         <h2 style={{ ...h2, marginBottom: 10 }}>Clinical history</h2>
