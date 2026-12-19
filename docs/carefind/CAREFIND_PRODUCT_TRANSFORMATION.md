@@ -59,7 +59,7 @@ Traced through the code to the database. "Live" means checked against production
 | J11 | Booking | Every CareFind booking failed since ~2026-08-27; DB fix live 2026-12-15, app fix waits on A48 | High | Open (A119, A48) |
 | J12 | After booking | **No patient screen listed their appointments**, so a patient could not check status, cancel or reschedule | High | **Partly fixed** (§10.5): `/appointments`; reschedule open (A149) |
 | J13 | Contact a facility | Facility profile deliberately removed Call and WhatsApp (an earlier decision); the phone is plain text | Medium | Phase 3 decision (§10, A150) |
-| J14 | Stock | `products.updated_at` moves only when stock crosses zero, so there is no "last stock update" | Medium | Phase 3 (A147) |
+| J14 | Stock | `products.updated_at` moves only when stock crosses zero, so there was no "last stock update": only 1,813 of 9,907 in-stock public products had a stock figure touched in the last week | Medium | **Fixed** (§10.7): database live 2026-12-19, screens with A48 |
 | J15 | QA accounts | `sql/qa_seed_carehub.sql` created production logins whose shared password is committed in the repo | High (security) | Owner action (A151) |
 | J16 | `/search` default | Bare `/search` opened the **Shop** storefront, not discovery; Shop and Products are two medicine tabs | Low | **Fixed** (§10.6): opens Products; naming still open |
 | J17 | Duplication | Three copies of the Nigerian states list (Search now shares `lib/ngStates.js`; AddressForm and AgentRegistration remain) | Low | Partly fixed |
@@ -179,6 +179,32 @@ A patient can now see their bookings after making them (J12, A149).
   lookup still finds them); patient reschedule (needs a server action that moves the slot atomically); provider
   confirmation notifications.
 
+### 10.7 Stock freshness (Phase 3, slice 1) — database applied 2026-12-19; screens live with A48
+
+Before: "In stock" meant "the last stock figure was above zero", however old. Live 2026-12-19: of 9,907 public products
+showing stock, 1,813 had been touched by a stock process in the last 7 days, 3,434 in 8–30 days, 2,456 longer ago and
+2,204 never.
+
+- **Data** (`supabase/migrations/carefind_20270319_stock_freshness.sql`, applied 2026-12-19): no new data entry. The
+  date comes from CareHub's existing stock records: `stock_movements` (sales, receipts, counts, edits, restocks,
+  returns, opening figures) and `stock_validation_items` (stock checks, including those that changed nothing). Product
+  deletion, merge/unmerge and operating-model switches are excluded as bookkeeping. Kept by triggers that can never
+  block the stock write that fires them; backfilled from history; read by the public only as
+  `carefind_products.stock_checked_at` (the table itself is closed). The PGlite test caught a trigger bug before release
+  (a stock check would have failed reading a column its table lacks).
+- **One rule** (`lib/stockAvailability.js`, `components/StockAvailability.jsx`): confirmed within 7 days → **In stock**
+  or **Low stock** (the seller's own reorder level) with "Updated 2 days ago"; older → **Last recorded in stock** with
+  "Updated 3 weeks ago · confirm with the seller"; never → **Stock not confirmed**; zero → **Out of stock**. Colour only
+  with words. Shown on product cards (medicine search and shop), the shop item page, a medicine's "where to buy" list and
+  the facility page (replacing raw "Stock: 12"). The shop still lets a buyer try an unconfirmed item; only "out" blocks
+  the cart.
+- **Ranking**: on a medicine's page, sellers with recently confirmed stock come first, then the rest by distance and
+  price; out of stock stays last.
+- **Search engines**: structured data claimed `InStock` for every priced offer. Now `InStock` only when confirmed,
+  `OutOfStock` at zero, and no availability claim otherwise.
+- **Not done**: the "In stock only" filter still means "figure above zero"; search ranking (`search_carefind_products`)
+  does not yet weigh freshness; sellers are not yet prompted in CareHub to confirm stale listings.
+
 ### 10.6 Five destinations everywhere (Phase 2, slice 2) — done, tested, checked in a browser; live with A48
 
 - Phone bottom bar: **Home** (`/`), **Discover** (`/search`, with the cart count), **Appointments**, **Community**
@@ -243,7 +269,7 @@ Not yet audited: colour contrast across the app, screen-reader pass on discovery
 | 0 | Done: baseline, research appendix, this document | — |
 | 1 | **A48 release** (owner, Vercel); decide A146; rotate or disable QA logins (A151); business verification ladder, data model first | Owner |
 | 2 | Done: five destinations (§10.6), `/search` opens Products. Next: one name for the medicine marketplace; design-system card, chip and empty-state components extracted from this slice | A48 |
-| 3 | Server facility search with distance (A148); stock freshness (A147); facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
+| 3 | Done: stock freshness (§10.7). Next: server facility search with distance (A148); freshness in search ranking and a CareHub prompt to confirm stale listings; facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
 | 4 | Done: Appointments screen with cancel (§10.5). Next: patient reschedule (server action); provider confirmation notifications; rate-limit the phone lookup (A153) | A119 live |
 | 5 | Health content governance; reporting from every post; professional profile ↔ verified credentials | — |
 | 6 | Contrast and screen-reader audit; slow-network tests; end-to-end patient journeys in CI | — |
@@ -251,7 +277,7 @@ Not yet audited: colour contrast across the app, screen-reader pass on discovery
 ## 16. Acceptance criteria
 
 A slice is complete only when interface, query, database, permissions, error/empty/loading states, responsive layout and
-tests work together, **and it is live** (A48). Slices 10.1–10.3, 10.5 and 10.6 meet everything except "live". For every later slice:
+tests work together, **and it is live** (A48). Slices 10.1–10.3 and 10.5–10.7 meet everything except "live". For every later slice:
 no claim without data behind it; no placeholder actions; every failure shown as a failure; every listing state dated.
 
 ## 17. Success metrics
@@ -263,7 +289,7 @@ Kept separate: **contact attempts** (call, WhatsApp, directions taps: `contactLe
 | Search success rate | Searches followed by a profile view or contact within the session | `search_logs` + contact leads |
 | Zero-result rate | `found = false` / all searches, by tab and type | `search_logs` (exists) |
 | Facility search failure rate | Error states shown / facility searches | client log (to add) |
-| Stock freshness | Share of public products confirmed in the last 7 days | needs A147 |
+| Stock freshness | Share of public products confirmed in the last 7 days | `carefind_products.stock_checked_at` (1,813 of 9,907 in stock, 2026-12-19) |
 | Listing completeness | Facilities with coordinates, hours, phone, services | `businesses` (7 of 30 located today) |
 | Booking request → confirmation | Confirmed / requested, and median time to confirm | `appointments` |
 | Payment failure rate | Failed / started payments | payments tables |

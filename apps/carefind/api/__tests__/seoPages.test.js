@@ -39,7 +39,7 @@ const LISTING = { id: 'l1', name: 'Paracetamol 500mg', generic_name: 'Paracetamo
 let calls, hasUpdatedAt, hasCredits, hasSeo, hasHeroAlt
 const COLUMNS = Object.fromEntries(Object.entries({
   businesses: 'id,name,address,city,state,business_type,whatsapp,phone,website,hours,maps_link,cover_url,logo_url,description,status,visible_on_carefind,latitude,longitude,lat,lng,show_prices,created_at',
-  carefind_products: 'id,business_id,owner_id,name,generic_name,category,emoji,image_url,description,whatsapp,sale_type,price_unit,min_purchase,seller_location,latitude,longitude,stock,list_on_carefind,created_at,rx_status,rx_restricted,price,show_price',
+  carefind_products: 'id,business_id,owner_id,name,generic_name,category,emoji,image_url,description,whatsapp,sale_type,price_unit,min_purchase,seller_location,latitude,longitude,stock,list_on_carefind,created_at,rx_status,rx_restricted,price,show_price,updated_at,reorder_level,stock_checked_at',
   profiles: 'id,display_name,created_at,is_verified,verification_label,full_name,cover_url,location,website,specialty,avatar_url,bio',
   news: 'id,headline,subtitle,body,hero_image_url,author_id,status,created_at,published_at,posting_as_business_id',
   posts: 'id,content,post_type,image_url,image_urls,subscriber_only,is_premium,repost_of,user_id,created_at',

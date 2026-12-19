@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ChevronLeft, ChevronRight, Package, ShoppingBag, Heart, Star, ShieldCheck, Truck, RotateCcw, Send, Trash2, MessageCircle, Bell, Minus, Plus, Phone } from 'lucide-react'
 import { theme } from '../../styles/theme'
+import StockAvailability from '../../components/StockAvailability.jsx'
 import { Card, Pill, Empty, Toast, useToast } from '../../components/ui'
 import { createShopRepository } from './shopRepository'
 import { useCart } from './CartProvider'
@@ -270,7 +271,8 @@ export default function ProductDetail() {
         {product.prescription_required && <div style={{ fontSize: 12, color: theme.warning, fontWeight: 700, marginBottom: 6 }}>⚠️ Prescription required</div>}
         {product.warnings && <div style={{ fontSize: 12, color: theme.textMid, marginBottom: 6, borderLeft: `3px solid ${theme.warning}`, paddingLeft: 8 }}><b>Warnings:</b> {product.warnings}</div>}
         {product.restrictions && <div style={{ fontSize: 12, color: theme.danger, marginBottom: 6 }}><b>Restrictions:</b> {product.restrictions}</div>}
-        {p.stock != null && <div style={{ fontSize: 12, color: p.stock>5 ? theme.success : theme.warning, fontWeight:600, marginBottom: 12 }}>{p.stock > 0 ? `${p.stock} in stock` : 'Out of stock'} {p.stock>0 && p.stock<=5 && '· Low stock'}</div>}
+        {/* One availability rule with its date (lib/stockAvailability.js, A147), not a raw count of unknown age. */}
+        {p.stock != null && <div style={{ marginBottom: 12 }}><StockAvailability product={p} /></div>}
 
         {priced ? (<>
         <div style={{ display:'flex', gap:10, alignItems:'center', marginBottom: 12 }}>

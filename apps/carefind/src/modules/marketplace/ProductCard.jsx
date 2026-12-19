@@ -5,14 +5,9 @@ import { theme } from '../../styles/theme'
 import { Avatar, Pill } from '../../components/ui'
 import { whatsappLink, telLink, distanceLabel, shopPriceKobo } from '../utils/marketplace.js'
 import { sellerContact, sellerPhone, sellerName } from '../utils/sellerLookup.js'
-import { stockStatus, sellerLine } from './productCardModel.js'
-
-// Text/background pairs chosen for AA contrast at 11px (the theme's success/warning tints are too light for small text).
-const STOCK_BADGE = {
-  in: { label: 'In stock', color: '#166534', background: '#dcfce7' },
-  low: { label: 'Low stock', color: theme.amberText, background: '#fef3c7' },
-  out: { label: 'Out of stock', color: '#374151', background: '#e5e7eb' },
-}
+import { sellerLine } from './productCardModel.js'
+import { stockAvailability } from '../../lib/stockAvailability.js'
+import { STOCK_TONES } from '../../components/StockAvailability.jsx'
 
 function ProductCard({ row, onAddToCart, onToggleWishlist, wished, rating, userCoords, variant = 'shop' }) {
   const p = row.products || row
@@ -29,8 +24,9 @@ function ProductCard({ row, onAddToCart, onToggleWishlist, wished, rating, userC
   // The contacts of a shop item are on its product (from carefind_products) and its seller (businesses).
   const contactRow = isEcommerce ? { ...p, businesses: row.businesses } : row
 
-  const stock = isEcommerce ? stockStatus(p) : null
-  const outOfStock = stock === 'out'
+  // One availability rule everywhere (lib/stockAvailability.js, A147): the label over the image, its date in the body.
+  const availability = stockAvailability(p)
+  const outOfStock = availability?.key === 'out'
   const seller = row.businesses
   // A row only reaches the shop if its vendor passed ecommerce approval, so the badge is truthful whenever we can name
   // the seller; with the business hidden by RLS we show a neutral name and no badge.
@@ -135,6 +131,10 @@ function ProductCard({ row, onAddToCart, onToggleWishlist, wished, rating, userC
               </div>
             )}
 
+            {availability?.detail && (
+              <div style={{ fontSize: 11.5, color: theme.textMid }}>{availability.detail}</div>
+            )}
+
             {/* Price */}
             <div style={{ marginTop: 'auto', paddingTop: 4 }}>
               {isAskForPrice ? (
@@ -224,15 +224,16 @@ function ProductCard({ row, onAddToCart, onToggleWishlist, wished, rating, userC
       </Link>
 
       {/* Stock badge — over the image, top-left */}
-      {stock && (
+      {availability && (
         <span
+          data-stock={availability.key}
           style={{
-            position: 'absolute', top: inset, left: inset,
+            position: 'absolute', top: inset, left: inset, maxWidth: `calc(100% - ${inset * 2 + 44}px)`,
             padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700, lineHeight: 1.3,
-            color: STOCK_BADGE[stock].color, background: STOCK_BADGE[stock].background,
+            color: STOCK_TONES[availability.tone].color, background: STOCK_TONES[availability.tone].background,
           }}
         >
-          {STOCK_BADGE[stock].label}
+          {availability.label}
         </span>
       )}
 

@@ -10,6 +10,7 @@ import { SITE_NAME, COUNTRY, CURRENCY, absolute } from './site.js'
 import { businessPath, professionalPath, newsPath, postPath, medicinePath, medicineName } from './slugs.js'
 import { canShowPrice, isRxRestricted } from '../priceVisibility.js'
 import { coordsFrom } from '../geo.js'
+import { stockAvailability } from '../stockAvailability.js'
 import { plainTextFromContent, titleFromContent, truncate } from '../openGraph.js'
 import { articleAuthors, bylineText } from '../newsAuthors.js'
 import { newsSeo, cleanSeoText } from './newsSeo.js'
@@ -122,7 +123,7 @@ export function businessPage(siteUrl, biz, { products = [], services = [], revie
     ...(rating != null ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: rating, reviewCount: reviews.length, bestRating: 5, worstRating: 1 } } : {}),
     ...(pricedOffers.length ? {
       hasOfferCatalog: { '@type': 'OfferCatalog', name: `Medicines and products at ${biz.name}`, itemListElement: pricedOffers.map((p) => ({
-        '@type': 'Offer', price: Number(p.price), priceCurrency: CURRENCY, availability: 'https://schema.org/InStock',
+        '@type': 'Offer', price: Number(p.price), priceCurrency: CURRENCY, ...offerAvailability(p),
         itemOffered: { '@type': 'Product', name: p.name, url: absolute(siteUrl, medicinePath(p.name)) },
       })) },
     } : {}),
@@ -134,6 +135,15 @@ export function businessPage(siteUrl, biz, { products = [], services = [], revie
     h1: biz.name, intro: `${type.label}${where ? ` in ${where}` : ''}`, facts, sections, breadcrumbs: crumbs,
     jsonLd: [org, breadcrumbLd(siteUrl, crumbs)],
   }
+}
+
+// schema.org availability from the one stock rule (lib/stockAvailability.js, A147): InStock only for a figure confirmed
+// recently, OutOfStock for none; an older or never-confirmed figure makes no claim (the property is optional).
+export function offerAvailability(p, now = new Date()) {
+  const key = stockAvailability(p, now)?.key
+  if (key === 'in' || key === 'low') return { availability: 'https://schema.org/InStock' }
+  if (key === 'out') return { availability: 'https://schema.org/OutOfStock' }
+  return {}
 }
 
 // ── Medicine: who has it, where, at what price ───────────────────────────────────────────────────────────────────
@@ -182,7 +192,7 @@ export function medicinePage(siteUrl, name, { listings = [], related = [] } = {}
 
   const url = absolute(siteUrl, path)
   const offerLd = priced.slice(0, 20).map((r) => ({
-    '@type': 'Offer', price: Number(r.price), priceCurrency: CURRENCY, availability: 'https://schema.org/InStock',
+    '@type': 'Offer', price: Number(r.price), priceCurrency: CURRENCY, ...offerAvailability(r),
     ...(r.businesses ? { seller: { '@type': businessType(r.businesses.business_type).schema, name: r.businesses.name, url: absolute(siteUrl, businessPath({ ...r.businesses, id: r.business_id })) } } : {}),
   }))
   const image = rows.map((r) => httpUrl(r.image_url)).find(Boolean) || null

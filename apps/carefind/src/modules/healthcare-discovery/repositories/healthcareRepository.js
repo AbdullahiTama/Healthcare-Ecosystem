@@ -4,7 +4,7 @@ import { productCoords } from '../../utils/marketplace.js'
 import { filterSafe, facilityTypeValues } from '../facilityTypes.js'
 
 const PRODUCT_SEARCH_LIMIT = 100
-const PRODUCT_SEARCH_COLUMNS = 'id, name, emoji, price, show_price, rx_restricted, stock, category, generic_name, whatsapp, image_url, sale_type, price_unit, min_purchase, seller_location, latitude, longitude, business_id, owner_id, list_on_carefind, created_at, businesses(name, city, state, whatsapp, phone, latitude, longitude, lat, lng, show_prices)'
+const PRODUCT_SEARCH_COLUMNS = 'id, name, emoji, price, show_price, rx_restricted, stock, reorder_level, stock_checked_at, category, generic_name, whatsapp, image_url, sale_type, price_unit, min_purchase, seller_location, latitude, longitude, business_id, owner_id, list_on_carefind, created_at, businesses(name, city, state, whatsapp, phone, latitude, longitude, lat, lng, show_prices)'
 // PostgREST / Postgres: the function does not exist (migration not applied yet).
 const MISSING_FUNCTION_CODES = ['PGRST202', '42883']
 
@@ -15,7 +15,7 @@ export function createHealthcareRepository({ client = supabase } = {}) {
     async searchProductsByName(decodedName) {
       const { data, error } = await client
         .from('carefind_products')
-        .select('id, name, generic_name, price, show_price, rx_restricted, stock, emoji, image_url, description, whatsapp, sale_type, price_unit, min_purchase, seller_location, latitude, longitude, owner_id, business_id, businesses(id, name, city, state, whatsapp, visible_on_carefind, latitude, longitude, lat, lng, phone, show_prices)')
+        .select('id, name, generic_name, price, show_price, rx_restricted, stock, reorder_level, stock_checked_at, emoji, image_url, description, whatsapp, sale_type, price_unit, min_purchase, seller_location, latitude, longitude, owner_id, business_id, businesses(id, name, city, state, whatsapp, visible_on_carefind, latitude, longitude, lat, lng, phone, show_prices)')
         .ilike('name', `%${decodedName}%`)
         .eq('list_on_carefind', true)
       if (error) throw error

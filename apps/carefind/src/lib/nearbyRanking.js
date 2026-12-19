@@ -63,15 +63,19 @@ export function rankProducts(rows, { query = '', userCoords = null, pick }) {
 
 // "Where to buy" on a medicine's page: every row is the same medicine, so there is no relevance to weigh. In stock
 // first, then the nearest seller, then the lowest price (a price not shown comes last). Without the user's location:
-// in stock, then cheapest, as before. `pick(row)` gives { stock, coords, price }.
+// in stock, then cheapest, as before. `pick(row)` gives { stock, coords, price, confirmed }.
+// `confirmed` (lib/stockAvailability.js, A147): among sellers with stock, a figure confirmed in the last week comes
+// before an older or never-confirmed one, so the first seller listed is the one most likely to have it. Leave it
+// undefined to rank as before.
 export function rankSellers(rows, { userCoords = null, pick }) {
   const keyed = (rows || []).map((row, index) => {
     const f = pick(row) || {}
     const distance = distanceBetween(userCoords, f.coords)
     const price = f.price == null || !Number.isFinite(Number(f.price)) ? Infinity : Number(f.price)
-    return { row, unavailable: f.stock != null && Number(f.stock) <= 0 ? 1 : 0, distance: distance == null ? Infinity : distance, price, index }
+    const unavailable = f.stock != null && Number(f.stock) <= 0 ? 1 : 0
+    return { row, unavailable, unconfirmed: !unavailable && f.confirmed === false ? 1 : 0, distance: distance == null ? Infinity : distance, price, index }
   })
   const cmp = (a, b) => (a === b ? 0 : a < b ? -1 : 1)
-  keyed.sort((a, b) => (a.unavailable - b.unavailable) || cmp(a.distance, b.distance) || cmp(a.price, b.price) || (a.index - b.index))
+  keyed.sort((a, b) => (a.unavailable - b.unavailable) || (a.unconfirmed - b.unconfirmed) || cmp(a.distance, b.distance) || cmp(a.price, b.price) || (a.index - b.index))
   return keyed.map((k) => k.row)
 }

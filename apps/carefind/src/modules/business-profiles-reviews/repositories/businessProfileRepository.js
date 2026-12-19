@@ -15,7 +15,7 @@ export function createBusinessProfileRepository({ client = supabase } = {}) {
     async getBusinessProducts(businessId) {
       const { data, error } = await client
         .from('carefind_products')
-        .select('id, name, generic_name, price, show_price, rx_restricted, stock, emoji, image_url, price_unit, sale_type, min_purchase, list_on_carefind, latitude, longitude, businesses(show_prices, latitude, longitude, lat, lng)')
+        .select('id, name, generic_name, price, show_price, rx_restricted, stock, reorder_level, stock_checked_at, emoji, image_url, price_unit, sale_type, min_purchase, list_on_carefind, latitude, longitude, businesses(show_prices, latitude, longitude, lat, lng)')
         .eq('business_id', businessId)
       if (error) throw error
       return data || []

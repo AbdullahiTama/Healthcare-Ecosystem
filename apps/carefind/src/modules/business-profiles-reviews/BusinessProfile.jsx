@@ -8,6 +8,7 @@ import {
   Pill as PillIcon, Smile, Sparkles, Star, Store, Search as SearchIcon,
 } from 'lucide-react'
 import { theme } from '../../styles/theme'
+import StockAvailability from '../../components/StockAvailability.jsx'
 import { notifyReview } from '../../services/reviewNotifications.js'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
@@ -971,7 +972,7 @@ function BusinessProfile() {
                               {p.price_unit && <p style={{ margin: 0, fontSize: 10, color: theme.textLight }}>per {p.price_unit}</p>}
                             </>
                           : <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: theme.textLight }}>{noPriceLabel(p)}</p>}
-                        {p.stock != null && <p style={{ margin: 0, fontSize: 10.5, color: theme.textLight }}>Stock: {p.stock}</p>}
+                        {p.stock != null && <div style={{ marginTop: 4 }}><StockAvailability product={p} align="right" /></div>}
                       </div>
                     </Card>
                   </Link>

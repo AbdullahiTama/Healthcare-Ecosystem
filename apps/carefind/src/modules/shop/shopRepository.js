@@ -22,9 +22,10 @@ async function productDetailsById(client, productIds) {
   const ids = [...new Set((productIds || []).filter(Boolean))]
   if (ids.length === 0) return new Map()
   const read = (columns) => client.from('carefind_products').select(columns).in('id', ids)
-  let { data, error } = await read(PRODUCT_DETAIL_COLUMNS + ',reorder_level')
+  // stock_checked_at (carefind_20270319, A147) dates the stock figure; without it the badge says "Stock not confirmed".
+  let { data, error } = await read(PRODUCT_DETAIL_COLUMNS + ',reorder_level,stock_checked_at')
   if (error && isMissingColumn(error)) {
-    console.warn('[shop] carefind_products has no reorder_level yet (carefind_20270206 not applied); reading without it')
+    console.warn('[shop] carefind_products lacks reorder_level or stock_checked_at (carefind_20270206 / 20270319 not applied); reading without them')
     ;({ data, error } = await read(PRODUCT_DETAIL_COLUMNS))
   }
   if (error) throw error

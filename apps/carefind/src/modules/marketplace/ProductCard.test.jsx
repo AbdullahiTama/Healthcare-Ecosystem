@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('../../config/supabaseClient', () => ({ supabase: {} }))
@@ -66,14 +66,30 @@ describe('ProductCard (shop)', () => {
   })
 
   describe('stock badge', () => {
-    it('says In stock when well stocked', () => {
-      mount()
+    // A147: "In stock" and "Low stock" only for a figure confirmed in the last week (lib/stockAvailability.js).
+    const recent = () => new Date(Date.now() - 2 * 86400e3).toISOString()
+
+    it('says In stock when well stocked and recently confirmed, with the date', () => {
+      mount({ row: row({ products: { id: 'p1', name: 'X', price: 6500, stock: 40, reorder_level: 5, stock_checked_at: recent() } }) })
       expect(screen.getByText('In stock')).toBeInTheDocument()
+      expect(screen.getByText('Updated 2 days ago')).toBeInTheDocument()
     })
 
     it('says Low stock at or below the seller’s reorder level', () => {
-      mount({ row: row({ products: { id: 'p1', name: 'X', price: 6500, stock: 5, reorder_level: 5 } }) })
+      mount({ row: row({ products: { id: 'p1', name: 'X', price: 6500, stock: 5, reorder_level: 5, stock_checked_at: recent() } }) })
       expect(screen.getByText('Low stock')).toBeInTheDocument()
+    })
+
+    it('never says In stock for an old or undated figure, and still lets the buyer try', () => {
+      const old = new Date(Date.now() - 30 * 86400e3).toISOString()
+      mount({ row: row({ products: { id: 'p1', name: 'X', price: 6500, stock: 40, stock_checked_at: old } }) })
+      expect(screen.queryByText('In stock')).toBeNull()
+      expect(screen.getByText('Last recorded in stock')).toBeInTheDocument()
+      expect(screen.getByText(/weeks ago · confirm with the seller/)).toBeInTheDocument()
+      cleanup()
+      mount({ row: row({ products: { id: 'p1', name: 'X', price: 6500, stock: 40 } }) })
+      expect(screen.getByText('Stock not confirmed')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Add X to cart/ })).not.toBeDisabled()
     })
 
     it('says Out of stock and will not add to the cart', () => {

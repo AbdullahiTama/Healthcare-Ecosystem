@@ -111,3 +111,17 @@ describe('rankSellers (a medicine\'s "Where to buy")', () => {
     expect(ids(rankSellers(rows, { userCoords: null, pick: pickS }))).toEqual(['cheap', 'dear', 'hidden', 'out'])
   })
 })
+
+describe('rankSellers: recently confirmed stock first (A147)', () => {
+  it('among sellers with stock, confirmed ones (and rows with no freshness, ranked as before) come first, even when farther; out of stock stays last', () => {
+    const rows = [
+      { id: 'near-unconfirmed', stock: 5, confirmed: false, km: 1 },
+      { id: 'out', stock: 0, confirmed: false, km: 0.5 },
+      { id: 'far-confirmed', stock: 5, confirmed: true, km: 8 },
+      { id: 'legacy', stock: 5, km: 3 },
+    ]
+    const USER = { lat: 6.5, lng: 3.35 }
+    const pick = (r) => ({ stock: r.stock, confirmed: r.confirmed, coords: { lat: 6.5 + r.km / 111, lng: 3.35 }, price: 100 })
+    expect(rankSellers(rows, { userCoords: USER, pick }).map((r) => r.id)).toEqual(['legacy', 'far-confirmed', 'near-unconfirmed', 'out'])
+  })
+})
