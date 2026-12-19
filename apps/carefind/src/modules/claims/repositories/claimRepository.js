@@ -2,6 +2,8 @@ import { supabase } from '../../../config/supabaseClient'
 
 export function createClaimRepository({ client = supabase } = {}) {
   return {
+    // The claimant's own listings, hidden ones included, so this reads the table, not the public listing: row policies
+    // return a business here only to its own people (CODE_AUDIT A154). Unrelated rows come back as null.
     async getApprovedClaimsForUser(userId) {
       const { data, error } = await client
         .from('business_claims')
@@ -15,7 +17,7 @@ export function createClaimRepository({ client = supabase } = {}) {
     async getClaimsForUser(userId) {
       const { data, error } = await client
         .from('business_claims')
-        .select('id, business_id, status, businesses(name)')
+        .select('id, business_id, status, businesses:carefind_businesses(name)')
         .eq('user_id', userId)
       if (error) throw error
       return data || []
@@ -30,7 +32,7 @@ export function createClaimRepository({ client = supabase } = {}) {
 
     async searchBusinesses(query) {
       const { data, error } = await client
-        .from('businesses')
+        .from('carefind_businesses')
         .select('id, name, address, city, state, business_type')
         .ilike('name', `%${query}%`)
       if (error) throw error

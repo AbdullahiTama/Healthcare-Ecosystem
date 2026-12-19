@@ -18,8 +18,10 @@ const mockSupabase = vi.hoisted(() => {
       search_logs: [],
     },
   }
-  // carefind_products is the public view of products (carehub_20261221).
-  const rows = (table) => data.tables[table === 'carefind_products' ? 'products' : table] || []
+  // carefind_products and carefind_businesses are the public views of products (carehub_20261221) and businesses
+  // (carefind_20270322, CODE_AUDIT A154); here they read the same fixture rows, and fail when their table is set to fail.
+  const base = (table) => ({ carefind_products: 'products', carefind_businesses: 'businesses' })[table] || table
+  const rows = (table) => data.tables[base(table)] || []
   const matches = (row, cons) =>
     Object.entries(cons).every(([col, vals]) => {
       const arr = Array.isArray(vals) ? vals : [vals]
@@ -49,7 +51,7 @@ const mockSupabase = vi.hoisted(() => {
       insert: vi.fn(() => Promise.resolve({ data: null, error: null })),
       upsert: vi.fn(() => Promise.resolve({ data: null, error: null })),
       then: (resolve) => {
-        if ((data.failTables || []).includes(table)) return Promise.resolve({ data: null, error: { code: '08006', message: 'network down' } }).then(resolve)
+        if ((data.failTables || []).includes(base(table))) return Promise.resolve({ data: null, error: { code: '08006', message: 'network down' } }).then(resolve)
         let filtered = rows(table).filter((r) => matches(r, cons))
         if (rangeFrom !== null && rangeTo !== null) filtered = filtered.slice(rangeFrom, rangeTo + 1)
         else if (limitN !== null) filtered = filtered.slice(0, limitN)
@@ -266,7 +268,7 @@ describe('Search facility cards — View Profile / Book Appointment', () => {
 
     // Verify the select call included booking_enabled
     const selectCalls = mockSupabase.supabase.from.mock.calls
-      .filter(c => c[0] === 'businesses')
+      .filter(c => c[0] === 'carefind_businesses')
       .map(() => {})
     // Check that at least one builder was created with select containing booking_enabled
     // Since our mock's select is a vi.fn, we can inspect the last builder's select calls
@@ -717,7 +719,7 @@ describe('Search facilities — type, place, booking, errors and paging', () => 
       mockSupabase.data.tables.businesses = [makeBusiness({ id: 'b1', name: 'Fallback Clinic' })]
       renderAt('/search?tab=businesses')
       expect(await screen.findByText('Fallback Clinic')).toBeInTheDocument()
-      expect(mockSupabase.supabase.from).toHaveBeenCalledWith('businesses')
+      expect(mockSupabase.supabase.from).toHaveBeenCalledWith('carefind_businesses')
     } finally {
       mockSupabase.supabase.rpc.mockImplementation(mockSupabase.defaultRpc)
     }

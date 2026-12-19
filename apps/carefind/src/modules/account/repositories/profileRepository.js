@@ -79,7 +79,7 @@ export function createProfileRepository({ client }) {
     async getMyReviews(userId) {
       const { data, error } = await client
         .from('reviews')
-        .select('id, rating, comment, created_at, business_id, businesses(name)')
+        .select('id, rating, comment, created_at, business_id, businesses:carefind_businesses(name)')
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
       if (error) throw error
@@ -153,7 +153,7 @@ export function createProfileRepository({ client }) {
     async getBusinessesByIds(ids) {
       if (!ids.length) return []
       const { data, error } = await client
-        .from('businesses')
+        .from('carefind_businesses')
         .select('id, name')
         .in('id', ids)
       if (error) throw error

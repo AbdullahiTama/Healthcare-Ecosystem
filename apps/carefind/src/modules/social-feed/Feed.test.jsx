@@ -317,7 +317,7 @@ describe('?tab= landing param (bottom-nav Videos entry)', () => {
 // comes after it was never made.
 describe('feed engine config degrades step by step', () => {
   it('still looks up experiments when the businesses read fails', async () => {
-    mockSupabase.data.errors = { businesses: true }
+    mockSupabase.data.errors = { carefind_businesses: true }
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     renderFeed('/feed')
 

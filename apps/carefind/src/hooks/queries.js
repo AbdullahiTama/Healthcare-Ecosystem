@@ -576,7 +576,7 @@ export function useApprovedClaims(userId) {
       const bizMap = {}
       if (bizIds.length) {
         const { data: bizzes } = await supabase
-          .from('businesses')
+          .from('carefind_businesses')
           .select('id, name')
           .in('id', bizIds)
         ;(bizzes || []).forEach(b => { bizMap[b.id] = b.name })

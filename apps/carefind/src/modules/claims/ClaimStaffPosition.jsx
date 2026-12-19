@@ -40,7 +40,7 @@ function ClaimStaffPosition() {
   async function refreshMyClaims() {
     const { data } = await supabase
       .from('staff_claims')
-      .select('id, staff_id, status, staff:staff_id(full_name, public_title, businesses(name))')
+      .select('id, staff_id, status, staff:staff_id(full_name, public_title, businesses:carefind_businesses(name))')
       .eq('user_id', user.id)
     setMyClaims(data || [])
   }
@@ -52,7 +52,7 @@ function ClaimStaffPosition() {
     setSelectedBusiness(null)
     setStaffList([])
     const { data } = await supabase
-      .from('businesses')
+      .from('carefind_businesses')
       .select('id, name, address, city, state, business_type')
       .ilike('name', `%${query}%`)
     setBusinessResults(data || [])

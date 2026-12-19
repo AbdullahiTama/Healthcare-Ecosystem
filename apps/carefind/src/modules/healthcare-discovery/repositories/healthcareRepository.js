@@ -6,7 +6,7 @@ import { filterSafe, facilityTypeValues } from '../facilityTypes.js'
 const PRODUCT_SEARCH_LIMIT = 100
 // What a facility result shows (FacilityCard): public columns only.
 const FACILITY_COLUMNS = 'id, name, business_type, city, state, cover_url, booking_enabled, latitude, longitude, lat, lng'
-const PRODUCT_SEARCH_COLUMNS = 'id, name, emoji, price, show_price, rx_restricted, stock, reorder_level, stock_checked_at, category, generic_name, whatsapp, image_url, sale_type, price_unit, min_purchase, seller_location, latitude, longitude, business_id, owner_id, list_on_carefind, created_at, businesses(name, city, state, whatsapp, phone, latitude, longitude, lat, lng, show_prices)'
+const PRODUCT_SEARCH_COLUMNS = 'id, name, emoji, price, show_price, rx_restricted, stock, reorder_level, stock_checked_at, category, generic_name, whatsapp, image_url, sale_type, price_unit, min_purchase, seller_location, latitude, longitude, business_id, owner_id, list_on_carefind, created_at, businesses:carefind_businesses(name, city, state, whatsapp, phone, latitude, longitude, lat, lng, show_prices)'
 // PostgREST / Postgres: the function does not exist (migration not applied yet).
 const MISSING_FUNCTION_CODES = ['PGRST202', '42883']
 const isMissingFunction = (error) => MISSING_FUNCTION_CODES.includes(String(error?.code))
@@ -18,7 +18,7 @@ export function createHealthcareRepository({ client = supabase } = {}) {
     async searchProductsByName(decodedName) {
       const { data, error } = await client
         .from('carefind_products')
-        .select('id, name, generic_name, price, show_price, rx_restricted, stock, reorder_level, stock_checked_at, emoji, image_url, description, whatsapp, sale_type, price_unit, min_purchase, seller_location, latitude, longitude, owner_id, business_id, businesses(id, name, city, state, whatsapp, visible_on_carefind, latitude, longitude, lat, lng, phone, show_prices)')
+        .select('id, name, generic_name, price, show_price, rx_restricted, stock, reorder_level, stock_checked_at, emoji, image_url, description, whatsapp, sale_type, price_unit, min_purchase, seller_location, latitude, longitude, owner_id, business_id, businesses:carefind_businesses(id, name, city, state, whatsapp, visible_on_carefind, latitude, longitude, lat, lng, phone, show_prices)')
         .ilike('name', `%${decodedName}%`)
         .eq('list_on_carefind', true)
       if (error) throw error
@@ -63,7 +63,7 @@ export function createHealthcareRepository({ client = supabase } = {}) {
     async getFeaturedProducts() {
       const { data, error } = await client
         .from('carefind_products')
-        .select('id, name, emoji, price, show_price, rx_restricted, latitude, longitude, business_id, list_on_carefind, businesses(name, latitude, longitude, lat, lng, show_prices)')
+        .select('id, name, emoji, price, show_price, rx_restricted, latitude, longitude, business_id, list_on_carefind, businesses:carefind_businesses(name, latitude, longitude, lat, lng, show_prices)')
         .order('created_at', { ascending: false })
         .limit(14)
       if (error) throw error
@@ -75,7 +75,7 @@ export function createHealthcareRepository({ client = supabase } = {}) {
     // pages are stable. Only the fallback of searchBusinesses (below) uses it now.
     buildBusinessesQuery(q, location, { type = '', bookableOnly = false } = {}) {
       let bq = client
-        .from('businesses')
+        .from('carefind_businesses')
         .select(FACILITY_COLUMNS)
         .eq('visible_on_carefind', true)
         .eq('status', 'active')
@@ -92,7 +92,7 @@ export function createHealthcareRepository({ client = supabase } = {}) {
     // Facility search, ranked on the server (CODE_AUDIT A148): search_carefind_businesses (carefind_20270320) filters
     // every public facility by text, place, type and booking, ranks name matches first and then the nearest to
     // `userCoords` (only when the patient chose to share it), and pages with limit/offset. The rows are then read from
-    // businesses in that order, each with `distance_m` (metres, or null: no saved location means no distance).
+    // carefind_businesses (the public listing, A154) in that order, each with `distance_m` (metres, or null: no saved location means no distance).
     // Until that function exists, the previous query (stable by name) is used.
     async searchBusinesses({ q = '', place = '', type = '', bookableOnly = false, userCoords = null, limit = 20, offset = 0 } = {}) {
       const located = userCoords != null && userCoords.lat != null && userCoords.lng != null
@@ -116,7 +116,7 @@ export function createHealthcareRepository({ client = supabase } = {}) {
       }
       const order = ranked || []
       if (order.length === 0) return []
-      const { data, error } = await client.from('businesses').select(FACILITY_COLUMNS).in('id', order.map((r) => r.id))
+      const { data, error } = await client.from('carefind_businesses').select(FACILITY_COLUMNS).in('id', order.map((r) => r.id))
       if (error) throw error
       const byId = new Map((data || []).map((b) => [b.id, b]))
       return order.filter((r) => byId.has(r.id)).map((r) => ({ ...byId.get(r.id), distance_m: r.distance_m ?? null }))

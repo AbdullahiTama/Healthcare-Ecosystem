@@ -123,6 +123,10 @@ describe('profileRepository', () => {
     businesses: [
       { id: 'b1', name: 'My Clinic', owner_id: 'u1', business_type: 'clinic', cover_url: null, visible_on_carefind: true },
     ],
+    // The public listing (CODE_AUDIT A154): names of other businesses are read from it.
+    carefind_businesses: [
+      { id: 'b1', name: 'My Clinic', business_type: 'clinic', visible_on_carefind: true },
+    ],
     notifications: [
       { id: 'n1', recipient_id: 'u1', read: false },
     ],

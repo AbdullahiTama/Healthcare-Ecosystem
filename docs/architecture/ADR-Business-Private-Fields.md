@@ -1,6 +1,7 @@
 # ADR: Keeping business private fields to the business (CODE_AUDIT A154)
 
-Status: **Proposed** (2026-12-19). Anonymous part done and live; signed-in part waits on this decision.
+Status: **Accepted: option B** (owner, 2026-12-19). Steps 1–2 done (step 1 live); step 3 is the releases; step 4 is
+prepared in `supabase/pending/` and must not be applied before them.
 
 ## Context
 
@@ -68,5 +69,29 @@ fields are added.
 
 ## Decision
 
-Pending the owner's choice. Recommended: **B**, in four slices; steps 1–2 are safe to ship before the releases;
-step 4 is applied only after them.
+**B**, chosen by the owner on 2026-12-19.
+
+## Progress
+
+| Step | State | Where |
+|---|---|---|
+| 1. Public listing view; both searches read it | **Applied to production 2026-12-19.** Both searches returned identical results before and after (4 fingerprinted probes as anon); the view serves the same 25 facilities | `supabase/migrations/carefind_20270322_public_business_listing.sql`; PGlite `publicBusinessListing.db.test.js` |
+| 2. CareFind reads the view | **Done in code.** Facility search and profile, medicine and shop sellers, the facility page's products, review and claim names, feed facility lookups and the staff claim screen. The profile falls back to the table so an owner can still preview a hidden listing. CareHub needs no change (see below) | Guard test `src/test/security/publicBusinessReads.test.js` fails on any new direct read outside its allowlist |
+| 3. Release CareFind (A48) and CareHub | Owner | — |
+| 4. Limit the public row policy to anon | **Prepared, not applied** | `supabase/pending/carefind_a154_step4_limit_public_business_rows_to_anon.sql` (refuses to run without the view; tested on PGlite) |
+
+**Checked against a real PostgREST 12.2.3** (local Postgres 16 with this schema, before and after step 4): embeds
+through the view work from a view (`carefind_products`), from tables (`reviews`, `business_claims`,
+`ecommerce_products`) and nested (`staff_claims → staff → carefind_businesses`); a hidden business embeds as `null`,
+as today. After step 4 a signed-in stranger reads no `businesses` row; the owner reads only their own (hidden ones
+included); listings, embeds and both searches are unchanged.
+
+**What stays on the table, on purpose** (CareFind): the admin console and dashboard (platform admins), the owner's
+own businesses, the claimant's own listings, and writes. **CareHub**: its reads are its own business, platform-admin
+screens (all businesses, growth coverage, directory suggestions), or owner-rights functions
+(`discover_facilities_cursor`, `discover_directory_listings`). One degradation after step 4: `lib/places.js` reads
+`businesses` directly only if `discover_facilities_cursor` fails, and that fallback then returns the user's own
+businesses alone.
+
+**Found on the way**: `getMyBusinesses` / `useOwnedBusinesses` filter on `businesses.owner_id`, a column that does not
+exist, so "my businesses" in CareFind always errors. Recorded separately; not changed here.
