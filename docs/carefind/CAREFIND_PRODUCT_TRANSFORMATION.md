@@ -3,7 +3,7 @@
 The programme for making CareFind a patient-first healthcare discovery and access platform: what is true today, what
 was changed, and what comes next, in order. **This document owns the programme's decisions and status.** Evidence for the
 design direction lives in [CAREFIND_UI_REFERENCE_RESEARCH.md](CAREFIND_UI_REFERENCE_RESEARCH.md). Defects with severity
-and closing conditions are indexed in [planning/CODE_AUDIT.md](../../planning/CODE_AUDIT.md) (A143–A150). Earlier plans
+and closing conditions are indexed in [planning/CODE_AUDIT.md](../../planning/CODE_AUDIT.md) (A145–A152). Earlier plans
 stay where they are: `CAREFIND_IMPLEMENTATION_PLAN.md`, `_PROGRESS.md`, `_TECHNICAL_DECISIONS.md`, `_TEST_REPORT.md`.
 
 Started 2026-12-19 on `main` at `b27d2c1`, checked against the live Supabase project `szdybxmgmhndoytqanfb` (read-only).
@@ -38,7 +38,7 @@ that mission and do not compete with it. Success is a **confirmed healthcare con
 - **Live data (2026-12-19):** 30 facilities listed (19 pharmacies, 4 hospitals, 3 skincare, 2 manufacturers, 1 wholesale,
   1 other); 7 have usable coordinates; **0 laboratories, 0 clinics** listed. 14,687 products in the public view.
 - **Instructions read:** `AGENTS.md`, `.claude/CLAUDE.md`, `README.md`, `docs/PROJECT_OVERVIEW.md`, `planning/CODE_AUDIT.md`.
-  `planning/ROADMAP.md`, which both instruction files require, **does not exist** (recorded as A150).
+  `planning/ROADMAP.md`, which both instruction files require, **does not exist** (recorded as A152).
 
 ## 4. Current user-journey findings
 
@@ -50,17 +50,17 @@ Traced through the code to the database. "Live" means checked against production
 | J2 | Find a hospital / lab | Facilities tab: no type filter, so a patient typed "hospital" and hoped `business_type` matched | High | **Fixed** (§10.1) |
 | J3 | Facility search fails | The query's error was discarded, so a network failure showed "No health facilities found": a false answer | High | **Fixed**: error state with Try again |
 | J4 | Facility search text | Raw user text was put inside a PostgREST `or()` filter; a comma or bracket broke or changed the filter | Medium | **Fixed** (`filterSafe`), also for professionals |
-| J5 | Facility list | First 40 rows, unordered, no way to see more; "Near me" sort state is never set anywhere (dead code) | Medium | Paging **fixed**; distance search → Phase 3 (A146) |
+| J5 | Facility list | First 40 rows, unordered, no way to see more; "Near me" sort state is never set anywhere (dead code) | Medium | Paging **fixed**; distance search → Phase 3 (A148) |
 | J6 | Facility profile | Every business showed **"✓ Verified"** and **"Verified on CareHub"** with no data behind it; the header's accessible name called every business "Black-owned"; the header was `role="img"`, hiding the `<h1>` and Back link from screen readers; fallback cover photo hot-linked from Unsplash | **High (trust)** | **Fixed** (§10.3) |
 | J7 | Landing header | "Sign up" opened `/search`, not sign-up; the header floated over content and was invisible on a light page | Medium | **Fixed** |
 | J8 | Footer "Near me" | Linked to `/business-discovery`, which reads a table that does not exist (A114) | Medium | **Fixed** (link removed) |
-| J9 | Medicine search | QA businesses' 310 products appear in patient search, live | High | Script ready, **not applied** (§10.4, A143) |
-| J10 | Product visibility | `carefind_products` does not check the business: 1,666 products of businesses **not** visible on CareFind are public, live | High (owner decision) | Open (A144) |
+| J9 | Medicine search | QA businesses' 310 products appear in patient search, live | High | Script ready, **not applied** (§10.4, A145) |
+| J10 | Product visibility | `carefind_products` does not check the business: 1,666 products of businesses **not** visible on CareFind are public, live | High (owner decision) | Open (A146) |
 | J11 | Booking | Every CareFind booking failed since ~2026-08-27; DB fix live 2026-12-15, app fix waits on A48 | High | Open (A119, A48) |
-| J12 | After booking | **No patient screen lists their appointments**, so a patient cannot check status, cancel or reschedule | High | Phase 4 (A147) |
-| J13 | Contact a facility | Facility profile deliberately removed Call and WhatsApp (an earlier decision); the phone is plain text | Medium | Phase 3 decision (§10, A148) |
-| J14 | Stock | `products.updated_at` moves only when stock crosses zero, so there is no "last stock update" | Medium | Phase 3 (A145) |
-| J15 | QA accounts | `sql/qa_seed_carehub.sql` created production logins whose shared password is committed in the repo | High (security) | Owner action (A149) |
+| J12 | After booking | **No patient screen lists their appointments**, so a patient cannot check status, cancel or reschedule | High | Phase 4 (A149) |
+| J13 | Contact a facility | Facility profile deliberately removed Call and WhatsApp (an earlier decision); the phone is plain text | Medium | Phase 3 decision (§10, A150) |
+| J14 | Stock | `products.updated_at` moves only when stock crosses zero, so there is no "last stock update" | Medium | Phase 3 (A147) |
+| J15 | QA accounts | `sql/qa_seed_carehub.sql` created production logins whose shared password is committed in the repo | High (security) | Owner action (A151) |
 | J16 | `/search` default | Bare `/search` opens the **Shop** storefront, not discovery; Shop and Products are two medicine tabs | Low | Phase 2 IA |
 | J17 | Duplication | Three copies of the Nigerian states list (Search now shares `lib/ngStates.js`; AddressForm and AgentRegistration remain) | Low | Partly fixed |
 
@@ -173,7 +173,7 @@ integration is claimed anywhere.
 Already sound (earlier audits): credential documents in a private bucket with signed URLs; storage upload guards
 (A72, A96); admin permissions enforced server-side (A95); the side-effect report states it is not a regulatory submission.
 
-Open: A143 QA records, A144 product visibility, A149 QA logins with a known password. Health content governance (author,
+Open: A145 QA records, A146 product visibility, A151 QA logins with a known password. Health content governance (author,
 designation, references, review dates, corrections) builds on News's existing author and review model in Phase 5.
 
 ## 13. Accessibility requirements
@@ -186,13 +186,13 @@ Not yet audited: colour contrast across the app, screen-reader pass on discovery
 
 ## 14. Technical recommendations
 
-1. **Server-side facility search** (A146): a `search_carefind_businesses(q, lat, lng, radius, types, bookable, limit,
+1. **Server-side facility search** (A148): a `search_carefind_businesses(q, lat, lng, radius, types, bookable, limit,
    cursor)` function like `search_carefind_products`, with keyset paging and distance only for coordinates that pass
    `lib/geo.js`'s rule. Replaces the browser sort and the dead `nearMe` state.
-2. **Stock freshness** (A145): `products.stock_confirmed_at`, set by CareHub stock writes (sale, count, purchase, edit),
+2. **Stock freshness** (A147): `products.stock_confirmed_at`, set by CareHub stock writes (sale, count, purchase, edit),
    and one availability rule shared by card, profile and drug page: *in stock* (confirmed ≤ 7 days), *low* (≤ reorder
    level), *out*, *unconfirmed* (older or never), *price on request*.
-3. **Patient appointments** (A147): read the patient's own `appointments` under RLS; show the server's status only.
+3. **Patient appointments** (A149): read the patient's own `appointments` under RLS; show the server's status only.
 4. Keep one source of truth: CareHub owns stock and listings; CareFind reads views. No CareFind-side copies.
 
 ## 15. Prioritised roadmap
@@ -200,10 +200,10 @@ Not yet audited: colour contrast across the app, screen-reader pass on discovery
 | Phase | Next slices, in order | Depends on |
 |---|---|---|
 | 0 | Done: baseline, research appendix, this document | — |
-| 1 | **A48 release** (owner, Vercel); run A143 script; decide A144; rotate or disable QA logins (A149); business verification ladder, data model first | Owner |
+| 1 | **A48 release** (owner, Vercel); run A145 script; decide A146; rotate or disable QA logins (A151); business verification ladder, data model first | Owner |
 | 2 | Navigation to the five destinations (§7); `/search` opens Products; one name for the medicine marketplace; design-system card, chip and empty-state components extracted from this slice | A48 |
-| 3 | Server facility search with distance (A146); stock freshness (A145); facility contact decision (A148); structured hours; lab test catalogue | Migrations need owner approval |
-| 4 | Appointments screen with cancel and reschedule (A147); provider confirmation notifications; refunds as already modelled | A119 live |
+| 3 | Server facility search with distance (A148); stock freshness (A147); facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
+| 4 | Appointments screen with cancel and reschedule (A149); provider confirmation notifications; refunds as already modelled | A119 live |
 | 5 | Health content governance; reporting from every post; professional profile ↔ verified credentials | — |
 | 6 | Contrast and screen-reader audit; slow-network tests; end-to-end patient journeys in CI | — |
 
@@ -222,7 +222,7 @@ Kept separate: **contact attempts** (call, WhatsApp, directions taps: `contactLe
 | Search success rate | Searches followed by a profile view or contact within the session | `search_logs` + contact leads |
 | Zero-result rate | `found = false` / all searches, by tab and type | `search_logs` (exists) |
 | Facility search failure rate | Error states shown / facility searches | client log (to add) |
-| Stock freshness | Share of public products confirmed in the last 7 days | needs A145 |
+| Stock freshness | Share of public products confirmed in the last 7 days | needs A147 |
 | Listing completeness | Facilities with coordinates, hours, phone, services | `businesses` (7 of 30 located today) |
 | Booking request → confirmation | Confirmed / requested, and median time to confirm | `appointments` |
 | Payment failure rate | Failed / started payments | payments tables |

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   periodRange, parseDbTime, isCompletedSale, parseItems, saleReceived, saleOutstanding,
   paymentStatus, filterSales, filterPayments, summarise, toReportRows, filterOptions, EMPTY_FILTERS, expectedCash,
-  sumTotalSales, reportView, isDeletionReversal,
+  sumTotalSales, reportView, isDeletionReversal, shiftCashPosition,
 } from './salesReport'
 
 // Periods are business days in Lagos (UTC+1, no daylight saving), whatever
@@ -321,5 +321,45 @@ describe('one set of figures for every screen (financial consistency audit)', ()
     const { sales, summary } = reportView(data, f)
     expect(sales.map((s) => s.id)).toEqual(['b'])
     expect(summary).toEqual(summarise({ sales: filterSales(data.sales, f), payments: filterPayments(data.payments, data.salesById, f) }))
+  })
+})
+
+describe('shiftCashPosition: payment method corrections and shifts (carehub_20270411)', () => {
+  // Effective ledger lines: a Cash sale corrected to Transfer is a Transfer line, so it is not cash in the drawer.
+  const lines = [
+    { id: 'p1', shift_id: 'sh1', kind: 'sale', method: 'Transfer', amount: 1500 },
+    { id: 'p2', shift_id: 'sh1', kind: 'sale', method: 'Cash', amount: 900, allocation: 1 },
+    { id: 'p2', shift_id: 'sh1', kind: 'sale', method: 'POS', amount: 600, allocation: 2 },
+    { id: 'p3', shift_id: 'sh1', kind: 'refund', method: 'Cash', amount: 200 },
+    { id: 'p4', shift_id: 'other', kind: 'sale', method: 'Cash', amount: 5000 },
+  ]
+
+  it('an open shift previews expected cash from the effective methods', () => {
+    const pos = shiftCashPosition({ id: 'sh1', opening_float: 1000, closed_at: null }, lines, [])
+    expect(pos).toMatchObject({ closed: false, openingFloat: 1000, expected: 1700, adjustment: 0, expectedNow: 1700, counted: null, difference: null })
+  })
+
+  it('a closed shift keeps its figures of record and shows later corrections as adjustments beside them', () => {
+    const shift = { id: 'sh1', opening_float: 1000, closed_at: '2026-12-01T18:00:00Z', expected_cash: 3200, counted_cash: 3200 }
+    const adjustments = [
+      { id: 'c1', shift_id: 'sh1', cash_delta: -1500, from_method: 'Cash', to_method: 'Transfer' },
+      { id: 'c2', shift_id: 'sh1', cash_delta: 200, from_method: 'Cash', to_method: 'POS', payment_kind: 'refund' },
+      { id: 'c3', shift_id: 'other', cash_delta: -999 },
+    ]
+    const pos = shiftCashPosition(shift, lines, adjustments)
+    // The live ledger is NOT re-read for a closed shift: expected stays what close_pos_shift stored.
+    expect(pos).toMatchObject({ closed: true, expected: 3200, counted: 3200, differenceAtClose: 0 })
+    expect(pos.adjustment).toBe(-1300)
+    expect(pos.adjustmentCount).toBe(2)
+    expect(pos.adjustments.map((a) => a.id)).toEqual(['c1', 'c2'])
+    expect(pos.expectedNow).toBe(1900)
+    // The drawer was counted at 3,200; after the correction it should have held 1,900: over by 1,300.
+    expect(pos.difference).toBe(1300)
+  })
+
+  it('a closed shift without corrections reads exactly as before', () => {
+    const pos = shiftCashPosition({ id: 'sh1', opening_float: 0, closed_at: '2026-12-01T18:00:00Z', expected_cash: 500, counted_cash: 450 }, lines)
+    expect(pos).toMatchObject({ expected: 500, adjustment: 0, adjustmentCount: 0, expectedNow: 500, counted: 450, differenceAtClose: -50, difference: -50 })
+    expect(shiftCashPosition(null)).toBeNull()
   })
 })

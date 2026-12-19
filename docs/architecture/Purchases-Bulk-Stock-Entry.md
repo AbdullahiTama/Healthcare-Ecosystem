@@ -1,5 +1,9 @@
 # Purchases: bulk stock entry and drafts that survive a reload
 
+> **Update 2026-12-19:** recording a purchase (form and upload) is now one database transaction, `record_purchase`
+> (`carehub_20270410`, drafted, not applied), with request-key replay and Retry inventory sync for older purchases.
+> The browser-assembled path below is kept only for a database without it. See [Purchase-Inventory-Sync.md](Purchase-Inventory-Sync.md).
+
 2026-10-30. Client only, no database change.
 
 Follow-up (2026-10-31): editing, central history and analytics, the supplier picker and barcodes are in `Purchases-Editing-and-Analytics.md`; the form described here is now `PurchaseForm.jsx`, shared by Record and Edit.

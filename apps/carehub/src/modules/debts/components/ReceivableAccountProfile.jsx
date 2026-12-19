@@ -111,7 +111,7 @@ export default function ReceivableAccountProfile({ brandId, brand, account, onCl
                   </tr></thead>
                   <tbody>
                     {payments.map((p) => (
-                      <tr key={`${p.source}-${p.id}`}>
+                      <tr key={`${p.source}-${p.id}-${p.method}`}>
                         <td style={{ ...td, whiteSpace: 'nowrap' }}>{p.paid_on || businessDateTime(p.at)}</td>
                         <td style={td}>{p.for}{p.kind && p.kind !== 'collection' && p.kind !== 'payment' ? <span style={{ color: gray400 }}> ({p.kind})</span> : null}</td>
                         <td style={{ ...td, ...right, fontWeight: 700, color: navy }}>{fmt(p.amount)}</td>

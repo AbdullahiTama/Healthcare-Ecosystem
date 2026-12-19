@@ -243,6 +243,33 @@ export function expectedCash(shift, payments = []) {
   return money(cash)
 }
 
+// One shift's cash position. An open shift's expected cash is the live preview (expectedCash, effective methods).
+// A closed shift keeps the expected and counted cash of its close (close_pos_shift, the figure of record); a payment
+// method corrected after the close is a post-close adjustment (`adjustments`: sale_payment_method_corrections rows
+// with after_shift_close, carehub_20270411) whose cash_delta moves what the drawer should have held. Nothing is
+// rewritten: expectedNow = expected at close + adjustments, and the difference is re-read against it.
+export function shiftCashPosition(shift, payments = [], adjustments = []) {
+  if (!shift) return null
+  const closed = !!shift.closed_at
+  const expected = closed ? money(shift.expected_cash) : expectedCash(shift, payments)
+  const mine = closed ? (adjustments || []).filter((a) => a.shift_id === shift.id) : []
+  const adjustment = money(mine.reduce((n, a) => n + num(a.cash_delta), 0))
+  const expectedNow = money(expected + adjustment)
+  const counted = closed ? money(shift.counted_cash) : null
+  return {
+    closed,
+    openingFloat: money(shift.opening_float),
+    expected,
+    adjustment,
+    adjustmentCount: mine.length,
+    adjustments: mine,
+    expectedNow,
+    counted,
+    differenceAtClose: closed ? money(counted - expected) : null,
+    difference: closed ? money(counted - expectedNow) : null,
+  }
+}
+
 // ── Rows for the table and the exports ────────────────────────────────────────
 
 const timeFmt = (d) => (d ? d.toLocaleString('en-NG', { timeZone: BUSINESS_TZ, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')

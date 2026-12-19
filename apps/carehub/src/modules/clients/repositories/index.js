@@ -2,6 +2,7 @@ import { isCompletedSale } from '../../pos/salesReport'
 import { sbFetch } from '../../../services/supabase'
 import { pagedQuery } from '../../../lib/pagedQuery'
 import { isDuplicateError } from '../../../lib/dbErrors'
+import { createLedgerReader, groupPaymentLines } from '../../../lib/paymentLedger'
 import { translateBulkDeleteError, groupDeletions } from '../../../lib/bulkDelete'
 
 // `isDuplicateError` (the duplicate-key shape recogniser) moved to
@@ -26,6 +27,7 @@ export { isDuplicateError }
 // PostgREST-backed sbFetch (the default below); tests bind an in-memory adapter.
 // That injected transport is the seam — one interface, two adapters.
 export function createClientRepository(request = sbFetch) {
+  const readLedger = createLedgerReader()
   // Detached (no `this`), so callers can pass it around — the codebase rule:
   // "No `this` anywhere in here: callers routinely detach these methods."
   const create = async (businessId, client) =>
@@ -181,11 +183,14 @@ export function createClientRepository(request = sbFetch) {
         return rows
       }
       const manualIds = debts.filter((d) => (d.source || 'manual') === 'manual').map((d) => d.id)
-      const [salePayments, debtPayments] = await Promise.all([
-        inChunks('sale_payments', 'sale_id', sales.map((x) => x.id), 'id,sale_id,kind,method,amount,received_at,note'),
+      // Sale payments with their EFFECTIVE method (lib/paymentLedger.js), one row per payment.
+      const saleIds = sales.map((x) => x.id)
+      const [paymentLines, debtPayments] = await Promise.all([
+        readLedger((table, isView) => inChunks(table, 'sale_id', saleIds,
+          'id,sale_id,kind,method,amount,received_at,note' + (isView ? ',payment_amount,original_method,method_corrected,allocation' : ''))),
         inChunks('debt_payments', 'debt_id', manualIds, 'id,debt_id,kind,method,amount,paid_on,created_at,note'),
       ])
-      return { sales, salePayments, debts, debtPayments }
+      return { sales, salePayments: groupPaymentLines(paymentLines), debts, debtPayments }
     },
 
     // `consultation_forms` is the skincare/pharmacy consultation table. The

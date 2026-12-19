@@ -46,6 +46,7 @@ export const salesReportKey = (businessId, fromIso, toIso) => ['salesReport', bu
 //   payments       ledger rows received in the period
 //   salesById      the period's sales plus any older sale a payment belongs to
 //   shifts         shifts overlapping the period
+//   shiftAdjustments  payment-method corrections made after one of those shifts closed (carehub_20270411)
 //   ledgerAvailable / shiftsAvailable  false until the accounting migration is applied
 async function loadReport(businessId, fromIso, toIso) {
   const [sales, ledger, shifts] = await Promise.all([
@@ -53,6 +54,10 @@ async function loadReport(businessId, fromIso, toIso) {
     paymentRepository.getRange(businessId, fromIso, toIso),
     shiftRepository.getRange(businessId, fromIso, toIso),
   ])
+  const closedIds = (shifts.rows || []).filter((sh) => sh.closed_at).map((sh) => sh.id)
+  const shiftAdjustments = closedIds.length && typeof shiftRepository.getPostCloseAdjustments === 'function'
+    ? await shiftRepository.getPostCloseAdjustments(businessId, closedIds)
+    : []
   const salesById = Object.fromEntries((sales || []).map((s) => [s.id, s]))
   const missing = [...new Set(ledger.rows.map((p) => p.sale_id))].filter((id) => !salesById[id])
   if (missing.length) {
@@ -63,6 +68,7 @@ async function loadReport(businessId, fromIso, toIso) {
     payments: ledger.rows,
     salesById,
     shifts: shifts.rows,
+    shiftAdjustments: shiftAdjustments || [],
     ledgerAvailable: ledger.available,
     shiftsAvailable: shifts.available,
   }
@@ -84,8 +90,15 @@ export function useSalesReportData(businessId, range, { refetchInterval = false 
   })
 }
 
-// After a correction, refund or deletion: every sales figure everywhere.
+// After a correction, refund or deletion: every sales figure everywhere, and what a correction also moves: the
+// customer (visits, totals, account statement), their debt, and the stock ledger views (an edit of products moves
+// stock; a payment-method correction moves none, but the same refresh is harmless), and the Owner's staff activity
+// feed (staff_activity reads each payment's effective method).
+export const SALE_CORRECTION_PREFIXES = Object.freeze(['clients', 'debts', 'product-movements', 'product-movement-summary', 'staffActivity'])
 export function useInvalidateSalesReport() {
   const qc = useQueryClient()
-  return () => invalidateSalesFigures(qc)
+  return () => {
+    invalidateSalesFigures(qc)
+    for (const prefix of SALE_CORRECTION_PREFIXES) qc.invalidateQueries({ queryKey: [prefix] })
+  }
 }

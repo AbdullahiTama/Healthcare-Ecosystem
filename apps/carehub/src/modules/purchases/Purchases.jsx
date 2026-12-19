@@ -18,9 +18,10 @@ import EditPurchaseModal from './EditPurchase'
 import PurchaseHistory from './PurchaseHistory'
 import PurchaseForm, { formLineProblems } from './PurchaseForm'
 import { useProductCategories } from '../inventory/hooks/useProductCategories'
-import { useSupplierDirectory, useProductInsights } from './hooks'
+import { useSupplierDirectory, useProductInsights, invalidateAfterPurchaseStock } from './hooks'
+import { PendingInventorySync, InventorySyncLines, RecordedPurchaseSummary } from './components/InventorySync'
 import { useSuppliers, keys as queryKeys } from '../../hooks/queries'
-import { recordPurchase, resolveExistingProduct, NEW_PRODUCT_MARKUP_PCT } from './recordPurchase'
+import { recordPurchase, resolveExistingProduct, newPurchaseRequestKey, purchaseResultNotes } from './recordPurchase'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { restrictedMessage } from '../../lib/planStatus'
 import { isMissingObject } from '../../lib/dbErrors'
@@ -60,8 +61,12 @@ function describePurchaseRestore(r) {
 
 const blankForm = () => ({ supplier: '', supplierPhone: '', supplyDate: todayDate(), dueDate: '', amountPaid: '', notes: '', items: [blankItem()] })
 // The draft holds the form AND whether it was open, so a tab the browser
-// discarded in the background reopens exactly where the user left it.
-const blankDraft = () => ({ open: false, form: blankForm() })
+// discarded in the background reopens exactly where the user left it. `requestKey` identifies this purchase to the
+// database until it is saved: Save pressed again after a lost answer returns the purchase already recorded instead of
+// recording it twice (record_purchase). `recordedAs` is set only by the previous recording path (a database without
+// record_purchase) when the purchase was saved but some stock did not reach Inventory: the draft is then kept, locked
+// to that purchase, so it can be retried and never recorded a second time.
+const blankDraft = () => ({ open: false, form: blankForm(), requestKey: newPurchaseRequestKey(), recordedAs: null })
 const formHasContent = (form) => !!(String(form.supplier || '').trim() || form.amountPaid || form.dueDate || String(form.notes || '').trim() || form.items.some(i => !isBlankItem(i)))
 
 // `products`/`setProducts`/`catalog` are the dashboard's shared catalog
@@ -116,6 +121,8 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   // filtered totals (carehub_20270131 not applied), so they are all purchases and say so.
   const [totalsScope, setTotalsScope] = useState('list')
   const [saving, setSaving] = useState(false)
+  // What the last purchase recorded added to Inventory, shown above the list until closed.
+  const [lastRecorded, setLastRecorded] = useState(null)
   const [showErrors, setShowErrors] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const formRef = useRef(null)
@@ -147,6 +154,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   })
   const form = draft.form
   const showAdd = draft.open
+  const recordedAs = draft.recordedAs || null
   const hasDraft = formHasContent(form)
   // Earlier purchases of each product, fetched once while the form is open.
   const insights = useProductInsights(brand?.id, showAdd)
@@ -320,7 +328,14 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   function onImportDone(r) {
     const changed = r.recorded.flatMap(x => x.result?.changedRows || [])
     if (changed.length && setProducts) setProducts(prev => upsertProducts(prev, changed))
-    if (r.recorded.length) { load(); refreshRelated() }
+    if (r.recorded.length) { load(); invalidateAfterPurchaseStock(queryClient) }
+  }
+  // A retry or dismissal of stock that did not reach Inventory: the products as stored now go into the shared
+  // catalogue, and the list reloads.
+  function onInventorySynced(r) {
+    const rows = Array.isArray(r?.products) ? r.products : []
+    if (rows.length && setProducts) setProducts(prev => upsertProducts(prev, rows))
+    load()
   }
   async function exportList(format) {
     if (!plan.allow('exporting')) return false
@@ -406,29 +421,36 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       }
     }
     setSaving(true)
+    // The same reference for every attempt at this purchase, kept with the draft (on this device) until it is saved.
+    const requestKey = draft.requestKey || newPurchaseRequestKey()
+    if (!draft.requestKey) setDraft(d => ({ ...d, requestKey }))
+    const supplier = String(form.supplier || '').trim()
     try {
-      const r = await recordPurchase({ businessId: brand.id, form, inventory, canReprice })
-      // One update to the shared catalog with the rows the database returned.
+      const r = await recordPurchase({ businessId: brand.id, form, inventory, canReprice, requestKey })
+      // One update to the shared catalogue with the rows the database returned, then everything that shows stock,
+      // purchases, debts or reports refreshes.
       if (r.changedRows.length > 0 && setProducts) setProducts(prev => upsertProducts(prev, r.changedRows))
-      const parts = ['Purchase recorded!']
-      if (r.created > 0 || r.updated > 0) {
-        parts.push(r.created + ' new product(s) added to Inventory, ' + r.updated + ' updated')
-        if (r.newProductsAutoPriced) parts.push('new items priced at a ' + NEW_PRODUCT_MARKUP_PCT + '% markup on cost: adjust in Inventory anytime')
-      }
-      if (r.syncFailed.length > 0) parts.push('Not added to Inventory: ' + r.syncFailed.join(', ') + '. Add their stock from Inventory')
-      if (r.costFailed?.length > 0) parts.push('Stock added, but the new cost was not saved for: ' + r.costFailed.join(', ') + '. Correct it with Edit purchase')
-      if (r.balance > 0) parts.push(r.debtFailed ? 'The ' + fmt(r.balance) + ' balance could not be added to Debts: add it there' : 'Debt of ' + fmt(r.balance) + ' added to Debts automatically')
-      if (r.phone === 'kept') parts.push("A different phone is already on file for this supplier, so it was kept: change it in Supplier summary")
-      if (r.phone === 'failed' || r.phone === 'unavailable') parts.push("The supplier's phone could not be saved: add it in Supplier summary")
+      invalidateAfterPurchaseStock(queryClient)
       if (r.phone === 'saved' || r.phone === 'kept') queryClient.invalidateQueries({ queryKey: queryKeys.suppliers(brand.id) })
-      const warn = r.syncFailed.length > 0 || r.costFailed?.length > 0 || r.debtFailed || r.phone === 'failed' || r.phone === 'unavailable'
-      showToast(parts.join(' · '), { type: warn ? 'warning' : 'success', duration: warn ? 10000 : 5000 })
-      setShowErrors(false)
-      clearDraft()
+      const notes = purchaseResultNotes(r)
+      if (!r.complete) {
+        // Only the previous path (a database without record_purchase) saves a purchase whose stock did not all
+        // arrive. Nothing is cleared: the draft is locked to that purchase, with Retry, so it is never recorded twice.
+        setDraft(d => ({ ...d, recordedAs: { purchaseId: r.purchaseId, supplier, failed: r.failedLines || [] } }))
+        showToast('Purchase saved, but stock for ' + (r.failedLines || []).map(f => f.name).join(', ') + ' did not reach Inventory. Do not record it again: use Retry inventory sync on the form.', { type: 'warning', duration: 12000 })
+      } else {
+        setLastRecorded({ ...r, supplier, notes })
+        const warn = r.debtFailed || r.costFailed?.length > 0 || r.pricesSkipped?.length > 0 || r.phone === 'failed' || r.phone === 'unavailable'
+        showToast((r.replayed ? 'This purchase was already recorded. ' : 'Purchase recorded: ') + r.received.length + ' line' + (r.received.length === 1 ? '' : 's') + ' added to Inventory.' + (notes.length ? ' ' + notes.join(' ') : ''),
+          { type: warn ? 'warning' : 'success', duration: warn ? 10000 : 6000 })
+        setShowErrors(false)
+        clearDraft()
+      }
       load()
     } catch (e) {
+      // Nothing was recorded (the database saves all of it or none of it): the entries stay, with the same reference.
       console.error('[purchases] save failed:', e)
-      showToast('Could not save purchase. Your entries are kept: please try again.', { type: 'error' })
+      showToast((e?.message || 'Could not save the purchase. Please try again.') + ' Your entries are kept.', { type: 'error', duration: 10000 })
     }
     setSaving(false)
   }
@@ -444,6 +466,9 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
           ...(canExport ? [{ label: 'Export', icon: <Download size={14} aria-hidden='true' />, onClick: () => setShowExport(true), title: 'Export purchases to Excel or CSV' }] : []),
           ...(canDeletePurchases ? [{ label: 'Recently deleted', icon: <RotateCcw size={14} aria-hidden='true' />, onClick: () => setShowDeleted(true) }] : []),
         ]} />
+
+      <RecordedPurchaseSummary result={lastRecorded} onView={lastRecorded?.purchaseId ? () => setViewing({ id: lastRecorded.purchaseId }) : undefined} onClose={() => setLastRecorded(null)} />
+      <PendingInventorySync brandId={brand?.id} onChanged={onInventorySynced} showToast={showToast} onOpenPurchase={(id) => setViewing({ id })} />
 
       {hasDraft && !showAdd && (
         <div role='status' style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', padding: '12px 16px', marginBottom: '16px', borderRadius: theme.radius.md, background: warningBg, border: `1px solid ${warning}` }}>
@@ -594,7 +619,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       {showImport && (
         <PurchaseImportModal show onClose={() => setShowImport(false)} inventory={inventory} catalogReady={!catalogLoading}
           restricted={!!plan.restricted} canReprice={canReprice} canAddProducts={canAddProducts} loadExistingKeys={loadExistingKeys}
-          record={(f, known) => recordPurchase({ businessId: brand.id, form: f, inventory: known, canReprice })}
+          record={(f, known, requestKey) => recordPurchase({ businessId: brand.id, form: f, inventory: known, canReprice, requestKey })}
           mergeProducts={upsertProducts} onDone={onImportDone} />
       )}
       {showExport && <PurchaseExportModal show onClose={() => setShowExport(false)} scope={exportScope} onExport={exportList} />}
@@ -617,7 +642,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       )}
 
       {viewing && !paying && !editing && <PurchaseDetailModal brand={brand} purchase={viewing} onClose={() => setViewing(null)} onPay={(p) => { setViewing(null); setPaying(p) }}
-        onEdit={canEditPurchases ? (p) => { setViewing(null); setEditing(p) } : undefined} />}
+        onEdit={canEditPurchases ? (p) => { setViewing(null); setEditing(p) } : undefined} onInventorySynced={onInventorySynced} showToast={showToast} />}
       {editing && <EditPurchaseModal brand={brand} purchase={editing} inventory={inventory} inventoryStatus={inventoryStatus} catalog={catalog} setProducts={setProducts}
         staffName={staffName} showToast={showToast} onClose={() => setEditing(null)} onSaved={load} canReprice={canReprice} />}
       {paying && <PurchasePaymentModal brand={brand} purchase={paying} staffName={staffName} showToast={showToast} onPaid={load} onClose={() => setPaying(null)} />}
@@ -625,13 +650,34 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       {/* A tap outside the sheet or Escape must never cost a long entry, so the
           backdrop does not close it; Close keeps the draft, Discard is explicit. */}
       <Modal show={showAdd} onClose={closeForm} title='Record Purchase' wide preventBackdropClose
-        footer={<>
+        footer={recordedAs ? <>
+          <GhostBtn onClick={closeForm} style={{ flex: 1, padding: '12px' }}>Close</GhostBtn>
+          <TealBtn onClick={() => { clearDraft(); setShowErrors(false) }} style={{ flex: 2, padding: '12px' }}>Start a new purchase</TealBtn>
+        </> : <>
           <GhostBtn onClick={closeForm} style={{ flex: 1, padding: '12px' }}>Close</GhostBtn>
           <TealBtn onClick={save} disabled={saving || catalogLoading} aria-busy={saving} title={catalogLoading ? 'Available once your products have loaded' : undefined}
             style={{ flex: 2, padding: '12px', opacity: saving ? 0.7 : 1, cursor: saving ? 'wait' : 'pointer' }}>
             {saving ? 'Saving...' : catalogLoading ? 'Loading products…' : 'Save Purchase' + (draftLines > 0 ? ' (' + draftLines + ')' : '')}
           </TealBtn>
         </>}>
+        {recordedAs ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div role='alert' style={{ padding: '12px 14px', borderRadius: theme.radius.md, background: warningBg, border: `1px solid ${warning}`, fontSize: 13, color: navy, lineHeight: 1.5 }}>
+              <strong>Saved as a purchase from {recordedAs.supplier || 'this supplier'}, but some stock did not reach Inventory.</strong> Do not record this purchase again.
+              Retry adds only the lines below (lines already in stock are never added twice).
+            </div>
+            <InventorySyncLines purchaseId={recordedAs.purchaseId}
+              lines={(recordedAs.failed || []).map(f => ({ line_id: f.lineId, name: f.name, qty: f.qty, reason: f.reason }))}
+              showToast={showToast}
+              onChanged={(r) => {
+                onInventorySynced(r)
+                if (r?.complete || (Array.isArray(r?.dismissed) && r.dismissed.length)) {
+                  setLastRecorded({ purchaseId: recordedAs.purchaseId, supplier: recordedAs.supplier, received: (r.received || []).map(x => ({ lineId: x.line_id, name: x.name, qty: x.qty, batch: x.batch, expiry: x.expiry })), notes: [] })
+                  clearDraft()
+                }
+              }} />
+          </div>
+        ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', fontSize: '11.5px', color: gray500 }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
@@ -651,6 +697,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
             supplierPhones={supplierPhones}
             categories={productCategories.categories} onCreateCategory={productCategories.create} />
         </div>
+        )}
       </Modal>
 
       <ConfirmDialog show={confirmDiscard} onClose={() => setConfirmDiscard(false)} onConfirm={discardDraft}
