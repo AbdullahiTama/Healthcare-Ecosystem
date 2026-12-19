@@ -1,5 +1,5 @@
 // ── Correcting how a sale's payments were made: the form's arithmetic ────────
-// Pure, pinned by paymentCorrections.test.js. The database (edit_sale, carehub_20270407) validates and records every
+// Pure, pinned by paymentCorrections.test.js. The database (edit_sale, carehub_20270411) validates and records every
 // correction and is the authority; this is the form's draft, its first line of validation and the request it sends.
 //
 // The model (docs/architecture/Sales-Corrections.md): a payment row is never rewritten and its AMOUNT never changes.

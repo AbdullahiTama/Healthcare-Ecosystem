@@ -1,6 +1,6 @@
 // ── Edit of a completed sale: the arithmetic ─────────────────────────────────
 // Pure, so every figure shown before saving is pinned by a test (saleEdit.test.js). It MIRRORS edit_sale() in the
-// database (carehub_20270407_sale_payment_method_corrections.sql), which recomputes everything on the server and is
+// database (carehub_20270411_sale_payment_method_corrections.sql), which recomputes everything on the server and is
 // the figure of record; this is the live preview and the first line of validation.
 import { parseItems, saleReceived, saleOutstanding } from './salesReport'
 import { priceFor } from '../../lib/productPricing'
@@ -96,7 +96,7 @@ export function toPayload(lines) {
 }
 
 // Human text for one audit_log row of a sale: { label, detail, reason, changes? }. An edit recorded by edit_sale since
-// carehub_20270407 (metadata.changed) also lists each change: products, customer, note and payment methods.
+// carehub_20270411 (metadata.changed) also lists each change: products, customer, note and payment methods.
 const ACTIONS = { 'sale.edited': 'Edited', 'sale.refunded': 'Refunded', 'sale.deleted': 'Deleted' }
 const nairaText = (n) => '₦' + num(n).toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 const KIND_NAME = { sale: 'Payment', collection: 'Repayment', refund: 'Refund' }

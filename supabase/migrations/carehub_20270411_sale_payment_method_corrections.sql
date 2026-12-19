@@ -1,17 +1,17 @@
 -- ─────────────────────────────────────────────────────────────────────────────
--- carehub_20270407_sale_payment_method_corrections
+-- carehub_20270411_sale_payment_method_corrections
 -- Complete editing of a completed sale, including the payment method of each payment, without ever rewriting a
 -- payment. Business feedback 2026-12 (Al-Jazeera Pharmacy and Cosmetics): a sale keyed as Cash that was paid by
 -- transfer could not be put right, so Cash in hand, shift reconciliation and the by-method reports stayed wrong.
 -- Docs:  docs/architecture/Sales-Corrections.md (the correction model), CAREHUB_SALES_PERMISSION_MODEL.md
 -- Tests: scripts/db-tests/salePaymentCorrections.pglite.mjs (PGlite)
 --
--- Status: NOT APPLIED. Apply after carehub_20270406 with the owner's go-ahead, then run the VERIFY block at the end.
+-- Status: NOT APPLIED. Apply after carehub_20270410 with the owner's go-ahead, then run the VERIFY block at the end.
 -- Requires (all applied live): sale_payments + pos_actor + close_pos_shift (carehub_20261210_pos_accounting),
 --   sale_items_array (carehub_20261216), sale_apply_stock_delta (carehub_20261224_sale_stock_ledger), can_edit_prices
 --   (carehub_20270221), can_correct_sales + edit_sale / delete_sale (carehub_20270318), refund conditions
 --   (carehub_20270319). Patches staff_activity (carehub_20270108) and get_receivable_activity (carehub_20270320) only
---   where they exist. No dependency on carehub_20270406 (order only).
+--   where they exist. No dependency on carehub_20270410 (order only).
 -- Regression: salesPermissions and refundConditions re-run with this migration applied on top pass unchanged.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
@@ -127,7 +127,7 @@ CREATE INDEX IF NOT EXISTS sale_payment_method_corrections_shift ON public.sale_
   WHERE shift_id IS NOT NULL;
 COMMENT ON TABLE public.sale_payment_method_corrections IS
   'Append-only corrections of the method of one sale_payments row (amounts never change). The latest per payment '
-  '(highest seq) is the effective allocation; read it through sale_payment_lines. Written only by edit_sale. carehub_20270407.';
+  '(highest seq) is the effective allocation; read it through sale_payment_lines. Written only by edit_sale. carehub_20270411.';
 
 ALTER TABLE public.sale_payment_method_corrections ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "payment method corrections of own business" ON public.sale_payment_method_corrections;
@@ -275,7 +275,7 @@ SELECT sp.id, sp.business_id, sp.sale_id, sp.kind,
     SELECT sp.method, round(sp.amount, 2), 1, 1 WHERE c.id IS NULL) a;
 COMMENT ON VIEW public.sale_payment_lines IS
   'sale_payments with each payment''s EFFECTIVE method (its latest correction, sale_payment_method_corrections): one row '
-  'per payment and method; amount is that method''s share, payment_amount the payment''s. carehub_20270407.';
+  'per payment and method; amount is that method''s share, payment_amount the payment''s. carehub_20270411.';
 REVOKE ALL ON public.sale_payment_lines FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.sale_payment_lines TO authenticated, service_role;
 
@@ -590,7 +590,7 @@ REVOKE ALL ON FUNCTION public.edit_sale(uuid, jsonb, numeric, uuid, text, text, 
 GRANT EXECUTE ON FUNCTION public.edit_sale(uuid, jsonb, numeric, uuid, text, text, jsonb, text) TO authenticated;
 COMMENT ON FUNCTION public.edit_sale(uuid, jsonb, numeric, uuid, text, text, jsonb, text) IS
   'Edit a completed sale: products, discount, customer, notes and the method of each payment (append-only corrections; '
-  'amounts never change). The Owner or "Edit sales"; prices need "Edit prices". One transaction, audited. carehub_20270407.';
+  'amounts never change). The Owner or "Edit sales"; prices need "Edit prices". One transaction, audited. carehub_20270411.';
 
 -- ── 5. delete_sale: reverse what is held per effective method ───────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.delete_sale(p_sale_id uuid, p_reason text)

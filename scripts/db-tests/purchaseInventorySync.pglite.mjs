@@ -1,5 +1,5 @@
 // Recording a purchase receives every line into Inventory in one transaction, or saves nothing; older purchases
-// whose lines failed can be retried or dismissed (carehub_20270406_record_purchase_atomic), on top of the live
+// whose lines failed can be retried or dismissed (carehub_20270410_record_purchase_atomic), on top of the live
 // purchase, ledger, price, stock and product guards. Shapes as purchaseEditPrices.pglite.mjs.
 //   node scripts/db-tests/purchaseInventorySync.pglite.mjs
 import fs from 'node:fs'
@@ -115,7 +115,7 @@ await sup(`insert into roles (business_id, name, permissions) values ($1, 'Price
 await applyMigrations(['carehub_20270304_add_products_permission.sql'], { rerun: false })
 
 // ---- the migration under test ------------------------------------------------------------------------------
-await applyMigrations(['carehub_20270406_record_purchase_atomic.sql'])
+await applyMigrations(['carehub_20270410_record_purchase_atomic.sql'])
 
 const product = async (name, stock, extra = {}) => (await sup(
   `insert into products (business_id, name, stock, price, cost_price, category, tracking_mode, barcode, wholesale_price) values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`,

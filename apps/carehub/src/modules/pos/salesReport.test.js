@@ -324,7 +324,7 @@ describe('one set of figures for every screen (financial consistency audit)', ()
   })
 })
 
-describe('shiftCashPosition: payment method corrections and shifts (carehub_20270407)', () => {
+describe('shiftCashPosition: payment method corrections and shifts (carehub_20270411)', () => {
   // Effective ledger lines: a Cash sale corrected to Transfer is a Transfer line, so it is not cash in the drawer.
   const lines = [
     { id: 'p1', shift_id: 'sh1', kind: 'sale', method: 'Transfer', amount: 1500 },

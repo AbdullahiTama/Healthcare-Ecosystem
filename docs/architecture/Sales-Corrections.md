@@ -2,8 +2,8 @@
 
 > **Update 2026-12-19 (drafted, NOT applied):** a completed sale can now be edited completely, including **how each
 > payment was made** (Cash, Transfer, POS or a split), without rewriting any payment. See
-> [Complete sale editing and payment-method corrections](#complete-sale-editing-and-payment-method-corrections-carehub_20270407)
-> below. Migration `carehub_20270407_sale_payment_method_corrections.sql`.
+> [Complete sale editing and payment-method corrections](#complete-sale-editing-and-payment-method-corrections-carehub_20270411)
+> below. Migration `carehub_20270411_sale_payment_method_corrections.sql`.
 
 > **Update 2026-12-16 (live, migrations applied 2026-12-16):** edit, refund and delete are no longer Owner-only. Each is an independent role switch ("Edit sales", "Process refunds", "Delete sales") checked by `can_correct_sales` in the database; no existing role receives them. The `roles` table is now writable only by the Owner and staff managers. See [CAREHUB_SALES_PERMISSION_MODEL.md](CAREHUB_SALES_PERMISSION_MODEL.md).
 
@@ -61,7 +61,7 @@ writes an `audit_log` row (`sale.edited` / `sale.refunded` / `sale.deleted`,
 
 | | Sale row | Payments ledger (`sale_payments`, append-only) | Stock | Customer debt |
 |---|---|---|---|---|
-| **Edit** `edit_sale` | items, subtotal, discount, total, balance, credit flag, customer, notes, `payment_method`/`payment_split`, `edited_at` recomputed **on the server** | rows never change (money that moved is a fact); a corrected **method** is appended to `sale_payment_method_corrections` (since 20270407) | per-product and per-batch difference applied; batch changes journaled | updated, created or settled to match the new balance |
+| **Edit** `edit_sale` | items, subtotal, discount, total, balance, credit flag, customer, notes, `payment_method`/`payment_split`, `edited_at` recomputed **on the server** | rows never change (money that moved is a fact); a corrected **method** is appended to `sale_payment_method_corrections` (since 20270411) | per-product and per-batch difference applied; batch changes journaled | updated, created or settled to match the new balance |
 | **Refund** `refund_sale` | `refunded_amount` += amount | `refund` row (method, shift, who, `request_key`) | items the Owner marks as returned go back to stock (`return_restock`, linked to the refund); none marked = money only. See [Refund-Stock-Returns.md](Refund-Stock-Returns.md) | unchanged |
 | **Delete** `delete_sale` | `status = 'deleted'`, balance 0, `deleted_at` (row kept for the audit) | reversing `refund` rows per method for what is still held | whole sale returned, less what refunds already returned | removed |
 
@@ -72,15 +72,15 @@ path stores cash tendered), so a **higher** total leaves a balance (credit) and 
 an overpayment created by an edit can be refunded. `sales.items` keeps the app's
 double-encoded shape (a JSON string) because screens `JSON.parse` it.
 
-## Complete sale editing and payment-method corrections (carehub_20270407)
+## Complete sale editing and payment-method corrections (carehub_20270411)
 
 **Reported by:** Al-Jazeera Pharmacy and Cosmetics (2026-12). A sale keyed as *Cash* that the customer paid by
 transfer could not be put right: `sale_payments` is append-only, so Cash in hand, the shift's expected cash and every
 by-method figure stayed wrong. The only workaround (a fake refund plus a new payment) inflates refunds and moves money
 between days and shifts that never moved.
 
-Migration: `supabase/migrations/carehub_20270407_sale_payment_method_corrections.sql` (**drafted, NOT applied**; apply
-after `carehub_20270406`). Tests: `scripts/db-tests/salePaymentCorrections.pglite.mjs` (135 checks) and the Vitest suites
+Migration: `supabase/migrations/carehub_20270411_sale_payment_method_corrections.sql` (**drafted, NOT applied**; apply
+after `carehub_20270410`). Tests: `scripts/db-tests/salePaymentCorrections.pglite.mjs` (136 checks; the fixture applies the live `carehub_20270408_sale_recipient_details` first, in production order) and the Vitest suites
 in the test plan below.
 
 ### Where
@@ -166,7 +166,7 @@ customer, debt, stock or staff activity is refreshed (`useInvalidateSalesReport`
 
 ### Rollout
 
-1. Apply `carehub_20270406_record_purchase_atomic.sql`, then `carehub_20270407_sale_payment_method_corrections.sql`
+1. Apply `carehub_20270410_record_purchase_atomic.sql`, then `carehub_20270411_sale_payment_method_corrections.sql`
    as tracked migrations; the VERIFY block runs as part of the file. Re-read `proacl` for `edit_sale` (Supabase
    re-grants `anon` on new functions in some setups) and confirm `anon` has no EXECUTE.
 2. Deploy the app. The new app works against the old database (it reads `sale_payments` and sends the old six
@@ -224,14 +224,14 @@ the multi-branch overview. Deleted sales are not transactions in any of them.
   fewer of a product than were returned. See [Refund-Stock-Returns.md](Refund-Stock-Returns.md).
 * Lines added in an edit have no batch attribution (product stock only).
 * ~~Changing the customer name on an edit detaches the sale from the customer
-  record~~: since 20270407 the link is kept while the caller sends it; "Make walk-in" removes it explicitly.
+  record~~: since 20270411 the link is kept while the caller sends it; "Make walk-in" removes it explicitly.
 * Sales & Accounts (`/pos/report`) no longer offers refunds; repayments remain.
 * `planning/ROADMAP.md`, `planning/CODE_AUDIT.md` and `docs/PROJECT_OVERVIEW.md`,
   named in the engineering instructions, do not exist in the repository.
 
 ## Test plan
 
-* Payment-method corrections and complete editing (20270407):
+* Payment-method corrections and complete editing (20270411):
   * DB: `node scripts/db-tests/salePaymentCorrections.pglite.mjs`: D1–D11 (method-only correction and cash moved,
     replayed request, stale screen, second correction, splits, till split rows, payment of another sale, several
     payments incl. a refund in one edit, a deposit with no recorded method, append-only and cascade), E1–E7 (a full

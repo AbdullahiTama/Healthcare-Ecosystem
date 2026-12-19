@@ -1,5 +1,5 @@
 -- ─────────────────────────────────────────────────────────────────────────────
--- carehub_20270406_record_purchase_atomic
+-- carehub_20270410_record_purchase_atomic
 -- Recording a purchase adds every line to Inventory in ONE database transaction, or saves nothing.
 -- Reported 2026-12 by Al-Jazeera Pharmacy and Cosmetics: purchases were saved while some lines never reached
 -- Inventory ("Not added to Inventory: … Add their stock from Inventory"), and the form was cleared.
@@ -657,7 +657,7 @@ END $$;
 
 COMMENT ON FUNCTION public.record_purchase(uuid, text, text, date, date, text, numeric, jsonb) IS
   'Records a purchase and receives every line into Inventory (products, cost, batches, stock ledger), its debt and audit row, '
-  'in one transaction; replays a request_key that already succeeded. carehub_20270406.';
+  'in one transaction; replays a request_key that already succeeded. carehub_20270410.';
 
 -- ── 5. Older purchases: what is missing, retry, dismiss ─────────────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.get_purchase_inventory_sync(p_purchase_id uuid)

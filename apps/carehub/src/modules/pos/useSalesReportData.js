@@ -46,7 +46,7 @@ export const salesReportKey = (businessId, fromIso, toIso) => ['salesReport', bu
 //   payments       ledger rows received in the period
 //   salesById      the period's sales plus any older sale a payment belongs to
 //   shifts         shifts overlapping the period
-//   shiftAdjustments  payment-method corrections made after one of those shifts closed (carehub_20270407)
+//   shiftAdjustments  payment-method corrections made after one of those shifts closed (carehub_20270411)
 //   ledgerAvailable / shiftsAvailable  false until the accounting migration is applied
 async function loadReport(businessId, fromIso, toIso) {
   const [sales, ledger, shifts] = await Promise.all([

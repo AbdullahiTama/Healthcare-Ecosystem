@@ -117,7 +117,7 @@ describe('paymentRepository', () => {
     expect((await createPaymentRepository({ request: client }).getForShift(A, 'sh1')).map((r) => r.id)).toEqual([1])
   })
 
-  describe('the effective ledger (payment-method corrections, carehub_20270407)', () => {
+  describe('the effective ledger (payment-method corrections, carehub_20270411)', () => {
     const S1 = '00000000-0000-4000-8000-000000000001'
     const S2 = '00000000-0000-4000-8000-000000000002'
     const missingView = "Supabase error (404): Could not find the table 'public.sale_payment_lines' in the schema cache"

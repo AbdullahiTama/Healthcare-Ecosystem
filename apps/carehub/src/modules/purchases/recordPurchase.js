@@ -7,7 +7,7 @@
 // service assumes the form's started lines are saveable.
 //
 // The recording itself is ONE database transaction, record_purchase
-// (carehub_20270406): the purchase, every product it finds or creates, costs and
+// (carehub_20270410): the purchase, every product it finds or creates, costs and
 // permitted price changes, batches, the stock ledger, the debt and the audit row
 // are saved together or not at all. Before it, this file assembled the purchase
 // from a dozen separate requests; any one failing left a saved purchase whose
@@ -226,7 +226,7 @@ async function saveSupplierPhone(purchases, businessId, supplier, rawPhone) {
 }
 
 /**
- * The previous path, for a database without record_purchase (carehub_20270406 not applied): the purchase record
+ * The previous path, for a database without record_purchase (carehub_20270410 not applied): the purchase record
  * first, then products, stock and debt as separate requests. Stock and debt problems are reported, not thrown, so a
  * caller never records the same purchase twice; `complete` is false when a line did not reach Inventory.
  */

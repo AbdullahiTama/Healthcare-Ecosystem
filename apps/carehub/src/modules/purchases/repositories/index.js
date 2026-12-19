@@ -112,7 +112,7 @@ export function createPurchaseRepository(request = sbFetch) {
     },
 
     // Records a purchase and receives every line into Inventory in ONE transaction (record_purchase,
-    // carehub_20270406): products found or created, cost and (with "Edit prices") selling prices, batches, stock
+    // carehub_20270410): products found or created, cost and (with "Edit prices") selling prices, batches, stock
     // ledger, the "we owe" debt and the audit row. Nothing is saved if any line is refused. `requestKey` identifies
     // this attempt: sending it again (a lost answer, a second tap) returns the purchase it already recorded
     // ({ replayed: true }) instead of recording it twice. Returns

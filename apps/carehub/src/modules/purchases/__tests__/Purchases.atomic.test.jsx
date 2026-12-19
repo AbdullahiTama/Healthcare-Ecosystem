@@ -1,4 +1,4 @@
-// The Record Purchase form and the Purchases page on a database with record_purchase (carehub_20270406):
+// The Record Purchase form and the Purchases page on a database with record_purchase (carehub_20270410):
 // one request per purchase, a summary of what reached Inventory, entries kept on any failure, and the recovery of
 // older purchases whose stock did not all arrive (Retry inventory sync / Already added by hand).
 import React from 'react'

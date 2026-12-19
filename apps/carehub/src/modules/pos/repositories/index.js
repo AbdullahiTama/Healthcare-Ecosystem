@@ -343,7 +343,7 @@ export function createSaleRepository({
     //
     // `paymentMethods` ([{ payment_id, method } | { payment_id, allocations: [{ method, amount }] }, each with
     // `expected`: the method the person saw]) corrects how individual payments were paid, through append-only
-    // corrections (carehub_20270407): amounts never change. `notes`: undefined/null keeps the note, '' clears it.
+    // corrections (carehub_20270411): amounts never change. `notes`: undefined/null keeps the note, '' clears it.
     // Both are sent only when given, so an edit without them is the same call an older database accepts.
     async correct(saleId, { items, discount, clientId, clientName, reason, paymentMethods, notes }) {
       const body = {
@@ -597,7 +597,7 @@ export function createShiftRepository({ request = sbFetch } = {}) {
       return rpc(request, 'close_pos_shift', { p_shift_id: shiftId, p_counted_cash: countedCash, p_note: note || null })
     },
 
-    // Payment-method corrections made AFTER these shifts closed (carehub_20270407): a closed shift keeps the expected
+    // Payment-method corrections made AFTER these shifts closed (carehub_20270411): a closed shift keeps the expected
     // and counted cash of its close, and each such correction is a post-close adjustment shown beside it
     // (cash_delta: the change to that shift's expected cash). [] where corrections are not deployed yet.
     async getPostCloseAdjustments(businessId, shiftIds) {

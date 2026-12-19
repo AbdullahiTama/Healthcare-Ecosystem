@@ -59,7 +59,7 @@ describe('Owner sale edit arithmetic (mirrors edit_sale)', () => {
   })
 })
 
-describe('the complete sale edit form (carehub_20270407)', () => {
+describe('the complete sale edit form (carehub_20270411)', () => {
   const sale = { total: 1500, discount: 0, subtotal: 1500, amount_paid: 1500, refunded_amount: 0, items: [{ id: 'p1', name: 'Paracetamol', qty: 3, price: 500 }] }
   const lines = draftLines(sale)
   const drafts = draftPaymentMethods([{ id: 'pay1', kind: 'sale', method: 'Cash', amount: 1500 }])

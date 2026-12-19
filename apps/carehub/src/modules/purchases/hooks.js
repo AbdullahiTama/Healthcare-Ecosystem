@@ -57,7 +57,7 @@ export function useProductInsight(brandId, product, enabled = true) {
   })
 }
 
-// ── Inventory sync (carehub_20270406) ────────────────────────────────────────────────────────────────────────────
+// ── Inventory sync (carehub_20270410) ────────────────────────────────────────────────────────────────────────────
 // Under 'purchases', so every purchase change (refreshRelated, useEditPurchase) refreshes them too. A database without
 // the migration answers "function not found": callers then show nothing (there is nothing the app could offer).
 const noRetryWhenMissing = (count, error) => !isMissingObject(error) && count < 2

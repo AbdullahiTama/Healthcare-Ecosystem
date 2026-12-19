@@ -1,4 +1,4 @@
-// Complete sale editing with payment-method corrections (carehub_20270407_sale_payment_method_corrections):
+// Complete sale editing with payment-method corrections (carehub_20270411_sale_payment_method_corrections):
 // each payment's method is corrected by an append-only correction row (sale_payments is never rewritten, amounts
 // never change), sale_payment_lines resolves the effective method for every reader, edit_sale edits products,
 // discount, customer, notes and methods in one audited transaction, shifts close on effective cash and a correction
@@ -65,7 +65,11 @@ await db.exec(`
 `)
 const activityBefore = (await sup(`select pg_get_functiondef('public.staff_activity(uuid, timestamptz, timestamptz, integer)'::regprocedure) d`)).rows[0].d
 
-await applyMigrations(['carehub_20270407_sale_payment_method_corrections.sql'])
+// Production order: carehub_20270408_sale_recipient_details (applied 2026-12-18) comes first. Its self-check needs the
+// live grants on sales (no table-wide UPDATE for authenticated, nothing for anon; carehub_20270101).
+await db.exec(`REVOKE UPDATE ON public.sales FROM authenticated; REVOKE ALL ON public.sales FROM anon`)
+await applyMigrations(['carehub_20270408_sale_recipient_details.sql'], { rerun: false })
+await applyMigrations(['carehub_20270411_sale_payment_method_corrections.sql'])
 
 // ---- fixture: prices, a cashier role, customers, an open shift --------------------------------------------------
 await sup(`update products set price = 1000, wholesale_price = 900 where id = $1`, [prodA])
@@ -504,6 +508,6 @@ await expectError('G the line-totals helper is not callable by signed-in users',
 // not (a '...'::regprocedure constant is resolved at plan time even behind "IS NOT NULL AND", so it uses
 // to_regprocedure). Found by re-running salesPermissions / refundConditions with this migration on top.
 await db.exec(`DROP FUNCTION public.staff_activity(uuid, timestamptz, timestamptz, integer); DROP FUNCTION public.get_receivable_activity(uuid, text)`)
-await applyMigrations(['carehub_20270407_sale_payment_method_corrections.sql'], { rerun: false })
+await applyMigrations(['carehub_20270411_sale_payment_method_corrections.sql'], { rerun: false })
 
 finish()

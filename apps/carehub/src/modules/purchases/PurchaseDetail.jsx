@@ -17,7 +17,7 @@ const { navy, gray400, gray500, gray600, gray100, danger, success, warning, warn
 // is the list row; the full record (with its lines) is loaded by id. `onEdit`
 // is offered only to people allowed to edit purchases (the database checks
 // again); every change made is listed with who made it and why. Lines whose stock never reached Inventory (purchases
-// recorded before carehub_20270406) are listed with Retry inventory sync (`onInventorySynced` updates the page).
+// recorded before carehub_20270410) are listed with Retry inventory sync (`onInventorySynced` updates the page).
 export default function PurchaseDetailModal({ brand, purchase: row, onClose, onPay, onEdit, onInventorySynced, showToast }) {
   const full = usePurchase(brand?.id, row?.id, row)
   const sync = usePurchaseInventorySync(brand?.id, row?.id)

@@ -230,7 +230,7 @@ describe('clientRepository.getAccountRecords', () => {
     expect(r.sales).toHaveLength(150)
     expect(calls.find((p) => p.startsWith('sales?'))).toMatch(/^sales\?client_id=eq\.c1&business_id=eq\.biz-A&/)
     expect(calls.find((p) => p.startsWith('debts?'))).toMatch(/^debts\?client_id=eq\.c1&business_id=eq\.biz-A&/)
-    // Sale payments come from the effective ledger (sale_payment_lines, carehub_20270407).
+    // Sale payments come from the effective ledger (sale_payment_lines, carehub_20270411).
     const pay = calls.filter((p) => p.startsWith('sale_payment_lines?'))
     expect(pay.length).toBeGreaterThanOrEqual(2)
     expect(pay.every((p) => p.includes('business_id=eq.biz-A'))).toBe(true)

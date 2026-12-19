@@ -10,7 +10,7 @@ import { GhostBtn, TealBtn, Textarea } from '../../../components/ui'
 
 const { navy, gray500, gray600, gray100, danger, warning, warningBg, success, tealMist, tealDeep } = theme
 
-// Purchases recorded before purchases became one database transaction (carehub_20270406) could be saved while some
+// Purchases recorded before purchases became one database transaction (carehub_20270410) could be saved while some
 // of their lines never reached Inventory. These components show such lines and offer:
 //   * Retry inventory sync: the database receives only the missing lines, each under its original key, so a line
 //     already in stock is never added twice (sync_purchase_inventory);

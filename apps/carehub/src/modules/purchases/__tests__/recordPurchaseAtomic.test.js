@@ -1,4 +1,4 @@
-// recordPurchase through record_purchase (carehub_20270406): one request, one transaction. These tests pin what the
+// recordPurchase through record_purchase (carehub_20270410): one request, one transaction. These tests pin what the
 // browser sends and how it treats each kind of answer; what the database does with it is covered by
 // scripts/db-tests/purchaseInventorySync.pglite.mjs.
 import { describe, it, expect, vi } from 'vitest'

@@ -1,4 +1,4 @@
-// The POS payments ledger as every reader sees it (carehub_20270407_sale_payment_method_corrections).
+// The POS payments ledger as every reader sees it (carehub_20270411_sale_payment_method_corrections).
 //
 // sale_payments is append-only: a payment row is never rewritten. When a payment's METHOD was recorded wrongly
 // (Cash keyed for a transfer), edit_sale appends a correction to sale_payment_method_corrections, and the database

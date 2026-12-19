@@ -27,7 +27,7 @@ const linesSignature = (ls) => JSON.stringify(ls.map((l) => [String(l.id ?? ''),
 
 // Editing a completed sale (Sales & Accounts and Financial Reports; the till's Recent list never offers it), in five
 // sections: Transaction & customer, Products, Discount & totals, Payment, Reason. Everything is saved by ONE call to
-// edit_sale (carehub_20270407), which checks who may edit, enforces "Edit prices", recomputes the money, moves stock
+// edit_sale (carehub_20270411), which checks who may edit, enforces "Edit prices", recomputes the money, moves stock
 // and the customer's debt, records each payment-method correction and writes the audit row in one transaction.
 // The receipt number, time, cashier, shift, payment amounts and audit history are shown but never editable.
 //

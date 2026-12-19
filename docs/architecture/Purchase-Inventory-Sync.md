@@ -3,7 +3,7 @@
 **Reported by:** Al-Jazeera Pharmacy and Cosmetics (2026-12): purchases were saved while some products never reached
 Inventory ("Not added to Inventory: … Add their stock from Inventory"), and the Record Purchase form was cleared.
 
-Migration: `supabase/migrations/carehub_20270406_record_purchase_atomic.sql` (**drafted, NOT applied**). Tests:
+Migration: `supabase/migrations/carehub_20270410_record_purchase_atomic.sql` (**drafted, NOT applied**). Tests:
 `scripts/db-tests/purchaseInventorySync.pglite.mjs` (96 checks on PGlite) and the Vitest suites listed below.
 Related: [Stock-Ledger.md](Stock-Ledger.md), [Purchases-Import-Export.md](Purchases-Import-Export.md),
 [Purchases-Editing-and-Analytics.md](Purchases-Editing-and-Analytics.md).
@@ -110,7 +110,7 @@ stock.
 
 ## Rollout
 
-1. Apply `carehub_20270406_record_purchase_atomic.sql` on a Supabase branch and run its VERIFY queries, then apply it
+1. Apply `carehub_20270410_record_purchase_atomic.sql` on a Supabase branch and run its VERIFY queries, then apply it
    to production as a tracked migration with the owner's go-ahead. Re-read `proacl` for the new functions.
 2. Deploy the app. It works against either database: a missing `record_purchase` falls back to the previous path.
 3. Open Purchases. Any purchase still missing stock is listed. For each one, choose Retry, or "Already added by hand"

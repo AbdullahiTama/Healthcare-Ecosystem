@@ -154,6 +154,8 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A140 | Low | Accessibility (shared form fields) | The shared `Input`, `Select` and `Textarea` (`packages/design-system/src/components/ui/Form.jsx`) take their `id` from the label when none is given (lower case, spaces as dashes), so two fields with the same label on one screen share an id. On HR → Employees, the list's Status and Department filters and the add-employee dialog's Status and Department fields have the same ids. The dialog's labels therefore point at the filters behind it: clicking a label focuses the wrong field, and a screen reader names the wrong one. This predates A139, which kept the same labels. Found 2026-12-18 while testing A139 | **Closed 2026-12-18 (app only, no migration)**. A field's id is now the caller's `id`, or the label made readable plus React's `useId` (`status-r3`, without colons). `SearchBar` had the same problem and gets the same fix. CareHub and CareFind both use these fields. No app code looked a field up by its label-derived id; 16 CareHub tests did, and now find fields by their label (`byLabel`, which also ignores the hidden required marker, as a screen reader does). Checked in a browser: the dialog's labels focus its own fields, and the page has no duplicate ids. New tests fail on the old code. [CareHub-Interface-Design-System-and-Dashboards.md §3](../docs/architecture/CareHub-Interface-Design-System-and-Dashboards.md) |
 | A141 | Low | CareHub pharmacy Clinical Care (linking) | Two gaps recorded when Clinical Care shipped (Pharmacy-Clinical-Care.md §10 and §11). A treatment programme's page did not list its follow-ups, though follow-ups carry `programme_id`. A chronic condition's page did not list the medicines, follow-ups or programmes for that condition, so a pharmacist reviewing hypertension had to piece them together from the Medications tab and the patient record. Read 2026-12-18 | **Closed 2026-12-18 (app only, no migration)**. The programme page lists its follow-ups, open first, with their actions. Schedule a follow-up there is already part of the programme. On the patient record, the Follow-ups card and the chronic care links reload after a follow-up is saved there. A condition's details list its medicines, follow-ups and treatment programmes. Medicines, follow-ups and programmes name their condition in free text, so they are matched by whole words (`services/chronic.js` `CONDITION_TERMS`, `linkedRecords`), and also by hard links: medicines in the medication records linked to the condition's reviews, and follow-ups and medicines that belong to a matched programme. The page says how they were found. Reads only tables the screens already read, under the same `pharmacy_clinical_access` policies. 5 UI and 4 service tests; 5 mutants, all caught. [Pharmacy-Clinical-Care.md §14](../docs/architecture/Pharmacy-Clinical-Care.md) |
 | A142 | Medium | Commerce Management Centre (CareHub), CareFind store page | Implemented 2026-12-18. The CareHub Payments and Activity sections call `carehub_20270409_commerce_management` functions. That migration was **applied to production first** (2026-12-18, version `20261218124144`; PGlite 20/20, then checked live). The code was then merged with `origin/main` and pushed to `main` (2026-12-18), so CareHub has it. CareFind needs A48's manual promotion | Open: promote CareFind (A48) |
+| A143 | High | Purchases → Inventory (production defect, Al-Jazeera Pharmacy and Cosmetics) | Record Purchase was assembled in the browser from separate requests (purchase, each product, one `receive_stock` per line, debt), each committing on its own; one failure (dropped connection, missing batch on a tracked product, *Add products* or plan refusal) left the purchase saved with lines that never reached Inventory, and the form was cleared. Reported 2026-12 | **Fixed in code 2026-12-19, migration NOT applied**: `carehub_20270410_record_purchase_atomic` (one transaction, request-key replay, batches with source, Retry inventory sync / Already added by hand for older purchases); app on `main`. PGlite 96 checks. Owner: apply, then work through the purchases still listed as missing stock. See §A143–A144 |
+| A144 | High | Sales corrections (production defect, Al-Jazeera Pharmacy and Cosmetics) | A payment's method could not be corrected (`sale_payments` append-only, no correction model), so Cash in hand, shift expected cash and every by-method figure stayed wrong; `edit_sale` detached a linked customer when the name was retyped and could not change notes. Reported 2026-12 | **Fixed in code 2026-12-19, migration NOT applied**: `carehub_20270411_sale_payment_method_corrections` (append-only `sale_payment_method_corrections`, effective-method view `sale_payment_lines` read everywhere, new `edit_sale`, closed shifts keep their figures with post-close adjustments). PGlite 136 checks (fixture applies the live `carehub_20270408` first); `salesPermissions` / `refundConditions` pass with it applied on top. See §A143–A144 |
 
 ## 2. Items
 
@@ -1620,6 +1622,41 @@ reads none and cannot insert into the pharmacy; `anon` is denied; the deferred l
 
 **Close when:** CareFind is promoted. The migration was applied and checked live on 2026-12-18, and the code reached
 `main` the same day.
+
+### A143–A144. Business feedback 2026-12, second round (Al-Jazeera Pharmacy and Cosmetics) — fixed in code 2026-12-19, migrations not applied
+
+Built on `main`; merged with `origin/main` 2026-12-19. The migrations were renamed from 20270406/20270407 to
+20270410/20270411 because those versions were taken meanwhile by other migrations (support routing, agent applications). Design, security, tests and rollout:
+
+* A143 — [Purchase-Inventory-Sync.md](../docs/architecture/Purchase-Inventory-Sync.md)
+  (`carehub_20270410_record_purchase_atomic`; `purchaseInventorySync.pglite.mjs`, 96 checks, including a purchase
+  recorded by `record_purchase` and then edited by the existing `edit_purchase`; `recordPurchaseAtomic.test.js`,
+  `Purchases.atomic.test.jsx`).
+* A144 — [Sales-Corrections.md § Complete sale editing and payment-method corrections](../docs/architecture/Sales-Corrections.md#complete-sale-editing-and-payment-method-corrections-carehub_20270411)
+  and [CAREHUB_SALES_PERMISSION_MODEL.md](../docs/architecture/CAREHUB_SALES_PERMISSION_MODEL.md)
+  (`carehub_20270411_sale_payment_method_corrections`; `salePaymentCorrections.pglite.mjs`, 136 checks, run after the live `carehub_20270408`; Vitest:
+  `SaleEditForm.test.jsx`, `paymentCorrections.test.js`, `paymentLedger.test.js`, `saleEdit.test.js`,
+  `salesReport.test.js`, `Reports.transactions.test.jsx`, repository suites).
+* The load-dependent `App.reconcile.test.jsx` failure seen while testing is A135 (stubbed on `main` in 0ae6ae4).
+
+**Found while testing, fixed before release:**
+* The 20270411 VERIFY block used `'…'::regprocedure` behind `to_regprocedure(…) IS NOT NULL AND`. SQL does not
+  short-circuit and the constant is resolved at plan time, so the migration failed on any database without
+  `staff_activity`. It now uses `to_regprocedure` throughout, and the suite applies the migration with both
+  patched functions dropped (a regression check that fails on the old form).
+* After a method-only correction the sale's detail kept showing the old method, because the payments were re-read
+  only when the sale id changed; reopening Edit would then have been refused as stale. Fixed (re-read after every
+  save) and covered by `Reports.transactions.test.jsx`.
+* The customer picker's "Add a new customer" form would have been nested inside the edit form (invalid HTML). The
+  edit fields now sit in a plain container with an empty submit target; covered by `SaleEditForm.test.jsx`.
+
+**Owner steps.** Apply 20270410, then 20270411, as tracked migrations; each ends with a VERIFY block. Re-read
+`proacl` for the new functions. Deploy the app (it works against either database). Then open Purchases (work through
+any purchase still listed as missing stock) and correct the reported sales from Sales & Accounts ▸ Edit ▸ Payment.
+
+**Test debt noted.** The older purchase suites (`purchaseEditing`, `purchaseEditPrices`, `purchaseBulkEditDelete`,
+`purchaseTotalsReconcile`) use stand-in schemas that predate `carehub_20270303_product_stock_guard`, so a later
+purchase migration cannot be layered onto them; `purchaseInventorySync` applies the whole chain instead.
 
 ## 3. Open items recorded in other audits
 
