@@ -205,6 +205,25 @@ showing stock, 1,813 had been touched by a stock process in the last 7 days, 3,4
 - **Not done**: the "In stock only" filter still means "figure above zero"; search ranking (`search_carefind_products`)
   does not yet weigh freshness; sellers are not yet prompted in CareHub to confirm stale listings.
 
+### 10.8 Facility search with distance (Phase 3, slice 2) — database applied 2026-12-19; screens live with A48
+
+Before: the Facilities tab read rows in name order and could only sort what it had already loaded; a "Near me" switch
+existed in code but nothing ever turned it on.
+
+- **Data** (`supabase/migrations/carefind_20270320_facility_search.sql`, applied 2026-12-19):
+  `search_carefind_businesses(query, place, types, bookable, lat, lng, limit, offset)` returns ranked ids with
+  `distance_m`. It runs with the caller's rights, so the public sees only active, listed facilities, exactly as before.
+  Order: name matches first, then nearest, then name. A facility without a valid location (none, out of range, or 0,0)
+  has no distance and comes after those that have one; nothing is invented.
+- **Location**: sent only when the patient has already shared it on this device (rounded to about 100 m); discovery
+  never asks for it. Without it the list is in name order, as before.
+- **Screen**: the tab keeps the server's order, so "Show more" only appends. With a location it says "Closest matches
+  first, using your location." Loading, error with Try again, and empty states are unchanged.
+- **Safe rollout**: if the function is not installed, the app warns in the console and uses the previous query.
+- **Checked**: PGlite test of the SQL (8 cases); screen tests; live call as anon; 360px browser check (nearest first,
+  distance labels, no overflow).
+- **Found on the way**: anonymous reads can see some private business columns (CODE_AUDIT A154, open).
+
 ### 10.6 Five destinations everywhere (Phase 2, slice 2) — done, tested, checked in a browser; live with A48
 
 - Phone bottom bar: **Home** (`/`), **Discover** (`/search`, with the cart count), **Appointments**, **Community**
@@ -269,7 +288,7 @@ Not yet audited: colour contrast across the app, screen-reader pass on discovery
 | 0 | Done: baseline, research appendix, this document | — |
 | 1 | **A48 release** (owner, Vercel); decide A146; rotate or disable QA logins (A151); business verification ladder, data model first | Owner |
 | 2 | Done: five destinations (§10.6), `/search` opens Products. Next: one name for the medicine marketplace; design-system card, chip and empty-state components extracted from this slice | A48 |
-| 3 | Done: stock freshness (§10.7). Next: server facility search with distance (A148); freshness in search ranking and a CareHub prompt to confirm stale listings; facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
+| 3 | Done: stock freshness (§10.7), facility search with distance (§10.8). Next: close anon business columns (A154); freshness in search ranking and a CareHub prompt to confirm stale listings; facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
 | 4 | Done: Appointments screen with cancel (§10.5). Next: patient reschedule (server action); provider confirmation notifications; rate-limit the phone lookup (A153) | A119 live |
 | 5 | Health content governance; reporting from every post; professional profile ↔ verified credentials | — |
 | 6 | Contrast and screen-reader audit; slow-network tests; end-to-end patient journeys in CI | — |

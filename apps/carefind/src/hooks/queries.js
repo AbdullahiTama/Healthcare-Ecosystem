@@ -730,9 +730,9 @@ export function useFeatured() {
 // rows wanted so far ("Show more" raises it). One extra row is read to know whether more exist. A failed read throws, so
 // the screen can say so instead of showing "nothing found".
 export function useSearchResults({ searchQuery, tab, stateFilter, saleType, specialtyFilter, userId, userCoords, facilityType = '', bookableOnly = false, facilityLimit = FACILITY_PAGE_SIZE }) {
-  // Products are ranked nearest first (CODE_AUDIT A51). The location is rounded to about 100 m for the cache key, so
-  // small GPS movements do not refetch; it is sent only for the Products tab.
-  const near = tab === 'products' && userCoords && Number.isFinite(Number(userCoords.lat)) && Number.isFinite(Number(userCoords.lng))
+  // Products (CODE_AUDIT A51) and facilities (A148) are ranked nearest first. The location is rounded to about 100 m for
+  // the cache key, so small GPS movements do not refetch; it is sent only for those two tabs.
+  const near = (tab === 'products' || tab === 'businesses') && userCoords && Number.isFinite(Number(userCoords.lat)) && Number.isFinite(Number(userCoords.lng))
     ? { lat: Math.round(Number(userCoords.lat) * 1000) / 1000, lng: Math.round(Number(userCoords.lng) * 1000) / 1000 }
     : null
   return useQuery({
@@ -758,11 +758,16 @@ export function useSearchResults({ searchQuery, tab, stateFilter, saleType, spec
         const cats = new Set(list.map(p => p.category).filter(Boolean))
         filterCategories = ['all', ...Array.from(cats)]
       } else if (tab === 'businesses') {
-        const { data, error } = await healthcareRepository
-          .buildBusinessesQuery(q, stateFilter, { type: facilityType, bookableOnly })
-          .range(0, facilityLimit)
-        if (error) throw error
-        const rows = data || []
+        // Ranked on the server, nearest first when located (A148). One page holds at most 100, so "Show more" past that
+        // reads the rest in further pages; one row beyond facilityLimit says whether more exist.
+        const wanted = facilityLimit + 1
+        const rows = []
+        while (rows.length < wanted) {
+          const limit = Math.min(100, wanted - rows.length)
+          const page = await healthcareRepository.searchBusinesses({ q, place: stateFilter, type: facilityType, bookableOnly, userCoords: near, limit, offset: rows.length })
+          rows.push(...page)
+          if (page.length < limit) break
+        }
         hasMoreBusinesses = rows.length > facilityLimit
         businesses = rows.slice(0, facilityLimit)
       } else if (tab === 'professionals') {

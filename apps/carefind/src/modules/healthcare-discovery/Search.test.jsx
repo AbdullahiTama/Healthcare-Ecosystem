@@ -58,15 +58,40 @@ const mockSupabase = vi.hoisted(() => {
     }
     return b
   }
+  // search_carefind_businesses (carefind_20270320, A148) over the mocked businesses table: the same filters, name
+  // matches first, then nearest (rough planar distance is enough for ordering here), then name. Its SQL is tested on
+  // a real database in test/catalogue/facilitySearch.db.test.js.
+  function searchBusinessesRpc(args) {
+    if ((data.failTables || []).includes('businesses')) return { data: null, error: { code: '08006', message: 'network down' } }
+    const lc = (v) => String(v || '').toLowerCase()
+    const q = lc(args.p_query), place = lc(args.p_place)
+    const hits = rows('businesses').filter((b) => b.status === 'active' && b.visible_on_carefind
+      && (!q || [b.name, b.business_type, b.city, b.state].some((v) => lc(v).includes(q)))
+      && (!place || lc(b.city).includes(place) || lc(b.state).includes(place))
+      && (!args.p_types || args.p_types.includes(lc(b.business_type)))
+      && (!args.p_bookable || b.booking_enabled === true))
+    const lat = (b) => b.latitude ?? b.lat, lng = (b) => b.longitude ?? b.lng
+    const ranked = hits.map((b) => ({
+      id: b.id,
+      name: lc(b.name),
+      tier: q && lc(b.name).startsWith(q) ? 0 : q && lc(b.name).includes(q) ? 1 : 2,
+      distance_m: args.p_lat != null && lat(b) != null ? Math.hypot(lat(b) - args.p_lat, lng(b) - args.p_lng) * 111_000 : null,
+    }))
+    const dist = (r) => r.distance_m ?? Number.MAX_VALUE
+    ranked.sort((a, b) => (a.tier > 1) - (b.tier > 1) || dist(a) - dist(b)
+      || a.tier - b.tier || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    return { data: ranked.slice(args.p_offset, args.p_offset + args.p_limit).map(({ id, distance_m }) => ({ id, distance_m, match_rank: 0 })), error: null }
+  }
+  const defaultRpc = (fn, args) => Promise.resolve(fn === 'search_carefind_businesses' ? searchBusinessesRpc(args) : { data: null, error: null })
   const supabase = {
     from: vi.fn((table) => builder(table)),
     auth: { getSession: vi.fn(() => Promise.resolve({ data: { session: null } })) },
-    rpc: vi.fn(() => Promise.resolve({ data: null, error: null })),
+    rpc: vi.fn(defaultRpc),
     channel: vi.fn(() => ({ on: vi.fn().mockReturnThis(), subscribe: vi.fn().mockReturnThis(), unsubscribe: vi.fn() })),
     removeChannel: vi.fn(),
     storage: { from: vi.fn(() => ({ upload: vi.fn(() => Promise.resolve({ error: null })), getPublicUrl: vi.fn(() => ({ data: { publicUrl: 'blob:mock' } })) })) },
   }
-  return { supabase, data }
+  return { supabase, data, defaultRpc }
 })
 
 vi.mock('../../config/supabaseClient', () => ({ supabase: mockSupabase.supabase }))
@@ -548,7 +573,7 @@ describe('Search: request a product that was not found (Part E)', () => {
     if (typeof sessionStorage !== 'undefined') sessionStorage.clear()
     global.fetch = fetchMock
   })
-  afterEach(() => { mockSupabase.supabase.rpc.mockImplementation(() => Promise.resolve({ data: null, error: null })) })
+  afterEach(() => { mockSupabase.supabase.rpc.mockImplementation(mockSupabase.defaultRpc) })
 
   const renderSearch = (q) => render(
     <MemoryRouter initialEntries={[`/search?tab=products&q=${encodeURIComponent(q)}`]}>
@@ -573,7 +598,7 @@ describe('Search: request a product that was not found (Part E)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     mockSupabase.supabase.rpc.mockImplementation((fn) => Promise.resolve(fn === 'search_carefind_products'
       ? { data: null, error: { code: 'PGRST202', message: 'missing' } }
-      : { data: null, error: null }))
+      : mockSupabase.defaultRpc(fn)))
     renderSearch('Paracetamol')
     expect((await screen.findAllByText('Paracetamol 500mg')).length).toBeGreaterThan(0)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Request it' })).toBeInTheDocument())
@@ -601,14 +626,16 @@ describe('Search facilities — type, place, booking, errors and paging', () => 
 
   it('opens on the type and place from the URL and filters by the stored business types', async () => {
     mockSupabase.data.tables.businesses = [
-      makeBusiness({ id: 'h1', name: 'General Hospital', business_type: 'hospital' }),
-      makeBusiness({ id: 'c1', name: 'Family Clinic', business_type: 'clinic' }),
-      makeBusiness({ id: 'p1', name: 'Corner Pharmacy', business_type: 'pharmacy' }),
+      makeBusiness({ id: 'h1', name: 'General Hospital', business_type: 'hospital', city: 'Kano', state: 'Kano' }),
+      makeBusiness({ id: 'c1', name: 'Family Clinic', business_type: 'clinic', city: 'Kano', state: 'Kano' }),
+      makeBusiness({ id: 'p1', name: 'Corner Pharmacy', business_type: 'pharmacy', city: 'Kano', state: 'Kano' }),
+      makeBusiness({ id: 'h2', name: 'Lagos Hospital', business_type: 'hospital' }),
     ]
     renderAt('/search?tab=businesses&type=hospital&state=Kano')
     expect(await screen.findByText('General Hospital')).toBeInTheDocument()
     expect(screen.getByText('Family Clinic')).toBeInTheDocument()
     expect(screen.queryByText('Corner Pharmacy')).not.toBeInTheDocument()
+    expect(screen.queryByText('Lagos Hospital')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Hospitals & clinics' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByLabelText('Filter by city or state')).toHaveValue('Kano')
   })
@@ -651,5 +678,48 @@ describe('Search facilities — type, place, booking, errors and paging', () => 
     fireEvent.click(screen.getByRole('button', { name: 'Show more facilities' }))
     expect(await screen.findByText('Facility 24')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Show more facilities' })).not.toBeInTheDocument()
+  })
+
+  it('lists the nearest facility first when the patient shared a location, and sends it to the server', async () => {
+    geoState.value = { coords: { lat: 6.6, lng: 3.35 } }
+    mockSupabase.data.tables.businesses = [
+      makeBusiness({ id: 'far', name: 'Abuja Clinic', lat: 9.07, lng: 7.4 }),
+      makeBusiness({ id: 'none', name: 'Aaa No Location', lat: null, lng: null }),
+      makeBusiness({ id: 'near', name: 'Zed Ikeja Clinic', lat: 6.6018, lng: 3.3515 }),
+    ]
+    try {
+      renderAt('/search?tab=businesses')
+      expect(await screen.findByText('Zed Ikeja Clinic')).toBeInTheDocument()
+      const before = (a, b) => !!(screen.getByText(a).compareDocumentPosition(screen.getByText(b)) & Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(before('Zed Ikeja Clinic', 'Abuja Clinic')).toBe(true)
+      expect(before('Abuja Clinic', 'Aaa No Location')).toBe(true)
+      expect(screen.getByText('Closest matches first, using your location.')).toBeInTheDocument()
+      expect(mockSupabase.supabase.rpc).toHaveBeenCalledWith('search_carefind_businesses', expect.objectContaining({ p_lat: 6.6, p_lng: 3.35 }))
+    } finally {
+      geoState.value = { coords: null }
+    }
+  })
+
+  it('sends no location when none was shared, and keeps name order', async () => {
+    mockSupabase.data.tables.businesses = [makeBusiness({ id: 'b', name: 'Beta Clinic' }), makeBusiness({ id: 'a', name: 'Alpha Clinic' })]
+    renderAt('/search?tab=businesses')
+    expect(await screen.findByText('Alpha Clinic')).toBeInTheDocument()
+    expect(mockSupabase.supabase.rpc).toHaveBeenCalledWith('search_carefind_businesses', expect.objectContaining({ p_lat: null, p_lng: null }))
+    expect(screen.queryByText('Closest matches first, using your location.')).not.toBeInTheDocument()
+  })
+
+  it('falls back to the name-ordered query while the search function is not installed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mockSupabase.supabase.rpc.mockImplementation((fn, args) => (fn === 'search_carefind_businesses'
+      ? Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'missing' } })
+      : mockSupabase.defaultRpc(fn, args)))
+    try {
+      mockSupabase.data.tables.businesses = [makeBusiness({ id: 'b1', name: 'Fallback Clinic' })]
+      renderAt('/search?tab=businesses')
+      expect(await screen.findByText('Fallback Clinic')).toBeInTheDocument()
+      expect(mockSupabase.supabase.from).toHaveBeenCalledWith('businesses')
+    } finally {
+      mockSupabase.supabase.rpc.mockImplementation(mockSupabase.defaultRpc)
+    }
   })
 })

@@ -18,7 +18,7 @@ import { Avatar, Card, Empty, Toast, useToast } from '../../components/ui'
 import StoryAvatar from '../../components/StoryAvatar.jsx'
 import StoryViewer from '../social-feed/components/StoryViewer.jsx'
 import { markStoriesViewed } from '../social-feed/storyViews.js'
-import { canShowPrice, noPriceLabel, SALE_TYPE_LABELS, productCoords, businessCoords, distanceMeters, formatDistance, distanceLabel } from '../utils/marketplace.js'
+import { canShowPrice, noPriceLabel, SALE_TYPE_LABELS, businessCoords, distanceMeters, formatDistance, distanceLabel } from '../utils/marketplace.js'
 import { recordContactLead } from '../utils/contactLeads.js'
 import MarketplaceTabs from '../marketplace/MarketplaceTabs.jsx'
 import BrandLogo, { HEADER_LOGO_HEIGHT } from '../../components/BrandLogo.jsx'
@@ -35,9 +35,6 @@ import { replaceUrlParams } from '../../utils/urlParams.js'
 import { NG_STATES } from '../../lib/ngStates.js'
 import { FACILITY_TYPES, FACILITY_PAGE_SIZE, parseFacilityType, noFacilitiesMessage } from './facilityTypes.js'
 
-// Infinity - Infinity is NaN, which breaks a sort; two unknown distances compare equal.
-const cmpDistance = (a, b) => (a === b ? 0 : a < b ? -1 : 1)
-
 // Bare /search opens medicine search, not the storefront (programme doc §7, J16): Discover is for finding care first;
 // the Shop stays one tab away (/search?tab=shop).
 export const DEFAULT_TAB = 'products'
@@ -50,8 +47,6 @@ function Search() {
   const userCoords = geo.coords
   const { count: cartCount } = useCart()
 
-  // Unknown distances sort after every known one (lib/geo.js: no position, no distance).
-  const sortDistance = (coords) => distanceMeters(userCoords, coords) ?? Infinity
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   // Seed both the input and the executed query from ?q= so a search is
@@ -73,7 +68,6 @@ function Search() {
   const [facilityType, setFacilityType] = useState(() => parseFacilityType(searchParams.get('type')))
   const [bookableOnly, setBookableOnly] = useState(() => searchParams.get('bookable') === '1')
   const [facilityLimit, setFacilityLimit] = useState(FACILITY_PAGE_SIZE)
-  const [nearMe, setNearMe] = useState(false)
   const [specialtyFilter, setSpecialtyFilter] = useState('')
   const [storyViewer, setStoryViewer] = useState(null)
   const trackRef = useRef(null)
@@ -109,14 +103,10 @@ function Search() {
   const proViewed = searchResults?.proViewed || new Set()
   const filterCategories = searchResults?.filterCategories || ['all']
 
-  // Products already arrive ranked by relevance, availability and distance (search_carefind_products). "Near me"
-  // additionally orders them by distance alone, as it does businesses.
-  const sortedProducts = nearMe && userCoords
-    ? [...products].sort((a, b) => cmpDistance(sortDistance(productCoords(a)), sortDistance(productCoords(b))))
-    : products
-  const sortedBusinesses = nearMe && userCoords
-    ? [...businesses].sort((a, b) => cmpDistance(sortDistance(businessCoords(a)), sortDistance(businessCoords(b))))
-    : businesses
+  // Both lists arrive ranked on the server: products by relevance, availability and distance (search_carefind_products),
+  // facilities by name match and then distance (search_carefind_businesses, A148). The screen keeps that order, so
+  // "Show more" only appends and nothing jumps.
+  const nearestFirst = !!userCoords
 
   // Distance label for a facility row, resolved from the user's geolocation
   // when both coordinates exist. Passed to <FacilityCard> so the card itself
@@ -591,9 +581,9 @@ function Search() {
             <ProductRequestPrompt onRequest={() => setRequestOpen(true)} />
           </>
         )}
-        {!loading && tab === 'products' && sortedProducts.length > 0 && (
+        {!loading && tab === 'products' && products.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {sortedProducts.map((p, idx) => (
+            {products.map((p, idx) => (
               <ProductResultCard
                 key={p.id}
                 product={p}
@@ -608,12 +598,15 @@ function Search() {
         {requestOpen && <ProductRequestForm show onClose={() => setRequestOpen(false)} searchQuery={searchQuery} user={user} />}
 
         {/* Businesses tab */}
-        {!loading && !searchFailed && tab === 'businesses' && sortedBusinesses.length === 0 && (
+        {!loading && !searchFailed && tab === 'businesses' && businesses.length === 0 && (
           <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>{noFacilitiesMessage({ type: facilityType, location: stateFilter.trim(), bookableOnly })}</div><div style={{ fontSize: 12, color: theme.textMid }}>{facilityType || bookableOnly || stateFilter.trim() || searchQuery ? 'Try fewer filters, another place, or All facilities.' : 'Listings appear here as providers join CareFind.'}</div></>} />
         )}
-        {!loading && tab === 'businesses' && sortedBusinesses.length > 0 && (
+        {!loading && tab === 'businesses' && businesses.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {sortedBusinesses.map((b) => (
+            {nearestFirst && (
+              <p style={{ margin: 0, fontSize: 12, color: theme.textMid }}>Closest matches first, using your location.</p>
+            )}
+            {businesses.map((b) => (
               <FacilityCard
                 key={b.id}
                 business={b}
