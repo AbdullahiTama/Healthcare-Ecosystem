@@ -4,6 +4,7 @@ import { healthcareRepository } from '../modules/healthcare-discovery/repositori
 import { attachOwnerProfiles } from '../modules/utils/sellerLookup'
 import { fetchViewedStoryIds } from '../modules/social-feed/storyViews'
 import { newsRepository } from '../modules/news-publishing/repositories'
+import { FACILITY_PAGE_SIZE } from '../modules/healthcare-discovery/facilityTypes.js'
 import { withNewsStories } from '../modules/news-publishing/newsReposts.js'
 
 // ── Query Keys ───────────────────────────────────────────────────────────────
@@ -725,17 +726,28 @@ export function useFeatured() {
   })
 }
 
-export function useSearchResults({ searchQuery, tab, stateFilter, saleType, specialtyFilter, userId, userCoords }) {
+// Facilities (tab 'businesses') take `facilityType` (facilityTypes.js key), `bookableOnly` and `facilityLimit`, the number of
+// rows wanted so far ("Show more" raises it). One extra row is read to know whether more exist. A failed read throws, so
+// the screen can say so instead of showing "nothing found".
+export function useSearchResults({ searchQuery, tab, stateFilter, saleType, specialtyFilter, userId, userCoords, facilityType = '', bookableOnly = false, facilityLimit = FACILITY_PAGE_SIZE }) {
   // Products are ranked nearest first (CODE_AUDIT A51). The location is rounded to about 100 m for the cache key, so
   // small GPS movements do not refetch; it is sent only for the Products tab.
   const near = tab === 'products' && userCoords && Number.isFinite(Number(userCoords.lat)) && Number.isFinite(Number(userCoords.lng))
     ? { lat: Math.round(Number(userCoords.lat) * 1000) / 1000, lng: Math.round(Number(userCoords.lng) * 1000) / 1000 }
     : null
   return useQuery({
-    queryKey: keys.searchResults({ searchQuery, tab, stateFilter, saleType, specialtyFilter, near }),
+    queryKey: keys.searchResults({ searchQuery, tab, stateFilter, saleType, specialtyFilter, near, facilityType, bookableOnly, facilityLimit }),
+    // Keep the rows on screen while "Show more" loads the next page instead of flashing the skeleton. Only when nothing
+    // but the page size changed: another tab or filter must show its own loading state, not the previous answer.
+    placeholderData: (previous, previousQuery) => {
+      const { facilityLimit: _prevLimit, ...prevRest } = previousQuery?.queryKey?.[1] || {}
+      const { facilityLimit: _limit, ...rest } = { searchQuery, tab, stateFilter, saleType, specialtyFilter, near, facilityType, bookableOnly, facilityLimit }
+      return previous && JSON.stringify(prevRest) === JSON.stringify(rest) ? previous : undefined
+    },
     queryFn: async () => {
       const q = (searchQuery || '').trim()
       let products = [], businesses = [], professionals = [], proStories = [], proViewed = new Set(), filterCategories = ['all']
+      let hasMoreBusinesses = false
 
       if (tab === 'products') {
         const data = await healthcareRepository.searchProducts(q, saleType, near)
@@ -746,8 +758,13 @@ export function useSearchResults({ searchQuery, tab, stateFilter, saleType, spec
         const cats = new Set(list.map(p => p.category).filter(Boolean))
         filterCategories = ['all', ...Array.from(cats)]
       } else if (tab === 'businesses') {
-        const { data } = await healthcareRepository.buildBusinessesQuery(q, stateFilter).range(0, 39)
-        businesses = data || []
+        const { data, error } = await healthcareRepository
+          .buildBusinessesQuery(q, stateFilter, { type: facilityType, bookableOnly })
+          .range(0, facilityLimit)
+        if (error) throw error
+        const rows = data || []
+        hasMoreBusinesses = rows.length > facilityLimit
+        businesses = rows.slice(0, facilityLimit)
       } else if (tab === 'professionals') {
         const data = await healthcareRepository.searchVerifiedProfiles(q, specialtyFilter, stateFilter)
         professionals = data
@@ -762,11 +779,11 @@ export function useSearchResults({ searchQuery, tab, stateFilter, saleType, spec
       }
 
       // Log search (fire-and-forget)
-      if (q || stateFilter || specialtyFilter) {
+      if (q || stateFilter || specialtyFilter || facilityType) {
         healthcareRepository.logSearch({ query: q || null, category: tab, user_id: userId || null, results_count: products.length || businesses.length || professionals.length, found: (products.length || businesses.length || professionals.length) > 0 }).catch(() => {})
       }
 
-      return { products, businesses, professionals, proStories, proViewed, filterCategories }
+      return { products, businesses, hasMoreBusinesses, professionals, proStories, proViewed, filterCategories }
     },
     enabled: tab !== 'shop',
     staleTime: 30_000,

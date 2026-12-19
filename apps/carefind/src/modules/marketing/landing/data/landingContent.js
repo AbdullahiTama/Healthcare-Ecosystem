@@ -21,10 +21,11 @@
 //      open/closed computation anywhere in the codebase.
 //   5. No usage statistics of any kind. The trust strip carries mechanisms,
 //      not numbers — no counts, no ratings of CareFind itself.
-//   6. Everything under PREVIEW and FIXTURES is illustrative example data for
-//      the hero preview cards — not real listings, not real businesses, not
-//      real ratings, not real posts. The card group renders PREVIEW.disclaimer
-//      beneath it so a visitor is never misled about what they are looking at.
+//   6. No sample listings. The page used to show illustrative provider, medicine
+//      and booking cards; a patient-first home shows real entry points instead,
+//      and any listing a visitor sees comes from the live search.
+//   7. No clinical advice. The home routes people to providers and information;
+//      it never suggests a medicine for a symptom.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── ROUTES (main.jsx is the source of truth; nothing here may 404) ──────────
@@ -35,9 +36,15 @@ export const ROUTES = {
   searchProducts: '/search?tab=products',
   searchFacilities: '/search?tab=businesses',
   searchProfessionals: '/search?tab=professionals',
-  discovery: '/business-discovery',
+  searchPharmacies: '/search?tab=businesses&type=pharmacy',
+  searchHospitals: '/search?tab=businesses&type=hospital',
+  searchLaboratories: '/search?tab=businesses&type=laboratory',
+  searchBookable: '/search?tab=businesses&bookable=1',
+  news: '/news',
+  reportSideEffect: '/report-side-effect',
   claimBusiness: '/claim-business',
   login: '/login',
+  signup: '/login?mode=signup',
   feed: '/feed',
 }
 
@@ -53,139 +60,77 @@ export const NAV_LINKS = [
   { label: 'For healthcare businesses', to: ROUTES.claimBusiness },
 ]
 
-// ── HERO ─────────────────────────────────────────────────────────────────────
-export const HERO = {
-  eyebrow: 'Healthcare discovery and community',
-  title: 'Find the care you need, right where you are.',
-  // The phrase rendered in the accent tint inside the headline — including the
-  // trailing period, so the headline stays a text-node + span pair with no
-  // trailing text node after the span (accessibility-tree name computation
-  // inserts a space between an element and the text that follows it, which
-  // would make the accessible name read "you are ."). Must be a substring of
-  // `title`; Hero.jsx falls back to plain text if it is not.
-  accent: 'right where you are.',
-  // Medicines, facilities, reviews, direct contact — all real capabilities.
+// ── HOME: "How can we help you today?" ─────────────────────────────────────────
+// The first viewport is a task, not a pitch: one search box (searchIntent.js
+// decides which discovery tab it opens), an optional place, and the eight
+// things people most often come to do. Each task opens the real screen that
+// does it, already filtered.
+export const HOME = {
+  title: 'How can we help you today?',
   body:
-    'Search medicines, pharmacies, hospitals, clinics and laboratories near you. '
-    + 'Compare what each one offers, read real reviews, and connect directly on '
-    + 'WhatsApp or by phone.',
-  // The one primary action of the page: into the product itself.
-  primary: { label: 'Enter CareFind', to: ROUTES.feed },
-  secondary: { label: 'See how it works', anchor: 'how-it-works' },
-  photo: {
-    // Served from public/; the small file is the srcset candidate for phones.
-    // Portrait artwork (1145x1374 / 720x864), so Hero.jsx docks it to the right
-    // of the hero instead of stretching it edge to edge.
-    desktop: '/images/hero-carefind-portrait.jpg',
-    mobile: '/images/hero-carefind-portrait-sm.jpg',
-    alt: 'A smiling pharmacist in a white coat and stethoscope checks her phone in a pharmacy aisle.',
-  },
+    'Search for a medicine, a pharmacy, a hospital or clinic, a laboratory or a '
+    + 'healthcare professional. You don\u2019t need an account to search.',
+  searchLabel: 'What do you need?',
+  searchPlaceholder: 'A medicine, a pharmacy, a clinic or a doctor',
+  placeLabel: 'Where?',
+  placePlaceholder: 'State, city or area (optional)',
+  submit: 'Search',
+  tasksTitle: 'Or start here',
+  emergency:
+    'In an emergency, go to the nearest hospital or call 112. CareFind is not an emergency service.',
 }
 
-// ── HERO PREVIEW CARDS ───────────────────────────────────────────────────────
-// The "floating ecosystem" cards. They are decorative: rendered aria-hidden
-// and non-interactive so they can never take focus or block the headline, and
-// labelled with a visible disclaimer so nothing here reads as live data.
-//
-// Names are deliberately generic sample names. Ratings, distances and prices
-// restate the FIXTURES below, which are themselves illustrative.
-export const PREVIEW = {
-  disclaimer:
-    'This is a sample of CareFind content, not live data.',
-  cards: [
+export const HOME_TASKS = [
+  { id: 'medicine', icon: 'Pill', title: 'Find a medicine', body: 'See who sells it, the price where shown, and how to reach them.', to: ROUTES.searchProducts },
+  { id: 'pharmacy', icon: 'Store', title: 'Find a pharmacy', body: 'Pharmacies listed on CareFind, by place.', to: ROUTES.searchPharmacies },
+  { id: 'hospital', icon: 'Hospital', title: 'Hospitals and clinics', body: 'Services, opening hours and directions.', to: ROUTES.searchHospitals },
+  { id: 'professional', icon: 'Stethoscope', title: 'Find a professional', body: 'Doctors, pharmacists, nurses and others with a CareFind badge.', to: ROUTES.searchProfessionals },
+  { id: 'laboratory', icon: 'FlaskConical', title: 'Laboratory tests', body: 'Laboratories listed on CareFind.', to: ROUTES.searchLaboratories },
+  { id: 'book', icon: 'Calendar', title: 'Book an appointment', body: 'Providers that take bookings online.', to: ROUTES.searchBookable },
+  { id: 'learn', icon: 'Activity', title: 'Health information', body: 'News and articles, with the author named.', to: ROUTES.news },
+  { id: 'community', icon: 'MessageCircle', title: 'Ask the community', body: 'Questions and answers from CareFind members.', to: ROUTES.feed },
+]
+
+// ── WHAT CAREFIND CHECKS ─────────────────────────────────────────────────────
+// Trust stated as mechanisms and limits. Each line is true of the code today:
+//   - professional badges: VerifyProfessional.jsx uploads a licence or
+//     certificate to a private bucket and an administrator approves it by hand;
+//     there is no direct check with MDCN, PCN or any other regulator.
+//   - facilities: `businesses` stores no verification evidence at all.
+//   - prices and stock: the seller's own CareHub records, which can lag.
+//   - reviews: any signed-in member; no visit or purchase is required.
+//   - side effects: SafetyReportPage records a report for CareFind's safety
+//     team; it is not a submission to NAFDAC.
+export const HOME_TRUST = {
+  title: 'What CareFind checks, and what it doesn\u2019t',
+  items: [
     {
-      id: 'discussion',
-      kind: 'discussion',
-      badge: 'Sample post',
-      avatar: 'KO',
-      name: 'Dr. K. Okafor',
-      role: 'Physician',
-      body: 'What are the key things to consider when managing hypertension?',
-      meta: [
-        { icon: 'Heart', label: '124 likes' },
-        { icon: 'MessageCircle', label: '28 comments' },
-      ],
+      icon: 'BadgeCheck',
+      title: 'Professional badges',
+      body: 'Our team reviews the licence or certificate a professional uploads before a badge appears. We don\u2019t yet confirm it directly with the MDCN, PCN or other councils.',
     },
     {
-      id: 'provider',
-      kind: 'provider',
-      badge: 'Claimed profile',
       icon: 'Building2',
-      name: 'Alake Community Pharmacy',
-      meta: 'Pharmacy · 1.2km away',
-      rating: { avg: 4.6, count: 128 },
+      title: 'Facility listings',
+      body: 'Details come from the provider. A listing is not a licence check, so confirm what matters to you with the provider.',
     },
     {
-      id: 'medicine',
-      kind: 'medicine',
-      badge: 'Sample listing',
-      icon: 'Pill',
-      name: 'Paracetamol 500mg',
-      price: '₦1,200 / pack',
-      meta: 'Alake Community Pharmacy · Lagos',
+      icon: 'ShoppingBag',
+      title: 'Prices and stock',
+      body: 'These come from each seller\u2019s own records and can change. Call or message before you travel.',
     },
     {
-      id: 'booking',
-      kind: 'booking',
-      badge: 'Sample slot',
-      icon: 'Calendar',
-      name: 'Blood pressure check',
-      meta: '15 min · ₦1,500',
-      venue: 'Alake Community Pharmacy',
+      icon: 'Star',
+      title: 'Reviews',
+      body: 'Written by signed-in members, with their name shown. They are opinions, not medical assessments.',
     },
   ],
+  sideEffect: {
+    title: 'Had a side effect from a medicine?',
+    body: 'Tell CareFind\u2019s safety team. To report directly to Nigeria\u2019s regulator, use NAFDAC\u2019s Med Safety app.',
+    link: { label: 'Report a side effect', to: ROUTES.reportSideEffect },
+  },
 }
-
-// ── FEATURE STRIP (inside the hero) ──────────────────────────────────────────
-// Five compact capabilities. Titles are fixed by the page brief; every body
-// restates a capability the codebase already has.
-export const FEATURE_STRIP = [
-  {
-    icon: 'MessageCircle',
-    title: 'Ask questions',
-    body: 'Health questions, answered by the CareFind community.',
-  },
-  {
-    icon: 'Users',
-    title: 'Connect with professionals',
-    body: 'Verified professionals you can message or call.',
-  },
-  {
-    icon: 'Store',
-    title: 'Find pharmacies',
-    body: 'Facilities near you, with distance and reviews.',
-  },
-  {
-    icon: 'Pill',
-    title: 'Search medicines',
-    body: 'Sellers, prices and contact from one search.',
-  },
-  {
-    icon: 'Calendar',
-    title: 'Book appointments',
-    body: 'Real slots from providers who accept bookings.',
-  },
-]
-
-// ── TRUST / CAPABILITY STRIP (inside the hero) ───────────────────────────────
-// Mechanisms, not statistics. No numbers appear in this strip — deliberately.
-export const TRUST_STRIP = [
-  {
-    icon: 'Users',
-    title: 'A healthcare community',
-    body: 'Questions, answers and reviews from real accounts.',
-  },
-  {
-    icon: 'BadgeCheck',
-    title: 'Verified professionals',
-    body: 'A real badge, issued to a real profile.',
-  },
-  {
-    icon: 'Star',
-    title: 'Reviews you can trace',
-    body: 'Every review names its reviewer.',
-  },
-]
 
 // ── HOW IT WORKS ─────────────────────────────────────────────────────────────
 export const STEPS = [
@@ -247,21 +192,21 @@ export const CAPABILITIES = {
       icon: 'Calendar',
       title: 'Book',
       body: 'Find providers who accept appointments and book a real slot.',
-      to: ROUTES.searchFacilities,
+      to: ROUTES.searchBookable,
     },
   ],
 }
 
 // ── FINAL CTA ────────────────────────────────────────────────────────────────
 export const FINAL_CTA = {
-  title: 'Ready to find the care you need?',
+  title: 'Run a healthcare business?',
   body:
-    'Enter CareFind and search for a medicine, discover a provider near you, or '
-    + 'join the conversation.',
-  primary: { label: 'Enter CareFind', to: ROUTES.feed },
+    'Pharmacies, hospitals, clinics and laboratories can claim their listing, keep '
+    + 'their details and stock up to date through CareHub, and take bookings.',
   // Auth-gated: RequireAuth redirects to /login, which is the correct behaviour
   // — a claim has to be tied to a signed-in account.
-  secondary: { label: 'List your healthcare business', to: ROUTES.claimBusiness },
+  primary: { label: 'List your healthcare business', to: ROUTES.claimBusiness },
+  secondary: { label: 'Search for care', to: ROUTES.searchProducts },
 }
 
 // ── FOOTER ───────────────────────────────────────────────────────────────────
@@ -272,11 +217,12 @@ export const FOOTER = {
     {
       title: 'Discover',
       links: [
-        { label: 'Search everything', to: ROUTES.search },
         { label: 'Medicines', to: ROUTES.searchProducts },
-        { label: 'Facilities', to: ROUTES.searchFacilities },
+        { label: 'Pharmacies', to: ROUTES.searchPharmacies },
+        { label: 'Hospitals and clinics', to: ROUTES.searchHospitals },
+        { label: 'Laboratories', to: ROUTES.searchLaboratories },
         { label: 'Professionals', to: ROUTES.searchProfessionals },
-        { label: 'Near me', to: ROUTES.discovery },
+        { label: 'Online shop', to: ROUTES.search },
       ],
     },
     {
@@ -291,6 +237,8 @@ export const FOOTER = {
       links: [
         { label: 'About CareFind', to: ROUTES.about },
         { label: 'Community feed', to: ROUTES.feed },
+        { label: 'Health news', to: ROUTES.news },
+        { label: 'Report a side effect', to: ROUTES.reportSideEffect },
       ],
     },
     {
@@ -304,65 +252,4 @@ export const FOOTER = {
     },
   ],
   legal: 'CareFind is the public discovery platform of the CareHub ecosystem.',
-}
-
-// ── FIXTURES ─────────────────────────────────────────────────────────────────
-// ILLUSTRATIVE EXAMPLE DATA — not real listings, businesses, prices or ratings.
-// The values here back the PREVIEW cards above; names are deliberately generic
-// so they cannot be mistaken for real businesses.
-
-export const FIXTURES = {
-  facilities: [
-    {
-      id: 'preview-facility-1',
-      name: 'Alake Community Pharmacy',
-      business_type: 'pharmacy',
-      city: 'Lagos',
-      state: 'Lagos',
-      booking_enabled: true,
-    },
-    {
-      id: 'preview-facility-2',
-      name: 'Ikeja Diagnostics Centre',
-      business_type: 'diagnostic centre',
-      city: 'Ikeja',
-      state: 'Lagos',
-      booking_enabled: false,
-    },
-    {
-      id: 'preview-facility-3',
-      name: 'Yaba Primary Health Centre',
-      business_type: 'primary healthcare centre',
-      city: 'Yaba',
-      state: 'Lagos',
-      booking_enabled: true,
-    },
-  ],
-  facilityDistances: {
-    'preview-facility-1': '1.2km away',
-    'preview-facility-2': '3.8km away',
-    'preview-facility-3': '5.4km away',
-  },
-  products: [
-    {
-      id: 'preview-product-1',
-      name: 'Paracetamol 500mg',
-      generic_name: 'Paracetamol',
-      category: 'Analgesic',
-      sale_type: 'retail',
-      price: 1200,
-      price_unit: 'pack',
-      business_id: 'preview-facility-1',
-      show_price: true,
-      whatsapp: '+2348012345678',
-      businesses: {
-        name: 'Alake Community Pharmacy',
-        show_prices: true,
-        whatsapp: '+2348012345678',
-        phone: '+2348012345678',
-      },
-      seller_location: 'Lagos',
-    },
-  ],
-  productDistance: '1.2km away',
 }

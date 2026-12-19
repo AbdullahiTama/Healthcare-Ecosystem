@@ -1,0 +1,230 @@
+# CareFind product transformation
+
+The programme for making CareFind a patient-first healthcare discovery and access platform: what is true today, what
+was changed, and what comes next, in order. **This document owns the programme's decisions and status.** Evidence for the
+design direction lives in [CAREFIND_UI_REFERENCE_RESEARCH.md](CAREFIND_UI_REFERENCE_RESEARCH.md). Defects with severity
+and closing conditions are indexed in [planning/CODE_AUDIT.md](../../planning/CODE_AUDIT.md) (A143–A150). Earlier plans
+stay where they are: `CAREFIND_IMPLEMENTATION_PLAN.md`, `_PROGRESS.md`, `_TECHNICAL_DECISIONS.md`, `_TEST_REPORT.md`.
+
+Started 2026-12-19 on `main` at `b27d2c1`, checked against the live Supabase project `szdybxmgmhndoytqanfb` (read-only).
+
+---
+
+## 1. Product vision
+
+Find the right healthcare service, discover nearby providers, understand the options, and take the next step towards
+care without unnecessary difficulty. Discovery and access come first. Community, news, creators and payments support
+that mission and do not compete with it. Success is a **confirmed healthcare connection**, not time on screen.
+
+## 2. User groups and their needs
+
+| Group | Main need | What blocks them today |
+|---|---|---|
+| Patients and caregivers | Find a medicine, a facility or a professional near them; know whether it is available; contact or book | The public home led to the social feed; facility search had no type filter; no place to see one's own bookings |
+| People searching for medicines | Who has it, at what price, is it in stock *now* | Stock is a number with no "last confirmed" time; stale stock reads as available |
+| Pharmacies, hospitals, labs | Be found accurately, take bookings, update stock through CareHub | Only 7 of 30 listed facilities have coordinates; no laboratory is listed yet |
+| Healthcare professionals | A trustworthy profile, bookings, publishing | The badge is a manual document review, which is not regulator verification |
+| Administrators | Keep listings honest, handle reports | QA records sit in public discovery; no verification evidence model for businesses |
+
+## 3. Repository baseline (Phase 0)
+
+- **Branch:** `main` is both the development and production branch, in sync with `origin/main`, clean working tree.
+- **Deployment:** CareFind production has been frozen since 2026-10-21 (`6248c0f`). Every push to `main` builds only a
+  Vercel Preview of project `healthcare-ecosystem` (CODE_AUDIT **A48**, owner action in Vercel). **Nothing in this
+  programme, or in about two months of earlier CareFind work, reaches patients until A48 is fixed.** That includes
+  the booking repair (A119), whose database half is already live.
+- **Stack:** React 18 + Vite, React Router 7, TanStack Query, Supabase (RLS), Vercel serverless `api/`, Leaflet/Google
+  Maps, Lucide icons, GSAP for marketing motion only. No new dependency was added.
+- **Live data (2026-12-19):** 30 facilities listed (19 pharmacies, 4 hospitals, 3 skincare, 2 manufacturers, 1 wholesale,
+  1 other); 7 have usable coordinates; **0 laboratories, 0 clinics** listed. 14,687 products in the public view.
+- **Instructions read:** `AGENTS.md`, `.claude/CLAUDE.md`, `README.md`, `docs/PROJECT_OVERVIEW.md`, `planning/CODE_AUDIT.md`.
+  `planning/ROADMAP.md`, which both instruction files require, **does not exist** (recorded as A150).
+
+## 4. Current user-journey findings
+
+Traced through the code to the database. "Live" means checked against production data.
+
+| ID | Journey | Finding | Severity | Status |
+|---|---|---|---|---|
+| J1 | Open CareFind | `/` was a marketing page whose main action, "Enter CareFind", opened the **social feed**; "Home" in both navigations is the feed | High (mission) | **Fixed** (§10.2): `/` asks "How can we help you today?" |
+| J2 | Find a hospital / lab | Facilities tab: no type filter, so a patient typed "hospital" and hoped `business_type` matched | High | **Fixed** (§10.1) |
+| J3 | Facility search fails | The query's error was discarded, so a network failure showed "No health facilities found": a false answer | High | **Fixed**: error state with Try again |
+| J4 | Facility search text | Raw user text was put inside a PostgREST `or()` filter; a comma or bracket broke or changed the filter | Medium | **Fixed** (`filterSafe`), also for professionals |
+| J5 | Facility list | First 40 rows, unordered, no way to see more; "Near me" sort state is never set anywhere (dead code) | Medium | Paging **fixed**; distance search → Phase 3 (A146) |
+| J6 | Facility profile | Every business showed **"✓ Verified"** and **"Verified on CareHub"** with no data behind it; the header's accessible name called every business "Black-owned"; the header was `role="img"`, hiding the `<h1>` and Back link from screen readers; fallback cover photo hot-linked from Unsplash | **High (trust)** | **Fixed** (§10.3) |
+| J7 | Landing header | "Sign up" opened `/search`, not sign-up; the header floated over content and was invisible on a light page | Medium | **Fixed** |
+| J8 | Footer "Near me" | Linked to `/business-discovery`, which reads a table that does not exist (A114) | Medium | **Fixed** (link removed) |
+| J9 | Medicine search | QA businesses' 310 products appear in patient search, live | High | Script ready, **not applied** (§10.4, A143) |
+| J10 | Product visibility | `carefind_products` does not check the business: 1,666 products of businesses **not** visible on CareFind are public, live | High (owner decision) | Open (A144) |
+| J11 | Booking | Every CareFind booking failed since ~2026-08-27; DB fix live 2026-12-15, app fix waits on A48 | High | Open (A119, A48) |
+| J12 | After booking | **No patient screen lists their appointments**, so a patient cannot check status, cancel or reschedule | High | Phase 4 (A147) |
+| J13 | Contact a facility | Facility profile deliberately removed Call and WhatsApp (an earlier decision); the phone is plain text | Medium | Phase 3 decision (§10, A148) |
+| J14 | Stock | `products.updated_at` moves only when stock crosses zero, so there is no "last stock update" | Medium | Phase 3 (A145) |
+| J15 | QA accounts | `sql/qa_seed_carehub.sql` created production logins whose shared password is committed in the repo | High (security) | Owner action (A149) |
+| J16 | `/search` default | Bare `/search` opens the **Shop** storefront, not discovery; Shop and Products are two medicine tabs | Low | Phase 2 IA |
+| J17 | Duplication | Three copies of the Nigerian states list (Search now shares `lib/ngStates.js`; AddressForm and AgentRegistration remain) | Low | Partly fixed |
+
+## 5. Design reference research summary
+
+See the appendix. In short: patients decide on one or two constraints at a time (Zocdoc, GoodRx), so filters must name
+those constraints plainly (NN/g). One search box can accept any need if it says so and routes predictably (Practo).
+No-results and error states must offer a way forward (NN/g, Baymard). WCAG 2.2 adds target size, focus visibility and
+consistent help (W3C). NAFDAC's Med Safety app is the formal adverse-reaction channel, and PCN offers public premises
+and pharmacist checks. **Limit:** design galleries and competitor sites could not be opened from the session; no
+visual decision depends on them.
+
+## 6. Competitor benchmarking
+
+| Product | Strength to learn from | Weakness / not for CareFind | Opportunity |
+|---|---|---|---|
+| Zocdoc | Constraint-first filters; ranking states why | Insurance-first funnel | Show "accepts online booking", "price shown" as facts, not ads |
+| GoodRx | One drug, many sellers, one variable | Coupon model | Drug profile as seller comparison with freshness |
+| Practo | Single box; labs with home collection and accreditation | Symptom search; density | Labs need structured test data first |
+| NAFDAC Med Safety | The official ADR channel | Not a discovery product | Hand off to it, never imitate it |
+| WellaHealth, OneHealth, Vezeeta, Pharmarun | Not inspected (blocked) | — | Phase 2 research item |
+
+## 7. Information architecture
+
+**Decision (target):** five primary destinations, the same on every page.
+
+| Destination | Route | Contains |
+|---|---|---|
+| Home | `/` | The question, search, tasks, trust limits |
+| Discover | `/search` (opens Products, not Shop) | Medicines, facilities by type, professionals, Shop as a tab |
+| Appointments | `/appointments` (new, Phase 4) | Upcoming, past, status, cancel, reschedule, receipts |
+| Community | `/feed` | Feed, news, live, playlists |
+| Account | `/profile` | Saved, orders, wallet, notifications, support, settings |
+
+Wallet sits in Account: it serves payments and creator earnings, not discovery. News moves under Community, with a
+link from Home ("Health information"). **Not yet changed:** the mobile `BottomNav` (Home=feed, MedMarket, Create, News,
+Profile) and the desktop `LeftSidebar`. Changing them moves every signed-in user's landing screen and needs `/` to
+render inside the app shell on phones, so it is the first Phase 2 slice, with its own tests.
+
+## 8. Visual direction
+
+Keep the existing CareFind identity and tighten it (appendix, "Visual direction"): teal on warm off-white, serif display
+headings, colour for state only, one card language (white, 1px border, 14px radius, 16px padding, 40px icon tile),
+44px minimum targets, no decorative photography in task paths, no animation in the first viewport.
+
+## 9. Core user journeys (target)
+
+1. **Find a medicine:** Home search "Amoxicillin" → Products tab, nearest available sellers → drug profile listing
+   sellers with price (where shown), availability state and its date → call, WhatsApp, directions, or ask availability.
+2. **Find a facility:** Home tile or "pharmacy in Ikeja" → Facilities, type and place applied → profile → contact,
+   directions, book.
+3. **Book:** "Book an appointment" → facilities accepting bookings → slot → payment if required → **"Request sent,
+   awaiting the provider"** until the provider confirms → Appointments shows the state at every step.
+4. **Report:** a side effect → CareFind safety report, plus a pointer to NAFDAC Med Safety; a wrong listing → report.
+
+## 10. Functionality improvements made in this programme
+
+### 10.1 Facility discovery (Phase 3, slice 1) — done, tested
+
+- `healthcare-discovery/facilityTypes.js`: patient categories (Pharmacies; Hospitals & clinics; Laboratories) mapped to
+  stored `business_type` values only; no invented imaging type.
+- `healthcareRepository.buildBusinessesQuery`: sanitised text; place matches state **or city**; type and "accepts
+  online booking" filters; ordered by name then id for stable pages.
+- `useSearchResults`: throws on error; pages of 20 with "Show more facilities"; keeps rows on screen while the next page
+  loads, and only then.
+- `Search.jsx`: type chips and booking toggle; `?type=`, `?state=`, `?bookable=1` are linkable; error state with Try
+  again; empty states say what was searched ("No laboratory listings found in Kano yet.").
+
+### 10.2 Patient-first home (Phase 2, slice 1) — done, tested, checked in a browser
+
+- `/` opens on **"How can we help you today?"**: one search (`searchIntent.js` opens Products, Facilities by type, or
+  Professionals from plain words, never interpreting symptoms), an optional place, eight task tiles into pre-filtered
+  screens, and an emergency note (112).
+- "What CareFind checks, and what it doesn't": the professional badge is a manual document review, not a council check;
+  listings are not licence checks; prices and stock can lag; reviews are opinions. Side effects: CareFind's form plus
+  NAFDAC Med Safety.
+- Removed: the photographic hero, the floating sample cards with invented ratings and prices, and the fixtures behind them.
+  No photo or animation in the first viewport.
+- Header in normal flow with visible controls; "Sign up" opens `/login?mode=signup`.
+
+### 10.3 Trust on the facility profile (Phase 1) — done, tested
+
+No verification claim (the table has no evidence to back one); "Listed on CareFind · type · city" instead. Accessible
+header and logo text. The provider's own cover photo or the brand gradient, never a third-party stock photo.
+
+### 10.4 QA records out of public discovery (Phase 1) — prepared, **not applied**
+
+`supabase/pending/carefind_data_fix_2026-12-19_hide_qa_listings.sql`: hides the five QA businesses and unlists their
+products, records every old value for an exact undo, checks each id still carries its expected name, and runs as one
+transaction. Verified on PGlite (fix, re-run, undo, guard). Needs the owner's go-ahead to run in production.
+
+## 11. Content and consistency findings
+
+- Unsupported claims removed: "✓ Verified", "Verified on CareHub", "Black-owned" (J6); sample ratings and prices (J1).
+- Mislabelled action: "Sign up" went to search (J7).
+- Terminology to unify (Phase 2): "MedMarket" / "Shop" / "Products" / "Marketplace" name overlapping things; "Facilities"
+  vs "Businesses"; "Book Appointment" in Title Case beside sentence case elsewhere.
+- `About.jsx` still hot-links an Unsplash photo (low-bandwidth and availability risk).
+- Business hours are free text (`businesses.hours`), so no "open now" can be stated truthfully until hours are structured.
+
+## 12. Security and trust requirements
+
+**Verification ladder** (target data model, Phase 1–3; none of the upper levels exists yet):
+listing submitted → contact confirmed → business claimed (exists: `business_claims`) → documents reviewed (exists for
+professionals only: private credential bucket, manual approval) → registration checked against a public register (PCN
+offers premises and pharmacist checks) → regulator verification → expired / renewal due. Each level records **who
+checked, when, against which source and evidence**, and is shown in words, never as a bare tick. No direct regulator
+integration is claimed anywhere.
+
+Already sound (earlier audits): credential documents in a private bucket with signed URLs; storage upload guards
+(A72, A96); admin permissions enforced server-side (A95); the side-effect report states it is not a regulatory submission.
+
+Open: A143 QA records, A144 product visibility, A149 QA logins with a known password. Health content governance (author,
+designation, references, review dates, corrections) builds on News's existing author and review model in Phase 5.
+
+## 13. Accessibility requirements
+
+Target WCAG 2.2 AA. Applied in this programme: one `<h1>` per page; labelled `role="search"` form; real labels on
+fields; targets ≥ 44px; `aria-pressed` on filter chips; `role="alert"` on the failed-search state; header no longer
+hidden behind `role="img"`; no first-viewport motion, and reduced-motion respected below. Checked: keyboard order on
+the home (logo, Sign in, Sign up, Menu, search, place, Search, tasks), no horizontal overflow at 360px and 1366px.
+Not yet audited: colour contrast across the app, screen-reader pass on discovery, consistent help placement (3.2.6).
+
+## 14. Technical recommendations
+
+1. **Server-side facility search** (A146): a `search_carefind_businesses(q, lat, lng, radius, types, bookable, limit,
+   cursor)` function like `search_carefind_products`, with keyset paging and distance only for coordinates that pass
+   `lib/geo.js`'s rule. Replaces the browser sort and the dead `nearMe` state.
+2. **Stock freshness** (A145): `products.stock_confirmed_at`, set by CareHub stock writes (sale, count, purchase, edit),
+   and one availability rule shared by card, profile and drug page: *in stock* (confirmed ≤ 7 days), *low* (≤ reorder
+   level), *out*, *unconfirmed* (older or never), *price on request*.
+3. **Patient appointments** (A147): read the patient's own `appointments` under RLS; show the server's status only.
+4. Keep one source of truth: CareHub owns stock and listings; CareFind reads views. No CareFind-side copies.
+
+## 15. Prioritised roadmap
+
+| Phase | Next slices, in order | Depends on |
+|---|---|---|
+| 0 | Done: baseline, research appendix, this document | — |
+| 1 | **A48 release** (owner, Vercel); run A143 script; decide A144; rotate or disable QA logins (A149); business verification ladder, data model first | Owner |
+| 2 | Navigation to the five destinations (§7); `/search` opens Products; one name for the medicine marketplace; design-system card, chip and empty-state components extracted from this slice | A48 |
+| 3 | Server facility search with distance (A146); stock freshness (A145); facility contact decision (A148); structured hours; lab test catalogue | Migrations need owner approval |
+| 4 | Appointments screen with cancel and reschedule (A147); provider confirmation notifications; refunds as already modelled | A119 live |
+| 5 | Health content governance; reporting from every post; professional profile ↔ verified credentials | — |
+| 6 | Contrast and screen-reader audit; slow-network tests; end-to-end patient journeys in CI | — |
+
+## 16. Acceptance criteria
+
+A slice is complete only when interface, query, database, permissions, error/empty/loading states, responsive layout and
+tests work together, **and it is live** (A48). Slices 10.1–10.3 meet everything except "live". For every later slice:
+no claim without data behind it; no placeholder actions; every failure shown as a failure; every listing state dated.
+
+## 17. Success metrics
+
+Kept separate: **contact attempts** (call, WhatsApp, directions taps: `contactLeads`) are not **outcomes**.
+
+| Metric | Definition | Source |
+|---|---|---|
+| Search success rate | Searches followed by a profile view or contact within the session | `search_logs` + contact leads |
+| Zero-result rate | `found = false` / all searches, by tab and type | `search_logs` (exists) |
+| Facility search failure rate | Error states shown / facility searches | client log (to add) |
+| Stock freshness | Share of public products confirmed in the last 7 days | needs A145 |
+| Listing completeness | Facilities with coordinates, hours, phone, services | `businesses` (7 of 30 located today) |
+| Booking request → confirmation | Confirmed / requested, and median time to confirm | `appointments` |
+| Payment failure rate | Failed / started payments | payments tables |
+| Incorrect listing reports | Reports per 100 listings, and time to resolve | reports (to add for listings) |
+| Accessibility task completion | Keyboard-only and screen-reader completion of the five core journeys | Phase 6 test runs |

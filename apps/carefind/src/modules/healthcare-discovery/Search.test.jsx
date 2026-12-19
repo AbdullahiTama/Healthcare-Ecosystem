@@ -36,6 +36,7 @@ const mockSupabase = vi.hoisted(() => {
       select: vi.fn(() => b),
       eq: vi.fn((col, v) => { (cons[col] = cons[col] || []).push(v); return b }),
       or: vi.fn(() => b),
+      in: vi.fn((col, vals) => { (cons[col] = cons[col] || []).push(...vals); return b }),
       ilike: vi.fn(() => b),
       gt: vi.fn(() => b),
       gte: vi.fn(() => b),
@@ -48,6 +49,7 @@ const mockSupabase = vi.hoisted(() => {
       insert: vi.fn(() => Promise.resolve({ data: null, error: null })),
       upsert: vi.fn(() => Promise.resolve({ data: null, error: null })),
       then: (resolve) => {
+        if ((data.failTables || []).includes(table)) return Promise.resolve({ data: null, error: { code: '08006', message: 'network down' } }).then(resolve)
         let filtered = rows(table).filter((r) => matches(r, cons))
         if (rangeFrom !== null && rangeTo !== null) filtered = filtered.slice(rangeFrom, rangeTo + 1)
         else if (limitN !== null) filtered = filtered.slice(0, limitN)
@@ -576,5 +578,78 @@ describe('Search: request a product that was not found (Part E)', () => {
     expect((await screen.findAllByText('Paracetamol 500mg')).length).toBeGreaterThan(0)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Request it' })).toBeInTheDocument())
     expect(screen.queryByText('No products found')).not.toBeInTheDocument()
+  })
+})
+
+// Facility discovery (CAREFIND_PRODUCT_TRANSFORMATION.md, Phase 3 slice 1): linkable type, place and booking filters, a
+// truthful error state, and paging instead of a silent cap.
+describe('Search facilities — type, place, booking, errors and paging', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockSupabase.data.tables.businesses = []
+    mockSupabase.data.failTables = []
+    if (typeof sessionStorage !== 'undefined') sessionStorage.clear()
+    global.fetch = fetchMock
+  })
+  afterEach(() => { mockSupabase.data.failTables = [] })
+
+  const renderAt = (url) => render(
+    <MemoryRouter initialEntries={[url]}>
+      <Search />
+    </MemoryRouter>
+  )
+
+  it('opens on the type and place from the URL and filters by the stored business types', async () => {
+    mockSupabase.data.tables.businesses = [
+      makeBusiness({ id: 'h1', name: 'General Hospital', business_type: 'hospital' }),
+      makeBusiness({ id: 'c1', name: 'Family Clinic', business_type: 'clinic' }),
+      makeBusiness({ id: 'p1', name: 'Corner Pharmacy', business_type: 'pharmacy' }),
+    ]
+    renderAt('/search?tab=businesses&type=hospital&state=Kano')
+    expect(await screen.findByText('General Hospital')).toBeInTheDocument()
+    expect(screen.getByText('Family Clinic')).toBeInTheDocument()
+    expect(screen.queryByText('Corner Pharmacy')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hospitals & clinics' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Filter by city or state')).toHaveValue('Kano')
+  })
+
+  it('switches type from the chips and says plainly when none are listed', async () => {
+    mockSupabase.data.tables.businesses = [makeBusiness({ id: 'p1', name: 'Corner Pharmacy', business_type: 'pharmacy' })]
+    renderAt('/search?tab=businesses')
+    expect(await screen.findByText('Corner Pharmacy')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Laboratories' }))
+    expect(await screen.findByText('No laboratory listings found yet.')).toBeInTheDocument()
+    expect(screen.queryByText('Corner Pharmacy')).not.toBeInTheDocument()
+  })
+
+  it('shows only facilities that accept booking when asked', async () => {
+    mockSupabase.data.tables.businesses = [
+      makeBusiness({ id: 'b1', name: 'Takes Bookings', booking_enabled: true }),
+      makeBusiness({ id: 'b2', name: 'No Bookings', booking_enabled: false }),
+    ]
+    renderAt('/search?tab=businesses&bookable=1')
+    expect(await screen.findByText('Takes Bookings')).toBeInTheDocument()
+    expect(screen.queryByText('No Bookings')).not.toBeInTheDocument()
+  })
+
+  it('says the search failed, with Try again, instead of "nothing found"', async () => {
+    mockSupabase.data.failTables = ['businesses']
+    renderAt('/search?tab=businesses')
+    expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t load results')
+    expect(screen.queryByText(/No health facilities/)).not.toBeInTheDocument()
+    mockSupabase.data.failTables = []
+    mockSupabase.data.tables.businesses = [makeBusiness({ id: 'b1', name: 'Back Online Clinic' })]
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Back Online Clinic')).toBeInTheDocument()
+  })
+
+  it('pages with Show more instead of silently capping the list', async () => {
+    mockSupabase.data.tables.businesses = Array.from({ length: 25 }, (_, i) => makeBusiness({ id: `b${i}`, name: `Facility ${String(i).padStart(2, '0')}` }))
+    renderAt('/search?tab=businesses')
+    expect(await screen.findByText('Facility 19')).toBeInTheDocument()
+    expect(screen.queryByText('Facility 20')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show more facilities' }))
+    expect(await screen.findByText('Facility 24')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show more facilities' })).not.toBeInTheDocument()
   })
 })

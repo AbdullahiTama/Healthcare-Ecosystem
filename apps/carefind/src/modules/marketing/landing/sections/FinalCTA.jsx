@@ -28,7 +28,7 @@ export default function FinalCTA() {
       <div style={{ maxWidth: 660, margin: '0 auto', textAlign: 'center' }}>
         <div data-reveal>
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <Eyebrow tone="dark">Create your account</Eyebrow>
+            <Eyebrow tone="dark">For healthcare providers</Eyebrow>
           </div>
           <h2
             style={{

@@ -32,13 +32,8 @@ import ProductRequestForm, { ProductRequestPrompt } from '../product-requests/Pr
 import { useFeatured, useSearchResults } from '../../hooks/queries'
 import { healthcareRepository } from './repositories'
 import { replaceUrlParams } from '../../utils/urlParams.js'
-
-const NG_STATES = [
-  'Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta',
-  'Ebonyi','Edo','Ekiti','Enugu','FCT - Abuja','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina',
-  'Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers',
-  'Sokoto','Taraba','Yobe','Zamfara',
-]
+import { NG_STATES } from '../../lib/ngStates.js'
+import { FACILITY_TYPES, FACILITY_PAGE_SIZE, parseFacilityType, noFacilitiesMessage } from './facilityTypes.js'
 
 // Infinity - Infinity is NaN, which breaks a sort; two unknown distances compare equal.
 const cmpDistance = (a, b) => (a === b ? 0 : a < b ? -1 : 1)
@@ -68,7 +63,12 @@ function Search() {
     if (t && ['shop','products','businesses','professionals'].includes(t)) return t
     return 'shop'
   })
-  const [stateFilter, setStateFilter] = useState('')
+  // Location, facility type and "accepts booking" are linkable (?state=, ?type=, ?bookable=1) so the home page's task
+  // tiles and a shared URL open the same search.
+  const [stateFilter, setStateFilter] = useState(() => searchParams.get('state') || '')
+  const [facilityType, setFacilityType] = useState(() => parseFacilityType(searchParams.get('type')))
+  const [bookableOnly, setBookableOnly] = useState(() => searchParams.get('bookable') === '1')
+  const [facilityLimit, setFacilityLimit] = useState(FACILITY_PAGE_SIZE)
   const [nearMe, setNearMe] = useState(false)
   const [specialtyFilter, setSpecialtyFilter] = useState('')
   const [storyViewer, setStoryViewer] = useState(null)
@@ -93,9 +93,11 @@ function Search() {
   const featured = featuredData?.items || []
   const featuredType = featuredData?.type || 'promo'
 
-  const { data: searchResults, isLoading: loading, refetch } = useSearchResults({
+  const { data: searchResults, isLoading: loading, isError: searchFailed, isFetching, refetch } = useSearchResults({
     searchQuery, tab, stateFilter, saleType, specialtyFilter, userId: user?.id, userCoords,
+    facilityType, bookableOnly, facilityLimit,
   })
+  const hasMoreBusinesses = !!searchResults?.hasMoreBusinesses
   const products = searchResults?.products || []
   const businesses = searchResults?.businesses || []
   const professionals = searchResults?.professionals || []
@@ -207,10 +209,33 @@ function Search() {
     const q = query.trim()
     if (q) addRecentSearch(q)
     setSearchQuery(q)
-    // Keep ?q= in the URL so the result set is shareable and survives a reload.
+    setFacilityLimit(FACILITY_PAGE_SIZE)
+    // Keep ?q= and ?state= in the URL so the result set is shareable and survives a reload.
     replaceUrlParams((params) => {
       if (q) params.set('q', q)
       else params.delete('q')
+      const place = stateFilter.trim()
+      if (place) params.set('state', place)
+      else params.delete('state')
+    })
+  }
+
+  function chooseFacilityType(key) {
+    setFacilityType(key)
+    setFacilityLimit(FACILITY_PAGE_SIZE)
+    replaceUrlParams((params) => {
+      if (key) params.set('type', key)
+      else params.delete('type')
+    })
+  }
+
+  function toggleBookableOnly() {
+    const next = !bookableOnly
+    setBookableOnly(next)
+    setFacilityLimit(FACILITY_PAGE_SIZE)
+    replaceUrlParams((params) => {
+      if (next) params.set('bookable', '1')
+      else params.delete('bookable')
     })
   }
 
@@ -401,6 +426,44 @@ function Search() {
         )}
       </div>
 
+      {/* Facility type and booking filters — facilities tab only */}
+      {tab === 'businesses' && (
+        <div role="group" aria-label="Facility type" className="hide-scrollbar" style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '0 0 12px' }}>
+          {[{ key: '', label: 'All facilities' }, ...FACILITY_TYPES].map(({ key, label }) => {
+            const active = facilityType === key
+            return (
+              <button
+                key={key || 'all'}
+                type="button"
+                aria-pressed={active}
+                onClick={() => chooseFacilityType(key)}
+                style={{
+                  flex: '0 0 auto', minHeight: 40, padding: '0 14px', borderRadius: 999, cursor: 'pointer',
+                  border: `1px solid ${active ? theme.tealDeep : theme.border}`,
+                  background: active ? theme.tealMist : '#fff', color: active ? theme.tealDeep : theme.textMid,
+                  fontFamily: 'inherit', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
+                }}
+              >
+                {label}
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            aria-pressed={bookableOnly}
+            onClick={toggleBookableOnly}
+            style={{
+              flex: '0 0 auto', minHeight: 40, padding: '0 14px', borderRadius: 999, cursor: 'pointer',
+              border: `1px solid ${bookableOnly ? theme.tealDeep : theme.border}`,
+              background: bookableOnly ? theme.tealMist : '#fff', color: bookableOnly ? theme.tealDeep : theme.textMid,
+              fontFamily: 'inherit', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
+            }}
+          >
+            Accepts online booking
+          </button>
+        </div>
+      )}
+
       {/* Specialty filter — professionals tab only */}
       {tab === 'professionals' && (
         <div style={{ padding: '0 0 12px' }}>
@@ -489,6 +552,17 @@ function Search() {
         {/* Why distances are missing or approximate (no distance is ever shown without the user's position). */}
         {tab !== 'professionals' && <LocationNotice location={geo} />}
 
+        {/* A failed search says so: "nothing found" would be a false answer. */}
+        {searchFailed && tab !== 'shop' && !loading && (
+          <div role="alert" style={{ padding: '28px 16px', textAlign: 'center', background: '#fff', border: `1px solid ${theme.border}`, borderRadius: 14 }}>
+            <div style={{ fontSize: 15, fontWeight: 800, color: theme.navy, marginBottom: 4 }}>We couldn’t load results</div>
+            <div style={{ fontSize: 13, color: theme.textMid, marginBottom: 14 }}>Check your connection and try again. Your search has been kept.</div>
+            <button type="button" onClick={() => refetch()} disabled={isFetching} style={{ minHeight: 44, padding: '0 20px', borderRadius: 12, border: 'none', background: theme.tealDeep, color: '#fff', fontWeight: 800, fontSize: 14, cursor: isFetching ? 'wait' : 'pointer', fontFamily: 'inherit' }}>
+              {isFetching ? 'Trying again…' : 'Try again'}
+            </button>
+          </div>
+        )}
+
         {/* Loading states */}
         {loading && tab !== 'shop' && (
           <ProductGrid rows={[]} loading={true} skeletonType={tab === 'products' ? 'grid' : 'list'} variant={tab === 'products' ? 'products' : 'shop'} />
@@ -507,7 +581,7 @@ function Search() {
         )}
 
         {/* Products tab — original CareFind healthcare product cards */}
-        {!loading && tab === 'products' && products.length === 0 && (query.trim() || stateFilter) && (
+        {!loading && !searchFailed && tab === 'products' && products.length === 0 && (query.trim() || stateFilter) && (
           <>
             <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>No products found</div><div style={{ fontSize: 12, color: theme.textMid }}>Try another name or state.</div></>} />
             <ProductRequestPrompt onRequest={() => setRequestOpen(true)} />
@@ -530,8 +604,8 @@ function Search() {
         {requestOpen && <ProductRequestForm show onClose={() => setRequestOpen(false)} searchQuery={searchQuery} user={user} />}
 
         {/* Businesses tab */}
-        {!loading && tab === 'businesses' && sortedBusinesses.length === 0 && (
-          <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>No health facilities found</div><div style={{ fontSize: 12, color: theme.textMid }}>Try another state.</div></>} />
+        {!loading && !searchFailed && tab === 'businesses' && sortedBusinesses.length === 0 && (
+          <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>{noFacilitiesMessage({ type: facilityType, location: stateFilter.trim(), bookableOnly })}</div><div style={{ fontSize: 12, color: theme.textMid }}>{facilityType || bookableOnly || stateFilter.trim() || searchQuery ? 'Try fewer filters, another place, or All facilities.' : 'Listings appear here as providers join CareFind.'}</div></>} />
         )}
         {!loading && tab === 'businesses' && sortedBusinesses.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -543,11 +617,21 @@ function Search() {
                 onBook={() => handleBook(b)}
               />
             ))}
+            {hasMoreBusinesses && (
+              <button
+                type="button"
+                onClick={() => setFacilityLimit((n) => n + FACILITY_PAGE_SIZE)}
+                disabled={isFetching}
+                style={{ minHeight: 44, borderRadius: 12, border: `1px solid ${theme.border}`, background: '#fff', color: theme.tealDeep, fontWeight: 800, fontSize: 14, cursor: isFetching ? 'wait' : 'pointer', fontFamily: 'inherit' }}
+              >
+                {isFetching ? 'Loading more…' : 'Show more facilities'}
+              </button>
+            )}
           </div>
         )}
 
         {/* Professionals tab */}
-        {!loading && tab === 'professionals' && professionals.length === 0 && (
+        {!loading && !searchFailed && tab === 'professionals' && professionals.length === 0 && (
           <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>No professionals found</div><div style={{ fontSize: 12, color: theme.textMid }}>Try another specialty or state.</div></>} />
         )}
         {!loading && tab === 'professionals' && professionals.length > 0 && (

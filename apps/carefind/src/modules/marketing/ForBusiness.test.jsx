@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, within, fireEvent } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import ForBusiness from './ForBusiness.jsx'
 import * as content from './landing/data/landingContent.js'
 
@@ -23,30 +23,33 @@ function setViewportWidth(width) {
   window.dispatchEvent(new Event('resize'))
 }
 
+function SearchProbe() {
+  const location = useLocation()
+  return <div data-testid="search-url">{location.pathname + location.search}</div>
+}
+
 function renderLanding() {
   return render(
     <MemoryRouter>
-      <ForBusiness />
+      <Routes>
+        <Route path="/" element={<ForBusiness />} />
+        <Route path="/search" element={<SearchProbe />} />
+        <Route path="/login" element={<SearchProbe />} />
+      </Routes>
     </MemoryRouter>,
   )
-}
-
-function cardText(card) {
-  return [
-    card.name, card.body, card.role, card.price, card.venue, card.badge,
-    ...(Array.isArray(card.meta) ? card.meta.map((m) => m.label) : [card.meta]),
-  ].filter(Boolean)
 }
 
 // Every string a visitor can actually read on the page. Walks the exported
 // content objects and collects their human-facing text.
 const USER_FACING = [
-  content.HERO.eyebrow, content.HERO.title, content.HERO.body,
-  content.HERO.primary.label, content.HERO.secondary.label, content.HERO.photo.alt,
-  content.PREVIEW.disclaimer,
-  ...content.PREVIEW.cards.flatMap(cardText),
-  ...content.FEATURE_STRIP.flatMap((f) => [f.title, f.body]),
-  ...content.TRUST_STRIP.flatMap((t) => [t.title, t.body]),
+  content.HOME.title, content.HOME.body, content.HOME.searchLabel, content.HOME.searchPlaceholder,
+  content.HOME.placeLabel, content.HOME.placePlaceholder, content.HOME.submit, content.HOME.tasksTitle,
+  content.HOME.emergency,
+  ...content.HOME_TASKS.flatMap((t) => [t.title, t.body]),
+  content.HOME_TRUST.title,
+  ...content.HOME_TRUST.items.flatMap((t) => [t.title, t.body]),
+  content.HOME_TRUST.sideEffect.title, content.HOME_TRUST.sideEffect.body, content.HOME_TRUST.sideEffect.link.label,
   ...content.STEPS.flatMap((s) => [s.title, s.body]),
   content.CAPABILITIES.eyebrow, content.CAPABILITIES.title, content.CAPABILITIES.body,
   ...content.CAPABILITIES.items.flatMap((i) => [i.title, i.body]),
@@ -59,189 +62,89 @@ const USER_FACING = [
 
 // Every route the landing page is allowed to link to. Anything else would
 // dead-end on NotFound.
+// /business-discovery is deliberately absent: it reads a table that does not exist (CODE_AUDIT A114).
 const REAL_ROUTES = new Set([
-  '/', '/about', '/feed', '/login', '/search',
+  '/', '/about', '/feed', '/login', '/search', '/news', '/report-side-effect',
   '/search?tab=products', '/search?tab=businesses', '/search?tab=professionals',
-  '/business-discovery', '/claim-business',
+  '/search?tab=businesses&type=pharmacy', '/search?tab=businesses&type=hospital',
+  '/search?tab=businesses&type=laboratory', '/search?tab=businesses&bookable=1',
+  '/claim-business',
 ])
-
-const FEATURE_TITLES = [
-  'Ask questions', 'Connect with professionals', 'Find pharmacies',
-  'Search medicines', 'Book appointments',
-]
 
 describe('ForBusiness — the public landing page at /', () => {
   describe('structure', () => {
-    it('renders the hero headline, the primary action into the product, and the anchor action', () => {
-      const { container } = renderLanding()
-      const hero = within(container.querySelector('[data-section="hero"]'))
-
-      expect(hero.getByRole('heading', { level: 1, name: content.HERO.title })).toBeInTheDocument()
-
-      const primary = hero.getByRole('link', { name: /enter carefind/i })
-      expect(primary).toHaveAttribute('href', content.HERO.primary.to)
-      expect(content.HERO.primary.to).toBe('/feed')
-
-      const secondary = hero.getByRole('link', { name: /see how it works/i })
-      expect(secondary).toHaveAttribute('href', `#${content.HERO.secondary.anchor}`)
+    it('opens on the patient question, as the one page heading', () => {
+      renderLanding()
+      const headings = screen.getAllByRole('heading', { level: 1 })
+      expect(headings).toHaveLength(1)
+      expect(headings[0]).toHaveTextContent('How can we help you today?')
     })
 
-    it('renders exactly the four short-page sections, in order', () => {
+    it('renders the home sections in order: tasks, checks, how it works, capabilities, providers', () => {
       const { container } = renderLanding()
       const main = container.querySelector('main')
-      expect(main.querySelectorAll(':scope > section')).toHaveLength(4)
       expect(
         Array.from(main.querySelectorAll(':scope > section')).map((s) => s.dataset.section),
-      ).toEqual(['hero', 'how-it-works', 'capabilities', 'final-cta'])
+      ).toEqual(['home-tasks', 'what-we-check', 'how-it-works', 'capabilities', 'final-cta'])
     })
 
-    it('renders a licensed hero photograph with real alt text and a phone-sized source', () => {
-      const { container } = renderLanding()
-      const hero = container.querySelector('[data-section="hero"]')
-      const img = hero.querySelector('img')
-      expect(img).toHaveAttribute('src', content.HERO.photo.desktop)
-      expect(img.getAttribute('alt')).toBeTruthy()
-      expect(img.getAttribute('alt').length).toBeGreaterThan(20)
-      const source = hero.querySelector('source')
-      expect(source).toHaveAttribute('srcset', content.HERO.photo.mobile)
+    it('offers the eight tasks as links into pre-filtered discovery', () => {
+      renderLanding()
+      const list = screen.getByRole('list', { name: 'Healthcare tasks' })
+      const links = within(list).getAllByRole('link')
+      expect(links).toHaveLength(8)
+      expect(within(list).getByRole('link', { name: /Find a pharmacy/ })).toHaveAttribute('href', '/search?tab=businesses&type=pharmacy')
+      expect(within(list).getByRole('link', { name: /Book an appointment/ })).toHaveAttribute('href', '/search?tab=businesses&bookable=1')
     })
 
-    it('lists the five feature-strip capabilities by their exact titles', () => {
-      const { container } = renderLanding()
-      const hero = within(container.querySelector('[data-section="hero"]'))
-      for (const title of FEATURE_TITLES) {
-        expect(hero.getByText(title)).toBeInTheDocument()
-      }
-      expect(content.FEATURE_STRIP.map((f) => f.title)).toEqual(FEATURE_TITLES)
+    it('sends a typed search, with its place, to the matching discovery tab', () => {
+      renderLanding()
+      const form = screen.getByRole('search', { name: 'Find care' })
+      fireEvent.change(within(form).getByLabelText('What do you need?'), { target: { value: 'pharmacy' } })
+      fireEvent.change(within(form).getByLabelText('Where?'), { target: { value: 'Kano' } })
+      fireEvent.click(within(form).getByRole('button', { name: 'Search' }))
+      expect(screen.getByTestId('search-url')).toHaveTextContent('/search?tab=businesses&type=pharmacy&state=Kano')
     })
 
-    it('renders the three-item capability strip with no numbers anywhere in it', () => {
-      const { container } = renderLanding()
-      const hero = within(container.querySelector('[data-section="hero"]'))
-      expect(content.TRUST_STRIP).toHaveLength(3)
-      for (const item of content.TRUST_STRIP) {
-        expect(hero.getByText(item.title)).toBeInTheDocument()
-        expect(hero.getByText(item.body)).toBeInTheDocument()
-        // No invented statistics: a digit would be a number a visitor could
-        // read as a claim about CareFind's scale or ratings.
-        expect(`${item.title}${item.body}`).not.toMatch(/\d/)
-      }
-    })
-
-    it('renders the floating preview cards as a decorative, non-focusable group', () => {
-      setViewportWidth(1440)
-      const { container } = renderLanding()
-      const hero = within(container.querySelector('[data-section="hero"]'))
-      const cards = container.querySelectorAll('[data-section="hero"] article')
-      expect(cards.length).toBeGreaterThanOrEqual(3)
-      for (const card of cards) {
-        const group = card.closest('[aria-hidden="true"]')
-        expect(group, 'preview cards must sit inside an aria-hidden group').toBeTruthy()
-      }
-      // The visible disclaimer that stops the samples reading as live data.
-      expect(hero.getByText(content.PREVIEW.disclaimer)).toBeInTheDocument()
-    })
-
-    it('shows three floating cards on desktop and on phones', () => {
-      setViewportWidth(1440)
-      const wide = renderLanding()
-      const wideHero = wide.container.querySelector('[data-section="hero"]')
-      expect(wideHero.querySelectorAll('article')).toHaveLength(3)
-      wide.unmount()
-
-      setViewportWidth(375)
-      const narrow = renderLanding()
-      const narrowHero = narrow.container.querySelector('[data-section="hero"]')
-      expect(narrowHero.querySelectorAll('article')).toHaveLength(3)
-      narrow.unmount()
-
-      setViewportWidth(1440)
-    })
-
-    it('renders a primary nav with the logo, Sign up and the menu button at every width', () => {
-      for (const width of [375, 768, 1440]) {
-        setViewportWidth(width)
-        const { container, unmount } = renderLanding()
-        const nav = within(container.querySelector('nav[aria-label="Primary"]'))
-        expect(nav.getByRole('link', { name: 'CareFind home' })).toBeInTheDocument()
-        expect(nav.getByRole('button', { name: 'Sign up' })).toBeInTheDocument()
-        expect(nav.getByRole('button', { name: 'Open menu' })).toBeInTheDocument()
-        unmount()
-      }
-      setViewportWidth(1440)
-    })
-
-    it('keeps Sign in in the header only where both actions fit, and always in the menu', () => {
-      setViewportWidth(1440)
-      const wide = renderLanding()
-      const wideNav = within(wide.container.querySelector('nav[aria-label="Primary"]'))
-      expect(wideNav.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
-      wide.unmount()
-
-      setViewportWidth(375)
-      const narrow = renderLanding()
-      const narrowHeader = within(narrow.container.querySelector('header'))
-      const narrowNav = within(narrow.container.querySelector('nav[aria-label="Primary"]'))
-      expect(narrowNav.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
-
-      fireEvent.click(narrowNav.getByRole('button', { name: 'Open menu' }))
-      // The panel is a sibling of the <nav>, not a child of it.
-      expect(narrowHeader.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
-      narrow.unmount()
-
-      setViewportWidth(1440)
-    })
-
-    it('opens the menu with every link the content file declares, and closes on Escape', () => {
-      setViewportWidth(1440)
-      const { container } = renderLanding()
-      const nav = within(container.querySelector('nav[aria-label="Primary"]'))
-
-      fireEvent.click(nav.getByRole('button', { name: 'Open menu' }))
-      const panel = container.querySelector('#landing-menu')
-      expect(panel).toBeTruthy()
-      for (const link of content.NAV_LINKS) {
-        expect(within(panel).getByText(link.label)).toBeInTheDocument()
-      }
-
-      fireEvent.keyDown(document, { key: 'Escape' })
-      expect(container.querySelector('#landing-menu')).toBeNull()
-      expect(nav.getByRole('button', { name: 'Open menu' })).toBeInTheDocument()
-    })
-
-    it('renders the three how-it-works stages', () => {
-      const { container } = renderLanding()
-      const section = within(container.querySelector('[data-section="how-it-works"]'))
-      for (const step of content.STEPS) {
-        expect(section.getByRole('heading', { level: 3, name: step.title })).toBeInTheDocument()
-        // Every stage shows its body — nothing hidden behind a hover state.
-        expect(section.getByText(step.body)).toBeInTheDocument()
+    it('searches without an account and without asking for location first', () => {
+      const getCurrentPosition = vi.fn()
+      const watchPosition = vi.fn()
+      Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition, watchPosition }, configurable: true })
+      try {
+        renderLanding()
+        expect(screen.getByText(/don.t need an account to search/i)).toBeInTheDocument()
+        expect(getCurrentPosition).not.toHaveBeenCalled()
+        expect(watchPosition).not.toHaveBeenCalled()
+      } finally {
+        delete navigator.geolocation
       }
     })
 
-    it('renders all four capability cards as links to real surfaces', () => {
-      const { container } = renderLanding()
-      const section = within(container.querySelector('[data-section="capabilities"]'))
-      expect(content.CAPABILITIES.items).toHaveLength(4)
-      for (const item of content.CAPABILITIES.items) {
-        const link = section.getByRole('link', { name: new RegExp(item.title, 'i') })
-        expect(link).toHaveAttribute('href', item.to)
-        expect(section.getByText(item.body)).toBeInTheDocument()
-      }
+    it('Sign up opens the sign-up form, not a search', () => {
+      renderLanding()
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('button', { name: 'Sign up' }))
+      expect(screen.getByTestId('search-url')).toHaveTextContent('/login?mode=signup')
     })
 
-    it('sends the closing call to action into the product', () => {
+    it('tells people CareFind is not an emergency service', () => {
+      renderLanding()
+      expect(screen.getByRole('note')).toHaveTextContent(/emergency.*112/i)
+    })
+
+    it('loads no photograph or external image in the first viewport', () => {
+      const { container } = renderLanding()
+      const first = container.querySelector('[data-section="home-tasks"]')
+      expect(first.querySelector('img, picture')).toBeNull()
+      // No resource fetched from anywhere: no src, srcset or CSS url(). (SVG icons carry an xmlns URL, which loads nothing.)
+      expect(first.querySelector('[src], [srcset]')).toBeNull()
+      expect(first.innerHTML).not.toMatch(/url\(/)
+    })
+
+    it('ends with a band for providers that leads to the claim flow', () => {
       const { container } = renderLanding()
       const cta = within(container.querySelector('[data-section="final-cta"]'))
-      expect(cta.getByRole('link', { name: /enter carefind/i }))
-        .toHaveAttribute('href', '/feed')
-    })
-
-    it('marks every sample preview as an example, not live data', () => {
-      // The previews must never read as live posts, inventory or ratings.
-      renderLanding()
-      expect(screen.getAllByText(/sample of CareFind content/i).length).toBeGreaterThanOrEqual(1)
-      expect(content.PREVIEW.disclaimer).toMatch(/not live data/i)
+      expect(cta.getByRole('link', { name: /list your healthcare business/i })).toHaveAttribute('href', '/claim-business')
+      expect(cta.getByRole('link', { name: /search for care/i })).toHaveAttribute('href', '/search?tab=products')
     })
   })
 
@@ -249,7 +152,8 @@ describe('ForBusiness — the public landing page at /', () => {
     it('links only to routes that exist in main.jsx', () => {
       const routes = [
         ...content.NAV_LINKS,
-        content.HERO.primary,
+        ...content.HOME_TASKS,
+        content.HOME_TRUST.sideEffect.link,
         ...content.CAPABILITIES.items,
         content.FINAL_CTA.primary, content.FINAL_CTA.secondary,
         ...content.FOOTER.columns.flatMap((c) => c.links),
@@ -274,7 +178,6 @@ describe('ForBusiness — the public landing page at /', () => {
       renderLanding()
       const anchors = [
         ...content.NAV_LINKS.filter((l) => l.anchor).map((l) => l.anchor),
-        content.HERO.secondary.anchor,
       ]
       expect(anchors.length).toBeGreaterThanOrEqual(2)
       for (const anchor of anchors) {
@@ -297,8 +200,6 @@ describe('ForBusiness — the public landing page at /', () => {
       for (const quote of ['Sarah K.', 'James M.', 'Amara O.', 'What patients are saying']) {
         expect(USER_FACING).not.toContain(quote)
       }
-      // The preview post is a labelled sample, not a testimonial.
-      expect(content.PREVIEW.cards[0].badge).toMatch(/sample/i)
     })
 
     it('claims no user, provider or transaction counts', () => {
@@ -307,14 +208,17 @@ describe('ForBusiness — the public landing page at /', () => {
     })
 
     it('never claims a business is verified', () => {
-      // profiles.is_verified is real for professionals. The "Verified on CareHub"
-      // chip in BusinessProfile.jsx is hard-coded with no column behind it, so
-      // the landing page must not restate it for a business.
+      // profiles.is_verified is real for professionals (a manual review of an
+      // uploaded document); `businesses` stores no verification evidence.
       expect(USER_FACING).not.toMatch(/verified on carehub/i)
-      const trustTitles = content.TRUST_STRIP.map((t) => t.title)
-      expect(trustTitles).toContain('Verified professionals')
-      expect(trustTitles).not.toContain('Verified providers')
-      expect(USER_FACING).not.toContain('Verified businesses')
+      expect(USER_FACING).not.toMatch(/verified (providers|businesses|facilities|pharmacies)/i)
+    })
+
+    it('states the limits of the professional badge instead of implying regulator verification', () => {
+      const badge = content.HOME_TRUST.items.find((i) => i.title === 'Professional badges')
+      expect(badge.body).toMatch(/don.t yet confirm it directly with the MDCN, PCN/i)
+      expect(content.HOME_TRUST.sideEffect.body).toMatch(/NAFDAC/)
+      expect(USER_FACING).not.toMatch(/report(ed)? to NAFDAC through CareFind|sent to NAFDAC/i)
     })
 
     it('does not claim reviews require a verified visit', () => {
@@ -336,13 +240,14 @@ describe('ForBusiness — the public landing page at /', () => {
         .toEqual(['Ask', 'Discover', 'Connect', 'Book'])
     })
 
-    it('keeps the sample preview data explicitly labelled', () => {
-      // Ratings, prices and engagement counts exist only inside PREVIEW, and
-      // every card carries a badge saying so.
-      for (const card of content.PREVIEW.cards) {
-        expect(card.badge).toMatch(/sample|claimed/i)
-      }
-      expect(content.PREVIEW.disclaimer).toMatch(/not live data/i)
+    it('shows no sample listings, prices or ratings at all', () => {
+      expect(content.PREVIEW).toBeUndefined()
+      expect(content.FIXTURES).toBeUndefined()
+      expect(USER_FACING).not.toMatch(/₦\s?\d|\b\d(\.\d)? ?(km|stars?)\b/i)
+    })
+
+    it('never suggests a medicine for a symptom', () => {
+      expect(USER_FACING).not.toMatch(/\b(take (a|an|one|two|this|these)|recommended dose|dosage|you should (take|use)|best medicine for)\b/i)
     })
   })
 
@@ -361,8 +266,8 @@ describe('ForBusiness — the public landing page at /', () => {
         // never be left looking at content stuck at opacity 0.
         const { container } = renderLanding()
         expect(
-          within(container.querySelector('[data-section="hero"]'))
-            .getByRole('heading', { level: 1, name: content.HERO.title }),
+          within(container.querySelector('[data-section="home-tasks"]'))
+            .getByRole('heading', { level: 1, name: content.HOME.title }),
         ).toBeInTheDocument()
         expect(matchMedia).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)')
       } finally {

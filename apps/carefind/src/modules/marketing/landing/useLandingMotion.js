@@ -29,13 +29,8 @@ export default function useLandingMotion(scopeRef) {
     if (prefersReducedMotion()) return
 
     const ctx = gsap.context(() => {
-      // Hero: content appearing, once, on load. No stagger across the hero.
-      gsap.from('[data-hero]', {
-        y: RISE,
-        opacity: 0,
-        duration: DURATION,
-        ease: 'power2.out',
-      })
+      // Nothing in the first viewport animates: the home's search and tasks
+      // must be usable the moment they render, on any phone or network.
 
       // Every section marked data-reveal fades up as it enters the viewport.
       gsap.utils.toArray('[data-reveal]').forEach((el) => {
@@ -45,22 +40,6 @@ export default function useLandingMotion(scopeRef) {
           duration: DURATION,
           ease: 'power2.out',
           scrollTrigger: { trigger: el, start: 'top 90%' },
-        })
-      })
-
-      // Grouped hero content — the floating preview cards, the feature strip
-      // and the capability strip — appears in a small cascade on load. It is
-      // content appearing, not a staged intro: 0.05s between children, 0.3s
-      // each, nothing left waiting.
-      gsap.utils.toArray('[data-hero-group]').forEach((group) => {
-        const items = group.children
-        if (!items?.length) return
-        gsap.from(items, {
-          y: RISE,
-          opacity: 0,
-          duration: DURATION,
-          ease: 'power2.out',
-          stagger: STAGGER,
         })
       })
 

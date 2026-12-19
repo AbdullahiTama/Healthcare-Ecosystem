@@ -6,16 +6,13 @@ import { useBreakpoint } from '../../../../hooks/useBreakpoint'
 import BrandLogo from '../../../../components/BrandLogo.jsx'
 import { NAV_LINKS, ROUTES } from '../data/landingContent.js'
 
-// The landing header: logo left; Sign in, Get started and the menu button
-// right. It sits over the hero photograph (transparent — the hero's scrim does
-// the contrast work), so the wordmark is the white tone and every control is a
-// white outline or a white pill.
+// The landing header: logo left; Sign in, Sign up and the menu button right.
+// It sits in the page flow on the light home surface (the photographic hero it
+// used to float over is gone), so controls are teal on white and nothing can
+// cover the page heading.
 //
-// It is absolutely positioned rather than sticky: the wrapper's overflowX
-// guard makes it a scroll container, which silently breaks position:sticky —
-// and the page is short (hero + three sections + footer), so the navigation
-// lives at the top where the visitor decides, with the footer carrying the
-// durable links below.
+// It is not sticky: the wrapper's overflowX guard makes it a scroll container,
+// which silently breaks position:sticky. The footer carries the durable links.
 //
 // Secondary navigation lives in the menu panel at every breakpoint — the
 // header itself never grows an inline link row. The panel closes on Escape,
@@ -85,9 +82,9 @@ export default function SiteNav() {
     minHeight: 44,
     padding: '0 18px',
     borderRadius: theme.radius.full,
-    border: '1px solid rgba(255,255,255,0.45)',
-    background: 'rgba(255,255,255,0.08)',
-    color: '#fff',
+    border: `1px solid ${theme.border}`,
+    background: '#fff',
+    color: theme.tealDeep,
     fontWeight: 700,
     fontSize: 14,
     cursor: 'pointer',
@@ -97,12 +94,10 @@ export default function SiteNav() {
   return (
     <header
       style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
+        position: 'relative',
         zIndex: 60,
-        background: 'transparent',
+        background: theme.bg,
+        borderBottom: `1px solid ${theme.hairline}`,
       }}
     >
       <nav
@@ -134,14 +129,14 @@ export default function SiteNav() {
           )}
           <button
             type="button"
-            onClick={() => navigate(ROUTES.search)}
+            onClick={() => navigate(ROUTES.signup)}
             style={{
               minHeight: 44,
               padding: '0 20px',
               borderRadius: theme.radius.full,
               border: 'none',
-              background: '#fff',
-              color: theme.tealDeep,
+              background: theme.tealDeep,
+              color: '#fff',
               fontWeight: 800,
               fontSize: 14,
               cursor: 'pointer',

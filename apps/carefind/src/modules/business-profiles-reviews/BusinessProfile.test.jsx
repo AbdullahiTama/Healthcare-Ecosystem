@@ -173,6 +173,18 @@ describe('BusinessProfile — facility actions and per-business search', () => {
     expect(mockSupabase.supabase.from).toHaveBeenCalledWith('carefind_products')
   })
 
+  // Trust (CAREFIND_PRODUCT_TRANSFORMATION.md §12): `businesses` stores no verification evidence, so the profile must not
+  // call any business "Verified", nor describe it with claims nobody made. The header is a header, not an image, so
+  // assistive technology reaches the business name as the page heading.
+  it('makes no verification or ownership claim and exposes the name as the page heading', async () => {
+    mockSupabase.data.tables.businesses = [makeBiz({ id: 'b1' })]
+    renderProfile()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Test Hospital' })).toBeInTheDocument()
+    expect(screen.queryByText(/verified/i)).not.toBeInTheDocument()
+    expect(document.body.innerHTML).not.toMatch(/Verified on CareHub|Black-owned|unsplash/i)
+    expect(screen.getByText(/^Listed on CareFind/)).toBeInTheDocument()
+  })
+
   it('removes WhatsApp/Call from facility profile (keeps Directions)', async () => {
     mockSupabase.data.tables.businesses = [makeBiz({ id: 'b1', maps_link: 'https://maps.example.com' })]
     mockSupabase.data.tables.products = [makeProduct({ id: 'p1', name: 'Amoxicillin' })]

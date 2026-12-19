@@ -781,8 +781,13 @@ function BusinessProfile() {
 
   const bodyContent = (
     <div style={isMobile ? { fontFamily: theme.fontFamily, maxWidth: 480, margin: '0 auto', paddingBottom: 40 } : { fontFamily: theme.fontFamily }}>
-      <div role="img" aria-label={`${biz.name}, Black-owned ${biz.business_type} in ${biz.city}, Nigeria, verified on CareHub`} style={{
-        background: `linear-gradient(135deg, ${theme.deepTeal}E6 0%, ${theme.tealDeep}D9 100%), url(${biz.cover_url || 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=800&q=80&auto=format&fit=crop'}) center/cover`,
+      {/* A plain header, not role="img": an image role would hide the h1 and the Back link from screen readers.
+          The cover is the business's own photo or the brand gradient alone, never a stock photo from another site.
+          No "Verified" claim: `businesses` stores no verification evidence (CAREFIND_PRODUCT_TRANSFORMATION.md §12). */}
+      <header style={{
+        background: biz.cover_url
+          ? `linear-gradient(135deg, ${theme.deepTeal}E6 0%, ${theme.tealDeep}D9 100%), url(${JSON.stringify(String(biz.cover_url))}) center/cover`
+          : `linear-gradient(135deg, ${theme.deepTeal} 0%, ${theme.tealDeep} 100%)`,
         color: '#fff', position: 'relative', overflow: 'hidden',
         ...(isMobile
           ? { padding: '20px 20px 26px 20px', borderRadius: '0 0 28px 28px' }
@@ -796,7 +801,7 @@ function BusinessProfile() {
             </Link>
           )}
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 12px', borderRadius: 999, background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.18)', color: 'rgba(255,255,255,0.92)', fontSize: 11, fontWeight: 700, letterSpacing: '0.03em', backdropFilter: 'blur(6px)', marginBottom: 12 }}>
-            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e', boxShadow: '0 0 6px rgba(34,197,94,0.7)' }} /> Verified on CareHub · {biz.business_type} · {biz.city}
+            Listed on CareFind{biz.business_type ? ` · ${biz.business_type}` : ''}{biz.city ? ` · ${biz.city}` : ''}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 4 }}>
             <span style={{
@@ -804,11 +809,11 @@ function BusinessProfile() {
               display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden', backdropFilter: 'blur(6px)', boxShadow: '0 4px 16px rgba(0,0,0,0.12)'
             }}>
               {biz.logo_url
-                ? <img src={biz.logo_url} alt={`${biz.name} logo, Black-owned business in Nigeria`} width={52} height={52} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none' }} />
+                ? <img src={biz.logo_url} alt={`${biz.name} logo`} width={52} height={52} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none' }} />
                 : <TypeIcon size={24} aria-hidden="true" />}
             </span>
             <div style={{ minWidth: 0 }}>
-              <h1 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 900, margin: '0 0 3px 0', letterSpacing: '-0.02em', lineHeight: 1.15, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{biz.name} <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 8px', borderRadius: 999, background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.18)', fontSize: 10, fontWeight: 800, letterSpacing: '0.04em' }}>✓ Verified</span></h1>
+              <h1 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 900, margin: '0 0 3px 0', letterSpacing: '-0.02em', lineHeight: 1.15, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{biz.name}</h1>
               <p style={{ margin: 0, fontSize: 12.5, color: 'rgba(255,255,255,0.78)', textTransform: 'capitalize', fontWeight: 600 }}>
                 {biz.business_type} · {biz.city}, {biz.state} {biz.hours ? `· ${biz.hours}` : ''}
               </p>
@@ -832,7 +837,7 @@ function BusinessProfile() {
             </div>
           )}
         </div>
-      </div>
+      </header>
 
       <div style={isMobile ? { padding: '20px 20px 0 20px' } : {}}>
         {isMobile && (

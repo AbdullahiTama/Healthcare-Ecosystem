@@ -1,13 +1,12 @@
 import { supabase } from '../../../config/supabaseClient'
 import { rankProducts } from '../../../lib/nearbyRanking.js'
 import { productCoords } from '../../utils/marketplace.js'
+import { filterSafe, facilityTypeValues } from '../facilityTypes.js'
 
 const PRODUCT_SEARCH_LIMIT = 100
 const PRODUCT_SEARCH_COLUMNS = 'id, name, emoji, price, show_price, rx_restricted, stock, category, generic_name, whatsapp, image_url, sale_type, price_unit, min_purchase, seller_location, latitude, longitude, business_id, owner_id, list_on_carefind, created_at, businesses(name, city, state, whatsapp, phone, latitude, longitude, lat, lng, show_prices)'
 // PostgREST / Postgres: the function does not exist (migration not applied yet).
 const MISSING_FUNCTION_CODES = ['PGRST202', '42883']
-// The fallback query builds a PostgREST or() filter: characters with meaning there are dropped from the search text.
-const filterSafe = (q) => String(q || '').replace(/[,()"\\*%:]/g, ' ').replace(/\s+/g, ' ').trim()
 
 // Public product reads go through carefind_products (carehub_20261221): it lists every product on CareFind, and
 // sends prescription-only and controlled medicines without a price (rx_restricted).
@@ -68,15 +67,23 @@ export function createHealthcareRepository({ client = supabase } = {}) {
       return data || []
     },
 
-    buildBusinessesQuery(q, stateFilter) {
+    // Listed, active facilities. `q` and `location` are user text: filterSafe keeps them from changing the or() filter.
+    // `location` matches the state or the city, so "Ikeja" works as well as "Lagos". Ordered by name (then id) so that
+    // pages are stable; distance ordering of what is loaded is the screen's "Near me" choice.
+    buildBusinessesQuery(q, location, { type = '', bookableOnly = false } = {}) {
       let bq = client
         .from('businesses')
         .select('id, name, business_type, city, state, cover_url, booking_enabled, latitude, longitude, lat, lng')
         .eq('visible_on_carefind', true)
         .eq('status', 'active')
-      if (q) bq = bq.or(`name.ilike.%${q}%,business_type.ilike.%${q}%,city.ilike.%${q}%,state.ilike.%${q}%`)
-      if (stateFilter) bq = bq.ilike('state', `%${stateFilter}%`)
-      return bq
+      const term = filterSafe(q)
+      if (term) bq = bq.or(`name.ilike.%${term}%,business_type.ilike.%${term}%,city.ilike.%${term}%,state.ilike.%${term}%`)
+      const place = filterSafe(location)
+      if (place) bq = bq.or(`state.ilike.%${place}%,city.ilike.%${place}%`)
+      const types = facilityTypeValues(type)
+      if (types) bq = bq.in('business_type', types)
+      if (bookableOnly) bq = bq.eq('booking_enabled', true)
+      return bq.order('name', { ascending: true }).order('id', { ascending: true })
     },
 
     // Products search, nearby pharmacies first (CODE_AUDIT A51): search_carefind_products (carefind_20270207) ranks
@@ -124,9 +131,12 @@ export function createHealthcareRepository({ client = supabase } = {}) {
         .from('profiles')
         .select('id, full_name, display_name, verification_label, specialty, location, is_verified, avatar_url')
         .eq('is_verified', true)
-      if (q) pf = pf.or(`full_name.ilike.%${q}%,display_name.ilike.%${q}%`)
-      if (specialtyFilter.trim()) pf = pf.ilike('specialty', `%${specialtyFilter}%`)
-      if (stateFilter) pf = pf.ilike('location', `%${stateFilter}%`)
+      const term = filterSafe(q)
+      if (term) pf = pf.or(`full_name.ilike.%${term}%,display_name.ilike.%${term}%`)
+      const specialty = filterSafe(specialtyFilter)
+      if (specialty) pf = pf.ilike('specialty', `%${specialty}%`)
+      const place = filterSafe(stateFilter)
+      if (place) pf = pf.ilike('location', `%${place}%`)
       const { data, error } = await pf.limit(40)
       if (error) throw error
       return data || []
