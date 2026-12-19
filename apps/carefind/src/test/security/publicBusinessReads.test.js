@@ -15,11 +15,10 @@ const SRC = fileURLToPath(new URL('../../', import.meta.url))
 const ALLOWED_TABLE_USES = {
   // Admin console: platform admins read every business, hidden ones included; suspend, revoke and delete are writes.
   'modules/businesses-hub/repositories/businessRepository.js': 6,
-  // Own business: the owner's list ("my businesses") and the claimant's visibility switch (a write).
-  'modules/account/repositories/profileRepository.js': 1,
+  // Own business: the claimant's visibility switch (a write). "My businesses" reads my_carefind_businesses (A155).
   'modules/claims/repositories/claimRepository.js': 1,
-  // Admin dashboard (owner_name, owner_email, plan) and the owner's own businesses.
-  'hooks/queries.js': 2,
+  // Admin dashboard (owner_name, owner_email, plan).
+  'hooks/queries.js': 1,
   // Profile fallback for a facility that is not listed: returns it to its own people only.
   'modules/business-profiles-reviews/repositories/businessProfileRepository.js': 0,
 }

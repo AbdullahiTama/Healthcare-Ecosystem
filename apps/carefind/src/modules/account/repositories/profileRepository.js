@@ -141,11 +141,12 @@ export function createProfileRepository({ client }) {
       if (error) throw error
     },
 
-    async getMyBusinesses(userId) {
-      const { data, error } = await client
-        .from('businesses')
-        .select('id, name, business_type, cover_url, visible_on_carefind')
-        .eq('owner_id', userId)
+    // The signed-in user's businesses (CODE_AUDIT A155): owner by account email, team (branches, staff membership) or
+    // approved claim, through my_carefind_businesses (carefind_20270323), which returns public columns only. The
+    // identity comes from the session, never from an argument. Hidden businesses are included: this is the user's own
+    // list. Failures throw, so the screen can say so instead of "you don't manage any businesses".
+    async getMyBusinesses() {
+      const { data, error } = await client.rpc('my_carefind_businesses')
       if (error) throw error
       return data || []
     },

@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../config/supabaseClient'
 import { healthcareRepository } from '../modules/healthcare-discovery/repositories'
+import { profileRepository } from '../modules/account/repositories/profileRepository'
 import { attachOwnerProfiles } from '../modules/utils/sellerLookup'
 import { fetchViewedStoryIds } from '../modules/social-feed/storyViews'
 import { newsRepository } from '../modules/news-publishing/repositories'
@@ -534,12 +535,7 @@ export function useOwnedBusinesses(userId) {
   return useQuery({
     queryKey: keys.ownedBusinesses(userId),
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('businesses')
-        .select('id, name, business_type, cover_url, visible_on_carefind')
-        .eq('owner_id', userId)
-      if (error) throw error
-      return data || []
+      return profileRepository.getMyBusinesses()
     },
     enabled: !!userId,
     staleTime: 60_000,
