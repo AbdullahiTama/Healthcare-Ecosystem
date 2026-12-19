@@ -19,12 +19,15 @@
 import { businessDateOf, parseDbTime } from '../../lib/businessDay'
 import { isCompletedSale, parseItems } from '../pos/salesReport'
 import { OPENING_SOURCE_REF } from './clientImport'
+import { paymentMethodText } from '../../lib/paymentLedger'
 
 const kobo = (n) => Math.round((Number(n) || 0) * 100)
 const naira = (k) => k / 100
 const when = (v) => { const d = parseDbTime(v); return d ? d.toISOString() : String(v || '') }
 const debtRef = (d) => 'D-' + String(d?.id || '').replace(/-/g, '').slice(0, 8).toUpperCase()
 const PAY_LABEL = { sale: 'Payment at sale', collection: 'Payment received' }
+// A sale payment's method; one split across methods by a correction (lib/paymentLedger.js) lists each.
+const payMethod = (p) => (Array.isArray(p.allocations) && p.allocations.length > 1 ? paymentMethodText(p) : p.method)
 
 // Order within the same moment: what was bought before what paid for it.
 const RANK = { opening: 0, sale: 1, adjustment: 1, payment: 2, return: 3, refund: 4, payout: 5 }
@@ -56,13 +59,13 @@ export function buildClientLedger({ sales = [], salePayments = [], debts = [], d
         const k = Math.min(kobo(p.amount), Math.max(room, 0))
         room -= k
         if (k <= 0) continue
-        push({ id: 'pay:' + p.id, at: p.received_at, ref: s.txn_no || '', kind: 'payment', description: `${PAY_LABEL[p.kind] || 'Payment'}${p.method ? ' · ' + p.method : ''}${k < kobo(p.amount) ? ` (₦${naira(kobo(p.amount) - k).toLocaleString('en-NG')} change)` : ''}`, credit: naira(k), saleId: s.id })
+        push({ id: 'pay:' + p.id, at: p.received_at, ref: s.txn_no || '', kind: 'payment', description: `${PAY_LABEL[p.kind] || 'Payment'}${payMethod(p) ? ' · ' + payMethod(p) : ''}${k < kobo(p.amount) ? ` (₦${naira(kobo(p.amount) - k).toLocaleString('en-NG')} change)` : ''}`, credit: naira(k), saleId: s.id })
         continue
       }
       // A refund: the goods came back (credit) and the money went back (debit).
       const why = p.note ? ` · ${p.note}` : ''
       push({ id: 'return:' + p.id, at: p.received_at, ref: s.txn_no || '', kind: 'return', description: `Return accepted${why}`, credit: amt, saleId: s.id })
-      push({ id: 'refund:' + p.id, at: p.received_at, ref: s.txn_no || '', kind: 'refund', description: `Refund paid${p.method ? ' · ' + p.method : ''}`, debit: amt, saleId: s.id })
+      push({ id: 'refund:' + p.id, at: p.received_at, ref: s.txn_no || '', kind: 'refund', description: `Refund paid${payMethod(p) ? ' · ' + payMethod(p) : ''}`, debit: amt, saleId: s.id })
     }
   }
 

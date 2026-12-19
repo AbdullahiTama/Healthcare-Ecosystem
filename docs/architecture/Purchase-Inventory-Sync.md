@@ -1,0 +1,148 @@
+# Purchase → Inventory: one transaction, durable recovery
+
+**Reported by:** Al-Jazeera Pharmacy and Cosmetics (2026-12): purchases were saved while some products never reached
+Inventory ("Not added to Inventory: … Add their stock from Inventory"), and the Record Purchase form was cleared.
+
+Migration: `supabase/migrations/carehub_20270406_record_purchase_atomic.sql` (**drafted, NOT applied**). Tests:
+`scripts/db-tests/purchaseInventorySync.pglite.mjs` (96 checks on PGlite) and the Vitest suites listed below.
+Related: [Stock-Ledger.md](Stock-Ledger.md), [Purchases-Import-Export.md](Purchases-Import-Export.md),
+[Purchases-Editing-and-Analytics.md](Purchases-Editing-and-Analytics.md).
+
+## Root cause
+
+Record Purchase was assembled in the browser (`recordPurchase.js`) from many separate requests: insert the purchase,
+then for each product create it or update its price and cost, then one `receive_stock` request per line, then the
+"we owe" debt. Each request committed on its own. Any one failing left the purchase saved with some or all of its lines
+never received:
+
+* a dropped mobile connection part-way through;
+* a product tracked by batch whose batch number or expiry was missing;
+* a permission (*Add products*) or plan refusal when a line created a new product.
+
+The page then cleared the draft and told the person to add the stock by hand, and nothing remembered which lines were
+missing.
+
+## The fix
+
+### `record_purchase`: everything or nothing
+
+`record_purchase(business, request_key, supplier, supply_date, due_date, notes, amount_paid, items)`, SECURITY
+DEFINER, one transaction. It validates the header and every line first, then for each line with a quantity:
+
+* **Finds the product** in this order:
+  1. the product picked on the line (it must belong to the business);
+  2. the one product with that barcode;
+  3. the one product with that exact name, ignoring case and repeated spaces. It never makes a fuzzy match.
+
+  If two products share the name, the purchase is refused and the person picks one. If nothing matches, a new product
+  is created once and later lines with the same name reuse it. Creating a product needs *Add products* and a plan that
+  is current and has room. These rules are applied inside the function, because `products_enforce_plan` does not see
+  inserts made inside a definer function.
+* **A new product** gets the category, barcode, cost and prices entered. Only when no price was entered does it get the
+  usual 50% retail markup. It is created with stock 0, and the units arrive through the stock ledger as this purchase,
+  never as opening stock.
+* **An existing product** takes this purchase's unit cost as its cost. Its selling prices change only on lines the app
+  marks `apply_price`, and only when the caller has *Edit prices*. Without it the purchase is still recorded and the
+  answer lists the products whose price was left unchanged (`prices_skipped`).
+* **Batches:** a product tracked by batch needs the line's batch number, and its expiry too for `batch_expiry`.
+  Otherwise the whole purchase is refused, naming the line, before anything is saved. A line with a batch or expiry
+  creates its `stock_batches` row with: product, batch, expiry, received date (the supply date), supplier,
+  `received_by` from the login, and `source_type`/`source_id`/`source_line_id` naming the purchase and line.
+* **Stock:** the units go through `apply_stock_change`. Each line writes one `purchase_receipt` movement with qty
+  before/after, source `purchase`/`<id>`/`<line id>`, the batch, the reason "Purchase from <supplier>", the actor from
+  the login, and idempotency key `purchase:<id>:<line id>`. That key format is the one the browser used, so a line can
+  never be received twice.
+
+After the lines come the purchase row (each item carries `product_id`, `batch_id` and `ledger_base 0`), the "we owe"
+debt for any balance, and an `audit_log` row (`purchase.recorded`). Any error rolls all of it back.
+
+**Retrying is safe.** `p_request_key` identifies one attempt. If a request already succeeded (the answer was lost, or
+the button was pressed twice), sending it again returns the same purchase and changes nothing (`replayed: true`). The
+app keeps the key with the draft until the purchase is saved, and retries a dropped connection itself with the same key.
+
+**Supplier payment stays separate from receiving the goods.** `amount_paid` is recorded with the purchase, and any
+balance becomes the supplier debt, as before. Later payments are made from the supplier account, never by re-recording
+stock.
+
+### The app (`apps/carehub/src/modules/purchases`)
+
+* `recordPurchase.js` calls `purchaseRepository.record` (`rpc/record_purchase`). The browser-assembled path is kept
+  only for a database without the migration (`recordPurchaseLegacy`, chosen on a missing-function answer) and can be
+  removed once the migration is everywhere.
+* **The draft is kept until the purchase is saved.** On any failure nothing is recorded, the entries stay, and the
+  toast says so. On a lost answer, pressing Save again with the same key is safe. On the legacy path, a purchase saved
+  with missing lines locks the draft to that purchase and offers Retry, so it is never recorded twice.
+* **Bulk upload** (`PurchaseImportModal`, `purchaseImport.js`) records each purchase through the same
+  `recordPurchase`, with a request key per purchase.
+* **Refreshing after a save:** the catalogue is updated with the product rows the database returned. Then
+  `invalidateAfterPurchaseStock` refreshes purchases, debts, reports, owner activity, product movements and the movement
+  summary.
+
+### Purchases recorded before the fix
+
+* `purchase_line_sync_state(purchase)`, read from the stock ledger, gives each line a state: received, missing,
+  service, amount-only, dismissed, or legacy. "Legacy" means recorded before the ledger, so its state cannot be told.
+* `get_purchase_inventory_sync(purchase)` and `list_purchases_needing_inventory_sync(business)` list what still needs
+  adding. The Purchases page shows a banner and the purchase detail lists the missing lines (`InventorySync.jsx`).
+  The app never retries on its own: only a person knows whether the stock was meanwhile added by hand.
+* **Retry inventory sync** (`sync_purchase_inventory(purchase, line_ids)`) receives only the missing lines, each in its
+  own sub-transaction under its original key. One failing line does not undo the others and its reason is returned. A
+  line already received is never received again.
+* **Already added by hand** (`dismiss_purchase_inventory_sync(purchase, line_ids, reason)`) records the lines as
+  dismissed, with a required reason, in the append-only `purchase_inventory_sync_dismissals`. They stop being offered.
+* Who may retry or dismiss: the Owner, a role allowed to edit purchases or stock, or the person who recorded the
+  purchase.
+
+## Security
+
+* **Tenant boundary:** every function checks that the caller belongs to the business (`current_business_ids()`), and a
+  product id from another business is refused. Identity (actor, staff, email) comes from the login, never from the
+  request.
+* **No permission is widened:**
+  * creating a product still needs `can_add_products`, and the plan rules still apply;
+  * selling prices still need `can_edit_prices`;
+  * cost values appear in the answer only for `can_view_cost_price`;
+  * recording a purchase stays open to every member of the business, as it was (purchases RLS already allowed it).
+* **Grants:** the definer functions pin `search_path`. EXECUTE is revoked from `PUBLIC` and `anon` and granted to
+  `authenticated` only. Helper functions cannot be executed by any API role.
+* **`purchase_inventory_sync_dismissals`:** RLS lets members read their business's rows; there are no write grants,
+  and an append-only trigger refuses changes.
+
+## Rollout
+
+1. Apply `carehub_20270406_record_purchase_atomic.sql` on a Supabase branch and run its VERIFY queries, then apply it
+   to production as a tracked migration with the owner's go-ahead. Re-read `proacl` for the new functions.
+2. Deploy the app. It works against either database: a missing `record_purchase` falls back to the previous path.
+3. Open Purchases. Any purchase still missing stock is listed. For each one, choose Retry, or "Already added by hand"
+   with a reason.
+
+## Rollback
+
+See the migration header. The functions and the dismissals table can be dropped; the added columns and indexes are
+nullable and additive. The app falls back to the previous path.
+
+## Test plan
+
+* **DB:** `node scripts/db-tests/purchaseInventorySync.pglite.mjs`, 96 checks. It applies every purchase migration in
+  production order before this one.
+  * A: one transaction, one receipt per stocked line, one debt.
+  * B: replay with the same key; tracked product without a batch; fractional quantity; ambiguous name; sync state,
+    retry and dismiss, including who may and a second retry; legacy purchases.
+  * C: batches and items' batch ids.
+  * G: Sales Rep without *Add products*; any member may record existing products; *Edit prices*; *Add products*;
+    another business; another business's product; platform admin; expired plan.
+  * E: a purchase recorded by `record_purchase` is edited by the existing `edit_purchase`. Every unit counts as received,
+    10 → 6 takes back exactly 4, and the batch line is untouched.
+
+  The suites `purchaseEditing`, `purchaseEditPrices`, `purchaseBulkEditDelete`, `purchaseTotalsReconcile`,
+  `purchaseExportAudit`, `productPriceGuard`, `stockCount` and `productMovementHistory` pass. They do not load this
+  migration: their stand-in schemas predate `carehub_20270303_product_stock_guard`, on which it depends (`can_edit_stock`,
+  live since 2026-12-06). Group E covers the interaction with Edit Purchase instead.
+* **App:** `recordPurchaseAtomic.test.js` (24), `Purchases.atomic.test.jsx` (8), `Purchases.test.jsx`,
+  `purchaseImport.test.js`.
+* **Manual, after applying:**
+  * Record a purchase with a new product, an existing product and a batch-tracked product, then check that Inventory
+    shows all three with the batch and expiry.
+  * Repeat with the batch left out: the whole purchase is refused, naming the line, and the form keeps the entries.
+  * Switch the network off while saving, then save again: there is one purchase.
+  * As a Sales Rep, record a purchase of a new product: it is refused for *Add products*, and nothing is saved.

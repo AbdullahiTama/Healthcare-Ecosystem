@@ -39,11 +39,11 @@ import { unitCost, markupPct, saleCostSummary, readShowCost, writeShowCost } fro
 import { formatPct } from '../../lib/pricingMath'
 import { priceOptions, priceFor, priceSummary, hasBothPrices, TIER_LABELS } from '../../lib/productPricing'
 import { newCartLine, catalogPriceOf, withTier, applyPriceMode, catalogHasWholesale } from './priceTiers'
-import { isDuplicateError } from '../../lib/dbErrors'
 import { startCameraScan } from '../../lib/barcodeScanner'
 import { useKeyboardScanner } from '../../hooks/useKeyboardScanner'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
-import { useOpenSales, useRecentSales, useSettings, useClients, useCreateClient, useInvalidateSales, useUpsertOpenSale } from '../../hooks/queries'
+import { useOpenSales, useRecentSales, useSettings, useClients, useInvalidateSales, useUpsertOpenSale } from '../../hooks/queries'
+import { useAddCustomer, cleanServerError } from './useAddCustomer'
 import { isLowStock, reorderLevelOf } from '../../lib/reorderLevel'
 
 const { tealDeep, tealMist, bg, navy, gray600, gray500, gray400, gray100, border, danger, dangerBg, warning, warningBg, success } = theme
@@ -58,7 +58,6 @@ export const GRID_PAGE = 60
 // Strips the transport prefix off a server error so the cashier sees the
 // actual reason ("Price override not allowed: ...") instead of the raw
 // "Supabase error (403): ..." wrapper.
-const cleanServerError = (e) => String(e?.message || e).replace(/^Supabase error \(\d{3}\):\s*/, '')
 
 // Said when a scanned or searched product cannot be sold for lack of stock. The
 // selling price is included so the cashier can still answer "how much is it?".
@@ -294,7 +293,8 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
   const pickedClient = draft.pickedClient
     ? (clients.find(c => String(c.id) === String(draft.pickedClient.id)) || draft.pickedClient)
     : null
-  const createClient = useCreateClient(brand?.id)
+  // Adding a customer at the till (credit sale picker, "Add customer"): shared with the sales edit form.
+  const addCustomer = useAddCustomer(brand?.id, 'pos')
   // Held and unpaid credit sales, and the latest completed sales for the
   // Recent tab — targeted reads instead of the whole sales history.
   const { data: openSales = [], isLoading: loadingOpen, isError: openError, refetch: refetchOpen } = useOpenSales(brand?.id)
@@ -583,20 +583,6 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
 
   function pickCustomer(c) {
     setDraft(d => ({ ...normalizePosDraft(d), pickedClient: customerRef(c), client: c ? c.full_name : 'Walk-in' }))
-  }
-
-  async function addCustomer(fields) {
-    try {
-      const rows = await createClient.mutateAsync(fields)
-      const created = Array.isArray(rows) ? rows[0] : rows
-      if (!created?.id) throw new Error('The customer was not saved.')
-      console.info('[pos] customer added at the till', { id: created.id })
-      return created
-    } catch (e) {
-      console.error('[pos] add customer failed:', e)
-      if (isDuplicateError(e)) throw new Error('A customer with this phone number already exists. Search for them instead.')
-      throw new Error(cleanServerError(e))
-    }
   }
 
   // Tags each cart line with whether it was recommended on this client's most

@@ -212,4 +212,16 @@ describe('recording', () => {
     const r2 = await commitImportPlan(plan(), { inventory, record: vi.fn(async () => { stop = true; return {} }), shouldCancel: () => stop })
     expect(r2.recorded).toHaveLength(1)
   })
+
+  it('sends each purchase with the request key given for it, so recording it again replays it instead of copying it', async () => {
+    const keys = new Map()
+    const requestKeyFor = (p) => { if (!keys.has(p.key)) keys.set(p.key, 'pr-' + p.form.supplier); return keys.get(p.key) }
+    const record = vi.fn().mockRejectedValueOnce(new Error('Could not reach CareHub')).mockResolvedValue({ changedRows: [] })
+    const purchases = plan()
+    const first = await commitImportPlan(purchases, { inventory, record, requestKeyFor })
+    expect(first.failed.map(f => f.purchase.form.supplier)).toEqual(['A'])
+    const again = await commitImportPlan(first.failed.map(f => f.purchase), { inventory, record, requestKeyFor })
+    expect(again.recorded).toHaveLength(1)
+    expect(record.mock.calls.map(c => c[2])).toEqual(['pr-A', 'pr-B', 'pr-C', 'pr-A'])
+  })
 })

@@ -1,5 +1,9 @@
 # Purchases: bulk upload and export (Excel / CSV)
 
+> **Update 2026-12-19:** recording a purchase (form and upload) is now one database transaction, `record_purchase`
+> (`carehub_20270406`, drafted, not applied), with request-key replay and Retry inventory sync for older purchases.
+> The browser-assembled path below is kept only for a database without it. See [Purchase-Inventory-Sync.md](Purchase-Inventory-Sync.md).
+
 2026-11-11. Pending item 1 of "Still Pending Issues – CareFind Hub". Migration
 `supabase/migrations/carehub_20270115_purchase_export_audit.sql`, **applied to production 2026-11-11** (version
 20261111153144) with the owner's approval; the rolled-back live probe passed (results in the migration header).

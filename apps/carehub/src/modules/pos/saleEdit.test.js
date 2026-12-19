@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { draftLines, addLine, editTotals, validateEdit, toPayload, describeCorrection, lineErrors } from './saleEdit'
+import { draftLines, addLine, editTotals, validateEdit, toPayload, describeCorrection, lineErrors, validateSaleEdit, beforeAfter, describeEditChanges, editResultMessage, NOTE_MAX } from './saleEdit'
+import { draftPaymentMethods, chooseMethod, setSplitAmount } from './paymentCorrections'
 
 // 750 sale, paid 1000 cash (250 change handed back): money received is 750.
 const sale = { total: 750, amount_paid: 1000, items: JSON.stringify(JSON.stringify([
@@ -55,5 +56,81 @@ describe('Owner sale edit arithmetic (mirrors edit_sale)', () => {
     expect(describeCorrection({ action: 'sale.refunded', metadata: { amount: 100, method: 'Cash', returned: [{ name: 'Amoxil', qty: 2 }] } }).detail)
       .toBe('100 by Cash · returned to stock: 2 × Amoxil')
     expect(describeCorrection({ action: 'sale.deleted', metadata: { reversed_payments: 750, reason: 'dup' } }).detail).toMatch(/750/)
+  })
+})
+
+describe('the complete sale edit form (carehub_20270407)', () => {
+  const sale = { total: 1500, discount: 0, subtotal: 1500, amount_paid: 1500, refunded_amount: 0, items: [{ id: 'p1', name: 'Paracetamol', qty: 3, price: 500 }] }
+  const lines = draftLines(sale)
+  const drafts = draftPaymentMethods([{ id: 'pay1', kind: 'sale', method: 'Cash', amount: 1500 }])
+
+  it('accepts a method-only correction with a reason', () => {
+    const d = [chooseMethod(drafts[0], 'Transfer')]
+    expect(validateSaleEdit({ lines, discount: 0, sale, reason: 'paid by transfer', drafts: d })).toBeNull()
+  })
+
+  it('refuses an unbalanced split, a long note or name, a long reason, and no reason', () => {
+    const bad = [setSplitAmount(chooseMethod(drafts[0], 'Split'), 'Cash', '1000')]
+    expect(validateSaleEdit({ lines, discount: 0, sale, reason: 'split', drafts: bad })).toMatch(/₦500 short/)
+    expect(validateSaleEdit({ lines, discount: 0, sale, reason: 'note', notes: 'x'.repeat(NOTE_MAX + 1) })).toMatch(/note is too long/)
+    expect(validateSaleEdit({ lines, discount: 0, sale, reason: 'name', customerName: 'A'.repeat(201) })).toMatch(/customer name is too long/)
+    expect(validateSaleEdit({ lines, discount: 0, sale, reason: 'r'.repeat(301) })).toMatch(/reason is too long/)
+    expect(validateSaleEdit({ lines, discount: 0, sale, reason: ' ' })).toBe('Give a reason for the edit.')
+    expect(validateSaleEdit({ lines: [], discount: 0, sale, reason: 'empty' })).toMatch(/at least one product/)
+  })
+
+  it('shows totals before and after, with the refund due when the total falls', () => {
+    const fewer = lines.map((l) => ({ ...l, qty: 1 }))
+    const r = beforeAfter(fewer, 0, sale)
+    expect(r.before).toEqual({ subtotal: 1500, discount: 0, total: 1500, received: 1500, balance: 0, overpaid: 0 })
+    expect(r.after).toEqual({ subtotal: 500, discount: 0, total: 500, received: 1500, balance: 0, overpaid: 1000 })
+    expect(r.changed).toBe(true)
+    const more = beforeAfter(lines.map((l) => ({ ...l, qty: 4 })), '100', sale)
+    expect(more.after).toMatchObject({ subtotal: 2000, discount: 100, total: 1900, balance: 400, overpaid: 0 })
+    expect(beforeAfter(lines, 0, sale).changed).toBe(false)
+    // A sale recorded without a subtotal: before = total + discount.
+    expect(beforeAfter(lines, 0, { total: 1400, discount: 100, amount_paid: 1400 }).before.subtotal).toBe(1500)
+  })
+
+  it('lists every change the database recorded in the audit row', () => {
+    const m = {
+      before: { total: 1500, discount: 0, client_name: 'Walk-in', client_id: null, notes: null },
+      after: { total: 1100, discount: 100, client_name: 'Ada Okafor', client_id: 'c1', notes: 'Call before delivery' },
+      changed: { lines: true, customer: true, notes: true, payment_methods: true },
+      line_changes: [
+        { change: 'changed', name: 'Paracetamol', qty_before: 3, qty_after: 2, amount_before: 1500, amount_after: 1000 },
+        { change: 'added', name: 'Vitamin C', qty_before: 0, qty_after: 1, amount_before: 0, amount_after: 200 },
+        { change: 'removed', name: 'ORS', qty_before: 2, qty_after: 0, amount_before: 400, amount_after: 0 },
+      ],
+      payment_corrections: [{ kind: 'sale', amount: 1500, from: 'Cash', to: 'Split', from_allocations: [{ method: 'Cash', amount: 1500 }], to_allocations: [{ method: 'Cash', amount: 900 }, { method: 'Transfer', amount: 600 }], after_shift_close: true }],
+      reason: 'customer paid part by transfer', staff_name: 'Bisi',
+    }
+    expect(describeEditChanges(m)).toEqual([
+      'Paracetamol: quantity 3 → 2',
+      'Vitamin C added (1 × ₦200)',
+      'ORS removed (was 2)',
+      'Discount ₦0 → ₦100',
+      'Customer Walk-in → Ada Okafor (linked to a customer record)',
+      'Note added: Call before delivery',
+      'Payment of ₦1,500: Cash → Cash ₦900 + Transfer ₦600 (after its shift closed)',
+    ])
+    const d = describeCorrection({ action: 'sale.edited', actor_type: 'staff', metadata: m })
+    expect(d).toMatchObject({ label: 'Edited', reason: 'customer paid part by transfer', by: 'Bisi' })
+    expect(d.detail).toBe('Total ₦1,500 → ₦1,100 · payment method corrected · customer changed · note changed')
+    expect(d.changes).toHaveLength(7)
+    // A method-only correction keeps the total and says so.
+    const only = describeCorrection({ action: 'sale.edited', actor_type: 'owner', metadata: { before: { total: 900 }, after: { total: 900 }, changed: { lines: false, customer: false, notes: false }, payment_corrections: [{}, {}] } })
+    expect(only).toMatchObject({ detail: '2 payment methods corrected', by: 'Owner' })
+  })
+
+  it('confirms with the database figures, not the preview', () => {
+    expect(editResultMessage({ unchanged: true })).toMatch(/Nothing to save/)
+    expect(editResultMessage(null)).toBe('Sale updated.')
+    expect(editResultMessage({
+      total: 1500, balance: 0, overpaid: 0, before: { total: 1500, client_name: 'Walk-in' }, after: { client_name: 'Walk-in' },
+      corrections: [{ kind: 'sale', amount: 1500, from_allocations: [{ method: 'Cash', amount: 1500 }], to_allocations: [{ method: 'Transfer', amount: 1500 }] }],
+    })).toBe('Sale updated: payment of ₦1,500 corrected from Cash to Transfer. Reports, cash and the audit trail are in step.')
+    expect(editResultMessage({ total: 500, balance: 0, overpaid: 1000, before: { total: 1500, client_name: 'Walk-in' }, after: { client_name: 'Ada' }, corrections: [] }))
+      .toBe('Sale updated: total ₦1,500 → ₦500; customer now Ada; ₦1,000 received above the new total (refund due). Reports, cash and the audit trail are in step.')
   })
 })

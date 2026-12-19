@@ -9,7 +9,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const now = new Date()
 const iso = (d, h = 10) => new Date(now.getFullYear(), now.getMonth(), d, h).toISOString().slice(0, 19)
-const h = vi.hoisted(() => ({ sales: [], remove: vi.fn(), correct: vi.fn(), refund: vi.fn(), returned: [], conditionsSupported: false, getReturned: vi.fn(), reloadCatalog: vi.fn() }))
+const h = vi.hoisted(() => ({ sales: [], remove: vi.fn(), correct: vi.fn(), refund: vi.fn(), returned: [], conditionsSupported: false, getReturned: vi.fn(), reloadCatalog: vi.fn(), createClient: vi.fn() }))
 
 vi.mock('../pos/repositories', () => ({
   saleRepository: {
@@ -37,7 +37,8 @@ vi.mock('../../hooks/queries', () => ({
   invalidateSalesFigures: vi.fn(),
   useSettings: vi.fn(() => ({ data: {} })),
   useClients: vi.fn(() => ({ data: [{ id: 'c1', full_name: 'Ada Okafor', phone: '0803 111 2222', email: 'ada@x.test' }] })),
-  invalidateSalesFigures: vi.fn(),
+  // Edit sale offers "Add a new customer" (useAddCustomer, shared with the POS till).
+  useCreateClient: vi.fn(() => ({ mutateAsync: h.createClient })),
 }))
 vi.mock('../inventory/hooks/useProductCatalog', () => ({ useProductCatalog: vi.fn(() => ({ products: [{ id: 'p9', name: 'Vitamin C', price: 300 }], reload: h.reloadCatalog })) }))
 vi.mock('../../hooks/usePlanGate', () => ({ usePlanGate: () => ({ allow: () => true }) }))
@@ -144,19 +145,53 @@ describe('Financial Reports transactions', () => {
     const btn = (t) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === t)
     await click(btn('Edit'))
     await type(document.body.querySelector('input[aria-label="Quantity for Paracetamol 500mg"]'), '1')
-    expect(document.body.textContent).toContain('New total')
-    expect(document.body.textContent).toContain('₦750')
-    expect(document.body.textContent).toContain('refund due')
-    await type(document.body.querySelector('input[placeholder^="e.g. Wrong quantity"]'), 'Customer took one pack')
+    // The before/after totals: 1,500 before, 750 after, 750 received above the new total.
+    const totals = document.body.querySelector('table[aria-label="Totals before and after the edit"]')
+    expect(totals.textContent).toContain('₦1,500')
+    expect(totals.textContent).toContain('₦750')
+    expect(totals.textContent).toContain('Refund due')
+    await type(document.body.querySelector('#sale-edit-reason-input'), 'Customer took one pack')
+    h.correct.mockResolvedValueOnce({ sale_id: 's1', unchanged: false, total: 750, balance: 0, overpaid: 750, before: { total: 1500 }, after: { client_name: 'Ada Okafor' },
+      line_changes: [{ change: 'changed', name: 'Paracetamol 500mg', qty_before: 2, qty_after: 1 }], corrections: [] })
     await click(btn('Save changes'))
     expect(h.correct).toHaveBeenCalledTimes(1)
     const [id, body] = h.correct.mock.calls[0]
     expect(id).toBe('s1')
-    expect(body).toMatchObject({ discount: 0, clientId: 'c1', clientName: 'Ada Okafor', reason: 'Customer took one pack' })
+    expect(body).toMatchObject({ discount: 0, clientId: 'c1', clientName: 'Ada Okafor', reason: 'Customer took one pack', paymentMethods: [] })
+    expect(body.notes).toBeUndefined()
     expect(body.items).toEqual([{ id: 'p1', name: 'Paracetamol 500mg', price: 750, qty: 1 }])
     // The edit moved stock by the difference: the catalog is read again.
     await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     expect(h.reloadCatalog).toHaveBeenCalledTimes(1)
+  })
+
+  it('a payment-method correction sends only that, re-reads the payments at once and moves no stock', async () => {
+    const { paymentRepository } = await import('../pos/repositories')
+    await mount('Owner')
+    await click(rowFor('TXN-1001'))
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    const btn = (t) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === t)
+    await click(btn('Edit'))
+    const select = document.body.querySelector('#sale-edit-pay-0')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'Transfer')
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(document.body.textContent).toContain('Will be corrected: Cash → Transfer')
+    await type(document.body.querySelector('#sale-edit-reason-input'), 'Customer paid by transfer')
+    const readsBefore = paymentRepository.getForSale.mock.calls.length
+    paymentRepository.getForSale.mockResolvedValueOnce([{ id: 'p1', kind: 'sale', method: 'Transfer', amount: 1500, allocations: [{ method: 'Transfer', amount: 1500 }],
+      original_method: 'Cash', method_corrected: true, received_at: '2026-10-20T08:00:00Z', staff_name: 'Bisi' }])
+    h.correct.mockResolvedValueOnce({ sale_id: 's1', unchanged: false, total: 1500, balance: 0, overpaid: 0, before: { total: 1500, client_name: 'Ada Okafor' }, after: { client_name: 'Ada Okafor' },
+      line_changes: [], corrections: [{ kind: 'sale', amount: 1500, from_allocations: [{ method: 'Cash', amount: 1500 }], to_allocations: [{ method: 'Transfer', amount: 1500 }] }] })
+    await click(btn('Save changes'))
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    expect(h.correct).toHaveBeenCalledTimes(1)
+    expect(h.correct.mock.calls[0][1]).toMatchObject({ paymentMethods: [{ payment_id: 'p1', method: 'Transfer', expected: 'Cash' }], notes: undefined })
+    expect(paymentRepository.getForSale.mock.calls.length).toBeGreaterThan(readsBefore)
+    expect(document.body.textContent).toContain('corrected from Cash')
+    expect(document.body.textContent).toContain('payment of ₦1,500 corrected from Cash to Transfer')
+    expect(h.reloadCatalog).not.toHaveBeenCalled()
   })
 
   it('a money-only refund (no items returned) does not read the product catalog again', async () => {

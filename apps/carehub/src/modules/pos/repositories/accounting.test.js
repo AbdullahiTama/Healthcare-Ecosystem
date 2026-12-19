@@ -55,9 +55,9 @@ describe('saleRepository.getByIds', () => {
 })
 
 describe('paymentRepository', () => {
-  it('getRange returns the tenant’s ledger rows in range and says the ledger is available', async () => {
+  it('getRange returns the tenant’s effective ledger lines in range and says the ledger is available', async () => {
     const client = createInMemoryClient({
-      sale_payments: [
+      sale_payment_lines: [
         { id: 1, business_id: A, received_at: '2026-10-21T08:00:00+00:00', amount: 10 },
         { id: 2, business_id: A, received_at: '2026-10-22T08:00:00+00:00', amount: 20 },
         { id: 3, business_id: B, received_at: '2026-10-21T08:00:00+00:00', amount: 30 },
@@ -79,7 +79,7 @@ describe('paymentRepository', () => {
 
   it('getForSale is scoped to the tenant', async () => {
     const client = createInMemoryClient({
-      sale_payments: [{ id: 1, business_id: A, sale_id: 's1' }, { id: 2, business_id: B, sale_id: 's1' }],
+      sale_payment_lines: [{ id: 1, business_id: A, sale_id: 's1' }, { id: 2, business_id: B, sale_id: 's1' }],
     })
     const rows = await createPaymentRepository({ request: client }).getForSale(A, 's1')
     expect(rows.map((r) => r.id)).toEqual([1])
@@ -87,11 +87,85 @@ describe('paymentRepository', () => {
 
   it('getForShift is scoped to the tenant and the shift', async () => {
     const client = createInMemoryClient({
-      sale_payments: [
+      sale_payment_lines: [
         { id: 1, business_id: A, shift_id: 'sh1' }, { id: 2, business_id: A, shift_id: 'sh2' }, { id: 3, business_id: B, shift_id: 'sh1' },
       ],
     })
     expect((await createPaymentRepository({ request: client }).getForShift(A, 'sh1')).map((r) => r.id)).toEqual([1])
+  })
+
+  describe('the effective ledger (payment-method corrections, carehub_20270407)', () => {
+    const S1 = '00000000-0000-4000-8000-000000000001'
+    const S2 = '00000000-0000-4000-8000-000000000002'
+    const missingView = "Supabase error (404): Could not find the table 'public.sale_payment_lines' in the schema cache"
+    // A Cash 1,500 payment corrected to Cash 900 + Transfer 600, and an uncorrected POS payment.
+    const lines = [
+      { id: 'pay1', business_id: A, sale_id: S1, shift_id: 'sh1', kind: 'sale', method: 'Cash', amount: 900, payment_amount: 1500, original_method: 'Cash', method_corrected: true, allocation: 1, allocations: 2, received_at: '2026-10-21T08:00:00Z' },
+      { id: 'pay1', business_id: A, sale_id: S1, shift_id: 'sh1', kind: 'sale', method: 'Transfer', amount: 600, payment_amount: 1500, original_method: 'Cash', method_corrected: true, allocation: 2, allocations: 2, received_at: '2026-10-21T08:00:00Z' },
+      { id: 'pay2', business_id: A, sale_id: S2, shift_id: 'sh1', kind: 'collection', method: 'POS', amount: 400, payment_amount: 400, original_method: 'POS', method_corrected: false, allocation: 1, allocations: 1, received_at: '2026-10-21T09:00:00Z' },
+    ]
+
+    it('money readers get one line per payment and method, so sums by method are right', async () => {
+      const client = createInMemoryClient({ sale_payment_lines: lines })
+      const repo = createPaymentRepository({ request: client })
+      const shift = await repo.getForShift(A, 'sh1')
+      expect(shift.map((p) => [p.method, p.amount])).toEqual([['Cash', 900], ['Transfer', 600], ['POS', 400]])
+      const range = await repo.getRange(A, FROM, TO)
+      expect(range.rows).toHaveLength(3)
+    })
+
+    it('lists get one row per payment, with its allocations and that it was corrected', async () => {
+      const client = createInMemoryClient({ sale_payment_lines: lines })
+      const repo = createPaymentRepository({ request: client })
+      const [p] = await repo.getForSale(A, S1)
+      expect(p).toMatchObject({ id: 'pay1', amount: 1500, method: 'Split', original_method: 'Cash', method_corrected: true,
+        allocations: [{ method: 'Cash', amount: 900 }, { method: 'Transfer', amount: 600 }] })
+      const both = await repo.getForSales(A, [S1, S2])
+      expect(both.map((x) => [x.id, x.method, x.amount])).toEqual([['pay1', 'Split', 1500], ['pay2', 'POS', 400]])
+    })
+
+    it('asks the view for lines in payment order, then by allocation', async () => {
+      const { request, calls } = rpcStub()
+      await createPaymentRepository({ request }).getForSale(A, S1)
+      expect(calls[0].path).toMatch(/^sale_payment_lines\?business_id=eq\.biz-A&sale_id=eq\./)
+      expect(calls[0].path).toContain('order=received_at.asc,id.asc,allocation.asc')
+    })
+
+    it('before the view is deployed, reads sale_payments (no corrections can exist), and remembers that', async () => {
+      const calls = []
+      const request = async (path) => {
+        calls.push(path)
+        if (path.startsWith('sale_payment_lines')) throw new Error(missingView)
+        if (path.startsWith('sale_payments?')) return [{ id: 'p9', business_id: A, sale_id: S1, kind: 'sale', method: 'Cash', amount: 500 }]
+        return []
+      }
+      const repo = createPaymentRepository({ request })
+      expect(await repo.getForSale(A, S1)).toMatchObject([{ id: 'p9', method: 'Cash', amount: 500, method_corrected: false }])
+      await repo.getForSale(A, S1)
+      expect(calls.filter((p) => p.startsWith('sale_payment_lines'))).toHaveLength(1)
+      expect(calls.filter((p) => p.startsWith('sale_payments?'))).toHaveLength(2)
+      expect(calls.find((p) => p.startsWith('sale_payments?'))).not.toContain('allocation')
+    })
+
+    it('getRange is still unavailable when neither the view nor the table exists', async () => {
+      const request = async () => { throw new Error("Supabase error (404): Could not find the table 'public.sale_payments' in the schema cache") }
+      expect(await createPaymentRepository({ request }).getRange(A, FROM, TO)).toEqual({ available: false, rows: [] })
+    })
+
+    it('a failure that is not "missing" is never hidden by the fallback', async () => {
+      const request = async () => { throw new Error('Supabase error (500): boom') }
+      await expect(createPaymentRepository({ request }).getForSale(A, S1)).rejects.toThrow('boom')
+    })
+
+    it('post-close adjustments of closed shifts are read by shift, only those made after the close', async () => {
+      const { request, calls } = rpcStub({})
+      const shiftRepo = createShiftRepository({ request })
+      await shiftRepo.getPostCloseAdjustments(A, ['00000000-0000-4000-8000-0000000000a1', 'not-a-uuid'])
+      expect(calls[0].path).toMatch(/^sale_payment_method_corrections\?business_id=eq\.biz-A&shift_id=in\.\(00000000-0000-4000-8000-0000000000a1\)&after_shift_close=eq\.true/)
+      expect(await shiftRepo.getPostCloseAdjustments(A, [])).toEqual([])
+      const missing = async () => { throw new Error("Supabase error (404): Could not find the table 'public.sale_payment_method_corrections' in the schema cache") }
+      expect(await createShiftRepository({ request: missing }).getPostCloseAdjustments(A, ['00000000-0000-4000-8000-0000000000a1'])).toEqual([])
+    })
   })
 
   it('recordCollection calls record_sale_payment with the sale, amount and method', async () => {

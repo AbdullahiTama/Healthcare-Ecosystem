@@ -7,16 +7,20 @@ import { fmt, fmtDate } from '../../lib/utils'
 import { theme } from '../../styles/theme'
 import { purchaseLines } from './purchaseInvoice'
 import { purchaseStatus, Figure } from './SupplierPayments'
+import { usePurchaseInventorySync } from './hooks'
+import { InventorySyncLines } from './components/InventorySync'
 
-const { navy, gray400, gray500, gray600, gray100, danger, success } = theme
+const { navy, gray400, gray500, gray600, gray100, danger, success, warning, warningBg } = theme
 
 // One purchase as a supplier invoice: who supplied what, each line's quantity
 // and price, what has been paid (and how) and what is still owed. `purchase`
 // is the list row; the full record (with its lines) is loaded by id. `onEdit`
 // is offered only to people allowed to edit purchases (the database checks
-// again); every change made is listed with who made it and why.
-export default function PurchaseDetailModal({ brand, purchase: row, onClose, onPay, onEdit }) {
+// again); every change made is listed with who made it and why. Lines whose stock never reached Inventory (purchases
+// recorded before carehub_20270406) are listed with Retry inventory sync (`onInventorySynced` updates the page).
+export default function PurchaseDetailModal({ brand, purchase: row, onClose, onPay, onEdit, onInventorySynced, showToast }) {
   const full = usePurchase(brand?.id, row?.id, row)
+  const sync = usePurchaseInventorySync(brand?.id, row?.id)
   const history = usePurchasePayments(brand?.id, row ? { purchaseId: row.id } : null)
   const edited = Number((full.data || row)?.edit_count) > 0
   const edits = usePurchaseEditHistory(brand?.id, row?.id, edited)
@@ -87,6 +91,8 @@ export default function PurchaseDetailModal({ brand, purchase: row, onClose, onP
           )}
         </section>
 
+        <InventorySyncSection sync={sync} purchaseId={p.id} onChanged={onInventorySynced} showToast={showToast} />
+
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
           <Figure label='Total' value={fmt(p.total_cost || 0)} />
           <Figure label='Paid' value={fmt(p.amount_paid || 0)} color={success} />
@@ -114,6 +120,24 @@ export default function PurchaseDetailModal({ brand, purchase: row, onClose, onP
         <div style={{ fontSize: 11.5, color: gray600 }}>Recorded {fmtDate(p.created_at)}{p.edited_at ? ' · last edited ' + fmtDate(p.edited_at) : ''}</div>
       </div>
     </Modal>
+  )
+}
+
+// Shown only when some line's stock is not in Inventory. A database without the check (or a failed check) shows
+// nothing here: the invoice above is still complete.
+function InventorySyncSection({ sync, purchaseId, onChanged, showToast }) {
+  const data = sync.data
+  const missing = (data?.lines || []).filter((l) => l.status === 'missing')
+  if (!missing.length) return null
+  return (
+    <section aria-label='Stock not yet in Inventory' style={{ padding: '12px 14px', borderRadius: theme.radius.md, background: warningBg, border: `1px solid ${warning}`, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ fontSize: 13, fontWeight: 800, color: theme.amberText }}>Stock not yet in Inventory</div>
+      <div style={{ fontSize: 12.5, color: gray600 }}>
+        {missing.length === 1 ? 'This line' : 'These lines'} did not reach Inventory when the purchase was recorded. Retry adds only {missing.length === 1 ? 'it' : 'them'}; lines already in stock are never added twice.
+      </div>
+      <InventorySyncLines purchaseId={purchaseId} lines={missing} canRetry={data.can_retry !== false} showToast={showToast}
+        onChanged={(r) => { sync.refetch(); onChanged?.(r) }} />
+    </section>
   )
 }
 

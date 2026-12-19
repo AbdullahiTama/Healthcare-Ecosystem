@@ -18,13 +18,21 @@ Three independent switches on a custom role (`roles.permissions` JSON):
 | Switch (Staff ▸ Roles) | Key | Lets the holder |
 |---|---|---|
 | Process refunds | `canProcessRefunds` | call `refund_sale` (money back, items returned) |
-| Edit sales | `canEditSales` | call `edit_sale` (quantities, lines, customer) |
+| Edit sales | `canEditSales` | call `edit_sale` (quantities, lines, discount, customer, notes and, since `carehub_20270407`, the **payment method** of each payment) |
 | Delete sales | `canDeleteSales` | call `delete_sale` (soft delete: `sales.deleted_at`, stock given back) |
 
 None implies another. Holding "Edit sales" does **not** let a person change a
 price: a non-Owner editor without "Edit prices" (`can_edit_prices`) is refused
 any line whose price differs from the price recorded on the sale (or, for a
 product added by the edit, its current retail / wholesale price).
+
+**Payment-method corrections (`carehub_20270407`, drafted, not applied)** need nothing beyond "Edit sales": they move
+no money, stock or revenue (amounts never change), so no new switch was added. They are subject to every check above
+(membership first, `can_correct_sales(…, 'edit')`, completed sales only) and are recorded in the append-only
+`sale_payment_method_corrections` with the reason, user, staff and server time. `sale_payments` stays append-only and
+no role, the Owner included, can update or delete a payment row or a correction. In the form, prices are read-only for
+a person without "Edit prices" (`role === 'Owner' || perms.canEditPrice`); the database refuses a changed price
+regardless. See [Sales-Corrections.md](Sales-Corrections.md#complete-sale-editing-and-payment-method-corrections-carehub_20270407).
 
 ### Who may act — `can_correct_sales(business, action)`
 
@@ -120,6 +128,11 @@ Deletion stays a soft delete.
 * Live probe after applying (rolled back): see the migration header.
 * `apps/carehub/src/lib/permissions.saleCorrections.test.js` — 7 tests: Owner, each switch alone, only a real `true`, no derivation from neighbouring switches, preset roles get none.
 * Sales report / Reports component suites — buttons per permission.
+* `scripts/db-tests/salePaymentCorrections.pglite.mjs` (group G) — the new `edit_sale` for: the Owner; staff with
+  "Edit sales" (corrects a method); staff with "Edit sales" but not "Edit prices" (method corrected, price refused);
+  staff without "Edit sales"; a member of another business ("Sale not found"); unauthenticated; a platform admin
+  (refused, as before); `sale_payments` and the corrections table not writable by any API role; the view follows RLS;
+  helpers not callable. `salesPermissions` was also re-run with `carehub_20270407` applied on top: all 66 checks pass.
 
 ## Security implications
 

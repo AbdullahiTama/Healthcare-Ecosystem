@@ -7,6 +7,7 @@ import {
   IMPORT_COLUMNS, IMPORT_SHEET, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS,
 } from '../purchaseImport'
 import { fmt, todayDate } from '../../../lib/utils'
+import { newPurchaseRequestKey } from '../recordPurchase'
 import { theme } from '../../../styles/theme'
 import { Modal, GhostBtn, TealBtn, Loading, Empty, Pill } from '../../../components/ui'
 import { ImportStat as Stat, ImportNotice as Notice } from '../../../components/BulkUpload'
@@ -32,6 +33,14 @@ export default function PurchaseImportModal({ show, onClose, inventory = [], cat
   const [includeDuplicates, setIncludeDuplicates] = useState(false)
   const [progress, setProgress] = useState({ done: 0, total: 0 })
   const [result, setResult] = useState(null)
+  // One request key per purchase for this upload (record_purchase): recording the same purchase again in this
+  // window after a dropped connection returns the one already saved instead of a copy. A key is dropped once its
+  // purchase is recorded, so recording that purchase again on purpose (a ticked duplicate) makes a new one.
+  const requestKeys = useRef(new Map())
+  const requestKeyFor = (p) => {
+    if (!requestKeys.current.has(p.key)) requestKeys.current.set(p.key, newPurchaseRequestKey())
+    return requestKeys.current.get(p.key)
+  }
   const cancelRef = useRef(false)
   const fileRef = useRef(null)
 
@@ -97,10 +106,11 @@ export default function PurchaseImportModal({ show, onClose, inventory = [], cat
     setStep('recording')
     setProgress({ done: 0, total: ready.length })
     const r = await commitImportPlan(ready, {
-      inventory, record, mergeProducts,
+      inventory, record, mergeProducts, requestKeyFor,
       shouldCancel: () => cancelRef.current,
       onProgress: (done, total) => setProgress({ done, total }),
     })
+    for (const x of r.recorded) requestKeys.current.delete(x.purchase.key)
     const stockIssues = r.recorded.flatMap(x => x.result?.syncFailed || [])
     const debtIssues = r.recorded.filter(x => x.result?.debtFailed).length
     const phoneIssues = r.recorded.filter(x => x.result?.phone === 'failed' || x.result?.phone === 'unavailable').length
@@ -213,7 +223,7 @@ export default function PurchaseImportModal({ show, onClose, inventory = [], cat
                 </ul>
               </div>
             )}
-            {result.stockIssues.length > 0 && <Notice tone='warning'>Recorded, but stock was not added for: {result.stockIssues.join(', ')}. Add it from Inventory.</Notice>}
+            {result.stockIssues.length > 0 && <Notice tone='warning'>Recorded, but stock did not reach Inventory for: {result.stockIssues.join(', ')}. Do not upload these again: use Retry inventory sync on the Purchases page (it adds only what is missing).</Notice>}
             {result.phoneIssues > 0 && <Notice tone='warning'>The supplier phone was not saved for {result.phoneIssues} recorded purchase{result.phoneIssues === 1 ? '' : 's'}. Add it under Suppliers &amp; payments.</Notice>}
             {result.debtIssues > 0 && <Notice tone='warning'>{result.debtIssues} recorded purchase{result.debtIssues === 1 ? '' : 's'} with a balance could not be added to Debts. Add {result.debtIssues === 1 ? 'it' : 'them'} in Debts.</Notice>}
           </div>

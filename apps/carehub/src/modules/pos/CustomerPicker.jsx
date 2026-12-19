@@ -6,11 +6,13 @@ import NewCustomerForm from './NewCustomerForm'
 
 const { navy, gray400, gray500, gray600, border, bg, danger, tealDeep, tealMist } = theme
 
-// Choosing the customer a credit sale is owed by. A credit sale must point at
-// a customer record, so every debt can be traced to the right person. The
-// cashier searches the business's customers by name or phone and picks one,
-// or adds a new customer here without leaving the sale (the cart is kept).
-export default function CustomerPicker({ clients, loading, error, onRetry, selected, onSelect, onCreate }) {
+// Choosing a customer record. At the till: the customer a credit sale is owed by (a credit sale must point at a
+// customer record, so every debt can be traced to the right person). The cashier searches the business's customers
+// by name or phone and picks one, or adds a new customer here without leaving the sale (the cart is kept).
+// Editing a completed sale (SaleDetailModal) uses the same picker with its own ids, label and help, not required;
+// without `onCreate` it offers no "Add a new customer".
+export default function CustomerPicker({ clients, loading, error, onRetry, selected, onSelect, onCreate, idPrefix = 'credit', label: labelText = 'Customer', required = true,
+  help = 'A credit sale needs the customer\'s record so the debt is theirs.' }) {
   const [query, setQuery] = useState('')
   // null, or the name / phone to start the new-customer form with (from what was searched).
   const [adding, setAdding] = useState(null)
@@ -37,7 +39,7 @@ export default function CustomerPicker({ clients, loading, error, onRetry, selec
 
   if (adding) {
     return (
-      <NewCustomerForm idPrefix='credit-new' initialName={adding.name} initialPhone={adding.phone} onCreate={onCreate}
+      <NewCustomerForm idPrefix={`${idPrefix}-new`} initialName={adding.name} initialPhone={adding.phone} onCreate={onCreate}
         onCancel={() => setAdding(null)}
         onCreated={(client) => { setAdding(null); setQuery(''); onSelect(client) }} />
     )
@@ -45,17 +47,17 @@ export default function CustomerPicker({ clients, loading, error, onRetry, selec
 
   return (
     <div>
-      <label htmlFor='credit-customer-search' style={label}>Customer <span style={{ color: danger }}>*</span></label>
+      <label htmlFor={`${idPrefix}-customer-search`} style={label}>{labelText}{required && <> <span style={{ color: danger }}>*</span></>}</label>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: bg, border: `1px solid ${border}`, borderRadius: theme.radius.md, padding: '0 10px' }}>
         <Search size={14} color={gray400} aria-hidden='true' />
-        <input id='credit-customer-search' type='text' inputMode='search' enterKeyHint='search' value={query} onChange={(e) => setQuery(e.target.value)} autoComplete='off'
-          placeholder='Search name or phone' aria-describedby='credit-customer-help'
+        <input id={`${idPrefix}-customer-search`} type='text' inputMode='search' enterKeyHint='search' value={query} onChange={(e) => setQuery(e.target.value)} autoComplete='off'
+          placeholder='Search name or phone' aria-describedby={`${idPrefix}-customer-help`}
           style={{ flex: 1, border: 'none', outline: 'none', padding: '9px 0', fontSize: 12.5, background: 'transparent', color: navy, minWidth: 0 }} />
         {query && (
           <button type='button' onClick={() => setQuery('')} aria-label='Clear customer search' style={{ background: 'none', border: 'none', color: gray500, cursor: 'pointer', display: 'flex', minWidth: 28, minHeight: 28, alignItems: 'center', justifyContent: 'center' }}><X size={14} /></button>
         )}
       </div>
-      <div id='credit-customer-help' style={{ fontSize: 11, color: gray500, marginTop: 4 }}>A credit sale needs the customer's record so the debt is theirs.</div>
+      <div id={`${idPrefix}-customer-help`} style={{ fontSize: 11, color: gray500, marginTop: 4 }}>{help}</div>
 
       {loading ? (
         <div role='status' style={{ fontSize: 12, color: gray500, marginTop: 8 }}>Loading customers…</div>
@@ -75,14 +77,14 @@ export default function CustomerPicker({ clients, loading, error, onRetry, selec
             </li>
           ))}
           {matches.length === 0 && <li style={{ fontSize: 12, color: gray500, padding: '4px 2px' }}>No customer matches “{query.trim()}”.</li>}
-          <li>
+          {onCreate && <li>
             <button type='button' onClick={() => setAdding(/\d/.test(query) ? { name: '', phone: query.trim() } : { name: query.trim(), phone: '' })}
               style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '8px 10px', borderRadius: theme.radius.md, border: `1px dashed ${tealDeep}`, background: 'white', color: tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer', minHeight: 36 }}>
               <UserPlus size={14} aria-hidden='true' /> Add a new customer
             </button>
-          </li>
+          </li>}
         </ul>
-      ) : (clients || []).length === 0 ? (
+      ) : (clients || []).length === 0 && onCreate ? (
         <button type='button' onClick={() => setAdding({ name: '', phone: '' })}
           style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, width: '100%', padding: '8px 10px', borderRadius: theme.radius.md, border: `1px dashed ${tealDeep}`, background: 'white', color: tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer', minHeight: 36 }}>
           <UserPlus size={14} aria-hidden='true' /> No customers yet. Add the first one

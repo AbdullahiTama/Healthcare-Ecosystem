@@ -4,6 +4,7 @@ import { pagedQuery } from '../../../lib/pagedQuery'
 import { businessPeriod } from '../../../lib/businessDay'
 import { newUuid } from '../../../lib/uuid'
 import { withoutLineCosts } from '../saleLines'
+import { createLedgerReader, groupPaymentLines } from '../../../lib/paymentLedger'
 
 // The held sale being saved is no longer on hold: it was charged (on this or
 // another till) since it was opened, so there is nothing left to save onto.
@@ -329,11 +330,19 @@ export function createSaleRepository({
     // Owner, move the sale, payments ledger, stock, debt and audit trail in one
     // transaction, and recompute every total on the server. Nothing here can
     // PATCH a completed sale — the database refuses that for signed-in clients.
-    async correct(saleId, { items, discount, clientId, clientName, reason }) {
-      return rpc(request, 'edit_sale', {
+    //
+    // `paymentMethods` ([{ payment_id, method } | { payment_id, allocations: [{ method, amount }] }, each with
+    // `expected`: the method the person saw]) corrects how individual payments were paid, through append-only
+    // corrections (carehub_20270407): amounts never change. `notes`: undefined/null keeps the note, '' clears it.
+    // Both are sent only when given, so an edit without them is the same call an older database accepts.
+    async correct(saleId, { items, discount, clientId, clientName, reason, paymentMethods, notes }) {
+      const body = {
         p_sale_id: saleId, p_items: withoutLineCosts(items), p_discount: discount,
         p_client_id: clientId || null, p_client_name: clientName, p_reason: reason,
-      })
+      }
+      if (Array.isArray(paymentMethods) && paymentMethods.length) body.p_payment_methods = paymentMethods
+      if (typeof notes === 'string') body.p_notes = notes
+      return rpc(request, 'edit_sale', body)
     },
 
     async remove(saleId, reason) {
@@ -431,14 +440,20 @@ export const saleRepository = createSaleRepository()
 // (One rule for the whole app: lib/dbErrors.js.)
 export { isMissingObject }
 
+// Every read goes through the effective ledger (lib/paymentLedger.js): sale_payment_lines gives each payment's
+// method after any correction, falling back to sale_payments where that view is not deployed yet. Money figures
+// read LINES (one per payment and method); lists read PAYMENTS (groupPaymentLines, one per payment).
+const ledgerOrder = (isView) => (isView ? 'received_at.asc,id.asc,allocation.asc' : 'received_at.asc,id.asc')
+
 export function createPaymentRepository({ request = sbFetch } = {}) {
+  const readLedger = createLedgerReader()
   return {
-    // Ledger rows received in [fromIso, toIso). { available: false } when the
+    // Ledger LINES received in [fromIso, toIso). { available: false } when the
     // ledger is not deployed; any other failure is the caller's to show.
     async getRange(businessId, fromIso, toIso) {
       try {
-        const rows = await pagedQuery(request,
-          `sale_payments?business_id=eq.${businessId}&received_at=gte.${fromIso}&received_at=lt.${toIso}&order=received_at.asc,id.asc&select=*`)
+        const rows = await readLedger((table, isView) => pagedQuery(request,
+          `${table}?business_id=eq.${businessId}&received_at=gte.${fromIso}&received_at=lt.${toIso}&order=${ledgerOrder(isView)}&select=*`))
         return { available: true, rows }
       } catch (e) {
         if (isMissingObject(e)) return { available: false, rows: [] }
@@ -446,18 +461,21 @@ export function createPaymentRepository({ request = sbFetch } = {}) {
       }
     },
 
+    // One sale's PAYMENTS, oldest first, each with its effective method and `allocations`.
     async getForSale(businessId, saleId) {
-      return request(`sale_payments?business_id=eq.${businessId}&sale_id=eq.${saleId}&order=received_at.asc&select=*`)
+      const rows = await readLedger((table, isView) => request(`${table}?business_id=eq.${businessId}&sale_id=eq.${saleId}&order=${ledgerOrder(isView)}&select=*`))
+      return groupPaymentLines(rows || [])
     },
 
-    // The ledger rows of several sales (a customer's credit account), oldest first, 100 sale ids per request.
+    // The PAYMENTS of several sales (a customer's credit account), oldest first, 100 sale ids per request.
     async getForSales(businessId, saleIds) {
       const ids = [...new Set((saleIds || []).map(String).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))]
       const rows = []
       for (let i = 0; i < ids.length; i += 100) {
-        rows.push(...(await pagedQuery(request, `sale_payments?business_id=eq.${businessId}&sale_id=in.(${ids.slice(i, i + 100).join(',')})&order=received_at.asc,id.asc&select=*`)))
+        const chunk = ids.slice(i, i + 100).join(',')
+        rows.push(...(await readLedger((table, isView) => pagedQuery(request, `${table}?business_id=eq.${businessId}&sale_id=in.(${chunk})&order=${ledgerOrder(isView)}&select=*`))))
       }
-      return rows.sort((a, b) => String(a.received_at || '').localeCompare(String(b.received_at || '')))
+      return groupPaymentLines(rows).sort((a, b) => String(a.received_at || '').localeCompare(String(b.received_at || '')))
     },
 
     // One payment on a customer's credit account, applied to the given open credit sales oldest first, each through
@@ -469,8 +487,9 @@ export function createPaymentRepository({ request = sbFetch } = {}) {
 
     // Everything taken or refunded during one shift: the close-shift preview
     // of expected cash. The server recomputes it on close; this is a preview.
+    // LINES, so a payment corrected off Cash is not counted as cash.
     async getForShift(businessId, shiftId) {
-      return pagedQuery(request, `sale_payments?business_id=eq.${businessId}&shift_id=eq.${shiftId}&order=received_at.asc,id.asc&select=*`)
+      return readLedger((table, isView) => pagedQuery(request, `${table}?business_id=eq.${businessId}&shift_id=eq.${shiftId}&order=${ledgerOrder(isView)}&select=*`))
     },
 
     // A credit collection: the ledger row, the sale and its debt move together
@@ -550,6 +569,23 @@ export function createShiftRepository({ request = sbFetch } = {}) {
     // counted_cash, difference }.
     async close(shiftId, countedCash, note) {
       return rpc(request, 'close_pos_shift', { p_shift_id: shiftId, p_counted_cash: countedCash, p_note: note || null })
+    },
+
+    // Payment-method corrections made AFTER these shifts closed (carehub_20270407): a closed shift keeps the expected
+    // and counted cash of its close, and each such correction is a post-close adjustment shown beside it
+    // (cash_delta: the change to that shift's expected cash). [] where corrections are not deployed yet.
+    async getPostCloseAdjustments(businessId, shiftIds) {
+      const ids = [...new Set((shiftIds || []).map(String).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))]
+      const rows = []
+      try {
+        for (let i = 0; i < ids.length; i += 100) {
+          rows.push(...(await pagedQuery(request, `sale_payment_method_corrections?business_id=eq.${businessId}&shift_id=in.(${ids.slice(i, i + 100).join(',')})&after_shift_close=eq.true&order=created_at.asc,id.asc&select=id,sale_id,payment_id,payment_kind,payment_amount,from_method,to_method,cash_delta,shift_id,reason,staff_name,created_at`)))
+        }
+      } catch (e) {
+        if (isMissingObject(e)) return []
+        throw e
+      }
+      return rows
     },
   }
 }

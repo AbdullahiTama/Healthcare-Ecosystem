@@ -143,6 +143,9 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A129 | Medium | Platform programme (publication, websites, website orders, HR, attendance, payroll) | HR migrations `carehub_20270328`–`_31` **applied 2026-12-17** (md5-verified). Publication **reworked 2026-12-17** onto production's `product_publications`: the two live 2026-12-14 migrations captured as `_32`/`_33`; `_25`–`_27` replaced by `_34`–`_36`, **applied 2026-12-17** (md5-verified, probed); CareHub's control, the website reads and the order checks moved onto it | Open: owner (domains, role switches; CareFind deploy blocked by A48). CareHub deployed (automatic from `main`; live at a89732a, 2026-12-17) |
 | A130 | Low | Tests (clock-dependent) | Four existing tests depend on the time of day; none of them is in code this programme changed. CareFind `hospitalContinuity.db.test.js` (arrival, 23:30–00:00 Lagos); CareHub `utils.test.js` "returns today" (00:00–01:00 Lagos), `CareCoordination.test.jsx` arrival (the runner's last hour of its day; 23:00–00:00 UTC in CI) and `OwnerActivity.test.jsx` money records (shortly after Lagos midnight). All pass with the clock at 12:00 Lagos. Verified 2026-12-16 | **Closed 2026-12-17**: the three CareHub tests pin `Date` (`vi.useFakeTimers({ toFake: ['Date'] })`, 12:00 Lagos); CareFind's was already fixed on main (`f55c4e4`). The old versions fail at 00:02 and 00:30 Lagos and the new pass, at those times, at noon and in four time zones. No product code changed |
 | A131 | Medium | CI (CareHub and CareFind) | "Test & build" fails on every `main` commit since 822da33 (2026-12-16 21:29 UTC), at the security audit step: critical GHSA-p4f5-76q4-ffq7 in `vite` 7.3.7 (development server only; production bundles are not affected). Lint, tests and build have not run in CI since. Vercel deploys CareHub regardless, so CareHub ships without a CI check meanwhile | **Fixed 2026-12-17**: `vite` 7.3.8 in both apps (Dependency-Upgrades.md); closes when CI on `main` is green. Next red: the picomatch exception expires 2026-12-18. See §A131 |
+| A132 | High | Purchases → Inventory (production defect, Al-Jazeera Pharmacy and Cosmetics) | Record Purchase was assembled in the browser from separate requests (purchase, each product, one `receive_stock` per line, debt), each committing on its own; one failure (dropped connection, missing batch on a tracked product, *Add products* or plan refusal) left the purchase saved with lines that never reached Inventory, and the form was cleared. Reported 2026-12 | **Fixed in code 2026-12-19, migration NOT applied**: `carehub_20270406_record_purchase_atomic` (one transaction, request-key replay, batches with source, Retry inventory sync / Already added by hand for older purchases); app on `main` (uncommitted at the time of writing). PGlite 96 checks. Owner: apply, then work through the purchases still listed as missing stock. See §A132–A134 |
+| A133 | High | Sales corrections (production defect, Al-Jazeera Pharmacy and Cosmetics) | A payment's method could not be corrected (`sale_payments` append-only, no correction model), so Cash in hand, shift expected cash and every by-method figure stayed wrong; `edit_sale` detached a linked customer when the name was retyped and could not change notes. Reported 2026-12 | **Fixed in code 2026-12-19, migration NOT applied**: `carehub_20270407_sale_payment_method_corrections` (append-only `sale_payment_method_corrections`, effective-method view `sale_payment_lines` read everywhere, new `edit_sale`, closed shifts keep their figures with post-close adjustments). PGlite 135 checks; `salesPermissions` / `refundConditions` pass with it applied on top. See §A132–A134 |
+| A134 | Low | Tests (load-dependent) | `src/App.reconcile.test.jsx` failed 3 tests in one full CareHub run made while the PGlite suites ran alongside: `App` lazy-loads `SupportLauncher`, whose repository imports `sbFetch` from the test's partial mock of `services/supabase`. Passes alone (8/8) and in a full run without parallel load (521/521 files) | Open: give the mock `sbFetch` (or mock the support repository) so the lazy chunk cannot fail the test. No product code involved |
 
 ## 2. Items
 
@@ -1509,6 +1512,40 @@ Do not add an exception: exceptions are for advisories with no fixed version, an
   dependencies only.
 - The picomatch exception (GHSA-fc5q-39xc-vjpf) expires on 2026-12-18. No fix has shipped, so the gate fails again from
   2026-12-19 UTC unless the owner renews it on purpose.
+
+### A132–A134. Business feedback 2026-12, second round (Al-Jazeera Pharmacy and Cosmetics) — fixed in code 2026-12-19, migrations not applied
+
+Built on `main` (not committed at the time of writing; nothing pushed). Design, security, tests and rollout:
+
+* A132 — [Purchase-Inventory-Sync.md](../docs/architecture/Purchase-Inventory-Sync.md)
+  (`carehub_20270406_record_purchase_atomic`; `purchaseInventorySync.pglite.mjs`, 96 checks, including a purchase
+  recorded by `record_purchase` and then edited by the existing `edit_purchase`; `recordPurchaseAtomic.test.js`,
+  `Purchases.atomic.test.jsx`).
+* A133 — [Sales-Corrections.md § Complete sale editing and payment-method corrections](../docs/architecture/Sales-Corrections.md#complete-sale-editing-and-payment-method-corrections-carehub_20270407)
+  and [CAREHUB_SALES_PERMISSION_MODEL.md](../docs/architecture/CAREHUB_SALES_PERMISSION_MODEL.md)
+  (`carehub_20270407_sale_payment_method_corrections`; `salePaymentCorrections.pglite.mjs`, 135 checks; Vitest:
+  `SaleEditForm.test.jsx`, `paymentCorrections.test.js`, `paymentLedger.test.js`, `saleEdit.test.js`,
+  `salesReport.test.js`, `Reports.transactions.test.jsx`, repository suites).
+* A134 — load-dependent `App.reconcile.test.jsx` (above).
+
+**Found while testing, fixed before release:**
+* The 20270407 VERIFY block used `'…'::regprocedure` behind `to_regprocedure(…) IS NOT NULL AND`. SQL does not
+  short-circuit and the constant is resolved at plan time, so the migration failed on any database without
+  `staff_activity`. It now uses `to_regprocedure` throughout, and the suite applies the migration with both
+  patched functions dropped (a regression check that fails on the old form).
+* After a method-only correction the sale's detail kept showing the old method, because the payments were re-read
+  only when the sale id changed; reopening Edit would then have been refused as stale. Fixed (re-read after every
+  save) and covered by `Reports.transactions.test.jsx`.
+* The customer picker's "Add a new customer" form would have been nested inside the edit form (invalid HTML). The
+  edit fields now sit in a plain container with an empty submit target; covered by `SaleEditForm.test.jsx`.
+
+**Owner steps.** Apply 20270406, then 20270407, as tracked migrations; each ends with a VERIFY block. Re-read
+`proacl` for the new functions. Deploy the app (it works against either database). Then open Purchases (work through
+any purchase still listed as missing stock) and correct the reported sales from Sales & Accounts ▸ Edit ▸ Payment.
+
+**Test debt noted.** The older purchase suites (`purchaseEditing`, `purchaseEditPrices`, `purchaseBulkEditDelete`,
+`purchaseTotalsReconcile`) use stand-in schemas that predate `carehub_20270303_product_stock_guard`, so a later
+purchase migration cannot be layered onto them; `purchaseInventorySync` applies the whole chain instead.
 
 ## 3. Open items recorded in other audits
 

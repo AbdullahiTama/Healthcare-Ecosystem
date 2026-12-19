@@ -56,3 +56,40 @@ export function useProductInsight(brandId, product, enabled = true) {
     staleTime: 60_000,
   })
 }
+
+// ── Inventory sync (carehub_20270406) ────────────────────────────────────────────────────────────────────────────
+// Under 'purchases', so every purchase change (refreshRelated, useEditPurchase) refreshes them too. A database without
+// the migration answers "function not found": callers then show nothing (there is nothing the app could offer).
+const noRetryWhenMissing = (count, error) => !isMissingObject(error) && count < 2
+
+// Purchases of the business whose stock never fully reached Inventory (recorded before purchases became one
+// transaction), asked for when the page opens so they can be retried or dismissed.
+export function usePendingInventorySync(brandId) {
+  return useQuery({
+    queryKey: ['purchases', 'inventorySync', brandId, 'pending'],
+    queryFn: () => purchaseRepository.getPendingInventorySync(brandId),
+    enabled: !!brandId,
+    staleTime: 60_000,
+    retry: noRetryWhenMissing,
+  })
+}
+
+// One purchase's lines and whether each one's stock is in Inventory.
+export function usePurchaseInventorySync(brandId, purchaseId, enabled = true) {
+  return useQuery({
+    queryKey: ['purchases', 'inventorySync', brandId, 'one', purchaseId],
+    queryFn: () => purchaseRepository.getInventorySync(purchaseId),
+    enabled: !!brandId && !!purchaseId && enabled,
+    staleTime: 30_000,
+    retry: noRetryWhenMissing,
+  })
+}
+
+// What a change to a purchase's stock refreshes: purchases (lists, history, sync state), Debts, Reports, the Owner's
+// activity feed and every product's movement history. Inventory and POS are updated from the rows the database
+// returned (setProducts), and Stock & Batches reads its batches when it opens.
+export function invalidateAfterPurchaseStock(queryClient) {
+  for (const prefix of ['purchases', 'debts', 'reports', 'ownerActivity', 'product-movements', 'product-movement-summary']) {
+    queryClient.invalidateQueries({ queryKey: [prefix] })
+  }
+}

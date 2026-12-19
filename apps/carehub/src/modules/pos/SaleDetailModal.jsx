@@ -5,7 +5,9 @@ import { theme } from '../../styles/theme'
 import { Modal, GhostBtn, TealBtn, Inp, Pill, Loading } from '../../components/ui'
 import { fmt } from '../../lib/utils'
 import { paymentRepository, saleRepository } from './repositories'
-import { draftLines, addLine, editTotals, validateEdit, toPayload, describeCorrection } from './saleEdit'
+import { describeCorrection, editResultMessage } from './saleEdit'
+import SaleEditForm from './SaleEditForm'
+import { paymentMethodText, correctionNote } from '../../lib/paymentLedger'
 import { parseItems, parseDbTime, saleReceived, saleOutstanding, saleRefunded, paymentStatus, methodLabel, shiftLabel, METHODS } from './salesReport'
 import { saleToReceipt } from './receiptPrint'
 import ReceiptPreview from './ReceiptPreview'
@@ -40,15 +42,11 @@ const KIND_LABEL = { sale: 'Paid at the till', collection: 'Repayment', refund: 
 // `onChanged`: after any change. `onStockChanged`: after a change that moved stock in the database (an edit, a delete,
 // or a refund that returned items; repayments and money-only refunds do not), so the caller can refresh the product
 // catalog the Inventory figures use.
-export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, brand, settings, readOnly = false, canCorrect = false, corrections, ledgerAvailable, products = [], clients = [], showToast, onChanged, onStockChanged, receiptActions }) {
+export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, brand, settings, readOnly = false, canCorrect = false, corrections, ledgerAvailable, products = [], clients = [], clientsLoading = false, clientsError = false, onRetryClients, onCreateClient, canEditPrice = false, showToast, onChanged, onStockChanged, receiptActions }) {
   const [payments, setPayments] = useState(null)
   const [history, setHistory] = useState(null)
   const [action, setAction] = useState(null) // null | 'collect' | 'refund' | 'edit' | 'delete'
   const [receiptOpen, setReceiptOpen] = useState(null) // the receipt in the preview
-  const [lines, setLines] = useState([])
-  const [discount, setDiscount] = useState('')
-  const [customer, setCustomer] = useState('')
-  const [productQuery, setProductQuery] = useState('')
   const clientRecord = sale?.client_id ? clients.find((c) => String(c.id) === String(sale.client_id)) : null
   // The customer's current name when the sale is linked to a client (Edit Client), and what the sale was saved as when
   // that differs. The sale itself keeps client_name as recorded; a reprinted receipt shows the recorded name.
@@ -71,6 +69,9 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
   const anyCorrection = allowed.refund || allowed.edit || allowed.delete
   const [amountTouched, setAmountTouched] = useState(false)
   const [requestKey, setRequestKey] = useState(null)
+  // Bumped after a saved edit: the payments (a corrected method keeps the sale's id) and the audit trail are re-read at
+  // once, before the report's refreshed copy of the sale arrives.
+  const [savedVersion, setSavedVersion] = useState(0)
 
   useEffect(() => {
     if (!show || !sale || !ledgerAvailable) { setPayments(null); return }
@@ -80,7 +81,7 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
       .then((rows) => { if (live) setPayments(rows || []) })
       .catch((e) => { console.warn('[sales report] payments for sale failed:', e); if (live) setPayments('error') })
     return () => { live = false }
-  }, [show, sale?.id, ledgerAvailable, brand?.id])
+  }, [show, sale?.id, sale?.edited_at, sale?.refunded_amount, savedVersion, ledgerAvailable, brand?.id])
 
   // The audit trail, for whoever may correct this sale.
   useEffect(() => {
@@ -91,7 +92,7 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
       .then((rows) => { if (live) setHistory(rows || []) })
       .catch((e) => { console.warn('[sale history] failed:', e); if (live) setHistory('error') })
     return () => { live = false }
-  }, [show, sale?.id, sale?.edited_at, sale?.refunded_amount, anyCorrection, brand?.id])
+  }, [show, sale?.id, sale?.edited_at, sale?.refunded_amount, savedVersion, anyCorrection, brand?.id])
 
   // What earlier refunds returned to stock: the Owner's detail view shows it per
   // item and the refund form subtracts it. Re-read after each refund.
@@ -119,22 +120,24 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
     : null
   const refundable = ledgerNet ?? (saleReceived(sale) - saleRefunded(sale))
   const overpaid = ledgerNet !== null ? Math.max(Math.round((ledgerNet - Number(sale.total || 0)) * 100) / 100, 0) : 0
-  const draftTotals = action === 'edit' ? editTotals(lines, discount, sale) : null
   const returnsKnown = Array.isArray(returnedRows)
   const returnedMap = returnsKnown ? returnedByProduct(returnedRows) : {}
   const conditionMap = returnsKnown && conditionsSupported ? returnedByCondition(returnedRows) : {}
   const returnable = returnableItems(items, returnedMap)
   const pickedPayload = returnsPayload(picks, conditions, { conditionsSupported })
   const pickedSummary = describeReturnPlan(returnable, picks, conditionsSupported ? conditions : {})
-  const matches = productQuery.trim()
-    ? products.filter((p) => String(p.name || '').toLowerCase().includes(productQuery.trim().toLowerCase())).slice(0, 6)
-    : []
 
-  function startEdit() {
-    setLines(draftLines(sale)); setDiscount(Number(sale.discount) > 0 ? String(sale.discount) : '')
-    setCustomer(sale.client_name || 'Walk-in'); setProductQuery(''); setReason(''); setAction('edit')
+  // The edit form (SaleEditForm) keeps its own draft; it opens fresh each time.
+  const startEdit = () => setAction('edit')
+  // edit_sale answered: confirm with the database's figures, refresh every figure, and the catalog when stock moved.
+  function editSaved(result, { linesChanged = false } = {}) {
+    showToast(editResultMessage(result), { type: result?.unchanged ? 'info' : 'success' })
+    setAction(null)
+    if (result?.unchanged) return
+    setSavedVersion((v) => v + 1)
+    onChanged?.()
+    if (linesChanged || (result?.line_changes || []).length) onStockChanged?.()
   }
-  const setLine = (i, patch) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)))
 
   function startRefund() {
     setPicks({}); setConditions({}); setAmount(''); setAmountTouched(false); setReason(''); setMethod('Cash')
@@ -165,25 +168,6 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
   // The receipt shown in full, then printed (the thermal printer first), saved as a PDF or shared.
   const reprint = () => setReceiptOpen(saleToReceipt({ ...sale, client_name: savedName }))
 
-  async function submitEdit() {
-    const problem = validateEdit(lines, discount, sale, reason)
-    if (problem) { showToast(problem, { type: 'warning' }); return }
-    const renamed = customer.trim() !== (sale.client_name || 'Walk-in')
-    setBusy(true)
-    try {
-      await saleRepository.correct(sale.id, {
-        items: toPayload(lines), discount: Number(discount) || 0,
-        clientId: renamed ? null : sale.client_id, clientName: customer.trim() || 'Walk-in', reason: reason.trim(),
-      })
-      showToast('Sale updated. Totals, payments, stock and the audit trail are in step.', { type: 'success' })
-      setAction(null)
-      onChanged?.()
-      onStockChanged?.()
-    } catch (e) {
-      showToast(cleanServerError(e), { type: 'error' })
-    } finally { setBusy(false) }
-  }
-
   async function submitDelete() {
     if (reason.trim().length < 3) { showToast('Give a reason for deleting this sale.', { type: 'warning' }); return }
     setBusy(true)
@@ -199,7 +183,6 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
   }
 
   async function submit() {
-    if (action === 'edit') return submitEdit()
     if (action === 'delete') return submitDelete()
     const n = Number(amount)
     if (!Number.isFinite(n) || n <= 0) { showToast('Enter an amount greater than zero.', { type: 'warning' }); return }
@@ -237,8 +220,10 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
   const confirmLabel = { collect: 'Record repayment', refund: 'Record refund', edit: 'Save changes', delete: 'Delete sale' }[action]
   const footer = action ? (
     <>
-      <GhostBtn onClick={() => setAction(null)} style={{ flex: 1, padding: 12 }}>Back</GhostBtn>
-      <TealBtn onClick={submit} disabled={busy} style={{ flex: 1, padding: 12, ...(action === 'delete' ? { background: danger } : {}) }}>{busy ? 'Saving…' : confirmLabel}</TealBtn>
+      <GhostBtn onClick={() => setAction(null)} disabled={busy} style={{ flex: 1, padding: 12 }}>Back</GhostBtn>
+      {action === 'edit'
+        ? <TealBtn type='submit' form='sale-edit-form' disabled={busy} aria-disabled={busy} style={{ flex: 1, padding: 12 }}>{busy ? 'Saving…' : confirmLabel}</TealBtn>
+        : <TealBtn onClick={submit} disabled={busy} style={{ flex: 1, padding: 12, ...(action === 'delete' ? { background: danger } : {}) }}>{busy ? 'Saving…' : confirmLabel}</TealBtn>}
     </>
   ) : (
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', justifyContent: 'flex-end' }}>
@@ -259,49 +244,9 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
   return (
     <Modal show={show} onClose={onClose} title={`Receipt ${sale.txn_no || ''}`} wide footer={footer}>
       {action === 'edit' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ padding: 12, borderRadius: theme.radius.md, background: bg, fontSize: 13, color: gray600, lineHeight: 1.6 }}>
-            Changing a sale updates the sales totals, financial reports, stock and the customer&apos;s balance together. Money already received is not rewritten: a lower total leaves an amount to refund, a higher one leaves a balance owed.
-          </div>
-          <Inp label='Customer' value={customer} onChange={setCustomer} placeholder='Walk-in' />
-          <div style={{ border: `1px solid ${gray100}`, borderRadius: theme.radius.md, overflow: 'hidden' }}>
-            {lines.map((l, i) => (
-              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '10px 12px', borderTop: i ? `1px solid ${gray100}` : 'none' }}>
-                <span style={{ flex: '1 1 140px', minWidth: 0, fontSize: 13, fontWeight: 600, color: navy }}>{l.name}</span>
-                <label style={{ fontSize: 11, color: gray500 }}>Qty
-                  <input type='number' min='1' step='1' value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={`Quantity for ${l.name}`}
-                    style={{ width: 64, marginLeft: 6, padding: '6px 8px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 13 }} />
-                </label>
-                <label style={{ fontSize: 11, color: gray500 }}>Price
-                  <input type='number' min='0' step='any' value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} aria-label={`Price for ${l.name}`}
-                    style={{ width: 92, marginLeft: 6, padding: '6px 8px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 13 }} />
-                </label>
-                <button onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))} aria-label={`Remove ${l.name}`}
-                  style={{ background: 'none', border: 'none', color: danger, cursor: 'pointer', padding: 4, display: 'flex' }}><Minus size={16} /></button>
-              </div>
-            ))}
-            {lines.length === 0 && <div style={{ padding: 12, fontSize: 13, color: danger }}>No products left. A sale needs at least one; to remove it entirely, delete it instead.</div>}
-          </div>
-          <div>
-            <Inp label='Add a product' value={productQuery} onChange={setProductQuery} placeholder='Search your products' />
-            {matches.map((p) => (
-              <button key={p.id} onClick={() => { setLines((ls) => addLine(ls, p)); setProductQuery('') }}
-                style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', marginTop: 4, background: 'white', border: `1px solid ${border}`, borderRadius: theme.radius.md, cursor: 'pointer', fontSize: 13, color: navy }}>
-                <span>{p.name}</span><span style={{ display: 'flex', alignItems: 'center', gap: 4, color: tealDeep, fontWeight: 700 }}><Plus size={13} />{fmt(p.price)}</span>
-              </button>
-            ))}
-          </div>
-          <Inp label='Discount (₦)' type='number' min='0' value={discount} onChange={setDiscount} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {row('Subtotal', fmt(draftTotals.subtotal))}
-            {row('New total', fmt(draftTotals.total), navy, true)}
-            {row('Already received', fmt(draftTotals.paid), success)}
-            {draftTotals.balance > 0 && row('Balance owed after edit', fmt(draftTotals.balance), danger, true)}
-            {draftTotals.overpaid > 0 && row('Received above the new total (refund due)', fmt(draftTotals.overpaid), warning, true)}
-            {draftTotals.discountError && <div role='alert' style={{ fontSize: 12.5, color: danger }}>{draftTotals.discountError}</div>}
-          </div>
-          <Inp label='Reason for the edit' value={reason} onChange={setReason} placeholder='e.g. Wrong quantity entered at the till' required />
-        </div>
+        <SaleEditForm sale={sale} payments={ledgerAvailable ? payments : 'unavailable'} products={products} clients={clients} canEditPrice={canEditPrice}
+          clientsLoading={clientsLoading} clientsError={clientsError} onRetryClients={onRetryClients} onCreateClient={onCreateClient}
+          shiftsById={shiftsById} busy={busy} setBusy={setBusy} onSaved={editSaved} />
       ) : action === 'delete' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div role='alert' style={{ padding: 12, borderRadius: theme.radius.md, background: theme.dangerBg, fontSize: 13, color: danger, lineHeight: 1.6 }}>
@@ -388,7 +333,8 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
             ) : payments.map((p) => (
               <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderTop: `1px solid ${gray100}`, fontSize: 12.5 }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ color: navy, fontWeight: 700 }}>{KIND_LABEL[p.kind] || p.kind} · {p.method === 'Unspecified' ? 'method not recorded' : p.method}</div>
+                  <div style={{ color: navy, fontWeight: 700 }}>{KIND_LABEL[p.kind] || p.kind} · {p.method === 'Unspecified' ? 'method not recorded' : paymentMethodText(p)}</div>
+                  {correctionNote(p) && <div style={{ color: gray500 }}>Method {correctionNote(p)}</div>}
                   <div style={{ color: gray500 }}>{when(p.received_at)} · {p.staff_name || 'Not recorded'}{p.backfilled ? ' · recorded before payment history' : ''}</div>
                   {p.kind === 'refund' && p.note && <div style={{ color: gray600, fontStyle: 'italic' }}>{p.note}</div>}
                 </div>
@@ -409,7 +355,12 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
                 return (
                   <div key={h.id} style={{ padding: '8px 0', borderTop: `1px solid ${gray100}`, fontSize: 12.5 }}>
                     <div style={{ color: navy, fontWeight: 700 }}>{d.label}{d.detail ? ` · ${d.detail}` : ''}</div>
-                    <div style={{ color: gray500 }}>{when(h.created_at)}{d.reason ? ` · ${d.reason}` : ''}</div>
+                    {d.changes?.length > 0 && (
+                      <ul style={{ margin: '4px 0 0', paddingLeft: 18, color: gray600 }}>
+                        {d.changes.map((c, k) => <li key={k}>{c}</li>)}
+                      </ul>
+                    )}
+                    <div style={{ color: gray500 }}>{when(h.created_at)}{d.by ? ` · by ${d.by}` : ''}{d.reason ? ` · ${d.reason}` : ''}</div>
                   </div>
                 )
               })}

@@ -298,13 +298,13 @@ export function planDateRange(purchases) {
 }
 
 /**
- * Records the chosen purchases one after another (each its own transaction set,
- * like the form). `record(form, inventory)` records one and returns its result;
+ * Records the chosen purchases one after another (each in one database transaction,
+ * like the form: record_purchase). `record(form, inventory, requestKey)` records one and returns its result;
  * products created by one purchase are passed on to the next, so two purchases
  * of a new product create it once. Never throws: returns
  * { recorded: [{ purchase, result }], failed: [{ purchase, message }] }.
  */
-export async function commitImportPlan(purchases, { inventory = [], record, mergeProducts, onProgress, shouldCancel } = {}) {
+export async function commitImportPlan(purchases, { inventory = [], record, mergeProducts, onProgress, shouldCancel, requestKeyFor } = {}) {
   const recorded = []
   const failed = []
   let known = inventory
@@ -314,7 +314,9 @@ export async function commitImportPlan(purchases, { inventory = [], record, merg
     try {
       // Re-link lines to products created by an earlier purchase in this upload.
       const form = { ...p.form, items: p.form.items.map(l => (l.productId ? l : (() => { const m = findProductForEntry(known, l.name); return m ? { ...l, productId: m.id, name: m.name } : l })())) }
-      const result = await record(form, known)
+      // The same request key for the same purchase within one upload, so recording it again after a dropped
+      // connection returns the purchase already saved instead of a second copy (record_purchase).
+      const result = await record(form, known, requestKeyFor ? requestKeyFor(p) : undefined)
       if (result?.changedRows?.length && mergeProducts) known = mergeProducts(known, result.changedRows)
       recorded.push({ purchase: p, result })
     } catch (e) {

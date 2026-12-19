@@ -12,6 +12,7 @@ import { fmt } from '../../lib/utils'
 import { theme } from '../../styles/theme'
 import { Figure } from '../purchases/SupplierPayments'
 import { groupCreditAccounts, searchCreditAccounts, accountTransactions, visitOwed, ACCOUNT_SORTS, CREDIT_EXPORT_COLUMNS, creditExportRows } from './creditAccounts'
+import { paymentMethodText, correctionNote } from '../../lib/paymentLedger'
 
 const { navy, gray400, gray500, gray600, gray100, border, danger, success, tealDeep } = theme
 // The methods record_sale_payment() accepts; they feed the Sales & Accounts report's cash / transfer / POS totals.
@@ -306,7 +307,7 @@ function AccountTransactionsModal({ brand, account, onClose }) {
                   <tr key={i} style={{ borderBottom: `1px solid ${gray100}` }}>
                     <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', color: gray600 }}>{businessDateOf(e.at)}</td>
                     <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', color: navy, fontWeight: 700 }}>{e.sale?.txn_no}</td>
-                    <td style={{ padding: '8px 10px', color: gray600 }}>{label(e)}{e.payment ? ` · ${e.payment.method}${e.payment.staff_name ? ' · by ' + e.payment.staff_name : ''}` : ''}</td>
+                    <td style={{ padding: '8px 10px', color: gray600 }}>{label(e)}{e.payment ? ` · ${paymentMethodText(e.payment)}${correctionNote(e.payment) ? ' (' + correctionNote(e.payment) + ')' : ''}${e.payment.staff_name ? ' · by ' + e.payment.staff_name : ''}` : ''}</td>
                     <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 800, color: e.type === 'purchase' ? navy : e.type === 'refund' ? danger : success }}>{e.type === 'payment' ? '−' : ''}{fmt(e.amount)}</td>
                     <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap', color: e.balance > 0 ? danger : success }}>{e.type === 'refund' ? '' : fmt(e.balance)}</td>
                   </tr>

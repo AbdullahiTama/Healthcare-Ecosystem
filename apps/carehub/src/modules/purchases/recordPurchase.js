@@ -6,20 +6,29 @@
 // Validation belongs to the caller (formLineProblems, buildImportPlan): this
 // service assumes the form's started lines are saveable.
 //
+// The recording itself is ONE database transaction, record_purchase
+// (carehub_20270406): the purchase, every product it finds or creates, costs and
+// permitted price changes, batches, the stock ledger, the debt and the audit row
+// are saved together or not at all. Before it, this file assembled the purchase
+// from a dozen separate requests; any one failing left a saved purchase whose
+// stock never reached Inventory. That path is kept below only for a database
+// without the migration (recordPurchaseLegacy) and can be removed once it is
+// applied everywhere.
+//
 // Each aggregate is owned by its module's repository (purchases, products,
 // debts); they are passed in so tests can bind in-memory adapters.
 
 import { purchaseRepository } from './repositories'
 import { productRepository } from '../inventory/repositories'
 import { debtRepository } from '../debts/repositories'
-import { todayDate } from '../../lib/utils'
+import { todayDate, fmt } from '../../lib/utils'
 import { findByProductName } from '../../lib/productMatches'
 import { priceForMarkup } from '../../lib/pricingMath'
 import { purchaseExpirySummary } from './expirySummary'
 import { isBlankItem, findProductByBarcode, groupLinesByProduct, lineAmount } from './lineItems'
 import { purchaseItemsFromForm, isAmountOnly } from './purchaseInvoice'
 import { DEFAULT_REORDER_LEVEL } from '../../lib/reorderLevel'
-import { isMissingObject } from '../../lib/dbErrors'
+import { isMissingObject, refusalMessage } from '../../lib/dbErrors'
 
 // Markup applied to newly created products from a purchase so they are
 // immediately sellable. Existing products keep their own selling price.
@@ -48,16 +57,180 @@ export function purchaseFigures(form) {
   return { lines, stocked, total, stockedTotal, paid, balance: Math.max(0, total - paid), qty: stocked.reduce((s, i) => s + Number(i.qty), 0) }
 }
 
+// A fresh reference for one purchase being recorded. The form keeps it until the purchase is saved, so pressing
+// Save again after a lost answer replays the same purchase instead of recording a second one.
+export function newPurchaseRequestKey() {
+  const c = globalThis.crypto
+  return 'pr-' + (c?.randomUUID ? c.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14))
+}
+
+// The lines as record_purchase takes them: each linked to the catalogue product it restocks (the one picked, else
+// an exact name match), and marked apply_price only when the person may reprice and entered a retail or wholesale
+// price different from the product's (the same rule as before; the database checks "Edit prices" again).
+export function recordItemsFromForm(lines, inventory = [], canReprice = false) {
+  const items = purchaseItemsFromForm(lines)
+  return items.map((item, i) => {
+    if (item.no_qty) return item
+    const existing = resolveExistingProduct(inventory, lines[i])
+    if (!existing) return { ...item, product_id: null }
+    const applyPrice = !!canReprice && (
+      (item.sell != null && item.sell !== Number(existing.price)) ||
+      (item.wholesale != null && item.wholesale !== Number(existing.wholesale_price)))
+    return { ...item, product_id: existing.id, ...(applyPrice ? { apply_price: true } : {}) }
+  })
+}
+
+// A failure worth sending again with the same request key: the connection dropped or the server was briefly
+// unavailable. A refusal (4xx: a validation or permission sentence) is final; a session that expired needs sign-in.
+export function isTransientError(e) {
+  const m = String(e?.message || '')
+  if (m.startsWith('Session expired')) return false
+  const status = m.match(/^Supabase error \((\d{3})\)/)
+  if (status) return Number(status[1]) >= 500 || status[1] === '408' || status[1] === '429'
+  // fetch rejects with a TypeError whose wording depends on the browser ("Failed to fetch", "Load failed",
+  // "NetworkError when attempting to fetch resource"). Any other TypeError is a programming error, not a lost answer.
+  return /network|fetch|load failed|timed? ?out|aborted/i.test(m)
+}
+
+const RETRY_DELAYS_MS = [700, 2000]
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// The answer of record_purchase as the screens use it (the same shape the previous path returned, plus the lines).
+export function resultFromRecord(answer, { lines }) {
+  const r = Array.isArray(answer) ? answer[0] : answer
+  const p = r?.purchase || {}
+  const lineResults = Array.isArray(r?.lines) ? r.lines : []
+  const created = Number(r?.created_products) || 0
+  return {
+    purchaseId: p.id || '',
+    total: Number(p.total_cost) || 0,
+    paid: Number(p.amount_paid) || 0,
+    balance: Number(p.balance) || 0,
+    created,
+    updated: Number(r?.updated_products) || 0,
+    // Lines whose stock is not in Inventory. record_purchase is all-or-nothing, so a fresh answer never has any.
+    syncFailed: lineResults.filter(l => l.status === 'missing').map(l => l.name),
+    failedLines: lineResults.filter(l => l.status === 'missing').map(l => ({ lineId: l.line_id, name: l.name, qty: Number(l.qty) || 0, reason: '' })),
+    costFailed: [],
+    changedRows: Array.isArray(r?.products) ? r.products : [],
+    debtFailed: false,
+    received: lineResults.filter(l => l.status === 'received').map(l => ({
+      lineId: l.line_id, productId: l.product_id, name: l.name, qty: Number(l.qty) || 0,
+      batch: l.batch || null, expiry: l.expiry || null, batchId: l.batch_id || null, createdProduct: !!l.created_product,
+    })),
+    services: lineResults.filter(l => l.status === 'service').map(l => l.name),
+    amountOnly: lineResults.filter(l => l.status === 'amount_only').map(l => l.name),
+    pricesSkipped: (Array.isArray(r?.prices_skipped) ? r.prices_skipped : []).map(x => x.name),
+    replayed: !!r?.replayed,
+    complete: r?.complete !== false,
+    atomic: true,
+    newProductsAutoPriced: created > 0 && !lines.some(i => !i.productId && (Number(i.sell) > 0 || Number(i.wholesale) > 0)),
+  }
+}
+
 /**
- * Records `form` ({ supplier, supplierPhone, supplyDate, dueDate, amountPaid, notes, items }).
- * Throws only when the purchase record itself could not be saved (nothing was
- * recorded). After that, stock and debt problems are reported, not thrown, so a
- * caller never retries a purchase that already exists.
+ * Records `form` ({ supplier, supplierPhone, supplyDate, dueDate, amountPaid, notes, items }) in one transaction.
+ * `requestKey` (newPurchaseRequestKey) identifies the attempt: the caller keeps it until the purchase is saved.
  *
- * Returns { purchaseId, total, paid, balance, created, updated, syncFailed,
- * changedRows, debtFailed, phone ('saved' | 'kept' | 'unavailable' | 'failed' | null), newProductsAutoPriced }.
+ * Throws when nothing was recorded: error.message is the sentence to show, error.uncertain is true when the
+ * connection failed and the purchase may or may not have been saved (pressing Save again with the same key is safe:
+ * it returns the purchase if it was). A dropped connection is retried here with the same key first.
+ *
+ * Returns { purchaseId, total, paid, balance, created, updated, syncFailed, costFailed, changedRows, debtFailed,
+ * received, services, amountOnly, pricesSkipped, replayed, complete, atomic,
+ * phone ('saved' | 'kept' | 'unavailable' | 'failed' | null), newProductsAutoPriced }.
  */
-export async function recordPurchase({ businessId, form, inventory = [], canReprice = false, repos = DEFAULT_REPOS }) {
+export async function recordPurchase({ businessId, form, inventory = [], canReprice = false, requestKey = null, repos = DEFAULT_REPOS, retryDelays = RETRY_DELAYS_MS }) {
+  const { purchaseRepository: purchases } = repos
+  const { lines, total } = purchaseFigures(form)
+  if (!lines.length) throw new Error('A purchase needs at least one item.')
+  const supplier = String(form.supplier || '').trim()
+  const key = requestKey || newPurchaseRequestKey()
+  const payload = {
+    requestKey: key,
+    supplier,
+    supplyDate: form.supplyDate || todayDate(),
+    dueDate: form.dueDate || null,
+    notes: form.notes || '',
+    amountPaid: parseFloat(form.amountPaid) || 0,
+    items: recordItemsFromForm(lines, inventory, canReprice),
+  }
+
+  if (typeof purchases.record !== 'function') {
+    // A repository without the one-transaction operation (an adapter that predates it).
+    return recordPurchaseLegacy({ businessId, form, inventory, canReprice, repos })
+  }
+
+  let answer = null
+  for (let attempt = 0; ; attempt++) {
+    try {
+      answer = await purchases.record(businessId, payload)
+      break
+    } catch (e) {
+      if (isMissingObject(e)) {
+        // The database does not have record_purchase yet: the previous, browser-assembled path.
+        console.warn('[purchases] record_purchase is not installed; recording the previous way')
+        return recordPurchaseLegacy({ businessId, form, inventory, canReprice, repos })
+      }
+      if (isTransientError(e) && attempt < retryDelays.length) {
+        console.warn('[purchases] record_purchase did not answer; sending the same request again', { attempt: attempt + 1, message: e?.message })
+        await wait(retryDelays[attempt])
+        continue
+      }
+      console.error('[purchases] record_purchase failed:', e?.message)
+      const transient = isTransientError(e)
+      const err = new Error(transient
+        ? 'Could not reach CareHub to record this purchase. Check your connection and press Save again: the same purchase will not be recorded twice.'
+        : refusalMessage(e, 'The purchase could not be recorded. Nothing was saved; please try again.'))
+      err.uncertain = transient
+      err.cause = e
+      throw err
+    }
+  }
+  const result = resultFromRecord(answer, { lines })
+  if (!result.purchaseId) throw new Error('The purchase could not be recorded. Nothing was saved; please try again.')
+  if (Math.abs(result.total - total) > 0.01) console.warn('[purchases] the recorded total differs from the form', { form: total, recorded: result.total })
+  console.info('[purchases] recorded', { purchaseId: result.purchaseId, lines: lines.length, received: result.received.length, created: result.created, replayed: result.replayed })
+  result.phone = await saveSupplierPhone(purchases, businessId, supplier, form.supplierPhone)
+  return result
+}
+
+// What the person is told after a purchase is recorded, besides the lines received (one sentence each).
+export function purchaseResultNotes(r) {
+  const notes = []
+  if (r.created > 0) {
+    notes.push(r.created + ' new product' + (r.created === 1 ? '' : 's') + ' added to Inventory' +
+      (r.newProductsAutoPriced ? ', priced at a ' + NEW_PRODUCT_MARKUP_PCT + '% markup on cost (adjust in Inventory anytime).' : '.'))
+  }
+  if (r.services?.length) notes.push('Services carry no stock: ' + r.services.join(', ') + '.')
+  if (r.amountOnly?.length) notes.push('Recorded as an amount only, with no stock added: ' + r.amountOnly.join(', ') + '. Add the quantity with Edit.')
+  if (r.pricesSkipped?.length) notes.push('Selling price not changed for ' + r.pricesSkipped.join(', ') + ': your role cannot change prices.')
+  if (r.costFailed?.length) notes.push('Stock added, but the new cost was not saved for: ' + r.costFailed.join(', ') + '. Correct it with Edit.')
+  if (r.balance > 0) notes.push(r.debtFailed ? 'The ' + fmt(r.balance) + ' balance could not be added to Debts: add it there.' : 'Debt of ' + fmt(r.balance) + ' added to Debts.')
+  if (r.phone === 'kept') notes.push('A different phone is already on file for this supplier, so it was kept: change it in Supplier summary.')
+  if (r.phone === 'failed' || r.phone === 'unavailable') notes.push("The supplier's phone could not be saved: add it in Supplier summary.")
+  return notes
+}
+
+// The supplier's phone (optional) is kept on the supplier's record (suppliers, Supplier summary), never on the
+// purchase. A failure is reported, not thrown: the purchase is already recorded.
+async function saveSupplierPhone(purchases, businessId, supplier, rawPhone) {
+  const supplierPhone = String(rawPhone || '').trim()
+  if (!supplierPhone || !purchases.saveSupplierPhone) return null
+  try {
+    return await purchases.saveSupplierPhone(businessId, supplier, supplierPhone)
+  } catch (e) {
+    console.error('[purchases] the supplier phone could not be saved:', supplier, e?.message)
+    return 'failed'
+  }
+}
+
+/**
+ * The previous path, for a database without record_purchase (carehub_20270406 not applied): the purchase record
+ * first, then products, stock and debt as separate requests. Stock and debt problems are reported, not thrown, so a
+ * caller never records the same purchase twice; `complete` is false when a line did not reach Inventory.
+ */
+export async function recordPurchaseLegacy({ businessId, form, inventory = [], canReprice = false, repos = DEFAULT_REPOS }) {
   const { purchaseRepository: purchases, productRepository: products, debtRepository: debts } = repos
   const { lines, stocked, total, stockedTotal, paid, balance, qty } = purchaseFigures(form)
   if (!lines.length) throw new Error('A purchase needs at least one item.')
@@ -93,6 +266,8 @@ export async function recordPurchase({ businessId, form, inventory = [], canRepr
   let created = 0
   let updated = 0
   const syncFailed = []
+  const failedLines = []
+  const received = []
   const changedRows = []
   // Products whose cost could not be set from this purchase (their stock was still received).
   const costFailed = []
@@ -158,6 +333,7 @@ export async function recordPurchase({ businessId, form, inventory = [], canRepr
       }
     } catch (e) {
       syncFailed.push(name)
+      for (const line of groupLines) failedLines.push({ lineId: line.id, name, qty: line.qty, reason: e?.message || 'the product could not be saved' })
       console.error('[purchases] inventory sync failed for:', name, e?.message)
       continue
     }
@@ -177,8 +353,10 @@ export async function recordPurchase({ businessId, form, inventory = [], canRepr
           supplier,
         })
         if (result?.stock != null) stock = result.stock
+        received.push({ lineId: line.id, productId: row.id, name, qty: line.qty, batch: line.batch, expiry: line.expiry, batchId: result?.batch_id || null, createdProduct: !existing })
       } catch (e) {
         syncFailed.push(name + (e?.code ? ' (' + e.message + ')' : ''))
+        failedLines.push({ lineId: line.id, name, qty: line.qty, reason: e?.message || 'the stock could not be added' })
         console.error('[purchases] stock receipt failed for:', name, e?.message)
       }
     }
@@ -208,21 +386,11 @@ export async function recordPurchase({ businessId, form, inventory = [], canRepr
     }
   }
 
-  // The supplier's phone (optional) is kept on the supplier's record (suppliers, Supplier summary), never on the
-  // purchase. A failure is reported, not thrown: the purchase is already recorded.
-  let phone = null
-  const supplierPhone = String(form.supplierPhone || '').trim()
-  if (supplierPhone && purchases.saveSupplierPhone) {
-    try {
-      phone = await purchases.saveSupplierPhone(businessId, supplier, supplierPhone)
-    } catch (e) {
-      phone = 'failed'
-      console.error('[purchases] the supplier phone could not be saved:', supplier, e?.message)
-    }
-  }
+  const phone = await saveSupplierPhone(purchases, businessId, supplier, form.supplierPhone)
 
   return {
-    purchaseId, total, paid, balance, created, updated, syncFailed, costFailed, changedRows, debtFailed, phone,
+    purchaseId, total, paid, balance, created, updated, syncFailed, failedLines, costFailed, changedRows, debtFailed, phone,
+    received, services: [], amountOnly: [], pricesSkipped: [], replayed: false, complete: syncFailed.length === 0, atomic: false,
     newProductsAutoPriced: created > 0 && !lines.some(i => !i.productId && (Number(i.sell) > 0 || Number(i.wholesale) > 0)),
   }
 }

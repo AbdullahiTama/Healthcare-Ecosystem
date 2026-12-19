@@ -1,6 +1,7 @@
 import { Loading, ErrorState } from '../ui'
 import { fmt } from '../../lib/utils'
 import { theme } from '../../styles/theme'
+import { paymentMethodText, correctionNote } from '../../lib/paymentLedger'
 
 const KIND_LABEL = {
   // purchase_payments
@@ -36,7 +37,7 @@ export default function PaymentHistory({ payments, loading, error, unavailable =
         return (
           <li key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '8px 10px', borderRadius: theme.radius.md, background: theme.gray50 || '#F7F5EF', fontSize: 13 }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 800, color: refund ? theme.danger : theme.navy }}>{refund ? '−' : ''}{fmt(p.amount)} <span style={{ fontWeight: 600, color: theme.gray500 }}>· {p.method}</span></div>
+              <div style={{ fontWeight: 800, color: refund ? theme.danger : theme.navy }}>{refund ? '−' : ''}{fmt(p.amount)} <span style={{ fontWeight: 600, color: theme.gray500 }}>· {p.allocations ? paymentMethodText(p) : p.method}</span>{correctionNote(p) ? <span style={{ fontWeight: 600, fontSize: 12, color: theme.gray500 }}> ({correctionNote(p)})</span> : null}</div>
               <div style={{ fontSize: 12, color: theme.gray500 }}>
                 {dateOf(p)}{showSupplier && p.supplier_name ? ' · ' + p.supplier_name : ''}{p.staff_name ? ' · by ' + p.staff_name : ''}
                 {label ? ' · ' + label : ''}
