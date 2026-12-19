@@ -14,12 +14,12 @@ import handler from './lookup-appointment.js'
 
 const res = () => { const r = { statusCode: null, body: null }; r.status = (c) => { r.statusCode = c; return r }; r.json = (b) => { r.body = b; return r }; return r }
 const call = async ({ method = 'GET', query = {}, body } = {}) => { const r = res(); await handler({ method, query, body }, r); return r }
-beforeEach(() => { h.calls.length = 0; h.result = { data: [{ id: 'a1', client_name: 'Ada' }], error: null } })
+beforeEach(() => { h.calls.length = 0; h.result = { data: [{ service: 'Consultation', date: '2027-01-02', time: '10:00' }], error: null } })
 
 describe('lookup-appointment', () => {
   it('finds the appointments of this business and phone (spaces and dashes removed), newest first, last 90 days only', async () => {
     const r = await call({ query: { business_id: 'b1', phone: '0803 123-4567' } })
-    expect(r).toMatchObject({ statusCode: 200, body: { success: true, appointments: [{ id: 'a1' }] } })
+    expect(r).toMatchObject({ statusCode: 200, body: { success: true, appointments: [{ service: 'Consultation' }] } })
     expect(h.calls).toContainEqual(['eq', 'business_id', 'b1'])
     expect(h.calls).toContainEqual(['eq', 'phone', '08031234567'])
     const gte = h.calls.find((c) => c[0] === 'gte')
@@ -50,9 +50,9 @@ describe('lookup-appointment', () => {
     expect(JSON.stringify(r.body)).not.toMatch(/secret detail/)
   })
 
-  it('never selects the patient contact details, payment references or user links (only what the lookup form shows)', async () => {
+  it('never selects the appointment id (the cancel capability), the name, contact details, payment references or user links', async () => {
     await call({ query: { business_id: 'b1', phone: '08031234567' } })
     const sel = h.calls.find((c) => c[0] === 'select')[1]
-    for (const secret of ['phone', 'email', 'payment_reference', 'patient_user_id', 'notes']) expect(sel.split(',').map((s) => s.trim())).not.toContain(secret)
+    for (const secret of ['id', 'client_name', 'phone', 'email', 'payment_reference', 'patient_user_id', 'notes']) expect(sel.split(',').map((s) => s.trim())).not.toContain(secret)
   })
 })

@@ -66,6 +66,7 @@ const News = lazy(() => import('./modules/news-publishing/News.jsx'))
 const NewsArticle = lazy(() => import('./modules/news-publishing/NewsArticle.jsx'))
 const LiveSession = lazy(() => import('./modules/live-streaming/LiveSession.jsx'))
 const Notifications = lazy(() => import('./modules/account/Notifications.jsx'))
+const MyAppointments = lazy(() => import('./modules/appointments/MyAppointments.jsx'))
 const LiveShow = lazy(() => import('./modules/live-streaming/LiveShow.jsx'))
 const PlaylistCreate = lazy(() => import('./modules/playlists/PlaylistCreate.jsx'))
 const PlaylistView = lazy(() => import('./modules/playlists/PlaylistView.jsx'))
@@ -155,6 +156,7 @@ const RoutesWithKey = () => {
       <Route path="/wallet" element={<SuspenseWrapper><RequireAuth><Wallet /></RequireAuth></SuspenseWrapper>} />
       <Route path="/earn" element={<SuspenseWrapper><RequireAuth><ProfessionalMonetization /></RequireAuth></SuspenseWrapper>} />
       <Route path="/notifications" element={<SuspenseWrapper><RequireAuth><Notifications /></RequireAuth></SuspenseWrapper>} />
+      <Route path="/appointments" element={<SuspenseWrapper><RequireAuth><MyAppointments /></RequireAuth></SuspenseWrapper>} />
       <Route path="/playlist/create" element={<SuspenseWrapper><RequireAuth><PlaylistCreate /></RequireAuth></SuspenseWrapper>} />
       <Route path="/playlist/:id/add" element={<SuspenseWrapper><RequireAuth><PlaylistCreate /></RequireAuth></SuspenseWrapper>} />
       <Route path="/playlist/:id/edit/:partId" element={<SuspenseWrapper><RequireAuth><PlaylistCreate /></RequireAuth></SuspenseWrapper>} />

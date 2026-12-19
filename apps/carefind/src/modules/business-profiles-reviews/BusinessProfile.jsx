@@ -87,8 +87,8 @@ function PatientAppointmentLookup({ bizId }) {
       {error && <p style={{ margin: '8px 0 0', fontSize: 12.5, color: theme.danger }}>{error}</p>}
       {appointments && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-          {appointments.map(a => (
-            <div key={a.id} style={{ padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, background: '#fff' }}>
+          {appointments.map((a, i) => (
+            <div key={`${a.date}-${a.time}-${i}`} style={{ padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, background: '#fff' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                 <span style={{ fontWeight: 700, fontSize: 13, color: theme.navy }}>{a.service || 'Consultation'}</span>
                 <span style={{ fontSize: 11, fontWeight: 700, color: statusColor(a.status), textTransform: 'capitalize' }}>{a.status}</span>
@@ -290,9 +290,13 @@ function BookingCard({ biz }) {
     setBooking(true)
     setShowReview(false)
     try {
+      // Signed in: the session goes along so the booking names this account and appears under Appointments.
+      // The server takes the account from the verified token only; booking without signing in still works.
+      const { data: authData } = user ? await supabase.auth.getSession() : { data: null }
+      const token = authData?.session?.access_token
       const res = await fetch('/api/booking', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           action: 'create',
           business_id: biz.id,
@@ -381,6 +385,11 @@ function BookingCard({ biz }) {
       {done ? (
         <div>
           <p style={{ margin: '0 0 8px', fontSize: 13.5, fontWeight: 700, color: theme.success }}>Request sent. We will let you know when the business confirms.</p>
+          {user && (
+            <p style={{ margin: '0 0 10px', fontSize: 12.5, color: theme.textMid }}>
+              Track it under <Link to="/appointments" style={{ color: theme.tealDeep, fontWeight: 700 }}>Appointments</Link>.
+            </p>
+          )}
           {bookedAppt?.id && (
             <button
               onClick={async () => {

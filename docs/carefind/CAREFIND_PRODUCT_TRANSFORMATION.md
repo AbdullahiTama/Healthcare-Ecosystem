@@ -3,7 +3,7 @@
 The programme for making CareFind a patient-first healthcare discovery and access platform: what is true today, what
 was changed, and what comes next, in order. **This document owns the programme's decisions and status.** Evidence for the
 design direction lives in [CAREFIND_UI_REFERENCE_RESEARCH.md](CAREFIND_UI_REFERENCE_RESEARCH.md). Defects with severity
-and closing conditions are indexed in [planning/CODE_AUDIT.md](../../planning/CODE_AUDIT.md) (A145–A152). Earlier plans
+and closing conditions are indexed in [planning/CODE_AUDIT.md](../../planning/CODE_AUDIT.md) (A145–A153). Earlier plans
 stay where they are: `CAREFIND_IMPLEMENTATION_PLAN.md`, `_PROGRESS.md`, `_TECHNICAL_DECISIONS.md`, `_TEST_REPORT.md`.
 
 Started 2026-12-19 on `main` at `b27d2c1`, checked against the live Supabase project `szdybxmgmhndoytqanfb` (read-only).
@@ -57,11 +57,11 @@ Traced through the code to the database. "Live" means checked against production
 | J9 | Medicine search | QA businesses' 310 products appeared in patient search, live | High | **Fixed in production 2026-12-19** (§10.4, A145) |
 | J10 | Product visibility | `carefind_products` does not check the business: 1,666 products of businesses **not** visible on CareFind are public, live | High (owner decision) | Open (A146) |
 | J11 | Booking | Every CareFind booking failed since ~2026-08-27; DB fix live 2026-12-15, app fix waits on A48 | High | Open (A119, A48) |
-| J12 | After booking | **No patient screen lists their appointments**, so a patient cannot check status, cancel or reschedule | High | Phase 4 (A149) |
+| J12 | After booking | **No patient screen listed their appointments**, so a patient could not check status, cancel or reschedule | High | **Partly fixed** (§10.5): `/appointments`; reschedule open (A149) |
 | J13 | Contact a facility | Facility profile deliberately removed Call and WhatsApp (an earlier decision); the phone is plain text | Medium | Phase 3 decision (§10, A150) |
 | J14 | Stock | `products.updated_at` moves only when stock crosses zero, so there is no "last stock update" | Medium | Phase 3 (A147) |
 | J15 | QA accounts | `sql/qa_seed_carehub.sql` created production logins whose shared password is committed in the repo | High (security) | Owner action (A151) |
-| J16 | `/search` default | Bare `/search` opens the **Shop** storefront, not discovery; Shop and Products are two medicine tabs | Low | Phase 2 IA |
+| J16 | `/search` default | Bare `/search` opened the **Shop** storefront, not discovery; Shop and Products are two medicine tabs | Low | **Fixed** (§10.6): opens Products; naming still open |
 | J17 | Duplication | Three copies of the Nigerian states list (Search now shares `lib/ngStates.js`; AddressForm and AgentRegistration remain) | Low | Partly fixed |
 
 ## 5. Design reference research summary
@@ -96,9 +96,9 @@ visual decision depends on them.
 | Account | `/profile` | Saved, orders, wallet, notifications, support, settings |
 
 Wallet sits in Account: it serves payments and creator earnings, not discovery. News moves under Community, with a
-link from Home ("Health information"). **Not yet changed:** the mobile `BottomNav` (Home=feed, MedMarket, Create, News,
-Profile) and the desktop `LeftSidebar`. Changing them moves every signed-in user's landing screen and needs `/` to
-render inside the app shell on phones, so it is the first Phase 2 slice, with its own tests.
+link from Home ("Health information"). **Done 2026-12-19** (§10.6): the phone's bottom bar and the desktop sidebar both
+read the five destinations from one list (`components/navigation/primaryDestinations.js`), which also decides which
+destination each screen belongs to.
 
 ## 8. Visual direction
 
@@ -154,6 +154,44 @@ transaction. Verified on PGlite (fix, re-run, undo, guard), then run on producti
 businesses 30 → 25, public products 14,687 → 14,377 (exactly the 310 QA products); nothing else changed. This takes
 effect immediately, independent of A48, because it is data, not app code.
 
+### 10.5 Patient appointments (Phase 4, slice 1) — done, tested; live with A48
+
+A patient can now see their bookings after making them (J12, A149).
+
+- **Who a booking belongs to.** A signed-in booking sends the session token, and `api/_handlers/booking.js` records the
+  **verified** account in `patient_user_id` (a body field is ignored; a missing or failed token is still an anonymous
+  booking, so booking never needs sign-in). This is the column CareHub already reads (`appointments_portal_link`,
+  refund routing), so no migration was needed.
+- **Reading them.** `GET /api/my-appointments` verifies the token and returns that account's bookings (newest 100)
+  with a fixed list of patient-safe fields and the facility's name, place and phone. Why not an RLS policy: the table is
+  CareHub's, and its rows carry the business's working fields (notes, staff, clinical links, payment references); a
+  patient policy would expose every column of their rows to the browser.
+- **The screen.** `/appointments` (signed in): Upcoming (soonest first) and Past. Each booking shows the service,
+  facility (linked), date and time, in person or online, the server's status in words ("Awaiting confirmation" for
+  pending, never "booked") and the payment line from the payment fields. Actions: **Cancel** only when the server would
+  allow it (pending or confirmed, 24 hours or more ahead), behind a dialog that states the consequence and the refund
+  route; **Call** the facility; **Join** for a confirmed online booking with an https link; **Book again**. Loading,
+  error with Try again (a failure is never shown as "no appointments"), and an empty state with a way forward.
+- **Security fix found on the way (A153).** The public phone lookup returned each booking's id, and an id is all
+  `cancel-appointment` needs from a patient, so anyone with a patient's phone number could cancel their bookings. The
+  lookup no longer returns ids or names.
+- **Not done:** bookings made before this change, or without signing in, are not listed (the facility page's phone
+  lookup still finds them); patient reschedule (needs a server action that moves the slot atomically); provider
+  confirmation notifications.
+
+### 10.6 Five destinations everywhere (Phase 2, slice 2) — done, tested, checked in a browser; live with A48
+
+- Phone bottom bar: **Home** (`/`), **Discover** (`/search`, with the cart count), **Appointments**, **Community**
+  (`/feed`), **Account** (`/profile`). Desktop sidebar: the same four plus Account at its foot, Health news under
+  Community, and Create for signed-in users as before.
+- Each screen marks exactly one destination as current (`aria-current="page"`); a screen outside the five marks none.
+- Create left the bottom bar: it is an action, not a destination. On phones the feed shows its own **Create** button
+  above the bar, which opens the same selector in place (logged as `feed-fab`).
+- `/` shows the bottom bar on phones, so Home is a real destination. The home page's header landmark is now named
+  "Site", so a phone no longer has two navigation landmarks both called "Primary".
+- Bare `/search` opens **Products** (medicine search); the Shop is one tab away (J16).
+- Checked at 360px: all five labels fit, no horizontal overflow, the Create button clears the bar.
+
 ## 11. Content and consistency findings
 
 - Unsupported claims removed: "✓ Verified", "Verified on CareHub", "Black-owned" (J6); sample ratings and prices (J1).
@@ -175,7 +213,8 @@ integration is claimed anywhere.
 Already sound (earlier audits): credential documents in a private bucket with signed URLs; storage upload guards
 (A72, A96); admin permissions enforced server-side (A95); the side-effect report states it is not a regulatory submission.
 
-Closed: A145 QA records (2026-12-19). Open: A146 product visibility, A151 QA logins with a known password. Health content governance (author,
+Closed: A145 QA records (2026-12-19). Fixed in code, live with A48: A153 (the public appointment lookup returned the
+id that cancels a booking). Open: A146 product visibility, A151 QA logins with a known password. Health content governance (author,
 designation, references, review dates, corrections) builds on News's existing author and review model in Phase 5.
 
 ## 13. Accessibility requirements
@@ -203,16 +242,16 @@ Not yet audited: colour contrast across the app, screen-reader pass on discovery
 |---|---|---|
 | 0 | Done: baseline, research appendix, this document | — |
 | 1 | **A48 release** (owner, Vercel); decide A146; rotate or disable QA logins (A151); business verification ladder, data model first | Owner |
-| 2 | Navigation to the five destinations (§7); `/search` opens Products; one name for the medicine marketplace; design-system card, chip and empty-state components extracted from this slice | A48 |
+| 2 | Done: five destinations (§10.6), `/search` opens Products. Next: one name for the medicine marketplace; design-system card, chip and empty-state components extracted from this slice | A48 |
 | 3 | Server facility search with distance (A148); stock freshness (A147); facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
-| 4 | Appointments screen with cancel and reschedule (A149); provider confirmation notifications; refunds as already modelled | A119 live |
+| 4 | Done: Appointments screen with cancel (§10.5). Next: patient reschedule (server action); provider confirmation notifications; rate-limit the phone lookup (A153) | A119 live |
 | 5 | Health content governance; reporting from every post; professional profile ↔ verified credentials | — |
 | 6 | Contrast and screen-reader audit; slow-network tests; end-to-end patient journeys in CI | — |
 
 ## 16. Acceptance criteria
 
 A slice is complete only when interface, query, database, permissions, error/empty/loading states, responsive layout and
-tests work together, **and it is live** (A48). Slices 10.1–10.3 meet everything except "live". For every later slice:
+tests work together, **and it is live** (A48). Slices 10.1–10.3, 10.5 and 10.6 meet everything except "live". For every later slice:
 no claim without data behind it; no placeholder actions; every failure shown as a failure; every listing state dated.
 
 ## 17. Success metrics

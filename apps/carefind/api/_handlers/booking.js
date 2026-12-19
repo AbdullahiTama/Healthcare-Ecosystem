@@ -140,6 +140,13 @@ export default async function handler(req, res) {
     //    in one transaction (CODE_AUDIT A119). Its failure is final: falling back to a plain insert would skip the lock.
     //    Any other booking (daily slots, or a service without availability slots) is a direct insert, with a friendly
     //    pre-check for the same business/date/time.
+    // A signed-in patient's booking names their account (patient_user_id), so it appears on their Appointments screen
+    // (my-appointments) and CareHub can link it (appointments_portal_link). The account comes only from a verified
+    // session token, never from the body. No token, or one that fails to verify, is still an anonymous booking:
+    // booking never requires sign-in.
+    const bookingUser = await verifyUser(supabase, req).catch(() => null)
+    const patientUserId = bookingUser?.id || null
+
     let appointment = null
     const referenceForBooking = hasFee ? `bk_${crypto.randomBytes(6).toString('hex')}_${Date.now().toString(36)}` : null
     if (serviceId && hasServiceSlots) {
@@ -166,8 +173,15 @@ export default async function handler(req, res) {
         return res.status(500).json({ error: 'Could not complete the booking. Please try again.' })
       }
       appointment = { id: rpcId }
-      // The function writes everything except the optional email.
-      if (trimmedEmail) await supabase.from('appointments').update({ client_email: trimmedEmail }).eq('id', appointment.id)
+      // The function writes everything except the optional email and the patient's account.
+      const extra = {}
+      if (trimmedEmail) extra.client_email = trimmedEmail
+      if (patientUserId) extra.patient_user_id = patientUserId
+      if (Object.keys(extra).length) {
+        const { error: extraErr } = await supabase.from('appointments').update(extra).eq('id', appointment.id)
+        // The booking stands either way; without the link it is missing only from the patient's list.
+        if (extraErr) console.error('[booking] could not record email/account on the booking:', { code: extraErr.code })
+      }
     } else {
       const { data: clash } = await supabase
         .from('appointments')
@@ -201,6 +215,7 @@ export default async function handler(req, res) {
         payment_reference: referenceForBooking,
         consultation_medium: business.consultation_medium || null,
         consultation_medium_link: business.consultation_medium_link || null,
+        patient_user_id: patientUserId,
       }
       // service_id arrives with carefind_20270318; a booking without a service never sends it.
       if (serviceId) row.service_id = serviceId

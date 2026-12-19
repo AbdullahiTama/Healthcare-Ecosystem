@@ -1,13 +1,15 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Home, Compass, Newspaper, Wallet, Bookmark, Bell, Plus } from 'lucide-react'
+import { Newspaper, Wallet, Bookmark, Bell, Plus } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Avatar } from '../ui'
 import { CREATE_PATH, logCreateTap } from '../../modules/social-feed/createSelector.js'
+import { PRIMARY_DESTINATIONS } from '../navigation/primaryDestinations.js'
 
-const NAV_PRIMARY = [
-  { to: '/feed', label: 'Home', Icon: Home, end: true },
-  { to: '/search', label: 'Discover', Icon: Compass },
-  { to: '/news', label: 'News', Icon: Newspaper },
+// The same five destinations as the phone's bottom bar (programme doc §7), with the same rule for which is current.
+// Account is the profile link at the foot of the sidebar; Health news sits under Community.
+const NAV_PRIMARY = PRIMARY_DESTINATIONS.filter((d) => d.key !== 'account')
+const NAV_COMMUNITY = [
+  { to: '/news', label: 'Health news', Icon: Newspaper },
 ]
 
 const NAV_PERSONAL = [
@@ -115,9 +117,12 @@ export default function LeftSidebar({ user, myUsername, myAvatar, unreadNotifs, 
           key={item.to}
           item={item}
           collapsed={collapsed}
-          active={item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)}
+          active={item.key === 'community' ? item.match(location.pathname) && !location.pathname.startsWith('/news') : item.match(location.pathname)}
           badge={0}
         />
+      ))}
+      {NAV_COMMUNITY.map((item) => (
+        <NavRow key={item.to} item={item} collapsed={collapsed} active={location.pathname.startsWith(item.to)} badge={0} />
       ))}
 
       {!collapsed && <div style={{ height: 8 }} />}

@@ -4,6 +4,9 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import ForBusiness from './ForBusiness.jsx'
 import * as content from './landing/data/landingContent.js'
 
+// The phone layout renders the app's bottom bar, whose cart badge reads the cart.
+vi.mock('../shop/CartProvider', () => ({ useCart: () => ({ count: 0 }) }))
+
 // This file is the regression net for the landing page's honesty rules and
 // structure. The page this one replaced named six real Nigerian healthcare
 // brands as "trusted partners", showed three invented patients with stock
@@ -122,7 +125,7 @@ describe('ForBusiness — the public landing page at /', () => {
 
     it('Sign up opens the sign-up form, not a search', () => {
       renderLanding()
-      fireEvent.click(within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('button', { name: 'Sign up' }))
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Site' })).getByRole('button', { name: 'Sign up' }))
       expect(screen.getByTestId('search-url')).toHaveTextContent('/login?mode=signup')
     })
 
@@ -274,5 +277,19 @@ describe('ForBusiness — the public landing page at /', () => {
         window.matchMedia = original
       }
     })
+  })
+})
+
+describe('Home on phones carries the five destinations', () => {
+  it('shows the bottom bar with Home current on a phone, and not on desktop', () => {
+    setViewportWidth(375)
+    const { unmount } = renderLanding()
+    const nav = screen.getByRole('navigation', { name: 'Primary' })
+    expect(within(nav).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe('page')
+    for (const name of ['Discover', 'Appointments', 'Community', 'Account']) expect(within(nav).getByRole('link', { name })).toBeTruthy()
+    unmount()
+    setViewportWidth(1366)
+    renderLanding()
+    expect(screen.queryByRole('navigation', { name: 'Primary' })).toBeNull()
   })
 })

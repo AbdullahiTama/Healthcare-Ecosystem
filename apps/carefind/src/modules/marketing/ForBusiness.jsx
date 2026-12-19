@@ -8,6 +8,8 @@ import HowItWorks from './landing/sections/HowItWorks.jsx'
 import Capabilities from './landing/sections/Capabilities.jsx'
 import FinalCTA from './landing/sections/FinalCTA.jsx'
 import SiteFooter from './landing/sections/SiteFooter.jsx'
+import BottomNav from '../../components/BottomNav.jsx'
+import { useBreakpoint } from '../../hooks/useBreakpoint'
 
 // The public home page at "/". Despite the historical filename this is the
 // patient/consumer entry point; the business-facing page is /claim-business.
@@ -27,6 +29,8 @@ import SiteFooter from './landing/sections/SiteFooter.jsx'
 export default function ForBusiness() {
   const pageRef = useRef(null)
   useLandingMotion(pageRef)
+  // On phones Home is the first of the five destinations, so the bottom bar is here too (programme doc §7).
+  const { isMobile } = useBreakpoint()
 
   return (
     <div
@@ -41,6 +45,7 @@ export default function ForBusiness() {
         overflowX: 'hidden',
         maxWidth: '100%',
         position: 'relative',
+        paddingBottom: isMobile ? 'calc(72px + env(safe-area-inset-bottom))' : 0,
       }}
     >
       <SiteNav />
@@ -52,6 +57,7 @@ export default function ForBusiness() {
         <FinalCTA />
       </main>
       <SiteFooter />
+      {isMobile && <BottomNav />}
     </div>
   )
 }

@@ -26,40 +26,43 @@ function renderNav(initialPath) {
   )
 }
 
-describe('BottomNav (five destinations, always visible)', () => {
+describe('BottomNav: the five primary destinations (programme doc §7)', () => {
   beforeEach(() => {
     supabaseMock.from.mockClear()
   })
 
-  it('renders the five core destinations including Create', () => {
+  it('renders Home, Discover, Appointments, Community and Account, in that order, and nothing else', () => {
     renderNav('/feed')
-    expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'MedMarket' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Create post' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'News' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Profile' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Browse' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Shop' })).not.toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'Primary' })
+    const links = Array.from(nav.querySelectorAll('a')).map((a) => [a.textContent, a.getAttribute('href')])
+    expect(links).toEqual([['Home', '/'], ['Discover', '/search'], ['Appointments', '/appointments'], ['Community', '/feed'], ['Account', '/profile']])
+    expect(nav.querySelectorAll('button')).toHaveLength(0)
   })
 
-  it('always shows Create irrespective of page', () => {
-    for (const path of ['/search?tab=shop', '/news', '/profile', '/search']) {
-      const { unmount } = renderNav(path)
-      expect(screen.getByRole('button', { name: 'Create post' })).toBeInTheDocument()
-      unmount()
-    }
+  it.each([
+    ['/', 'Home'],
+    ['/search?tab=shop', 'Discover'],
+    ['/drug/amoxicillin', 'Discover'],
+    ['/business/abc', 'Discover'],
+    ['/appointments', 'Appointments'],
+    ['/feed', 'Community'],
+    ['/news/123', 'Community'],
+    ['/post/9', 'Community'],
+    ['/profile', 'Account'],
+    ['/wallet', 'Account'],
+    ['/saved', 'Account'],
+    ['/orders/1', 'Account'],
+  ])('on %s the current destination is %s, and only that one', (path, current) => {
+    renderNav(path)
+    const nav = screen.getByRole('navigation', { name: 'Primary' })
+    const marked = Array.from(nav.querySelectorAll('[aria-current="page"]')).map((a) => a.textContent)
+    expect(marked).toEqual([current])
+    expect(screen.getByRole('link', { name: current }).style.color).toBe('var(--teal-deep)')
   })
 
-  it('keeps MedMarket highlighted inside the marketplace', () => {
-    renderNav('/search?tab=shop')
-    expect(screen.getByRole('link', { name: 'MedMarket' }).style.color).toBe('var(--teal-deep)')
-    expect(screen.getByRole('link', { name: 'Home' }).style.color).toBe('rgb(139, 151, 143)')
-  })
-
-  it('keeps Home highlighted on the plain feed', () => {
-    renderNav('/feed')
-    expect(screen.getByRole('link', { name: 'Home' }).style.color).toBe('var(--teal-deep)')
-    expect(screen.getByRole('link', { name: 'News' }).style.color).toBe('rgb(139, 151, 143)')
+  it('a screen outside the five marks none (no false "you are here")', () => {
+    renderNav('/claim-business')
+    expect(screen.getByRole('navigation', { name: 'Primary' }).querySelectorAll('[aria-current="page"]')).toHaveLength(0)
   })
 
   it('renders all five icons at one size so no destination looks heavier', () => {
@@ -70,14 +73,12 @@ describe('BottomNav (five destinations, always visible)', () => {
     expect(new Set(sizes)).toEqual(new Set(['20']))
   })
 
-  it('pins one UI font on the nav and has every label inherit it, the Create button included', () => {
+  it('pins one UI font on the nav and has every label inherit it', () => {
     renderNav('/news')
     const nav = screen.getByRole('navigation', { name: 'Primary' })
     expect(nav.style.fontFamily).toBe('var(--font-family)')
-    for (const name of ['Home', 'MedMarket', 'News', 'Profile']) {
+    for (const name of ['Home', 'Discover', 'Appointments', 'Community', 'Account']) {
       expect(screen.getByRole('link', { name }).style.fontFamily).toBe('inherit')
     }
-    // <button> does not inherit font by default, which is how Create drifted.
-    expect(screen.getByRole('button', { name: 'Create post' }).style.fontFamily).toBe('inherit')
   })
 })

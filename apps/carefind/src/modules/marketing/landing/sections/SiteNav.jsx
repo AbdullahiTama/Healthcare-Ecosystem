@@ -101,7 +101,7 @@ export default function SiteNav() {
       }}
     >
       <nav
-        aria-label="Primary"
+        aria-label="Site"
         style={{
           maxWidth: 1180,
           margin: '0 auto',

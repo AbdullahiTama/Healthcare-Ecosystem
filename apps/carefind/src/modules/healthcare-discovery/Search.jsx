@@ -38,6 +38,10 @@ import { FACILITY_TYPES, FACILITY_PAGE_SIZE, parseFacilityType, noFacilitiesMess
 // Infinity - Infinity is NaN, which breaks a sort; two unknown distances compare equal.
 const cmpDistance = (a, b) => (a === b ? 0 : a < b ? -1 : 1)
 
+// Bare /search opens medicine search, not the storefront (programme doc §7, J16): Discover is for finding care first;
+// the Shop stays one tab away (/search?tab=shop).
+export const DEFAULT_TAB = 'products'
+
 function Search() {
   const { user } = useAuth()
   const { isMobile } = useBreakpoint()
@@ -61,7 +65,7 @@ function Search() {
   const [tab, setTab] = useState(() => {
     const t = searchParams.get('tab')
     if (t && ['shop','products','businesses','professionals'].includes(t)) return t
-    return 'shop'
+    return DEFAULT_TAB
   })
   // Location, facility type and "accepts booking" are linkable (?state=, ?type=, ?bookable=1) so the home page's task
   // tiles and a shared URL open the same search.
@@ -185,15 +189,15 @@ function Search() {
   // Keeps the compositor on transform (GPU) and respects prefers-reduced-motion.
 
   // Mirror the active tab into ?tab= so a tab is linkable and survives a reload.
-  // A missing ?tab= means the default tab ('shop'), so only write when the URL
+  // A missing ?tab= means the default tab (DEFAULT_TAB), so only write when the URL
   // genuinely disagrees. Through replaceUrlParams, never setSearchParams — see
   // utils/urlParams.js: on bare /search the router version looped forever
   // (default tab, no ?tab=, "differs" every time, each replace remounted the
   // page) and wiped the typed query on every tab switch.
   useEffect(() => {
-    if ((new URLSearchParams(window.location.search).get('tab') || 'shop') === tab) return
+    if ((new URLSearchParams(window.location.search).get('tab') || DEFAULT_TAB) === tab) return
     replaceUrlParams((params) => {
-      if (tab === 'shop') params.delete('tab')
+      if (tab === DEFAULT_TAB) params.delete('tab')
       else params.set('tab', tab)
     })
   }, [tab])
