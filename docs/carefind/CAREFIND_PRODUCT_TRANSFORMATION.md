@@ -223,7 +223,7 @@ existed in code but nothing ever turned it on.
 - **Checked**: PGlite test of the SQL (8 cases); screen tests; live call as anon; 360px browser check (nearest first,
   distance labels, no overflow).
 - **Found on the way**: anonymous reads can see some private business columns (CODE_AUDIT A154). Fix prepared as
-  `carefind_20270321_close_anon_business_columns` (revokes seven columns from anon; tested; not yet applied).
+  `carefind_20270321_close_anon_business_columns` (revokes seven columns from anon; tested; **applied to production 2026-12-19**, live check passed).
 
 ### 10.6 Five destinations everywhere (Phase 2, slice 2) — done, tested, checked in a browser; live with A48
 
@@ -289,7 +289,7 @@ Not yet audited: colour contrast across the app, screen-reader pass on discovery
 | 0 | Done: baseline, research appendix, this document | — |
 | 1 | **A48 release** (owner, Vercel); decide A146; rotate or disable QA logins (A151); business verification ladder, data model first | Owner |
 | 2 | Done: five destinations (§10.6), `/search` opens Products. Next: one name for the medicine marketplace; design-system card, chip and empty-state components extracted from this slice | A48 |
-| 3 | Done: stock freshness (§10.7), facility search with distance (§10.8). Next: apply the A154 revoke (owner approval), then close the same columns to other accounts; freshness in search ranking and a CareHub prompt to confirm stale listings; facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
+| 3 | Done: stock freshness (§10.7), facility search with distance (§10.8). Next: close the A154 columns to other signed-in accounts (CareHub reads its own business via a definer function first); freshness in search ranking and a CareHub prompt to confirm stale listings; facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
 | 4 | Done: Appointments screen with cancel (§10.5). Next: patient reschedule (server action); provider confirmation notifications; rate-limit the phone lookup (A153) | A119 live |
 | 5 | Health content governance; reporting from every post; professional profile ↔ verified credentials | — |
 | 6 | Contrast and screen-reader audit; slow-network tests; end-to-end patient journeys in CI | — |

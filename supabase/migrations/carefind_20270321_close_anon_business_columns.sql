@@ -1,5 +1,6 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- carefind_20270321_close_anon_business_columns — CODE_AUDIT A154
+-- APPLIED to production 2026-12-19 (owner approved); live check passed, see CODE_AUDIT A154.
 --
 -- WHY
 -- The public (`anon`) SELECT on public.businesses is column-level (carehub_20260808_close_businesses_password_disclosure
