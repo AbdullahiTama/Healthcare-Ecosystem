@@ -81,6 +81,27 @@ edit them.
 Auth-user ids recorded on audit, stock and attendance rows (`audit_log.actor_id`, `stock_movements.actor_id`,
 `sale_payments.received_by`, `staff_checkins.user_id`) are kept as they are. They are history, not membership.
 
+## Employee records in Human Resources (A139, 2026-12-18)
+
+A staff row is a login. Employment (job, leave, pay, attendance) lives in HR's `employees`, linked by
+`employees.staff_id`. The Staff page now shows that link without changing how joining, Deactivate or Remove work:
+- **Each card**, for roles that may read employee records, shows "Employee record:" with the linked job title and
+  status, or "No employee record". It also warns when HR recorded an exit while the login is still active, and when
+  the login is deactivated while HR still employs them. "Open in HR" and "Add to HR" link to HR. Owner-level logins
+  are not asked for a record.
+- **Add Staff Member**, for the owner, has "Add them to Human Resources too", on by default. After the invitation,
+  the employee form opens, filled in and linked to the new login.
+- **Links from HR.**
+  - `?invite=<employee id>` opens Add Staff Member filled in from an employee who has no login. The invitation is
+    linked to that record once it is sent.
+  - `?deactivate=<staff id>` opens the usual Deactivate confirmation, with DEACTIVATE typed.
+  - Both work for the owner only.
+- **Remove and Revoke** say the employee record stays in HR, without a login. **Deactivate** says the employee record
+  is not changed, so an exit is recorded in HR.
+
+The rules and their security implications are in [HR-and-Attendance.md](HR-and-Attendance.md), §8 "Staff, HR and
+Attendance together". Tests: `src/modules/staff/Staff.hr.test.jsx`.
+
 ## Status
 
 **Applied to production 2026-10-28** (run from the SQL editor, recorded as `carehub_20261219_staff_offboarding_and_scope`).

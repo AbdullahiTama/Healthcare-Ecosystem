@@ -33,3 +33,10 @@ export async function emailAgentRejected(args) {
   if (!args?.agentEmail) return { success: false, error: 'agentEmail is required' }
   return postEmailEvent('agent_rejected', args.agentEmail, args, undefined)
 }
+
+// Invites an unreviewed referral-agent applicant to the affiliate programme. Only the name is sent: the template
+// links to /affiliate and promises no terms, so nothing financial travels in the payload.
+export async function emailAgentAffiliateInvite(args) {
+  if (!args?.agentEmail) return { success: false, error: 'agentEmail is required' }
+  return postEmailEvent('agent_affiliate_invite', args.agentEmail, { agentName: args.agentName }, undefined)
+}

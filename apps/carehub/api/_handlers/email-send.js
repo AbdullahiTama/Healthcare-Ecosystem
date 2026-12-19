@@ -1,7 +1,7 @@
 import { emailService } from '../../src/lib/emailService.js'
 import { supabase } from '../_lib/supabase.js'
 import { requirePlatformAdmin } from '../_lib/requirePlatformAdmin.js'
-import { isValidEmail } from '@care-ecosystem/shared-email'
+import { isValidEmail, CAREHUB_SUBJECTS } from '@care-ecosystem/shared-email'
 
 // Every template the handler will accept, with its required payload fields.
 // Anything outside this catalog is rejected: callers can pick an event, never
@@ -17,7 +17,11 @@ const TEMPLATES = {
   credit_reminder: ['clientName', 'businessName', 'amount'],
   agent_approved: ['agentName', 'agentEmail'],
   agent_rejected: ['agentName'],
+  agent_affiliate_invite: ['agentName'],
 }
+
+// Events that must reach an address at most once, ever.
+const ONCE_PER_RECIPIENT = new Set(['agent_affiliate_invite'])
 
 function validatePayload(templateKey, payload) {
   const required = TEMPLATES[templateKey]
@@ -63,12 +67,15 @@ export default async function handler(req, res) {
   if (containsCredentialField(payload)) {
     return res.status(400).json({ error: 'payload must not contain credentials (passwords, tokens, secrets)' })
   }
-  // Derive idempotencyKey from templateKey and toEmail to prevent duplicate enqueues
-  const idempotencyKey = `${templateKey}:${toEmail}`
+  // A once-per-recipient event carries a deterministic key. email_outbox has a unique index on (app, idempotency_key),
+  // so a double click, a second admin or a repeated bulk run returns the original row instead of mailing again.
+  // Other events stay keyless: a second approval or reminder to the same address can be legitimate.
+  const idempotencyKey = ONCE_PER_RECIPIENT.has(templateKey) ? `${templateKey}:${String(toEmail).trim().toLowerCase()}` : undefined
   try {
-     const row = await emailService.enqueue({ templateKey, toEmail, payload, subject })
+     // The browser helpers send no subject. Without this fallback the row was queued with an empty subject line.
+     const row = await emailService.enqueue({ templateKey, toEmail, payload, subject: subject || CAREHUB_SUBJECTS[templateKey] || 'CareHub', idempotencyKey })
      emailService.processBatch().catch(e => console.error('[email/send] immediate process failed', e))
-     return res.status(202).json({ ok: true, outboxId: row.id })
+     return res.status(202).json({ ok: true, outboxId: row.id, ...(row.deduplicated ? { deduplicated: true } : {}) })
    } catch (e) {
     console.error('[email/send] enqueue failed', e)
     return res.status(500).json({ error: e.message })

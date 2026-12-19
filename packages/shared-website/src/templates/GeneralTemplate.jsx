@@ -3,13 +3,15 @@
 import { CheckCircle2 } from 'lucide-react'
 import {
   AddToCart, Address, Availability, CardList, CartButton, CatalogueControls, CatalogueState, ContactActions, EnquiryForm, Footer, HoursTable,
-  LoadMore, Logo, OpenBadge, ProductImage, ProductName, Promotions, SectionTitle, Testimonials, font, sectionPad, useBrand, wrap,
+  LoadMore, Logo, OpenBadge, ProductImage, ProductName, Promotions, SectionTitle, Testimonials, font, sectionPad, useBrand, wrap, band, radius,
 } from '../sections.jsx'
 import { activePromotions, formatNaira } from '../content.js'
 
 export default function GeneralTemplate({ content, business, catalogue, reviews, ctx, template = 'general' }) {
   const brand = useBrand(content)
   const promos = activePromotions(content.promotions)
+  // Template gallery choice: a full-colour banner when there is no cover photo.
+  const brandHero = content.design.hero === 'brand' && !content.branding.coverUrl
   return (
     <div style={{ fontFamily: font, color: '#111827', background: '#fff' }}>
       <header style={{ background: brand.primary, color: brand.onPrimary }}>
@@ -20,7 +22,7 @@ export default function GeneralTemplate({ content, business, catalogue, reviews,
         </div>
       </header>
       <main id='site-main'>
-        <section aria-labelledby='hero-title' style={{ ...sectionPad, textAlign: 'center', background: content.branding.coverUrl ? `#111827 url("${content.branding.coverUrl}") center / cover` : `${brand.primary}0f`, color: content.branding.coverUrl ? '#fff' : 'inherit', position: 'relative' }}>
+        <section aria-labelledby='hero-title' style={{ ...sectionPad, textAlign: 'center', background: content.branding.coverUrl ? `#111827 url("${content.branding.coverUrl}") center / cover` : brandHero ? brand.primary : `${brand.primary}0f`, color: content.branding.coverUrl ? '#fff' : brandHero ? brand.onPrimary : 'inherit', position: 'relative' }}>
           {content.branding.coverUrl && <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.45)' }} />}
           <div style={{ ...wrap, position: 'relative', maxWidth: 820 }}>
             <OpenBadge hours={content.hours} timeZone={ctx.timeZone} />
@@ -37,7 +39,7 @@ export default function GeneralTemplate({ content, business, catalogue, reviews,
           </section>
         )}
         {content.services.length > 0 && (
-          <section aria-labelledby='services-title' style={{ ...sectionPad, background: '#f9fafb' }}>
+          <section aria-labelledby='services-title' style={{ ...sectionPad, background: band() }}>
             <div style={wrap}><SectionTitle id='services-title' title='Services' /><CardList items={content.services} brand={brand} icon={CheckCircle2} /></div>
           </section>
         )}
@@ -51,7 +53,7 @@ export default function GeneralTemplate({ content, business, catalogue, reviews,
               {!catalogue.loading && !catalogue.error && catalogue.items?.length > 0 && (
                 <ul role='list' style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 220px), 1fr))' }}>
                   {catalogue.items.map((item) => (
-                    <li key={item.listing_id} style={{ border: '1px solid #e5e7eb', borderRadius: 12, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <li key={item.listing_id} style={{ border: '1px solid #e5e7eb', borderRadius: radius(12), padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                       <ProductImage item={item} />
                       <h3 style={{ margin: 0, fontSize: 15 }}><ProductName item={item} ctx={ctx} /></h3>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><strong>{formatNaira(item.price_kobo)}</strong><Availability item={item} /></div>
@@ -65,7 +67,7 @@ export default function GeneralTemplate({ content, business, catalogue, reviews,
           </section>
         )}
         {(content.testimonials.length > 0 || (content.showReviews && reviews?.count > 0)) && (
-          <section aria-labelledby='t-title' style={{ ...sectionPad, background: '#f9fafb' }}>
+          <section aria-labelledby='t-title' style={{ ...sectionPad, background: band() }}>
             <div style={wrap}><SectionTitle id='t-title' title='Testimonials' /><Testimonials items={content.testimonials} reviews={reviews} showReviews={content.showReviews} brand={brand} /></div>
           </section>
         )}

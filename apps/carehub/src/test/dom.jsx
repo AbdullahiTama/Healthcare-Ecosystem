@@ -19,6 +19,8 @@ export async function mount(element) {
 
 const matches = (text, want) => (want instanceof RegExp ? want.test(text) : text.trim() === want)
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim()
+// A label's text as a screen reader reads it: without its aria-hidden parts (the shared fields' required " *").
+const labelText = (l) => { const c = l.cloneNode(true); c.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove()); return norm(c.textContent) }
 
 // The accessible name: aria-label, aria-labelledby, an associated <label>, or the text content.
 export function nameOf(el) {
@@ -27,7 +29,7 @@ export function nameOf(el) {
   if (by) return norm(by.split(/\s+/).map((id) => el.ownerDocument.getElementById(id)?.textContent).join(' '))
   if (el.id) {
     const label = [...el.ownerDocument.querySelectorAll('label')].find((l) => l.htmlFor === el.id)
-    if (label) return norm(label.textContent)
+    if (label) return labelText(label)
   }
   const wrapping = el.closest('label')
   if (wrapping && wrapping !== el) return norm(wrapping.textContent)
@@ -37,7 +39,7 @@ export function nameOf(el) {
 const ROLE_SELECTORS = {
   button: 'button,[role="button"]', radio: 'input[type="radio"],[role="radio"]', checkbox: 'input[type="checkbox"]', link: 'a[href]',
   heading: 'h1,h2,h3,h4,h5,h6', table: 'table', alert: '[role="alert"]', status: '[role="status"]', region: '[role="region"],section[aria-label]',
-  tab: '[role="tab"]', switch: '[role="switch"]', textbox: 'input:not([type]),input[type="text"],input[type="email"],input[type="tel"],textarea',
+  tab: '[role="tab"]', switch: '[role="switch"]', list: 'ul,ol,[role="list"]', textbox: 'input:not([type]),input[type="text"],input[type="email"],input[type="tel"],textarea',
 }
 
 export function allByRole(host, role, name, { level } = {}) {
@@ -51,8 +53,9 @@ export function byRole(host, role, name, opts) {
 }
 export const queryByRole = (host, role, name, opts) => allByRole(host, role, name, opts)[0] || null
 
+// The field a label names. Field ids are generated (CODE_AUDIT A140), so tests find a field by its label, as a person does.
 export function byLabel(host, label) {
-  const labels = [...host.querySelectorAll('label')].filter((l) => matches(norm(l.textContent), label))
+  const labels = [...host.querySelectorAll('label')].filter((l) => matches(labelText(l), label))
   for (const l of labels) {
     const el = l.htmlFor ? host.ownerDocument.getElementById(l.htmlFor) : l.querySelector('input,select,textarea')
     if (el) return el
@@ -60,6 +63,9 @@ export function byLabel(host, label) {
   const aria = [...host.querySelectorAll('[aria-label]')].find((el) => matches(norm(el.getAttribute('aria-label')), label))
   if (aria) return aria
   throw new Error(`No field labelled ${label}`)
+}
+export function queryByLabel(host, label) {
+  try { return byLabel(host, label) } catch { return null }
 }
 
 export function allByText(host, text) {

@@ -150,6 +150,7 @@ describe('BusinessProfile — facility actions and per-business search', () => {
     vi.clearAllMocks()
     fetchMock.mockClear()
     mockSupabase.supabase.from.mockClear()
+    mockSupabase.supabase.rpc.mockImplementation(() => Promise.resolve({ data: null, error: null }))
     mockSupabase.data.tables.businesses = []
     mockSupabase.data.tables.products = []
     mockSupabase.data.tables.business_services = []
@@ -190,6 +191,33 @@ describe('BusinessProfile — facility actions and per-business search', () => {
     expect(callButtons.length).toBe(0)
     const whatsappLinks = document.querySelectorAll('a[href*="wa.me"]')
     expect(whatsappLinks.length).toBe(0)
+  })
+
+  it('links the CareFind store when the business sells online (approved store), and not otherwise', async () => {
+    mockSupabase.data.tables.businesses = [makeBiz({ id: 'b1', business_type: 'pharmacy' })]
+    mockSupabase.supabase.rpc.mockImplementation((name, args) => Promise.resolve({ data: name === 'is_ecommerce_vendor_approved' && args?.p_business_id === 'b1', error: null }))
+    const { unmount } = renderProfile()
+    const store = await screen.findByRole('link', { name: 'Shop online' })
+    expect(store.getAttribute('href')).toBe('/store/b1')
+    expect(mockSupabase.supabase.rpc).toHaveBeenCalledWith('is_ecommerce_vendor_approved', { p_business_id: 'b1' })
+    unmount()
+
+    mockSupabase.supabase.rpc.mockImplementation(() => Promise.resolve({ data: false, error: null }))
+    renderProfile()
+    await screen.findByText('Test Hospital')
+    await waitFor(() => expect(mockSupabase.supabase.rpc).toHaveBeenCalledWith('is_ecommerce_vendor_approved', { p_business_id: 'b1' }))
+    expect(screen.queryByRole('link', { name: 'Shop online' })).not.toBeInTheDocument()
+  })
+
+  it('a failed "sells online" check leaves the profile working, without the store link', async () => {
+    mockSupabase.data.tables.businesses = [makeBiz({ id: 'b1' })]
+    mockSupabase.supabase.rpc.mockImplementation(() => Promise.resolve({ data: null, error: { message: 'offline' } }))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    renderProfile()
+    await screen.findByText('Test Hospital')
+    await waitFor(() => expect(warn).toHaveBeenCalledWith('[business-profile] could not check whether the business sells online', expect.anything()))
+    expect(screen.queryByRole('link', { name: 'Shop online' })).not.toBeInTheDocument()
+    warn.mockRestore()
   })
 
   it('BookingCard always renders but shows disabled unavailable message when booking_enabled=false and notifies interest', async () => {

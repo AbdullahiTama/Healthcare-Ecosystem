@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, ArrowDown } from 'lucide-react'
+import { ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
 import { theme } from '../../theme'
 import { useBreakpoint } from './useBreakpoint'
 import { Card } from './Card'
@@ -52,7 +52,10 @@ const DATA_ROW_STYLES = `
 .ds-data-row td { transition: background 0.12s ease; }
 .ds-data-row:hover td { background: ${theme.gray50}; }
 .ds-actions-cell { position: sticky; right: 0; z-index: 1; background: var(--ds-row-bg, white); box-shadow: -8px 0 8px -8px rgba(15, 23, 42, 0.18); white-space: nowrap; }
-th.ds-actions-cell { background: ${theme.gray50}; }`
+th.ds-actions-cell { background: ${theme.gray50}; }
+.ds-sort-btn:focus { outline: none; }
+.ds-sort-btn:focus-visible { outline: 2px solid ${theme.tealDeep}; outline-offset: 2px; border-radius: 4px; }
+.ds-sort-btn:hover { color: ${theme.textMid}; }`
 if (typeof document !== 'undefined' && !document.getElementById('ds-data-row-styles')) {
   const style = document.createElement('style')
   style.id = 'ds-data-row-styles'
@@ -60,12 +63,14 @@ if (typeof document !== 'undefined' && !document.getElementById('ds-data-row-sty
   document.head.appendChild(style)
 }
 
+// Header and card labels use gray600 (about 5.6:1 on the header tint): the earlier gray400 was about 2.4:1, too faint
+// for 11px text to meet WCAG 2.2 AA.
 const thStyle = {
-  padding: '12px 14px', fontSize: 11, fontWeight: 700, color: theme.gray400,
-  textTransform: 'uppercase', whiteSpace: 'nowrap',
+  padding: '12px 14px', fontSize: theme.type.caption.size, fontWeight: 700, color: theme.gray600,
+  letterSpacing: theme.type.caption.letterSpacing, textTransform: 'uppercase', whiteSpace: 'nowrap',
 }
 const cellStyle = { padding: '12px 14px' }
-const labelStyle = { fontSize: 11, fontWeight: 700, color: theme.gray400, textTransform: 'uppercase' }
+const labelStyle = { fontSize: theme.type.caption.size, fontWeight: 700, color: theme.gray600, textTransform: 'uppercase' }
 const valueStyle = { fontSize: 13, color: theme.navy, textAlign: 'right' }
 
 export function DataTable({ rows = [], columns = [], actions, onRowClick, rowStyle, count, empty, loading, error, onRetry, page, setPage, pageSize, onPageSizeChange, total, variant = 'table', renderCard, mobileCard }) {
@@ -226,17 +231,26 @@ export function DataTable({ rows = [], columns = [], actions, onRowClick, rowSty
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ borderBottom: `1px solid ${theme.border}`, background: theme.gray50 }}>
-                {columns.map(c => (
-                  <th key={c.key}
-                    aria-sort={c.sortable && sortKey === c.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    onClick={() => toggleSort(c)}
-                    style={{ ...thStyle, textAlign: c.align || 'left', cursor: c.sortable ? 'pointer' : 'default', userSelect: 'none' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      {c.label}
-                      {c.sortable && sortKey === c.key && (sortDir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
-                    </span>
-                  </th>
-                ))}
+                {columns.map(c => {
+                  const active = c.sortable && sortKey === c.key
+                  // A sortable header is a real button inside the cell, so it is reachable with Tab and works with
+                  // Enter/Space; the cell carries aria-sort so a screen reader announces the current order.
+                  return (
+                    <th key={c.key}
+                      aria-sort={c.sortable ? (active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}
+                      style={{ ...thStyle, textAlign: c.align || 'left' }}>
+                      {c.sortable ? (
+                        <button type="button" className="ds-sort-btn" onClick={() => toggleSort(c)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: 0, border: 'none', background: 'none', font: 'inherit', color: 'inherit', textTransform: 'inherit', letterSpacing: 'inherit', cursor: 'pointer' }}>
+                          {c.label}
+                          {active
+                            ? (sortDir === 'asc' ? <ArrowUp size={11} aria-hidden="true" /> : <ArrowDown size={11} aria-hidden="true" />)
+                            : <ArrowUpDown size={11} aria-hidden="true" style={{ opacity: 0.45 }} />}
+                        </button>
+                      ) : c.label}
+                    </th>
+                  )
+                })}
                 {actions && <th className="ds-actions-cell" style={{ ...thStyle, textAlign: 'left' }}>Actions</th>}
               </tr>
             </thead>

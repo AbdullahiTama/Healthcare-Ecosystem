@@ -72,6 +72,7 @@ const PlaylistView = lazy(() => import('./modules/playlists/PlaylistView.jsx'))
 const LiveDashboard = lazy(() => import('./modules/live-streaming/LiveDashboard.jsx'))
 const Shop = lazy(() => import('./modules/shop/Shop.jsx'))
 const ProductDetail = lazy(() => import('./modules/shop/ProductDetail.jsx'))
+const StorePage = lazy(() => import('./modules/shop/StorePage.jsx'))
 const Cart = lazy(() => import('./modules/shop/Cart.jsx'))
 const Checkout = lazy(() => import('./modules/shop/Checkout.jsx'))
 const OrderDetail = lazy(() => import('./modules/shop/OrderDetail.jsx'))
@@ -123,6 +124,7 @@ const RoutesWithKey = () => {
       <Route path="/search" element={<SuspenseWrapper><Search /></SuspenseWrapper>} />
       <Route path="/shop" element={<Navigate to="/search?tab=shop" replace />} />
       <Route path="/shop/:productId" element={<SuspenseWrapper><ProductDetail /></SuspenseWrapper>} />
+      <Route path="/store/:businessId" element={<SuspenseWrapper><StorePage /></SuspenseWrapper>} />
       <Route path="/business/:id" element={<SuspenseWrapper><BusinessProfile /></SuspenseWrapper>} />
       <Route path="/login" element={<SuspenseWrapper><Login /></SuspenseWrapper>} />
       <Route path="/reset-password" element={<SuspenseWrapper><ResetPassword /></SuspenseWrapper>} />

@@ -10,7 +10,7 @@ const control = {
   minHeight: 40, padding: '8px 10px', borderRadius: theme.radius.md, border: `1px solid ${border}`,
   fontSize: 13, outline: 'none', color: navy, background: 'white', fontFamily: theme.fontFamily, boxSizing: 'border-box',
 }
-const srOnly = { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0 }
+const srOnly = theme.visuallyHidden
 
 // A period picker: all time, a specific day, the week around a day, a month, a
 // year or a custom range, plus one-tap presets. Controlled: `value` is a period

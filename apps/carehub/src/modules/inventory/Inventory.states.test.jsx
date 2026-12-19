@@ -54,7 +54,9 @@ describe('Inventory catalog states', () => {
     await render({ catalog: catalog(), products, perms: { canEditStock: true, canAddProducts: false, canDelete: false } })
     expect(button('Add product')).toBeUndefined()
     expect(button('Upload CSV')).toBeUndefined()
-    expect(button('Template')).toBeDefined()
+    // The CSV template stays available to everyone, under "More".
+    await act(async () => { host.querySelector('button[aria-label="More inventory actions"]').click() })
+    expect([...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toEqual(['Download CSV template'])
   })
 
   it('"Add products" without "Edit stock": Add product (at stock 0), but no Upload CSV (an upload sets opening stock)', async () => {

@@ -38,7 +38,7 @@ const place = (r) => [r?.city, r?.state].filter(Boolean).join(', ')
 const coords = (r) => coordsFrom(r)
 const httpUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : null)
 const pageTitle = (t) => truncate(t, 70)
-const isPublicBusiness = (b) => !!b && b.status === 'active' && b.visible_on_carefind !== false && !b.deleted_at
+export const isPublicBusiness = (b) => !!b && b.status === 'active' && b.visible_on_carefind !== false && !b.deleted_at
 const inStock = (p) => p.stock == null || Number(p.stock) > 0
 
 function breadcrumbLd(siteUrl, crumbs) {

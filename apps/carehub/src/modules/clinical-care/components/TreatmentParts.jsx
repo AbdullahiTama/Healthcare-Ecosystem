@@ -148,8 +148,9 @@ function SessionRow({ session: s, programme: p, notes, today, onAction }) {
   )
 }
 
-// The programme page: what was prescribed, the dashboard, every session, and every change.
-export function ProgrammeView({ programme: p, today, onAction, onBack, onOpenRecord, showPatient = true }) {
+// The programme page: what was prescribed, the dashboard, every session, its follow-ups (children: the caller's
+// ProgrammeFollowUps, which loads them), and every change.
+export function ProgrammeView({ programme: p, today, onAction, onBack, onOpenRecord, showPatient = true, children = null }) {
   const s = programmeSummary(p, today)
   const sessions = [...(p.sessions || [])].sort((a, b) => a.sequence - b.sequence)
   const notesOf = (id) => (p.notes || []).filter((n) => n.session_id === id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
@@ -200,6 +201,7 @@ export function ProgrammeView({ programme: p, today, onAction, onBack, onOpenRec
           ? <div style={{ ...small, marginTop: 6 }}>No session is planned. Plan one to start recording.</div>
           : sessions.map((x) => <SessionRow key={x.id} session={x} programme={p} notes={notesOf(x.id)} today={today} onAction={onAction} />)}
       </section>
+      {children}
       <section aria-labelledby={'tx-changes-' + p.id}>
         <h3 id={'tx-changes-' + p.id} style={{ fontSize: 14, fontWeight: 800, color: navy, margin: '4px 0 6px' }}>Programme history</h3>
         <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>

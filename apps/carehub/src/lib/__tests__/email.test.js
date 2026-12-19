@@ -6,7 +6,7 @@ const getSession = vi.hoisted(() => vi.fn())
 const refreshSession = vi.hoisted(() => vi.fn())
 vi.mock('../authClient.js', () => ({ authClient: { auth: { getSession, refreshSession, signOut: vi.fn(async () => ({})) } } }))
 
-import { emailAgentApproved, emailAgentRejected } from '../email.js'
+import { emailAgentApproved, emailAgentRejected, emailAgentAffiliateInvite } from '../email.js'
 
 describe('client email events', () => {
   beforeEach(() => {
@@ -53,6 +53,17 @@ describe('client email events', () => {
     const res = await emailAgentRejected({ agentEmail: 'a@b.com', agentName: 'X' })
     expect(res.success).toBe(false)
     expect(res.error).toBe('Invalid templateKey')
+  })
+
+  it('posts agent_affiliate_invite with the name only', async () => {
+    getSession.mockResolvedValue({ data: { session: { access_token: 'tok' } } })
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({}) })
+    const res = await emailAgentAffiliateInvite({ agentEmail: 'a@b.com', agentName: 'X', city: 'Abuja', commission: '99%' })
+    expect(res.success).toBe(true)
+    const body = JSON.parse(spy.mock.calls[0][1].body)
+    expect(body).toMatchObject({ templateKey: 'agent_affiliate_invite', toEmail: 'a@b.com', payload: { agentName: 'X' } })
+    expect(Object.keys(body.payload)).toEqual(['agentName'])
+    expect((await emailAgentAffiliateInvite({})).success).toBe(false)
   })
 
   it('requires an agentEmail', async () => {

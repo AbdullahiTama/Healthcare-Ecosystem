@@ -72,7 +72,7 @@ async function renderPOS() {
 }
 
 const searchInput = (host) => host.querySelector('input[aria-label="Search products"]')
-const cartHasItem = (host) => !!host.querySelector('button[aria-label="Remove item"]')
+const cartHasItem = (host) => !!host.querySelector('button[aria-label$=" from the sale"]')
 
 async function typeSearch(host, value) {
   await act(async () => { setNativeValue(searchInput(host), value) })
@@ -221,7 +221,7 @@ describe('POS — USB scanner works wherever focus is', () => {
 
   it('with a button focused, the scanner\'s Enter does not press it', async () => {
     await withAmoxilInCart()
-    const remove = m.host.querySelector('button[aria-label="Remove item"]')
+    const remove = m.host.querySelector('button[aria-label$=" from the sale"]')
     let pressed = 0
     remove.addEventListener('keydown', (e) => { if (e.key === 'Enter') pressed++ })
     await scanWithScanner(remove, '6205555555555')

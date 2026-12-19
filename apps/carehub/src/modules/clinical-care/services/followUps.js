@@ -93,6 +93,15 @@ export function groupFollowUps(list = [], today) {
   return groups
 }
 
+// One list in working order: open ones first (overdue longest waiting, then upcoming soonest), then closed ones
+// newest first. The programme page and the condition page show their follow-ups this way.
+export function orderFollowUps(list = [], today) {
+  const g = groupFollowUps(list, today)
+  const closed = [...g.missed, ...g.completed, ...g.cancelled]
+    .sort((a, b) => String(b.due_date).localeCompare(String(a.due_date)) || String(b.due_time || '').localeCompare(String(a.due_time || '')))
+  return [...g.overdue, ...g.upcoming, ...closed]
+}
+
 // Due today among the upcoming (the reminder count the tab shows).
 export const dueToday = (list, today) => list.filter((fu) => fu.status === 'scheduled' && daysBetween(today, fu.due_date) === 0)
 

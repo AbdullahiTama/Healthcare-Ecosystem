@@ -3,10 +3,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 
-const h = vi.hoisted(() => ({ rpc: vi.fn() }))
-vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ rpc: (...a) => h.rpc(...a) }) }))
+const h = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), signUpload: vi.fn(), sign: vi.fn() }))
+vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({
+  rpc: (...a) => h.rpc(...a),
+  storage: { from: (bucket) => { h.from(bucket); return { createSignedUploadUrl: (...a) => h.signUpload(...a), createSignedUrl: (...a) => h.sign(...a) } } },
+}) }))
 
-import handler, { hashToken, newToken } from '../_handlers/support-guest.js'
+import handler, { hashToken, newToken, cleanFiles } from '../_handlers/support-guest.js'
 
 const response = () => {
   const res = { statusCode: 0, body: null, headers: {} }
@@ -83,6 +86,50 @@ describe('POST /api/support-guest', () => {
     const reply = await call({ action: 'reply', token, message: 'Thanks' })
     expect(reply.body).toEqual({ status: 'awaiting_support', message_id: 'm1' })
     expect(h.rpc).toHaveBeenLastCalledWith('support_guest_reply', { p_token_hash: hashToken(token), p_message: 'Thanks' })
+  })
+
+  it('files: an upload slot from the database, a one-time signed upload URL, only allowed types', async () => {
+    const token = newToken()
+    const path = 'a0000000-0000-4000-8000-000000000001/b0000000-0000-4000-8000-000000000002.png'
+    expect((await call({ action: 'upload', token, type: 'image/svg+xml' })).statusCode).toBe(400)
+    expect(h.rpc).not.toHaveBeenCalled()
+    h.rpc.mockResolvedValueOnce({ data: path, error: null })
+    h.signUpload.mockResolvedValueOnce({ data: { signedUrl: 'https://supabase.test/storage/v1/object/upload/sign/support-files/x?token=t' }, error: null })
+    const res = await call({ action: 'upload', token, type: 'image/png' })
+    expect(res.body).toEqual({ path, signed_url: expect.stringContaining('/upload/sign/') })
+    expect(h.rpc).toHaveBeenLastCalledWith('support_guest_file_slot', { p_token_hash: hashToken(token), p_ext: 'png' })
+    expect(h.from).toHaveBeenLastCalledWith('support-files')
+    expect(h.signUpload).toHaveBeenLastCalledWith(path)
+    // a closed conversation or a limit: the database's message
+    h.rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0001', message: 'This conversation is closed.' } })
+    expect((await call({ action: 'upload', token, type: 'image/png' })).body).toEqual({ error: 'This conversation is closed.' })
+  })
+
+  it('files: a 5-minute link to one attachment of this conversation only', async () => {
+    const token = newToken()
+    expect((await call({ action: 'file', token, id: '../etc' })).statusCode).toBe(404)
+    h.rpc.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'File not found.' } })
+    expect((await call({ action: 'file', token, id: 'c0000000-0000-4000-8000-000000000003' })).statusCode).toBe(404)
+    expect(h.sign).not.toHaveBeenCalled()
+    h.rpc.mockResolvedValueOnce({ data: { path: 'p/q.png', name: 'error.png', type: 'image/png' }, error: null })
+    h.sign.mockResolvedValueOnce({ data: { signedUrl: 'https://supabase.test/storage/v1/object/sign/support-files/p/q.png?token=s' }, error: null })
+    const res = await call({ action: 'file', token, id: 'c0000000-0000-4000-8000-000000000003' })
+    expect(res.body).toEqual({ url: expect.stringContaining('/object/sign/'), name: 'error.png', type: 'image/png' })
+    expect(res.headers['cache-control']).toBe('no-store')
+    expect(h.sign).toHaveBeenLastCalledWith('p/q.png', 300)
+  })
+
+  it('replies carry files only in the right shape; text-only replies keep the two-argument call', async () => {
+    const token = newToken()
+    const good = { path: 'a0000000-0000-4000-8000-000000000001/b0000000-0000-4000-8000-000000000002.pdf', name: 'invoice.pdf' }
+    expect(cleanFiles([good, { path: '../../x' }, 'nope', { path: good.path.replace('.pdf', '.exe') }])).toEqual([good])
+    expect(cleanFiles('x')).toEqual([])
+    h.rpc.mockResolvedValueOnce({ data: { status: 'open', message_id: 'm2' }, error: null })
+    await call({ action: 'reply', token, message: '', files: [good] })
+    expect(h.rpc).toHaveBeenLastCalledWith('support_guest_reply', { p_token_hash: hashToken(token), p_message: '', p_files: [good] })
+    h.rpc.mockResolvedValueOnce({ data: { status: 'open', message_id: 'm3' }, error: null })
+    await call({ action: 'reply', token, message: 'Hi', files: [{ path: 'bad' }] })
+    expect(h.rpc).toHaveBeenLastCalledWith('support_guest_reply', { p_token_hash: hashToken(token), p_message: 'Hi' })
   })
 
   it('rejects other methods and actions, and rate limits new chats per visitor', async () => {

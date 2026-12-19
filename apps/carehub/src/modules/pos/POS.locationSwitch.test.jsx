@@ -61,7 +61,7 @@ describe('POS and location switching', () => {
     await renderPOS()
     await addToCart('Amoxicillin 500mg')
     await addToCart('Vitamin C 1000mg')
-    expect(host.querySelectorAll('button[aria-label="Remove item"]').length).toBe(2)
+    expect(host.querySelectorAll('button[aria-label$=" from the sale"]').length).toBe(2)
     expect(switchBlockers()).toEqual(['Your POS cart has 2 items. It stays saved for this location and will be here when you switch back.'])
   })
 

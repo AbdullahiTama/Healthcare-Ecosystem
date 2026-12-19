@@ -13,6 +13,7 @@ import { theme } from '../../styles/theme'
 import { Figure } from '../purchases/SupplierPayments'
 import { groupCreditAccounts, searchCreditAccounts, accountTransactions, visitOwed, ACCOUNT_SORTS, CREDIT_EXPORT_COLUMNS, creditExportRows } from './creditAccounts'
 import { paymentMethodText, correctionNote } from '../../lib/paymentLedger'
+import { recipientFromSale, recipientSummary } from './recipientDetails'
 
 const { navy, gray400, gray500, gray600, gray100, border, danger, success, tealDeep } = theme
 // The methods record_sale_payment() accepts; they feed the Sales & Accounts report's cash / transfer / POS totals.
@@ -203,6 +204,10 @@ function VisitRow({ sale, brandId, onRecord }) {
           <div style={{ fontSize: 13, fontWeight: 700, color: navy }}>{sale.txn_no} · {businessDateOf(sale.created_at)}</div>
           {items && <div style={{ fontSize: 12, color: gray600, marginTop: 2, overflowWrap: 'anywhere' }}>{items}</div>}
           <div style={{ fontSize: 12, color: gray500, marginTop: 2 }}>Total {fmt(sale.total)} · paid {fmt(Math.min(Number(sale.amount_paid) || 0, Number(sale.total) || 0))}</div>
+          {/* Who collected the products, when recorded with this visit (the customer above stays the account holder). */}
+          {recipientSummary(recipientFromSale(sale)) && (
+            <div data-testid='credit-visit-recipient' style={{ fontSize: 12, color: tealDeep, fontWeight: 700, marginTop: 2, overflowWrap: 'anywhere' }}>{recipientSummary(recipientFromSale(sale))}</div>
+          )}
         </div>
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: 11, color: gray500, fontWeight: 700 }}>Owed on this visit</div>

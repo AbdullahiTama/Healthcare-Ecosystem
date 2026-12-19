@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  FOLLOW_UP_INTERVALS, daysBetween, addInterval, viewOf, termOf, dueLabel, formatDueDate, groupFollowUps, dueToday,
+  FOLLOW_UP_INTERVALS, daysBetween, addInterval, viewOf, termOf, dueLabel, formatDueDate, groupFollowUps, dueToday, orderFollowUps,
   scheduleErrors, outcomeError, followUpErrorMessage, telHref,
 } from '../services/followUps.js'
 
@@ -91,6 +91,11 @@ describe('grouping', () => {
 
   it('counts those due today', () => {
     expect(dueToday(list, TODAY).map((f) => f.id)).toEqual(['today'])
+  })
+
+  it('orders one list as it is worked through: overdue, upcoming, then closed newest first', () => {
+    expect(orderFollowUps(list, TODAY).map((f) => f.id)).toEqual(['old', 'recent', 'today', 'soon-am', 'soon-pm', 'later', 'missed', 'done-new', 'done-old'])
+    expect(orderFollowUps(undefined, TODAY)).toEqual([])
   })
 })
 

@@ -166,7 +166,7 @@ describe('the support desk', () => {
     expect((await rpc(agentB, 'public.support_inbox', ['all', null, null, null, 200])).map((x) => x.id)).not.toContain(st.t1)
   })
 
-  it('internal notes are hidden from the customer; replies show as CareHub Support', async () => {
+  it('internal notes are hidden from the customer; replies show the agent\'s display name (carehub_20270406)', async () => {
     await as(agentA, ({ q }) => q(`select support_staff_reply($1, 'Check Paystack dashboard for duplicate', true, 'in_progress')`, [st.t1]))
     const notes = await all(`select count(*)::int n from staff_notifications where kind = 'support'`)
     await as(agentA, ({ q }) => q(`select support_staff_reply($1, 'We have refunded the duplicate charge.', false, null)`, [st.t1]))
@@ -174,7 +174,7 @@ describe('the support desk', () => {
     expect(cust.viewer).toBe('customer')
     expect(cust.events).toBeNull()
     expect(cust.messages.map((m) => m.body)).toEqual(['I was charged twice for my renewal.', 'We have refunded the duplicate charge.'])
-    expect(cust.messages[1].author_name).toBe('CareHub Support')
+    expect(cust.messages[1].author_name).toBe('Agent A')
     expect(cust.ticket.requester_email).toBeNull()
     expect(cust.ticket.assignee_user_id).toBeNull()
     // internal notes are also invisible through a direct table read
@@ -390,7 +390,7 @@ describe('visitor chat and instant signals (carehub_20270405)', () => {
     expect(JSON.stringify(mail[0].payload)).not.toContain('under Plans')
 
     const c = await service('public.support_guest_conversation', [hash('a')])
-    expect(c.messages.map((m) => [m.author_kind, m.author_name])).toEqual([['customer', 'Ada Visitor'], ['support', 'CareHub Support']])
+    expect(c.messages.map((m) => [m.author_kind, m.author_name])).toEqual([['customer', 'Ada Visitor'], ['support', 'Agent A']])
     expect(JSON.stringify(c)).not.toContain('Internal: check the menu')
   })
 
@@ -413,5 +413,195 @@ describe('visitor chat and instant signals (carehub_20270405)', () => {
     expect(c.ticket.live_key).toMatch(/^[0-9a-f-]{36}$/)
     expect(c.viewer).toBe('customer')
     expect(c.ticket.requester_email).toBeNull()
+  })
+})
+
+describe('routing, connection state and attachments (carehub_20270406)', () => {
+  const heartbeat = (u, available = true) => rpc(u, 'public.support_heartbeat', [available])
+  const hash = (c) => c.repeat(64)
+  const service = (fn, args) => as('service', ({ one: o }) => o(`select ${fn}(${args.map((_, i) => '$' + (i + 1)).join(', ')}) r`, args)).then((r) => r.r)
+  const ticket = (id) => one('select status, assignee_user_id, auto_assigned, assigned_at is not null as stamped from support_tickets where id = $1', [id])
+  const uuid = () => crypto.randomUUID()
+  // An upload as the person's own session (the storage policy decides), or as the server for a visitor.
+  const upload = (u, path, type = 'image/png', size = 2048) => {
+    const sql = `insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+                 values ('support-files', $1, auth.uid(), auth.uid()::text, jsonb_build_object('size', $2::bigint, 'mimetype', $3::text)) returning name`
+    return as(u, ({ q }) => q(sql, [path, size, type]))
+  }
+  const sendFiles = (u, id, text, files) => rpc(u, 'public.support_customer_reply', [id, text, JSON.stringify(files)])
+  const chats = {}
+
+  beforeAll(async () => {
+    // earlier blocks leave conversations and heartbeats behind: start from an empty queue with nobody online
+    await db.query(`update support_tickets set status = 'closed', closed_at = now() where status <> 'closed'`)
+    await db.query('delete from support_presence')
+    await rpc(admin, 'public.admin_support_set_staff', [agentB.email, 'support_agent', true, 'Agent B']) // deactivated earlier
+  })
+
+  it('a new chat waits in the queue while nobody is online, and the customer is told their place', async () => {
+    chats.a = (await create(owner1, biz1, 'general_feedback', 'First in line', 'Hello?')).id
+    chats.b = (await create(owner2, biz2, 'general_feedback', 'Second in line', 'Anyone there?')).id
+    const a = await conversation(owner1, chats.a)
+    const b = await conversation(owner2, chats.b)
+    expect(a.ticket).toMatchObject({ status: 'open', agent: null, queue_position: 1, agent_online: false })
+    expect(b.ticket).toMatchObject({ agent: null, queue_position: 2 })
+    expect(a.agent_events).toEqual([])
+  })
+
+  it('an agent coming online picks up the oldest chat; the customer sees who joined', async () => {
+    await rpc(admin, 'public.admin_support_set_routing', [true, 1])
+    await heartbeat(agentA)
+    expect(await ticket(chats.a)).toEqual({ status: 'assigned', assignee_user_id: agentA.id, auto_assigned: true, stamped: true })
+    expect(await ticket(chats.b)).toMatchObject({ status: 'open', assignee_user_id: null })
+    const a = await conversation(owner1, chats.a)
+    expect(a.ticket).toMatchObject({ agent: { name: 'Agent A', online: true }, queue_position: null, agent_online: true })
+    expect(a.ticket.assignee_user_id).toBeNull() // the customer gets a name, never the account id
+    expect(a.agent_events).toEqual([expect.objectContaining({ joined: 'Agent A', left: null })])
+    expect((await conversation(owner2, chats.b)).ticket.queue_position).toBe(1)
+    // the second agent takes the next chat (fewest open chats first)
+    await heartbeat(agentB)
+    expect(await ticket(chats.b)).toMatchObject({ status: 'assigned', assignee_user_id: agentB.id, auto_assigned: true })
+  })
+
+  it('a full team leaves new chats queued; a freed slot takes the next one at once', async () => {
+    chats.c = (await create(owner1, biz1, 'general_feedback', 'Third', 'Me too')).id
+    expect(await ticket(chats.c)).toMatchObject({ assignee_user_id: null })
+    expect((await conversation(owner1, chats.c)).ticket).toMatchObject({ queue_position: 1, agent_online: true })
+    await as(agentA, ({ q }) => q(`select support_set_status($1, 'resolved', null)`, [chats.a]))
+    expect(await ticket(chats.c)).toMatchObject({ status: 'assigned', assignee_user_id: agentA.id })
+  })
+
+  it('an agent who goes away before replying hands the chat back; replied and manual chats stay', async () => {
+    await as(agentB, ({ q }) => q(`select support_staff_reply($1, 'Hi, I am here', false, null)`, [chats.b]))
+    await heartbeat(agentB, false)
+    expect(await ticket(chats.b)).toMatchObject({ assignee_user_id: agentB.id }) // already answered: stays with B
+    await heartbeat(agentA, false)
+    expect(await ticket(chats.c)).toMatchObject({ status: 'open', assignee_user_id: null, auto_assigned: false })
+    const c = await conversation(owner1, chats.c)
+    expect(c.agent_events.map((e) => [e.joined, e.left])).toEqual([['Agent A', null], [null, 'Agent A']])
+    expect(c.ticket).toMatchObject({ agent: null, agent_online: false, queue_position: 1 })
+    // an admin assigns by hand to someone offline: routing leaves it alone
+    await as(admin, ({ q }) => q('select support_assign($1, $2)', [chats.c, agentA.id]))
+    await heartbeat(agentB)
+    expect(await ticket(chats.c)).toMatchObject({ assignee_user_id: agentA.id, auto_assigned: false })
+    expect((await conversation(owner1, chats.c)).ticket.agent).toMatchObject({ name: 'Agent A', online: false })
+    await heartbeat(agentB, false)
+  })
+
+  it('only support admins change routing; with auto-assign off chats wait for someone to take them', async () => {
+    await rejects(rpc(agentA, 'public.admin_support_set_routing', [false, 3]), /Support admins only/)
+    await rejects(rpc(admin, 'public.admin_support_set_routing', [true, 0]), /between 1 and 50/)
+    await rejects(rpc(owner1, 'public.support_routing_info'), /Support staff only/)
+    await rpc(admin, 'public.admin_support_set_routing', [false, 5])
+    await heartbeat(agentA)
+    const d = (await create(owner2, biz2, 'general_feedback', 'Manual please', 'Hi')).id
+    expect(await ticket(d)).toMatchObject({ assignee_user_id: null })
+    const info = await rpc(agentA, 'public.support_routing_info')
+    expect(info).toMatchObject({ auto_assign: false, chats_per_agent: 5, online: [expect.objectContaining({ name: 'Agent A' })] })
+    expect(info.waiting).toBeGreaterThanOrEqual(1)
+    await rpc(admin, 'public.admin_support_set_routing', [true, 5]) // switching it back on routes the queue straight away
+    expect(await ticket(d)).toMatchObject({ assignee_user_id: agentA.id, auto_assigned: true })
+    await heartbeat(agentA, false)
+    expect((await one(`select count(*)::int n from support_events where action = 'routing_updated'`)).n).toBe(3)
+  })
+
+  it('the files bucket is private and limited to pictures and PDFs up to 10 MB', async () => {
+    expect(await one(`select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'support-files'`)).toEqual({
+      public: false, file_size_limit: 10485760, allowed_mime_types: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'] })
+  })
+
+  it('people upload only into a conversation they can write to that is not closed', async () => {
+    chats.f = (await create(owner1, biz1, 'general_feedback', 'Screenshot', 'See the picture')).id
+    await upload(owner1, `${chats.f}/${uuid()}.png`)
+    await rejects(upload(owner2, `${chats.f}/${uuid()}.png`), /row-level security/)        // someone else's conversation
+    await rejects(upload(owner1, `${chats.f}/../${uuid()}.png`), /row-level security/)      // bad shape
+    await rejects(upload(owner1, `${chats.f}/${uuid()}.svg`, 'image/svg+xml'), /row-level security/) // not allowed
+    await rejects(upload('anon', `${chats.f}/${uuid()}.png`), /row-level security|permission denied/)
+    await upload(owner1, `${chats.a}/${uuid()}.png`) // resolved: a reply (with files) reopens it, so uploads are allowed
+    await db.query(`update support_tickets set status = 'closed' where id = $1`, [chats.a])
+    await rejects(upload(owner1, `${chats.a}/${uuid()}.png`), /row-level security/)
+  })
+
+  it('sending files: size and type come from storage; only the sender\'s own uploads in this conversation', async () => {
+    const pic = `${chats.f}/${uuid()}.png`
+    await upload(owner1, pic, 'image/png', 4321)
+    const r = await sendFiles(owner1, chats.f, '', [{ path: pic, name: 'my\nreceipt.png', size: 1, type: 'application/pdf' }])
+    const c = await conversation(owner1, chats.f)
+    const last = c.messages[c.messages.length - 1]
+    expect(last.id).toBe(r.message_id)
+    expect(last.body).toBe('')
+    expect(last.attachments).toEqual([{ id: expect.any(String), name: 'my receipt.png', type: 'image/png', size: 4321, path: pic }])
+
+    await rejects(sendFiles(owner1, chats.f, 'again', [{ path: pic }]), /already been sent/)
+    await rejects(sendFiles(owner1, chats.f, '', []), /Write a message/)
+    await rejects(sendFiles(owner1, chats.f, 'x', [{ path: `${chats.b}/${uuid()}.png` }]), /not uploaded to this conversation/)
+    await rejects(sendFiles(owner1, chats.f, 'x', [{ path: `${chats.f}/${uuid()}.png` }]), /not uploaded to this conversation/) // no such object
+    const theirs = `${chats.f}/${uuid()}.png`
+    await db.query(`insert into storage.objects (bucket_id, name, owner, owner_id, metadata) values ('support-files', $1, $2::uuid, $2::text, '{"size":10,"mimetype":"image/png"}')`, [theirs, owner2.id])
+    await rejects(sendFiles(owner1, chats.f, 'x', [{ path: theirs }]), /not uploaded to this conversation/)
+    const fake = `${chats.f}/${uuid()}.pdf`
+    await upload(owner1, fake, 'image/png')
+    await rejects(sendFiles(owner1, chats.f, 'x', [{ path: fake }]), /Only pictures/)
+    const big = `${chats.f}/${uuid()}.jpg`
+    await upload(owner1, big, 'image/jpeg', 10485761)
+    await rejects(sendFiles(owner1, chats.f, 'x', [{ path: big }]), /10 MB or smaller/)
+    const six = []
+    for (let i = 0; i < 6; i++) { const p = `${chats.f}/${uuid()}.png`; await upload(owner1, p); six.push({ path: p }) }
+    await rejects(sendFiles(owner1, chats.f, 'x', six), /up to 5 files/)
+    // a failed send stores nothing
+    expect((await one('select count(*)::int n from support_attachments where ticket_id = $1', [chats.f])).n).toBe(1)
+  })
+
+  it('a file opens only for people who can see its message; internal-note files stay with support', async () => {
+    const note = `${chats.f}/${uuid()}.pdf`
+    await upload(admin, note, 'application/pdf', 900)
+    await rpc(admin, 'public.support_staff_reply', [chats.f, 'Internal: invoice', true, null, JSON.stringify([{ path: note, name: 'invoice.pdf' }])])
+    const reply = `${chats.f}/${uuid()}.jpg`
+    await upload(admin, reply, 'image/jpeg', 500)
+    await rpc(admin, 'public.support_staff_reply', [chats.f, '', false, null, JSON.stringify([{ path: reply, name: 'how-to.jpg' }])])
+
+    const visibleTo = (u) => as(u, ({ q }) => q(`select name from storage.objects where bucket_id = 'support-files' and name = any($1) order by name`, [[note, reply]]))
+      .then((rows) => rows.map((x) => x.name))
+    expect(await visibleTo(owner1)).toEqual([reply])
+    expect((await visibleTo(admin)).sort()).toEqual([note, reply].sort())
+    expect(await visibleTo(owner2)).toEqual([])
+    expect((await as(owner1, ({ q }) => q('select file_name from support_attachments where ticket_id = $1 order by created_at', [chats.f]))).map((x) => x.file_name))
+      .toEqual(['my receipt.png', 'how-to.jpg'])
+    const cust = await conversation(owner1, chats.f)
+    expect(JSON.stringify(cust)).not.toContain('invoice.pdf')
+    await rejects(as(owner1, ({ q }) => q(`update storage.objects set name = name where name = $1`, [reply])).then((rows) => { if (!rows.length) throw new Error('row-level security: no update') }), /row-level security/)
+  })
+
+  it('visitors: upload slots from the server only, their own files only', async () => {
+    const g = await service('public.support_guest_start', [hash('c'), 'ip-files', 'Bola Visitor', 'bola@x.test', 'general_feedback', 'Photo of the error'])
+    for (const u of ['anon', owner1]) {
+      await rejects(as(u, ({ q }) => q(`select support_guest_file_slot($1, 'png')`, [hash('c')])), /permission denied/)
+      await rejects(as(u, ({ q }) => q(`select support_guest_reply($1, 'x', '[]'::jsonb)`, [hash('c')])), /permission denied/)
+    }
+    await rejects(service('public.support_guest_file_slot', [hash('d'), 'png']), /not found/)
+    await rejects(service('public.support_guest_file_slot', [hash('c'), 'svg']), /Only pictures/)
+    const slot = await service('public.support_guest_file_slot', [hash('c'), 'png'])
+    expect(slot).toMatch(new RegExp(`^${g.id}/[0-9a-f-]{36}\\.png$`))
+    // the browser PUTs to a signed upload URL made by the server: no owner on the object
+    await db.query(`insert into storage.objects (bucket_id, name, owner, owner_id, metadata) values ('support-files', $1, null, null, '{"size":77,"mimetype":"image/png"}')`, [slot])
+    const r = await service('public.support_guest_reply', [hash('c'), '', JSON.stringify([{ path: slot, name: 'error.png' }])])
+    const c = await service('public.support_guest_conversation', [hash('c')])
+    const files = c.messages[c.messages.length - 1].attachments
+    expect(files).toEqual([expect.objectContaining({ name: 'error.png', size: 77, type: 'image/png' })])
+    expect(r.message_id).toBe(c.messages[c.messages.length - 1].id)
+    expect(await service('public.support_guest_file', [hash('c'), files[0].id])).toEqual({ path: slot, name: 'error.png', type: 'image/png' })
+    // another conversation's file, or a signed-in person's upload, is not the visitor's
+    const other = (await one('select id from support_attachments where ticket_id = $1 limit 1', [chats.f])).id
+    await rejects(service('public.support_guest_file', [hash('c'), other]), /File not found/)
+    const signedIn = `${g.id}/${uuid()}.png`
+    await db.query(`insert into storage.objects (bucket_id, name, owner, owner_id, metadata) values ('support-files', $1, $2::uuid, $2::text, '{"size":5,"mimetype":"image/png"}')`, [signedIn, owner1.id])
+    await rejects(service('public.support_guest_reply', [hash('c'), 'x', JSON.stringify([{ path: signedIn }])]), /not uploaded to this conversation/)
+  })
+
+  it('older two-argument replies still work', async () => {
+    const r = await rpc(owner1, 'public.support_customer_reply', [chats.f, 'Plain text still works'])
+    expect(r).toMatchObject({ status: expect.any(String), message_id: expect.any(String) })
+    const g = await service('public.support_guest_reply', [hash('c'), 'Thanks'])
+    expect(g.message_id).toEqual(expect.any(String))
   })
 })

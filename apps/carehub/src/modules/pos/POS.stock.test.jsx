@@ -75,7 +75,7 @@ describe('POS stock validation', () => {
     expect(qtyInput('Amoxicillin 500mg').value).toBe('3')
     expect(text()).toContain('You asked for 10, so the quantity is set to 3')
     // the + button cannot pass it either
-    await click(host.querySelector('button[aria-label="Increase quantity"]'))
+    await click(host.querySelector('button[aria-label^="Increase quantity of "]'))
     expect(qtyInput('Amoxicillin 500mg').value).toBe('3')
   })
 

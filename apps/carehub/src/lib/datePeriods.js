@@ -25,6 +25,14 @@ export function addDays(iso, n) {
   return fromUtc(dt)
 }
 
+// Every date from `from` to `to`, both included ([] when either is not a date or to < from).
+export function datesBetween(from, to) {
+  if (!isIsoDay(from) || !isIsoDay(to)) return []
+  const out = []
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d)
+  return out
+}
+
 // Weeks run Monday to Sunday (the working week in Nigeria and ISO 8601).
 export function weekOf(iso) {
   const dow = (toUtc(iso).getUTCDay() + 6) % 7   // Monday = 0

@@ -9,7 +9,8 @@ import { theme } from '../../styles/theme'
 // mounts (a restored draft shows its signature), and `onChange(dataUrl)` is called at the end of every stroke and
 // with '' on Clear, so the signature is saved with the draft as it is drawn.
 // White background is painted in so the PNG stays small and printable.
-const SignaturePad = forwardRef(function SignaturePad({ label = 'Signature', height = 150, onInput, value = '', onChange }, ref) {
+// `clearLabel`: the Clear button's words where "Clear" alone would be unclear in its form (the POS recipient details).
+const SignaturePad = forwardRef(function SignaturePad({ label = 'Signature', height = 150, onInput, value = '', onChange, clearLabel = 'Clear' }, ref) {
   const canvasRef = useRef(null)
   const drawing = useRef(false)
   const last = useRef(null)
@@ -120,7 +121,7 @@ const SignaturePad = forwardRef(function SignaturePad({ label = 'Signature', hei
         onClick={clear}
         style={{ marginTop: 6, padding: '6px 12px', borderRadius: theme.radius.sm, border: `1px solid ${theme.border}`, background: theme.cardBg, color: theme.gray600, fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
       >
-        Clear
+        {clearLabel}
       </button>
     </div>
   )

@@ -3,6 +3,7 @@ import {
   CONDITIONS, conditionByKey, conditionName, intervalLabel, TARGET_FIELDS, targetErrors, targetsFromForm, targetsToForm, targetsText, targetLines,
   targetCheck, EMPTY_CONDITION, conditionErrors, conditionDetails, planToForm, planDetails, planErrors, statusErrors, changeText, EMPTY_REVIEW,
   defaultNextReview, reviewErrors, reviewDetails, sortReviews, reviewState, splitConditions, dueList, chronicErrorMessage, addDays,
+  CONDITION_TERMS, conditionTerms, mentionsCondition, linkedRecords,
 } from '../services/chronic.js'
 
 const TODAY = '2026-12-14'
@@ -218,5 +219,61 @@ describe('a condition’s trends', () => {
       [{ id: 'p', measure: 'other', label: 'Peak flow', value: 380, unit: 'L/min', measured_at: '2026-12-01T09:00:00Z' }])
     expect(asthma[0]).toMatchObject({ key: 'other:peak flow', measure: 'other', label: 'Peak flow', check: { met: true } })
     expect(conditionTrends(HTN, [])).toEqual([])
+  })
+})
+
+describe('records linked to a condition', () => {
+  const DM = { id: 'k2', condition: 'diabetes', condition_label: 'Type 2', status: 'active', reviews: [] }
+  const GOUT = { id: 'k3', condition: 'other', condition_label: 'Gout', status: 'active', reviews: [] }
+
+  it('names every condition, and a named other condition by its name only', () => {
+    expect(Object.keys(CONDITION_TERMS)).toEqual(CONDITIONS.map((c) => c.key))
+    expect(conditionTerms(GOUT)).toEqual([' gout '])
+    expect(conditionTerms({ condition: 'other', condition_label: '  ' })).toEqual([])
+    // A detail of a named condition ("Type 2") is not a term: it would match unrelated records.
+    expect(conditionTerms(DM)).not.toContain(' type 2 ')
+  })
+
+  it('matches whole words in any of the texts, whatever the case and punctuation', () => {
+    expect(mentionsCondition(HTN, 'High Blood Pressure')).toBe(true)
+    expect(mentionsCondition(HTN, '', 'HTN (stage 2)')).toBe(true)
+    expect(mentionsCondition(HTN, 'BP control')).toBe(true)
+    expect(mentionsCondition(DM, 'T2DM')).toBe(true)
+    expect(mentionsCondition(DM, 'DM, newly diagnosed')).toBe(true)
+    expect(mentionsCondition(DM, 'admitted for malaria')).toBe(false)
+    expect(mentionsCondition(HTN, 'bphx')).toBe(false)
+    expect(mentionsCondition(GOUT, 'acute gout flare')).toBe(true)
+    expect(mentionsCondition(GOUT, 'gouty')).toBe(false)
+    expect(mentionsCondition(HTN, '', null, undefined)).toBe(false)
+    expect(mentionsCondition({ condition: 'other', condition_label: '' }, 'anything')).toBe(false)
+  })
+
+  it('finds the medicines, follow-ups and programmes of the condition, each in its screen\'s order', () => {
+    const c = { ...HTN, reviews: [{ id: 'r1', medication_entry_ids: ['e1'] }] }
+    const r = linkedRecords(c, {
+      medications: [
+        { id: 'm1', drug_name: 'Amlodipine', status: 'active', start_date: '2026-01-01', indication: 'Hypertension' },
+        { id: 'm2', drug_name: 'Metformin', status: 'active', start_date: '2026-02-01', indication: 'Diabetes' },
+        { id: 'm3', drug_name: 'Lisinopril', status: 'stopped', start_date: '2025-01-01', stop_date: '2026-01-01', indication: '' },
+        { id: 'm4', drug_name: 'Losartan', status: 'active', start_date: '2026-03-01', indication: 'high BP' },
+        { id: 'm5', drug_name: 'Diclofenac', status: 'active', start_date: '2026-03-02', indication: '', programme_id: 'p1' },
+      ],
+      entries: [{ id: 'e1', medication_ids: ['m3'] }, { id: 'e2', medication_ids: ['m2'] }],
+      followUps: [
+        { id: 'f1', status: 'scheduled', due_date: '2026-12-20', reason: 'BP check', condition: '' },
+        { id: 'f2', status: 'scheduled', due_date: '2026-12-01', reason: 'Review', condition: 'Hypertension' },
+        { id: 'f3', status: 'scheduled', due_date: '2026-12-02', reason: 'Sugar check', condition: 'Diabetes' },
+        { id: 'f4', status: 'attended', due_date: '2026-11-01', reason: 'Dressing', condition: '', programme_id: 'p1' },
+      ],
+      programmes: [
+        { id: 'p1', status: 'active', title: 'Wound dressing', condition: 'Hypertensive ulcer', sessions: [] },
+        { id: 'p2', status: 'active', title: 'Insulin start', condition: 'Diabetes', sessions: [] },
+      ],
+    }, TODAY)
+    // m3 through the review's linked medication record, m5 through the programme, m1 and m4 by indication.
+    expect(r.medications.map((m) => m.id)).toEqual(['m5', 'm4', 'm1', 'm3'])
+    expect(r.followUps.map((f) => f.id)).toEqual(['f2', 'f1', 'f4'])
+    expect(r.programmes.map((p) => p.id)).toEqual(['p1'])
+    expect(linkedRecords(HTN, undefined, TODAY)).toEqual({ medications: [], followUps: [], programmes: [] })
   })
 })

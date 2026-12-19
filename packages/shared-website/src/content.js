@@ -6,6 +6,7 @@
 // slug) and on publish (an about text and a contact), so the client rules are a convenience, never the only gate.
 //
 // Kept free of React so it can be unit tested and imported by non-UI code.
+import { normalizeDesign, sampleTextLeft } from './designs.js'
 
 export const TEMPLATE_KEYS = ['manufacturer', 'pharmacy', 'hospital', 'cosmetics', 'general']
 
@@ -176,6 +177,8 @@ export function normalizeContent(raw, template = 'general') {
       tiktok: safeUrl(c.social?.tiktok), x: safeUrl(c.social?.x), youtube: safeUrl(c.social?.youtube),
     },
     seo: { description: str(c.seo?.description, 160) },
+    // The look chosen in the template gallery (designs.js): only known template ids and token values survive.
+    design: normalizeDesign(c.design),
   }
 }
 
@@ -193,12 +196,15 @@ export function starterContent(template, business = {}) {
   }, template)
 }
 
-// The same rules publish_website enforces, shown before the owner presses Publish.
+// The same rules publish_website enforces, shown before the owner presses Publish, plus one the editor adds: sample text
+// from a template must be replaced first.
 export function publishProblems(content) {
   const c = normalizeContent(content)
   const problems = []
   if (!c.about.headline && !c.about.description) problems.push('Add a headline or a description in About.')
   if (!c.contact.phone && !c.contact.email && !c.contact.whatsapp) problems.push('Add a phone number, WhatsApp number or email address.')
+  const samples = sampleTextLeft(c)
+  if (samples.length) problems.push(`Replace the sample text in ${samples.join(', ')} with your own before publishing.`)
   return problems
 }
 

@@ -114,6 +114,36 @@ filtered list replace them.
   the "No products yet" empty state, not six zeros; a filter matching nothing shows zeros for "0 of N products" above
   "No products match".
 
+## 6. Stock list rows, header actions and the phone card (2026-12-17)
+
+Owner brief (CareHub interface programme, Phase 4): a professional stock table with SKU, unit, quantity, reorder level,
+cost, price, stock value where it can be derived, status, last updated and actions; a compact toolbar; status in text,
+not colour alone; a compact phone layout. The six figures above and the nine-column limit (pharmacy feedback
+2026-12, item 5) are kept: the new details sit inside the existing columns.
+
+- **Product**: name, then generic name and shelf, then **SKU {barcode}** when the product has one.
+- **Cost Price** (only for those allowed to see costs): cost, markup, then **Value ₦X** = available quantity × cost
+  price, the summary's own rule (`availableQuantity` in `inventoryStats.js`: no expired, held or negative stock), so a
+  row's value and Total Stock Value always agree. Held stock shows no value.
+- **Stock**: quantity; status as a labelled pill (In Stock, Low Stock, Out of Stock, Service), plus **On hold** for
+  quarantined stock; **Reorder at N**; **Updated 17 Dec** (the business day in Lagos of `updated_at`; the year is shown
+  only when it is not this year; the full timestamp is the tooltip).
+- **Expiry**: unchanged wording, now one shared `ExpiryText` used by the table and the phone card.
+- **Header** (`SectionHead`): the everyday actions stay in view (**Upload CSV**, **Export Excel**, **Add product**, and
+  **Clean up N duplicates** when there are any); the occasional ones move under **More** (`ActionMenu`: Download CSV
+  template, Recently deleted, Recently merged, Delete all & re-upload). Each keeps its permission check. The menu is a
+  real menu button: arrow keys, Home / End, Escape back to the button, closes on a click outside.
+- **Row actions** are one shared builder for the table and the card; the buttons name their product for screen readers
+  ("Add stock to Panadol Extra", "Edit Panadol Extra", "Delete Panadol Extra").
+- **Phone** (`InventoryRowCard`, DataTable's `mobileCard`): name, category, SKU and shelf; stock with its status in
+  words; price, wholesale, cost (if allowed), reorder level and expiry; then the same actions. Selection keeps its
+  checkbox.
+- **Width.** The table needs 1238 px (HEAD: 1218 px; +15 px is the header sort control, now a real button that does
+  not wrap). On screens narrower than that it scrolls sideways *inside the table*, with **Actions pinned** to the
+  right edge so Edit and Delete stay in view, as before. On a 1440 / 1366 laptop the CareFind and Expiry columns
+  are reached by that sideways scroll, as they already were at HEAD. Fitting them without the scroll would mean hiding
+  History or Delete behind a menu, which the owner decided against; it is left as it is (CODE_AUDIT.md A133).
+
 ## Security implications
 
 - **No new access.** Cost prices reach the rows only through `product_costs()` ([Cost-Price-Access.md](Cost-Price-Access.md)).
@@ -137,6 +167,8 @@ filtered list replace them.
 | Phone: compact tiles two to a row with the same figures; tablet / laptop keep full-size tiles (the figure size cap uses container units, which jsdom does not parse: measured in Chromium) | `apps/carehub/src/modules/inventory/Inventory.summary.test.jsx` (on a phone) |
 | Catalog reloaded after an Owner edit, a delete, and a refund that returned items; not after a money-only refund | `apps/carehub/src/modules/reports/Reports.transactions.test.jsx` |
 | Running low follows the reorder level | `apps/carehub/src/lib/reorderLevel.test.js` |
+| Row details within nine columns (SKU, Reorder at, Value at cost of sellable units only, Updated on the Lagos day, year only when not this year, On hold); header actions in view and the rest under More; the phone card | `apps/carehub/src/modules/inventory/Inventory.layout.test.jsx` (Phase 4 block) |
+| More menu items (template, recently deleted / merged, delete all) open their dialogs with the same permissions | `Inventory.bulk.test.jsx`, `Inventory.stock.test.jsx`, `Inventory.states.test.jsx` |
 
 ## Manual test plan (phone, tablet, laptop)
 

@@ -31,7 +31,7 @@ export function parseReorderLevel(input) {
   return isWholeLevel(n) ? n : null
 }
 
-const isService = (p) => (p?.cat || p?.category) === 'Services'
+export const isService = (p) => (p?.cat || p?.category) === 'Services'
 
 export function isLowStock(product) {
   if (isService(product)) return false

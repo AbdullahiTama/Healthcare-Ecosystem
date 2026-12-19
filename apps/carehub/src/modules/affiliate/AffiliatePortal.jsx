@@ -99,7 +99,6 @@ function SignedOut() {
           <li>Commissions are recorded only from payments CareHub has verified.</li>
           <li>Approved commissions are paid out to your verified payout account.</li>
         </ul>
-        <p style={{ color: gray500, fontSize: 12 }}>Looking for the territory referral-agent programme? <Link to='/agent/login'>Agent sign in</Link></p>
       </section>
       <Card style={{ padding: 28 }}>
         <div role='tablist' aria-label='Join or sign in' style={{ display: 'flex', gap: 6, marginBottom: 18 }}>

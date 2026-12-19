@@ -2,7 +2,7 @@
 //
 // Every href here resolves to something that actually exists. The verified
 // route inventory for this app is exactly: /, /login, /register,
-// /forgot-password, /apply-agent, /dashboard, /admin, /receipt/:id — plus the
+// /forgot-password, /affiliate, /dashboard, /admin, /receipt/:id (/apply-agent now redirects to /affiliate) — plus the
 // external carefind.app, mailto:support@carehub.ng, and this page's own
 // section anchors.
 //
@@ -17,6 +17,9 @@ export const NAV_LINKS = [
   { label: 'Features', href: '#features' },
   { label: 'Business types', href: '#built-for' },
   { label: 'Pricing', href: '#pricing' },
+  // The affiliate programme (/affiliate) is how CareHub recruits. /apply-agent redirects there; the agent sign-in
+  // (/agent/login) remains only for existing referral agents and is not advertised.
+  { label: 'Affiliates', href: '/affiliate' },
 ]
 
 export const FOOTER_GROUPS = [
@@ -54,7 +57,7 @@ export const FOOTER_GROUPS = [
     title: 'Company',
     links: [
       { label: 'CareFind', href: 'https://carefind.app', external: true },
-      { label: 'Agent programme', href: '/apply-agent' },
+      { label: 'Affiliate programme', href: '/affiliate' },
     ],
   },
   {

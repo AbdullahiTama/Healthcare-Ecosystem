@@ -27,6 +27,7 @@ import { MemoryRouter } from 'react-router-dom'
 import Wallet from './Wallet.jsx'
 import { goToPaystack } from './topupApi'
 import { walletRepository } from './repositories'
+import { byLabel } from '../../test/dom'
 
 let root, host, fetchMock
 const reply = (status, body) => ({ ok: status < 400, status, json: async () => body })
@@ -36,8 +37,10 @@ const click = async (text) => {
   const btn = button(text)
   await act(async () => { btn.click() })
 }
-const type = async (id, value) => {
-  const el = host.querySelector(`#${id}`)
+// `target`: a field's own id (set by the screen), or the field itself, found by its label where the shared field
+// generates the id (CODE_AUDIT A140).
+const type = async (target, value) => {
+  const el = typeof target === 'string' ? host.querySelector(`#${target}`) : target
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
   await act(async () => { setter.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })) })
 }
@@ -186,10 +189,10 @@ describe('Wallet withdraw: a dead OTP is cleared on otp_superseded', () => {
     expect(option).toBeTruthy()
     await act(async () => { option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })) })
 
-    await type('account-number', '0123456789')
+    await type(byLabel(host, 'Account number'), '0123456789')
     await act(async () => { await new Promise((r) => setTimeout(r, 900)) }) // debounced bank resolve
 
-    await type('withdrawal-pin', '1234')
+    await type(byLabel(host, 'Withdrawal PIN'), '1234')
     await click('Email me a 6-digit code')
     await type('otp-withdrawal', '123456')
 

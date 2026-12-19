@@ -37,16 +37,52 @@ async function withProductDetails(client, rows) {
   return rows.map((r) => ({ ...r, products: details.get(r.product_id) || null }))
 }
 
+// The columns of a shop item on a card. `businesses` is the seller shown on each card. Public RLS only exposes active,
+// visible businesses, so a vendor outside that comes back as null — callers must tolerate a product with no seller.
+const LISTING_COLUMNS = 'id,business_id,product_id,status,description,category,ecommerce_price_kobo,active_at,prescription_required,warnings,restrictions,is_restricted, businesses(id,name,business_type,logo_url,city,state,latitude,longitude,lat,lng,show_prices,phone,whatsapp)'
+
+// RLS already enforces Approved vendor + stock>0; this keeps stale rows out (no public product, restricted, sold out).
+const isSellable = (r) => !!r.products && !r.is_restricted && (r.products.stock ?? 0) > 0
+
+// Attach primary ecommerce image per product for catalog thumbnails (Spec A4.3/A5.3): batch fetch first image per
+// ecommerce_product_id. A failed image read leaves the cards without a picture rather than failing the catalogue.
+async function withPrimaryImages(client, rows) {
+  if (rows.length === 0) return rows
+  try {
+    const { data: imgs } = await client
+      .from('ecommerce_product_images')
+      .select('ecommerce_product_id,url,position')
+      .in('ecommerce_product_id', rows.map((r) => r.id))
+      .order('position', { ascending: true })
+    const firstByEcom = new Map()
+    ;(imgs || []).forEach((img) => {
+      if (!firstByEcom.has(img.ecommerce_product_id)) firstByEcom.set(img.ecommerce_product_id, img.url)
+    })
+    return rows.map((r) => ({ ...r, primary_image_url: firstByEcom.get(r.id) || null }))
+  } catch {
+    return rows
+  }
+}
+
+// PostgREST / Postgres codes meaning the function does not exist yet (its migration is not applied).
+const isMissingFunction = (error) => ['PGRST202', '42883'].includes(String(error?.code ?? ''))
+
 // Public Shop repository — reads Active ecommerce_products + their public product details + ordered images.
 // Works signed out: RLS public read (status=Active + approved vendor + in-stock + not restricted).
 export function createShopRepository(client = supabase) {
+  // Whether the business's online store is approved, so it sells on CareFind (is_ecommerce_vendor_approved, callable by
+  // anyone: it says yes or no and nothing else).
+  async function isStoreOpen(businessId) {
+    const { data, error } = await client.rpc('is_ecommerce_vendor_approved', { p_business_id: businessId })
+    if (error) throw error
+    return data === true
+  }
+
   return {
     async getActiveProducts({ segment, query, limit = 50 } = {}) {
       const { data, error } = await client
         .from('ecommerce_products')
-        // `businesses` is the seller shown on each card. Public RLS only exposes active, visible businesses, so a
-        // vendor outside that comes back as null — callers must tolerate a product with no seller.
-        .select('id,business_id,product_id,status,description,category,ecommerce_price_kobo,active_at,prescription_required,warnings,restrictions,is_restricted, businesses(id,name,business_type,logo_url,city,state,latitude,longitude,lat,lng,show_prices,phone,whatsapp)')
+        .select(LISTING_COLUMNS)
         .eq('status', 'Active')
         .eq('is_restricted', false)
         .order('active_at', { ascending: false })
@@ -55,15 +91,7 @@ export function createShopRepository(client = supabase) {
         if (isMissingTable(error)) return []
         throw error
       }
-      let rows = await withProductDetails(client, data || [])
-      // RLS already enforces Approved vendor + stock>0, but keep defensive client filter for stale data
-      rows = rows.filter(r => {
-        const p = r.products
-        if (!p) return false
-        if (r.is_restricted) return false
-        if ((p.stock ?? 0) <= 0) return false
-        return true
-      })
+      let rows = (await withProductDetails(client, data || [])).filter(isSellable)
       // Segment filter — server-accurate by sale_type; retail is default for untagged legacy rows
       if (segment && segment !== 'all') {
         const seg = String(segment).toLowerCase()
@@ -81,24 +109,7 @@ export function createShopRepository(client = supabase) {
           return String(p.name).toLowerCase().includes(q) || String(p.generic_name || '').toLowerCase().includes(q) || String(r.category || '').toLowerCase().includes(q)
         })
       }
-      // Attach primary ecommerce image per product for catalog thumbnails (Spec A4.3/A5.3)
-      // Batch fetch first image per ecommerce_product_id
-      try {
-        if (rows.length > 0) {
-          const ids = rows.map(r => r.id)
-          const { data: imgs } = await client
-            .from('ecommerce_product_images')
-            .select('ecommerce_product_id,url,position')
-            .in('ecommerce_product_id', ids)
-            .order('position', { ascending: true })
-          const firstByEcom = new Map()
-          ;(imgs || []).forEach(img => {
-            if (!firstByEcom.has(img.ecommerce_product_id)) firstByEcom.set(img.ecommerce_product_id, img.url)
-          })
-          rows = rows.map(r => ({ ...r, primary_image_url: firstByEcom.get(r.id) || null }))
-        }
-      } catch {}
-      return rows
+      return withPrimaryImages(client, rows)
     },
 
     async getProductDetail(productId) {
@@ -185,6 +196,61 @@ export function createShopRepository(client = supabase) {
       if (error) throw error
       return withProductDetails(client, data || [])
     },
+
+    // One seller's store on CareFind (/store/:businessId): what a customer can buy from it, exactly as the Shop shows
+    // it. The public read rule already requires a CareFind publication, but a signed-in member of the business also
+    // reads its own unpublished and prescription listings (the tenant policy), so the store keeps to the published,
+    // non-prescription ones itself: the merchant sees the page a customer sees. product_publications is readable
+    // where is_published (product_publications_public_read).
+    async getStoreProducts(businessId, { limit = 120 } = {}) {
+      const { data, error } = await client
+        .from('ecommerce_products')
+        .select(LISTING_COLUMNS)
+        .eq('business_id', businessId)
+        .eq('status', 'Active')
+        .eq('is_restricted', false)
+        .order('active_at', { ascending: false })
+        .limit(limit)
+      if (error) {
+        if (isMissingTable(error)) return []
+        throw error
+      }
+      const listings = (data || []).filter((r) => !r.prescription_required)
+      if (listings.length === 0) return []
+      const { data: pubs, error: pubError } = await client
+        .from('product_publications')
+        .select('ecommerce_product_id')
+        .eq('business_id', businessId)
+        .eq('channel', 'carefind')
+        .eq('is_published', true)
+        .in('ecommerce_product_id', listings.map((r) => r.id))
+      if (pubError) {
+        if (isMissingTable(pubError)) return []
+        throw pubError
+      }
+      const published = new Set((pubs || []).map((p) => p.ecommerce_product_id))
+      const rows = (await withProductDetails(client, listings.filter((r) => published.has(r.id)))).filter(isSellable)
+      return withPrimaryImages(client, rows)
+    },
+
+    // Whether a business sells on CareFind (its online store is approved) and the address of its published website.
+    // The website link is secondary: if it cannot be read (carehub_20270409 not applied, a network error) the store
+    // still opens, without it.
+    async getStoreStatus(businessId) {
+      const approved = await isStoreOpen(businessId)
+      let website = null
+      const { data: link, error: linkError } = await client.rpc('website_public_link', { p_business_id: businessId })
+      if (linkError) {
+        console.warn(isMissingFunction(linkError)
+          ? '[shop] website_public_link is not available yet (carehub_20270409 not applied); the store shows no website link'
+          : '[shop] could not read the store\'s website link', linkError)
+      } else {
+        website = link || null
+      }
+      return { approved, website }
+    },
+
+    isStoreOpen,
 
     async getOrderReturn(orderId) {
       const { data, error } = await client

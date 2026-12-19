@@ -49,4 +49,37 @@ describe('guest repository', () => {
     expect(guestChats()).toHaveLength(GUEST_KEEP)
     expect(guestChats()[0].id).toBe(`g${GUEST_KEEP + 3}`)
   })
+
+  // carehub_20270406
+  it('sends files through a one-time upload link from the API, then replies with them', async () => {
+    window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify([{ token: TOKEN, id: 'g1', subject: 'Hi', created_at: 'x' }]))
+    const fetchImpl = vi.fn((url, init) => {
+      if (url === '/api/support-guest') {
+        const body = JSON.parse(init.body)
+        if (body.action === 'upload') return ok({ path: 'g1/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg', signed_url: 'https://storage.test/upload/sign/x?token=t' })
+        if (body.action === 'file') return ok({ url: 'https://storage.test/sign/x?token=r', name: 'a.jpg', type: 'image/jpeg' })
+        return ok({ status: 'awaiting_support', message_id: 'm9' })
+      }
+      return Promise.resolve({ ok: true, status: 200 })
+    })
+    const repo = createGuestRepository({ fetchImpl })
+    const pic = new File(['jpg'], 'photo.jpg', { type: 'image/jpeg' })
+    await repo.reply('g1', '', [pic])
+    const calls = fetchImpl.mock.calls
+    expect(JSON.parse(calls[0][1].body)).toEqual({ action: 'upload', token: TOKEN, type: 'image/jpeg' })
+    expect(calls[1][0]).toBe('https://storage.test/upload/sign/x?token=t')
+    expect(calls[1][1]).toMatchObject({ method: 'PUT', body: pic, headers: { 'Content-Type': 'image/jpeg', 'x-upsert': 'false' } })
+    expect(JSON.parse(calls[2][1].body)).toEqual({ action: 'reply', token: TOKEN, message: '', files: [{ path: 'g1/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg', name: 'photo.jpg' }] })
+
+    expect(await repo.fileUrl('g1', { id: 'f1' })).toBe('https://storage.test/sign/x?token=r')
+    expect(JSON.parse(calls[3][1].body)).toEqual({ action: 'file', token: TOKEN, id: 'f1' })
+  })
+
+  it('a failed upload is reported and nothing is sent', async () => {
+    window.localStorage.setItem(GUEST_STORE_KEY, JSON.stringify([{ token: TOKEN, id: 'g1', subject: 'Hi', created_at: 'x' }]))
+    const fetchImpl = vi.fn((url) => (url === '/api/support-guest' ? ok({ path: 'g1/p.pdf', signed_url: 'https://storage.test/u' }) : Promise.resolve({ ok: false, status: 413 })))
+    const repo = createGuestRepository({ fetchImpl })
+    await expect(repo.reply('g1', 'x', [new File(['%PDF'], 'big.pdf', { type: 'application/pdf' })])).rejects.toMatchObject({ status: 413 })
+    expect(fetchImpl).toHaveBeenCalledTimes(2)   // the slot and the upload; no reply
+  })
 })

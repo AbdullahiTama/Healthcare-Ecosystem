@@ -1,7 +1,7 @@
 # Pharmacy Clinical Care
 
 Status: phase **A1 released 2026-12-11**; phase **A2 released 2026-12-12**; phase **A3 released 2026-12-13**
-(§10). A2 (§9: migration
+(§10); the linking gaps of A3 and A4.2 closed 2026-12-18, app only (§14). A2 (§9: migration
 `carehub_20270309_pharmacy_vitals_follow_ups` applied with the owner's go-ahead as version 20261212074012, probed live
 and rolled back, then the app pushed). A1's database part,
 `supabase/migrations/carehub_20270307_pharmacy_clinical_care.sql`, was applied with the owner's go-ahead (version
@@ -544,8 +544,8 @@ refused, never overwritten), a reason, and is kept in the programme history with
   cannot be reopened.
 
 **Follow-ups (item 6).** Scheduling a follow-up offers the patient's active programmes; the follow-up shows "part of
-the programme …", and the next follow-up scheduled with an outcome stays in it. *(The programme page does not yet list
-its follow-ups; the patient record shows both.)*
+the programme …", and the next follow-up scheduled with an outcome stays in it. The programme page lists its
+follow-ups (added 2026-12-18, §14).
 
 **Patient record.** A Treatments and procedures card: the patient's programmes, active first, each opened in place with
 the full programme page; start one for the patient without searching.
@@ -851,9 +851,9 @@ the plan, change the status, record a review (readings, control, adherence, symp
 interventions with linked medication records, referral, outcome, next review defaulting to the interval), add a note.
 Every section of Clinical Care is now built, so the "planned section" placeholder was removed.
 
-**Not in this step (from the plan above).** The condition page does not yet list the medicines whose indication is the
-condition, or its follow-ups and programmes; they are on the same patient's record and the Medications tab. The tab's
-starting list is the reviews due rather than every patient with a condition.
+**Not in this step (from the plan above).** The condition page did not list the medicines whose indication is the
+condition, or its follow-ups and programmes; added 2026-12-18 (§14). The tab's starting list is the reviews due rather
+than every patient with a condition.
 
 **Files**
 
@@ -1223,3 +1223,98 @@ The probe added staff and roles with triggers off inside the transaction, becaus
 
 Re-create the previous policies (membership) and re-apply the function bodies from carehub_20270307 to 20270313. The
 app works with either: it reads what the database returns.
+
+## 14. Linking: a programme's follow-ups, a condition's medicines, follow-ups and programmes (CODE_AUDIT A141)
+
+Status: **built 2026-12-18, app only, no migration.** It closes the two gaps recorded in §10 and §11. It needs no
+database change: it reads only tables and columns the screens already read.
+
+### What was missing
+
+- **Programme page (§10).** Follow-ups carry `programme_id`, and a follow-up showed which programme it belonged to.
+  The programme's own page did not list them, so the pharmacist had to go to the patient record.
+- **Condition page (§11).** The plan called for the medicines whose indication is the condition, its follow-ups and
+  its treatment programmes. A4.2 shipped without them.
+
+### What it does
+
+**Programme page.** A **Follow-ups** section sits after the sessions: the patient's follow-ups whose `programme_id` is
+this programme, overdue first, then upcoming, then closed newest first (`services/followUps.js` `orderFollowUps`).
+Each has the same actions as everywhere else: record the outcome, reschedule, cancel, schedule the next. While the
+programme is active, **Schedule a follow-up** opens the usual form already linked to the programme, with its condition
+and its name as the reason, both editable (`ScheduleFollowUpModal` `preset`). The section is
+`components/ProgrammeFollowUps.jsx`. The Treatments tab and the patient record both render it inside `ProgrammeView`
+(its `children`). On the patient record, saving a follow-up there reloads the Follow-ups card and the chronic care
+links (`refreshKey` and `linksKey`).
+
+**Condition page.** A condition's details list, after its reviews:
+- **Medicines**: current first, then stopped, with what each is for, and a link to the patient's Medications.
+- **Follow-ups**: open first, with their status, when they are due, the reason, and the outcome.
+- **Treatment programmes**: status, sessions done, the next session, and **Open**, which goes to the programme page.
+
+**How records are found** (`services/chronic.js` `linkedRecords`). Medicines, follow-ups and programmes name their
+condition in free text: a medicine's indication, a follow-up's condition or reason, a programme's condition or name.
+They have no condition id. So they are matched by the words a pharmacist writes for the condition (`CONDITION_TERMS`:
+for hypertension "hypertension", "high blood pressure", "HTN", "BP" and the like; a named other condition by its name).
+Matching is on whole words, ignoring case and punctuation: "DM" matches "DM type 2", never "admitted". The detail of a
+named condition ("Type 2") is not a term, because it would match unrelated records. Hard links count as well: the
+medicines named in the medication records linked to the condition's reviews, and the follow-ups and medicines that
+belong to a programme found for it. The page says how the records were found, so a record written without the
+condition's name is expected to be missing. Adding a `condition_id` to these records would make the link exact; that
+needs a migration and a choice in each form, and was not part of this change.
+
+### States
+
+Loading, error with **Try again**, and empty ("None has Hypertension as its indication."). A failure to load the
+linked records leaves the condition usable: plan, reviews and actions still work. A failure to load the programme's
+follow-ups leaves the programme usable the same way.
+
+### Security
+
+Nothing new is read. The programme page reads the patient's follow-ups (`pharmacy_follow_ups`), and the condition page
+reads the patient's medicines, follow-ups and programmes, all through the existing repositories. These are the same
+reads the patient record and the Medications, Follow-ups and Treatments tabs already make. They are under the same row
+policies: `pharmacy_clinical_access` (§13), so only the owner and roles with Clinical Care see them. Saves go through
+the existing follow-up functions.
+
+### Files
+
+| Area | Files |
+|---|---|
+| New | `components/ProgrammeFollowUps.jsx` |
+| Changed | `Treatments.jsx`, `Chronic.jsx`, `PatientRecords.jsx`, `components/TreatmentParts.jsx` (`ProgrammeView` `children`), `components/PatientClinicalCards.jsx`, `components/PatientChronic.jsx`, `components/FollowUpForms.jsx` (`preset`), `components/FollowUpItem.jsx` |
+| Services | `services/chronic.js` (`CONDITION_TERMS`, `conditionTerms`, `mentionsCondition`, `linkedRecords`), `services/followUps.js` (`orderFollowUps`) |
+
+### Tests
+
+- `chronic.test.js` (+3) covers:
+  - terms for every condition, including a named other condition;
+  - whole-word matching, including "DM" against "admitted", "bphx" and "gouty";
+  - the linked lists in their screens' order, found by indication, by a review's medication record and through a
+    programme.
+- `followUps.test.js` (+1) covers `orderFollowUps`.
+- `ClinicalCare.test.jsx` (+5) covers:
+  - the programme page lists only its own follow-ups, open first, and schedules one already linked;
+  - the programme page's follow-ups fail to load and come back on retry;
+  - on the patient record, a follow-up scheduled from a programme appears in the Follow-ups card;
+  - the condition page lists only its own medicines, follow-ups and programmes, and opens a programme;
+  - the condition page's linked records fail to load, the condition stays usable, and retry works.
+
+Mutation check: five mutants, each caught. They were: no programme filter; medicines not matched by indication; the
+record not told about a save; the preset dropped; substring instead of whole-word matching.
+
+CareHub after the change: 0 lint errors, with the same 418 warnings as `main`. The full suite passes: 527 files,
+5,570 tests. The build succeeds.
+
+### Manual test plan (QA test pharmacy)
+
+1. Start a programme for a patient with condition "Hypertension". On its page, Follow-ups (0). Schedule a follow-up:
+   the reason is the programme's name and the programme is chosen. Save. It appears under Follow-ups.
+2. On the patient record, open the same programme and schedule another. The Follow-ups card below shows it without a
+   reload.
+3. Add a medicine with indication "High blood pressure", and another for "Diabetes". Record hypertension as a chronic
+   condition and open its details. Amlodipine is listed and Metformin is not. The follow-ups and the programme are
+   listed. **Open** goes to the programme page.
+4. Record a review linking a medication record of a medicine with no indication. That medicine now appears under the
+   condition's medicines.
+

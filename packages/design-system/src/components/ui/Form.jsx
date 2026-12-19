@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { theme } from '../../theme'
 
 // Unified form primitives (Stage 3 / 3.2). Validation is on blur/submit, never
@@ -40,6 +41,17 @@ const fieldBase = {
   transition: `border-color ${theme.motion.fast} ${theme.motion.easeOut}, box-shadow ${theme.motion.fast} ${theme.motion.easeOut}`,
 }
 
+// A field's id: the caller's `id` when given, otherwise one unique to this field. The label only makes it readable
+// ("status-r3"): two fields with the same label on one screen (a list's Status filter and a dialog's Status field)
+// once shared an id, so the dialog's label pointed at the filter behind it (CODE_AUDIT A140). React's useId keeps it
+// unique and the same on server and client; its colons are dropped so the id also works in a CSS selector.
+export function useFieldId(id, label) {
+  const unique = useId().replace(/:/g, '')
+  if (id) return id
+  const readable = typeof label === 'string' ? label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') : ''
+  return `${readable || 'field'}-${unique}`
+}
+
 // `aria-describedby` is MERGED, never replaced. The primitive owns the ids for its own error and
 // helper text, but a caller frequently points at something else too (a live countdown, an
 // instruction, a second field). Replacing the attribute silently dropped every caller's reference.
@@ -55,7 +67,7 @@ function describedBy(id, error, helperText, provided) {
 // `fill` lets a caller swap the field background (CareHub's auth screens sit
 // cream fields inside a white card); defaults to white, gray50 when readOnly.
 export function Input({ label, value, onChange, onBlur, type = 'text', placeholder = '', required, style = {}, readOnly, min, error, id, fill, helperText, ...rest }) {
-  const inputId = id || label?.toLowerCase().replace(/\s+/g, '-')
+  const inputId = useFieldId(id, label)
   const { 'aria-describedby': describedbyProp, ...inputRest } = rest
   return (
     <div style={style}>
@@ -73,7 +85,7 @@ export function Input({ label, value, onChange, onBlur, type = 'text', placehold
 // `options` accepts a flat string array or `{ value, label }` objects; an
 // empty-value placeholder option is always first.
 export function Select({ label, value, onChange, options = [], required, style = {}, error, id, placeholder = 'Select...', fill, helperText, ...rest }) {
-  const selectId = id || label?.toLowerCase().replace(/\s+/g, '-')
+  const selectId = useFieldId(id, label)
   return (
     <div style={style}>
       {label && <Label htmlFor={selectId} required={required}>{label}</Label>}
@@ -91,7 +103,7 @@ export function Select({ label, value, onChange, options = [], required, style =
 
 // ── TEXTAREA ──────────────────────────────────────────────────────────────────
 export function Textarea({ label, value, onChange, rows = 3, placeholder = '', id, error, required, helperText, ...rest }) {
-  const areaId = id || label?.toLowerCase().replace(/\s+/g, '-')
+  const areaId = useFieldId(id, label)
   return (
     <div>
       {label && <Label htmlFor={areaId} required={required}>{label}</Label>}

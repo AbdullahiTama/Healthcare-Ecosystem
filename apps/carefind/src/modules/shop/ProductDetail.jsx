@@ -8,6 +8,7 @@ import { createShopRepository } from './shopRepository'
 import { useCart } from './CartProvider'
 import { useWishlist } from './WishlistProvider'
 import { pushRecent } from './recentlyViewed'
+import { storePath } from './storePath.js'
 import { shopPriceKobo, whatsappLink, telLink } from '../utils/marketplace.js'
 import { sellerContact, sellerPhone } from '../utils/sellerLookup.js'
 import { reviewsRepository } from './reviewsRepository'
@@ -260,6 +261,12 @@ export default function ProductDetail() {
         {p.sale_type && <Pill label={p.sale_type} type="gray" style={{ marginBottom: 8 }} />}
         <div style={{ fontSize: 13, color: theme.textMid, lineHeight: 1.6, whiteSpace: 'pre-wrap', marginBottom: 12 }}>{product.description || p.description || 'No description available.'}</div>
         {product.category && <div style={{ fontSize: 12, color: theme.textLight, marginBottom: 4 }}><b>Category:</b> {product.category}</div>}
+        {product.business_id && (
+          <div style={{ fontSize: 12, color: theme.textLight, marginBottom: 4 }}>
+            <b>Sold by:</b> {product.businesses?.name || 'an approved seller'} ·{' '}
+            <Link to={storePath(product.business_id)} style={{ color: theme.tealDeep, fontWeight: 700 }}>Visit store</Link>
+          </div>
+        )}
         {product.prescription_required && <div style={{ fontSize: 12, color: theme.warning, fontWeight: 700, marginBottom: 6 }}>⚠️ Prescription required</div>}
         {product.warnings && <div style={{ fontSize: 12, color: theme.textMid, marginBottom: 6, borderLeft: `3px solid ${theme.warning}`, paddingLeft: 8 }}><b>Warnings:</b> {product.warnings}</div>}
         {product.restrictions && <div style={{ fontSize: 12, color: theme.danger, marginBottom: 6 }}><b>Restrictions:</b> {product.restrictions}</div>}

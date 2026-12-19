@@ -1,11 +1,12 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react-dom/test-utils'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
-// The Online Store page on the live publication model: Activate / Pause set the listing's lifecycle, and each channel
-// switch is one set_product_publication call (carehub_20270332, carehub_20270334). After every change the page reads the
-// listing back, so what it shows is what the database holds.
+// The Online Store's Products section on the live publication model: Activate / Pause set the listing's lifecycle, and
+// each channel switch (the product drawer's Channels tab) is one set_product_publication call (carehub_20270332,
+// carehub_20270334). After every change the drawer reads the listing back, so what it shows is what the database holds.
 
 const repo = vi.hoisted(() => ({
   getListings: vi.fn(),
@@ -23,11 +24,13 @@ vi.mock('../repositories', async () => {
   const actual = await vi.importActual('../repositories')
   return { mergeInventoryStatus: actual.mergeInventoryStatus, createEcommerceRepository: () => repo }
 })
-vi.mock('../shopVendorRepository', () => ({ createShopVendorRepository: () => ({ listOrders: vi.fn().mockResolvedValue([]) }) }))
-vi.mock('../../../services/supabase', () => ({ sbFetch: vi.fn(), sbUpload: vi.fn() }))
+vi.mock('../shopVendorRepository', () => ({ createShopVendorRepository: () => ({ listOrdersPage: vi.fn().mockResolvedValue({ rows: [], total: 0 }), listOrdersForPeriod: vi.fn().mockResolvedValue([]) }) }))
+vi.mock('../repositories/commercePayments', () => ({ createCommercePaymentsRepository: () => ({}) }))
+vi.mock('../../wallet/repositories', () => ({ createWalletRepository: () => ({}) }))
+vi.mock('../../website/repositories/websiteRepository', () => ({ createWebsiteRepository: () => ({ getWebsite: vi.fn().mockResolvedValue(null) }) }))
+vi.mock('../../../services/supabase', () => ({ sbFetch: vi.fn(), sbUpload: vi.fn(), sbFetchWithCount: vi.fn() }))
 vi.mock('../../../lib/authClient', () => ({ authClient: { auth: { getSession: vi.fn() } } }))
 vi.mock('../VendorTrackingPanel', () => ({ default: () => null }))
-vi.mock('react-router-dom', () => ({ useParams: () => ({}), useNavigate: () => vi.fn() }))
 
 import Ecommerce from '../Ecommerce'
 
@@ -42,13 +45,23 @@ describe('Online Store: publishing a product', () => {
   const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)) })
   const render = async (props = {}) => {
     await act(async () => {
-      root.render(<Ecommerce brand={{ id: 'b1', business_type: 'pharmacy' }} role="Owner" products={[PRODUCT]} catalog={{ status: 'ready', reload: vi.fn() }} {...props} />)
+      root.render(
+        <MemoryRouter initialEntries={['/dashboard/ecommerce?section=products']}>
+          <Ecommerce brand={{ id: 'b1', business_type: 'pharmacy' }} role="Owner" products={[PRODUCT]} catalog={{ status: 'ready', reload: vi.fn() }} {...props} />
+        </MemoryRouter>,
+      )
     })
     await flush(); await flush()
   }
   const button = (text, scope = host) => [...scope.querySelectorAll('button')].find((b) => b.textContent.trim() === text)
   const sw = (label) => [...host.querySelectorAll('[role="switch"]')].find((b) => b.textContent.includes(label))
-  const open = async () => { await act(async () => { button('Setup').click() }); await flush() }
+  // the product drawer, on its Channels tab
+  const open = async () => {
+    await act(async () => { host.querySelector('button[aria-label="Manage Panadol Extra"]').click() })
+    await flush()
+    await act(async () => { document.getElementById('product-tab-channels').click() })
+    await flush()
+  }
 
   beforeEach(() => {
     Object.values(repo).forEach((f) => f.mockReset())
@@ -104,7 +117,8 @@ describe('Online Store: publishing a product', () => {
   it('a role without "Add products" sees no product publishing', async () => {
     repo.getListings.mockResolvedValue([listing('Active', { carefind: true })])
     await render({ role: 'Sales Rep', perms: { canAddProducts: false, canManageCommerceOrders: true } })
-    expect(button('Setup')).toBeUndefined()
+    expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).not.toContain('Products')
+    expect(host.querySelector('button[aria-label="Manage Panadol Extra"]')).toBeNull()
     expect(host.querySelector('button[aria-label="Pause Panadol Extra"]')).toBeNull()
   })
 

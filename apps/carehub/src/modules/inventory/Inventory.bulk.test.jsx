@@ -38,6 +38,9 @@ const text = () => document.body.textContent
 const btn = (pred) => [...document.querySelectorAll('button')].find(pred)
 const byText = (t) => btn((b) => b.textContent.trim() === t)
 const click = async (el) => { await act(async () => { el.click() }); await flush() }
+// The occasional actions (template, recently deleted / merged, delete all) are under "More".
+const openMore = () => click(btn((b) => b.getAttribute('aria-label') === 'More inventory actions'))
+const menuItem = (label) => [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent.includes(label))
 const type = async (el, value) => {
   const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype
   Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value)
@@ -95,6 +98,8 @@ describe('Inventory: mark and edit', () => {
   it('no bulk actions for a role that can neither edit nor delete', async () => {
     await render({ perms: {}, role: 'Cashier' })
     expect(document.querySelector('input[aria-label="Select Amoxil 500mg"]')).toBeNull()
+    await openMore()
+    expect(menuItem('Delete all')).toBeUndefined()
     expect(text()).not.toContain('Delete all')
   })
 })
@@ -122,7 +127,8 @@ describe('Inventory: delete all & re-upload', () => {
   it('owner only: backup step, typed confirmation, then delete everything and go to upload', async () => {
     h.deleteProducts.mockResolvedValue({ deletion_id: 'd9', deleted: 3, not_found: 0, kept: [] })
     await render()
-    await click(btn((b) => b.textContent.includes('Delete all & re-upload')))
+    await openMore()
+    await click(menuItem('Delete all & re-upload'))
     const go = () => btn((b) => b.textContent.trim() === 'Delete all products' && b.closest('[role="dialog"]'))
     expect(go().disabled).toBe(true)
     await click(byText('Download Excel copy'))
@@ -140,7 +146,10 @@ describe('Inventory: delete all & re-upload', () => {
 
   it('a manager who may delete can delete selected products but not everything', async () => {
     await render({ role: 'Manager', perms: { canDelete: true } })
+    await openMore()
+    expect(menuItem('Recently deleted')).toBeTruthy()
     expect(text()).not.toContain('Delete all & re-upload')
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
     await tick('Vitamin C')
     expect(byText('Delete selected')).toBeTruthy()
   })
@@ -173,7 +182,8 @@ describe('Inventory: single delete and Recently deleted', () => {
     h.getDeletions.mockResolvedValue([{ deletion_id: 'd1', deleted_at: '2026-11-10T09:00:00Z', by: 'Ada', all: true, count: 120, restored: 0, names: ['A', 'B', 'C'] }])
     h.restoreDeleted.mockResolvedValue({ restored: 118, skipped_name_taken: 2, skipped_already_back: 0 })
     await render()
-    await click(btn((b) => b.textContent.includes('Recently deleted')))
+    await openMore()
+    await click(menuItem('Recently deleted'))
     expect(dialog().textContent).toContain('All products cleared')
     await click(btn((b) => b.getAttribute('aria-label') === 'Restore 120 deleted products'))
     expect(h.restoreDeleted).toHaveBeenCalledWith('B1', 'd1')
@@ -186,7 +196,8 @@ describe('Inventory: restore at the plan limit', () => {
     h.getDeletions.mockResolvedValue([{ deletion_id: 'd1', deleted_at: '2026-11-10T09:00:00Z', by: 'Ada', all: false, count: 5, restored: 0, names: ['A'] }])
     h.restoreDeleted.mockResolvedValue({ restored: 3, skipped_name_taken: 0, skipped_already_back: 0, skipped_plan_limit: 2 })
     await render()
-    await click(btn((b) => b.textContent.includes('Recently deleted')))
+    await openMore()
+    await click(menuItem('Recently deleted'))
     await click(btn((b) => b.getAttribute('aria-label') === 'Restore 5 deleted products'))
     expect(text()).toContain("3 products restored; 2 not restored because your plan's product limit is reached.")
   })

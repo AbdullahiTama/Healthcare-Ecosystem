@@ -11,6 +11,7 @@ import {
 import { createAttendanceRepository } from '../repositories/attendanceRepository'
 import { addDays, formatTime, todayIn } from '../../hr/services/hrService'
 import Attendance from '../Attendance'
+import { theme } from '../../../styles/theme'
 
 describe('workplace time', () => {
   it('turns a wall-clock time at the workplace into the instant stored', () => {
@@ -138,7 +139,7 @@ const fakeHr = () => ({
   reports: { attendance: vi.fn().mockResolvedValue([]), audit: vi.fn().mockResolvedValue([]) },
 })
 const renderPage = (props, path = '/dashboard/attendance') => mount(
-  <MemoryRouter initialEntries={[path]}><Attendance brand={BRAND} role='Staff' perms={{}} showToast={vi.fn()} hr={fakeHr()} {...props} /></MemoryRouter>,
+  <MemoryRouter initialEntries={[path]}><Attendance brand={BRAND} role='Staff' perms={{}} showToast={vi.fn()} hr={fakeHr()} staffRepo={{ getAll: vi.fn().mockResolvedValue([]) }} {...props} /></MemoryRouter>,
 )
 
 describe('Attendance page', () => {
@@ -158,6 +159,13 @@ describe('Attendance page', () => {
     expect(repo.days).toHaveBeenCalledWith('b1', TODAY, TODAY, null)
     expect(hasText(host, 'No clock-out')).toBe(true)
     expect(allByRole(host, 'tab').map((t) => t.textContent)).toEqual(['Today', 'Timesheets', 'Needs attention', 'Corrections', 'Reports', 'Setup'])
+    await unmount()
+  })
+
+  it('pads its cards like every other module, so nothing touches the card edge', async () => {
+    const { host, unmount } = await renderPage({ repo: fakeAtt(), perms: { canManageAttendance: true } })
+    const heading = await waitFor(() => byRole(host, 'heading', /^Today,/))
+    expect(heading.closest('[style*="border-radius"]').style.padding).toBe(`${theme.layout.panelPadding.default}px`)
     await unmount()
   })
 

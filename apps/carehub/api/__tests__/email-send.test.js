@@ -103,4 +103,29 @@ describe('POST /api/email/send', () => {
     expect(res.body).toEqual({ ok: true, outboxId: 'row-1' })
     expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ templateKey: 'business_approved', toEmail: 'owner@example.com' }))
   })
+
+  it('fills the subject from the CareHub subjects when the caller sends none', async () => {
+    const res = await post({ templateKey: 'agent_rejected', toEmail: 'a@b.com', payload: { agentName: 'A' } })
+    expect(res.statusCode).toBe(202)
+    expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ subject: 'CareHub: referral agent application update' }))
+  })
+
+  it('sends the affiliate invitation at most once per address', async () => {
+    const ok = await post({ templateKey: 'agent_affiliate_invite', toEmail: 'Kemi@Example.com', payload: { agentName: 'Kemi' } })
+    expect(ok.statusCode).toBe(202)
+    expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({
+      templateKey: 'agent_affiliate_invite',
+      idempotencyKey: 'agent_affiliate_invite:kemi@example.com',
+      subject: 'CareHub: join the CareHub affiliate programme',
+    }))
+    enqueue.mockResolvedValueOnce({ id: 'row-1', deduplicated: true })
+    const again = await post({ templateKey: 'agent_affiliate_invite', toEmail: 'kemi@example.com', payload: { agentName: 'Kemi' } })
+    expect(again.body).toEqual({ ok: true, outboxId: 'row-1', deduplicated: true })
+  })
+
+  it('requires agentName for the affiliate invitation and keeps other events keyless', async () => {
+    expect((await post({ templateKey: 'agent_affiliate_invite', toEmail: 'a@b.com', payload: {} })).statusCode).toBe(400)
+    await post({ templateKey: 'agent_rejected', toEmail: 'a@b.com', payload: { agentName: 'A' } })
+    expect(enqueue.mock.calls.at(-1)[0].idempotencyKey).toBeUndefined()
+  })
 })

@@ -110,3 +110,54 @@ Wi-Fi off (the offline banner appears): the till shrinks to fit, with search
 still at the top. Type straight away after the till opens and after **New sale**.
 On a phone: scroll down to the cart and **Charge**: the search row stays pinned at
 the top, right of the menu button. Open Held, then tap **Sell**.
+
+## Layout refresh (2026-12-17): one toolbar, clearer cards, a narrower cart
+
+Owner brief (CareHub interface programme, Phase 3): products about 65–70% of the
+width and the cart 30–35%; one compact toolbar with the less-used filters in a
+popover, so products start higher; product cards with picture or fallback, name,
+price, SKU, stock and status; a compact cart that scrolls on its own; on a phone,
+the total always visible. No capability removed.
+
+**Order of the till's head** (`POS.jsx`): Sell / Held / Recent / Credit tabs, then
+the search row described above (unchanged, still pinned), then **one row**:
+
+* category chips (`role="group"` "Category", `aria-pressed`), one scrolling line;
+* **Sort products** select;
+* **Filters** button (`aria-expanded`, `aria-controls="pos-more-filters"`) with a
+  count of the filters on ("2 on" for screen readers). It opens a popover
+  (`role="group"` "More filters") holding **Stock level** and **Expiry** (labelled
+  selects) and **Clear filters**. It closes on a click outside and on Escape, and
+  Escape returns focus to the button;
+* **Out of Stock (N)**, as before.
+
+**Product cards**: the product picture (`image_url`, http(s) only, lazy,
+`referrerPolicy="no-referrer"`) in a 40 px tile, falling back to the category
+icon when there is none or it fails to load; stock in words as well as colour
+("Service", "2 left · Low", "40 in stock"), kept on one line (the row wraps and
+the badge drops below the tile rather than breaking mid-phrase); the name in
+normal case on up to two lines; "SKU {barcode}" when the product has one; prices
+and, for those allowed to see it, cost and markup as before. The whole card still
+adds the product; the **Add** button stays the keyboard and screen-reader control.
+
+**Cart**: `32%` of the till, at least 300 px and at most 420 px (HEAD: a fixed
+340 px). At the 300 px floor (a 1024 px laptop) the header wraps: "Current Sale"
+on the first line, the customer field and **New customer** button full width on
+the second, so nothing runs off the edge. The cart list scrolls on its own; the
+totals and payment block stay at its foot. *Follow-up the same day (A138):* the
+payment block did not shrink, so at 100% zoom on a laptop it hid the cart list;
+the list now keeps a minimum height and the payment details scroll beneath it, with
+Total, Hold and Charge pinned — see
+[POS-Cart-Layout-and-Recipient-Details.md](POS-Cart-Layout-and-Recipient-Details.md).
+
+**Phone**: a sticky bar at the foot of the till (`data-testid="pos-mobile-total"`)
+shows "{n} item(s) in this sale", the total, and **Review and pay**, which scrolls
+to the cart and moves focus to its "Current Sale" heading.
+
+Measured in a browser (1366 × 768, 210 px sidebar): products 70%, cart 30%; no
+horizontal page overflow at 1440, 1366, 1024, 768 or 390 px.
+
+Tests: `src/modules/pos/POS.layout.test.jsx` (6): the toolbar order; the filters
+popover (apply, count, Escape back to its button); a click outside closes it;
+cards (stock in words, SKU, picture with icon fallback); the cart's share of the
+width; the phone's sticky total bar. The existing POS suites pass unchanged.

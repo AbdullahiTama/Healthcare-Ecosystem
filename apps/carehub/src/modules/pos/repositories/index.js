@@ -5,6 +5,7 @@ import { businessPeriod } from '../../../lib/businessDay'
 import { newUuid } from '../../../lib/uuid'
 import { withoutLineCosts } from '../saleLines'
 import { createLedgerReader, groupPaymentLines } from '../../../lib/paymentLedger'
+import { isMissingRecipientColumns, withoutRecipientColumns } from '../recipientDetails'
 
 // The held sale being saved is no longer on hold: it was charged (on this or
 // another till) since it was opened, so there is nothing left to save onto.
@@ -230,6 +231,15 @@ export function createSaleRepository({
       return Array.isArray(rows) ? rows[0] : rows
     },
 
+    // The recipient signature recorded with one sale (a PNG data URL), or '' when it has none. Kept out of the sales
+    // row (carehub_20270408), so it is read only when one transaction is opened, printed or shared; the row policy
+    // limits it to members of the business. saleId is the row id (sales.id), not the receipt number.
+    async getRecipientSignature(businessId, saleId) {
+      if (!businessId || !saleId) return ''
+      const rows = await request(`sale_recipient_signatures?business_id=eq.${businessId}&sale_id=eq.${saleId}&select=signature`)
+      return (Array.isArray(rows) ? rows[0]?.signature : rows?.signature) || ''
+    },
+
     // Records a sale, choosing its own destination. Returns { queued } so the
     // page can tell the cashier what happened without knowing how it decided:
     //   queued: false            — written to the database
@@ -363,6 +373,10 @@ export function createSaleRepository({
     // mount and from the manual Sync button. Returns { synced, rejected }:
     //   synced    — how many reached the database
     //   rejected  — [{ txn_no, error }] for sales the SERVER refused (4xx).
+    //   withoutRecipient — [txn_no] of sales recorded WITHOUT the recipient details they were rung up with, because
+    //               the database update that stores those (carehub_20270408) is not applied yet. The sale itself —
+    //               money, stock, the customer's credit — matters more than who collected it, and would otherwise be
+    //               refused on every sync; the cashier is told which sales lost their recipient details.
     // A server-refused sale would fail every retry, but it is never dropped —
     // it stays in the queue and is reported so the cashier can resolve it
     // (re-record at the authorized price, or grant the permission).
@@ -393,18 +407,30 @@ export function createSaleRepository({
   }
 
   async function replayQueue(businessId) {
-    if (!isOnline()) return { synced: 0, rejected: [] }
+    if (!isOnline()) return { synced: 0, rejected: [], withoutRecipient: [] }
     const queue = offline.all()
-    if (!queue.length) return { synced: 0, rejected: [] }
+    if (!queue.length) return { synced: 0, rejected: [], withoutRecipient: [] }
 
     const syncedIds = new Set()
     const rejected = []
+    const withoutRecipient = []
+    const post = (row) => request('sales', { method: 'POST', body: JSON.stringify(row) })
     for (const sale of queue) {
       try {
         // A sale is posted under the location it was rung up at (queued sales carry it): the owner may have
         // switched location since. Only a sale queued by an older version without one takes the current location.
         const { _offline_id, ...data } = sale
-        await request('sales', { method: 'POST', body: JSON.stringify({ ...data, business_id: data.business_id || businessId }) })
+        const row = { ...data, business_id: data.business_id || businessId }
+        try {
+          await post(row)
+        } catch (e) {
+          // Rung up offline with recipient details before the database could store them: recorded without them.
+          const plain = isMissingRecipientColumns(e) ? withoutRecipientColumns(row) : null
+          if (!plain) throw e
+          await post(plain)
+          withoutRecipient.push(sale.txn_no)
+          console.warn('[pos] queued sale recorded without its recipient details (carehub_20270408 not applied)', { txn_no: sale.txn_no })
+        }
         syncedIds.add(queueKey(sale))
       } catch (e) {
         // Its first attempt landed after all (create gave it its id before
@@ -423,7 +449,7 @@ export function createSaleRepository({
     // the till keeps selling during a sync, and a sale parked meanwhile must
     // not be overwritten by the snapshot taken before it existed.
     if (syncedIds.size > 0) offline.replace(offline.all().filter((s) => !syncedIds.has(queueKey(s))))
-    return { synced: syncedIds.size, rejected }
+    return { synced: syncedIds.size, rejected, withoutRecipient }
   }
 }
 

@@ -2,6 +2,8 @@
 // formal records. Each tab is offered only to the permissions that can use it, and each action is checked again by
 // the database function behind it (hr_change_assignment, hr_link_staff, hr_offboard_employee, hr_rehire_employee).
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { theme } from '../../../styles/theme'
 import { DataTable, GhostBtn, Inp, Modal, Pill, RedBtn, Sel, TealBtn, Textarea } from '../../../components/ui'
 import { createLocationsRepository } from '../../locations/repositories'
 import { locationName } from '../../master-catalog/catalogueRules'
@@ -54,7 +56,7 @@ export default function EmployeeDetail({ employee: e, directory: d, brand, caps,
     if (p) throw new Error('Add a note about the exit')
     const r = await repo.employees.offboard(e.id, f.exit_date, f.exit_reason, f.note.trim())
     done(r?.applied ? 'Exit recorded' : `Exit recorded for ${formatDate(f.exit_date)}`)
-    if (r?.login_active) showToast('Their CareHub login is still active. Deactivate it from the Staff page if they should no longer sign in.', { type: 'warning', duration: 8000 })
+    if (r?.login_active) showToast('Their CareHub login is still active. Deactivate it on the Staff page (there is a link in this record) if they should no longer sign in.', { type: 'warning', duration: 8000 })
   }
   async function rehire() {
     const f = dialog.form
@@ -100,6 +102,7 @@ export default function EmployeeDetail({ employee: e, directory: d, brand, caps,
                 ['Preferred name', e.preferred_name], ['Work email', e.work_email], ['Work phone', e.work_phone],
                 ['CareHub login', e.staff_id ? (login ? `${login.full_name || login.email}${login.status && login.status !== 'active' ? ` (${login.status})` : ''}` : 'Linked') : 'None'],
               ]} />
+              <LoginNotes employee={e} login={login} owner={caps.owner} />
             </Section>
           </>
         )}
@@ -269,4 +272,30 @@ function JobHistory({ employee: e, directory: d, repo, caps, showToast, onChange
       </FormDialog>
     </Section>
   )
+}
+
+// Where the employee record and the CareHub login disagree, say so and point to the one place that changes the login:
+// the Staff page, which keeps its own confirmation (DEACTIVATE typed) and permission checks. Inviting is the Owner's,
+// as on the Staff page; the invitation is linked to this record once it is sent.
+function LoginNotes({ employee: e, login, owner }) {
+  const linkStyle = { fontWeight: 700, color: theme.tealDeep }
+  if (!e.staff_id && e.status !== 'exited') {
+    return (
+      <p style={{ margin: `${theme.space[6]}px 0 0`, fontSize: theme.type.bodySm.size, color: theme.gray600 }}>
+        Without a CareHub login they cannot clock in or use My HR.{' '}
+        {owner ? <Link to={`/dashboard/staff?invite=${e.id}`} style={linkStyle}>Invite {e.preferred_name || e.first_name} to CareHub</Link>
+          : 'The business owner can invite them from the Staff page.'}
+      </p>
+    )
+  }
+  if (e.status === 'exited' && login?.status === 'active') {
+    return (
+      <p role='status' style={{ margin: `${theme.space[6]}px 0 0`, padding: theme.space[6], borderRadius: theme.radius.md, background: theme.warningBg, color: theme.warning, fontSize: theme.type.bodySm.size }}>
+        They have left, but their CareHub login can still sign in.{' '}
+        {owner ? <Link to={`/dashboard/staff?deactivate=${login.id}`} style={linkStyle}>Deactivate their login</Link>
+          : 'Ask the business owner to deactivate it on the Staff page.'}
+      </p>
+    )
+  }
+  return null
 }
