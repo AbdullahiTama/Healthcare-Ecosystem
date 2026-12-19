@@ -54,7 +54,7 @@ Traced through the code to the database. "Live" means checked against production
 | J6 | Facility profile | Every business showed **"✓ Verified"** and **"Verified on CareHub"** with no data behind it; the header's accessible name called every business "Black-owned"; the header was `role="img"`, hiding the `<h1>` and Back link from screen readers; fallback cover photo hot-linked from Unsplash | **High (trust)** | **Fixed** (§10.3) |
 | J7 | Landing header | "Sign up" opened `/search`, not sign-up; the header floated over content and was invisible on a light page | Medium | **Fixed** |
 | J8 | Footer "Near me" | Linked to `/business-discovery`, which reads a table that does not exist (A114) | Medium | **Fixed** (link removed) |
-| J9 | Medicine search | QA businesses' 310 products appear in patient search, live | High | Script ready, **not applied** (§10.4, A145) |
+| J9 | Medicine search | QA businesses' 310 products appeared in patient search, live | High | **Fixed in production 2026-12-19** (§10.4, A145) |
 | J10 | Product visibility | `carefind_products` does not check the business: 1,666 products of businesses **not** visible on CareFind are public, live | High (owner decision) | Open (A146) |
 | J11 | Booking | Every CareFind booking failed since ~2026-08-27; DB fix live 2026-12-15, app fix waits on A48 | High | Open (A119, A48) |
 | J12 | After booking | **No patient screen lists their appointments**, so a patient cannot check status, cancel or reschedule | High | Phase 4 (A149) |
@@ -146,11 +146,13 @@ headings, colour for state only, one card language (white, 1px border, 14px radi
 No verification claim (the table has no evidence to back one); "Listed on CareFind · type · city" instead. Accessible
 header and logo text. The provider's own cover photo or the brand gradient, never a third-party stock photo.
 
-### 10.4 QA records out of public discovery (Phase 1) — prepared, **not applied**
+### 10.4 QA records out of public discovery (Phase 1) — **applied to production 2026-12-19**
 
 `supabase/pending/carefind_data_fix_2026-12-19_hide_qa_listings.sql`: hides the five QA businesses and unlists their
 products, records every old value for an exact undo, checks each id still carries its expected name, and runs as one
-transaction. Verified on PGlite (fix, re-run, undo, guard). Needs the owner's go-ahead to run in production.
+transaction. Verified on PGlite (fix, re-run, undo, guard), then run on production with the owner's go-ahead: listed
+businesses 30 → 25, public products 14,687 → 14,377 (exactly the 310 QA products); nothing else changed. This takes
+effect immediately, independent of A48, because it is data, not app code.
 
 ## 11. Content and consistency findings
 
@@ -173,7 +175,7 @@ integration is claimed anywhere.
 Already sound (earlier audits): credential documents in a private bucket with signed URLs; storage upload guards
 (A72, A96); admin permissions enforced server-side (A95); the side-effect report states it is not a regulatory submission.
 
-Open: A145 QA records, A146 product visibility, A151 QA logins with a known password. Health content governance (author,
+Closed: A145 QA records (2026-12-19). Open: A146 product visibility, A151 QA logins with a known password. Health content governance (author,
 designation, references, review dates, corrections) builds on News's existing author and review model in Phase 5.
 
 ## 13. Accessibility requirements
@@ -200,7 +202,7 @@ Not yet audited: colour contrast across the app, screen-reader pass on discovery
 | Phase | Next slices, in order | Depends on |
 |---|---|---|
 | 0 | Done: baseline, research appendix, this document | — |
-| 1 | **A48 release** (owner, Vercel); run A145 script; decide A146; rotate or disable QA logins (A151); business verification ladder, data model first | Owner |
+| 1 | **A48 release** (owner, Vercel); decide A146; rotate or disable QA logins (A151); business verification ladder, data model first | Owner |
 | 2 | Navigation to the five destinations (§7); `/search` opens Products; one name for the medicine marketplace; design-system card, chip and empty-state components extracted from this slice | A48 |
 | 3 | Server facility search with distance (A148); stock freshness (A147); facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
 | 4 | Appointments screen with cancel and reschedule (A149); provider confirmation notifications; refunds as already modelled | A119 live |

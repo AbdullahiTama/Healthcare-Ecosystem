@@ -1,6 +1,9 @@
 -- ============================================================================
 -- CareFind data fix: take the QA / test listings out of public discovery
--- Prepared 2026-12-19. NOT APPLIED. Needs the owner's go-ahead.
+-- Prepared 2026-12-19. APPLIED to production 2026-12-19 on the owner's
+-- go-ahead (CODE_AUDIT A145). Result: 5 businesses and 313 products recorded
+-- (310 had been public); check returned 0 public QA businesses, 0 products.
+-- Do not run again unless the undo below has been run first.
 -- Programme: docs/carefind/CAREFIND_PRODUCT_TRANSFORMATION.md, Phase 1 (T1).
 --
 -- WHY
