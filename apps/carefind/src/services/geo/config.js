@@ -78,12 +78,25 @@ const ENGINE_MODES = Object.freeze({ osrm: ['DRIVE', 'WALK'], valhalla: ['DRIVE'
 // A self-hosted OSRM usually serves one profile (car); Valhalla serves all of its modes from one instance.
 const DEFAULT_MODES = Object.freeze({ osrm: ['DRIVE'], valhalla: ['DRIVE', 'TWO_WHEELER', 'WALK'] })
 
+// The header carrying the shared secret between CareFind's server and its own routing instance (the reverse proxy in
+// front of OSRM or Valhalla refuses requests without it; docs/carefind/OSRM_SELF_HOSTING.md §7).
+export const ROUTING_KEY_HEADER = 'X-Routing-Key'
+// 32 to 256 header-safe characters; `openssl rand -hex 32` gives 64.
+const SECRET_RE = /^[A-Za-z0-9._~+/=-]{32,256}$/
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+
 /**
- * Routing configuration, read on the SERVER (api/_handlers/maps.js) from non-secret variables:
+ * Routing configuration, read on the SERVER (api/_handlers/maps.js):
  *   ROUTING_PROVIDER  'osrm' | 'valhalla'      (unset: routes off)
  *   ROUTING_URL       base URL of YOUR instance
  *   ROUTING_MODES     optional, comma separated: which of DRIVE, TWO_WHEELER, WALK the instance serves
+ *   ROUTING_SECRET    SECRET, server only: sent as the X-Routing-Key header. Required in production.
  * Public demonstration servers are refused in production (VERCEL_ENV or NODE_ENV 'production').
+ *
+ * The returned object never holds the secret (it is safe to log or compare); it says only whether one is used
+ * (`auth: 'header' | 'none'`). The caller reads the value itself and hands it to the router (routerFor in maps.js).
+ * A secret is sent only over HTTPS (plain HTTP to this machine is allowed for local testing) and never to a public
+ * demonstration server; a configuration that would do either is refused, not quietly downgraded.
  */
 export function readRoutingConfig(e = {}) {
   const production = e.VERCEL_ENV === 'production' || (!e.VERCEL_ENV && e.NODE_ENV === 'production')
@@ -91,8 +104,14 @@ export function readRoutingConfig(e = {}) {
   const url = stripSlash(text(e.ROUTING_URL))
   const isDemo = PUBLIC_DEMO_ROUTING_HOSTS.includes(hostOf(url))
   let status = 'enabled'
+  const secret = typeof e.ROUTING_SECRET === 'string' ? e.ROUTING_SECRET.trim() : ''
+  const local = LOCAL_HOSTS.has(hostOf(url))
   if (!ENGINE_MODES[provider] || !/^https?:\/\//.test(url)) status = 'not_configured'
   else if (isDemo && production) status = 'demo_server_blocked'
+  else if (secret && !SECRET_RE.test(secret)) status = 'secret_invalid'
+  else if (secret && isDemo) status = 'secret_not_for_demo'
+  else if (secret && !url.startsWith('https://') && !local) status = 'secret_needs_https'
+  else if (!secret && production) status = 'secret_missing'
   const asked = text(e.ROUTING_MODES).toUpperCase().split(',').map((m) => m.trim()).filter(Boolean)
   const modes = status === 'enabled'
     ? (asked.length ? asked.filter((m) => ENGINE_MODES[provider].includes(m)) : DEFAULT_MODES[provider])
@@ -103,5 +122,6 @@ export function readRoutingConfig(e = {}) {
     status,
     modes: Object.freeze([...modes]),
     isPublicDemo: isDemo,
+    auth: status === 'enabled' && secret ? 'header' : 'none',
   })
 }

@@ -54,6 +54,31 @@ describe('POST /api/maps/route', () => {
     expect(r.body.route).toBeUndefined()
     expect(fetchImpl).not.toHaveBeenCalled()
   })
+  it('sends the shared secret as X-Routing-Key, and never returns or logs it', async () => {
+    const KEY = 'k'.repeat(64)
+    const fetchImpl = osrmOk()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const r = await call(good, { env: { ...OSRM, ROUTING_SECRET: KEY, VERCEL_ENV: 'production' }, fetchImpl })
+    expect(r.body.available).toBe(true)
+    expect(fetchImpl.mock.calls[0][1].headers['X-Routing-Key']).toBe(KEY)
+    expect(JSON.stringify(r.body)).not.toContain(KEY)
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(KEY)
+    warn.mockRestore()
+  })
+  it('in production without the secret: routing stays off, nothing is sent', async () => {
+    const fetchImpl = vi.fn()
+    const r = await call(good, { env: { ...OSRM, VERCEL_ENV: 'production' }, fetchImpl })
+    expect(r.body).toMatchObject({ available: false, reason: 'not_configured' })
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+  it('a key the routing server refuses is a generic failure', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({}) })
+    const r = await call(good, { env: { ...OSRM, ROUTING_SECRET: 'k'.repeat(64) }, fetchImpl })
+    expect(r.body).toMatchObject({ available: false, reason: 'error' })
+    expect(warn).toHaveBeenCalledWith('[maps/route] routing failed:', 'unauthorized')
+    warn.mockRestore()
+  })
   it('refuses a public demonstration server in production', async () => {
     const fetchImpl = vi.fn()
     const env = { ROUTING_PROVIDER: 'osrm', ROUTING_URL: 'https://router.project-osrm.org', VERCEL_ENV: 'production' }

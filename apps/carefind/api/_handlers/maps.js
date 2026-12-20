@@ -1,7 +1,8 @@
 // POST /api/maps/route: a road route from the patient's chosen origin to a CareFind facility, calculated by open-source
 // routing software (OSRM or Valhalla) over OpenStreetMap roads (docs/architecture/CareFind-Geospatial-Services.md).
-// No paid API and no API key: the routing instance is set by non-secret server variables (ROUTING_PROVIDER,
-// ROUTING_URL, ROUTING_MODES; src/services/geo/config.js readRoutingConfig).
+// No paid API and no third-party key: the routing instance is CareFind's own, set by non-secret server variables (ROUTING_PROVIDER,
+// ROUTING_URL, ROUTING_MODES; src/services/geo/config.js readRoutingConfig), plus one server secret, ROUTING_SECRET,
+// sent as the X-Routing-Key header so that only CareFind can use its routing instance.
 //
 // Rules:
 // * Only on request: the browser calls this when the patient asks for travel time, never per card.
@@ -11,6 +12,7 @@
 //   serve, no road path, a failure), the answer says so and the screen offers the navigation handoff instead.
 // * Public demonstration routing servers are refused in production.
 // * The origin is never logged or stored.
+import { createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { validCoords, haversineMeters } from '../../src/lib/geo.js'
 import { readRoutingConfig, TRAVEL_MODES } from '../../src/services/geo/config.js'
@@ -38,14 +40,28 @@ export function allowRequest(key, now = Date.now()) {
 }
 export function resetRateLimitForTests() { hits.clear() }
 
-// One router per configuration, kept between requests on the same instance so its route cache is reused.
+// One router per configuration, kept between requests on the same instance so its route cache is reused. The shared
+// secret (ROUTING_SECRET) is read here, on the server only, and handed to the router; the configuration object never
+// holds it. The cache key carries a hash of it, so a rotated secret takes effect without keeping the value around.
 let cachedRouter = null
 let cachedKey = ''
+const SECRET_PROBLEMS = {
+  secret_missing: 'ROUTING_SECRET is not set; routing stays off in production until it is',
+  secret_invalid: 'ROUTING_SECRET must be 32 to 256 header-safe characters (for example: openssl rand -hex 32)',
+  secret_needs_https: 'ROUTING_URL must be https:// when ROUTING_SECRET is set',
+  secret_not_for_demo: 'ROUTING_SECRET is never sent to a public demonstration server',
+}
 export function routerFor(env, deps) {
   const config = readRoutingConfig(env)
-  const key = JSON.stringify(config)
-  if (deps?.fetchImpl) return createRouter(config, deps) // tests: a fresh router with the stand-in fetch
-  if (!cachedRouter || key !== cachedKey) { cachedRouter = createRouter(config); cachedKey = key }
+  const secret = config.auth === 'header' ? String(env.ROUTING_SECRET).trim() : ''
+  const key = JSON.stringify(config) + (secret ? createHash('sha256').update(secret).digest('hex') : '')
+  if (deps?.fetchImpl) return createRouter(config, { ...deps, secret }) // tests: a fresh router with the stand-in fetch
+  if (!cachedRouter || key !== cachedKey) {
+    // Told once per configuration, for the operator; the value itself is never logged.
+    if (SECRET_PROBLEMS[config.status]) console.warn('[maps/route] routing is off:', SECRET_PROBLEMS[config.status])
+    cachedRouter = createRouter(config, { secret })
+    cachedKey = key
+  }
   return cachedRouter
 }
 export function resetRouterForTests() { cachedRouter = null; cachedKey = '' }
@@ -62,6 +78,8 @@ export function thinGeometry(points) {
 const UNAVAILABLE = {
   not_configured: ['not_configured', 'Travel time inside CareFind is not available yet. Open the directions in a navigation app instead.'],
   demo_server_blocked: ['not_configured', 'Travel time inside CareFind is not available yet. Open the directions in a navigation app instead.'],
+  // The routing instance refused CareFind's key (a mismatch after a rotation, or nginx misconfigured).
+  unauthorized: ['error', 'The route could not be calculated right now.'],
   unsupported_mode: ['unsupported', 'CareFind cannot calculate this way of travelling yet. Open the directions in a navigation app instead.'],
   no_route: ['no_route', 'No route was found for this way of travelling.'],
   timeout: ['unreachable', 'The route could not be calculated right now.'],
@@ -122,7 +140,7 @@ export default async function handler(req, res, { env = process.env, fetchImpl,
 
   const result = await routerFor(env, fetchImpl ? { fetchImpl } : undefined).route(origin, destination, { mode })
   if (result.status !== 'ok') {
-    if (['timeout', 'service_error', 'invalid_response'].includes(result.reason)) {
+    if (['timeout', 'service_error', 'invalid_response', 'unauthorized'].includes(result.reason)) {
       console.warn('[maps/route] routing failed:', result.reason) // the reason only, never positions
     }
     const [reason, message] = UNAVAILABLE[result.reason] || UNAVAILABLE.service_error

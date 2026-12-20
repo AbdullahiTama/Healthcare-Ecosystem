@@ -48,8 +48,15 @@ changed in Vercel without a new build. The values are not secret.
 | `ROUTING_URL` | unset | Base URL (http/https) of the routing instance |
 | `ROUTING_MODES` | `DRIVE` (OSRM), `DRIVE,TWO_WHEELER,WALK` (Valhalla) | Ways of travelling the instance serves. OSRM profiles: `driving`, `foot` (one OSRM process per profile, and OSRM ignores the profile name in the URL: list `WALK` only when a foot-profile process sits behind a proxy that sends `/route/v1/foot/` to it, or walking gets car routes; [OSRM_SELF_HOSTING.md](../carefind/OSRM_SELF_HOSTING.md) §1, §8). Valhalla costing: `auto`, `motorcycle`, `pedestrian`. Others are dropped |
 
-Server-only secrets: `HFR_API_KEY` (and `HFR_API_BASE_URL`, official host only), described in
-[HFR_INTEGRATION.md](../carefind/HFR_INTEGRATION.md).
+| `ROUTING_SECRET` | unset | **Secret.** Shared key sent as the `X-Routing-Key` header; the routing server's proxy refuses requests without it. Required in production. 32–256 header-safe characters |
+
+Server-only secrets: `ROUTING_SECRET` (above), and `HFR_API_KEY` (and `HFR_API_BASE_URL`, official host only),
+described in [HFR_INTEGRATION.md](../carefind/HFR_INTEGRATION.md).
+
+Routing is refused (and the function log says which setting is wrong, never the key) when, in production, the key is
+missing; or, anywhere, when the key is malformed, the URL is not `https://` (plain `http://` to the same machine is
+allowed for local testing), or the URL is a public demonstration server. CareFind's routing requests never follow
+redirects, so the key cannot be carried to another host.
 
 In production (`VERCEL_ENV=production`, or `NODE_ENV=production` when `VERCEL_ENV` is unset) the server refuses
 `router.project-osrm.org` and `valhalla1.openstreetmap.de` even when configured: routing then reports "not available
@@ -142,7 +149,7 @@ source rules below.
 | | Caching | 24 h in-memory cache, 100 entries; reverse lookups rounded to about 10 m |
 | | No bulk geocoding | `allowsBulk: false`; imports refuse |
 | OSRM/Valhalla demo servers | Development and testing only | Refused by the server in production |
-| Own routing instance | Protect it from abuse | Requests only on a patient's press; destination looked up by id; 20/min per address per instance; only calculated routes cached (10 min, by mode and rounded points) |
+| Own routing instance | Protect it from abuse | Only requests with CareFind's key are routed (nginx, [OSRM_SELF_HOSTING.md](../carefind/OSRM_SELF_HOSTING.md) §7); requests only on a patient's press; destination looked up by id; 20/min per address per instance; only calculated routes cached (10 min, by mode and rounded points) |
 
 ## 8. Operating requirements (separate from API subscription costs)
 
@@ -171,9 +178,10 @@ money and time:
 
 ## 10. Security
 
-- The only secret is `HFR_API_KEY`, read only on the server ([HFR_INTEGRATION.md](../carefind/HFR_INTEGRATION.md)).
-  No map, place-search or routing value is secret; none carries a credential, and the server sends no key or
-  authorization header to the routing instance.
+- Two secrets, both read only on the server: `HFR_API_KEY` ([HFR_INTEGRATION.md](../carefind/HFR_INTEGRATION.md))
+  and `ROUTING_SECRET`. The routing key goes only in the `X-Routing-Key` header, only over HTTPS, only to the
+  configured own server; never in a URL, a response or a log, and never to a demonstration server. The configuration
+  object that is cached and compared never holds it. No map or place-search value is secret.
 - The route endpoint cannot be used to route to arbitrary places: it routes only to a listed facility's stored location,
   rate-limits per address, and returns generic messages (an engine's error text is never returned). Its logs carry the
   failure reason only, never positions.

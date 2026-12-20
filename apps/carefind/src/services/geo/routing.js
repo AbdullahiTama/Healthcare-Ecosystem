@@ -13,6 +13,7 @@
 //   - Used by POST /api/maps/route (api/_handlers/maps.js), which looks the destination up itself. A route is
 //     requested only when the patient asks; the origin goes to the routing server only and is never logged.
 import { validCoords } from '../../lib/geo.js'
+import { ROUTING_KEY_HEADER } from './config.js'
 
 // Engine profile (OSRM) or costing (Valhalla) for each CareFind travel mode.
 const PROFILES = Object.freeze({
@@ -33,6 +34,7 @@ export const UNAVAILABLE_REASONS = Object.freeze({
   timeout: 'The route service took too long to answer.',
   service_error: 'The route service is not available right now.',
   invalid_response: 'The route service gave an answer CareFind could not use.',
+  unauthorized: 'The route service is not available right now.',
 })
 
 export function unavailable(reason) {
@@ -77,7 +79,8 @@ async function fetchJson(fetchImpl, url, init) {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
   const timer = controller ? setTimeout(() => controller.abort(), TIMEOUT_MS) : null
   try {
-    const res = await fetchImpl(url, { ...init, signal: controller?.signal })
+    // redirect: 'error': a redirect could carry the secret header to another host; the routing URL must be final.
+    const res = await fetchImpl(url, { ...init, redirect: 'error', signal: controller?.signal })
     let body = null
     try { body = await res.json() } catch { body = null }
     return { status: res.status, ok: res.ok, body }
@@ -88,14 +91,21 @@ async function fetchJson(fetchImpl, url, init) {
   }
 }
 
-export function createOsrmRouter({ baseUrl, fetchImpl = (...a) => fetch(...a) }) {
+// Request headers for the routing instance. The secret goes only into this header: never into a URL, a log or an
+// answer (a failure is reported by reason word only).
+function requestHeaders(secret, extra) {
+  return secret ? { ...extra, [ROUTING_KEY_HEADER]: secret } : extra
+}
+
+export function createOsrmRouter({ baseUrl, fetchImpl = (...a) => fetch(...a), secret = '' }) {
   return {
     provider: 'osrm',
     async route(from, to, profile = 'driving') {
       const coords = `${from.lng},${from.lat};${to.lng},${to.lat}`
       const url = `${baseUrl}/route/v1/${encodeURIComponent(profile)}/${coords}?overview=simplified&geometries=geojson&alternatives=false&steps=false`
-      const r = await fetchJson(fetchImpl, url, { headers: { Accept: 'application/json' } })
+      const r = await fetchJson(fetchImpl, url, { headers: requestHeaders(secret, { Accept: 'application/json' }) })
       if (r.error) return unavailable(r.error)
+      if (r.status === 401 || r.status === 403) return unavailable('unauthorized')
       const code = r.body?.code
       if (code === 'NoRoute' || code === 'NoSegment') return unavailable('no_route')
       if (!r.ok || code !== 'Ok') return unavailable('service_error')
@@ -109,7 +119,7 @@ export function createOsrmRouter({ baseUrl, fetchImpl = (...a) => fetch(...a) })
   }
 }
 
-export function createValhallaRouter({ baseUrl, fetchImpl = (...a) => fetch(...a) }) {
+export function createValhallaRouter({ baseUrl, fetchImpl = (...a) => fetch(...a), secret = '' }) {
   return {
     provider: 'valhalla',
     async route(from, to, profile = 'auto') {
@@ -121,10 +131,11 @@ export function createValhallaRouter({ baseUrl, fetchImpl = (...a) => fetch(...a
       }
       const r = await fetchJson(fetchImpl, `${baseUrl}/route`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: requestHeaders(secret, { 'Content-Type': 'application/json', Accept: 'application/json' }),
         body: JSON.stringify(body),
       })
       if (r.error) return unavailable(r.error)
+      if (r.status === 401 || r.status === 403) return unavailable('unauthorized')
       // 442: no path could be found; 171: no suitable edges near a location.
       if (!r.ok) return unavailable([442, 171, 170].includes(r.body?.error_code) ? 'no_route' : 'service_error')
       const summary = r.body?.trip?.summary
@@ -145,8 +156,11 @@ export function createValhallaRouter({ baseUrl, fetchImpl = (...a) => fetch(...a
  */
 export function createRouter(config, deps = {}) {
   let engine = null
-  if (config?.status === 'enabled' && config.provider === 'osrm') engine = createOsrmRouter({ baseUrl: config.url, ...deps })
-  if (config?.status === 'enabled' && config.provider === 'valhalla') engine = createValhallaRouter({ baseUrl: config.url, ...deps })
+  const { secret = '', ...rest } = deps
+  // The secret is used only when the configuration accepted it (HTTPS, own server); otherwise none is sent.
+  const engineDeps = { baseUrl: config?.url, ...rest, secret: config?.auth === 'header' ? secret : '' }
+  if (config?.status === 'enabled' && config.provider === 'osrm') engine = createOsrmRouter(engineDeps)
+  if (config?.status === 'enabled' && config.provider === 'valhalla') engine = createValhallaRouter(engineDeps)
   const modes = engine ? config.modes || [] : []
   const cache = new Map()
   const now = deps.now || (() => Date.now())
