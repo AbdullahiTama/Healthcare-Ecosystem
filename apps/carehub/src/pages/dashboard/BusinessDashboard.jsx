@@ -351,7 +351,7 @@ function BusinessDashboardContent() {
               {/* Help & Support: no module guard; the support RPCs scope every ticket to this business. */}
               <Route path='support' element={modulePage('Help & Support', <CustomerSupport businessId={brand?.id} />)} />
               <Route path='settings' element={guard('settings', modulePage('Settings', <Settings {...pageProps} />))} />
-              <Route path='carefind' element={guard('carefind', modulePage('CareFind Profile', <CareFind {...pageProps} />))} />
+              <Route path='carefind' element={guard('carefind', modulePage('CareFind Profile', <CareFind {...pageProps} canOpenStock={allowedRouteKeys.includes('inventory')} />))} />
               <Route path='locations' element={guard('locations', modulePage('Locations', <Locations {...pageProps} />))} />
               <Route path='mastercatalog' element={guard('mastercatalog', modulePage('Master Catalog', <MasterCatalog {...pageProps} />))} />
               <Route path='transfers' element={guard('transfers', modulePage('Stock Transfers', <StockTransfers {...pageProps} />))} />

@@ -209,8 +209,13 @@ showing stock, 1,813 had been touched by a stock process in the last 7 days, 3,4
 - **Search engines**: structured data claimed `InStock` for every priced offer. Now `InStock` only when confirmed,
   `OutOfStock` at zero, and no availability claim otherwise.
 - **Not done**: the "In stock only" filter still means "figure above zero"; MED Market's default order (Shop.jsx) still
-  ranks in stock / out of stock only, because its list rows do not carry the stock date; sellers are not yet prompted
-  in CareHub to confirm stale listings.
+  ranks in stock / out of stock only, because its list rows do not carry the stock date.
+- **Seller prompt (2026-12-20, CareHub; live once CareHub is deployed)**: Stock Validation names the CareFind listings with stock but
+  no check in 7 days and adds them to the count 50 at a time; CareFind Profile shows the number with a link. Found and
+  fixed on the way: the count screen dropped products found right, so a count never confirmed them; every counted line
+  is now saved (no stock movement for an unchanged one). On 2026-12-20, 8,190 of 14,375 business listings, across 13
+  businesses, needed a check (largest: 1,556). Details: [Stock-Ledger.md](../architecture/Stock-Ledger.md)
+  "Products counted and found right".
 
 ### 10.8 Facility search with distance (Phase 3, slice 2) — database applied 2026-12-19; screens live with A48
 
@@ -296,7 +301,7 @@ Not yet audited: colour contrast across the app, screen-reader pass on discovery
 | 0 | Done: baseline, research appendix, this document | — |
 | 1 | **A48 release** (owner, Vercel); decide A146; rotate or disable QA logins (A151); business verification ladder, data model first | Owner |
 | 2 | Done: five destinations (§10.6), `/search` opens Products. Next: one name for the medicine marketplace; design-system card, chip and empty-state components extracted from this slice | A48 |
-| 3 | Done: stock freshness and freshness in medicine search ranking (§10.7), facility search with distance (§10.8). A154 option B steps 1–2 done (public listing view live; CareFind reads it); step 4 after the A48 release. Next: a CareHub prompt to confirm stale listings; facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
+| 3 | Done: stock freshness and freshness in medicine search ranking (§10.7), facility search with distance (§10.8). A154 option B steps 1–2 done (public listing view live; CareFind reads it); step 4 after the A48 release. Done 2026-12-20: CareHub prompt to confirm stale listings (§10.7, live once CareHub is deployed). Next: facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
 | 4 | Done: Appointments screen with cancel (§10.5). Next: patient reschedule (server action); provider confirmation notifications; rate-limit the phone lookup (A153) | A119 live |
 | 5 | Health content governance; reporting from every post; professional profile ↔ verified credentials | — |
 | 6 | Contrast and screen-reader audit; slow-network tests; end-to-end patient journeys in CI | — |

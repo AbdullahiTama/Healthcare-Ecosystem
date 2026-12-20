@@ -6,6 +6,8 @@
 // A stock count can now correct a product's selling and cost prices, in the same transaction as its quantity and
 // expiry, for people allowed to edit prices (cost also needs "See cost prices"). The history keeps the selling price
 // before and after, and only a flag for the cost.
+// Also (CODE_AUDIT A147 follow-up): a line counted and found right is saved with no stock movement, and confirms the
+// product's stock date for CareFind through the real freshness trigger (carefind_20270319, up to its view).
 import { describe, it, expect, beforeAll, vi } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
@@ -18,6 +20,9 @@ const LOCK = repoFile('supabase/migrations/carehub_20261227_lock_stock_count_his
 const EXPIRY = repoFile('supabase/migrations/carehub_20270129_stock_count_expiry.sql')
 const COSTS = repoFile('supabase/migrations/carehub_20270202_cost_price_access.sql')
 const MIGRATION = repoFile('supabase/migrations/carehub_20270221_stock_count_prices.sql')
+// The freshness table, its rule and both triggers; the carefind_products view after them needs CareFind-only columns.
+const FRESHNESS_SQL = repoFile('supabase/migrations/carefind_20270319_stock_freshness.sql')
+const FRESHNESS = FRESHNESS_SQL.slice(0, FRESHNESS_SQL.indexOf('-- The live definition')) + 'commit;'
 
 const BIZ = 'a0000000-0000-4000-8000-000000000001'
 const OTHER = 'b0000000-0000-4000-8000-000000000001'
@@ -137,6 +142,28 @@ beforeAll(async () => {
   await db.exec(EXPIRY)
   await db.exec(COSTS)
   await db.exec(MIGRATION)
+  await db.exec(FRESHNESS)
+})
+
+describe('a line counted and found right confirms the stock date (CareFind stock check prompt)', () => {
+  it('saves the line with no stock movement and dates the product now; the stock is untouched', async () => {
+    const r = await scenario(CASHIER, save([line(P.para)], { prices: false }), [
+      product(P.para),
+      `select adjustment_qty, previous_stock, new_stock from stock_validation_items`,
+      `select count(*)::int n from stock_movements where product_id = '${P.para}'`,
+      `select (stock_checked_at > now() - interval '1 minute') recent from product_stock_freshness where product_id = '${P.para}'`,
+    ])
+    expect(r.error).toBeUndefined()
+    expect(r.seen[0]).toEqual([{ stock: 10, price: '300', cost_price: '150' }])
+    expect(r.seen[1]).toEqual([{ adjustment_qty: 0, previous_stock: 10, new_stock: 10 }])
+    expect(r.seen[2]).toEqual([{ n: 0 }])
+    expect(r.seen[3]).toEqual([{ recent: true }])
+  })
+
+  it('cannot confirm another business\'s product', async () => {
+    const r = await scenario(CASHIER, save([line(P.theirs)], { prices: false }))
+    expect(r.error).toMatch(/PRODUCT_NOT_FOUND/)
+  })
 })
 
 describe('stock count corrects selling and cost prices (carehub_20270221)', () => {

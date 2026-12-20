@@ -10,6 +10,8 @@ import { Pill, Modal, GhostBtn, TealBtn, Empty, useToast, Toast } from '../../co
 import { fmt } from '../../lib/utils'
 import { findProductByBarcode } from '../../lib/barcodeScanner'
 import { useKeyboardScanner } from '../../hooks/useKeyboardScanner'
+import { useCarefindStockCheck } from './useCarefindStockCheck'
+import CarefindStockCheckBanner from './CarefindStockCheckBanner'
 
 const REASONS = [
   'Physical stock discrepancy',
@@ -174,6 +176,8 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
   // One key per worksheet as saved: retrying the same worksheet is recognised by
   // the server; any change to the worksheet makes it a new count.
   const requestKey = useRef(null)
+  // CareFind listings with no stock check in the last week (carefindStockCheck.js): the prompt above the count.
+  const carefindCheck = useCarefindStockCheck(brand?.id)
 
   const categories = useMemo(() => {
     const cats = new Set(products.map(p => p.cat || p.category))
@@ -255,6 +259,15 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
     },
   }, { window: true })
 
+  // From the CareFind prompt: every listing that needs a check and is not on the count yet.
+  function addProductsToCheck(list) {
+    const newItems = list.filter(p => !worksheet.some(w => w.product.id === p.id)).map(newLine)
+    if (newItems.length === 0) return
+    requestKey.current = null
+    setWorksheet([...worksheet, ...newItems])
+    showToast(`Added ${newItems.length} product(s) to check`, { type: 'success' })
+  }
+
   function addAllInCategory() {
     const newItems = filteredProducts.filter(p =>
       !worksheet.some(w => w.product.id === p.id)
@@ -300,8 +313,12 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
       return
     }
     setInlineError('')
-    // Lines that change something: a quantity adjustment, an expiry or a price correction, or several.
-    const items = buildValidationItems(worksheet).filter(it => it.adjustment_qty !== 0 || it.new_expiry_date || 'new_price' in it || 'new_cost_price' in it)
+    // Every line counted is saved, including one that changes nothing: "checked, stock was right" is a record in its
+    // own right (Stock History shows it as No change), and it is what confirms the stock figure on CareFind
+    // (stock_validation_items -> product_stock_freshness, carefind_20270319). The server writes no stock movement for
+    // a line without an adjustment. Unchanged lines used to be dropped here, so a count that found everything right
+    // left no trace.
+    const items = buildValidationItems(worksheet)
     const applyPrices = items.some(it => 'new_price' in it || 'new_cost_price' in it)
     if (!requestKey.current) requestKey.current = intentKey('stock-count:' + brand.id)
 
@@ -328,6 +345,7 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
       setShowSummary(false)
       setInlineError('')
       if (typeof loadProducts === 'function') loadProducts()
+      carefindCheck.reload()
     } catch (error) {
       const msg = error?.message || String(error)
       if (isCountRefusal(error)) {
@@ -355,6 +373,7 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
 
   return (
     <div ref={rootRef}>
+      <CarefindStockCheckBanner check={carefindCheck} products={products} onCount={worksheet.map(w => w.product.id)} onAdd={addProductsToCheck} />
       <div style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: '200px', display: 'flex', alignItems: 'center', gap: 8, background: 'white', border: `1px solid ${theme.border}`, borderRadius: theme.radius.md, padding: '0 14px' }}>

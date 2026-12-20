@@ -95,15 +95,18 @@ describe('Stock Validation: expiry dates', () => {
     expect(saveSpy.mock.calls[0][2][0]).toMatchObject({ product_id: 'p2', new_expiry_date: '2027-09-30' })
   })
 
-  it('an unchanged expiry is not sent, and an untouched line is left out of the save', async () => {
+  it('an unchanged expiry is not sent; an untouched line is still saved, as checked with no change', async () => {
     const host = await render()
     await add(host, 'Amoxicillin')
     await add(host, 'Vitamin C')
     await act(async () => { setValue(host.querySelector('input[aria-label="Adjustment quantity for Vitamin C"]'), '2') })
     await saveCount(host)
     const items = saveSpy.mock.calls[0][2]
-    expect(items.map(i => i.product_id)).toEqual(['p2'])
+    expect(items.map(i => i.product_id)).toEqual(['p1', 'p2'])
+    expect(items[0]).toMatchObject({ product_id: 'p1', adjustment_qty: 0, previous_stock: 20, new_stock: 20 })
     expect(items[0]).not.toHaveProperty('new_expiry_date')
+    expect(items[1]).not.toHaveProperty('new_expiry_date')
+    expect(saveSpy.mock.calls[0][1]).toMatchObject({ products_checked: 2, products_adjusted: 1 })
   })
 
   it('warns when the date entered has already passed (expired stock found in the count)', async () => {

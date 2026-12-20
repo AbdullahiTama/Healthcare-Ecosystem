@@ -120,6 +120,28 @@ transaction as its quantity and expiry: `carehub_20270221_stock_count_prices` ad
 database, and records `previous_price` / `new_price` and a `cost_price_changed` flag (no cost values) in the count history.
 No price change moves stock. Details, security and release order: [Pharmacy-Feedback-2026-12.md](Pharmacy-Feedback-2026-12.md) §1.
 
+## Products counted and found right (2026-12-20)
+
+**Problem:** the Stock Validation screen sent only lines that changed something. A product counted and found right left
+no record, so CareFind never learned that its stock had been checked (CareFind dates each figure from
+`stock_validation_items` and `stock_movements`, `carefind_20270319`). Live on 2026-12-20: 12 saved counts included
+products checked but unchanged, and none of those lines was recorded.
+
+**Change (app only; no migration):** every line on the count is sent. `save_stock_validation_session` already accepted
+a line with no adjustment: it records it in the count history and writes **no** stock movement (proven on PGlite with
+the real function and freshness trigger, `apps/carefind/src/test/stock-count/stockCountPrices.db.test.js`). Stock
+History shows such a line as "No change".
+
+**Prompt:** Stock Validation shows how many CareFind listings have stock but no check in the last 7 days, and adds them
+to the count 50 at a time (never confirmed first, then oldest). CareFind Profile shows the same number with a link to
+Stock Validation (or, without access to Stock Management, says who can do it). Both read the business's own rows from
+the public `carefind_products` view: no new access. Rule and request: `modules/stock-management/carefindStockCheck.js`
+(kept equal to CareFind's 7 days by a test that reads both files).
+
+**Manual check:** CareFind Profile ▸ "N listed products need a stock check" ▸ Count them in Stock Validation ▸ Add the
+next 50 ▸ change nothing ▸ Save ▸ Stock History shows the lines as "No change"; the number drops; on CareFind the
+products read "In stock · Updated today".
+
 ## Shop orders on the ledger (2026-10-30)
 
 `carehub_20261225_shop_order_stock_ledger` (applied live as version 20261030141913). Tests: `scripts/db-tests/shopOrderStock.pglite.mjs` (23 checks), which first places orders with the live pre-ledger code (`docs/architecture/shop-stock-pre-ledger-snapshot.sql`, md5 checked against production) and then upgrades.
