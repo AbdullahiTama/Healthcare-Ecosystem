@@ -14,6 +14,7 @@ import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import LocationNotice from '../../components/LocationNotice'
+import RouteSummary from '../../components/maps/RouteSummary.jsx'
 import { canShowPrice, noPriceLabel, distanceLabel, coordsFrom } from '../utils/marketplace'
 import AppShell from '../../components/layout/AppShell.jsx'
 import { StickySidebar, SidebarSection } from '../../components/layout/SidebarSection.jsx'
@@ -712,6 +713,9 @@ function BusinessProfile() {
       ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${bizCoords.lat},${bizCoords.lng}`)}`
       : null)
 
+  // Travel time on request, only to a saved, valid location (the server looks it up again by id).
+  const routePanel = bizCoords ? <RouteSummary facility={{ kind: 'business', id: biz.id }} geo={geo} /> : null
+
   // Website field accepts bare domains or handles — normalize to a usable href
   const websiteHref = biz.website && (biz.website.startsWith('http') ? biz.website : 'https://' + biz.website)
 
@@ -785,6 +789,7 @@ function BusinessProfile() {
             </Link>
           )}
         </div>
+        {routePanel && <div style={{ marginTop: 12 }}>{routePanel}</div>}
       </SidebarSection>
     </StickySidebar>
   )
@@ -883,6 +888,7 @@ function BusinessProfile() {
                 </Link>
               )}
             </div>
+            {routePanel}
           </>
         )}
 

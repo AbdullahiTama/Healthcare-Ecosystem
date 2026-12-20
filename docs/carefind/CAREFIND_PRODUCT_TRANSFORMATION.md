@@ -242,8 +242,10 @@ existed in code but nothing ever turned it on.
   `distance_m`. It runs with the caller's rights, so the public sees only active, listed facilities, exactly as before.
   Order: name matches first, then nearest, then name. A facility without a valid location (none, out of range, or 0,0)
   has no distance and comes after those that have one; nothing is invented.
-- **Location**: sent only when the patient has already shared it on this device (rounded to about 100 m); discovery
-  never asks for it. Without it the list is in name order, as before.
+- **Location**: sent only when the patient has already shared it on this device (rounded to about 100 m). Correction
+  2026-12-20 (A158): the shared location hook did show the browser's prompt when Search, a facility page or a medicine
+  page opened. It is now opt-in: **Use my location**, or the permission already granted
+  ([GOOGLE_MAPS_INTEGRATION.md](GOOGLE_MAPS_INTEGRATION.md)). Without it the list is in name order, as before.
 - **Screen**: the tab keeps the server's order, so "Show more" only appends. With a location it says "Closest matches
   first, using your location." Loading, error with Try again, and empty states are unchanged.
 - **Safe rollout**: if the function is not installed, the app warns in the console and uses the previous query.

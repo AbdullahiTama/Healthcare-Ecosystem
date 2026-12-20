@@ -13,7 +13,7 @@ import { Toast, useToast } from '../../components/ui'
 // listings are tagged with that company's name.
 function ProductUpload({ businesses, claimBusinesses = [], onClose, onAdded }) {
   const { user } = useAuth()
-  const { coords: geoCoords } = useGeolocation()
+  const { coords: geoCoords } = useGeolocation({ ask: true }) // the seller is pinning this product's place
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [showPrice, setShowPrice] = useState(true)

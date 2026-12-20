@@ -24,6 +24,7 @@ Two things hold back everything below from reaching patients:
 | 0 | Baseline | Done |
 | 1 | Healthcare data foundation | Done (migration not applied) |
 | 2 | Federal Health Facility Registry | Built and tested with fixtures. **Not operational**: needs the HFR key and the documented API format |
+| 3 | Google Maps: opt-in location, travel time | Done. In-app routes need `GOOGLE_MAPS_ROUTES_API_KEY` (not tested live); Places autocomplete and Advanced Markers not implemented |
 
 ## Phase 0: baseline (2026-12-20)
 
@@ -101,3 +102,24 @@ second entry point to defend.
 
 **Remaining**: the key and the documented format (external); a contract test against a real page; a scheduled sync
 (the cron allowance is used up); `get_healthcare_access_metrics` needs the Phase 12 metrics function.
+
+## Phase 3: Google Maps
+
+**Built** ([GOOGLE_MAPS_INTEGRATION.md](GOOGLE_MAPS_INTEGRATION.md)):
+
+- **Opt-in location.** `useGeolocation` used to show the browser's prompt as soon as Search, a facility page or a
+  medicine page opened. It now waits for **Use my location**, unless the site already holds the permission (then no
+  prompt is shown). `LocationNotice` offers the choice and says the location is used for this search only and not
+  saved. The seller's product form still asks when it opens.
+- **Routes.** `POST /api/maps/route` calls Google's Routes API (`computeRoutes`) from the server with an explicit field
+  mask, to a destination read from CareFind's own records. `RouteSummary` on the facility page shows Google's time
+  and distance for car, motorcycle, public transport or walking, on request only, or the reason there is none and a
+  Google Maps link.
+
+**Tests**: `mapsRoute.test.js` 12, `RouteSummary.test.jsx` 6, `useGeolocation.test.jsx` (4 opt-in cases added),
+`LocationNotice.test.jsx` (the idle case changed: it now offers the choice instead of saying nothing).
+
+**External**: `GOOGLE_MAPS_ROUTES_API_KEY` (server only, Routes API only). Without it, the panel links to Google Maps.
+
+**Not implemented**: Places API (New) autocomplete for a typed starting point; Advanced Markers (need a Map ID);
+drawing the route on a map.

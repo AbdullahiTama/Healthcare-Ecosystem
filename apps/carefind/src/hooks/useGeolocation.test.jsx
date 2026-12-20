@@ -2,7 +2,7 @@
 // navigator.geolocation is a stand-in whose callbacks the test fires by hand.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { useGeolocation, resetGeolocationForTests, MOVE_THRESHOLD_M } from './useGeolocation.js'
+import { useGeolocation, resetGeolocationForTests, requestLocation, MOVE_THRESHOLD_M } from './useGeolocation.js'
 
 function fakeGeolocation() {
   const calls = { current: [], watch: [] }
@@ -24,6 +24,8 @@ beforeEach(() => {
   fake = fakeGeolocation()
   Object.defineProperty(globalThis.navigator, 'geolocation', { value: fake.geo, configurable: true })
   sessionStorage.clear()
+  // The tests below describe the watcher once the person has chosen to share their location; "opt-in" covers before.
+  requestLocation()
 })
 afterEach(() => {
   resetGeolocationForTests()
@@ -152,5 +154,53 @@ describe('useGeolocation', () => {
     Object.defineProperty(globalThis.navigator, 'geolocation', { value: undefined, configurable: true })
     const { result } = renderHook(() => useGeolocation())
     expect(result.current).toMatchObject({ status: 'unsupported', error: 'unsupported', coords: null, asking: false })
+  })
+})
+
+describe('opt-in', () => {
+  let permissions
+  beforeEach(() => {
+    resetGeolocationForTests() // forget the choice made in the outer beforeEach
+    permissions = Object.getOwnPropertyDescriptor(globalThis.navigator, 'permissions')
+  })
+  afterEach(() => {
+    if (permissions) Object.defineProperty(globalThis.navigator, 'permissions', permissions)
+    else delete globalThis.navigator.permissions
+  })
+  const withPermission = (state) => Object.defineProperty(globalThis.navigator, 'permissions', {
+    value: { query: vi.fn(async () => ({ state })) }, configurable: true,
+  })
+
+  it('opening a screen asks nothing; "Use my location" asks', async () => {
+    withPermission('prompt')
+    const { result } = renderHook(() => useGeolocation())
+    await act(async () => {})
+    expect(result.current).toMatchObject({ status: 'idle', asking: false, coords: null })
+    expect(fake.geo.getCurrentPosition).not.toHaveBeenCalled()
+    act(() => result.current.request())
+    expect(result.current.status).toBe('locating')
+    act(() => fake.calls.current[0].ok(pos(...YABA)))
+    expect(result.current.coords).toEqual({ lat: 6.5095, lng: 3.3711 })
+  })
+
+  it('starts without a prompt when the site already holds the permission', async () => {
+    withPermission('granted')
+    const { result } = renderHook(() => useGeolocation())
+    await act(async () => {})
+    expect(result.current.status).toBe('locating')
+    expect(fake.geo.getCurrentPosition).toHaveBeenCalledTimes(1)
+  })
+
+  it('a browser without the Permissions API is not asked either', async () => {
+    Object.defineProperty(globalThis.navigator, 'permissions', { value: undefined, configurable: true })
+    const { result } = renderHook(() => useGeolocation())
+    await act(async () => {})
+    expect(result.current.status).toBe('idle')
+    expect(fake.geo.getCurrentPosition).not.toHaveBeenCalled()
+  })
+
+  it('a seller form that pins a place may ask on open', () => {
+    const { result } = renderHook(() => useGeolocation({ ask: true }))
+    expect(result.current.status).toBe('locating')
   })
 })

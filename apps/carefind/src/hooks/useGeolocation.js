@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { validCoords, distanceMeters } from '../lib/geo.js'
 
 // The user's position for distances and nearby search (Part C, item 12; docs/architecture/CareFind-Location-and-Distance.md).
@@ -12,8 +12,12 @@ import { validCoords, distanceMeters } from '../lib/geo.js'
 //   so small GPS jitter does not reorder results.
 // * Nothing is cached between visits: an old position is a wrong position. The browser remembers the permission,
 //   so nobody is asked twice. The position never leaves the browser except as search parameters (never stored).
+// * OPT-IN (docs/carefind/GOOGLE_MAPS_INTEGRATION.md, "Location"): opening a screen never shows the browser's location
+//   prompt. The watcher starts only after the person chooses "Use my location" (requestLocation, or the hook's
+//   request()), or when this site already holds the location permission (Permissions API "granted": no prompt is
+//   shown). The choice lasts for this page session only. A seller form that pins a place may pass { ask: true }.
 //
-// status: 'idle' | 'locating' | 'ready' | 'denied' | 'unavailable' (GPS off, no fix) | 'unsupported'
+// status: 'idle' (not asked) | 'locating' | 'ready' | 'denied' | 'unavailable' (GPS off, no fix) | 'unsupported'
 
 export const MOVE_THRESHOLD_M = 25
 const FIRST_FIX = { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
@@ -29,6 +33,7 @@ let state = IDLE
 const listeners = new Set()
 let watchId = null
 let run = 0 // bumped on stop/retry so late callbacks from an earlier attempt are ignored
+let consented = false // the person chose to share their location in this page session
 
 function geolocation() {
   return typeof navigator !== 'undefined' && navigator.geolocation ? navigator.geolocation : null
@@ -121,9 +126,26 @@ function stop() {
   state = IDLE
 }
 
+// Starts without asking only when the browser says the permission is already granted. Any failure of the
+// Permissions API (absent, or a browser that cannot query geolocation) leaves the status idle: nothing is asked.
+function startIfAlreadyAllowed() {
+  const perms = typeof navigator !== 'undefined' ? navigator.permissions : null
+  if (!perms || typeof perms.query !== 'function') return
+  const attempt = run
+  Promise.resolve()
+    .then(() => perms.query({ name: 'geolocation' }))
+    .then((p) => {
+      if (p?.state === 'granted' && attempt === run && listeners.size > 0 && state.status === 'idle') start()
+    })
+    .catch(() => {})
+}
+
 function subscribe(listener) {
   listeners.add(listener)
-  if (listeners.size === 1 && state.status === 'idle') start()
+  if (listeners.size === 1 && state.status === 'idle') {
+    if (consented) start()
+    else startIfAlreadyAllowed()
+  }
   return () => {
     listeners.delete(listener)
     if (listeners.size === 0) stop()
@@ -133,8 +155,20 @@ function subscribe(listener) {
 const getSnapshot = () => state
 const getServerSnapshot = () => IDLE
 
+// The person chose "Use my location": ask the browser now (if a screen is showing distances) and remember the choice
+// for this page session.
+export function requestLocation() {
+  consented = true
+  if (listeners.size > 0 && state.status !== 'locating' && state.status !== 'ready') {
+    run++
+    stopWatch()
+    start()
+  }
+}
+
 // Ask again (after the user allows location or turns GPS on).
 export function retryGeolocation() {
+  consented = true
   run++
   stopWatch()
   if (listeners.size > 0) start()
@@ -143,21 +177,25 @@ export function retryGeolocation() {
 // Tests only: forget every watcher and listener.
 export function resetGeolocationForTests() {
   stop()
+  consented = false
   listeners.clear()
 }
 
 const ERRORS = { denied: 'denied', unavailable: 'unavailable', unsupported: 'unsupported' }
 
-// { coords, accuracy, status, error, asking, retry }. coords is { lat, lng } only when status is 'ready'.
+// { coords, accuracy, status, error, asking, retry, request }. coords is { lat, lng } only when status is 'ready'.
 // error ('denied' | 'unavailable' | 'unsupported' | null) and asking keep the earlier return shape working.
-export function useGeolocation() {
+// asking: the browser is being asked now (not merely "not asked yet").
+export function useGeolocation({ ask = false } = {}) {
   const s = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  useEffect(() => { if (ask) requestLocation() }, [ask])
   return {
     coords: s.status === 'ready' ? s.coords : null,
     accuracy: s.status === 'ready' ? s.accuracy : null,
     status: s.status,
     error: ERRORS[s.status] || null,
-    asking: s.status === 'locating' || s.status === 'idle',
+    asking: s.status === 'locating',
     retry: retryGeolocation,
+    request: requestLocation,
   }
 }
