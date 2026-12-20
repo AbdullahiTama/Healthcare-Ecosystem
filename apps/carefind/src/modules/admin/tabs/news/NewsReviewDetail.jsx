@@ -33,6 +33,7 @@ import { adminKey } from '../../hooks/useAdminQuery.js'
 import RejectNewsDialog from './RejectNewsDialog.jsx'
 import NewsCommentModeration from './NewsCommentModeration.jsx'
 import NewsSeoPanel from './NewsSeoPanel.jsx'
+import NewsLabelPanel from './NewsLabelPanel.jsx'
 import { NEWS_STATUS, REVISION_KIND, authorName, contributorChange, formatDateTime } from './newsReviewLabels.js'
 
 // hero_image_alt: the main image's description (carefind_20270308, A89). The story is read with every column, so it
@@ -466,6 +467,8 @@ export default function NewsReviewDetail({ id, onBack, showToast, askConfirm }) 
           </Card>
 
           <NewsSeoPanel story={story} showToast={showToast} onSaved={() => { refetch(); refreshLists() }} />
+
+          <NewsLabelPanel story={story} showToast={showToast} onSaved={() => { refetch(); refreshLists() }} />
 
           <Card style={{ padding: 16 }}>
             <div style={sectionLabel}>Contact the author</div>

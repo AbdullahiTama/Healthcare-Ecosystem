@@ -455,3 +455,111 @@ describe('the main image description (Phase 6, A89)', () => {
     expect([r.statusCode, r.body.error]).toEqual([400, 'Image descriptions are not available yet: the database update for them has not been applied.'])
   })
 })
+
+// ---- Health content labels and article reports (carefind_20270414) ----
+const REVIEWER = '20000000-0000-4000-8000-000000000002'
+const labelCalls = () => h.rpcCalls.filter(([n]) => n === 'news_set_content_label').map(([, a]) => a)
+const auditRows = () => ops('admin_audit_log', 'insert').map(([row]) => row)
+
+describe('content label actions are News-only', () => {
+  it.each(['set_news_label', 'list_news_reviewers'])('%s refuses an admin whose role does not include News', async (action) => {
+    h.perms = { posts: true }
+    const r = await call(action, { id: ID, label: 'news' })
+    expect(r.statusCode).toBe(403)
+    expect(labelCalls()).toHaveLength(0)
+  })
+})
+
+describe('list_news_reviewers', () => {
+  it('lists only verified professionals', async () => {
+    h.results.profiles = { data: [{ id: REVIEWER, full_name: 'Dr A' }], error: null }
+    const r = await call('list_news_reviewers')
+    expect(r.statusCode).toBe(200)
+    expect(r.body.data).toEqual([{ id: REVIEWER, full_name: 'Dr A' }])
+    expect(ops('profiles', 'eq')).toContainEqual(['is_verified', true])
+  })
+
+  it('says so when the list cannot be read', async () => {
+    h.results.profiles = { data: null, error: { message: 'boom' } }
+    expect((await call('list_news_reviewers')).statusCode).toBe(500)
+  })
+})
+
+describe('set_news_label', () => {
+  it.each([
+    [{ id: 'nope', label: 'news' }, 'A valid story id is required'],
+    [{ id: ID, label: 'recommended' }, 'Choose a content label.'],
+    [{ id: ID, label: 'clinician_reviewed' }, 'Choose the reviewer.'],
+    [{ id: ID, label: 'clinician_reviewed', reviewerId: 'x' }, 'Choose the reviewer.'],
+  ])('refuses %o before calling the database', async (body, error) => {
+    const r = await call('set_news_label', body)
+    expect([r.statusCode, r.body.error]).toEqual([400, error])
+    expect(labelCalls()).toHaveLength(0)
+  })
+
+  it('sends only the evidence that belongs to the chosen label', async () => {
+    h.rpcResult.news_set_content_label = { data: { content_label: 'sponsored', sponsor_name: 'Acme' }, error: null }
+    const r = await call('set_news_label', { id: ID, label: 'sponsored', sponsorName: '  Acme  ', sourceName: 'NCDC', sourceUrl: 'https://ncdc.gov.ng', reviewerId: REVIEWER })
+    expect(r.statusCode).toBe(200)
+    expect(labelCalls()).toEqual([{
+      p_admin_id: 'a-1', p_id: ID, p_label: 'sponsored', p_source_name: null, p_source_url: null, p_sponsor_name: 'Acme', p_reviewer_id: null,
+    }])
+  })
+
+  it('passes the reviewer for a clinician review and audits before and after', async () => {
+    h.results.news = { data: { content_label: 'news', label_source_name: null, sponsor_name: null, clinical_reviewer_id: null }, error: null }
+    h.rpcResult.news_set_content_label = { data: { content_label: 'clinician_reviewed', clinical_reviewer_id: REVIEWER }, error: null }
+    const r = await call('set_news_label', { id: ID, label: 'clinician_reviewed', reviewerId: REVIEWER })
+    expect(r.statusCode).toBe(200)
+    expect(labelCalls()[0]).toMatchObject({ p_label: 'clinician_reviewed', p_reviewer_id: REVIEWER })
+    expect(auditRows()).toContainEqual(expect.objectContaining({
+      action: 'news.label', target_table: 'news', target_id: ID,
+      before: expect.objectContaining({ content_label: 'news' }),
+      after: { content_label: 'clinician_reviewed', clinical_reviewer_id: REVIEWER },
+    }))
+  })
+
+  it('answers 503 when the database update has not been applied, and writes no audit row', async () => {
+    h.rpcResult.news_set_content_label = { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }
+    const r = await call('set_news_label', { id: ID, label: 'news' })
+    expect(r.statusCode).toBe(503)
+    expect(r.body.error).toMatch(/not available yet/)
+    expect(auditRows().filter((a) => a.action === 'news.label')).toHaveLength(0)
+  })
+
+  it('shows the database\'s own rule as a 400', async () => {
+    h.rpcResult.news_set_content_label = { data: null, error: { code: 'P0001', message: 'The reviewer must be a verified professional.' } }
+    const r = await call('set_news_label', { id: ID, label: 'clinician_reviewed', reviewerId: REVIEWER })
+    expect([r.statusCode, r.body.error]).toEqual([400, 'The reviewer must be a verified professional.'])
+  })
+})
+
+describe('list_reports with article reports', () => {
+  it('reads article and category columns when they exist', async () => {
+    h.perms = { reports: true }
+    h.results.reports = { data: [{ id: 'r1', news_id: ID, category: 'spam' }], count: 1, error: null }
+    const r = await call('list_reports')
+    expect(r.statusCode).toBe(200)
+    expect(ops('reports', 'select')[0][0]).toMatch(/news_id, category, news\(headline, status\)/)
+  })
+
+  it('falls back to the older columns before the database update', async () => {
+    h.perms = { reports: true }
+    let n = 0
+    h.results.reports = () => (n++ === 0
+      ? { data: null, count: null, error: { code: '42703', message: 'column reports.news_id does not exist' } }
+      : { data: [{ id: 'r1', post_id: 'p1' }], count: 1, error: null })
+    const r = await call('list_reports')
+    expect(r.statusCode).toBe(200)
+    expect(r.body.data).toEqual([{ id: 'r1', post_id: 'p1' }])
+    expect(ops('reports', 'select')[1][0]).not.toMatch(/news_id/)
+  })
+
+  it('does not hide other errors behind the fallback', async () => {
+    h.perms = { reports: true }
+    h.results.reports = { data: null, count: null, error: { code: '42501', message: 'permission denied' } }
+    const r = await call('list_reports')
+    expect(r.statusCode).toBe(500)
+    expect(ops('reports', 'select')).toHaveLength(1)
+  })
+})

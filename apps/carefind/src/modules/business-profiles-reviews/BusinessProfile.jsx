@@ -17,7 +17,7 @@ import LocationNotice from '../../components/LocationNotice'
 import RouteSummary from '../../components/maps/RouteSummary.jsx'
 import FacilityRecords from './components/FacilityRecords.jsx'
 import SaveFacilityButton from '../../components/SaveFacilityButton.jsx'
-import { availabilityLabel, priceLabel, priceNote } from '../../lib/careLabels.js'
+import { alternativesPath, availabilityLabel, priceLabel, priceNote } from '../../lib/careLabels.js'
 import { canShowPrice, noPriceLabel, distanceLabel, coordsFrom } from '../utils/marketplace'
 import AppShell from '../../components/layout/AppShell.jsx'
 import { StickySidebar, SidebarSection } from '../../components/layout/SidebarSection.jsx'
@@ -1011,6 +1011,12 @@ function BusinessProfile() {
                       <p style={{ margin: '0 0 2px 0', fontWeight: 700, fontSize: 14, color: theme.navy }}>{s.name}</p>
                       {s.duration_minutes && <p style={{ margin: 0, fontSize: 11.5, color: theme.textLight }}>{s.duration_minutes} min</p>}
                       <p style={{ margin: '2px 0 0', fontSize: 11.5, color: availabilityLabel(s).tone === 'confirmed' ? theme.tealDeep : theme.textLight }}>{availabilityLabel(s).text}</p>
+                      {/* Referral navigation (8.3): where this provider cannot deliver the service, point to others. */}
+                      {alternativesPath(s) && (
+                        <Link to={alternativesPath(s)} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 12.5, fontWeight: 700, color: theme.tealDeep }}>
+                          Find another provider for {s.name}
+                        </Link>
+                      )}
                     </div>
                     <div style={{ textAlign: 'right', maxWidth: '45%' }}>
                       <p style={{ margin: 0, fontSize: s.price_type === 'fixed' || s.price_type === 'starting_from' || s.price_type === 'range' ? 14 : 12, fontWeight: 800, color: theme.tealDeep }}>{priceLabel(s)}</p>

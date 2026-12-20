@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import NewsArticle from './NewsArticle.jsx'
 import { accessibleText } from '../../test/accessibleText.js'
@@ -18,6 +18,8 @@ const repo = vi.hoisted(() => ({
   getComments: vi.fn(),
   addComment: vi.fn(),
   deleteComment: vi.fn(),
+  getReviewer: vi.fn(),
+  reportArticle: vi.fn(),
 }))
 vi.mock('./repositories', () => ({ newsRepository: repo }))
 vi.mock('../../config/supabaseClient', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }))
@@ -32,6 +34,7 @@ vi.mock('../../components/ui', () => ({
     <div role="alertdialog" aria-label={title}><p>{consequence}</p><button onClick={onClose}>Cancel</button><button onClick={onConfirm}>{confirmLabel}</button></div>
   ) : null),
   Loading: () => <div>Loading article…</div>,
+  Modal: ({ show, title, children }) => (show ? <div role="dialog" aria-label={title}>{children}</div> : null),
   Toast: () => null,
   useToast: () => ({ msg: null, type: 'info', actionLabel: null, onAction: null, show: toastShow }),
 }))
@@ -764,5 +767,77 @@ describe('NewsArticle: address, structure and related stories (Phase 5)', () => 
     expect(await screen.findByRole('heading', { level: 2, name: 'More from CareFind News' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Malaria nets for schools/ })).toHaveAttribute('href', `/news/malaria-nets-for-schools-${other.id}`)
     expect(repo.getMoreApprovedNews).toHaveBeenCalledWith(ID, 'u1')
+  })
+})
+
+describe('NewsArticle: health content labels and reports (Phase 11.3)', () => {
+  it('ordinary news carries no label', async () => {
+    await open('/news/art-1', { ...article, content_label: 'news' })
+    expect(screen.queryByRole('complementary', { name: /reviewed|official|sponsored/i })).toBeNull()
+  })
+
+  it('a clinician review names the reviewer, their role and the date, and links their profile', async () => {
+    repo.getReviewer.mockResolvedValue({ id: 'd1', display_name: 'Dr Bisi', full_name: 'Bisi Ade', verification_label: 'Medical doctor', is_verified: true })
+    await open('/news/art-1', { ...article, content_label: 'clinician_reviewed', clinical_reviewer_id: 'd1', clinical_reviewed_at: '2026-12-01T10:00:00Z' })
+    const box = screen.getByRole('complementary', { name: 'Reviewed by a clinician' })
+    await waitFor(() => expect(box.textContent).toContain('Reviewed by Dr Bisi (Medical doctor) on 1 December 2026'))
+    expect(box.textContent).toContain('not personal medical advice')
+    expect(within(box).getByRole('link', { name: /reviewer’s profile/ })).toHaveAttribute('href', expect.stringContaining('d1'))
+    expect(repo.getReviewer).toHaveBeenCalledWith('d1')
+  })
+
+  it('while the reviewer cannot be read, the label still says a verified professional reviewed it', async () => {
+    repo.getReviewer.mockRejectedValue(new Error('offline'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await open('/news/art-1', { ...article, content_label: 'clinician_reviewed', clinical_reviewer_id: 'd1', clinical_reviewed_at: '2026-12-01T10:00:00Z' })
+    const box = screen.getByRole('complementary', { name: 'Reviewed by a clinician' })
+    await waitFor(() => expect(repo.getReviewer).toHaveBeenCalled())
+    expect(box.textContent).toContain('Reviewed by a verified professional on')
+    expect(box.textContent).not.toContain('no longer available')
+  })
+
+  it('official information names the source and links it', async () => {
+    await open('/news/art-1', { ...article, content_label: 'official_public_health', label_source_name: 'NCDC', label_source_url: 'https://ncdc.gov.ng/diseases' })
+    const official = screen.getByRole('complementary', { name: 'Official public health information' })
+    expect(within(official).getByRole('link', { name: 'Open NCDC' })).toHaveAttribute('href', 'https://ncdc.gov.ng/diseases')
+  })
+
+  it('sponsored content says who paid and that it is not medical advice', async () => {
+    await open('/news/art-1', { ...article, content_label: 'sponsored', sponsor_name: 'Acme Pharma' })
+    expect(screen.getByRole('complementary', { name: 'Sponsored' }).textContent)
+      .toContain('Paid for by Acme Pharma. This is advertising, not medical advice')
+  })
+
+  it('a signed-in reader reports an article with a health reason', async () => {
+    auth.user = { id: 'reader-9' }
+    repo.reportArticle.mockResolvedValue('sent')
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Report this article' }))
+    const dialog = screen.getByRole('dialog', { name: 'Report this article' })
+    fireEvent.click(within(dialog).getByRole('button', { name: /Dangerous health advice/ }))
+    await waitFor(() => expect(repo.reportArticle).toHaveBeenCalledWith('art-1', 'reader-9', 'Dangerous health advice'))
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('Thanks. A moderator will review this article.', { type: 'success' }))
+    expect(screen.queryByRole('dialog', { name: 'Report this article' })).toBeNull()
+  })
+
+  it('a repeated report is acknowledged, and a failure says so', async () => {
+    auth.user = { id: 'reader-9' }
+    repo.reportArticle.mockResolvedValueOnce('already').mockRejectedValueOnce(new Error('network'))
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Report this article' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Spam/ }))
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('You have already reported this article. A moderator will review it.', { type: 'success' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Report this article' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Spam/ }))
+    await waitFor(() => expect(toastShow).toHaveBeenCalledWith('The report could not be sent. Please try again.', { type: 'error' }))
+  })
+
+  it('signed out, the reader is offered sign-in; the writer is not offered to report their own story', async () => {
+    await open()
+    expect(screen.getByRole('link', { name: 'Sign in to report this article' })).toHaveAttribute('href', '/login')
+    cleanup()
+    auth.user = { id: article.author_id }
+    await open()
+    expect(screen.queryByRole('button', { name: 'Report this article' })).toBeNull()
   })
 })

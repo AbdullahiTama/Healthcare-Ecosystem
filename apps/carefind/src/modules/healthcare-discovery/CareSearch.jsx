@@ -7,7 +7,9 @@
 // "offers it", and an official registry record is shown as exactly that, with no services.
 //
 // URL: ?service=<catalogue slug>&q=&place=&confirmed=1&bookable=1&access=wheelchair_access&view=map (all linkable).
-import { useEffect, useMemo, useState } from 'react'
+// A place chosen from Google's suggestions adds at=<lat,lng> (rounded to about 100 m) and area=<its address>: results
+// are then ordered by distance from that place, ahead of the device's own position.
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { MapPin, Phone, MessageCircle, Stethoscope, Landmark } from 'lucide-react'
@@ -26,6 +28,8 @@ import { formatDistance } from '../../lib/geo.js'
 import { telLink, whatsappLink } from '../utils/marketplace.js'
 import { ACCESS_TEXT, CARE_SERVICES, availabilityLabel, parseServiceSlug, priceLabel, serviceMatchLabel, serviceName } from '../../lib/careLabels.js'
 import { careSearchRepository, CARE_PAGE_SIZE } from './repositories/careSearchRepository.js'
+import { comparePath, compareSelection, MAX_COMPARE } from '../../lib/facilityComparison.js'
+import PlaceField from './components/PlaceField.jsx'
 
 // Ways in for the needs patients most often start from (Phase 9): pregnancy and newborn care, long-term conditions,
 // and tests. Each link is a plain service search; nothing here gives clinical advice.
@@ -36,6 +40,36 @@ const NEED_GROUPS = [
 ]
 
 const TONE_COLOR = { confirmed: '#0E6F5A', paused: '#9A3412', unknown: '#4B5B55', none: '#4B5B55' }
+
+const useCompareIds = () => useSyncExternalStore(compareSelection.subscribe, compareSelection.get, compareSelection.get)
+
+// Choose up to three CareFind listings to compare (registry records have no services or prices to compare).
+function CompareToggle({ row }) {
+  const ids = useCompareIds()
+  const chosen = ids.includes(row.id)
+  const full = !chosen && ids.length >= MAX_COMPARE
+  return (
+    <button type="button" aria-pressed={chosen} onClick={() => compareSelection.toggle(row.id)} disabled={full}
+      title={full ? `You can compare up to ${MAX_COMPARE} providers` : undefined}
+      style={{ ...action, background: chosen ? '#E8F5F1' : action.background, opacity: full ? 0.55 : 1, cursor: full ? 'not-allowed' : 'pointer' }}>
+      {chosen ? 'Chosen to compare' : 'Compare'}
+    </button>
+  )
+}
+
+export function CompareBar({ serviceSlug }) {
+  const ids = useCompareIds()
+  if (!ids.length) return null
+  return (
+    <div role="region" aria-label="Providers to compare" style={{ position: 'sticky', bottom: 72, zIndex: 5, marginTop: 12, padding: '10px 12px', borderRadius: 14, background: theme.navy, color: '#fff', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <span style={{ flex: 1, fontSize: 13.5 }} aria-live="polite">{ids.length} of {MAX_COMPARE} chosen to compare</span>
+      <button type="button" onClick={() => compareSelection.clear()} style={{ background: 'none', border: 'none', color: '#fff', textDecoration: 'underline', minHeight: 44, cursor: 'pointer', fontFamily: 'inherit' }}>Clear</button>
+      {ids.length >= 2
+        ? <Link to={comparePath(ids, serviceSlug)} style={{ ...action, background: '#fff', color: theme.navy }}>Compare now</Link>
+        : <span style={{ fontSize: 12.5 }}>Choose one more</span>}
+    </div>
+  )
+}
 
 export function ResultCard({ row, serviceSlug, serviceText }) {
   const service = serviceSlug ? (row.matched_services || []).find((s) => s.slug === serviceSlug) : null
@@ -83,6 +117,7 @@ export function ResultCard({ row, serviceSlug, serviceText }) {
             <MapPin size={15} aria-hidden="true" />Directions
           </a>
         )}
+        {row.kind === 'business' && <CompareToggle row={row} />}
         {row.kind === 'business' && row.booking_enabled && <Link to={businessPath(row)} style={{ ...action, background: theme.tealDeep, color: '#fff', borderColor: theme.tealDeep }}>Book</Link>}
       </div>
     </li>
@@ -103,9 +138,9 @@ export default function CareSearch() {
   const bookableOnly = params.get('bookable') === '1'
   const wheelchair = params.get('access') === 'wheelchair_access'
   const view = params.get('view') === 'map' ? 'map' : 'list'
-  const [placeDraft, setPlaceDraft] = useState(place)
+  const [placeDraft, setPlaceDraft] = useState(() => params.get('area') || place)
   const [limit, setLimit] = useState(CARE_PAGE_SIZE)
-  useEffect(() => { setPlaceDraft(place) }, [place])
+  useEffect(() => { setPlaceDraft(params.get('area') || place) }, [place]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const setParam = (key, value) => {
     const next = new URLSearchParams(params)
@@ -124,7 +159,10 @@ export default function CareSearch() {
   }, [catalogue.data])
   const serviceText = service ? (serviceName(service, catalogue.data) || service.replace(/-/g, ' ')) : ''
 
-  const near = geo.coords ? { lat: Math.round(geo.coords.lat * 1000) / 1000, lng: Math.round(geo.coords.lng * 1000) / 1000 } : null
+  const chosenAt = parseAt(params.get('at'))
+  const area = params.get('area') || ''
+  const deviceNear = geo.coords ? { lat: Math.round(geo.coords.lat * 1000) / 1000, lng: Math.round(geo.coords.lng * 1000) / 1000 } : null
+  const near = chosenAt || deviceNear
   const searchArgs = { service, q, place, coords: near, confirmedOnly, bookableOnly, accessibility: wheelchair ? ['wheelchair_access'] : [], limit }
   const result = useQuery({
     queryKey: ['careSearch', searchArgs],
@@ -147,7 +185,7 @@ export default function CareSearch() {
       <h1 style={{ fontSize: isMobile ? 22 : 26, margin: '0 0 4px', color: theme.navy }}>Find a service</h1>
       <p style={{ ...muted, fontSize: 14, marginBottom: 14 }}>
         Who offers it, whether the provider has confirmed it, what it costs, and how to get there. Call before you go:
-        availability can change.
+        availability can change. Referred elsewhere? <Link to="/care/referrals" style={{ color: theme.tealDeep, fontWeight: 700 }}>Keep track of your referrals</Link>.
       </p>
 
       <p style={{ ...muted, margin: '0 0 12px', padding: 10, borderRadius: 10, background: '#FEF2F2', color: '#7F1D1D' }}>
@@ -155,7 +193,16 @@ export default function CareSearch() {
         {' '}<Link to="/emergency" style={{ color: '#7F1D1D', fontWeight: 700 }}>Emergency help</Link>
       </p>
 
-      <form role="search" aria-label="Find a service" onSubmit={(e) => { e.preventDefault(); setParam('place', placeDraft.trim()) }}
+      <form role="search" aria-label="Find a service" onSubmit={(e) => {
+        e.preventDefault()
+        const n = new URLSearchParams(params)
+        const text = placeDraft.trim()
+        if (text) n.set('place', text); else n.delete('place')
+        // Searching typed text drops a previously chosen place's position.
+        if (text !== area) { n.delete('at'); n.delete('area') }
+        setParams(n, { replace: true })
+        setLimit(CARE_PAGE_SIZE)
+      }}
         style={{ display: 'grid', gap: 10, marginBottom: 12 }}>
         <label style={label}>
           Service
@@ -166,10 +213,16 @@ export default function CareSearch() {
           </select>
         </label>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-          <label style={{ ...label, flex: 1 }}>
-            State, city or LGA
-            <input value={placeDraft} onChange={(e) => setPlaceDraft(e.target.value)} placeholder="e.g. Ikeja or Kano" style={field} maxLength={80} />
-          </label>
+          <PlaceField value={placeDraft} onChange={setPlaceDraft} coords={deviceNear} style={{ ...field, width: '100%', boxSizing: 'border-box' }}
+            onPick={(picked) => {
+              const n = new URLSearchParams(params)
+              if (picked.state) n.set('place', picked.state); else n.delete('place')
+              if (picked.coords) n.set('at', `${picked.coords.lat},${picked.coords.lng}`); else n.delete('at')
+              n.set('area', picked.label)
+              setPlaceDraft(picked.label)
+              setParams(n, { replace: true })
+              setLimit(CARE_PAGE_SIZE)
+            }} />
           <button type="submit" style={{ ...action, background: theme.tealDeep, color: '#fff', borderColor: theme.tealDeep, minHeight: 46 }}>Search</button>
         </div>
       </form>
@@ -187,7 +240,7 @@ export default function CareSearch() {
 
       <div role="status" aria-live="polite" style={{ ...muted, margin: '6px 0 10px' }}>
         {asked && result.data && !result.data.unavailable && !result.isFetching && (total
-          ? `${total.toLocaleString('en-NG')} result${total === 1 ? '' : 's'}${serviceText ? ` for ${serviceText}` : ''}${place ? ` in ${place}` : ''}. Best match first${near ? ', then nearest' : ''}.`
+          ? `${total.toLocaleString('en-NG')} result${total === 1 ? '' : 's'}${serviceText ? ` for ${serviceText}` : ''}${place ? ` in ${place}` : ''}. Best match first${near ? `, then nearest${chosenAt && area ? ` to ${area}` : ''}` : ''}.`
           : '')}
       </div>
 
@@ -227,7 +280,7 @@ export default function CareSearch() {
 
       {rows.length > 0 && view === 'map' && (
         <div style={{ height: 420, marginBottom: 12 }}>
-          <ResultsMap businesses={rows.filter((r) => r.kind === 'business')} isLoading={false} error={null} center={near || undefined} />
+          <ResultsMap businesses={rows.filter((r) => r.kind === 'business')} isLoading={false} error={null} center={deviceNear || undefined} />
           <p style={muted}>The map shows CareFind listings with a saved location. Registry records and listings without a location are in the list.</p>
         </div>
       )}
@@ -236,6 +289,7 @@ export default function CareSearch() {
           {rows.map((r) => <ResultCard key={`${r.kind}-${r.id}`} row={r} serviceSlug={service} serviceText={serviceText} />)}
         </ul>
       )}
+      <CompareBar serviceSlug={service} />
       {rows.length > 0 && rows.length < total && (
         <button type="button" onClick={() => setLimit((n) => Math.min(n + CARE_PAGE_SIZE, 50))} disabled={result.isFetching || limit >= 50}
           style={{ ...action, width: '100%', justifyContent: 'center', marginTop: 12 }}>
@@ -256,6 +310,14 @@ function Toggle({ on, onClick, children }) {
 const muted = { margin: '2px 0 0', fontSize: 12.5, color: '#4B5B55', lineHeight: 1.45 }
 const card = { padding: 14, border: `1px solid ${theme.border}`, borderRadius: 14, background: '#fff' }
 const badge = { display: 'inline-flex', alignItems: 'center', gap: 5, margin: '8px 0 0', padding: '3px 8px', borderRadius: 8, fontSize: 12, fontWeight: 700, color: theme.navy }
+// at=<lat,lng> from a chosen place, or null. Only Nigeria-sized values are accepted.
+export function parseAt(value) {
+  const m = /^(-?\d{1,2}(?:\.\d{1,6})?),(-?\d{1,3}(?:\.\d{1,6})?)$/.exec(String(value || ''))
+  if (!m) return null
+  const lat = Number(m[1]); const lng = Number(m[2])
+  return lat >= 3 && lat <= 15 && lng >= 2 && lng <= 16 ? { lat, lng } : null
+}
+
 const action = { display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 14px', borderRadius: 10, border: `1px solid ${theme.border}`, background: '#fff', color: theme.navy, fontWeight: 700, fontSize: 13, textDecoration: 'none', cursor: 'pointer', fontFamily: 'inherit' }
 const chip = { minHeight: 44, padding: '6px 14px', borderRadius: 999, border: `1px solid ${theme.border}`, background: '#fff', color: theme.gray600, fontWeight: 700, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit' }
 const chipOn = { borderColor: theme.tealDeep, background: theme.tealMist, color: theme.tealDeep }

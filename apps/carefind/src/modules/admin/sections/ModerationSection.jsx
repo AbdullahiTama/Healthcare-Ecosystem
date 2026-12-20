@@ -12,14 +12,14 @@ import { useReportActions } from '../hooks/useReportActions.js'
 import { getModerationItems } from '../lib/priorityScoring.js'
 import PriorityBadge from '../components/PriorityBadge.jsx'
 
-const KIND_LABEL = { post: 'Reported post', orphan_report: 'Report', verification: 'Verification' }
+const KIND_LABEL = { post: 'Reported post', news: 'Reported article', orphan_report: 'Report', verification: 'Verification' }
 
 function SourceError({ label, error, onRetry }) {
   const e = describeQueryError(error)
   return <ErrorState message={`${label} could not be loaded: ${e.message}`} onRetry={e.retryable ? onRetry : undefined} />
 }
 
-function QueueItem({ item, actions, onOpenSection, canOpenVerifications }) {
+function QueueItem({ item, actions, onOpenSection, canOpenVerifications, canOpenNews }) {
   return (
     <Card style={{ padding: 16 }}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
@@ -40,6 +40,12 @@ function QueueItem({ item, actions, onOpenSection, canOpenVerifications }) {
           )}
           {item.kind === 'post' && actions.canRemove && (
             <Button variant="danger" disabled={actions.busy} onClick={() => actions.removePost(item.postId, { preview: item.description, reportCount: item.reportIds.length })}>Remove post</Button>
+          )}
+          {item.kind === 'news' && actions.canKeep && (
+            <Button variant="outline" disabled={actions.busy} onClick={() => actions.keepPost(item.reportIds, { preview: item.description })}>Dismiss reports</Button>
+          )}
+          {item.kind === 'news' && canOpenNews && (
+            <Button variant="outline" onClick={() => onOpenSection('news')}>Review in News</Button>
           )}
           {item.kind === 'orphan_report' && actions.canKeep && (
             <Button variant="outline" disabled={actions.busy} onClick={() => actions.keepPost(item.reportIds)}>Close report</Button>
@@ -78,7 +84,7 @@ export default function ModerationSection({ onOpenSection }) {
 
   return (
     <div>
-      <AdminPageHeader title="Moderation queue" subtitle="Reported posts and verifications, highest priority first.">
+      <AdminPageHeader title="Moderation queue" subtitle="Reported posts and articles, and verifications, highest priority first. Dangerous or misleading health content ranks first.">
         <RefreshButton busy={refreshing} onClick={refresh} />
       </AdminPageHeader>
 
@@ -108,7 +114,7 @@ export default function ModerationSection({ onOpenSection }) {
           <p style={{ margin: '0 0 10px', fontSize: 12.5, color: theme.textMid }} role="status">{filtered.length} item{filtered.length === 1 ? '' : 's'} waiting</p>
           <div style={{ display: 'grid', gap: 10 }}>
             {filtered.map((item) => (
-              <QueueItem key={item.key} item={item} actions={actions} onOpenSection={onOpenSection} canOpenVerifications={can('verifications')} />
+              <QueueItem key={item.key} item={item} actions={actions} onOpenSection={onOpenSection} canOpenVerifications={can('verifications')} canOpenNews={can('news')} />
             ))}
           </div>
         </>

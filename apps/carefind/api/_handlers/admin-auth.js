@@ -580,10 +580,10 @@ async function handleRequest(req, res) {
     const outcome = body.outcome || 'dismissed'
     if (!isUuid(id)) return res.status(400).json({ error: 'id required' })
     if (!['dismissed', 'content_removed'].includes(outcome)) return res.status(400).json({ error: 'outcome must be dismissed or content_removed' })
-    const { data: rows, error } = await supabase.from('reports').update({ status: outcome }).eq('id', id).eq('status', 'pending').select('id, post_id')
+    const { data: rows, error } = await supabase.from('reports').update({ status: outcome }).eq('id', id).eq('status', 'pending').select('*')
     if (error) return res.status(500).json({ error: 'Could not update the report. Try again.' })
     if (!rows?.length) return res.status(409).json({ error: 'This report is no longer pending.' })
-    await audit(`report.${outcome}`, 'reports', id, { before: { status: 'pending' }, after: { status: outcome, post_id: rows[0].post_id } })
+    await audit(`report.${outcome}`, 'reports', id, { before: { status: 'pending' }, after: { status: outcome, post_id: rows[0].post_id, news_id: rows[0].news_id ?? null } })
     return res.status(200).json({ success: true })
   }
 
@@ -1186,6 +1186,54 @@ async function handleRequest(req, res) {
     return res.status(200).json({ success: true, story: data })
   }
 
+  // ---- Health content labels (Phase 11.3; carefind_20270414_referrals_and_health_content.sql) ----
+  // list_news_reviewers: the professionals CareFind has verified, who may be named as an article's clinical reviewer.
+  if (action === 'list_news_reviewers') {
+    const gate = await requireNewsEditor()
+    if (gate.status) return res.status(gate.status).json({ error: gate.error })
+    const { data, error } = await supabase.from('profiles')
+      .select('id, display_name, full_name, verification_label, specialty')
+      .eq('is_verified', true).order('full_name', { ascending: true }).limit(500)
+    if (error) return res.status(500).json({ error: 'Could not load verified professionals.' })
+    return res.status(200).json({ data: data || [] })
+  }
+
+  // set_news_label: news | official_public_health (source + https link) | clinician_reviewed (a verified reviewer;
+  // the review is dated now) | sponsored (sponsor's name). The database checks everything again and records the label;
+  // the audit row records who set what.
+  if (action === 'set_news_label') {
+    const gate = await requireNewsEditor()
+    if (gate.status) return res.status(gate.status).json({ error: gate.error })
+    const { id, label } = body
+    if (!NEWS_UUID_RE.test(String(id || ''))) return res.status(400).json({ error: 'A valid story id is required' })
+    if (!['news', 'official_public_health', 'clinician_reviewed', 'sponsored'].includes(label)) {
+      return res.status(400).json({ error: 'Choose a content label.' })
+    }
+    const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
+    const reviewerId = label === 'clinician_reviewed' ? String(body.reviewerId || '') : ''
+    if (label === 'clinician_reviewed' && !NEWS_UUID_RE.test(reviewerId)) return res.status(400).json({ error: 'Choose the reviewer.' })
+    const { data: before } = await supabase.from('news')
+      .select('content_label, label_source_name, sponsor_name, clinical_reviewer_id').eq('id', id).maybeSingle()
+    const { data, error } = await supabase.rpc('news_set_content_label', {
+      p_admin_id: gate.payload.adminId,
+      p_id: id,
+      p_label: label,
+      p_source_name: label === 'official_public_health' ? text(body.sourceName, 200) : null,
+      p_source_url: label === 'official_public_health' ? text(body.sourceUrl, 500) : null,
+      p_sponsor_name: label === 'sponsored' ? text(body.sponsorName, 200) : null,
+      p_reviewer_id: label === 'clinician_reviewed' ? reviewerId : null,
+    })
+    if (error) {
+      if (['PGRST202', '42883'].includes(error.code)) {
+        return res.status(503).json({ error: 'Content labels are not available yet: the database update for them has not been applied.' })
+      }
+      const mapped = newsReviewError(error)
+      return res.status(mapped.status).json({ error: mapped.error })
+    }
+    await audit('news.label', 'news', id, { before: before || null, after: data })
+    return res.status(200).json({ success: true, label: data })
+  }
+
   // delete_news: permanent removal. The audit row is written first, with what is about to be lost, so the action is
   // on record even though the story and its revisions go with it. Rejecting (taking down) keeps the history and is
   // the panel's suggested alternative.
@@ -1489,9 +1537,17 @@ async function handleRequest(req, res) {
 
   if (action === 'list_reports') {
     const status = body.status === 'all' ? null : (['pending', 'dismissed', 'content_removed', 'resolved'].includes(body.status) ? body.status : 'pending')
-    let query = supabase.from('reports').select('id, reporter_id, post_id, reason, status, created_at, posts(content, post_type, user_id)', { count: 'exact' }).order('created_at', { ascending: false }).limit(200)
-    if (status) query = query.eq('status', status)
-    const { data, error, count } = await query
+    // Reports about news articles and their category arrive with carefind_20270414; before it the older columns are read.
+    const COLS = ['id, reporter_id, post_id, reason, status, created_at, posts(content, post_type, user_id), news_id, category, news(headline, status)',
+      'id, reporter_id, post_id, reason, status, created_at, posts(content, post_type, user_id)']
+    let result
+    for (const cols of COLS) {
+      let query = supabase.from('reports').select(cols, { count: 'exact' }).order('created_at', { ascending: false }).limit(200)
+      if (status) query = query.eq('status', status)
+      result = await query
+      if (!result.error || !['42703', 'PGRST200', 'PGRST204'].includes(String(result.error.code))) break
+    }
+    const { data, error, count } = result
     if (error) return res.status(500).json({ error: 'Could not load reports.' })
     return res.status(200).json({ data: data || [], count: count ?? null })
   }

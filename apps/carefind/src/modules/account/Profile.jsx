@@ -29,7 +29,7 @@ import { isRepost } from '../social-feed/postDisplay.jsx'
 import PostCard from '../social-feed/PostCard.jsx'
 import GiftPanel from '../subscriptions-monetization/GiftPanel.jsx'
 import { usePostEngagement } from '../social-feed/usePostEngagement'
-import { formatCount } from '../social-feed/postSelectors'
+import { formatCount, REPORT_REASONS } from '../social-feed/postSelectors'
 import StoryViewer from '../social-feed/components/StoryViewer.jsx'
 import {
   useProfile, useMyPosts, useSavedPosts, useMyPlaylists, useMyReviews,
@@ -108,7 +108,6 @@ function Profile() {
   const [cancelConfirmId, setCancelConfirmId] = useState(null)
   const [cancellingId, setCancellingId] = useState(null)
   const [giftingPost, setGiftingPost] = useState(null)
-  const REPORT_REASONS = ['Spam', 'False medical information', 'Harassment', 'Inappropriate content']
   const [sharingId, setSharingId] = useState(null)
   const [reportPostId, setReportPostId] = useState(null)
   const [reportingId, setReportingId] = useState(null)

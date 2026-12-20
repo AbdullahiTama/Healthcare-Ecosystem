@@ -39,18 +39,33 @@ describe('getArticleById', () => {
       ? { data: null, error: { code: '42703', message: 'column news.hero_image_alt does not exist' } }
       : { data: { id: 'n1', seo_title: 'T' }, error: null }))
     expect(await createNewsRepository({ client: c }).getArticleById('n1')).toEqual({ id: 'n1', seo_title: 'T' })
-    expect(calls).toHaveLength(2)
-    expect(calls[1].select).toContain('seo_title, seo_description, seo_keywords')
-    expect(calls[1].select).not.toContain('hero_image_alt')
+    expect(calls).toHaveLength(3)
+    expect(calls[2].select).toContain('seo_title, seo_description, seo_keywords')
+    expect(calls[2].select).not.toContain('hero_image_alt')
   })
   it('before the migration (column does not exist), reads the story without them', async () => {
     const { client: c, calls } = client((call) => (call.select.includes('seo_title')
       ? { data: null, error: { code: '42703', message: 'column news.seo_title does not exist' } }
       : { data: { id: 'n1' }, error: null }))
     expect(await createNewsRepository({ client: c }).getArticleById('n1')).toEqual({ id: 'n1' })
-    expect(calls).toHaveLength(3)
-    expect(calls[2].select).not.toContain('seo_')
-    expect(calls[2].select).not.toContain('hero_image_alt')
+    expect(calls).toHaveLength(4)
+    expect(calls[3].select).not.toContain('seo_')
+    expect(calls[3].select).not.toContain('hero_image_alt')
+  })
+  it('reads the content label with them (carefind_20270414)', async () => {
+    const { client: c, calls } = client(() => ({ data: { id: 'n1', content_label: 'sponsored' }, error: null }))
+    expect(await createNewsRepository({ client: c }).getArticleById('n1')).toEqual({ id: 'n1', content_label: 'sponsored' })
+    expect(calls).toHaveLength(1)
+    expect(calls[0].select).toContain('content_label, label_source_name, label_source_url, sponsor_name, clinical_reviewer_id, clinical_reviewed_at')
+  })
+  it('before carefind_20270414 (no label columns), keeps the SEO values and the description', async () => {
+    const { client: c, calls } = client((call) => (call.select.includes('content_label')
+      ? { data: null, error: { code: '42703', message: 'column news.content_label does not exist' } }
+      : { data: { id: 'n1', hero_image_alt: 'A nurse' }, error: null }))
+    expect(await createNewsRepository({ client: c }).getArticleById('n1')).toEqual({ id: 'n1', hero_image_alt: 'A nurse' })
+    expect(calls).toHaveLength(2)
+    expect(calls[1].select).toContain('seo_keywords, hero_image_alt')
+    expect(calls[1].select).not.toContain('content_label')
   })
   it('any other error is thrown, not retried', async () => {
     const refusal = { code: '42501', message: 'permission denied' }

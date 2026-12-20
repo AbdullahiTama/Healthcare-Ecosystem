@@ -30,3 +30,17 @@ describe('contentRepository News', () => {
     expect(t.api).toHaveBeenNthCalledWith(2, 'approve_news', { id: 's', fields: { headline: 'H', contributors: [] }, expectedVersion: 4 })
   })
 })
+
+describe('contentRepository health content labels', () => {
+  it('sends the label with its evidence and returns what the database stored', async () => {
+    const t = transport({ success: true, label: { content_label: 'sponsored', sponsor_name: 'Acme' } })
+    const stored = await createContentRepository(t).setNewsLabel('s', { label: 'sponsored', sponsorName: 'Acme' })
+    expect(t.api).toHaveBeenCalledWith('set_news_label', { id: 's', label: 'sponsored', sourceName: undefined, sourceUrl: undefined, reviewerId: undefined, sponsorName: 'Acme' })
+    expect(stored).toEqual({ content_label: 'sponsored', sponsor_name: 'Acme' })
+  })
+
+  it('lists verified reviewers, and reads a missing list as none', async () => {
+    expect(await createContentRepository(transport({ data: [{ id: 'r' }] })).listNewsReviewers()).toEqual([{ id: 'r' }])
+    expect(await createContentRepository(transport({})).listNewsReviewers()).toEqual([])
+  })
+})

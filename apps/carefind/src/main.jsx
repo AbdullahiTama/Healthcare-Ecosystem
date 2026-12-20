@@ -13,6 +13,7 @@ import './styles/global.css'
 import { initSentry, Sentry } from './lib/sentry'
 import { QueryProvider } from './lib/queryClient.jsx'
 import { AuthProvider } from './providers/AuthContext.jsx'
+import { LanguageProvider } from './i18n/LanguageContext.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 
 initSentry()
@@ -44,6 +45,8 @@ const ForBusiness = lazy(() => import('./modules/marketing/ForBusiness.jsx'))
 const About = lazy(() => import('./modules/marketing/About.jsx'))
 const ForProviders = lazy(() => import('./modules/marketing/ForProviders.jsx'))
 const SavedFacilities = lazy(() => import('./modules/healthcare-discovery/SavedFacilities.jsx'))
+const CompareFacilities = lazy(() => import('./modules/healthcare-discovery/CompareFacilities.jsx'))
+const Referrals = lazy(() => import('./modules/healthcare-discovery/Referrals.jsx'))
 const Feed = lazy(() => import('./modules/social-feed/Feed.jsx'))
 const PostPage = lazy(() => import('./modules/social-feed/PostPage.jsx'))
 const Search = lazy(() => import('./modules/healthcare-discovery/Search.jsx'))
@@ -130,6 +133,8 @@ const RoutesWithKey = () => {
       <Route path="/search" element={<SuspenseWrapper><Search /></SuspenseWrapper>} />
       <Route path="/care" element={<SuspenseWrapper><CareSearch /></SuspenseWrapper>} />
       <Route path="/care/saved" element={<SuspenseWrapper><RequireAuth><SavedFacilities /></RequireAuth></SuspenseWrapper>} />
+      <Route path="/care/compare" element={<SuspenseWrapper><CompareFacilities /></SuspenseWrapper>} />
+      <Route path="/care/referrals" element={<SuspenseWrapper><RequireAuth><Referrals /></RequireAuth></SuspenseWrapper>} />
       <Route path="/emergency" element={<SuspenseWrapper><EmergencyHelp /></SuspenseWrapper>} />
       <Route path="/shop" element={<Navigate to="/search?tab=shop" replace />} />
       <Route path="/shop/:productId" element={<SuspenseWrapper><ProductDetail /></SuspenseWrapper>} />
@@ -210,11 +215,13 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <AuthProvider>
       <WishlistProvider>
       <CartProvider>
+        <LanguageProvider>
         <BrowserRouter>
           <ErrorBoundary>
             {SITE_HOST.kind === 'carefind' ? <RoutesWithKey /> : <SuspenseWrapper><HostSiteApp site={SITE_HOST} /></SuspenseWrapper>}
           </ErrorBoundary>
         </BrowserRouter>
+        </LanguageProvider>
     </CartProvider>
     </WishlistProvider>
   </AuthProvider>

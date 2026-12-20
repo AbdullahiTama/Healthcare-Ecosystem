@@ -1,4 +1,5 @@
 import { supabase } from '../../../config/supabaseClient'
+import { fileReport } from '../../../lib/healthContent.js'
 
 const NO_SINGLE_ROW = 'PGRST116'
 
@@ -196,13 +197,10 @@ export function createPostRepository({ client = supabase } = {}) {
       return data || []
     },
 
-    // `reports` holds (reporter_id, post_id, reason, status). The admin
-    // moderation queue reads these columns; RLS lets a user insert only
-    // their own report.
+    // A report about a post, with its moderation category (lib/healthContent.js fileReport). RLS lets a user insert
+    // only their own report; the database starts it pending.
     async reportPost(postId, userId, reason) {
-      const { error } = await client
-        .from('reports').insert({ reporter_id: userId, post_id: postId, reason })
-      if (error) throw error
+      return fileReport(client, { userId, postId, reason })
     },
 
     async insertReview(payload) {

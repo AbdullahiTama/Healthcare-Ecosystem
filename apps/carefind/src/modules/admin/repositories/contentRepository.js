@@ -59,6 +59,19 @@ export function createContentRepository(transport = adminTransport) {
       return transport.api('delete_news', { id })
     },
 
+    // Health content label (Phase 11.3). label: news | official_public_health | clinician_reviewed | sponsored, with
+    // sourceName + sourceUrl, reviewerId, or sponsorName. The database checks and stores it (news_set_content_label).
+    async setNewsLabel(id, { label, sourceName, sourceUrl, reviewerId, sponsorName } = {}) {
+      const { label: stored } = await transport.api('set_news_label', { id, label, sourceName, sourceUrl, reviewerId, sponsorName })
+      return stored
+    },
+
+    // Verified professionals who may be named as an article's clinical reviewer.
+    async listNewsReviewers() {
+      const { data } = await transport.api('list_news_reviewers', {})
+      return data || []
+    },
+
     // Comment moderation (Phase 4). Hiding needs a reason, which the commenter is told; the server records who did it.
     async listNewsComments({ newsId, filter = 'visible', page = 1 } = {}) {
       const { comments, total, pageSize } = await transport.api('list_news_comments', { newsId: newsId || undefined, filter, page })

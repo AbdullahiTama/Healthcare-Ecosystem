@@ -5,7 +5,8 @@ import { Link } from 'react-router-dom'
 import { Phone, Hospital, Baby } from 'lucide-react'
 import { useAuth } from '../../providers/AuthContext'
 import { theme } from '../../styles/theme'
-import { t } from '../../i18n/index.js'
+import { useT } from '../../i18n/LanguageContext.jsx'
+import LanguagePicker from '../../i18n/LanguagePicker.jsx'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
 import AppShell from '../../components/layout/AppShell.jsx'
@@ -16,6 +17,8 @@ export default function EmergencyHelp() {
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
   const { isMobile } = useBreakpoint()
   const PageRegion = isMobile ? 'main' : 'div'
+  // Each message is wrapped in the lang it is actually in (an untranslated message stays English).
+  const t = useT()
 
   const body = (
     // AppShell supplies <main> on larger screens; on a phone this page is the main landmark.
@@ -37,6 +40,7 @@ export default function EmergencyHelp() {
         </Link>
       </div>
       <p style={note}>{t('emergency.listingNote')}</p>
+      <LanguagePicker style={{ marginTop: 20 }} />
     </PageRegion>
   )
 

@@ -143,7 +143,55 @@ shows. This work reuses that.
 
 `saved_facilities` (own rows only, by `auth.uid()`): a business or a registry record, with a note.
 
-## Search: `search_care_facilities(...)`
+## Referrals (`care_referrals`, carefind_20270414)
+
+A referral **as the patient recorded it**. It is basic referral navigation (prompt 8.3), not clinical referral
+exchange: CareHub has no consent model for sharing a referral between providers, so nothing here is sent to anyone.
+
+**Fields**
+- What it is for: a catalogue service (`service_id`) or text (`service_text`). One is required.
+- Who referred: a listing (`referred_by_business_id`) or a name.
+- `referred_on`: the date. Not in the future.
+- Where the patient is going: one of a listing, a registry record (`receiving_registry_id`) or a name. The
+  constraint allows at most one linked receiver. The page offers listings and typed names.
+- `status`: finding_provider, provider_chosen, appointment_booked, attended or no_longer_needed.
+- `outcome_note`, `private_note`.
+
+**Rules (trigger `care_referrals_stamp`)**
+- The owner is always `auth.uid()` and cannot be changed.
+- At most 200 per person.
+- Timestamps are set by the database.
+
+**Access.** RLS limits every operation to own rows. A named provider is the patient's statement, never a claim that
+the provider offers the service.
+
+## Health content labels and reports (carefind_20270414)
+
+**News labels**
+- `news.content_label` is one of `news`, `official_public_health`, `clinician_reviewed` or `sponsored`. The
+  constraint `news_content_label_shape` ties each label to its evidence:
+  - an official source name and an https link;
+  - a reviewer (`clinical_reviewer_id`) and `clinical_reviewed_at`;
+  - a sponsor name.
+- **Setting a label.** Only `news_set_content_label` (service role, called by the admin action `set_news_label`) sets
+  a label. It re-checks that the admin is active with the News permission, and that a reviewer is a verified
+  professional.
+- **Lapsing.** A clinician review lapses to `news` when the headline, subtitle, body or hero image or its
+  description changes (`news_label_lapse`).
+- The label columns are readable by everyone.
+
+**Posts.** `posts.is_promotion` is the author's declaration that a post promotes something. Once set, the author
+cannot unset it (`posts_promotion_guard`); the service role can.
+
+**Reports**
+- `reports` gains `news_id` (an article) and `category`. The categories are dangerous_health_advice,
+  misleading_health_claim, undisclosed_promotion, spam, harassment, inappropriate and other.
+- A report has at most one target (`reports_one_target`).
+- A signed-in user may insert only (reporter_id, post_id, news_id, reason, category). The status is forced to
+  pending (`reports_guard_insert`). There is one open report per reader per article.
+- Anonymous visitors lose all access to `reports`; they had every privilege before.
+
+
 
 One function, `SECURITY DEFINER`, callable by everyone. Filtering, ranking and paging run on the server. Business rows
 come from `carefind_businesses`, so it follows the public listing rule exactly (active, listed, not deleted).
@@ -189,6 +237,9 @@ check records, and active and linked registry records. Service role only; no pat
 | `facility_accessibility_features` | public columns | members write own business | all |
 | `facility_verifications` | none (use the view) | none | all |
 | `saved_facilities` | none | own rows | all |
+| `care_referrals` (20270414) | none | own rows | all |
+| `news` label columns (20270414) | read | read | all (`news_set_content_label`) |
+| `reports` (20270414) | none (was all) | read own; insert listed columns | all |
 | `search_care_facilities` | execute | execute | execute |
 | `healthcare_access_metrics` | none | none | execute |
 

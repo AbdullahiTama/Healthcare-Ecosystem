@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { openMap } from '@care-ecosystem/design-system/components/maps/mapEngine'
-import { GOOGLE_MAPS_KEY, loadLeaflet } from './mapProvider'
+import { GOOGLE_MAPS_KEY, GOOGLE_MAPS_MAP_ID, loadLeaflet } from './mapProvider'
 
 // Concrete colours: map markers are drawn by the map library, which cannot read the theme's CSS variables. The
 // legend uses the same values.
@@ -46,7 +46,7 @@ export default function MapView({ pins, height = 420, onPinClick, onViewChange, 
     let cancelled = false
     ;(async () => {
       try {
-        const handle = await open(box.current, { googleApiKey: GOOGLE_MAPS_KEY, loadLeaflet, zoom: 11 })
+        const handle = await open(box.current, { googleApiKey: GOOGLE_MAPS_KEY, googleMapId: GOOGLE_MAPS_MAP_ID, loadLeaflet, zoom: 11 })
         if (cancelled) { handle.destroy(); return }
         map.current = handle
         handle.onViewChange((bounds, zoom) => { if (handlers.current.onViewChange) handlers.current.onViewChange(bounds, zoom) })

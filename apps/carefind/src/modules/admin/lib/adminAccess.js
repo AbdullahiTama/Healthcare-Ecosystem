@@ -157,6 +157,9 @@ export const ADMIN_ACTIONS = Object.freeze({
   delete_news: A(['news']),
   list_news_comments: A(['news']),
   moderate_news_comment: A(['news']),
+  // Health content labels (carefind_20270414): the database re-checks `news` inside news_set_content_label
+  set_news_label: A(['news']),
+  list_news_reviewers: A(['news']),
 
   // Live broadcasts
   list_live_shows: A(['golive']),

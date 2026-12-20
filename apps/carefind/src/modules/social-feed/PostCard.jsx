@@ -317,6 +317,11 @@ export default function PostCard({
           <div style={{ fontSize: 11.5, color: theme.gray400, fontWeight: 600, marginTop: 3 }}>
             <time dateTime={post.created_at}>{timeAgo(post.created_at)}</time>
           </div>
+          {post.is_promotion && (
+            <div style={{ display: 'inline-block', marginTop: 5, padding: '2px 8px', borderRadius: 10, background: theme.amberBg, color: theme.amberText, fontSize: 11, fontWeight: 800 }}>
+              Promotion · not medical advice
+            </div>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>

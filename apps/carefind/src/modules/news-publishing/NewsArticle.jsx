@@ -20,6 +20,8 @@ import { countsOf, flagsOf } from './newsEngagement.js'
 import { idFromParam, newsPath } from '../../lib/seo/slugs.js'
 import { articleAuthors } from '../../lib/newsAuthors.js'
 import Byline from './Byline.jsx'
+import ContentLabel from './ContentLabel.jsx'
+import ReportArticle from './ReportArticle.jsx'
 import { newsPage } from '../../lib/seo/pages.js'
 import { useSeoPage, appSiteUrl } from '../../lib/seo/useSeo.js'
 
@@ -277,6 +279,9 @@ function NewsArticle() {
         {/* Byline: the lead writer and every co-author, linked to their profiles */}
         <Byline authors={authors} date={storyDates(article)} />
 
+        {/* Official, clinician-reviewed or sponsored (lib/healthContent.js); ordinary news shows nothing */}
+        <ContentLabel article={article} />
+
         {isCoauthor && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '-8px 0 18px', padding: '8px 12px', borderRadius: 10, background: theme.tealMist, fontFamily: theme.fontFamily, fontSize: 12.5, color: theme.tealDeep }}>
             <span style={{ flex: 1, minWidth: 180 }}>You are credited as a co-author of this story.</span>
@@ -311,6 +316,13 @@ function NewsArticle() {
         <span aria-hidden="true" style={{ fontSize: 18, color: theme.tealDeep, fontWeight: 900 }}>■</span>
       </div>
       </article>
+
+      {/* Readers report dangerous or misleading health content; a writer does not report their own story. */}
+      {article.status === 'approved' && !isAuthor && (
+        <div style={{ padding: '0 18px 4px', textAlign: 'right' }}>
+          <ReportArticle article={article} user={user} isMobile={isMobile} onDone={(msg, type) => toast.show(msg, { type })} />
+        </div>
+      )}
 
       {/* Engagement row: the same component, order and shape as on the News list (NewsEngagementBar). Only a
           published story can be liked, shared, commented on or gifted; a writer previewing their own pending story

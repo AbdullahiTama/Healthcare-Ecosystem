@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { openMap } from '@care-ecosystem/design-system/components/maps/mapEngine';
 import { theme } from '../../../styles/theme';
 import { businessCoords } from '../../utils/marketplace.js';
-import { GOOGLE_MAPS_KEY, loadLeaflet } from '../../../components/maps/mapProvider';
+import { GOOGLE_MAPS_KEY, GOOGLE_MAPS_MAP_ID, loadLeaflet } from '../../../components/maps/mapProvider';
 
 const BUSINESS_COLOR = '#0E6F5A';
 const YOU_COLOR = '#2563eb';
@@ -59,6 +59,7 @@ export default function ResultsMap({
       try {
         const handle = await open(mapRef.current, {
           googleApiKey: GOOGLE_MAPS_KEY,
+          googleMapId: GOOGLE_MAPS_MAP_ID,
           loadLeaflet,
           center: centerLat != null && centerLng != null ? { lat: centerLat, lng: centerLng } : undefined,
           zoom: 12,

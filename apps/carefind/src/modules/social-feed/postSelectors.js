@@ -1,3 +1,4 @@
+import { REPORT_OPTIONS } from '../../lib/healthContent.js'
 // Pure derivations over engagement state. No React, no I/O, no Supabase.
 // Every function takes the state it reads as its first argument, which is what
 // makes them testable without a component and reusable by both the feed and a
@@ -92,9 +93,5 @@ export function timeAgo(dateStr) {
 // each carry their own copy of this literal array; one shared constant here
 // keeps them from drifting into different vocabularies. Verbatim — do not
 // reword these without updating every surface that shows them.
-export const REPORT_REASONS = [
-  'Spam',
-  'False medical information',
-  'Harassment',
-  'Inappropriate content',
-]
+// The reasons come from lib/healthContent.js, which also gives each its moderation category.
+export const REPORT_REASONS = REPORT_OPTIONS.map((o) => o.reason)

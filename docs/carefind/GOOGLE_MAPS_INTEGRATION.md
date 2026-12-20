@@ -64,12 +64,56 @@ On a facility's page, for a facility with a valid saved location:
 The page's existing **Directions** button stays. It opens the business's own map link, or its saved location in
 Google Maps.
 
+## Place suggestions on `/care` (Places API (New))
+
+`src/lib/placesAutocomplete.js` and `src/modules/healthcare-discovery/components/PlaceField.jsx`.
+
+- **Requests.** `AutocompleteSuggestion.fetchAutocompleteSuggestions` through the Maps JavaScript API:
+  - with an `AutocompleteSessionToken`;
+  - `includedRegionCodes: ['ng']`;
+  - biased to the patient's position (50 km) only when they chose to share it;
+  - at least three characters, after a 300 ms pause.
+- **Session.** The chosen prediction's `toPlace()` carries the token into the one Place Details (New) call
+  (`fetchFields`). That call asks for `location`, `formattedAddress` and `addressComponents` only. A new token then
+  starts the next session.
+- **Loading.** Google loads only once someone types three characters in the field.
+- **What a choice does.**
+  - It sets the state filter: Google's state name in CareFind's form, so "Lagos State" becomes "Lagos" and the
+    Federal Capital Territory becomes "FCT".
+  - It adds `at=<lat,lng>`, rounded to about 100 m, and `area=<address>` to the page address. Results are ordered
+    by distance from that place, ahead of the device's own position.
+  - The map's "Your location" pin stays the device position.
+- **Storage.** Nothing from Google is stored. The values live only in the page address and that one search request.
+  Suggestions never create or import a facility.
+- **Fallback.** With no key, a key without Places API (New), or any failure, the field is the plain text box it was
+  before.
+- **Accessibility and attribution.** The field is an ARIA combobox (arrows, Enter, Escape). The list shows
+  "Suggestions from Google Maps" while it is open.
+- **Not verified with a real key.** The tests use a stand-in for the Places library. Before release:
+  - enable Places API (New) on the browser key;
+  - try a search on the deployed site;
+  - check the attribution against Google's current Places policies.
+- **Existing limitation, not changed here.** `search_care_facilities` filters typed place text against the
+  facility's **state** only. A typed town that is not chosen from the suggestions therefore finds nothing unless
+  it is also a state name.
+
+## Advanced Markers
+
+`packages/design-system/src/components/maps/mapEngine.js`.
+
+- **With a Map ID.** When the app has `VITE_GOOGLE_MAPS_MAP_ID`, the map is created with that ID and pins are
+  `AdvancedMarkerElement`s from the `marker` library:
+  - a DOM circle in the pin's colour;
+  - a `title`;
+  - `gmpClickable` (focusable and announced as a button) only when the pin opens something;
+  - `gmp-click` opens the same popup node.
+- **Without one.** Without a Map ID, or if the library fails to load, the classic `Marker` is used, so a missing ID
+  never breaks a map.
+- **Both apps.** CareFind and CareHub pass the ID through `mapProvider.js`.
+- **Not verified with a real Map ID.** The tests use a stand-in.
+
 ## Not implemented
 
-- **Places API (New) autocomplete** for a typed starting point. Discovery already takes a typed place (state or city
-  text) without Google. Adding autocomplete needs the browser key enabled for Places (New) with session tokens,
-  debounced requests and a manual fallback, and it needs testing with a real key.
-- **Advanced Markers.** They need a Map ID. The shared map engine keeps its classic markers, which work without one.
 - **Drawing the route on a map.** The polyline is returned, but no page has a map beside the travel-time panel yet.
 
 ## Cost control
@@ -86,3 +130,5 @@ Google Maps.
 | `apps/carefind/api/_handlers/maps.js` | `api/_handlers/__tests__/mapsRoute.test.js` (12; Google's API is a recorded stand-in) |
 | `apps/carefind/src/lib/routeApi.js`, `src/components/maps/RouteSummary.jsx` | `src/components/maps/RouteSummary.test.jsx` (6) |
 | `apps/carefind/src/hooks/useGeolocation.js`, `src/components/LocationNotice.jsx` | `useGeolocation.test.jsx` (opt-in cases added), `LocationNotice.test.jsx` |
+| `apps/carefind/src/lib/placesAutocomplete.js`, `healthcare-discovery/components/PlaceField.jsx` | `src/test/healthcare-access/placesAutocomplete.test.jsx` (9; Places library stand-in) |
+| `packages/design-system/.../mapEngine.js` (Advanced Markers) | `apps/carehub/src/components/maps/__tests__/mapEngine.test.js` (3 added) |

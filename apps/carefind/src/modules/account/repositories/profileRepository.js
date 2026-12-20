@@ -1,4 +1,5 @@
 import { supabase } from '../../../config/supabaseClient'
+import { fileReport } from '../../../lib/healthContent.js'
 
 export function createProfileRepository({ client }) {
   return {
@@ -212,10 +213,7 @@ export function createProfileRepository({ client }) {
     },
 
     async reportPost(userId, postId, reason) {
-      const { error } = await client
-        .from('reports')
-        .insert({ reporter_id: userId, post_id: postId, reason })
-      if (error) throw error
+      return fileReport(client, { userId, postId, reason })
     },
 
     async insertProduct(row) {

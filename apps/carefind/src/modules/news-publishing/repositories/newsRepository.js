@@ -2,6 +2,7 @@ import { supabase } from '../../../config/supabaseClient'
 import { pickerItem } from '../../../lib/newsAuthors.js'
 import { pickRelated } from '../../../lib/seo/newsSeo.js'
 import { isMissingColumn } from '../../../lib/dbErrors.js'
+import { fileReport } from '../../../lib/healthContent.js'
 
 // Co-authors in byline order, with the profile fields a byline shows (news_contributors, RLS: published stories, or
 // the caller's own). One foreign key to profiles, so the embed is unambiguous.
@@ -16,7 +17,9 @@ const ENGAGEMENT_COLS = 'like_count, comment_count, share_count, repost_count, v
 const SEO_COLS = 'seo_title, seo_description, seo_keywords'
 // The main image's description (carefind_20270308_news_hero_alt.sql), read the same way, a step after the SEO columns:
 // each step is dropped in turn while the database does not have it yet.
-const OPTIONAL_STEPS = [`${SEO_COLS}, hero_image_alt, `, `${SEO_COLS}, `, '']
+// The article's content label (carefind_20270414_referrals_and_health_content.sql), dropped first while it is missing.
+export const LABEL_COLS = 'content_label, label_source_name, label_source_url, sponsor_name, clinical_reviewer_id, clinical_reviewed_at'
+const OPTIONAL_STEPS = [`${LABEL_COLS}, ${SEO_COLS}, hero_image_alt, `, `${SEO_COLS}, hero_image_alt, `, `${SEO_COLS}, `, '']
 
 // A writer's function called with the main image's description. Before carefind_20270308 the function has no
 // p_hero_image_alt and PostgREST cannot find it (PGRST202); the call is then made again without it, so writing keeps
@@ -148,6 +151,20 @@ export function createNewsRepository({ client = supabase } = {}) {
       }
       if (res.error) throw res.error
       return res.data || null
+    },
+
+    // The public profile of the clinician who reviewed an article (null if it no longer exists).
+    async getReviewer(profileId) {
+      if (!profileId) return null
+      const { data, error } = await client.from('profiles')
+        .select('id, display_name, full_name, verification_label, is_verified').eq('id', profileId).maybeSingle()
+      if (error) throw error
+      return data || null
+    },
+
+    // Reports a published article. Returns 'sent', 'already' or 'unavailable' (lib/healthContent.js fileReport).
+    async reportArticle(newsId, userId, reason) {
+      return fileReport(client, { userId, newsId, reason })
     },
 
     // Other published stories for the end of an article (D20): the same lead writer's latest first, then the newest;

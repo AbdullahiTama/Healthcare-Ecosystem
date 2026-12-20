@@ -17,6 +17,12 @@
 //   popup is a DOM node (never an HTML string): names and addresses are typed by people, and an HTML string would
 //   run a planted <img onerror> in the viewer's session.
 //
+// Advanced Markers: when the app gives a Map ID (googleMapId, created in Google Cloud for this site), Google draws pins
+// with AdvancedMarkerElement from the 'marker' library: real DOM, keyboard-focusable, named by their title. Without a
+// Map ID, or if the library cannot load, the classic Marker is used, so a missing ID never breaks a map. Google has
+// deprecated the classic Marker (no removal date announced at the time of writing), which is why the Map ID is worth
+// setting. CareFind and CareHub read it from VITE_GOOGLE_MAPS_MAP_ID; a Map ID is not a secret.
+//
 // No dependencies: the app passes its own Leaflet loader (this package has no node_modules), and the Google script is
 // injected from maps.googleapis.com only when a key is given.
 
@@ -82,9 +88,24 @@ export function loadGoogleMaps(apiKey, { win = typeof window !== 'undefined' ? w
 export function resetGoogleMapsLoader() { googlePromise = null; googlePromiseKey = null }
 
 // ── Google engine ──────────────────────────────────────────────────────────────
-export function createGoogleEngine(gm, el, { center = DEFAULT_CENTER, zoom = 11, zoomControl = true, scrollWheelZoom = true } = {}) {
+/** The pin drawn by an Advanced Marker: a circle in the marker's colour, like the classic one. */
+export function advancedPin(doc, spec) {
+  const size = 2 * (spec.radius || 7)
+  const pin = doc.createElement('div')
+  pin.style.cssText = `position:relative;width:${size}px;height:${size}px;border-radius:50%;box-sizing:border-box;` +
+    `border:2px solid ${spec.color};transform:translateY(50%)`
+  const fill = doc.createElement('div')
+  fill.style.cssText = `position:absolute;inset:0;border-radius:50%;background:${spec.color};` +
+    `opacity:${spec.fillOpacity == null ? 0.8 : spec.fillOpacity}`
+  pin.appendChild(fill)
+  return pin
+}
+
+export function createGoogleEngine(gm, el, { center = DEFAULT_CENTER, zoom = 11, zoomControl = true, scrollWheelZoom = true, mapId, AdvancedMarker } = {}) {
+  const advanced = Boolean(mapId && AdvancedMarker)
   const map = new gm.Map(el, {
     center, zoom,
+    ...(advanced ? { mapId } : {}),
     zoomControl,
     mapTypeControl: false,
     streetViewControl: false,
@@ -97,12 +118,31 @@ export function createGoogleEngine(gm, el, { center = DEFAULT_CENTER, zoom = 11,
   let markers = []
   let viewListener = null
 
+  const removeMarker = (m) => { if (advanced) m.map = null; else m.setMap(null) }
+
+  function addAdvanced(spec) {
+    const marker = new AdvancedMarker({
+      map,
+      position: { lat: spec.lat, lng: spec.lng },
+      title: spec.title || '',
+      content: advancedPin(el.ownerDocument || document, spec),
+      gmpClickable: Boolean(spec.popup || spec.onClick),
+    })
+    marker.addListener('gmp-click', () => {
+      if (spec.popup) { info.setContent(spec.popup); info.open({ anchor: marker, map }) }
+      if (spec.onClick) spec.onClick()
+    })
+    return marker
+  }
+
   return {
     provider: 'google',
+    markerKind: advanced ? 'advanced' : 'classic',
     setMarkers(list) {
-      markers.forEach((m) => m.setMap(null))
+      markers.forEach(removeMarker)
       info.close()
       markers = (list || []).map((spec) => {
+        if (advanced) return addAdvanced(spec)
         const marker = new gm.Marker({
           map,
           position: { lat: spec.lat, lng: spec.lng },
@@ -145,7 +185,7 @@ export function createGoogleEngine(gm, el, { center = DEFAULT_CENTER, zoom = 11,
       report()
     },
     destroy() {
-      markers.forEach((m) => m.setMap(null))
+      markers.forEach(removeMarker)
       markers = []
       info.close()
       if (viewListener) viewListener.remove()
@@ -197,20 +237,33 @@ export function createLeafletEngine(L, el, { center = DEFAULT_CENTER, zoom = 11,
   }
 }
 
+// The Advanced Marker class for a Map ID, or nothing (classic markers) when there is no ID or the library fails.
+export async function advancedMarkerOptions(gm, mapId) {
+  if (!mapId || typeof gm.importLibrary !== 'function') return {}
+  try {
+    const lib = await gm.importLibrary('marker')
+    return lib && typeof lib.AdvancedMarkerElement === 'function' ? { mapId, AdvancedMarker: lib.AdvancedMarkerElement } : {}
+  } catch (e) {
+    console.warn('[maps] Advanced Markers unavailable, using classic markers:', e && e.message)
+    return {}
+  }
+}
+
 // ── openMap: pick the provider, fall back when Google is unavailable ───────────
 /**
  * @param {HTMLElement} el
- * @param {{ googleApiKey?: string, loadLeaflet: () => Promise<any>, center?, zoom?, zoomControl?, scrollWheelZoom?,
+ * @param {{ googleApiKey?: string, googleMapId?: string, loadLeaflet: () => Promise<any>, center?, zoom?, zoomControl?, scrollWheelZoom?,
  *           win?: Window, loadGoogle?: typeof loadGoogleMaps }} options
  */
 export async function openMap(el, options) {
-  const { googleApiKey, loadLeaflet, win = typeof window !== 'undefined' ? window : null, loadGoogle = loadGoogleMaps, ...mapOptions } = options
+  const { googleApiKey, googleMapId, loadLeaflet, win = typeof window !== 'undefined' ? window : null, loadGoogle = loadGoogleMaps, ...mapOptions } = options
   const toLeaflet = async () => createLeafletEngine(resolveLeaflet(await loadLeaflet()), el, mapOptions)
 
   let engine = null
   if (googleApiKey) {
     try {
-      engine = createGoogleEngine(await loadGoogle(googleApiKey, { win }), el, mapOptions)
+      const gm = await loadGoogle(googleApiKey, { win })
+      engine = createGoogleEngine(gm, el, { ...mapOptions, ...(await advancedMarkerOptions(gm, googleMapId)) })
     } catch (e) {
       console.warn('[maps] Google Maps unavailable, using OpenStreetMap:', e && e.message)
     }

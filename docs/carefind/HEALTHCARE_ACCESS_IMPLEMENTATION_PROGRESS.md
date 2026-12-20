@@ -235,8 +235,8 @@ showing insurance on the search card beyond "has an insurance listing".
 
 **Saved facilities (Phase 8).** "Save" on a facility page; `/care/saved` lists them (sign-in required). Saved
 facilities are private (RLS, tested) and read back through the public listing view. Before the migration, Save does
-not appear. Appointments (`/appointments`) already existed. Not built: referrals between facilities, and a combined
-care history.
+not appear. Appointments (`/appointments`) already existed. Referrals were added later (see "Follow-up" below). Not built: a
+combined care history.
 
 **Emergency, pregnancy and long-term conditions (Phase 9).** `/emergency` (Phases 4 to 6). `/care` opens with
 searches grouped by need: pregnancy, birth and newborn care; long-term conditions; tests and scans. The wheelchair
@@ -249,8 +249,8 @@ anywhere.
   lookup returns the language actually used, so an element can set `lang` (WCAG 3.1.2).
 - A translation counts only with a named reviewer (`reviewedBy`). The test refuses any committed entry without one.
   No translations were written: unreviewed machine translation of emergency or clinical text is not acceptable.
-- The emergency page is the first screen on the catalogue. Other screens still hold their English text inline, and
-  there is no language picker yet (it would offer languages with nothing translated).
+- The emergency page is the first screen on the catalogue. Other screens still hold their English text inline. A
+  language picker was added later (see "Follow-up" below).
 - Low data use: results come 20 at a time (at most 50); the map, routes and location load only on request.
 
 **Accessibility (Phase 10).**
@@ -273,7 +273,7 @@ anywhere.
 - The About page claimed that reviews "reflect real visits" and that hospitals and laboratories "can set up a
   verified profile". Neither is true (reviews are not tied to visits; only professionals are verified), and both
   are corrected.
-- Health content governance for news and posts was not part of this work.
+- Health content governance for news and posts was added later (see "Follow-up" below).
 
 **Metrics (Phase 12).** `healthcare_access_metrics(p_days)` (migration section 13; the service role only; the admin
 action checks the `healthcare_data` permission).
@@ -313,4 +313,112 @@ recorded and counted) are covered by unit and PGlite tests, plus a rolled-back r
 
 Full suite 2026-12-20, after phases 7 to 12: 435 files, 6161 tests passed, 72 skipped. Lint 0 errors (285 warnings,
 unchanged). Build OK. CareHub unchanged since its run above.
+
+## Follow-up: comparison, referrals, languages, Places, Advanced Markers, content governance (2026-12-20)
+
+New migration `supabase/migrations/carefind_20270414_referrals_and_health_content.sql`. It is **not applied**: it
+needs the owner's approval, like 20270413. Until it is applied, every screen below that needs it says "not switched on
+yet" or "not available yet" and nothing breaks. PGlite tests: `src/test/healthcare-access/referralsAndHealthContent.db.test.js`
+(19). The data is described in HEALTHCARE_DISCOVERY_DATA_MODEL.md.
+
+**Comparing providers (6.2).** `/care/compare?ids=a,b,c[&service=slug]`, public.
+- Choosing: **Compare** on CareFind listings in `/care` (registry records have nothing to compare), then a compare
+  bar. Up to three; the choice is kept for this tab only (sessionStorage).
+- Rows:
+  - type and place;
+  - distance, only after the patient shares their location, "in a straight line";
+  - the searched service, in the facility page's words;
+  - consultation fees in person and online;
+  - opening hours;
+  - insurance;
+  - what has been checked;
+  - accessibility (the provider's statement);
+  - contact.
+- **No score, ranking or "best" marker.** Missing facts say "Not stated". A missing fee is never "free": 39 of 42
+  live businesses state no fee. A service the provider does not list reads "Not listed by this provider: call to
+  ask", not "not offered".
+- Data comes through the facility page's own repository, so there are no new queries or permissions. One failed
+  listing loses only its column.
+- Files: `lib/facilityComparison.js`, `healthcare-discovery/CompareFacilities.jsx`. Tests: `compareFacilities.test.jsx` (12).
+
+**Referrals (8.3).** `/care/referrals`, sign-in required.
+- The patient records:
+  - what the referral is for (a catalogue service or text);
+  - who referred them (a CareFind listing or a name);
+  - the date;
+  - a private note.
+- Each open referral links to **Find a provider for X** (`/care?service=…`, or a text search).
+- Updating a referral records the status, where the patient is going (listing or name) and the outcome.
+- The facility page links **Find another provider for X** under any service the provider marked not offered or
+  temporarily unavailable. Nothing is suggested where availability is unknown.
+- `/care` and `/care/saved` link to the page.
+- **Privacy:** private to the patient (RLS). The page says that CareFind does not send it to any provider. This is
+  navigation only, as the prompt allows, because CareHub has no consent model for sharing referrals.
+- Tests: `referrals.test.jsx` (14), plus the DB tests.
+
+**Language picker (10).** `i18n/LanguageContext.jsx`, `i18n/LanguagePicker.jsx`; shown on `/emergency`, the only
+screen whose text is in the catalogue.
+- All five languages are offered. Those without reviewed translations are marked "not translated yet", and choosing
+  one says the page stays in English. Nothing is machine-translated.
+- The choice is kept in this browser (localStorage).
+- Each message carries the `lang` it is actually in. `<html lang>` changes only for a fully translated language.
+- Tests: `i18n/languagePicker.test.jsx` (5).
+
+**Places autocomplete (3.5) and Advanced Markers (3.1).** See GOOGLE_MAPS_INTEGRATION.md. Both were tested with
+stand-ins only, **not with a real key or Map ID**. Before release:
+- enable Places API (New) on the browser key;
+- optionally set `VITE_GOOGLE_MAPS_MAP_ID`.
+
+**Health content governance (11.3).**
+
+*News labels.* An editor labels an article in the admin News review (`NewsLabelPanel`) as one of:
+- news;
+- official public health information (source name and https link);
+- reviewed by a clinician (a professional CareFind has verified, dated that day);
+- sponsored (the sponsor).
+
+The database re-checks each label. A clinician review lapses when the text or images change.
+
+*Readers see.* On the article (`ContentLabel`):
+- the source with its link;
+- "Reviewed by X (role) on D Month YYYY. The review covers this article as it was then. It is not personal medical
+  advice.", linking to the reviewer's profile;
+- "Paid for by X. This is advertising, not medical advice or a recommendation from CareFind."
+
+*Promotions.* A post author can mark a post as promoting a product, service or business. It then shows
+"Promotion · not medical advice". The author cannot remove the mark; a moderator can.
+
+*Reports*
+- Readers can report an article (`ReportArticle`, sign-in required) as well as posts.
+- New health categories: dangerous health advice, misleading health claim, hidden advertising. These raise a
+  report's moderation priority.
+- Moderation groups reports by article. It can dismiss them or open the article in News, where rejecting takes it
+  down and keeps its history.
+- The Reports list shows the category and the article.
+
+*Access.* Anonymous visitors lose all access to `reports`; they had every privilege before. Signed-in users may insert
+only the report columns, with the status forced to pending.
+
+*Tests:*
+- DB tests;
+- `healthContent.test.js`;
+- `newsArticle.test.jsx` (8 added);
+- `NewsLabelPanel.test.jsx` (13);
+- admin handler tests (15 added to `admin-auth.news.test.js`);
+- `priorityScoring.test.js` (5 added);
+- `contentRepository.news.test.js` (2 added);
+- `PostCard.test.jsx` (1 added).
+
+**Found and fixed on the way**
+- The label panel passed an event where the design-system `Input` passes a value: typing in it would have crashed.
+  A test caught it.
+- A misplaced import in `Profile.jsx` broke three Profile test files. It was caught by the full run and fixed before
+  commit.
+
+**Not checked in a browser.** These screens were tested with Testing Library only, not driven in a real browser.
+
+**Full suite after this work:**
+- CareFind: 452 files, 6277 tests passed, 72 skipped (the Postgres concurrency suites, as before). Lint 0 errors.
+  Build OK.
+- CareHub: 541 files, 5770 tests passed. Build OK.
 

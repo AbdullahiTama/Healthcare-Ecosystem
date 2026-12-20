@@ -265,3 +265,20 @@ describe('PostCard repost attribution (issue #2)', () => {
     expect(text).not.toContain('Originally posted by')
   })
 })
+describe('PostCard: declared promotions (Phase 11.3)', () => {
+  it('a promotion is labelled before its text; an ordinary post is not', () => {
+    const { unmount } = render(
+      <MemoryRouter>
+        <PostCard post={makePost({ is_promotion: true })} {...makeCardProps()} />
+      </MemoryRouter>
+    )
+    expect(screen.getByText('Promotion · not medical advice')).toBeInTheDocument()
+    unmount()
+    render(
+      <MemoryRouter>
+        <PostCard post={makePost()} {...makeCardProps()} />
+      </MemoryRouter>
+    )
+    expect(screen.queryByText(/Promotion/)).toBeNull()
+  })
+})

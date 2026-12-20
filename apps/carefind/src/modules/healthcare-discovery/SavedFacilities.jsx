@@ -29,7 +29,7 @@ export default function SavedFacilities() {
   const body = (
     <PageRegion style={{ maxWidth: 720, margin: '0 auto', padding: isMobile ? '18px 14px 96px' : '24px 20px 48px', fontFamily: theme.fontFamily }}>
       <h1 style={{ fontSize: isMobile ? 22 : 26, margin: '0 0 4px', color: theme.navy }}>Saved facilities</h1>
-      <p style={muted}>Only you can see this list. <Link to="/appointments">Your appointments</Link> are on their own page.</p>
+      <p style={muted}>Only you can see this list. <Link to="/appointments">Your appointments</Link> and <Link to="/care/referrals">referrals</Link> are on their own pages.</p>
       {q.isLoading && <div aria-busy="true"><CardSkeleton /><CardSkeleton /></div>}
       {q.isError && <ErrorState message="Your saved facilities could not be loaded." onRetry={() => q.refetch()} />}
       {q.data?.unavailable && <p role="note" style={{ ...muted, marginTop: 12 }}>Saving facilities is not switched on yet.</p>}

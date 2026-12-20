@@ -76,6 +76,18 @@ export function availabilityLabel({ availability_status: status, availability_co
   }
 }
 
+/**
+ * Where to look for other providers when this one cannot deliver a service (not offered, or paused by the provider):
+ * a CareFind search for the same catalogue service, or for its name. null when the service is available or unknown,
+ * so the profile never suggests leaving a provider that may well offer it. -> string | null
+ */
+export function alternativesPath(s = {}) {
+  if (!['not_offered', 'temporarily_unavailable'].includes(s.availability_status)) return null
+  if (s.service_slug) return `/care?service=${encodeURIComponent(s.service_slug)}`
+  const name = typeof s.name === 'string' ? s.name.trim() : ''
+  return name ? `/care?q=${encodeURIComponent(name)}` : '/care'
+}
+
 const naira = (kobo) => `₦${Math.round(Number(kobo) / 100).toLocaleString('en-NG')}`
 
 /** A price in the shape the provider gave it. Never computes or guesses a figure. -> string */

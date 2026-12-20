@@ -50,3 +50,44 @@ describe('getModerationItems', () => {
     expect(items.map((i) => i.key)).toEqual(['verification:v1'])
   })
 })
+
+describe('getModerationItems: health content reports (carefind_20270414)', () => {
+  const newsReport = (id, newsId, over = {}) => ({ id, post_id: null, news_id: newsId, reason: 'Spam', category: 'spam', status: 'pending', created_at: hoursAgo(1), news: { headline: `Article ${newsId}`, status: 'approved' }, ...over })
+
+  it('groups reports about one article into a single news item that links by article id', () => {
+    const items = getModerationItems({ reports: [newsReport('n1', 'a1'), newsReport('n2', 'a1', { reason: 'Misleading health claim' })] })
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ key: 'news:a1', kind: 'news', newsId: 'a1', reportIds: ['n1', 'n2'], description: 'Article a1', articleStatus: 'approved' })
+    expect(items[0].reasons).toEqual(['Spam', 'Misleading health claim'])
+  })
+
+  it('never treats a news report as a report whose post is gone', () => {
+    const items = getModerationItems({ reports: [newsReport('n1', 'a1')] })
+    expect(items.some((i) => i.kind === 'orphan_report')).toBe(false)
+  })
+
+  it('ranks dangerous health advice above spam when everything else is equal', () => {
+    const at = hoursAgo(3)
+    const items = getModerationItems({ reports: [
+      report('s', 'spam-post', { category: 'spam', created_at: at }),
+      report('d', 'danger-post', { category: 'dangerous_health_advice', reason: 'Dangerous health advice', created_at: at }),
+    ] })
+    expect(items[0].postId).toBe('danger-post')
+    expect(items[0].score).toBeGreaterThan(items[1].score)
+  })
+
+  it('counts the most serious category once, however many reports carry it', () => {
+    const at = hoursAgo(3)
+    const one = getModerationItems({ reports: [report('a', 'p', { category: 'dangerous_health_advice', created_at: at })] })[0]
+    const two = getModerationItems({ reports: [report('a', 'p', { category: 'dangerous_health_advice', created_at: at }), report('b', 'p', { category: 'dangerous_health_advice', created_at: at })] })[0]
+    const plainTwo = getModerationItems({ reports: [report('a', 'q', { created_at: at }), report('b', 'q', { created_at: at })] })[0]
+    const plainOne = getModerationItems({ reports: [report('a', 'q', { created_at: at })] })[0]
+    // The second report adds only what any second report adds.
+    expect(two.score - one.score).toBe(plainTwo.score - plainOne.score)
+  })
+
+  it('still scores reports filed before categories existed', () => {
+    const [item] = getModerationItems({ reports: [report('r', 'p', { category: undefined })] })
+    expect(Number.isFinite(item.score)).toBe(true)
+  })
+})

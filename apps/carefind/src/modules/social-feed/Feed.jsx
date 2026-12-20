@@ -52,6 +52,7 @@ import { useFeedProfile, useLatestNews, useUnreadNotifs, useLiveSessions, useSer
 import NewsRepostCard from '../news-publishing/NewsRepostCard.jsx'
 import { isNewsRepost, newsRepostIds } from '../news-publishing/newsReposts.js'
 import { newsPath } from '../../lib/seo/slugs.js'
+import { isMissingColumn } from '../../lib/dbErrors.js'
 
 // #7 Feed search. Prefers the tsvector index; if the migration hasn't been
 // applied yet (search_vector missing), it falls back to a substring scan so
@@ -59,7 +60,7 @@ import { newsPath } from '../../lib/seo/slugs.js'
 async function searchPosts(query, { limit = 30 } = {}) {
   const q = (query || '').trim()
   if (!q) return []
-  for (const cols of [POST_FEED_COLS, POST_FEED_COLS_PRE_NEWS]) {
+  for (const cols of [POST_FEED_COLS, POST_FEED_COLS_PRE_LABEL, POST_FEED_COLS_PRE_NEWS]) {
     const { data, error } = await supabase
       .from('posts')
       .select(cols)
@@ -86,7 +87,9 @@ async function searchPosts(query, { limit = 30 } = {}) {
 // repost_of_news (a News story reposted into the feed) needs carefind_20270305_news_engagement; before it, the set
 // without it is used, so the feed works either side of that migration.
 const POST_FEED_COLS_PRE_NEWS = 'id, content, created_at, user_id, post_type, theme, image_url, image_urls, rating, view_count, subscriber_only, audio_url, video_url, posted_as_type, posted_as_id, posted_as_name, posted_as_title, repost_of, repost_count'
-const POST_FEED_COLS = `${POST_FEED_COLS_PRE_NEWS}, repost_of_news`
+const POST_FEED_COLS_PRE_LABEL = `${POST_FEED_COLS_PRE_NEWS}, repost_of_news`
+// is_promotion (carefind_20270414_referrals_and_health_content): a declared promotion shows a label on the card.
+const POST_FEED_COLS = `${POST_FEED_COLS_PRE_LABEL}, is_promotion`
 const POST_FEED_COLS_FALLBACK = 'id, content, created_at, user_id, post_type, theme, image_url, image_urls, rating, view_count, subscriber_only, audio_url, video_url, posted_as_type, posted_as_id, posted_as_name, posted_as_title'
 
 // Explicit view-event mechanism (engagement spec §7): each qualifying view
@@ -108,6 +111,8 @@ function searchPlaceholder(viewportWidth) {
 function Feed() {
   const { user } = useAuth()
   const [subscriberOnly, setSubscriberOnly] = useState(false)
+  // The author declares a paid or promotional post; the card then says so (Phase 11.3). Cannot be withdrawn later.
+  const [isPromotion, setIsPromotion] = useState(false)
   const [cardAudio, setCardAudio] = useState(null)
   const navigate = useNavigate()
   // The feed's own location — carried as `state.background` when a card
@@ -436,7 +441,7 @@ function Feed() {
     }
     let postData = null
     let error = null
-    for (const cols of [POST_FEED_COLS, POST_FEED_COLS_PRE_NEWS, POST_FEED_COLS_FALLBACK]) {
+    for (const cols of [POST_FEED_COLS, POST_FEED_COLS_PRE_LABEL, POST_FEED_COLS_PRE_NEWS, POST_FEED_COLS_FALLBACK]) {
       const result = await feedQuery(cols)
       postData = result.data
       error = result.error
@@ -863,9 +868,14 @@ function Feed() {
         posted_as_id: identity ? (identity.type === 'business' ? identity.id : identity.staffId) : null,
         posted_as_name: identity ? (identity.type === 'business' ? identity.name : identity.businessName) : null,
         posted_as_title: identity && identity.type === 'staff' ? identity.publicTitle : null,
+        // Sent only when declared, so posting works the same before the column exists.
+        ...(isPromotion ? { is_promotion: true } : {}),
       })
     } catch (e) {
-      postError = e
+      // A declared promotion is never posted without its label: before the migration it is refused with a reason.
+      postError = isPromotion && isMissingColumn(e)
+        ? new Error('Promotion labels are not available yet, so this post was not published. Try again later.')
+        : e
     }
 
     // If it's a review and a target is tagged, also write to the intelligence layer
@@ -932,6 +942,7 @@ function Feed() {
       setImagePreviews([])
       setPostRating(5)
       setSubscriberOnly(false)
+      setIsPromotion(false)
       setCardAudio(null)
       setCardVideo(null)
       setCardVideoPreview(null)
@@ -1460,6 +1471,14 @@ function Feed() {
               </span>
             </button>
           )}
+
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minHeight: 44, padding: '8px 4px', marginBottom: 8, fontSize: 12.5, color: theme.textMid, cursor: 'pointer' }}>
+            <input type="checkbox" checked={isPromotion} onChange={(e) => setIsPromotion(e.target.checked)} style={{ width: 18, height: 18, marginTop: 1 }} />
+            <span>
+              <strong style={{ color: theme.navy }}>This post promotes a product, service or business</strong>
+              <span style={{ display: 'block' }}>It will be labelled “Promotion”. You cannot remove the label later.</span>
+            </span>
+          </label>
 
           {canGoLive && (
             <Link to="/playlist/create" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '9px 13px', borderRadius: theme.radius.md, background: theme.navy, color: '#fff', fontSize: 12.5, fontWeight: 800, textDecoration: 'none', marginBottom: 12 }}>

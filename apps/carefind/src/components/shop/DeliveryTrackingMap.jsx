@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { openMap } from '@care-ecosystem/design-system/components/maps/mapEngine'
 import { theme } from '../../styles/theme'
-import { GOOGLE_MAPS_KEY, loadLeaflet } from '../maps/mapProvider'
+import { GOOGLE_MAPS_KEY, GOOGLE_MAPS_MAP_ID, loadLeaflet } from '../maps/mapProvider'
 
 const NIGERIA_CENTER = { lat: 9.082, lng: 8.6753 }
 const COLORS = { pickup: '#7c3aed', delivery: theme.tealDeep || '#0E6F5A', current: '#2196F3' }
@@ -42,7 +42,7 @@ export default function DeliveryTrackingMap({
     ;(async () => {
       try {
         const handle = await open(mapRef.current, {
-          googleApiKey: GOOGLE_MAPS_KEY, loadLeaflet, center: NIGERIA_CENTER, zoom: 6, scrollWheelZoom: false,
+          googleApiKey: GOOGLE_MAPS_KEY, googleMapId: GOOGLE_MAPS_MAP_ID, loadLeaflet, center: NIGERIA_CENTER, zoom: 6, scrollWheelZoom: false,
         })
         if (cancelled) { handle.destroy(); return }
         handleRef.current = handle

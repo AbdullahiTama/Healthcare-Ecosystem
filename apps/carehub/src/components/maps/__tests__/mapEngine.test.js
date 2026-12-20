@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
-  openMap, loadGoogleMaps, resetGoogleMapsLoader, notifyGoogleAuthFailure, resolveLeaflet, createGoogleEngine,
+  openMap, loadGoogleMaps, resetGoogleMapsLoader, notifyGoogleAuthFailure, resolveLeaflet, createGoogleEngine, advancedMarkerOptions,
 } from '@care-ecosystem/design-system/components/maps/mapEngine'
 
 // The shared map engine (packages/design-system): which provider a screen gets, what it asks each provider to draw,
@@ -254,5 +254,66 @@ describe('resolveLeaflet', () => {
     expect(resolveLeaflet({ default: lib })).toBe(lib)
     expect(resolveLeaflet(lib)).toBe(lib)
     expect(resolveLeaflet({ ...lib, default: lib })).toBe(lib)
+  })
+})
+
+// Advanced Markers (CareFind healthcare access, 3.1): used with a Map ID, classic markers otherwise.
+function withAdvanced(gm, { fail = false } = {}) {
+  const made = []
+  class AdvancedMarkerElement {
+    constructor(opts) { Object.assign(this, opts); this.opts = opts; this.handlers = {}; made.push(this) }
+    addListener(ev, fn) { this.handlers[ev] = fn }
+  }
+  gm.importLibrary = vi.fn(async (name) => {
+    if (fail) throw new Error('library blocked')
+    return name === 'marker' ? { AdvancedMarkerElement } : {}
+  })
+  return { made, AdvancedMarkerElement }
+}
+
+describe('Advanced Markers', () => {
+  it('draws focusable Advanced Markers with the Map ID, and keeps popups and clicks working', async () => {
+    const { gm, calls } = fakeGoogle()
+    const { made } = withAdvanced(gm)
+    const spy = vi.spyOn(gm, 'Map')
+    const engine = createGoogleEngine(gm, el(), await advancedMarkerOptions(gm, 'map-123'))
+    expect(engine.markerKind).toBe('advanced')
+    expect(spy.mock.calls[0][1].mapId).toBe('map-123')
+    engine.setMarkers(MARKERS)
+    expect(calls.markers).toHaveLength(0) // no classic markers
+    expect(made).toHaveLength(2)
+    expect(made[0].opts).toMatchObject({ position: { lat: 6.45, lng: 3.39 }, title: 'Allen Pharmacy', gmpClickable: true })
+    expect(made[1].opts.gmpClickable).toBe(false) // nothing to open: not announced as a button
+    expect(made[0].opts.content.style.border).toMatch(/2px solid/)
+    made[0].handlers['gmp-click']()
+    expect(calls.infoOpen[0]).toMatchObject({ content: MARKERS[0].popup, anchor: made[0] })
+    expect(MARKERS[0].onClick).toHaveBeenCalled()
+    engine.setMarkers([])
+    expect(made.every((m) => m.map === null)).toBe(true)
+  })
+
+  it('uses classic markers without a Map ID, or when the marker library fails', async () => {
+    const { gm, calls } = fakeGoogle()
+    withAdvanced(gm)
+    expect(await advancedMarkerOptions(gm, '')).toEqual({})
+    expect(gm.importLibrary).not.toHaveBeenCalled()
+    const broken = fakeGoogle()
+    withAdvanced(broken.gm, { fail: true })
+    const opts = await advancedMarkerOptions(broken.gm, 'map-123')
+    expect(opts).toEqual({})
+    const engine = createGoogleEngine(broken.gm, el(), opts)
+    expect(engine.markerKind).toBe('classic')
+    engine.setMarkers(MARKERS)
+    expect(broken.calls.markers).toHaveLength(2)
+    expect(calls.markers).toHaveLength(0)
+  })
+
+  it('openMap passes the Map ID through to Google', async () => {
+    const { gm } = fakeGoogle()
+    const { made } = withAdvanced(gm)
+    const map = await track(openMap(el(), { googleApiKey: 'k', googleMapId: 'map-123', loadLeaflet: vi.fn(), loadGoogle: async () => gm }))
+    expect(map.provider).toBe('google')
+    map.setMarkers(MARKERS)
+    expect(made).toHaveLength(2)
   })
 })
