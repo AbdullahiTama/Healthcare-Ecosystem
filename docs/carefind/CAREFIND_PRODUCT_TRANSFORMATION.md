@@ -199,11 +199,18 @@ showing stock, 1,813 had been touched by a stock process in the last 7 days, 3,4
   the facility page (replacing raw "Stock: 12"). The shop still lets a buyer try an unconfirmed item; only "out" blocks
   the cart.
 - **Ranking**: on a medicine's page, sellers with recently confirmed stock come first, then the rest by distance and
-  price; out of stock stays last.
+  price; out of stock stays last. Medicine search follows the same rule since 2026-12-20 (`carefind_20270325`, applied):
+  within the name-match group, confirmed in stock first (a listing with no business counts here, having no stock
+  process to confirm), then business listings whose stock is unknown, unconfirmed or older than 7 days, then out of
+  stock; distance orders each tier. The browser fallback (`rankProducts`) mirrors it. Live check: "amox" kept the same
+  100 results, reordered with its 24 confirmed listings first; "paracetamol" and "vitamin" match more than 100 rows, so
+  the cut now keeps more confirmed listings; the browse list with no search term was unchanged. PGlite test
+  `searchStockFreshness.db.test.js`.
 - **Search engines**: structured data claimed `InStock` for every priced offer. Now `InStock` only when confirmed,
   `OutOfStock` at zero, and no availability claim otherwise.
-- **Not done**: the "In stock only" filter still means "figure above zero"; search ranking (`search_carefind_products`)
-  does not yet weigh freshness; sellers are not yet prompted in CareHub to confirm stale listings.
+- **Not done**: the "In stock only" filter still means "figure above zero"; MED Market's default order (Shop.jsx) still
+  ranks in stock / out of stock only, because its list rows do not carry the stock date; sellers are not yet prompted
+  in CareHub to confirm stale listings.
 
 ### 10.8 Facility search with distance (Phase 3, slice 2) — database applied 2026-12-19; screens live with A48
 
@@ -289,7 +296,7 @@ Not yet audited: colour contrast across the app, screen-reader pass on discovery
 | 0 | Done: baseline, research appendix, this document | — |
 | 1 | **A48 release** (owner, Vercel); decide A146; rotate or disable QA logins (A151); business verification ladder, data model first | Owner |
 | 2 | Done: five destinations (§10.6), `/search` opens Products. Next: one name for the medicine marketplace; design-system card, chip and empty-state components extracted from this slice | A48 |
-| 3 | Done: stock freshness (§10.7), facility search with distance (§10.8). A154 option B steps 1–2 done (public listing view live; CareFind reads it); step 4 after the A48 release; freshness in search ranking and a CareHub prompt to confirm stale listings; facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
+| 3 | Done: stock freshness and freshness in medicine search ranking (§10.7), facility search with distance (§10.8). A154 option B steps 1–2 done (public listing view live; CareFind reads it); step 4 after the A48 release. Next: a CareHub prompt to confirm stale listings; facility contact decision (A150); structured hours; lab test catalogue | Migrations need owner approval |
 | 4 | Done: Appointments screen with cancel (§10.5). Next: patient reschedule (server action); provider confirmation notifications; rate-limit the phone lookup (A153) | A119 live |
 | 5 | Health content governance; reporting from every post; professional profile ↔ verified credentials | — |
 | 6 | Contrast and screen-reader audit; slow-network tests; end-to-end patient journeys in CI | — |

@@ -1,5 +1,6 @@
 import { supabase } from '../../../config/supabaseClient'
 import { rankProducts } from '../../../lib/nearbyRanking.js'
+import { isConfirmedAvailable } from '../../../lib/stockAvailability.js'
 import { productCoords } from '../../utils/marketplace.js'
 import { filterSafe, facilityTypeValues } from '../facilityTypes.js'
 
@@ -159,7 +160,7 @@ export function createHealthcareRepository({ client = supabase } = {}) {
       return rankProducts(data || [], {
         query: term,
         userCoords: located ? userCoords : null,
-        pick: (r) => ({ name: r.name, genericName: r.generic_name, category: r.category, stock: r.stock, coords: productCoords(r), createdAt: r.created_at }),
+        pick: (r) => ({ name: r.name, genericName: r.generic_name, category: r.category, stock: r.stock, confirmed: r.business_id ? isConfirmedAvailable(r) : undefined, coords: productCoords(r), createdAt: r.created_at }),
       })
     },
 

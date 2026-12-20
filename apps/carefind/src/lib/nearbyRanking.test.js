@@ -125,3 +125,36 @@ describe('rankSellers: recently confirmed stock first (A147)', () => {
     expect(rankSellers(rows, { userCoords: USER, pick }).map((r) => r.id)).toEqual(['legacy', 'far-confirmed', 'near-unconfirmed', 'out'])
   })
 })
+
+describe('rankProducts: recently confirmed stock first (A147 follow-up, carefind_20270325)', () => {
+  const USER = { lat: 6.5, lng: 3.35 }
+  const at = (km) => ({ lat: 6.5 + km / 111, lng: 3.35 })
+  const pickC = (r) => ({ name: r.name, stock: r.stock, confirmed: r.confirmed, coords: at(r.km), createdAt: null })
+
+  it('within the name-match group: confirmed in stock, then unconfirmed, then out of stock; distance only inside a tier', () => {
+    const rows = [
+      { id: 'near-unconfirmed', name: 'Amoxil', stock: 5, confirmed: false, km: 1 },
+      { id: 'nearest-out', name: 'Amoxil', stock: 0, confirmed: false, km: 0.2 },
+      { id: 'far-confirmed', name: 'Amoxil', stock: 5, confirmed: true, km: 9 },
+      { id: 'personal-listing', name: 'Amoxil', stock: 3, km: 4 },
+      { id: 'near-confirmed', name: 'Amoxil', stock: 5, confirmed: true, km: 2 },
+    ]
+    expect(rankProducts(rows, { query: 'amox', userCoords: USER, pick: pickC }).map((r) => r.id))
+      .toEqual(['near-confirmed', 'personal-listing', 'far-confirmed', 'near-unconfirmed', 'nearest-out'])
+  })
+
+  it('a name match that is unconfirmed still comes before a confirmed category-only match', () => {
+    const rows = [
+      { id: 'category-confirmed', name: 'Augmentin', category: 'Amoxicillin combos', stock: 5, confirmed: true, km: 1 },
+      { id: 'name-unconfirmed', name: 'Amoxil', stock: 5, confirmed: false, km: 5 },
+    ]
+    const pick = (r) => ({ ...pickC(r), category: r.category })
+    expect(rankProducts(rows, { query: 'amox', userCoords: USER, pick }).map((r) => r.id)).toEqual(['name-unconfirmed', 'category-confirmed'])
+  })
+
+  it('without `confirmed`, ranks as before (in stock or unknown, then out of stock)', () => {
+    const rows = [{ id: 'out', name: 'Amoxil', stock: 0, km: 1 }, { id: 'unknown', name: 'Amoxil', stock: null, km: 3 }]
+    const pick = (r) => ({ name: r.name, stock: r.stock, coords: at(r.km) })
+    expect(rankProducts(rows, { query: 'amox', userCoords: USER, pick }).map((r) => r.id)).toEqual(['unknown', 'out'])
+  })
+})
