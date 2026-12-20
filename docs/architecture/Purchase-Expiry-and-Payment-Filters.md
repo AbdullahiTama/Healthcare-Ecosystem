@@ -124,7 +124,8 @@ Applied with the owner's go-ahead. The migration does not depend on `carehub_202
 
 * **Backfill.** 128 products received their expiry from purchases (3,453 -> 3,581 with an expiry). Two products still
   have a batch expiry but none on the product: their batches did not come from a purchase receipt, so this rule does
-  not cover them. They can be set in Inventory ▸ Edit or a stock count.
+  not cover them. On the owner's request they were then set from their only batch, which holds all their stock (one
+  date is already past, so that product shows EXPIRED). The VERIFY count is now 0.
 * **Probes** as the owner of the business with the most purchases, each rolled back:
   * the payment filter splits its 105 purchases into 88 paid, 3 partial and 14 unpaid;
   * all 657 of its debts with a payment have a payment date, and other businesses' debts return nothing;
