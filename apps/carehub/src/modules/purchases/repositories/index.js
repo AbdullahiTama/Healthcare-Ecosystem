@@ -61,7 +61,9 @@ export function createPurchaseRepository(request = sbFetch) {
     // Paginated purchase list — use for table display. `from`/`to` are an
     // inclusive supply-date range and `supplierKey` one supplier
     // (carehub_20261229); `month`/`year` are the older created-date filters.
-    async getPage(businessId, { search = '', month = '', year = '', from = '', to = '', supplierKey = '', offset = 0, limit = 50 } = {}) {
+    // `paymentStatus` ('paid' | 'partial' | 'unpaid', carehub_20270412) is sent only when set, so a database
+    // without that migration still answers every other call.
+    async getPage(businessId, { search = '', month = '', year = '', from = '', to = '', supplierKey = '', paymentStatus = '', offset = 0, limit = 50 } = {}) {
       const params = [`p_business_id=${businessId}`, `p_offset=${offset}`, `p_limit=${limit}`]
       if (search) params.push(`p_search=${encodeURIComponent(search)}`)
       if (month) params.push(`p_month=${month}`)
@@ -69,6 +71,7 @@ export function createPurchaseRepository(request = sbFetch) {
       if (from) params.push(`p_from=${from}`)
       if (to) params.push(`p_to=${to}`)
       if (supplierKey) params.push(`p_supplier_key=${encodeURIComponent(supplierKey)}`)
+      if (paymentStatus) params.push(`p_payment_status=${encodeURIComponent(paymentStatus)}`)
       return request(`rpc/get_purchases_page?${params.join('&')}`)
     },
 
@@ -200,14 +203,15 @@ export function createPurchaseRepository(request = sbFetch) {
     },
 
     // The figures above the Purchases list, for exactly the purchases the list shows: the same supply-date range,
-    // supplier and search as getPage (carehub_20270131). With no filters, all purchases. Returns
+    // supplier, search and payment status as getPage (carehub_20270131, 20270412). With no filters, all purchases. Returns
     // [{ purchase_count, total_amount, total_paid, total_owed }].
-    async getTotals(businessId, { from = '', to = '', supplierKey = '', search = '' } = {}) {
+    async getTotals(businessId, { from = '', to = '', supplierKey = '', search = '', paymentStatus = '' } = {}) {
       const params = [`p_business_id=${businessId}`]
       if (from) params.push(`p_from=${from}`)
       if (to) params.push(`p_to=${to}`)
       if (supplierKey) params.push(`p_supplier_key=${encodeURIComponent(supplierKey)}`)
       if (search) params.push(`p_search=${encodeURIComponent(search)}`)
+      if (paymentStatus) params.push(`p_payment_status=${encodeURIComponent(paymentStatus)}`)
       return request(`rpc/get_purchase_totals?${params.join('&')}`)
     },
 

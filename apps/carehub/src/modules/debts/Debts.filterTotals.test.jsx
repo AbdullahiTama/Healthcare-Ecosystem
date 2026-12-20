@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const debts = vi.hoisted(() => ({ getAll: vi.fn(), getForBusinesses: vi.fn(), update: vi.fn(), create: vi.fn() }))
+const debts = vi.hoisted(() => ({ getAll: vi.fn(), getForBusinesses: vi.fn(), update: vi.fn(), create: vi.fn(), getPaymentDates: vi.fn() }))
 vi.mock('./repositories', () => ({ debtRepository: debts }))
 const locs = vi.hoisted(() => ({ getAll: vi.fn() }))
 vi.mock('../locations/repositories', () => ({ locationsRepository: locs }))
@@ -49,6 +49,8 @@ beforeEach(async () => {
   vi.clearAllMocks()
   locs.getAll.mockResolvedValue([{ id: 'b', name: 'Main' }])
   debts.getAll.mockResolvedValue(ROWS)
+  // A database without get_debt_payment_dates (carehub_20270412): the date filter reads the date recorded.
+  debts.getPaymentDates.mockResolvedValue(null)
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
   await act(async () => { root.render(<QueryClientProvider client={qc}><Debts brand={{ id: 'b' }} role='Owner' perms={{}} /></QueryClientProvider>) })
@@ -83,7 +85,7 @@ describe('Debts: totals for a filter', () => {
     await openFilters()
     await choose('Date recorded', 'month')
     await setInput(host.querySelector('input[type="month"]'), '2026-10')
-    expect(summary().textContent).toContain('2 debts for "bola" · Oct 2026')
+    expect(summary().textContent).toContain('2 debts for "bola" · recorded Oct 2026')
     expect(summary().textContent).toContain('₦3,000')
   })
 
@@ -163,5 +165,49 @@ describe('Debts: locations (owner with branches)', () => {
     await flush()
     expect(locs.getAll).not.toHaveBeenCalled()
     expect(debts.getAll).toHaveBeenCalledWith('b')
+  })
+})
+
+describe('Debts: filtering by the date paid (carehub_20270412)', () => {
+  beforeEach(async () => {
+    await act(async () => root.unmount())
+    vi.clearAllMocks()
+    debts.getAll.mockResolvedValue(ROWS)
+    // d1 (recorded 21 Oct, part paid) was last paid on 3 Dec; d3 (recorded 5 Oct) was paid in full on 7 Nov.
+    debts.getPaymentDates.mockResolvedValue(new Map([
+      ['d1', { lastPaidOn: '2026-12-03', firstPaidOn: '2026-10-21', count: 2 }],
+      ['d3', { lastPaidOn: '2026-11-07', firstPaidOn: '2026-11-07', count: 1 }],
+    ]))
+    root = createRoot(host)
+    await act(async () => { root.render(<QueryClientProvider client={qc}><Debts brand={{ id: 'b' }} role='Owner' perms={{}} /></QueryClientProvider>) })
+    await flush()
+  })
+
+  it('a month lists the debts paid in it, a part-paid debt by its most recent payment', async () => {
+    expect(debts.getPaymentDates).toHaveBeenCalledWith(['b'])
+    await openFilters()
+    await choose('Date paid', 'month')
+    await setInput(host.querySelector('input[type="month"]'), '2026-12')
+    expect(summary().textContent).toContain('1 debt for paid Dec 2026')
+    expect(host.textContent).toContain('2026-12-03')
+    await setInput(host.querySelector('input[type="month"]'), '2026-10')
+    // Two debts were recorded in October, but nothing was paid then.
+    expect(host.textContent).toContain('No debts match paid Oct 2026')
+  })
+
+  it('the date recorded is still a choice', async () => {
+    await openFilters()
+    const basis = host.querySelector('select[aria-label="Which date the period filter uses"]')
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(basis, 'recorded'); basis.dispatchEvent(new Event('change', { bubbles: true })) })
+    await flush()
+    await choose('Date recorded', 'month')
+    await setInput(host.querySelector('input[type="month"]'), '2026-10')
+    // d1, d3 and d4 were recorded in October.
+    expect(summary().textContent).toContain('3 debts for recorded Oct 2026')
+  })
+
+  it('shows each debt\'s last payment date, or that none was made', () => {
+    expect(host.textContent).toContain('Last paid')
+    expect(host.textContent).toContain('No payment yet')
   })
 })

@@ -360,7 +360,18 @@ export async function recordPurchaseLegacy({ businessId, form, inventory = [], c
         console.error('[purchases] stock receipt failed for:', name, e?.message)
       }
     }
-    changedRows.push({ ...row, ...(stock != null ? { stock } : {}) })
+    // A line's expiry reaches the product in the database (carehub_20270412's receipt trigger: the batch's date, or
+    // the earlier date while older stock remains). The product's expiry is read back so Inventory shows it at once.
+    let expiry = {}
+    if (groupLines.some(l => l.expiry) && typeof products.getById === 'function') {
+      try {
+        const fresh = await products.getById(row.id, businessId)
+        if (fresh && 'expiry_date' in fresh) expiry = { expiry_date: fresh.expiry_date }
+      } catch (e) {
+        console.warn('[purchases] could not read back the expiry of', name, e?.message)
+      }
+    }
+    changedRows.push({ ...row, ...(stock != null ? { stock } : {}), ...expiry })
   }
 
   // A balance raises a "We owe" debt. The purchase already exists, so a failure
