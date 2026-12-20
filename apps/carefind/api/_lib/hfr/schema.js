@@ -2,13 +2,16 @@
 // docs/carefind/HFR_INTEGRATION.md explains how to fill this in.
 //
 // WHY THIS IS EMPTY
-// The official documentation (https://hfr.fmohconnect.gov.ng/developers) could not be read when this integration was
-// written: the hosts were not reachable from the build environment. The facts the project brief states are used
-// (base URL, the X-API-Key header, JSON, read-only). Everything else (the facilities endpoint path, its query
-// parameters, how pages are counted, and the facility field names) must come from the documentation, never from a
-// guess, so it is left null. While it is null the sync makes no request at all and records the run as
-// "not configured", with this reason, so nobody can mistake it for a successful import.
-//
+// The documentation was read on 2026-12-20 (https://backend.hfr.fmohconnect.gov.ng/docs/, linked from
+// https://hfr.fmohconnect.gov.ng/developers). It settles the request: GET /facilities (also /pharmacies, /laboratories,
+// /imaging), query parameters `page` (from 1) and `per_page` (at most 100, default 25), `sort_by` (facility_name,
+// state, lga or updated_at) with `sort_order`, the X-API-Key header, and a 60-requests-a-minute limit
+// (x-ratelimit-limit). It does NOT show a successful response for these endpoints: its only example for them is the
+// 401 "API key is required". So where the list sits in the response, how the last page is signalled, and every
+// facility field name are still unknown, and they must not be guessed. They are to be copied from one real response
+// once a key exists (docs/carefind/HFR_INTEGRATION.md, "Enabling the sync"). While this is null the sync makes no
+// request at all and records the run as "not configured", with the reason below.
+
 // TO ENABLE: copy the values from the official REST v1 documentation into HFR_SCHEMA (one object, below), add a
 // fixture-free contract test against one real page (see the doc), then set HFR_API_KEY in Vercel.
 //
@@ -33,7 +36,7 @@
 export const HFR_SCHEMA = null
 
 export const HFR_SCHEMA_PENDING_REASON =
-  'The HFR endpoint and field names have not been confirmed from the official documentation yet (api/_lib/hfr/schema.js).'
+  'The HFR response format (where the list is, how paging ends, the facility field names) is not in the official documentation; it must be copied from a real response once an API key exists (api/_lib/hfr/schema.js).'
 
 const PATH_RE = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/
 const PARAM_RE = /^[A-Za-z_][A-Za-z0-9_\-[\]]*$/

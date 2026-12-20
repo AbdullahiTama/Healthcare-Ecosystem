@@ -7,9 +7,10 @@ needs to run, and how to switch it on.
 **Status (2026-12-20): built and tested with fixtures only. Not operational.** Two things are missing:
 
 1. **An HFR API key.** Approved developers get one from the registry. It is not in this repository and must never be.
-2. **The documented endpoint and field names.** The official documentation (`https://hfr.fmohconnect.gov.ng`) could not
-   be reached from the build environment, so `apps/carefind/api/_lib/hfr/schema.js` deliberately holds
-   `HFR_SCHEMA = null`. Nothing about the API that the project brief does not state has been guessed.
+2. **The response format.** The official documentation was read on 2026-12-20 (see below). It documents the request
+   but not a successful response for the facility endpoints, so where the list sits, how the last page is signalled
+   and the facility field names are unknown. `apps/carefind/api/_lib/hfr/schema.js` therefore still holds
+   `HFR_SCHEMA = null`. They are to be copied from one real response once a key exists; nothing has been guessed.
 
 Until both are in place, **Sync now** makes no request to the registry. It records a run with status `not_configured`
 and the reason, and the admin screen shows what is missing. No registry data is shown to patients, because none has
@@ -28,13 +29,38 @@ Everything else comes from `HFR_SCHEMA`, which is validated (`validateSchema`) b
 fixed query parameters, the pagination style (page numbers or a "next" link), where the items are in the response, and
 which response field holds each value.
 
+## What the documentation states (read 2026-12-20)
+
+Documentation: `https://backend.hfr.fmohconnect.gov.ng/docs/`, linked from `https://hfr.fmohconnect.gov.ng/developers`.
+The API root (`GET /api/v1`) answers without a key and lists the endpoints.
+
+| Fact | Documented value |
+|---|---|
+| Facility endpoints | `GET /facilities` (hospitals and clinics), `/pharmacies`, `/laboratories`, `/imaging`, each with `/{id}`; `/facilities/{id}/services`; `/facilities/statistics` |
+| Lookups | `/lookups/states`, `lgas`, `wards`, `facility-types`, `facility-levels`, `ownership`, `ownership-types`, `operational-statuses`, `registration-statuses`, `license-statuses`, `accreditation-statuses`, `service-categories`, `services` |
+| Paging | `page` (from 1), `per_page` (1 to 100, default 25) |
+| Sorting | `sort_by`: `facility_name`, `state`, `lga` or `updated_at`; `sort_order`: `asc` or `desc` |
+| Filters | `search`, `state_id`, `lga_id`, `ward_id`, `facility_type_id`, `facility_level_id`, `ownership_id`, `ownership_type_id`, `operational_status_id`, `registration_status_id`, `license_status_id`, `has_coordinates`, `service_ids` |
+| Authentication | `X-API-Key` header. Without it: `401 {"status":"error","code":"MISSING_API_KEY", ...}` (confirmed live) |
+| Rate limit | `x-ratelimit-limit: 60` per the example headers |
+| Getting a key | A self-service request (`POST /api/v1/request-key`); an HFR administrator approves it and the key is emailed. `GET /api/v1/request-key/status` checks a request by email |
+| **Not documented** | A successful response for the facility endpoints: the envelope, the paging metadata and every facility field name |
+
+The registry also exposes FHIR `Organization` resources with ids prefixed by type (`hosp-`, `lab-`, `pharm-`, `img-`).
+They are not used.
+
 ## Switching it on
 
-1. **Request a key** from the registry's developer programme. Keep it in a password manager, not in chat or email.
-2. **Fill in `HFR_SCHEMA`** in `apps/carefind/api/_lib/hfr/schema.js` from the official REST v1 documentation. The
-   comment in that file shows the shape. Set `verifiedAgainst` to the documentation URL and the date you copied it.
-   Copy only what the documentation states. If it does not document a field, leave the field out: optional fields
-   are stored as empty, and empty is better than wrong.
+1. **Request a key** through the registry's developer page (`https://hfr.fmohconnect.gov.ng/developers`). The request
+   is made in the owner's name and the key arrives by email. Keep it in a password manager, not in chat or email
+   threads.
+2. **Fill in `HFR_SCHEMA`** in `apps/carefind/api/_lib/hfr/schema.js`. Take the request side from the table above:
+   `facilitiesPath: '/facilities'`, `pageParam: 'page'`, `pageSizeParam: 'per_page'`, `pageSize: 100`,
+   `firstPage: 1`, `maxRequestsPerMinute: 60`, and `query: { sort_by: 'updated_at', sort_order: 'asc' }` so pages are
+   stable while reading. Take the response side (`itemsPath`, `totalPagesPath` and `fields`) from **one real response**
+   made with the key, because the documentation does not show it. Set `verifiedAgainst` to the documentation URL, the
+   date, and "response sample of <date>". If a field is not in the response, leave it out: optional fields are stored
+   as empty, and empty is better than wrong.
 3. **Add a contract test** that uses one real response page, saved with identifying details removed, so a change in the
    registry's format fails a test rather than a sync.
 4. **Apply the migration** `supabase/migrations/carefind_20270413_healthcare_access_foundation.sql`, with the owner's

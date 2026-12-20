@@ -1727,8 +1727,10 @@ data model in [HEALTHCARE_DISCOVERY_DATA_MODEL.md](../docs/carefind/HEALTHCARE_D
    appends three columns (`lga`, `coordinates_source`, `coordinates_verified_at`) to `carefind_businesses` (A154).
    CareHub's service form keeps working before and after it: the new fields appear once the catalogue exists, and
    price-only writes stay valid (the trigger derives a fixed or "contact" price from `price_kobo`).
-2. Federal Health Facility Registry: an API key, and the documented endpoint and field names copied into
-   `api/_lib/hfr/schema.js`. Until both exist, a sync makes no request and records `not_configured`.
+2. Federal Health Facility Registry: an API key (requested in the owner's name at hfr.fmohconnect.gov.ng/developers),
+   then the response format copied from one real response into `api/_lib/hfr/schema.js` (the documentation, read
+   2026-12-20, covers the request but shows no successful response). Until then a sync makes no request and
+   records `not_configured`.
 3. Optional: `GOOGLE_MAPS_ROUTES_API_KEY` (server only) for in-app routes. Without it, directions open Google Maps.
 4. Promote CareFind (A48).
 

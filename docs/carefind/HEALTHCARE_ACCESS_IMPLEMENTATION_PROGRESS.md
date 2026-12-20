@@ -23,7 +23,7 @@ Two things hold back everything below from reaching patients:
 |---|---|---|
 | 0 | Baseline | Done |
 | 1 | Healthcare data foundation | Done (migration not applied) |
-| 2 | Federal Health Facility Registry | Built and tested with fixtures. **Not operational**: needs the HFR key and the documented API format |
+| 2 | Federal Health Facility Registry | Built and tested with fixtures. **Not operational**: needs the HFR key; the documentation (read 2026-12-20) does not show the response format, so it must come from a real response |
 | 3 | Google Maps: opt-in location, travel time | Done. In-app routes need `GOOGLE_MAPS_ROUTES_API_KEY` (not tested live); Places autocomplete and Advanced Markers not implemented |
 | 4 | Find a service: `/care`, intent routing, filters, server ranking | Done (needs the migration to return results) |
 | 5 | Patient home, emergency page, provider page | Done: home was already patient-first; `/emergency` and `/for-providers` added |
