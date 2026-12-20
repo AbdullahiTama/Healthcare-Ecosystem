@@ -52,6 +52,7 @@ import authEmailHandler from './_handlers/auth-email.js'
 import excelExportHandler from './_handlers/excel-export.js'
 import excelImportHandler from './_handlers/excel-import.js'
 import productRequestHandler from './_handlers/product-request.js'
+import mapsHandler from './_handlers/maps.js'
 
 const ROUTES = {
   'admin-auth': adminAuthHandler,
@@ -85,6 +86,7 @@ const ROUTES = {
   'excel-export': excelExportHandler,
   'excel-import': excelImportHandler,
   'product-request': productRequestHandler,
+  'maps': mapsHandler,
   'cron': emailHandler,
   'webhooks': emailHandler,
 }

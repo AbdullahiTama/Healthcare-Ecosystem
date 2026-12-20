@@ -39,6 +39,7 @@ export const PERMISSION_KEYS = Object.freeze([
   'audit_log',
   'email_templates',
   'feed_ranking',
+  'healthcare_data',
 ])
 
 const KEY_SET = new Set(PERMISSION_KEYS)
@@ -222,6 +223,27 @@ export const ADMIN_ACTIONS = Object.freeze({
   restore_feed_ranking: A(['feed_ranking']),
   update_distribution_experiment: A(['feed_ranking']),
   get_distribution_experiment_stats: A(['feed_ranking']),
+
+  // Healthcare data (api/_handlers/healthcare-admin.js; docs/carefind/HFR_INTEGRATION.md): the official registry sync,
+  // matching registry records to businesses, insurance listings and verification records. Every write is audited.
+  hfr_status: A(['healthcare_data']),
+  hfr_run_sync: A(['healthcare_data']),
+  list_registry_facilities: A(['healthcare_data']),
+  list_sync_errors: A(['healthcare_data']),
+  suggest_registry_matches: A(['healthcare_data']),
+  list_match_candidates: A(['healthcare_data']),
+  link_registry_business: A(['healthcare_data']),
+  unlink_registry_business: A(['healthcare_data']),
+  reject_match_candidate: A(['healthcare_data']),
+  correct_registry_coordinates: A(['healthcare_data']),
+  list_insurance_schemes: A(['healthcare_data']),
+  create_insurance_scheme: A(['healthcare_data']),
+  record_insurance_listing: A(['healthcare_data']),
+  end_insurance_listing: A(['healthcare_data']),
+  list_facility_verifications: A(['healthcare_data']),
+  record_facility_verification: A(['healthcare_data']),
+  revoke_facility_verification: A(['healthcare_data']),
+  get_healthcare_access_metrics: A(['healthcare_data', 'overview']),
 
   // Administration
   list_audit_logs: A(['audit_log']),

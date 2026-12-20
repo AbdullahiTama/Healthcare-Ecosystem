@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { processBatch as flushOutbox } from '../_lib/emailService.js'
 import { requireAdmin } from '../_lib/requireAdmin.js'
+import healthcareAdminHandler, { HEALTHCARE_ADMIN_ACTIONS } from './healthcare-admin.js'
 import { authorizeAdminAction, loadEffectivePermissions } from '../_lib/adminAuthorization.js'
 import { runFinanceReconciliation } from '../_lib/financeReconcile.js'
 import { decideAdminReject } from '../_lib/withdrawalAdmin.js'
@@ -62,6 +63,9 @@ async function handleRequest(req, res) {
   const action = req.body?.action
   // Deny by default: an action outside the access map is refused before any database read.
   if (!isKnownAction(action)) return res.status(400).json({ error: 'Unknown action' })
+  // Healthcare data actions (registry sync, matching, insurance listings, verification records) live in their own
+  // module. It applies the same requireAdmin + authorizeAdminAction checks before doing anything.
+  if (HEALTHCARE_ADMIN_ACTIONS.includes(action)) return healthcareAdminHandler(req, res)
 
   const supabase = createClient(
     process.env.SUPABASE_URL,

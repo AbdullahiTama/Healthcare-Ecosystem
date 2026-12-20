@@ -17,6 +17,7 @@ export const SECTIONS = {
   businesses: lazy(() => import('./BusinessesSection.jsx')),
   shop: lazy(() => import('./ShopSection.jsx')),
   orders: lazy(() => import('./OrdersSection.jsx')),
+  healthcare_data: lazy(() => import('./HealthcareDataSection.jsx')),
   product_requests: lazy(() => import('./ProductRequestsSection.jsx')),
   revenue: lazy(() => import('./RevenueSection.jsx')),
   withdrawals: lazy(() => import('./WithdrawalsSection.jsx')),
