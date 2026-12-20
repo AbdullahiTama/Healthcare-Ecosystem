@@ -21,7 +21,7 @@ import Shop from './Shop'
 import { CartProvider } from './CartProvider'
 import { WishlistProvider } from './WishlistProvider'
 
-const DEFAULTS = { priceMin: '', priceMax: '', category: 'all', showRxOnly: false, inStockOnly: true, sort: 'popular' }
+const DEFAULTS = { priceMin: '', priceMax: '', category: 'all', showRxOnly: false, confirmedOnly: false, sort: 'popular' }
 
 function mount(props) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

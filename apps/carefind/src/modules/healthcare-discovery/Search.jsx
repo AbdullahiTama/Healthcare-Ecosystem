@@ -80,7 +80,7 @@ function Search() {
   const [priceMax, setPriceMax] = useState('')
   const [filterCategory, setFilterCategory] = useState('all')
   const [showRxOnly, setShowRxOnly] = useState(false)
-  const [inStockOnly, setInStockOnly] = useState(true)
+  const [confirmedOnly, setConfirmedOnly] = useState(false)
   const [sort, setSort] = useState('popular')
   // "Request this product" (Part E): offered on the Products tab when a search finds nothing, and after the results.
   const [requestOpen, setRequestOpen] = useState(false)
@@ -239,7 +239,7 @@ function Search() {
     priceMax !== '',
     filterCategory !== 'all',
     showRxOnly,
-    !inStockOnly,
+    confirmedOnly,
     sort !== 'popular',
   ].filter(Boolean).length
 
@@ -490,7 +490,12 @@ function Search() {
               Rx only <button onClick={() => setShowRxOnly(false)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 13, lineHeight: 1 }}>×</button>
             </span>
           )}
-          <button onClick={() => { setSaleType('all'); setPriceMin(''); setPriceMax(''); setFilterCategory('all'); setShowRxOnly(false); setInStockOnly(true); setSort('popular') }}
+          {confirmedOnly && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
+              Stock confirmed this week <button type="button" aria-label="Remove filter: stock confirmed this week" onClick={() => setConfirmedOnly(false)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 13, lineHeight: 1 }}>×</button>
+            </span>
+          )}
+          <button onClick={() => { setSaleType('all'); setPriceMin(''); setPriceMax(''); setFilterCategory('all'); setShowRxOnly(false); setConfirmedOnly(false); setSort('popular') }}
             style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 11, fontWeight: 700, textDecoration: 'underline' }}>
             Clear all
           </button>
@@ -568,7 +573,7 @@ function Search() {
             segment={saleType}
             query={query}
             embedded
-            filters={{ priceMin, priceMax, category: filterCategory, showRxOnly, inStockOnly, sort }}
+            filters={{ priceMin, priceMax, category: filterCategory, showRxOnly, confirmedOnly, sort }}
             onCategoriesChange={setShopCategories}
             userCoords={userCoords}
           />
@@ -664,11 +669,11 @@ function Search() {
         categories={tab === 'shop' ? shopCategories : filterCategories}
         showRxOnly={showRxOnly}
         onShowRxOnlyChange={setShowRxOnly}
-        inStockOnly={inStockOnly}
-        onInStockOnlyChange={setInStockOnly}
+        confirmedOnly={confirmedOnly}
+        onConfirmedOnlyChange={tab === 'shop' ? setConfirmedOnly : undefined}
         sort={sort}
         onSortChange={setSort}
-        onClear={() => { setSaleType('all'); setPriceMin(''); setPriceMax(''); setFilterCategory('all'); setShowRxOnly(false); setInStockOnly(true); setSort('popular') }}
+        onClear={() => { setSaleType('all'); setPriceMin(''); setPriceMax(''); setFilterCategory('all'); setShowRxOnly(false); setConfirmedOnly(false); setSort('popular') }}
       />
     </div>
   )

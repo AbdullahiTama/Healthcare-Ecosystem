@@ -28,7 +28,7 @@ import Shop from './Shop'
 import { CartProvider } from './CartProvider'
 import { WishlistProvider } from './WishlistProvider'
 
-const DEFAULTS = { priceMin: '', priceMax: '', category: 'all', showRxOnly: false, inStockOnly: true, sort: 'popular' }
+const DEFAULTS = { priceMin: '', priceMax: '', category: 'all', showRxOnly: false, confirmedOnly: false, sort: 'popular' }
 const YABA_USER = { lat: 6.5095, lng: 3.3711 }
 
 function mount(props) {

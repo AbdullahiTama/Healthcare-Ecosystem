@@ -24,8 +24,8 @@ export default function FilterSheet({
   categories = [],
   showRxOnly,
   onShowRxOnlyChange,
-  inStockOnly,
-  onInStockOnlyChange,
+  confirmedOnly = false,
+  onConfirmedOnlyChange,
   sort,
   onSortChange,
   onClear,
@@ -52,7 +52,7 @@ export default function FilterSheet({
     priceMax !== '',
     category !== 'all',
     showRxOnly,
-    !inStockOnly,
+    confirmedOnly,
     sort !== 'popular',
   ].filter(Boolean).length
 
@@ -168,11 +168,19 @@ export default function FilterSheet({
 
           {/* Toggles */}
           <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: theme.navy, minHeight: 44, cursor: 'pointer' }}>
-              <input type="checkbox" checked={inStockOnly} onChange={(e) => onInStockOnlyChange(e.target.checked)}
-                style={{ width: 18, height: 18, accentColor: theme.tealDeep }} />
-              In stock only
-            </label>
+            {/* Only where it filters (MED Market): left out when no handler is given. */}
+            {onConfirmedOnlyChange && (
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 13, color: theme.navy, minHeight: 44, cursor: 'pointer' }}>
+                <input type="checkbox" checked={confirmedOnly} onChange={(e) => onConfirmedOnlyChange(e.target.checked)} aria-describedby="filter-confirmed-help"
+                  style={{ width: 18, height: 18, accentColor: theme.tealDeep, marginTop: 1, flexShrink: 0 }} />
+                <span>
+                  Stock confirmed this week
+                  <span id="filter-confirmed-help" style={{ display: 'block', fontSize: 12, color: theme.textMid, marginTop: 2 }}>
+                    Only items whose seller updated the stock in the last 7 days
+                  </span>
+                </span>
+              </label>
+            )}
             <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: theme.navy, minHeight: 44, cursor: 'pointer' }}>
               <input type="checkbox" checked={showRxOnly} onChange={(e) => onShowRxOnlyChange(e.target.checked)}
                 style={{ width: 18, height: 18, accentColor: theme.tealDeep }} />
