@@ -308,6 +308,8 @@ async function handle(req, res, { createDb = () => createClient(process.env.SUPA
     case 'get_healthcare_access_metrics': {
       const days = Math.min(Math.max(parseInt(body.days, 10) || 30, 1), 365)
       const { data, error: e } = await db.rpc('healthcare_access_metrics', { p_days: days })
+      // Before carefind_20270413 is applied the function does not exist: say so instead of failing.
+      if (e && ['PGRST202', '42883'].includes(String(e.code))) return res.status(200).json({ days, metrics: null, unavailable: true })
       if (e) return dbFailure(res, e, 'get_healthcare_access_metrics')
       return res.status(200).json({ days, metrics: data })
     }

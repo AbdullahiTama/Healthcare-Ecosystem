@@ -43,6 +43,7 @@ const SITE_HOST = resolveSiteHost(window.location.hostname)
 const ForBusiness = lazy(() => import('./modules/marketing/ForBusiness.jsx'))
 const About = lazy(() => import('./modules/marketing/About.jsx'))
 const ForProviders = lazy(() => import('./modules/marketing/ForProviders.jsx'))
+const SavedFacilities = lazy(() => import('./modules/healthcare-discovery/SavedFacilities.jsx'))
 const Feed = lazy(() => import('./modules/social-feed/Feed.jsx'))
 const PostPage = lazy(() => import('./modules/social-feed/PostPage.jsx'))
 const Search = lazy(() => import('./modules/healthcare-discovery/Search.jsx'))
@@ -128,6 +129,7 @@ const RoutesWithKey = () => {
       <Route path="/feed" element={<SuspenseWrapper><Feed /></SuspenseWrapper>} />
       <Route path="/search" element={<SuspenseWrapper><Search /></SuspenseWrapper>} />
       <Route path="/care" element={<SuspenseWrapper><CareSearch /></SuspenseWrapper>} />
+      <Route path="/care/saved" element={<SuspenseWrapper><RequireAuth><SavedFacilities /></RequireAuth></SuspenseWrapper>} />
       <Route path="/emergency" element={<SuspenseWrapper><EmergencyHelp /></SuspenseWrapper>} />
       <Route path="/shop" element={<Navigate to="/search?tab=shop" replace />} />
       <Route path="/shop/:productId" element={<SuspenseWrapper><ProductDetail /></SuspenseWrapper>} />

@@ -16,6 +16,7 @@ import { useGeolocation } from '../../hooks/useGeolocation'
 import LocationNotice from '../../components/LocationNotice'
 import RouteSummary from '../../components/maps/RouteSummary.jsx'
 import FacilityRecords from './components/FacilityRecords.jsx'
+import SaveFacilityButton from '../../components/SaveFacilityButton.jsx'
 import { availabilityLabel, priceLabel, priceNote } from '../../lib/careLabels.js'
 import { canShowPrice, noPriceLabel, distanceLabel, coordsFrom } from '../utils/marketplace'
 import AppShell from '../../components/layout/AppShell.jsx'
@@ -1022,6 +1023,7 @@ function BusinessProfile() {
           </>
         )}
 
+        <div style={{ marginBottom: 14 }}><SaveFacilityButton user={user} businessId={biz.id} /></div>
         <FacilityRecords businessId={biz.id} />
 
         <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 12px 0' }}>

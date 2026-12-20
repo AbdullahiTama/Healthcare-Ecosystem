@@ -27,7 +27,13 @@ Two things hold back everything below from reaching patients:
 | 3 | Google Maps: opt-in location, travel time | Done. In-app routes need `GOOGLE_MAPS_ROUTES_API_KEY` (not tested live); Places autocomplete and Advanced Markers not implemented |
 | 4 | Find a service: `/care`, intent routing, filters, server ranking | Done (needs the migration to return results) |
 | 5 | Patient home, emergency page, provider page | Done: home was already patient-first; `/emergency` and `/for-providers` added |
-| 6 | Prices, insurance, checks on the facility page; provider editor in CareHub | Done. Comparison and saved-facility screens not built |
+| 6 | Prices, insurance, checks on the facility page; provider editor in CareHub | Done. Facility comparison not built |
+| 7 | Medicines: NAFDAC lookup, requests, owner badges | Done (NAFDAC: link only; no registration data exists) |
+| 8 | Saved facilities; appointments | Saving done. Appointments already existed. Referrals not built |
+| 9 | Emergency, pregnancy, long-term conditions, accessibility | Done (entry points and filters; no clinical content) |
+| 10 | Low data use, languages, accessibility | Structure done: five languages, English only until reviewed translations exist |
+| 11 | Specific checks, privacy, claims | Done for the screens in this work; About page claims corrected |
+| 12 | Metrics and journeys | Done: `healthcare_access_metrics` (needs the migration); journeys checked in a browser against an unreachable backend |
 
 ## Phase 0: baseline (2026-12-20)
 
@@ -211,4 +217,98 @@ shape check. The provenance trigger now keeps price-only writers working
 **Not built.** Side-by-side comparison of facilities, and a saved-facilities screen (the `saved_facilities` table
 exists); a public, private or faith-based ownership filter (registry `ownership` is stored verbatim but not shown);
 showing insurance on the search card beyond "has an insurance listing".
+
+## Phases 7 to 12
+
+**Medicines (Phase 7).**
+
+- Stock freshness already existed (A147).
+- The medicine page gains "Before you buy". It says CareFind does not check NAFDAC registration and asks the patient
+  to check the number on the pack. It links to NAFDAC's public register, the Greenbook (`greenbook.nafdac.gov.ng`).
+  The register is linked, never queried, and no product is called "registered". The address could not be opened from
+  the build environment; confirm it before release.
+- The page also offers the existing medicine request form ("Ask CareFind to find it" when no seller lists it).
+- A pharmacist owner's professional badge next to a pharmacy now reads "Owner: Pharmacist". It is not a check of the
+  pharmacy's premises; that check is a facility record (`pharmacy_premises`) and appears on the facility page.
+
+**Saved facilities (Phase 8).** "Save" on a facility page; `/care/saved` lists them (sign-in required). Saved
+facilities are private (RLS, tested) and read back through the public listing view. Before the migration, Save does
+not appear. Appointments (`/appointments`) already existed. Not built: referrals between facilities, and a combined
+care history.
+
+**Emergency, pregnancy and long-term conditions (Phase 9).** `/emergency` (Phases 4 to 6). `/care` opens with
+searches grouped by need: pregnancy, birth and newborn care; long-term conditions; tests and scans. The wheelchair
+filter is on `/care`; accessibility features are shown as the provider's statement. No clinical advice is given
+anywhere.
+
+**Languages and low data use (Phase 10).**
+
+- `src/i18n/` holds catalogues for English, Hausa, Yoruba, Igbo and Nigerian Pidgin, with English fallback. The
+  lookup returns the language actually used, so an element can set `lang` (WCAG 3.1.2).
+- A translation counts only with a named reviewer (`reviewedBy`). The test refuses any committed entry without one.
+  No translations were written: unreviewed machine translation of emergency or clinical text is not acceptable.
+- The emergency page is the first screen on the catalogue. Other screens still hold their English text inline, and
+  there is no language picker yet (it would offer languages with nothing translated).
+- Low data use: results come 20 at a time (at most 50); the map, routes and location load only on request.
+
+**Accessibility (Phase 10).**
+
+- Each new page has one main landmark at every width.
+- Filters are toggle buttons with `aria-pressed`. Result counts are announced politely.
+- Controls are at least 44px high.
+- The browser check found no interactive target under 24px apart from inline links in sentences, which WCAG 2.5.8
+  exempts.
+
+**Checks, privacy and claims (Phase 11).**
+
+- Facility checks are specific records (Phases 4 to 6).
+- Privacy:
+  - location is asked for only on request and used for that search;
+  - search rounds coordinates to about 100 m before they leave the browser;
+  - routes are computed on the server to CareFind's own stored destination;
+  - saved facilities are visible to their owner only;
+  - the metrics are counts with no patient detail.
+- The About page claimed that reviews "reflect real visits" and that hospitals and laboratories "can set up a
+  verified profile". Neither is true (reviews are not tied to visits; only professionals are verified), and both
+  are corrected.
+- Health content governance for news and posts was not part of this work.
+
+**Metrics (Phase 12).** `healthcare_access_metrics(p_days)` (migration section 13; the service role only; the admin
+action checks the `healthcare_data` permission).
+
+- A **successful healthcare connection** is a CareFind booking that the provider marked arrived, checked in or
+  completed.
+- Bookings requested, cancellations and call or WhatsApp taps are reported separately and never counted as
+  connections: a tap records a press, not a conversation.
+- Data quality: listings with a confirmed location; services in the catalogue, confirmed and current, expired,
+  priced; current check records; registry records and links.
+- The admin Healthcare data screen shows these figures for 7, 30 or 90 days, or says they need the migration.
+
+**Journeys checked in a browser** (production build, phone size, Supabase pointed at an unreachable address; so this
+checks routing, states and accessibility, not live data):
+
+- A: a service word on the home page opens `/care?service=…`.
+- B: a search with no backend shows the error state with Retry.
+- C: the pregnancy and long-term condition links search.
+- D: "emergency" on the home page opens `/emergency`, with `tel:112`.
+- E: `/for-providers` leads to the claim flow.
+- F: `/care/saved` asks for sign-in.
+- G: filters go into the URL and set `aria-pressed`.
+- H: target sizes.
+
+All passed, with no page errors. Journeys that need live data (a confirmed service found and booked, a visit
+recorded and counted) are covered by unit and PGlite tests only, until the migration is applied.
+
+**Tests added.**
+
+- `medicineChecks.test.jsx`: 4.
+- `savedFacilities.test.jsx`: 7.
+- `metricsPanel.test.jsx`: 3.
+- `i18n.test.js`: 8.
+- `careSearch.test.jsx`: 24 (one added).
+- `healthcareAccessFoundation.db.test.js`: 47 (three added for the metrics).
+- `healthcareAdmin.test.js`: one added for the metrics action.
+
+Full suite 2026-12-20, after phases 7 to 12: 435 files, 6161 tests passed, 72 skipped. Lint 0 errors (285 warnings,
+unchanged). Build OK. CareHub unchanged since its run above.
 

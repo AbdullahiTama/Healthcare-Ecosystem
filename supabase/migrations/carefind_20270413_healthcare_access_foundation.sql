@@ -53,7 +53,8 @@
 --   unchanged (carefind_20270322, read 2026-12-20).
 --
 -- ROLLBACK (reverse order)
---   drop function search_care_facilities, registry_* functions, service_availability_effective, care_facility_category;
+--   drop function healthcare_access_metrics, search_care_facilities, registry_* functions, service_availability_effective,
+--     care_facility_category;
 --   drop view carefind_facility_services, carefind_registry_facilities, carefind_facility_verifications;
 --   recreate carefind_businesses as in carefind_20270322 (without the three appended columns);
 --   drop tables facility_verifications, facility_accessibility_features, facility_insurance_listings, insurance_schemes,
@@ -1148,3 +1149,51 @@ grant execute on function public.registry_begin_sync(text, text, uuid, boolean),
   public.registry_finish_sync(uuid, text, boolean, text, boolean), public.registry_link_business(uuid, uuid, uuid, text),
   public.registry_unlink_business(uuid, uuid, text), public.registry_reject_candidate(uuid, uuid, text),
   public.registry_correct_coordinates(uuid, double precision, double precision, uuid, text) to service_role;
+
+-- ── 13. Healthcare access metrics (admin) ───────────────────────────────────────────────────────────────────────────
+-- What the admin "Healthcare data" screen reports. Counts only, no patient detail.
+--   * successful_connections: appointments booked through CareFind (source = 'carefind') that the provider marked
+--     arrived, checked in or completed. A visit the provider recorded is the evidence a patient reached care.
+--   * The rest of `connections` are steps towards one and are never added into it: bookings requested, and call and
+--     WhatsApp taps (contact_leads records the tap, not whether anyone answered).
+--   * data_quality: how much of what patients see is confirmed, priced, located and checked right now.
+-- The service role only (the admin handler checks the admin's permission first).
+create or replace function public.healthcare_access_metrics(p_days integer default 30)
+returns jsonb language sql stable set search_path = public, pg_temp as $f$
+  with w as (select now() - make_interval(days => least(greatest(coalesce(p_days, 30), 1), 365)) as since),
+  appts as (
+    select a.status from public.appointments a, w
+     where a.created_at >= w.since and coalesce(a.source, 'carehub') = 'carefind'
+  ),
+  taps as (select l.channel from public.contact_leads l, w where l.created_at >= w.since),
+  svc as (
+    select s.catalogue_service_id, s.price_type,
+           public.service_availability_effective(s.availability_status, s.availability_confirmed_at, s.availability_review_due_at) as eff
+      from public.business_services s
+      join public.carefind_businesses b on b.id = s.business_id
+     where coalesce(s.is_active, true)
+  )
+  select jsonb_build_object(
+    'period_days', least(greatest(coalesce(p_days, 30), 1), 365),
+    'connections', jsonb_build_object(
+      'successful_connections', (select count(*) from appts where status in ('arrived', 'checked_in', 'completed')),
+      'bookings_requested', (select count(*) from appts),
+      'bookings_cancelled', (select count(*) from appts where status = 'cancelled'),
+      'call_taps', (select count(*) from taps where channel = 'call'),
+      'whatsapp_taps', (select count(*) from taps where channel = 'whatsapp')),
+    'data_quality', jsonb_build_object(
+      'listings', (select count(*) from public.carefind_businesses),
+      'listings_with_confirmed_location', (select count(*) from public.carefind_businesses
+                                            where coordinates_source in ('verified_manual', 'provider_confirmed', 'hfr')),
+      'services_listed', (select count(*) from svc),
+      'services_in_catalogue', (select count(*) from svc where catalogue_service_id is not null),
+      'services_confirmed_current', (select count(*) from svc where eff = 'provider_confirmed'),
+      'services_confirmation_expired', (select count(*) from svc where eff = 'confirmation_expired'),
+      'services_with_price', (select count(*) from svc where price_type in ('fixed', 'starting_from', 'range')),
+      'registry_records_active', (select count(*) from public.registry_facilities where listing_status = 'active'),
+      'registry_records_linked', (select count(*) from public.registry_facilities where listing_status = 'active' and business_id is not null),
+      'verification_records_current', (select count(*) from public.carefind_facility_verifications where status = 'verified'))
+  )
+$f$;
+revoke all on function public.healthcare_access_metrics(integer) from public, anon, authenticated;
+grant execute on function public.healthcare_access_metrics(integer) to service_role;

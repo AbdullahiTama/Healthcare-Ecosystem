@@ -167,6 +167,15 @@ Ranking, in order: the requested service listed by the provider; then availabili
 facility type fits; then distance; then insurance listed; then a price shown; then verification records. Registry-only
 records come after listings that state the service.
 
+## Metrics: `healthcare_access_metrics(p_days)`
+
+Counts for the admin Healthcare data screen, over 1 to 365 days (clamped). `connections.successful_connections` counts
+appointments with `source = 'carefind'` that the provider marked `arrived`, `checked_in` or `completed`.
+`bookings_requested`, `bookings_cancelled`, `call_taps` and `whatsapp_taps` (from `contact_leads`) are reported
+beside it and never added in. `data_quality` counts public listings, confirmed locations (`verified_manual`,
+`provider_confirmed`, `hfr`), services listed, in the catalogue, confirmed and current, expired and priced, current
+check records, and active and linked registry records. Service role only; no patient-level data.
+
 ## Access summary
 
 | Object | anon | authenticated | service role |
@@ -181,6 +190,7 @@ records come after listings that state the service.
 | `facility_verifications` | none (use the view) | none | all |
 | `saved_facilities` | none | own rows | all |
 | `search_care_facilities` | execute | execute | execute |
+| `healthcare_access_metrics` | none | none | execute |
 
 ## Rolling back
 

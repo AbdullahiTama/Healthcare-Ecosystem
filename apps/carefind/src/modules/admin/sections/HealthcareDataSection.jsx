@@ -396,11 +396,57 @@ function RecordsPanel() {
   )
 }
 
+// Phase 12: how often CareFind led to care, and how much of what patients see is confirmed. Counts only.
+const METRIC_PERIODS = [{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }]
+export function MetricsPanel() {
+  const [days, setDays] = useState('30')
+  const { data, isLoading, error, refetch } = useAdminQuery('get_healthcare_access_metrics', { days: Number(days) }, { staleTime: 60_000 })
+  const c = data?.metrics?.connections
+  const q = data?.metrics?.data_quality
+  return (
+    <section aria-labelledby="hc-metrics" style={{ marginBottom: 24 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
+        <h2 id="hc-metrics" style={{ fontSize: 16, margin: 0, color: theme.navy }}>Healthcare connections</h2>
+        <FilterPills label="Period" options={METRIC_PERIODS} value={days} onChange={setDays} />
+      </div>
+      {isLoading && <Loading text="Loading the figures…" />}
+      {error && <QueryError error={error} onRetry={refetch} />}
+      {data?.unavailable && <Notice tone="info" title="Not available yet">These figures need the healthcare access migration (carefind_20270413).</Notice>}
+      {c && q && (
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+            <StatCard compact label="Successful connections" value={c.successful_connections} />
+            <StatCard compact label="Bookings requested" value={c.bookings_requested} />
+            <StatCard compact label="Bookings cancelled" value={c.bookings_cancelled} />
+            <StatCard compact label="Call taps" value={c.call_taps} />
+            <StatCard compact label="WhatsApp taps" value={c.whatsapp_taps} />
+          </div>
+          <p style={{ ...muted, margin: '8px 0 14px' }}>
+            A successful connection is a CareFind booking that the provider marked arrived, checked in or completed. Taps
+            record that someone pressed Call or WhatsApp, not that anyone answered, and are not counted as connections.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+            <StatCard compact label="Public listings" value={q.listings} />
+            <StatCard compact label="Listings with a confirmed location" value={q.listings_with_confirmed_location} />
+            <StatCard compact label="Services listed" value={q.services_listed} />
+            <StatCard compact label="Services in the catalogue" value={q.services_in_catalogue} />
+            <StatCard compact label="Confirmed and current" value={q.services_confirmed_current} />
+            <StatCard compact label="Confirmation expired" value={q.services_confirmation_expired} alert={q.services_confirmation_expired > 0} />
+            <StatCard compact label="Services with a price" value={q.services_with_price} />
+            <StatCard compact label="Current check records" value={q.verification_records_current} />
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
 export default function HealthcareDataSection() {
   const { canDo } = useAdmin()
   return (
     <div>
       <AdminPageHeader title="Healthcare data" subtitle="Official registry records, their links to CareFind businesses, and the specific checks patients are shown." />
+      {canDo('get_healthcare_access_metrics') && <MetricsPanel />}
       {canDo('hfr_status') && <SyncPanel />}
       {canDo('list_match_candidates') && <CandidatesPanel />}
       {canDo('list_registry_facilities') && <FacilitiesPanel />}

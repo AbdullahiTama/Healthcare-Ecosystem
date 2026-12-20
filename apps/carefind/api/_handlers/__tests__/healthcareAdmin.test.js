@@ -58,6 +58,16 @@ describe('healthcare-admin', () => {
     expect(r.statusCode).toBe(200)
     expect(h.rpc).toHaveBeenCalledWith('registry_link_business', { p_registry_id: ID, p_business_id: ID2, p_admin_id: 'admin-1', p_note: 'Same address' })
   })
+  it('reports metrics for a clamped period, and "not available yet" before the migration', async () => {
+    h.rpc.mockResolvedValueOnce({ data: { connections: { successful_connections: 3 } }, error: null })
+    let r = await call({ action: 'get_healthcare_access_metrics', days: 9999 })
+    expect(h.rpc).toHaveBeenCalledWith('healthcare_access_metrics', { p_days: 365 })
+    expect(r.statusCode).toBe(200)
+    h.rpc.mockResolvedValueOnce({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } })
+    r = await call({ action: 'get_healthcare_access_metrics' })
+    expect(r.statusCode).toBe(200)
+    expect(r.body).toEqual({ days: 30, metrics: null, unavailable: true })
+  })
   it('maps a conflicting link to 409 without leaking database text', async () => {
     h.rpc.mockResolvedValue({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "registry_facilities_business_once"' } })
     const r = await call({ action: 'link_registry_business', registryId: ID, businessId: ID2 })

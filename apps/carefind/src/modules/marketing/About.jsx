@@ -23,10 +23,10 @@ const PILLARS = [
 ]
 
 const OFFERINGS = [
-  { icon: Star, title: 'Reviews that reflect real visits', body: 'People write about the product, facility, professional or service they actually used. Over time those reviews build up around each option, so you can see how it has worked for others before you choose.' },
+  { icon: Star, title: 'Reviews from patients', body: 'People write about products, facilities, professionals and services. Over time those reviews build up around each option, so you can read how it went for others. CareFind does not confirm that a reviewer visited, so read reviews alongside what the provider states.' },
   { icon: MessageCircle, title: 'A place to ask questions', body: 'Not every healthcare question needs a search result. CareFind also works as a social platform, where patients post questions and verified professionals answer them in public, so the next person with the same question finds the answer too.' },
   { icon: Newspaper, title: 'Healthcare news and explainers', body: 'A separate section for healthcare news and health information. We publish what is useful to a Nigerian reader and leave out what is only there to fill a feed.' },
-  { icon: Users, title: 'A presence for healthcare providers', body: 'Doctors, pharmacists, nurses, hospitals, laboratories, wellness providers and healthcare businesses can set up a verified profile and reach the people who need them.' },
+  { icon: Users, title: 'A presence for healthcare providers', body: 'Doctors, pharmacists and nurses can apply for a verified professional profile that names their role. Hospitals, laboratories, pharmacies and other healthcare businesses can claim their listing; what CareFind has checked about a facility is listed on its page, item by item.' },
 ]
 
 const MILESTONES = [

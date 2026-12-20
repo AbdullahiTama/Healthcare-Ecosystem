@@ -14,7 +14,9 @@ import { theme } from '../styles/theme'
 //            (`verification_label` preferred, `specialty` fallback)
 //   size     BadgeCheck size in px (default 12)
 //   style    extra inline styles merged into the wrapper
-export default function VerifiedBadge({ profile, size = 12, style }) {
+//   owner    the badge sits next to a business the person owns: it then reads "Owner: <role>", so a pharmacist's
+//            own verification is not taken for a check of the pharmacy's premises (those are facility records).
+export default function VerifiedBadge({ profile, size = 12, style, owner = false }) {
   if (!profile?.is_verified) return null
   const role = profile.verification_label || profile.specialty
   return (
@@ -31,7 +33,7 @@ export default function VerifiedBadge({ profile, size = 12, style }) {
       }}
     >
       <BadgeCheck size={size} aria-hidden="true" aria-label="Verified" />
-      {role || 'Verified'}
+      {owner ? `Owner: ${role || 'verified'}` : (role || 'Verified')}
     </span>
   )
 }

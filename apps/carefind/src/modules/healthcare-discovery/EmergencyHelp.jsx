@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { Phone, Hospital, Baby } from 'lucide-react'
 import { useAuth } from '../../providers/AuthContext'
 import { theme } from '../../styles/theme'
+import { t } from '../../i18n/index.js'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
 import AppShell from '../../components/layout/AppShell.jsx'
@@ -19,32 +20,23 @@ export default function EmergencyHelp() {
   const body = (
     // AppShell supplies <main> on larger screens; on a phone this page is the main landmark.
     <PageRegion style={{ maxWidth: 640, margin: '0 auto', padding: isMobile ? '18px 14px 96px' : '28px 20px 48px', fontFamily: theme.fontFamily }}>
-      <h1 style={{ fontSize: isMobile ? 24 : 28, margin: '0 0 10px', color: '#7F1D1D' }}>Emergency help</h1>
-      <p style={{ fontSize: 15, lineHeight: 1.5, margin: '0 0 16px', color: theme.navy }}>
-        If you think someone's life is in danger, call 112 now. It is free from any phone in Nigeria.
-      </p>
+      <h1 style={{ fontSize: isMobile ? 24 : 28, margin: '0 0 10px', color: '#7F1D1D' }}>{t('emergency.title')}</h1>
+      <p style={{ fontSize: 15, lineHeight: 1.5, margin: '0 0 16px', color: theme.navy }}>{t('emergency.lead')}</p>
       <a href="tel:112" style={{ ...big, background: '#B91C1C', color: '#fff' }}>
-        <Phone size={22} aria-hidden="true" /> Call 112
+        <Phone size={22} aria-hidden="true" /> {t('emergency.call')}
       </a>
-      <p style={note}>
-        CareFind does not send an ambulance or contact anyone for you. Calling 112 connects you to the emergency services
-        directly.
-      </p>
+      <p style={note}>{t('emergency.noDispatch')}</p>
 
-      <h2 style={{ fontSize: 18, margin: '24px 0 10px', color: theme.navy }}>Find emergency care</h2>
+      <h2 style={{ fontSize: 18, margin: '24px 0 10px', color: theme.navy }}>{t('emergency.findHeading')}</h2>
       <div style={{ display: 'grid', gap: 10 }}>
         <Link to="/care?service=emergency-department" style={big}>
-          <Hospital size={20} aria-hidden="true" /> Emergency departments near you
+          <Hospital size={20} aria-hidden="true" /> {t('emergency.departments')}
         </Link>
         <Link to="/care?service=emergency-obstetric-care" style={big}>
-          <Baby size={20} aria-hidden="true" /> Emergency care in pregnancy and childbirth
+          <Baby size={20} aria-hidden="true" /> {t('emergency.obstetric')}
         </Link>
       </div>
-      <p style={note}>
-        These lists show facilities that list the service, and whether the provider has confirmed it and when. A listing
-        does not mean the facility can take a patient right now: call ahead if you can, and if you cannot, go to the
-        nearest hospital.
-      </p>
+      <p style={note}>{t('emergency.listingNote')}</p>
     </PageRegion>
   )
 

@@ -82,6 +82,14 @@ beforeAll(async () => {
       using (business_id in (select current_business_ids())) with check (business_id in (select current_business_ids()));
     grant select, insert, update on business_services to authenticated; grant select on business_services to anon;
 
+    -- Only the columns healthcare_access_metrics reads (the real tables are CareHub's).
+    create table appointments (id uuid primary key default gen_random_uuid(), business_id uuid, status text not null,
+      source text default 'carehub', created_at timestamptz not null default now());
+    create table contact_leads (id uuid primary key default gen_random_uuid(), business_id uuid not null, channel text not null,
+      created_at timestamptz not null default now());
+    -- As in Supabase: the service role has every table privilege.
+    grant all on businesses, business_services, appointments, contact_leads to service_role;
+
     ${LISTING_VIEW}
   `)
 
@@ -539,3 +547,32 @@ describe('accessibility and saved facilities', () => {
       .rejects.toThrow(/row-level security/)
   })
 })
+
+describe('healthcare access metrics', () => {
+  it('counts a connection only when the provider recorded the visit, and keeps attempts apart', async () => {
+    await db.query(`insert into appointments (business_id, status, source, created_at) values
+      ($1, 'completed', 'carefind', now()), ($1, 'arrived', 'carefind', now()), ($1, 'pending', 'carefind', now()),
+      ($1, 'cancelled', 'carefind', now()), ($1, 'completed', 'carehub', now()),
+      ($1, 'completed', 'carefind', now() - interval '40 days')`, [B(1)])
+    await db.query(`insert into contact_leads (business_id, channel) values ($1, 'call'), ($1, 'call'), ($1, 'whatsapp')`, [B(1)])
+    const [{ m }] = await as('service_role', null, () => q('select healthcare_access_metrics(30) as m'))
+    expect(m.period_days).toBe(30)
+    expect(m.connections).toEqual({ successful_connections: 2, bookings_requested: 4, bookings_cancelled: 1, call_taps: 2, whatsapp_taps: 1 })
+    // Only public listings and active services count; the hidden pharmacy is not a listing.
+    expect(m.data_quality.listings).toBe(3)
+    expect(m.data_quality.services_listed).toBeGreaterThan(0)
+    for (const v of Object.values(m.data_quality)) expect(Number.isInteger(v)).toBe(true)
+    await db.query('delete from appointments'); await db.query('delete from contact_leads')
+  })
+
+  it('clamps the period', async () => {
+    const [{ a, b }] = await as('service_role', null, () => q(`select healthcare_access_metrics(0)->'period_days' as a, healthcare_access_metrics(9999)->'period_days' as b`))
+    expect([a, b]).toEqual([1, 365])
+  })
+
+  it('is for the service role only', async () => {
+    await expect(as('authenticated', OWNER, () => q('select healthcare_access_metrics(30)'))).rejects.toThrow(/permission denied/)
+    await expect(as('anon', null, () => q('select healthcare_access_metrics(30)'))).rejects.toThrow(/permission denied/)
+  })
+})
+

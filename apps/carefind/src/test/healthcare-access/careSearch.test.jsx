@@ -93,6 +93,13 @@ describe('CareSearch page', () => {
     expect(repo.search).not.toHaveBeenCalled()
     expect(screen.getByRole('link', { name: '112' })).toHaveAttribute('href', 'tel:112')
   })
+  it('offers pregnancy, long-term condition and test searches before anything is chosen', () => {
+    renderAt('/care')
+    expect(screen.getByRole('heading', { name: 'Pregnancy, birth and newborn care' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Antenatal care' })).toHaveAttribute('href', '/care?service=antenatal-care')
+    expect(screen.getByRole('link', { name: 'Blood pressure care' })).toHaveAttribute('href', '/care?service=hypertension-care')
+    expect(screen.getByRole('link', { name: 'Malaria test' })).toHaveAttribute('href', '/care?service=malaria-test')
+  })
   it('searches with the slug and place from the URL and lists results', async () => {
     repo.search.mockResolvedValue({ unavailable: false, rows: [business()], total: 1 })
     renderAt('/care?service=ultrasound&place=Lagos')

@@ -15,6 +15,7 @@ import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import LocationNotice from '../../components/LocationNotice'
+import MedicineChecks from '../../components/MedicineChecks.jsx'
 import AppShell from '../../components/layout/AppShell.jsx'
 import { StickySidebar, SidebarSection } from '../../components/layout/SidebarSection.jsx'
 import { getSentimentSummary } from '../business-profiles-reviews/sentiment'
@@ -171,6 +172,7 @@ function DrugProfile() {
           <h3 style={{ fontSize: 15, fontWeight: 800, color: theme.navy, margin: '0 0 4px 0' }}>No listings found</h3>
           <p style={{ fontSize: 13, color: theme.textLight, margin: 0 }}>This medication isn't listed by any seller yet</p>
         </div>
+        <div style={{ padding: isMobile ? '0 20px' : 0 }}><MedicineChecks medicineName={decodeURIComponent(name)} user={user} noSellers /></div>
         {isMobile && <BottomNav />}
       </div>
     )
@@ -380,6 +382,8 @@ function DrugProfile() {
         {isMobile && reviewIntelligenceBlock}
         {isMobile && aiInsightsBlock}
 
+        <MedicineChecks medicineName={drugName} user={user} />
+
         <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 12px 0' }}>
           Where to buy
         </p>
@@ -404,7 +408,7 @@ function DrugProfile() {
                     ) : p.owner_id ? (
                       <Link to={`/u/${p.owner_id}`} style={{ textDecoration: 'none' }}>
                         <p style={{ margin: '0 0 2px 0', fontWeight: 800, fontSize: 14, color: theme.navy }}>
-                          {seller}{<VerifiedBadge profile={p._owner} size={14} style={{ marginLeft: 3 }} />} ›
+                          {seller}{<VerifiedBadge profile={p._owner} owner={Boolean(p.business_id)} size={14} style={{ marginLeft: 3 }} />} ›
                         </p>
                       </Link>
                     ) : (

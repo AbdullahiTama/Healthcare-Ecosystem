@@ -27,6 +27,14 @@ import { telLink, whatsappLink } from '../utils/marketplace.js'
 import { ACCESS_TEXT, CARE_SERVICES, availabilityLabel, parseServiceSlug, priceLabel, serviceMatchLabel, serviceName } from '../../lib/careLabels.js'
 import { careSearchRepository, CARE_PAGE_SIZE } from './repositories/careSearchRepository.js'
 
+// Ways in for the needs patients most often start from (Phase 9): pregnancy and newborn care, long-term conditions,
+// and tests. Each link is a plain service search; nothing here gives clinical advice.
+const NEED_GROUPS = [
+  { group: 'maternal_newborn', title: 'Pregnancy, birth and newborn care' },
+  { group: 'chronic', title: 'Long-term conditions' },
+  { group: 'diagnostics', title: 'Tests and scans' },
+]
+
 const TONE_COLOR = { confirmed: '#0E6F5A', paused: '#9A3412', unknown: '#4B5B55', none: '#4B5B55' }
 
 export function ResultCard({ row, serviceSlug, serviceText }) {
@@ -184,8 +192,20 @@ export default function CareSearch() {
       </div>
 
       {!asked && (
-        <Empty icon={<Stethoscope size={40} color={theme.gray300} strokeWidth={1.5} />} cause="none"
-          message="Choose a service, or type a place, to see who offers it." />
+        <>
+          <Empty icon={<Stethoscope size={40} color={theme.gray300} strokeWidth={1.5} />} cause="none"
+            message="Choose a service, or type a place, to see who offers it." />
+          {NEED_GROUPS.map((g) => (
+            <section key={g.group} aria-labelledby={`need-${g.group}`} style={{ marginTop: 16 }}>
+              <h2 id={`need-${g.group}`} style={{ fontSize: 15, margin: '0 0 8px', color: theme.navy }}>{g.title}</h2>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {services.filter((sv) => sv.group === g.group).map((sv) => (
+                  <li key={sv.slug}><Link to={`/care?service=${sv.slug}`} style={{ ...chip, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{sv.name}</Link></li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
       )}
       {asked && result.isLoading && <div aria-busy="true"><CardSkeleton /><CardSkeleton /><CardSkeleton /></div>}
       {asked && result.isError && <ErrorState message="The search could not be completed. Check your connection and try again." onRetry={() => result.refetch()} />}
