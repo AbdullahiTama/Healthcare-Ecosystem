@@ -208,8 +208,11 @@ showing stock, 1,813 had been touched by a stock process in the last 7 days, 3,4
   `searchStockFreshness.db.test.js`.
 - **Search engines**: structured data claimed `InStock` for every priced offer. Now `InStock` only when confirmed,
   `OutOfStock` at zero, and no availability claim otherwise.
-- **Not done**: the "In stock only" filter still means "figure above zero"; MED Market's default order (Shop.jsx) still
-  ranks in stock / out of stock only, because its list rows do not carry the stock date.
+- **MED Market (2026-12-20)**: the shop's default order (Shop.jsx) weighs the stock date the same way: confirmed in the
+  last week, then older or never confirmed, then distance. The date was already on each item (the shop reads product
+  details from `carefind_products`); an earlier note here said it was not, which was wrong. An explicit sort (price,
+  newest, rating) is left as chosen. Test `Shop.nearby.test.jsx`.
+- **Not done**: the "In stock only" filter still means "figure above zero".
 - **Seller prompt (2026-12-20, CareHub; live once CareHub is deployed)**: Stock Validation names the CareFind listings with stock but
   no check in 7 days and adds them to the count 50 at a time; CareFind Profile shows the number with a link. Found and
   fixed on the way: the count screen dropped products found right, so a count never confirmed them; every counted line

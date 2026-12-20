@@ -13,6 +13,7 @@ import { getRecent } from './recentlyViewed'
 import { reviewsRepository } from './reviewsRepository'
 import ProductGrid from '../marketplace/ProductGrid'
 import { rankProducts } from '../../lib/nearbyRanking'
+import { isConfirmedAvailable } from '../../lib/stockAvailability'
 import { productCoords, shopPriceKobo } from '../utils/marketplace.js'
 
 const shopRepository = createShopRepository()
@@ -149,13 +150,17 @@ export default function Shop({ segment: initialSegment = 'all', query: externalQ
     else if (active.sort === 'newest') rows.sort((a,b) => new Date(b.active_at) - new Date(a.active_at))
     else if (active.sort === 'rating') rows.sort((a,b) => (ratings[b.id]?.avg||0) - (ratings[a.id]?.avg||0))
     // The default order: relevance, availability, then the seller nearest the user (CODE_AUDIT A51; one rule with
-    // medicine search, lib/nearbyRanking.js). An explicit sort above is left as chosen.
+    // medicine search, lib/nearbyRanking.js). Availability weighs the stock date as medicine search does (A147
+    // follow-up, carefind_20270325): stock confirmed in the last week before an older or never-confirmed figure.
+    // Every shop item belongs to a business, so every row is judged; the date comes with its product details.
+    // An explicit sort above is left as chosen.
     else rows = rankProducts(rows, {
       query: externalQuery,
       userCoords,
       pick: (r) => ({ name: r.products?.name, genericName: r.products?.generic_name, category: r.category || r.products?.category,
+        stock: r.products?.stock, confirmed: isConfirmedAvailable(r.products),
         // No date: the repository already returns newest-listed first, and ties keep that order.
-        stock: r.products?.stock, coords: productCoords({ businesses: r.businesses }), createdAt: null }),
+        coords: productCoords({ businesses: r.businesses }), createdAt: null }),
     })
     return rows
   }, [products, brand, active.category, active.priceMin, active.priceMax, active.showRxOnly, active.inStockOnly, active.sort, ratings, externalQuery, userCoords])

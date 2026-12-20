@@ -1,5 +1,6 @@
 // MED Market's default order puts the seller nearest the user first (CODE_AUDIT A51), keeping in-stock items above
-// sold-out ones; an explicit sort chosen by the user still wins.
+// sold-out ones and recently confirmed stock above unconfirmed (A147 follow-up); an explicit sort chosen by the user
+// still wins.
 import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -60,5 +61,36 @@ describe('Shop: nearest seller first', () => {
     mount({ userCoords: YABA_USER, filters: { ...DEFAULTS, sort: 'price_asc' } })
     await settled()
     expect(shown()).toEqual(['Lekki Paracetamol', 'Yaba Paracetamol', 'Ikeja Paracetamol'])
+  })
+})
+
+describe('Shop: recently confirmed stock first (A147 follow-up)', () => {
+  const lekki = rows[0]
+  const original = lekki.products
+  afterEach(() => { lekki.products = original })
+
+  it('a seller whose stock was confirmed this week comes before nearer unconfirmed ones; distance orders the rest', async () => {
+    lekki.products = { ...original, stock_checked_at: new Date(Date.now() - 2 * 86_400_000).toISOString() }
+    mount({ userCoords: YABA_USER })
+    await settled()
+    expect(shown()).toEqual(['Lekki Paracetamol', 'Yaba Paracetamol', 'Ikeja Paracetamol'])
+  })
+
+  it('a figure confirmed more than a week ago counts as unconfirmed: back to nearest first', async () => {
+    lekki.products = { ...original, stock_checked_at: new Date(Date.now() - 9 * 86_400_000).toISOString() }
+    mount({ userCoords: YABA_USER })
+    await settled()
+    expect(shown()).toEqual(['Yaba Paracetamol', 'Ikeja Paracetamol', 'Lekki Paracetamol'])
+  })
+
+  it('an explicit sort still wins over freshness: the confirmed but dearest seller stays last by price', async () => {
+    const ikeja = rows[1]
+    const ikejaProducts = ikeja.products
+    ikeja.products = { ...ikejaProducts, stock_checked_at: new Date().toISOString() }
+    try {
+      mount({ userCoords: YABA_USER, filters: { ...DEFAULTS, sort: 'price_asc' } })
+      await settled()
+      expect(shown()).toEqual(['Lekki Paracetamol', 'Yaba Paracetamol', 'Ikeja Paracetamol'])
+    } finally { ikeja.products = ikejaProducts }
   })
 })
