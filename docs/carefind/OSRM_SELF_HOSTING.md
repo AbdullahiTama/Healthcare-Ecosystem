@@ -4,10 +4,13 @@ How to run CareFind's own road-routing server so that **Show travel time** on a 
 Design and policies: [CareFind-Geospatial-Services.md](../architecture/CareFind-Geospatial-Services.md) (§6, §8, §9).
 Audit: CODE_AUDIT A159.
 
-**Status (2026-12-20): written, not yet run.** The commands follow OSRM's documented Docker workflow. They have not been
-run from the development environment, because its network cannot download the OSRM image layers or the Geofabrik
-extract. Run §10 ("Check it works") before pointing CareFind at the server, and confirm the `osrm-routed` options in
-§6 against `--help` for the image tag you pin.
+**Status (2026-12-20): OSRM steps written, not yet run; nginx configuration tested.** The OSRM commands follow OSRM's
+documented Docker workflow. They have not been run from the development environment, because its network cannot
+download the OSRM image layers or the Geofabrik extract. The nginx configuration in §7, exactly as written here, was
+run with a stand-in for OSRM: `nginx -t` passed, `/health` answered without a key, routes answered only with the key
+(401 without it or with a wrong one), the key was not passed on to OSRM, other paths and POST were refused, and the
+log held no coordinates. CareFind's real router was run against it too. Run §10 ("Check it works") before pointing
+CareFind at the real server, and confirm the `osrm-routed` options in §6 against `--help` for the image tag you pin.
 
 ## 1. What CareFind needs from the server
 
@@ -23,7 +26,9 @@ GET {ROUTING_URL}/route/v1/{profile}/{lng},{lat};{lng},{lat}?overview=simplified
 - Only the `route` service is used. Nothing calls `table`, `trip`, `match`, `nearest` or `tile`.
 - The function waits 12 seconds, then reports the route as unavailable. A healthy Nigeria server answers in well
   under a second.
-- No API key or other header is sent. The server is a public, read-only service over OpenStreetMap data.
+- Each request carries the header `X-Routing-Key: <ROUTING_SECRET>`, a shared secret between CareFind's server and
+  nginx on this server. nginx refuses any request without it (§7), so only CareFind can use the routing server.
+  CareFind sends the key only over HTTPS, never follows a redirect with it, and never logs it.
 
 **Important: OSRM ignores the profile name in the URL.** One `osrm-routed` process serves the one profile it was built
 with, whatever the URL says. If walking is switched on (`ROUTING_MODES=DRIVE,WALK`) while only a car server is running,
@@ -155,7 +160,38 @@ It should start with `{"code":"Ok"` and give a `distance` in metres and a `durat
 
 ## 7. HTTPS and the reverse proxy (nginx)
 
-nginx terminates HTTPS, exposes only the `route` service, rate-limits, and keeps patient positions out of its logs.
+nginx terminates HTTPS, accepts only requests carrying CareFind's key, exposes only the `route` service, rate-limits,
+and keeps patient positions out of its logs.
+
+**The shared key.** Generate it once, on any machine:
+
+```bash
+openssl rand -hex 32
+```
+
+It gives 64 characters. CareFind accepts 32 to 256 letters, digits and `._~+/=-`. Store it in your password manager.
+It goes in two places only: the file below on this server, and `ROUTING_SECRET` in Vercel (§9). Never put it in the
+repository, a ticket or a chat.
+
+Create `/etc/nginx/osrm-keys.conf`, readable by root only:
+
+```nginx
+# CareFind's routing key (X-Routing-Key). During a rotation (§11) list the new key and the old one.
+# A 64-character key does not fit nginx's default map bucket ("could not build map_hash" at nginx -t); 128 fits keys
+# up to about 100 characters. Use the 64-character key from openssl, or raise this for a longer one.
+map_hash_bucket_size 128;
+map $http_x_routing_key $routing_key_ok {
+    default 0;
+    "PASTE-THE-KEY-HERE" 1;
+}
+```
+
+```bash
+sudo chown root:root /etc/nginx/osrm-keys.conf && sudo chmod 600 /etc/nginx/osrm-keys.conf
+```
+
+nginx reads its configuration as root, so 600 is enough. The key is never written to nginx's logs, because the log
+format below does not include request headers.
 
 **Privacy:** each request URL contains the patient's starting point (rounded to about 100 m). CareFind's rule is that
 positions are never logged, so the default access log, which records the full URL, must stay **off** for route
@@ -164,6 +200,8 @@ requests. The `routing_noquery` format below records the time, status and durati
 Create `/etc/nginx/conf.d/osrm.conf`:
 
 ```nginx
+include /etc/nginx/osrm-keys.conf;
+
 log_format routing_noquery '$time_iso8601 $status $request_time $upstream_response_time';
 
 # CareFind's own server function is the only intended caller, and Vercel sends its requests from a small, shared set
@@ -178,30 +216,50 @@ server {
     access_log /var/log/nginx/osrm.log routing_noquery;
     large_client_header_buffers 4 8k;
 
+    # Health check for an uptime monitor: one fixed Lagos trip, no key needed, no caller-chosen coordinates.
+    location = /health {
+        limit_req zone=osrm burst=5 nodelay;
+        # Quoted: an unquoted ";" would end the directive.
+        proxy_pass "http://127.0.0.1:5000/route/v1/driving/3.3792,6.4550;3.3515,6.6018?overview=false";
+        proxy_read_timeout 10s;
+    }
+
+    # Every other location checks CareFind's key first. (The check sits inside each location: an `if` at server level
+    # would run before nginx chooses a location, and would block /health too.)
+
     # Car: /route/v1/driving/<lng>,<lat>;<lng>,<lat>
-    location ~ ^/route/v1/driving/[-0-9.,;]+$ {
+    location ~ "^/route/v1/driving/[-0-9.,;]+$" {
+        if ($routing_key_ok = 0) { return 401; }
         limit_req zone=osrm burst=40 nodelay;
         limit_except GET { deny all; }
+        proxy_set_header X-Routing-Key "";   # the key stops here; OSRM never sees it
         proxy_pass http://127.0.0.1:5000;
         proxy_read_timeout 10s;
         proxy_connect_timeout 2s;
     }
 
     # Walking: uncomment only once the foot server (§8) is running.
-    # location ~ ^/route/v1/foot/[-0-9.,;]+$ {
+    # location ~ "^/route/v1/foot/[-0-9.,;]+$" {
+    #     if ($routing_key_ok = 0) { return 401; }
     #     limit_req zone=osrm burst=40 nodelay;
     #     limit_except GET { deny all; }
+    #     proxy_set_header X-Routing-Key "";
     #     proxy_pass http://127.0.0.1:5001;
     #     proxy_read_timeout 10s;
     #     proxy_connect_timeout 2s;
     # }
 
-    # Everything else (other profiles, table, trip, match, nearest, tile) is refused.
-    location / { return 404; }
+    # Everything else (other profiles, table, trip, match, nearest, tile) is refused: 401 without the key, so an
+    # outside caller learns nothing about which paths exist; 404 with it.
+    location / {
+        if ($routing_key_ok = 0) { return 401; }
+        return 404;
+    }
 }
 ```
 
-The location pattern matches the path only (nginx does not match the query string), and admits only digits, signs,
+The patterns are quoted because they contain `;`, which would otherwise end the directive. The location pattern
+matches the path only (nginx does not match the query string), and admits only digits, signs,
 dots, commas and semicolons. A request for an unlisted profile such as `/route/v1/bike/...` gets 404 instead of a car
 route. That is what keeps the labels honest (§1).
 
@@ -215,9 +273,16 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx -d routing.example.org
 ```
 
-certbot adds the HTTPS server block and renews the certificate on its own. Check that the HTTPS block it wrote still
-uses `access_log /var/log/nginx/osrm.log routing_noquery;` and the same `location` blocks. It copies them from the
-port 80 block, but confirm.
+certbot adds the HTTPS server block and renews the certificate on its own. When it asks, choose to **redirect** HTTP
+to HTTPS. Then check:
+
+- The HTTPS block still has the `access_log ... routing_noquery` line and the same `location` blocks, each with its key
+  check (`if ($routing_key_ok = 0)`). certbot copies them from the port 80 block, but confirm.
+- The port 80 block now only redirects. CareFind refuses a plain `http://` routing URL when a key is set, and never
+  follows a redirect with the key, so the key does not travel unencrypted. Port 80 should still not serve routes.
+
+The key is compared as a plain string. Over the network, with a 64-character random key and the rate limit, this is
+not a practical way to guess it.
 
 ## 8. Optional: walking
 
@@ -255,28 +320,55 @@ In the CareFind Vercel project (Settings › Environment Variables, **Production
 | `ROUTING_PROVIDER` | `osrm` |
 | `ROUTING_URL` | `https://routing.example.org` (no trailing path) |
 | `ROUTING_MODES` | `DRIVE`, or `DRIVE,WALK` once §8 is done |
+| `ROUTING_SECRET` | The key from §7. Mark it **Sensitive** in Vercel. Never give it a `VITE_` prefix |
 
-These values are not secret. They are read by the server function only, so changing them needs a redeployment, not
-a code change. Preview deployments can point at the same server, or at a separate test server.
+The first three values are not secret. `ROUTING_SECRET` is. All four are read by the server function only, so
+changing them needs a redeployment, not a code change. Preview deployments can point at the same server (they then
+need the key too), or at a separate test server.
+
+In production CareFind refuses to route without `ROUTING_SECRET`, and also when the key is malformed, when the URL is
+not `https://`, or when the URL is a public demonstration server. It then says travel time is not available yet. The
+function log says which setting is wrong, without the key:
+
+```
+[maps/route] routing is off: ROUTING_SECRET is not set; routing stays off in production until it is
+```
 
 ## 10. Check it works
 
-From any machine:
+From your own machine, with the key in a shell variable (it stays out of your shell history if you type it at the
+prompt):
 
 ```bash
-curl -s "https://routing.example.org/route/v1/driving/3.3792,6.4550;3.3515,6.6018?overview=false" | head -c 300
+read -rs ROUTING_KEY
+```
+
+```bash
+curl -s -H "X-Routing-Key: $ROUTING_KEY" "https://routing.example.org/route/v1/driving/3.3792,6.4550;3.3515,6.6018?overview=false" | head -c 300
 ```
 
 Expect `"code":"Ok"` with a distance and duration that look plausible for the trip (compare with a navigation app).
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" "https://routing.example.org/table/v1/driving/3.3792,6.4550;3.3515,6.6018"
+curl -s -o /dev/null -w "%{http_code}\n" "https://routing.example.org/route/v1/driving/3.3792,6.4550;3.3515,6.6018"
+```
+
+Expect `401` (no key, no route).
+
+```bash
+curl -s "https://routing.example.org/health" | head -c 120
+```
+
+Expect `"code":"Ok"` without a key (the fixed health trip).
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -H "X-Routing-Key: $ROUTING_KEY" "https://routing.example.org/table/v1/driving/3.3792,6.4550;3.3515,6.6018"
 ```
 
 Expect `404` (unused services are blocked).
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" "https://routing.example.org/route/v1/bike/3.3792,6.4550;3.3515,6.6018"
+curl -s -o /dev/null -w "%{http_code}\n" -H "X-Routing-Key: $ROUTING_KEY" "https://routing.example.org/route/v1/bike/3.3792,6.4550;3.3515,6.6018"
 ```
 
 Expect `404` (no car route under another profile's name).
@@ -285,7 +377,7 @@ With walking switched on, the same trip under `foot` must give a **longer durati
 two are identical, nginx is sending walking requests to the car server: fix §7 before setting `WALK`.
 
 ```bash
-curl -s "https://routing.example.org/route/v1/foot/3.3792,6.4550;3.3515,6.6018?overview=false" | head -c 300
+curl -s -H "X-Routing-Key: $ROUTING_KEY" "https://routing.example.org/route/v1/foot/3.3792,6.4550;3.3515,6.6018?overview=false" | head -c 300
 ```
 
 Then in CareFind (production): open a facility with a saved location, press **Use my location** or **Choose a
@@ -312,9 +404,22 @@ Roads change. Rebuild **monthly** (more often if local road data is improving fa
 To upgrade OSRM itself, change `OSRM_IMAGE` and rebuild from the extract. Built files are tied to the version that
 made them.
 
+### Rotating the key
+
+Rotate it once a year, when someone who knew it leaves, or at once if it may have leaked. No request fails:
+
+1. Generate a new key (§7). Add it as a second line in `/etc/nginx/osrm-keys.conf`, keeping the old one, then
+   `sudo nginx -t && sudo systemctl reload nginx`.
+2. Set the new `ROUTING_SECRET` in Vercel and redeploy CareFind. Check a travel time on a facility page.
+3. Remove the old line from `osrm-keys.conf` and reload nginx. Run the §10 checks: the old key now gets `401`.
+
+If CareFind and nginx disagree (a typo, or step 3 done before step 2), patients see "Route unavailable" and the
+function log shows `routing failed: unauthorized`.
+
 ## 12. Monitoring and upkeep
 
-- **Uptime:** an external check every 5 minutes on the §10 car request, alerting when it is not `"code":"Ok"`. When
+- **Uptime:** an external check every 5 minutes on `https://routing.example.org/health`, alerting when it is not
+  `"code":"Ok"`. It needs no key, so the key never goes to a monitoring service. When
   the server is down, CareFind keeps working: patients see "Route unavailable" and the Google Maps handoff link.
 - **Disk and memory:** alert at 80% disk. Watch memory after each data update.
 - **Logs:** `/var/log/nginx/osrm.log` (no coordinates). `docker logs osrm-car` shows OSRM's warnings and errors only
@@ -326,13 +431,15 @@ made them.
 
 ## 13. Security notes
 
-- Nothing on this server is secret, and it holds no patient data. Positions pass through in request URLs. The nginx
-  log format (§7) and OSRM's log level (§6) keep them out of the logs.
-- Exposure is limited to one read-only service, behind HTTPS, with request-size and rate limits. Abuse can cost CPU,
-  not data.
-- CareFind does not authenticate to the server, and its address is visible in the deployment settings. If abuse
-  becomes a problem, a shared-secret header between CareFind's function and nginx would stop outside callers. That
-  needs a small code change in `routing.js` and a secret in Vercel. It is not built.
+- The only secret is the routing key (`/etc/nginx/osrm-keys.conf`, root only, and `ROUTING_SECRET` in Vercel). The
+  server holds no patient data. Positions pass through in request URLs. The nginx log format (§7) and OSRM's log level
+  (§6) keep them out of the logs.
+- Only requests carrying the key are routed, so only CareFind can use the server; everyone else gets `401`, apart from
+  the fixed `/health` trip. Behind the key, exposure is one read-only service with request-size and rate limits.
+- CareFind sends the key only over HTTPS to the configured host, refuses redirects, and never puts it in a URL, a
+  response or a log. It refuses to send it to a public demonstration server.
+- The key protects the server's capacity, not secret data. If it leaks, the worst case is someone else using the
+  routing server until you rotate it (§11).
 
 ## 14. Known limits
 

@@ -1882,7 +1882,9 @@ reachable from the development environment).
 
 **Needs the owner.**
 1. Host an OSRM or Valhalla instance with a Nigeria extract and set `ROUTING_PROVIDER` and `ROUTING_URL` in Vercel.
-   OSRM guide: [OSRM_SELF_HOSTING.md](../docs/carefind/OSRM_SELF_HOSTING.md) (written 2026-12-20, not yet run).
+   OSRM guide: [OSRM_SELF_HOSTING.md](../docs/carefind/OSRM_SELF_HOSTING.md) (written 2026-12-20; nginx part tested,
+   OSRM part not yet run). Also set `ROUTING_SECRET` (the shared key the server's nginx requires, added 2026-12-20;
+   required in production) in Vercel and on the server.
    Until then, travel time says it is not available yet and patients use the handoff link.
 2. Before traffic grows beyond a pilot: a self-hosted or contracted tile service (`VITE_MAP_TILE_URL`) and, if place
    search use grows, a self-hosted Nominatim (`VITE_GEOCODER_URL`). Costs are hosting and maintenance, not per-request

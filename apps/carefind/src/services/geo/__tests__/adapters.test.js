@@ -30,6 +30,8 @@ describe('readGeoConfig (browser)', () => {
   })
 })
 
+const KEY = 'a'.repeat(64)
+
 describe('readRoutingConfig (server)', () => {
   it('is off until a routing instance is configured', () => {
     expect(readRoutingConfig({})).toMatchObject({ provider: 'none', status: 'not_configured', modes: [] })
@@ -38,12 +40,25 @@ describe('readRoutingConfig (server)', () => {
   })
 
   it('a self-hosted OSRM or Valhalla is switched on by configuration alone, with the modes it serves', () => {
-    expect(readRoutingConfig({ ROUTING_PROVIDER: 'OSRM', ROUTING_URL: 'https://route.carefind.example/', VERCEL_ENV: 'production' }))
+    expect(readRoutingConfig({ ROUTING_PROVIDER: 'OSRM', ROUTING_URL: 'https://route.carefind.example/', VERCEL_ENV: 'production', ROUTING_SECRET: KEY }))
       .toMatchObject({ provider: 'osrm', url: 'https://route.carefind.example', status: 'enabled', modes: ['DRIVE'] })
     expect(readRoutingConfig({ ROUTING_PROVIDER: 'valhalla', ROUTING_URL: 'https://v.carefind.example' }).modes).toEqual(['DRIVE', 'TWO_WHEELER', 'WALK'])
     // Modes a provider cannot serve are dropped: OSRM has no motorcycle profile, nobody has TRANSIT.
     expect(readRoutingConfig({ ROUTING_PROVIDER: 'osrm', ROUTING_URL: 'https://r.example', ROUTING_MODES: 'drive, walk, two_wheeler, transit' }).modes)
       .toEqual(['DRIVE', 'WALK'])
+  })
+
+  it('the shared secret: required in production, sent only over HTTPS to an own server, never held in the config', () => {
+    const own = { ROUTING_PROVIDER: 'osrm', ROUTING_URL: 'https://route.carefind.example' }
+    expect(readRoutingConfig({ ...own, VERCEL_ENV: 'production', ROUTING_SECRET: KEY })).toMatchObject({ status: 'enabled', auth: 'header' })
+    expect(JSON.stringify(readRoutingConfig({ ...own, ROUTING_SECRET: KEY }))).not.toContain(KEY)
+    expect(readRoutingConfig({ ...own, VERCEL_ENV: 'production' })).toMatchObject({ status: 'secret_missing', provider: 'none', url: '' })
+    expect(readRoutingConfig({ ...own, VERCEL_ENV: 'preview' })).toMatchObject({ status: 'enabled', auth: 'none' }) // optional outside production
+    expect(readRoutingConfig({ ...own, ROUTING_SECRET: 'short' }).status).toBe('secret_invalid')
+    expect(readRoutingConfig({ ...own, ROUTING_SECRET: `${'a'.repeat(40)}\r\nX-Evil: 1` }).status).toBe('secret_invalid') // no header injection
+    expect(readRoutingConfig({ ...own, ROUTING_URL: 'http://route.carefind.example', ROUTING_SECRET: KEY }).status).toBe('secret_needs_https')
+    expect(readRoutingConfig({ ...own, ROUTING_URL: 'http://localhost:5000', ROUTING_SECRET: KEY })).toMatchObject({ status: 'enabled', auth: 'header' })
+    expect(readRoutingConfig({ ROUTING_PROVIDER: 'osrm', ROUTING_URL: 'https://router.project-osrm.org', ROUTING_SECRET: KEY }).status).toBe('secret_not_for_demo')
   })
 
   it('a public demonstration routing server is refused in production, allowed in development and preview', () => {
@@ -188,6 +203,27 @@ describe('router', () => {
     const fetchV = vi.fn(async () => json({ trip: { summary: { length: 1, time: 60 }, legs: [] } }))
     await createRouter({ status: 'enabled', provider: 'valhalla', url: 'https://v.example', modes: ['TWO_WHEELER'] }, { fetchImpl: fetchV }).route(FROM, TO, { mode: 'TWO_WHEELER' })
     expect(JSON.parse(fetchV.mock.calls[0][1].body).costing).toBe('motorcycle')
+  })
+
+  it('sends the secret header only when the configuration accepted it, and never follows a redirect', async () => {
+    const ok = json({ code: 'Ok', routes: [{ distance: 1, duration: 1, geometry: { coordinates: [] } }] })
+    const withKey = vi.fn(async () => ok)
+    await createRouter({ status: 'enabled', provider: 'osrm', url: 'https://route.example', modes: ['DRIVE'], auth: 'header' }, { fetchImpl: withKey, secret: KEY }).route(FROM, TO)
+    expect(withKey.mock.calls[0][1].headers['X-Routing-Key']).toBe(KEY)
+    expect(withKey.mock.calls[0][1].redirect).toBe('error')
+    expect(withKey.mock.calls[0][0]).not.toContain(KEY)
+    const noAuth = vi.fn(async () => ok)
+    await createRouter({ status: 'enabled', provider: 'osrm', url: 'https://route.example', modes: ['DRIVE'], auth: 'none' }, { fetchImpl: noAuth, secret: KEY }).route(FROM, TO)
+    expect(noAuth.mock.calls[0][1].headers).not.toHaveProperty('X-Routing-Key')
+    const valhalla = vi.fn(async () => json({ trip: { summary: { length: 1, time: 60 }, legs: [] } }))
+    await createRouter({ status: 'enabled', provider: 'valhalla', url: 'https://v.example', modes: ['DRIVE'], auth: 'header' }, { fetchImpl: valhalla, secret: KEY }).route(FROM, TO)
+    expect(valhalla.mock.calls[0][1].headers['X-Routing-Key']).toBe(KEY)
+  })
+
+  it('a refused key is reported as unauthorized, with no numbers', async () => {
+    const r = await osrm(async () => json({}, 401)).route(FROM, TO)
+    expect(r).toMatchObject({ status: 'unavailable', reason: 'unauthorized' })
+    expect(r).not.toHaveProperty('distanceMeters')
   })
 
   it('invalid or (0, 0) coordinates are refused before any request', async () => {
