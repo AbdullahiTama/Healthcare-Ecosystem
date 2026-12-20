@@ -2,6 +2,8 @@
 
 How to run CareFind's own road-routing server so that **Show travel time** on a facility page returns real figures.
 Design and policies: [CareFind-Geospatial-Services.md](../architecture/CareFind-Geospatial-Services.md) (§6, §8, §9).
+For motorcycle times, or walking without a second server, use Valhalla instead:
+[VALHALLA_SELF_HOSTING.md](VALHALLA_SELF_HOSTING.md) (its §1 compares the two).
 Audit: CODE_AUDIT A159.
 
 **Status (2026-12-20): OSRM steps written, not yet run; nginx configuration tested.** The OSRM commands follow OSRM's

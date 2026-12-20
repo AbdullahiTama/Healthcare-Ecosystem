@@ -169,7 +169,8 @@ money and time:
 1. **Now (pilot):** public OSM tiles at low volume, public Nominatim within policy, routing off, navigation handoff on,
    HFR off until the key and documentation arrive.
 2. **HFR:** follow "Switching it on" in [HFR_INTEGRATION.md](../carefind/HFR_INTEGRATION.md).
-3. **Routing:** deploy OSRM ([OSRM_SELF_HOSTING.md](../carefind/OSRM_SELF_HOSTING.md)) or Valhalla with a Nigeria extract → set `ROUTING_PROVIDER`, `ROUTING_URL` and, if needed,
+3. **Routing:** deploy OSRM ([OSRM_SELF_HOSTING.md](../carefind/OSRM_SELF_HOSTING.md)) or Valhalla
+   ([VALHALLA_SELF_HOSTING.md](../carefind/VALHALLA_SELF_HOSTING.md)) with a Nigeria extract → set `ROUTING_PROVIDER`, `ROUTING_URL` and, if needed,
    `ROUTING_MODES` in Vercel (server variables; no rebuild needed for the function, a redeploy applies them). Show
    travel time then returns figures; nothing else changes. Until then it says travel time is not available yet.
 4. **Geocoding:** deploy Nominatim → set `VITE_GEOCODER_URL`. Spacing and the bulk restriction lift automatically.
