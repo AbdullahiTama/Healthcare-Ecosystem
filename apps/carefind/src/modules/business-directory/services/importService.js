@@ -5,6 +5,7 @@ import {
   findPotentialDuplicates,
 } from './deduplicationService.js';
 import { geocodeAddress } from './locationService.js';
+import { geocoder } from '../../../services/geo/geocoder.js';
 
 /**
  * Import Service
@@ -331,15 +332,24 @@ export function transformRecord(record, categories) {
 }
 
 /**
- * Geocode addresses for records without coordinates
+ * Geocode addresses for records without coordinates.
+ *
+ * Bulk geocoding is not allowed on the public Nominatim service (its usage policy), so an import fills missing
+ * coordinates only when a self-hosted geocoder is configured (geocoder.policy.allowsBulk). Otherwise those records
+ * are reported, and the file should carry coordinates. Existing coordinates are never replaced by a geocoded point.
  */
-export async function geocodeRecords(records) {
+export async function geocodeRecords(records, { geocoderPolicy = geocoder.policy } = {}) {
   const geocoded = [];
   const failed = [];
 
   for (const record of records) {
     if (record.latitude && record.longitude) {
       geocoded.push(record);
+      continue;
+    }
+
+    if (record.address && !geocoderPolicy.allowsBulk) {
+      failed.push({ record, reason: 'No coordinates in the file. Automatic address lookup is not available for imports on the public map service; add latitude and longitude.' });
       continue;
     }
 

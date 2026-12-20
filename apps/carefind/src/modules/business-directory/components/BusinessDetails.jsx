@@ -3,6 +3,7 @@ import { theme } from '../../../styles/theme';
 import Button from '@care-ecosystem/design-system/components/ui/Button';
 import VerificationBadge from './VerificationBadge';
 import { businessDirectoryRepository } from '../repositories/businessDirectoryRepository';
+import { googleDirectionsUrl } from '../../../services/geo/navigation';
 
 export default function BusinessDetails({ business, onEdit, onClose, onVerified }) {
   const [history, setHistory] = useState([]);
@@ -51,12 +52,9 @@ export default function BusinessDetails({ business, onEdit, onClose, onVerified 
   };
 
   const handleDirections = () => {
-    if (business.latitude && business.longitude) {
-      window.open(
-        `https://www.google.com/maps/dir/?api=1&destination=${business.latitude},${business.longitude}`,
-        '_blank'
-      );
-    }
+    // External navigation handoff from validated coordinates only; (0, 0) and out-of-range values open nothing.
+    const href = googleDirectionsUrl({ lat: business.latitude, lng: business.longitude });
+    if (href) window.open(href, '_blank', 'noopener,noreferrer');
   };
 
   const handleShare = () => {

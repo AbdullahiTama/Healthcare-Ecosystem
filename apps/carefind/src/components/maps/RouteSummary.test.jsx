@@ -9,42 +9,57 @@ const ready = { status: 'ready', coords: { lat: 6.509512, lng: 3.371133 }, reque
 const answer = (body, ok = true) => vi.fn(async () => ({ ok, json: async () => body }))
 
 describe('RouteSummary', () => {
-  it('without a location, asks nothing by itself and offers "Use my location"', () => {
-    const geo = { status: 'idle', coords: null, request: vi.fn() }
+  it('without a starting point, asks nothing by itself and offers "Use my location" and "Choose a place"', () => {
+    const geo = { status: 'idle', coords: null, request: vi.fn(), setManual: vi.fn() }
     const fetchImpl = vi.fn()
     render(<RouteSummary facility={FACILITY} geo={geo} fetchImpl={fetchImpl} />)
     expect(geo.request).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Choose a place' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Use my location' }))
     expect(geo.request).toHaveBeenCalledTimes(1)
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 
-  it('shows Google\'s time and distance, sending a rounded origin and the facility id only', async () => {
-    const fetchImpl = answer({ available: true, mode: 'DRIVE', route: { distanceMeters: 12345, durationSeconds: 1260 }, external: 'https://www.google.com/maps/dir/?api=1&destination=1%2C1' })
-    render(<RouteSummary facility={FACILITY} geo={ready} fetchImpl={fetchImpl} />)
+  it('shows the calculated time and distance, sending a rounded origin and the facility id only', async () => {
+    const onRoute = vi.fn()
+    const fetchImpl = answer({ available: true, mode: 'DRIVE', route: { distanceMeters: 12345, durationSeconds: 1260, provider: 'valhalla', geometry: [] }, external: 'https://www.google.com/maps/dir/?api=1&destination=1%2C1' })
+    render(<RouteSummary facility={FACILITY} geo={ready} fetchImpl={fetchImpl} onRoute={onRoute} />)
     fireEvent.click(screen.getByRole('button', { name: 'Show travel time' }))
-    await waitFor(() => expect(screen.getByText(/About 21 min · 12 km/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/About 21 min · 12 km by road/)).toBeInTheDocument())
     expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({ origin: { lat: 6.51, lng: 3.371 }, facility: FACILITY, mode: 'DRIVE' })
-    expect(screen.getByRole('link', { name: 'Open directions in Google Maps' })).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.getByText(/Calculated by Valhalla from OpenStreetMap road data/)).toBeInTheDocument()
+    expect(screen.getByText(/does not include traffic/)).toBeInTheDocument()
+    expect(onRoute).toHaveBeenLastCalledWith(expect.objectContaining({ distanceMeters: 12345 }))
+    expect(screen.getByRole('link', { name: /Open directions in Google Maps/ })).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
-  it('changing the way of travelling recalculates for that mode', async () => {
-    const fetchImpl = answer({ available: false, reason: 'no_route', message: 'No public transport route was found for this trip.', external: 'https://www.google.com/maps/dir/?api=1' })
+  it('offers no public transport option (no open engine CareFind runs has its timetables)', () => {
+    render(<RouteSummary facility={FACILITY} geo={ready} fetchImpl={vi.fn()} />)
+    expect(screen.queryByRole('radio', { name: 'Public transport' })).toBeNull()
+  })
+
+  it('changing the way of travelling recalculates for that mode, and an unsupported one says so', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const fetchImpl = answer({ available: false, reason: 'unsupported', message: 'CareFind cannot calculate this way of travelling yet.', external: 'https://www.google.com/maps/dir/?api=1' })
     render(<RouteSummary facility={FACILITY} geo={ready} fetchImpl={fetchImpl} />)
     fireEvent.click(screen.getByRole('button', { name: 'Show travel time' }))
     await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1))
-    fireEvent.click(screen.getByRole('radio', { name: 'Public transport' }))
-    await waitFor(() => expect(screen.getByText('No public transport route was found for this trip.')).toBeInTheDocument())
-    expect(JSON.parse(fetchImpl.mock.calls[1][1].body).mode).toBe('TRANSIT')
+    fireEvent.click(screen.getByRole('radio', { name: 'Motorcycle' }))
+    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(2))
+    expect(JSON.parse(fetchImpl.mock.calls[1][1].body).mode).toBe('TWO_WHEELER')
+    expect(await screen.findByText(/Route unavailable. CareFind cannot calculate this way of travelling yet/)).toBeInTheDocument()
   })
 
-  it('without a server key: no number is shown, the Google Maps link is', async () => {
-    const fetchImpl = answer({ available: false, reason: 'not_configured', message: 'In-app route calculation is not available. Open the directions in Google Maps instead.', external: 'https://www.google.com/maps/dir/?api=1&destination=6.6%2C3.3' })
-    render(<RouteSummary facility={FACILITY} geo={ready} fetchImpl={fetchImpl} />)
+  it('without a routing instance: no number is shown, the navigation handoff is', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const onRoute = vi.fn()
+    const fetchImpl = answer({ available: false, reason: 'not_configured', message: 'Travel time inside CareFind is not available yet. Open the directions in a navigation app instead.', external: 'https://www.google.com/maps/dir/?api=1&destination=6.6%2C3.3' })
+    render(<RouteSummary facility={FACILITY} geo={ready} fetchImpl={fetchImpl} onRoute={onRoute} />)
     fireEvent.click(screen.getByRole('button', { name: 'Show travel time' }))
-    await waitFor(() => expect(screen.getByText(/Open the directions in Google Maps instead/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Open the directions in a navigation app instead/)).toBeInTheDocument())
     expect(screen.queryByText(/About \d/)).toBeNull()
-    expect(screen.getByRole('link', { name: 'Open directions in Google Maps' })).toBeInTheDocument()
+    expect(onRoute).toHaveBeenLastCalledWith(null)
+    expect(screen.getByRole('link', { name: /Open directions in Google Maps/ })).toBeInTheDocument()
   })
 })
 

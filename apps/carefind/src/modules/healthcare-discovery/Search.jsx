@@ -28,6 +28,7 @@ import FilterFAB from '../../components/FilterFAB.jsx'
 import ProductGrid from '../marketplace/ProductGrid.jsx'
 import ProductResultCard from './components/ProductResultCard.jsx'
 import FacilityCard from './components/FacilityCard.jsx'
+import ResultsMap from '../business-discovery/components/ResultsMap.jsx'
 import ProductRequestForm, { ProductRequestPrompt } from '../product-requests/ProductRequestForm.jsx'
 import { useFeatured, useSearchResults } from '../../hooks/queries'
 import { healthcareRepository } from './repositories'
@@ -71,6 +72,8 @@ function Search() {
   const [facilityType, setFacilityType] = useState(() => parseFacilityType(searchParams.get('type')))
   const [bookableOnly, setBookableOnly] = useState(() => searchParams.get('bookable') === '1')
   const [facilityLimit, setFacilityLimit] = useState(FACILITY_PAGE_SIZE)
+  // Facilities tab: a list or the same results on a map (Leaflet, OpenStreetMap tiles; CareFind-Geospatial-Services.md).
+  const [facilityView, setFacilityView] = useState('list')
   const [specialtyFilter, setSpecialtyFilter] = useState('')
   const [storyViewer, setStoryViewer] = useState(null)
   const trackRef = useRef(null)
@@ -610,6 +613,29 @@ function Search() {
           <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>{noFacilitiesMessage({ type: facilityType, location: stateFilter.trim(), bookableOnly })}</div><div style={{ fontSize: 12, color: theme.textMid }}>{facilityType || bookableOnly || stateFilter.trim() || searchQuery ? 'Try fewer filters, another place, or All facilities.' : 'Listings appear here as providers join CareFind.'}</div></>} />
         )}
         {!loading && tab === 'businesses' && businesses.length > 0 && (
+          <div role="group" aria-label="Show facilities as" style={{ display: 'flex', gap: 6, margin: '0 0 12px' }}>
+            {[['list', 'List'], ['map', 'Map']].map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={facilityView === value}
+                onClick={() => setFacilityView(value)}
+                style={{
+                  minHeight: 44, padding: '8px 16px', borderRadius: 999, cursor: 'pointer', fontWeight: 700, fontSize: 13, fontFamily: 'inherit',
+                  border: `1px solid ${facilityView === value ? theme.tealDeep : theme.border}`,
+                  background: facilityView === value ? theme.tealDeep : '#fff',
+                  color: facilityView === value ? '#fff' : theme.tealDeep,
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {!loading && tab === 'businesses' && businesses.length > 0 && facilityView === 'map' && (
+          <ResultsMap businesses={businesses} center={userCoords} />
+        )}
+        {!loading && tab === 'businesses' && businesses.length > 0 && facilityView === 'list' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {nearestFirst && (
               <p style={{ margin: 0, fontSize: 12, color: theme.textMid }}>Closest matches first, using your location.</p>

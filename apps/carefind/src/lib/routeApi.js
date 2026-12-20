@@ -1,10 +1,13 @@
-// Client for POST /api/maps/route (api/_handlers/maps.js; docs/carefind/GOOGLE_MAPS_INTEGRATION.md). The server holds
-// the Routes API key and looks the destination up itself, so only the patient's chosen origin and the facility id are
-// sent. The origin is rounded to about 100 m: enough for a route, less precise than the device's fix.
+// Client for POST /api/maps/route (api/_handlers/maps.js; docs/architecture/CareFind-Geospatial-Services.md §6). The
+// server calculates the route with CareFind's open-source routing instance (OSRM or Valhalla) and looks the destination
+// up itself, so only the patient's chosen origin and the facility id are sent. The origin is rounded to about 100 m:
+// enough for a route, less precise than the device's fix. It goes to CareFind's own server only, never to analytics.
+//
+// Public transport is not offered: no open routing engine CareFind runs has Nigerian transit timetables. The
+// navigation handoff link covers it.
 export const TRAVEL_MODES = [
   { value: 'DRIVE', label: 'Car' },
   { value: 'TWO_WHEELER', label: 'Motorcycle' },
-  { value: 'TRANSIT', label: 'Public transport' },
   { value: 'WALK', label: 'Walking' },
 ]
 

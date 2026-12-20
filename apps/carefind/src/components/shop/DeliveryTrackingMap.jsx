@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { openMap } from '@care-ecosystem/design-system/components/maps/mapEngine'
 import { theme } from '../../styles/theme'
-import { GOOGLE_MAPS_KEY, loadLeaflet } from '../maps/mapProvider'
+import { mapOptions } from '../maps/mapProvider'
 
 const NIGERIA_CENTER = { lat: 9.082, lng: 8.6753 }
 const COLORS = { pickup: '#7c3aed', delivery: theme.tealDeep || '#0E6F5A', current: '#2196F3' }
@@ -23,8 +23,8 @@ export function trackingPopup(title, detail) {
 
 const valid = (p) => p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)) && !(Number(p.lat) === 0 && Number(p.lng) === 0)
 
-// Pickup station, delivery address and the rider's last position on one map: Google Maps when a key is configured,
-// OpenStreetMap otherwise (the shared map engine chooses, and falls back if Google is unavailable).
+// Pickup station, delivery address and the rider's last position on one map: Leaflet with the configured tile
+// provider (OpenStreetMap by default; no paid map API, docs/architecture/CareFind-Geospatial-Services.md).
 export default function DeliveryTrackingMap({
   pickupStation = null,
   deliveryAddress = null,
@@ -41,9 +41,7 @@ export default function DeliveryTrackingMap({
     let cancelled = false
     ;(async () => {
       try {
-        const handle = await open(mapRef.current, {
-          googleApiKey: GOOGLE_MAPS_KEY, loadLeaflet, center: NIGERIA_CENTER, zoom: 6, scrollWheelZoom: false,
-        })
+        const handle = await open(mapRef.current, mapOptions({ center: NIGERIA_CENTER, zoom: 6, scrollWheelZoom: false }))
         if (cancelled) { handle.destroy(); return }
         handleRef.current = handle
         setStatus('ready')

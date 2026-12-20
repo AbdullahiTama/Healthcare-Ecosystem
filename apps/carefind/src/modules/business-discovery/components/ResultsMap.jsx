@@ -4,7 +4,8 @@ import { X } from 'lucide-react';
 import { openMap } from '@care-ecosystem/design-system/components/maps/mapEngine';
 import { theme } from '../../../styles/theme';
 import { businessCoords } from '../../utils/marketplace.js';
-import { GOOGLE_MAPS_KEY, loadLeaflet } from '../../../components/maps/mapProvider';
+import { mapOptions } from '../../../components/maps/mapProvider';
+import { googleDirectionsUrl } from '../../../services/geo/navigation.js';
 
 const BUSINESS_COLOR = '#0E6F5A';
 const YOU_COLOR = '#2563eb';
@@ -17,7 +18,7 @@ export function businessPopup(business) {
   const title = document.createElement('strong');
   title.textContent = business.name || '';
   box.appendChild(title);
-  [business.category?.name, business.address].filter(Boolean).forEach((line) => {
+  [business.category?.name || business.business_type, business.address].filter(Boolean).forEach((line) => {
     const div = document.createElement('div');
     div.style.fontSize = '12px';
     div.style.color = '#666';
@@ -33,8 +34,9 @@ function textPopup(text) {
   return el;
 }
 
-// Search results on a map: Google Maps when a key is configured, OpenStreetMap otherwise (the shared map engine
-// chooses, and falls back if Google is unavailable). Clicking a marker opens the business card below the map.
+// Search results on a map: Leaflet with the configured tile provider (OpenStreetMap by default; no paid map API,
+// docs/architecture/CareFind-Geospatial-Services.md). Clicking a marker opens the business card below the map, with
+// its profile and an external directions handoff built from the business's validated coordinates.
 export default function ResultsMap({
   businesses,
   isLoading,
@@ -57,12 +59,10 @@ export default function ResultsMap({
     let cancelled = false;
     (async () => {
       try {
-        const handle = await open(mapRef.current, {
-          googleApiKey: GOOGLE_MAPS_KEY,
-          loadLeaflet,
+        const handle = await open(mapRef.current, mapOptions({
           center: centerLat != null && centerLng != null ? { lat: centerLat, lng: centerLng } : undefined,
           zoom: 12,
-        });
+        }));
         if (cancelled) { handle.destroy(); return; }
         handleRef.current = handle;
         setMapStatus('ready');
@@ -135,6 +135,9 @@ export default function ResultsMap({
   return (
     <div style={styles.container}>
       <div ref={mapRef} style={styles.map} role="region" aria-label="Search results map" aria-busy={mapStatus === 'loading'} />
+      {mapStatus === 'ready' && points(businesses) === 0 && (
+        <p role="status" style={styles.emptyNote}>None of these results has a saved map location. Switch to the list to see them.</p>
+      )}
 
       {/* Selected Business Card */}
       {selectedBusiness && (
@@ -150,8 +153,8 @@ export default function ResultsMap({
               <X size={16} aria-hidden="true" />
             </button>
           </div>
-          {selectedBusiness.category?.name && (
-            <p style={styles.cardCategory}>{selectedBusiness.category.name}</p>
+          {(selectedBusiness.category?.name || selectedBusiness.business_type) && (
+            <p style={styles.cardCategory}>{selectedBusiness.category?.name || selectedBusiness.business_type}</p>
           )}
           {selectedBusiness.address && (
             <p style={styles.cardAddress}>{selectedBusiness.address}</p>
@@ -163,6 +166,16 @@ export default function ResultsMap({
             >
               View Details
             </Link>
+            {googleDirectionsUrl(businessCoords(selectedBusiness)) && (
+              <a
+                href={googleDirectionsUrl(businessCoords(selectedBusiness))}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={styles.callButton}
+              >
+                Directions<span style={styles.srOnly}> in Google Maps (opens outside CareFind)</span>
+              </a>
+            )}
             {selectedBusiness.phone && (
               <a
                 href={`tel:${selectedBusiness.phone}`}
@@ -176,6 +189,10 @@ export default function ResultsMap({
       )}
     </div>
   );
+}
+
+function points(businesses) {
+  return (businesses || []).filter((b) => businessCoords(b)).length;
 }
 
 // Icon Components
@@ -244,6 +261,11 @@ const styles = {
     margin: 0,
     textAlign: 'center',
   },
+  emptyNote: {
+    position: 'absolute', top: '12px', left: '12px', right: '12px', margin: 0, padding: '10px 12px', zIndex: 1000,
+    background: 'white', borderRadius: theme.radius.sm, boxShadow: '0 2px 8px rgba(0,0,0,0.15)', fontSize: '13px',
+    color: theme.gray900,
+  },
   selectedCard: {
     position: 'absolute',
     bottom: '16px',
@@ -292,6 +314,9 @@ const styles = {
     fontSize: '12px',
     color: theme.gray600,
     margin: '0 0 12px 0',
+  },
+  srOnly: {
+    position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap',
   },
   cardActions: {
     display: 'flex',

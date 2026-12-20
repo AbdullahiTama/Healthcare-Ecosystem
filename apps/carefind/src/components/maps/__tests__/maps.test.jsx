@@ -5,16 +5,16 @@ import { MemoryRouter } from 'react-router-dom'
 import ResultsMap, { businessPopup } from '../../../modules/business-discovery/components/ResultsMap.jsx'
 import DeliveryTrackingMap, { trackingPopup } from '../../shop/DeliveryTrackingMap.jsx'
 
-// CareFind's two maps against a stand-in map engine (the provider choice, Google or OpenStreetMap, is tested with the
-// engine in apps/carehub/src/components/maps/__tests__/mapEngine.test.js). What each map draws, that popups stay
-// text, and the loading / failure states.
+// CareFind's maps against a stand-in map engine (the engine itself: leafletEngine.test.js here, and CareHub's
+// mapEngine.test.js). What each map draws, that it uses the configured tiles and no Google key, that popups stay text,
+// and the loading / failure / empty states.
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 function fakeEngine() {
   const state = { markers: [], fits: [], destroyed: 0, opts: null }
   const handle = {
-    provider: 'google',
+    provider: 'leaflet',
     setMarkers: (m) => { state.markers = m },
     fitTo: (points, opts) => { state.fits.push({ points, opts }) },
     onViewChange: () => {},
@@ -52,6 +52,19 @@ describe('ResultsMap (business discovery)', () => {
     expect(engine.state.fits[0].points).toEqual([{ lat: 6.6, lng: 3.35 }, { lat: 6.61, lng: 3.36 }])
     expect(engine.state.opts.center).toEqual({ lat: 6.5, lng: 3.3 })
     expect(typeof engine.state.opts.loadLeaflet).toBe('function')
+    expect(engine.state.opts.tiles.attribution).toContain('OpenStreetMap')
+    expect(engine.state.opts).not.toHaveProperty('googleApiKey')
+  })
+
+  it('the business card offers an external directions handoff from the saved coordinates', async () => {
+    await render(<ResultsMap businesses={BUSINESSES} open={engine.open} />)
+    await act(async () => { engine.state.markers[0].onClick() })
+    expect(host.querySelector('a[href="https://www.google.com/maps/dir/?api=1&destination=6.6%2C3.35"]')).not.toBeNull()
+  })
+
+  it('says so when no result has a saved location', async () => {
+    await render(<ResultsMap businesses={[{ id: 'x', name: 'No pin' }]} open={engine.open} />)
+    expect(host.textContent).toContain('None of these results has a saved map location')
   })
 
   it('clicking a marker opens the business card with its actions', async () => {
@@ -94,6 +107,7 @@ describe('DeliveryTrackingMap', () => {
     expect(engine.state.markers.map((m) => m.title)).toEqual(['Ikeja Hub', 'Delivery address', 'Current location'])
     expect(engine.state.fits[0].points).toHaveLength(3)
     expect(engine.state.opts).toMatchObject({ scrollWheelZoom: false, zoom: 6 })
+    expect(engine.state.opts).not.toHaveProperty('googleApiKey')
   })
 
   it('skips positions that are missing or 0,0', async () => {

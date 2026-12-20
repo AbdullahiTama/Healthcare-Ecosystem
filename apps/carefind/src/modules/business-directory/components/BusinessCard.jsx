@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { MapPin, Mail, Navigation, Phone, Share2 } from 'lucide-react';
 import { theme } from '../../../styles/theme';
 import { businessCoords } from '../../utils/marketplace.js';
+import { googleDirectionsUrl } from '../../../services/geo/navigation.js';
 import VerificationBadge from './VerificationBadge';
 
 // A business_directory row for the radius-discovery list.
@@ -58,9 +59,8 @@ export default function BusinessCard({ business, showDistance, distance, compact
   };
 
   const callHref = business.phone ? `tel:${business.phone}` : null;
-  const directionsHref = coords
-    ? `https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lng}`
-    : null;
+  // External navigation handoff from validated coordinates only (no key, nothing about the visitor in the link).
+  const directionsHref = googleDirectionsUrl(coords);
 
   return (
     <article

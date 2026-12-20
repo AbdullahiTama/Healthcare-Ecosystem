@@ -244,8 +244,8 @@ existed in code but nothing ever turned it on.
   has no distance and comes after those that have one; nothing is invented.
 - **Location**: sent only when the patient has already shared it on this device (rounded to about 100 m). Correction
   2026-12-20 (A158): the shared location hook did show the browser's prompt when Search, a facility page or a medicine
-  page opened. It is now opt-in: **Use my location**, or the permission already granted
-  ([GOOGLE_MAPS_INTEGRATION.md](GOOGLE_MAPS_INTEGRATION.md)). Without it the list is in name order, as before.
+  page opened. It is now opt-in: **Use my location** or a chosen place (since A159 a permission already granted no
+  longer starts it; [CareFind-Geospatial-Services.md](../architecture/CareFind-Geospatial-Services.md) §3). Without it the list is in name order, as before.
 - **Screen**: the tab keeps the server's order, so "Show more" only appends. With a location it says "Closest matches
   first, using your location." Loading, error with Try again, and empty states are unchanged.
 - **Safe rollout**: if the function is not installed, the app warns in the console and uses the previous query.

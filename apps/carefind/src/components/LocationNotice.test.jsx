@@ -15,7 +15,7 @@ describe('LocationNotice', () => {
     ['locating', /Finding your location/, false],
     ['denied', /Location is off for CareFind, so distances are hidden/, true],
     ['unavailable', /could not be found. Check that location \(GPS\) is on/, true],
-    ['unsupported', /cannot share your location, so distances are hidden/, false],
+    ['unsupported', /cannot share your location. Choose a place to see distances/, false],
   ])('%s', (status, text, hasRetry) => {
     const retry = vi.fn()
     render(<LocationNotice location={{ status, retry }} />)
@@ -28,15 +28,6 @@ describe('LocationNotice', () => {
     }
   })
 
-  it('before anything is asked, offers "Use my location" and asks nothing by itself', () => {
-    const request = vi.fn()
-    render(<LocationNotice location={{ status: 'idle', request }} />)
-    expect(screen.getByRole('status')).toHaveTextContent(/used for this search only and is not saved/)
-    expect(request).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Use my location' }))
-    expect(request).toHaveBeenCalledTimes(1)
-  })
-
   it('says when the position is approximate (worse than 1 km)', () => {
     render(<LocationNotice location={{ status: 'ready', accuracy: 3400 }} />)
     expect(screen.getByRole('status')).toHaveTextContent('Your location is approximate (within about 3 km), so distances are estimates.')
@@ -46,5 +37,32 @@ describe('LocationNotice', () => {
     expect(locationMessage({ status: 'ready', accuracy: 1000 })).toBeNull()
     expect(locationMessage({ status: 'ready', accuracy: null })).toBeNull()
     expect(locationMessage()).toBeNull()
+  })
+
+  it('idle: asks nothing by itself and offers "Use my location" and "Choose a place"', () => {
+    const request = vi.fn()
+    render(<LocationNotice location={{ status: 'idle', request, setManual: vi.fn() }} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Share your location or choose a place to see the nearest first and how far each is. It is used for this search only and is not saved.')
+    expect(request).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Use my location' }))
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Choose a place' })).toBeInTheDocument()
+  })
+
+  it('choosing a place opens the picker and sets the manual location', () => {
+    const setManual = vi.fn(() => true)
+    const Picker = ({ onChoose }) => <button type="button" onClick={() => onChoose({ lat: 6.5, lng: 3.37, label: 'Yaba' })}>pick Yaba</button>
+    render(<LocationNotice location={{ status: 'denied', retry: vi.fn(), setManual }} picker={Picker} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a place' }))
+    fireEvent.click(screen.getByRole('button', { name: 'pick Yaba' }))
+    expect(setManual).toHaveBeenCalledWith({ lat: 6.5, lng: 3.37, label: 'Yaba' })
+    expect(screen.queryByRole('button', { name: 'pick Yaba' })).toBeNull()
+  })
+
+  it('manual: says where distances are measured from and offers a change', () => {
+    render(<LocationNotice location={{ status: 'manual', label: 'Wuse, Abuja', request: vi.fn(), setManual: vi.fn() }} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Distances are measured from Wuse, Abuja.')
+    expect(screen.getByRole('button', { name: 'Change place' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Use my location' })).toBeInTheDocument()
   })
 })

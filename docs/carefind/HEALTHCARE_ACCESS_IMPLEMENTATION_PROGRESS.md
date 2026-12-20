@@ -3,7 +3,7 @@
 The work that turns CareFind into a patient-first way to find and reach care in Nigeria. Each phase records what was
 built, the files, the database changes, the tests and their results, the external dependencies, and what remains.
 Data model: [HEALTHCARE_DISCOVERY_DATA_MODEL.md](HEALTHCARE_DISCOVERY_DATA_MODEL.md). Registry:
-[HFR_INTEGRATION.md](HFR_INTEGRATION.md). Maps: [GOOGLE_MAPS_INTEGRATION.md](GOOGLE_MAPS_INTEGRATION.md).
+[HFR_INTEGRATION.md](HFR_INTEGRATION.md). Maps: [CareFind-Geospatial-Services.md](../architecture/CareFind-Geospatial-Services.md) (Phase 3's Google design is superseded: [GOOGLE_MAPS_INTEGRATION.md](GOOGLE_MAPS_INTEGRATION.md)).
 
 **Relationship to the transformation programme.** [CAREFIND_PRODUCT_TRANSFORMATION.md](CAREFIND_PRODUCT_TRANSFORMATION.md)
 owns the programme's decisions. While this work was under way, `main` gained its first slices: the patient home at `/`
@@ -115,6 +115,12 @@ second entry point to defend.
 (the cron allowance is used up); `get_healthcare_access_metrics` needs the Phase 12 metrics function.
 
 ## Phase 3: Google Maps
+
+> **Superseded 2026-12-20 (A159).** CareFind no longer uses any Google Maps API or key. The route endpoint and panel
+> below now use CareFind's own OSRM or Valhalla instance (off until configured), maps are Leaflet on OpenStreetMap,
+> location never starts by itself (even with a held permission), a place can be chosen instead, the route is drawn on
+> the facility's map, and the seller form asks only on a button. See
+> [CareFind-Geospatial-Services.md](../architecture/CareFind-Geospatial-Services.md). The record below is kept as history.
 
 **Built** ([GOOGLE_MAPS_INTEGRATION.md](GOOGLE_MAPS_INTEGRATION.md)):
 

@@ -23,6 +23,7 @@ import { CardSkeleton, Empty, ErrorState } from '../../components/ui'
 import ResultsMap from '../business-discovery/components/ResultsMap.jsx'
 import { businessPath } from '../../lib/seo/slugs.js'
 import { formatDistance } from '../../lib/geo.js'
+import { googleDirectionsUrl } from '../../services/geo/navigation.js'
 import { telLink, whatsappLink } from '../utils/marketplace.js'
 import { ACCESS_TEXT, CARE_SERVICES, availabilityLabel, parseServiceSlug, priceLabel, serviceMatchLabel, serviceName } from '../../lib/careLabels.js'
 import { careSearchRepository, CARE_PAGE_SIZE } from './repositories/careSearchRepository.js'
@@ -44,6 +45,7 @@ export function ResultCard({ row, serviceSlug, serviceText }) {
   const distance = formatDistance(row.distance_m)
   const place = [row.lga, row.city, row.state].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ')
   const tel = row.phone ? telLink(row.phone) : null
+  const directionsHref = googleDirectionsUrl({ lat: row.latitude, lng: row.longitude })
   const wa = row.whatsapp ? whatsappLink(row.whatsapp, `Hello, I found ${row.name} on CareFind${serviceText ? ` and would like to ask about ${serviceText}` : ''}.`) : null
   const title = row.kind === 'business'
     ? <Link to={businessPath(row)} style={{ color: theme.navy, textDecoration: 'none' }}>{row.name}</Link>
@@ -78,8 +80,8 @@ export function ResultCard({ row, serviceSlug, serviceText }) {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
         {tel && <a href={tel} style={action}><Phone size={15} aria-hidden="true" />Call</a>}
         {wa && <a href={wa} target="_blank" rel="noopener noreferrer" style={action}><MessageCircle size={15} aria-hidden="true" />WhatsApp</a>}
-        {row.latitude != null && row.longitude != null && (
-          <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${row.latitude},${row.longitude}`)}`} target="_blank" rel="noopener noreferrer" style={action}>
+        {directionsHref && (
+          <a href={directionsHref} target="_blank" rel="noopener noreferrer" style={action}>
             <MapPin size={15} aria-hidden="true" />Directions
           </a>
         )}

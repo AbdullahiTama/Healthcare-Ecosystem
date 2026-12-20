@@ -74,6 +74,11 @@ Migration `carefind_20270209_business_coordinates`:
 
 ### C-b: one source for the user's position (`src/hooks/useGeolocation.js`)
 
+> **Changed 2026-12-20** ([CareFind-Geospatial-Services.md](CareFind-Geospatial-Services.md) §3): the watcher no longer
+> starts when a screen opens. It starts only after the patient presses **Use my location** (then resumes on later
+> screens in the same tab), and the patient can **choose a place** instead (`status: 'manual'`). The rest of C-b
+> (accuracy, retry, 25 m threshold, one shared watch) is unchanged.
+
 One shared watcher for the whole app, started when the first screen needs it and stopped when the last one leaves.
 
 - **First fix:**

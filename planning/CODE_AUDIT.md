@@ -170,6 +170,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A156 | High | Security (CareFind posts) | Posting "as a business" was not checked by the database: the posts insert policies only require `user_id = auth.uid()`, and nothing validated `posted_as_id`, `posted_as_name`, `posted_as_type` or `posting_as_business_id`, so any signed-in user could publish a post labelled as any business, or with any name (impersonation). Found 2026-12-19 during A155 | **Fixed 2026-12-19 (database, live)**: migration `carefind_20270324_post_identity_guard` **applied to production 2026-12-19**. Trigger `posts_guard_identity` (client writes only, as `news_guard_write`): a post may name a business only if it is in `my_carefind_businesses()` (owner, team, approved claim) and not deleted, or a staff position only with an approved staff claim; the name and title are always taken from the database; anything else is refused with "You can only post as a business or position you manage." (the feed shows it). Editing an old post's text is not re-checked. Live check (rolled back): personal post fine with a spoofed name removed; post as an unrelated business refused. PGlite `postIdentityGuard.db.test.js` (13 cases). **Existing posts**: 2 posts (12 and 30 July 2026, ids `dcecabcc…` and `c1f45620…`, same author) carry the label "Carefind pharmaceutical · Medical sales rep"; their staff record does not exist and the author has no staff claim and does not own that business, so they cannot be verified. Reviewed by the owner 2026-12-19: **left as they are** (decision recorded; no data changed). Also: `PostComposer.jsx` and `usePostComposer.js` are unused (only the feed composer writes posts) |
 | A157 | High | Purchases → Inventory expiry; purchase payment filter; debt payment dates (business reminder 2026-12-20) | (1) A purchase line's expiry reached only its `stock_batches` row, never `products.expiry_date`, which Inventory, the expiry alerts and reports read (live 2026-12-20: 130 of 343 products with a purchase-batch expiry have none on the product). (2) Purchases had no Paid / Unpaid / Partially paid filter. (3) The Debts period filter read `debts.created_at` (when the goods were received) instead of when payment was made | **Fixed 2026-12-20; migration applied to production the same day** (version `20261220095022`, owner's go-ahead; 128 product expiries backfilled, owner probes passed): `carehub_20270412_purchase_expiry_and_payment_filters` (receipt trigger + batch-correction trigger + backfill of empty expiries; `p_payment_status` on `get_purchases_page` / `get_purchase_totals`; `get_debt_payment_dates` over the three payment ledgers). App: Payment status select on Purchases; Debts "Filter dates by" (Date paid by default, latest payment; or Date recorded) and a Last paid column; each falls back visibly before the migration. PGlite 13 checks. The 2 products the rule did not cover (batches not from a purchase receipt) were set by hand from their only batch on the owner's request; VERIFY count 0. See §A157 and [Purchase-Expiry-and-Payment-Filters.md](../docs/architecture/Purchase-Expiry-and-Payment-Filters.md) |
 | A158 | High | CareFind healthcare access (patient-first care discovery; docs/carefind/HEALTHCARE_ACCESS_IMPLEMENTATION_PROGRESS.md) | No service-level availability, price shape, insurance listing or specific verification record exists (the verification ladder of CAREFIND_PRODUCT_TRANSFORMATION.md §12 has no data model); no link to the Federal Health Facility Registry; directions only open Google Maps | In progress 2026-12-20: phases 0–12 built (find a service at `/care`, `/emergency`, `/for-providers`, prices and checks on the facility page, CareHub service editor, saved facilities, NAFDAC lookup link, language structure, connection metrics). Migration `carefind_20270413_healthcare_access_foundation.sql` PGlite-tested (47 tests) and **applied to production 2026-12-20** (version 20261220151040, verified). HFR adapter built, not operational: needs `HFR_API_KEY` and the documented API format (docs/carefind/HFR_INTEGRATION.md) |
+| A159 | High | CareFind geospatial services must be free and open-source (owner direction 2026-12-20; docs/architecture/CareFind-Geospatial-Services.md) | Essential patient workflows depended on paid Google APIs: map display on `VITE_GOOGLE_MAPS_BROWSER_KEY`, in-app routes on `GOOGLE_MAPS_ROUTES_API_KEY` (A158); location started by itself when the permission was already held; the seller form asked on open and saved the uploader's position on every product, business products included; place search and import geocoding on public Nominatim without throttling or a bulk guard; links built from unvalidated coordinates | Fixed 2026-12-20 (code; not deployed): Leaflet with a configurable tile provider and OSM attribution; Nominatim adapter (submit only, ≥1.1 s, cached, no bulk on the public service); `/api/maps/route` on OSRM or Valhalla via server `ROUTING_*` (off until configured, demo servers refused in production, real figures or "unavailable"), route drawn on the facility map; location only on the patient's action, with Choose a place; personal listings only get a map point, on a button; one validated Google Maps handoff link builder; both Google keys removed. Needs the owner: host OSRM/Valhalla (and later tiles and Nominatim) |
 
 ## 2. Items
 
@@ -1747,7 +1748,8 @@ data model in [HEALTHCARE_DISCOVERY_DATA_MODEL.md](../docs/carefind/HEALTHCARE_D
    then the response format copied from one real response into `api/_lib/hfr/schema.js` (the documentation, read
    2026-12-20, covers the request but shows no successful response). Until then a sync makes no request and
    records `not_configured`.
-3. Optional: `GOOGLE_MAPS_ROUTES_API_KEY` (server only) for in-app routes. Without it, directions open Google Maps.
+3. ~~Optional: `GOOGLE_MAPS_ROUTES_API_KEY` (server only) for in-app routes.~~ Superseded by A159: in-app routes use
+   CareFind's own OSRM or Valhalla instance; no Google key is read.
 4. Promote CareFind (A48).
 
 Still open after this work: reviewed translations (none exist; the structure refuses unreviewed ones), a language
@@ -1821,3 +1823,52 @@ only through the function (no unlocked fallback), normalises slot times and neve
 **Release:** migration applied live 2026-12-15 and checked (doc section 6). Release the app; bookings keep failing until then.
 Close this item after the first real CareFind booking succeeds.
 Details: [CareFind-Service-Booking.md](../docs/architecture/CareFind-Service-Booking.md).
+
+### A159. CareFind geospatial services on free and open-source software (High) — fixed in code, not deployed
+
+**Owner direction (2026-12-20).** CareFind must stay free for every patient: its healthcare discovery, maps and
+navigation must not depend on Google Maps subscriptions or any other mandatory paid per-request API. Design, policies,
+operating requirements and the transition to self-hosting:
+[CareFind-Geospatial-Services.md](../docs/architecture/CareFind-Geospatial-Services.md).
+
+**Found.**
+- A158 (built in parallel the same day) put in-app routes on Google's Routes API (`GOOGLE_MAPS_ROUTES_API_KEY`) and
+  kept the Google display key (`VITE_GOOGLE_MAPS_BROWSER_KEY`).
+- `useGeolocation` started the device location by itself when the site already held the permission.
+- `ProductUpload` asked for location when it opened and saved the uploader's position on every product, including
+  products of a business, whose place is the business's.
+- Place search and import geocoding called public Nominatim with no throttle, cache or bulk guard.
+- Several Directions links were built from raw, unvalidated coordinates (a (0, 0) placeholder gave a link to the sea).
+
+**Fixed (code).**
+- Maps: Leaflet only in CareFind, tile provider set by `VITE_MAP_TILE_*` (OSM by default, pilot volume), attribution
+  on every map. The shared engine gained `setRoute` and `onMapClick` (CareHub unchanged).
+- Place search: `services/geo/geocoder.js`, Nominatim adapter, submit only, one page-wide queue at ≥ 1.1 s, 24 h cache,
+  Nigeria only, `allowsBulk: false` on the public host (imports then report records without coordinates instead of
+  geocoding them; existing coordinates are never replaced). Self-hosted by setting `VITE_GEOCODER_URL`.
+- Routing: `POST /api/maps/route` keeps A158's request, lookup by facility id, rate limit and distance check, but calls
+  `services/geo/routing.js` (OSRM or Valhalla) configured by non-secret server values `ROUTING_PROVIDER`,
+  `ROUTING_URL`, `ROUTING_MODES`. Off until configured; public demo servers refused in production. Only the engine's
+  own distance and time are shown; otherwise "Route unavailable" with the reason. Public transport is not offered
+  (no timetable data); the handoff covers it.
+- Facility page: `FacilityDirections` (map preview + `RouteSummary`), the route drawn on the map, handoff links to
+  Google Maps (public URL, no key) and OpenStreetMap from validated coordinates only.
+- Search › Facilities: List / Map switch (`ResultsMap`).
+- Location: only on **Use my location**; **Choose a place** (place search or a point on the map) always offered; a
+  held permission no longer starts it. `ProductUpload`: a map point only on a personal listing, only on a button.
+- Removed: both Google keys from CareFind's code and `.env.example`.
+
+**Tests.** See §11 of the design document, including the full patient journey through the real route handler.
+
+**Not verified here.** Real tiles, Nominatim, OSRM/Valhalla over the network, and rendering in a real browser (not
+reachable from the development environment).
+
+**Needs the owner.**
+1. Host an OSRM or Valhalla instance with a Nigeria extract and set `ROUTING_PROVIDER` and `ROUTING_URL` in Vercel.
+   Until then, travel time says it is not available yet and patients use the handoff link.
+2. Before traffic grows beyond a pilot: a self-hosted or contracted tile service (`VITE_MAP_TILE_URL`) and, if place
+   search use grows, a self-hosted Nominatim (`VITE_GEOCODER_URL`). Costs are hosting and maintenance, not per-request
+   API fees (§8 of the design document).
+3. Remove `VITE_GOOGLE_MAPS_BROWSER_KEY` and `GOOGLE_MAPS_ROUTES_API_KEY` from CareFind's Vercel project if they were
+   set; CareFind no longer reads them. (CareHub's own optional display key is unaffected.)
+4. Deploy CareFind (A48).
