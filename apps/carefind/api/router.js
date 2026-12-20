@@ -40,6 +40,7 @@ import kycHandler from './_handlers/kyc.js'
 import payoutAccountsHandler from './_handlers/payout-accounts.js'
 import lookupAppointmentHandler from './_handlers/lookup-appointment.js'
 import cancelAppointmentHandler from './_handlers/cancel-appointment.js'
+import myAppointmentsHandler from './_handlers/my-appointments.js'
 import walletTransactionsHandler from './_handlers/wallet-transactions.js'
 import initiateShopPaymentHandler from './_handlers/initiate-shop-payment.js'
 import verifyShopPaymentHandler from './_handlers/verify-shop-payment.js'
@@ -75,6 +76,7 @@ const ROUTES = {
   'payout-accounts': payoutAccountsHandler,
   'lookup-appointment': lookupAppointmentHandler,
   'cancel-appointment': cancelAppointmentHandler,
+  'my-appointments': myAppointmentsHandler,
   'wallet-transactions': walletTransactionsHandler,
   'initiate-shop-payment': initiateShopPaymentHandler,
   'verify-shop-payment': verifyShopPaymentHandler,

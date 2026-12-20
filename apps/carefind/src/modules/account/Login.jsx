@@ -61,7 +61,10 @@ function TrustPoints() {
 
 function Login() {
   const [authMethod, setAuthMethod] = useState('email')
-  const [isSignUp, setIsSignUp] = useState(false)
+  // /login?mode=signup opens the sign-up form, so a "Sign up" button elsewhere lands on it directly.
+  const [isSignUp, setIsSignUp] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get('mode') === 'signup' } catch { return false }
+  })
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [location, setLocation] = useState('')

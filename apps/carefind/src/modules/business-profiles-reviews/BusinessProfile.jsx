@@ -8,6 +8,7 @@ import {
   Pill as PillIcon, Smile, Sparkles, Star, Store, Search as SearchIcon,
 } from 'lucide-react'
 import { theme } from '../../styles/theme'
+import StockAvailability from '../../components/StockAvailability.jsx'
 import { notifyReview } from '../../services/reviewNotifications.js'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
@@ -87,8 +88,8 @@ function PatientAppointmentLookup({ bizId }) {
       {error && <p style={{ margin: '8px 0 0', fontSize: 12.5, color: theme.danger }}>{error}</p>}
       {appointments && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-          {appointments.map(a => (
-            <div key={a.id} style={{ padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, background: '#fff' }}>
+          {appointments.map((a, i) => (
+            <div key={`${a.date}-${a.time}-${i}`} style={{ padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, background: '#fff' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                 <span style={{ fontWeight: 700, fontSize: 13, color: theme.navy }}>{a.service || 'Consultation'}</span>
                 <span style={{ fontSize: 11, fontWeight: 700, color: statusColor(a.status), textTransform: 'capitalize' }}>{a.status}</span>
@@ -290,9 +291,13 @@ function BookingCard({ biz }) {
     setBooking(true)
     setShowReview(false)
     try {
+      // Signed in: the session goes along so the booking names this account and appears under Appointments.
+      // The server takes the account from the verified token only; booking without signing in still works.
+      const { data: authData } = user ? await supabase.auth.getSession() : { data: null }
+      const token = authData?.session?.access_token
       const res = await fetch('/api/booking', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           action: 'create',
           business_id: biz.id,
@@ -381,6 +386,11 @@ function BookingCard({ biz }) {
       {done ? (
         <div>
           <p style={{ margin: '0 0 8px', fontSize: 13.5, fontWeight: 700, color: theme.success }}>Request sent. We will let you know when the business confirms.</p>
+          {user && (
+            <p style={{ margin: '0 0 10px', fontSize: 12.5, color: theme.textMid }}>
+              Track it under <Link to="/appointments" style={{ color: theme.tealDeep, fontWeight: 700 }}>Appointments</Link>.
+            </p>
+          )}
           {bookedAppt?.id && (
             <button
               onClick={async () => {
@@ -781,8 +791,13 @@ function BusinessProfile() {
 
   const bodyContent = (
     <div style={isMobile ? { fontFamily: theme.fontFamily, maxWidth: 480, margin: '0 auto', paddingBottom: 40 } : { fontFamily: theme.fontFamily }}>
-      <div role="img" aria-label={`${biz.name}, Black-owned ${biz.business_type} in ${biz.city}, Nigeria, verified on CareHub`} style={{
-        background: `linear-gradient(135deg, ${theme.deepTeal}E6 0%, ${theme.tealDeep}D9 100%), url(${biz.cover_url || 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=800&q=80&auto=format&fit=crop'}) center/cover`,
+      {/* A plain header, not role="img": an image role would hide the h1 and the Back link from screen readers.
+          The cover is the business's own photo or the brand gradient alone, never a stock photo from another site.
+          No "Verified" claim: `businesses` stores no verification evidence (CAREFIND_PRODUCT_TRANSFORMATION.md §12). */}
+      <header style={{
+        background: biz.cover_url
+          ? `linear-gradient(135deg, ${theme.deepTeal}E6 0%, ${theme.tealDeep}D9 100%), url(${JSON.stringify(String(biz.cover_url))}) center/cover`
+          : `linear-gradient(135deg, ${theme.deepTeal} 0%, ${theme.tealDeep} 100%)`,
         color: '#fff', position: 'relative', overflow: 'hidden',
         ...(isMobile
           ? { padding: '20px 20px 26px 20px', borderRadius: '0 0 28px 28px' }
@@ -796,7 +811,7 @@ function BusinessProfile() {
             </Link>
           )}
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 12px', borderRadius: 999, background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.18)', color: 'rgba(255,255,255,0.92)', fontSize: 11, fontWeight: 700, letterSpacing: '0.03em', backdropFilter: 'blur(6px)', marginBottom: 12 }}>
-            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e', boxShadow: '0 0 6px rgba(34,197,94,0.7)' }} /> Verified on CareHub · {biz.business_type} · {biz.city}
+            Listed on CareFind{biz.business_type ? ` · ${biz.business_type}` : ''}{biz.city ? ` · ${biz.city}` : ''}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 4 }}>
             <span style={{
@@ -804,11 +819,11 @@ function BusinessProfile() {
               display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden', backdropFilter: 'blur(6px)', boxShadow: '0 4px 16px rgba(0,0,0,0.12)'
             }}>
               {biz.logo_url
-                ? <img src={biz.logo_url} alt={`${biz.name} logo, Black-owned business in Nigeria`} width={52} height={52} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none' }} />
+                ? <img src={biz.logo_url} alt={`${biz.name} logo`} width={52} height={52} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none' }} />
                 : <TypeIcon size={24} aria-hidden="true" />}
             </span>
             <div style={{ minWidth: 0 }}>
-              <h1 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 900, margin: '0 0 3px 0', letterSpacing: '-0.02em', lineHeight: 1.15, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{biz.name} <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 8px', borderRadius: 999, background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.18)', fontSize: 10, fontWeight: 800, letterSpacing: '0.04em' }}>✓ Verified</span></h1>
+              <h1 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 900, margin: '0 0 3px 0', letterSpacing: '-0.02em', lineHeight: 1.15, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{biz.name}</h1>
               <p style={{ margin: 0, fontSize: 12.5, color: 'rgba(255,255,255,0.78)', textTransform: 'capitalize', fontWeight: 600 }}>
                 {biz.business_type} · {biz.city}, {biz.state} {biz.hours ? `· ${biz.hours}` : ''}
               </p>
@@ -832,7 +847,7 @@ function BusinessProfile() {
             </div>
           )}
         </div>
-      </div>
+      </header>
 
       <div style={isMobile ? { padding: '20px 20px 0 20px' } : {}}>
         {isMobile && (
@@ -957,7 +972,7 @@ function BusinessProfile() {
                               {p.price_unit && <p style={{ margin: 0, fontSize: 10, color: theme.textLight }}>per {p.price_unit}</p>}
                             </>
                           : <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: theme.textLight }}>{noPriceLabel(p)}</p>}
-                        {p.stock != null && <p style={{ margin: 0, fontSize: 10.5, color: theme.textLight }}>Stock: {p.stock}</p>}
+                        {p.stock != null && <div style={{ marginTop: 4 }}><StockAvailability product={p} align="right" /></div>}
                       </div>
                     </Card>
                   </Link>

@@ -125,7 +125,7 @@ export function createPostRepository({ client = supabase } = {}) {
 
     async searchBusinesses(query, limit = 4) {
       const { data, error } = await client
-        .from('businesses').select('id, name, business_type')
+        .from('carefind_businesses').select('id, name, business_type')
         .eq('visible_on_carefind', true)
         .ilike('name', `%${query}%`)
         .limit(limit)
@@ -181,7 +181,7 @@ export function createPostRepository({ client = supabase } = {}) {
 
     async getMedicalBusinessIds(medicalTypes) {
       const { data, error } = await client
-        .from('businesses').select('id')
+        .from('carefind_businesses').select('id')
         .in('business_type', medicalTypes)
         .eq('status', 'active')
       if (error) throw error

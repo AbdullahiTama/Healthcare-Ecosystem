@@ -61,7 +61,9 @@ export function createPurchaseRepository(request = sbFetch) {
     // Paginated purchase list — use for table display. `from`/`to` are an
     // inclusive supply-date range and `supplierKey` one supplier
     // (carehub_20261229); `month`/`year` are the older created-date filters.
-    async getPage(businessId, { search = '', month = '', year = '', from = '', to = '', supplierKey = '', offset = 0, limit = 50 } = {}) {
+    // `paymentStatus` ('paid' | 'partial' | 'unpaid', carehub_20270412) is sent only when set, so a database
+    // without that migration still answers every other call.
+    async getPage(businessId, { search = '', month = '', year = '', from = '', to = '', supplierKey = '', paymentStatus = '', offset = 0, limit = 50 } = {}) {
       const params = [`p_business_id=${businessId}`, `p_offset=${offset}`, `p_limit=${limit}`]
       if (search) params.push(`p_search=${encodeURIComponent(search)}`)
       if (month) params.push(`p_month=${month}`)
@@ -69,6 +71,7 @@ export function createPurchaseRepository(request = sbFetch) {
       if (from) params.push(`p_from=${from}`)
       if (to) params.push(`p_to=${to}`)
       if (supplierKey) params.push(`p_supplier_key=${encodeURIComponent(supplierKey)}`)
+      if (paymentStatus) params.push(`p_payment_status=${encodeURIComponent(paymentStatus)}`)
       return request(`rpc/get_purchases_page?${params.join('&')}`)
     },
 
@@ -111,6 +114,58 @@ export function createPurchaseRepository(request = sbFetch) {
       })
     },
 
+    // Records a purchase and receives every line into Inventory in ONE transaction (record_purchase,
+    // carehub_20270410): products found or created, cost and (with "Edit prices") selling prices, batches, stock
+    // ledger, the "we owe" debt and the audit row. Nothing is saved if any line is refused. `requestKey` identifies
+    // this attempt: sending it again (a lost answer, a second tap) returns the purchase it already recorded
+    // ({ replayed: true }) instead of recording it twice. Returns
+    // { purchase, replayed, complete, lines, products, created_products, prices, prices_skipped, debt_id }.
+    async record(businessId, { requestKey, supplier, supplyDate, dueDate = null, notes = '', amountPaid = 0, items }) {
+      return request('rpc/record_purchase', {
+        method: 'POST',
+        body: JSON.stringify({
+          p_business_id: businessId,
+          p_request_key: requestKey,
+          p_supplier_name: supplier,
+          p_supply_date: supplyDate,
+          p_due_date: dueDate || null,
+          p_notes: notes || '',
+          p_amount_paid: amountPaid,
+          p_items: items,
+        }),
+      })
+    },
+
+    // Per line, whether the purchase's stock is in Inventory (get_purchase_inventory_sync): received, missing,
+    // service, amount_only, dismissed or legacy, plus whether the caller may retry.
+    async getInventorySync(purchaseId) {
+      return request('rpc/get_purchase_inventory_sync', { method: 'POST', body: JSON.stringify({ p_purchase_id: purchaseId }) })
+    },
+
+    // Purchases of the business with lines whose stock never reached Inventory (recorded before the atomic
+    // record_purchase), newest first: [{ purchase_id, supplier_name, supply_date, missing, lines, can_retry }].
+    async getPendingInventorySync(businessId, { limit = 20 } = {}) {
+      return request('rpc/list_purchases_needing_inventory_sync', { method: 'POST', body: JSON.stringify({ p_business_id: businessId, p_limit: limit }) })
+    },
+
+    // Retry Inventory Sync: receives the purchase's missing lines (all, or `lineIds`) with their original keys, so a
+    // line already received is never received again. Each line succeeds or fails on its own:
+    // { received: [...], failed: [{ line_id, name, reason }], lines, complete, products }.
+    async retryInventorySync(purchaseId, { lineIds = null } = {}) {
+      return request('rpc/sync_purchase_inventory', {
+        method: 'POST',
+        body: JSON.stringify({ p_purchase_id: purchaseId, p_line_ids: lineIds && lineIds.length ? lineIds : null }),
+      })
+    },
+
+    // "This stock was already added by hand": the lines stop being offered for retry (kept on record, with the reason).
+    async dismissInventorySync(purchaseId, { lineIds, reason }) {
+      return request('rpc/dismiss_purchase_inventory_sync', {
+        method: 'POST',
+        body: JSON.stringify({ p_purchase_id: purchaseId, p_line_ids: lineIds, p_reason: reason }),
+      })
+    },
+
     // Who changed the purchase, when and why (audit_log, newest first).
     async getEditHistory(purchaseId, businessId) {
       return request(`audit_log?branch_id=eq.${businessId}&target_id=eq.${purchaseId}&action=eq.purchase.edited&order=created_at.desc&select=id,created_at,actor_type,metadata`)
@@ -148,14 +203,15 @@ export function createPurchaseRepository(request = sbFetch) {
     },
 
     // The figures above the Purchases list, for exactly the purchases the list shows: the same supply-date range,
-    // supplier and search as getPage (carehub_20270131). With no filters, all purchases. Returns
+    // supplier, search and payment status as getPage (carehub_20270131, 20270412). With no filters, all purchases. Returns
     // [{ purchase_count, total_amount, total_paid, total_owed }].
-    async getTotals(businessId, { from = '', to = '', supplierKey = '', search = '' } = {}) {
+    async getTotals(businessId, { from = '', to = '', supplierKey = '', search = '', paymentStatus = '' } = {}) {
       const params = [`p_business_id=${businessId}`]
       if (from) params.push(`p_from=${from}`)
       if (to) params.push(`p_to=${to}`)
       if (supplierKey) params.push(`p_supplier_key=${encodeURIComponent(supplierKey)}`)
       if (search) params.push(`p_search=${encodeURIComponent(search)}`)
+      if (paymentStatus) params.push(`p_payment_status=${encodeURIComponent(paymentStatus)}`)
       return request(`rpc/get_purchase_totals?${params.join('&')}`)
     },
 

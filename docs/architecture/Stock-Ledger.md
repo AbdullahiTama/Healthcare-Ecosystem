@@ -23,13 +23,14 @@ At first capture the ledger held 3,343 rows, every one an `opening` movement wri
 | Writer | Path | Ledger? |
 |---|---|---|
 | Purchases | `receive_stock` (`purchase_receipt`, one movement per line, key `purchase:<purchase id>:<line id>`, batch created in the same transaction) | Yes, since `carehub_20261223_receive_stock` |
+| Record Purchase and bulk upload (since `carehub_20270410`, drafted) | `record_purchase` → `apply_stock_change` (`purchase_receipt`, source `purchase`, one movement per stocked line, same key `purchase:<purchase id>:<line id>`, batch created with `source_type`/`source_id`/`source_line_id` in the same transaction as the purchase, products and debt); Retry inventory sync: `sync_purchase_inventory` (same keys, missing lines only). See [Purchase-Inventory-Sync.md](Purchase-Inventory-Sync.md) | Yes |
 | Purchase edits (Purchases ▸ Edit) | `edit_purchase` → `apply_stock_change` (`correction`, or `purchase_receipt` for a received line; source `purchase_edit`, one movement per changed line, key `purchase_edit:<purchase>:<edit no>:<line>:<kind>:<product>`); never takes back units already sold. See `Purchases-Editing-and-Analytics.md` | Yes, since `carehub_20261229_purchase_editing_and_analytics` (version 20261031155522) |
 | Inventory + Stock | `receive_stock` (`adjustment`, key fixed per restock dialog, batch and expiry required for tracked products) | Yes, same migration |
 | Inventory "Update Existing Product" | `receive_stock` (`adjustment`, key fixed per warning) | Yes, same migration |
 | Clean up duplicates | `merge_duplicate_products` (two `correction` movements per duplicate) | Yes, `carehub_20261220` |
 | New product with stock | `journal_opening_stock` trigger (`opening`) | Yes |
 | POS sales | `apply_sale_ledger` trigger → `sale_take_stock` (`sale`, one movement per product and batch, key `sale:<sale id>:<product>:<batch or ->`) | Yes, since `carehub_20261224_sale_stock_ledger` |
-| Sale edits and deletes (Owner, Financial Reports) | `edit_sale` / `delete_sale` → `sale_apply_stock_delta` (`sale_reversal` for units given back, `sale` for extra units) | Yes, same migration |
+| Sale edits and deletes (Owner, Financial Reports) | `edit_sale` / `delete_sale` → `sale_apply_stock_delta` (`sale_reversal` for units given back, `sale` for extra units); since `carehub_20270411` (drafted) a payment-method-only correction calls neither and moves no stock | Yes, same migration |
 | Refunds with returned items (Owner, Financial Reports) | `refund_sale` → `sale_refund_restock` (`return_restock`, source `sale_refund`, source id the sale, source line the refund's `sale_payments` row, key `sale_refund:<payment>:<product>:<batch or rest>`; at most sold − already returned) | Yes, since `carehub_20270301_refund_returns_stock` (applied 2026-12-04; see Refund-Stock-Returns.md) |
 | Shop orders (CareFind) | `create_shop_order` → `shop_take_stock` (`sale`, source `shop_order`, one movement per order line, key `shop_order:<order>:<line>`) | Yes, since `carehub_20261225_shop_order_stock_ledger` |
 | Shop order cancel, expiry, cleanup, approved return | `cancel_shop_order`, `expire_unpaid_shop_orders`, `cleanup_pending_shop_orders`, `process_shop_return` → `shop_restore_inventory_on_cancel` (`sale_reversal`, or `return_restock` after an approved return; at most once per line) | Yes, same migration |
@@ -118,6 +119,28 @@ transaction as its quantity and expiry: `carehub_20270221_stock_count_prices` ad
 `save_stock_validation_session`, checks "Edit prices" (`can_edit_prices`) and, for the cost, "See cost prices" in the
 database, and records `previous_price` / `new_price` and a `cost_price_changed` flag (no cost values) in the count history.
 No price change moves stock. Details, security and release order: [Pharmacy-Feedback-2026-12.md](Pharmacy-Feedback-2026-12.md) §1.
+
+## Products counted and found right (2026-12-20)
+
+**Problem:** the Stock Validation screen sent only lines that changed something. A product counted and found right left
+no record, so CareFind never learned that its stock had been checked (CareFind dates each figure from
+`stock_validation_items` and `stock_movements`, `carefind_20270319`). Live on 2026-12-20: 12 saved counts included
+products checked but unchanged, and none of those lines was recorded.
+
+**Change (app only; no migration):** every line on the count is sent. `save_stock_validation_session` already accepted
+a line with no adjustment: it records it in the count history and writes **no** stock movement (proven on PGlite with
+the real function and freshness trigger, `apps/carefind/src/test/stock-count/stockCountPrices.db.test.js`). Stock
+History shows such a line as "No change".
+
+**Prompt:** Stock Validation shows how many CareFind listings have stock but no check in the last 7 days, and adds them
+to the count 50 at a time (never confirmed first, then oldest). CareFind Profile shows the same number with a link to
+Stock Validation (or, without access to Stock Management, says who can do it). Both read the business's own rows from
+the public `carefind_products` view: no new access. Rule and request: `modules/stock-management/carefindStockCheck.js`
+(kept equal to CareFind's 7 days by a test that reads both files).
+
+**Manual check:** CareFind Profile ▸ "N listed products need a stock check" ▸ Count them in Stock Validation ▸ Add the
+next 50 ▸ change nothing ▸ Save ▸ Stock History shows the lines as "No change"; the number drops; on CareFind the
+products read "In stock · Updated today".
 
 ## Shop orders on the ledger (2026-10-30)
 

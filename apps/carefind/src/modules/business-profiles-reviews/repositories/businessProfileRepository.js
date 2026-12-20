@@ -1,21 +1,26 @@
 import { supabase } from '../../../config/supabaseClient'
 
+const PROFILE_COLUMNS = 'id, name, address, city, state, business_type, whatsapp, phone, website, hours, maps_link, cover_url, logo_url, description, booking_enabled, booking_type, booking_slots, status, visible_on_carefind, latitude, longitude, lat, lng, online_consultation_fee, physical_consultation_fee'
+
 export function createBusinessProfileRepository({ client = supabase } = {}) {
   return {
+    // A facility profile is read from the public listing (carefind_businesses, CODE_AUDIT A154). If it is not listed,
+    // the table is asked with the same public columns: row policies then return it only to its own people (an owner
+    // previewing a hidden or suspended profile), and nothing to anyone else.
     async getBusinessById(id) {
-      const { data, error } = await client
-        .from('businesses')
-        .select('id, name, address, city, state, business_type, whatsapp, phone, website, hours, maps_link, cover_url, logo_url, description, booking_enabled, booking_type, booking_slots, status, visible_on_carefind, latitude, longitude, lat, lng, online_consultation_fee, physical_consultation_fee')
-        .eq('id', id)
-        .maybeSingle()
-      if (error) throw error
-      return data
+      const read = (source) => client.from(source).select(PROFILE_COLUMNS).eq('id', id).maybeSingle()
+      const listed = await read('carefind_businesses')
+      if (listed.error) throw listed.error
+      if (listed.data) return listed.data
+      const own = await read('businesses')
+      if (own.error) throw own.error
+      return own.data
     },
 
     async getBusinessProducts(businessId) {
       const { data, error } = await client
         .from('carefind_products')
-        .select('id, name, generic_name, price, show_price, rx_restricted, stock, emoji, image_url, price_unit, sale_type, min_purchase, list_on_carefind, latitude, longitude, businesses(show_prices, latitude, longitude, lat, lng)')
+        .select('id, name, generic_name, price, show_price, rx_restricted, stock, reorder_level, stock_checked_at, emoji, image_url, price_unit, sale_type, min_purchase, list_on_carefind, latitude, longitude, businesses:carefind_businesses(show_prices, latitude, longitude, lat, lng)')
         .eq('business_id', businessId)
       if (error) throw error
       return data || []

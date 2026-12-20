@@ -1,4 +1,5 @@
 import { Search, XCircle, EyeOff, Clock, MessageCircle, Phone, Check, Package, Clipboard } from 'lucide-react'
+import CarefindStockCheckCard from './CarefindStockCheckCard'
 import { fmt, businessLucideIcon, businessName } from '../../lib/utils'
 import { theme } from '../../styles/theme'
 import { Card, StatCard, Pill, Toggle } from '../../components/ui'
@@ -8,7 +9,7 @@ import { whatsappLink, telLink } from '@care-ecosystem/shared-marketplace'
 const { tealDeep, tealMist, tealBright, navy, gray600, gray500, gray400, gray100, border, danger, success, bg } = theme
 const productIcon = (p) => ((p.cat || p.category) === 'Services' ? Clipboard : Package)
 
-export default function CareFind({ brand, products, setProducts, loadProducts }) {
+export default function CareFind({ brand, products, setProducts, loadProducts, canOpenStock = true }) {
   const bType = brand?.business_type || brand?.type || 'skincare'
   const listed = products.filter(p => p.list_on_carefind !== false && p.stock > 0)
   const unlisted = products.filter(p => p.list_on_carefind === false)
@@ -35,6 +36,8 @@ export default function CareFind({ brand, products, setProducts, loadProducts })
         <StatCard icon={<XCircle />} label='Out of Stock' value={outOfStock.length} alert={outOfStock.length > 0} sub='Hidden from search' />
         <StatCard icon={<EyeOff />} label='Hidden' value={unlisted.length} sub='Manually hidden' />
       </div>
+
+      <CarefindStockCheckCard businessId={brand?.id} canOpenStock={canOpenStock} />
 
       {/* Public profile preview */}
       <Card style={{ marginBottom: '20px', overflow: 'hidden' }}>

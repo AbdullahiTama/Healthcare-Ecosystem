@@ -9,6 +9,10 @@ import { theme } from '../../styles/theme'
 const { navy, gray500, gray600, gray100, danger, success } = theme
 export const SUPPLIER_METHODS = ['Transfer', 'Cash', 'Cheque', 'POS', 'Other']
 
+// The Purchases list's payment filter: the same three states purchaseStatus shows, as get_purchases_page takes them
+// (purchase_payment_status, carehub_20270412, applies the same rule in the database).
+export const PURCHASE_PAYMENT_FILTERS = [['paid', 'Paid'], ['partial', 'Partially paid'], ['unpaid', 'Unpaid']]
+
 // Purchase status as shown to people ('partial' is set by record_purchase_payment).
 export function purchaseStatus(p) {
   const bal = Number(p?.balance) || 0

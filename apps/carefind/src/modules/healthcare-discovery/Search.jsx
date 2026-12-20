@@ -18,12 +18,12 @@ import { Avatar, Card, Empty, Toast, useToast } from '../../components/ui'
 import StoryAvatar from '../../components/StoryAvatar.jsx'
 import StoryViewer from '../social-feed/components/StoryViewer.jsx'
 import { markStoriesViewed } from '../social-feed/storyViews.js'
-import { canShowPrice, noPriceLabel, SALE_TYPE_LABELS, productCoords, businessCoords, distanceMeters, formatDistance, distanceLabel } from '../utils/marketplace.js'
+import { canShowPrice, noPriceLabel, SALE_TYPE_LABELS, businessCoords, distanceMeters, formatDistance, distanceLabel } from '../utils/marketplace.js'
 import { recordContactLead } from '../utils/contactLeads.js'
 import MarketplaceTabs from '../marketplace/MarketplaceTabs.jsx'
 import BrandLogo, { HEADER_LOGO_HEIGHT } from '../../components/BrandLogo.jsx'
 import { useCart } from '../shop/CartProvider'
-import FilterSheet from '../../components/FilterSheet.jsx'
+import FilterSheet, { filterSheetActiveCount } from '../../components/FilterSheet.jsx'
 import FilterFAB from '../../components/FilterFAB.jsx'
 import ProductGrid from '../marketplace/ProductGrid.jsx'
 import ProductResultCard from './components/ProductResultCard.jsx'
@@ -32,16 +32,15 @@ import ProductRequestForm, { ProductRequestPrompt } from '../product-requests/Pr
 import { useFeatured, useSearchResults } from '../../hooks/queries'
 import { healthcareRepository } from './repositories'
 import { replaceUrlParams } from '../../utils/urlParams.js'
+import { NG_STATES } from '../../lib/ngStates.js'
+import { FACILITY_TYPES, FACILITY_PAGE_SIZE, parseFacilityType, noFacilitiesMessage } from './facilityTypes.js'
 
-const NG_STATES = [
-  'Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta',
-  'Ebonyi','Edo','Ekiti','Enugu','FCT - Abuja','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina',
-  'Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers',
-  'Sokoto','Taraba','Yobe','Zamfara',
-]
+// Bare /search opens medicine search, not the storefront (programme doc §7, J16): Discover is for finding care first;
+// the Shop stays one tab away (/search?tab=shop).
+export const DEFAULT_TAB = 'products'
 
-// Infinity - Infinity is NaN, which breaks a sort; two unknown distances compare equal.
-const cmpDistance = (a, b) => (a === b ? 0 : a < b ? -1 : 1)
+// The × on an active filter chip: a 24px target (WCAG 2.2 target size) inside the small chip.
+const CHIP_REMOVE = { display: 'inline-grid', placeItems: 'center', minWidth: 24, minHeight: 24, margin: '-4px -6px -4px 0', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 15, lineHeight: 1 }
 
 function Search() {
   const { user } = useAuth()
@@ -51,8 +50,6 @@ function Search() {
   const userCoords = geo.coords
   const { count: cartCount } = useCart()
 
-  // Unknown distances sort after every known one (lib/geo.js: no position, no distance).
-  const sortDistance = (coords) => distanceMeters(userCoords, coords) ?? Infinity
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   // Seed both the input and the executed query from ?q= so a search is
@@ -66,10 +63,14 @@ function Search() {
   const [tab, setTab] = useState(() => {
     const t = searchParams.get('tab')
     if (t && ['shop','products','businesses','professionals'].includes(t)) return t
-    return 'shop'
+    return DEFAULT_TAB
   })
-  const [stateFilter, setStateFilter] = useState('')
-  const [nearMe, setNearMe] = useState(false)
+  // Location, facility type and "accepts booking" are linkable (?state=, ?type=, ?bookable=1) so the home page's task
+  // tiles and a shared URL open the same search.
+  const [stateFilter, setStateFilter] = useState(() => searchParams.get('state') || '')
+  const [facilityType, setFacilityType] = useState(() => parseFacilityType(searchParams.get('type')))
+  const [bookableOnly, setBookableOnly] = useState(() => searchParams.get('bookable') === '1')
+  const [facilityLimit, setFacilityLimit] = useState(FACILITY_PAGE_SIZE)
   const [specialtyFilter, setSpecialtyFilter] = useState('')
   const [storyViewer, setStoryViewer] = useState(null)
   const trackRef = useRef(null)
@@ -82,7 +83,7 @@ function Search() {
   const [priceMax, setPriceMax] = useState('')
   const [filterCategory, setFilterCategory] = useState('all')
   const [showRxOnly, setShowRxOnly] = useState(false)
-  const [inStockOnly, setInStockOnly] = useState(true)
+  const [confirmedOnly, setConfirmedOnly] = useState(false)
   const [sort, setSort] = useState('popular')
   // "Request this product" (Part E): offered on the Products tab when a search finds nothing, and after the results.
   const [requestOpen, setRequestOpen] = useState(false)
@@ -93,9 +94,11 @@ function Search() {
   const featured = featuredData?.items || []
   const featuredType = featuredData?.type || 'promo'
 
-  const { data: searchResults, isLoading: loading, refetch } = useSearchResults({
+  const { data: searchResults, isLoading: loading, isError: searchFailed, isFetching, refetch } = useSearchResults({
     searchQuery, tab, stateFilter, saleType, specialtyFilter, userId: user?.id, userCoords,
+    facilityType, bookableOnly, facilityLimit,
   })
+  const hasMoreBusinesses = !!searchResults?.hasMoreBusinesses
   const products = searchResults?.products || []
   const businesses = searchResults?.businesses || []
   const professionals = searchResults?.professionals || []
@@ -103,14 +106,10 @@ function Search() {
   const proViewed = searchResults?.proViewed || new Set()
   const filterCategories = searchResults?.filterCategories || ['all']
 
-  // Products already arrive ranked by relevance, availability and distance (search_carefind_products). "Near me"
-  // additionally orders them by distance alone, as it does businesses.
-  const sortedProducts = nearMe && userCoords
-    ? [...products].sort((a, b) => cmpDistance(sortDistance(productCoords(a)), sortDistance(productCoords(b))))
-    : products
-  const sortedBusinesses = nearMe && userCoords
-    ? [...businesses].sort((a, b) => cmpDistance(sortDistance(businessCoords(a)), sortDistance(businessCoords(b))))
-    : businesses
+  // Both lists arrive ranked on the server: products by relevance, availability and distance (search_carefind_products),
+  // facilities by name match and then distance (search_carefind_businesses, A148). The screen keeps that order, so
+  // "Show more" only appends and nothing jumps.
+  const nearestFirst = !!userCoords
 
   // Distance label for a facility row, resolved from the user's geolocation
   // when both coordinates exist. Passed to <FacilityCard> so the card itself
@@ -183,15 +182,15 @@ function Search() {
   // Keeps the compositor on transform (GPU) and respects prefers-reduced-motion.
 
   // Mirror the active tab into ?tab= so a tab is linkable and survives a reload.
-  // A missing ?tab= means the default tab ('shop'), so only write when the URL
+  // A missing ?tab= means the default tab (DEFAULT_TAB), so only write when the URL
   // genuinely disagrees. Through replaceUrlParams, never setSearchParams — see
   // utils/urlParams.js: on bare /search the router version looped forever
   // (default tab, no ?tab=, "differs" every time, each replace remounted the
   // page) and wiped the typed query on every tab switch.
   useEffect(() => {
-    if ((new URLSearchParams(window.location.search).get('tab') || 'shop') === tab) return
+    if ((new URLSearchParams(window.location.search).get('tab') || DEFAULT_TAB) === tab) return
     replaceUrlParams((params) => {
-      if (tab === 'shop') params.delete('tab')
+      if (tab === DEFAULT_TAB) params.delete('tab')
       else params.set('tab', tab)
     })
   }, [tab])
@@ -207,22 +206,43 @@ function Search() {
     const q = query.trim()
     if (q) addRecentSearch(q)
     setSearchQuery(q)
-    // Keep ?q= in the URL so the result set is shareable and survives a reload.
+    setFacilityLimit(FACILITY_PAGE_SIZE)
+    // Keep ?q= and ?state= in the URL so the result set is shareable and survives a reload.
     replaceUrlParams((params) => {
       if (q) params.set('q', q)
       else params.delete('q')
+      const place = stateFilter.trim()
+      if (place) params.set('state', place)
+      else params.delete('state')
     })
   }
 
-  const activeFilterCount = [
-    saleType !== 'all',
-    priceMin !== '',
-    priceMax !== '',
-    filterCategory !== 'all',
-    showRxOnly,
-    !inStockOnly,
-    sort !== 'popular',
-  ].filter(Boolean).length
+  function chooseFacilityType(key) {
+    setFacilityType(key)
+    setFacilityLimit(FACILITY_PAGE_SIZE)
+    replaceUrlParams((params) => {
+      if (key) params.set('type', key)
+      else params.delete('type')
+    })
+  }
+
+  function toggleBookableOnly() {
+    const next = !bookableOnly
+    setBookableOnly(next)
+    setFacilityLimit(FACILITY_PAGE_SIZE)
+    replaceUrlParams((params) => {
+      if (next) params.set('bookable', '1')
+      else params.delete('bookable')
+    })
+  }
+
+  // Which filters this tab applies (components/FilterSheet.jsx): MED Market all of them, medicine search the sale type,
+  // Facilities and Professionals none (their own controls are on the page), so no Filters button there. Values set on
+  // another tab are kept but neither counted nor shown here.
+  const filterScope = tab === 'shop' ? 'shop' : tab === 'products' ? 'products' : null
+  const activeFilterCount = filterScope
+    ? filterSheetActiveCount(filterScope, { saleType, priceMin, priceMax, category: filterCategory, showRxOnly, confirmedOnly, sort })
+    : 0
 
   const bodyContent = (
     <div style={isMobile ? { fontFamily: theme.fontFamily, maxWidth: 480, margin: '0 auto', padding: '0 16px', paddingBottom: 'calc(100px + env(safe-area-inset-bottom))', background: theme.bg, minHeight: '100vh', overflowX: 'hidden', boxSizing: 'border-box' } : { fontFamily: theme.fontFamily }}>
@@ -287,7 +307,7 @@ function Search() {
 
       {/* 3 — Search card: query + Search, then location + Filters (one row on desktop — see .cf-search-card) */}
       <div className="cf-search-card-wrap" style={{ padding: '0 0 12px', position: 'relative' }}>
-        <form onSubmit={runSearch} role="search" aria-label="Marketplace search" className="cf-search-card">
+        <form onSubmit={runSearch} role="search" aria-label="Marketplace search" className={'cf-search-card' + (filterScope ? '' : ' cf-search-card--nofilt')}>
           <div className="cf-search-card__q" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <SearchIcon size={18} color={theme.textMid} aria-hidden="true" style={{ position: 'absolute', left: 12, pointerEvents: 'none' }} />
             <input
@@ -370,9 +390,11 @@ function Search() {
             Search
           </button>
 
-          <div className="cf-search-card__filt">
-            <FilterFAB onClick={() => setFilterOpen(true)} activeCount={activeFilterCount} />
-          </div>
+          {filterScope && (
+            <div className="cf-search-card__filt">
+              <FilterFAB onClick={() => setFilterOpen(true)} activeCount={activeFilterCount} />
+            </div>
+          )}
         </form>
         {/* Recent searches dropdown */}
         {showRecent && recentSearches.length > 0 && (
@@ -401,6 +423,44 @@ function Search() {
         )}
       </div>
 
+      {/* Facility type and booking filters — facilities tab only */}
+      {tab === 'businesses' && (
+        <div role="group" aria-label="Facility type" className="hide-scrollbar" style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '0 0 12px' }}>
+          {[{ key: '', label: 'All facilities' }, ...FACILITY_TYPES].map(({ key, label }) => {
+            const active = facilityType === key
+            return (
+              <button
+                key={key || 'all'}
+                type="button"
+                aria-pressed={active}
+                onClick={() => chooseFacilityType(key)}
+                style={{
+                  flex: '0 0 auto', minHeight: 40, padding: '0 14px', borderRadius: 999, cursor: 'pointer',
+                  border: `1px solid ${active ? theme.tealDeep : theme.border}`,
+                  background: active ? theme.tealMist : '#fff', color: active ? theme.tealDeep : theme.textMid,
+                  fontFamily: 'inherit', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
+                }}
+              >
+                {label}
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            aria-pressed={bookableOnly}
+            onClick={toggleBookableOnly}
+            style={{
+              flex: '0 0 auto', minHeight: 40, padding: '0 14px', borderRadius: 999, cursor: 'pointer',
+              border: `1px solid ${bookableOnly ? theme.tealDeep : theme.border}`,
+              background: bookableOnly ? theme.tealMist : '#fff', color: bookableOnly ? theme.tealDeep : theme.textMid,
+              fontFamily: 'inherit', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
+            }}
+          >
+            Accepts online booking
+          </button>
+        </div>
+      )}
+
       {/* Specialty filter — professionals tab only */}
       {tab === 'professionals' && (
         <div style={{ padding: '0 0 12px' }}>
@@ -415,25 +475,30 @@ function Search() {
           <span style={{ fontSize: 11, fontWeight: 700, color: theme.textMid }}>Active:</span>
           {saleType !== 'all' && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              {saleType} <button onClick={() => setSaleType('all')} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 13, lineHeight: 1 }}>×</button>
+              {saleType} <button type="button" aria-label={`Remove filter: ${saleType}`} onClick={() => setSaleType('all')} style={CHIP_REMOVE}>×</button>
             </span>
           )}
-          {priceMin && (
+          {filterScope === 'shop' && priceMin && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              Min ₦{priceMin} <button onClick={() => setPriceMin('')} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 13, lineHeight: 1 }}>×</button>
+              Min ₦{priceMin} <button type="button" aria-label="Remove filter: minimum price" onClick={() => setPriceMin('')} style={CHIP_REMOVE}>×</button>
             </span>
           )}
-          {priceMax && (
+          {filterScope === 'shop' && priceMax && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              Max ₦{priceMax} <button onClick={() => setPriceMax('')} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 13, lineHeight: 1 }}>×</button>
+              Max ₦{priceMax} <button type="button" aria-label="Remove filter: maximum price" onClick={() => setPriceMax('')} style={CHIP_REMOVE}>×</button>
             </span>
           )}
-          {showRxOnly && (
+          {filterScope === 'shop' && showRxOnly && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              Rx only <button onClick={() => setShowRxOnly(false)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 13, lineHeight: 1 }}>×</button>
+              Rx only <button type="button" aria-label="Remove filter: Rx only" onClick={() => setShowRxOnly(false)} style={CHIP_REMOVE}>×</button>
             </span>
           )}
-          <button onClick={() => { setSaleType('all'); setPriceMin(''); setPriceMax(''); setFilterCategory('all'); setShowRxOnly(false); setInStockOnly(true); setSort('popular') }}
+          {filterScope === 'shop' && confirmedOnly && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
+              Stock confirmed this week <button type="button" aria-label="Remove filter: stock confirmed this week" onClick={() => setConfirmedOnly(false)} style={CHIP_REMOVE}>×</button>
+            </span>
+          )}
+          <button onClick={() => { setSaleType('all'); setPriceMin(''); setPriceMax(''); setFilterCategory('all'); setShowRxOnly(false); setConfirmedOnly(false); setSort('popular') }}
             style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 11, fontWeight: 700, textDecoration: 'underline' }}>
             Clear all
           </button>
@@ -489,6 +554,17 @@ function Search() {
         {/* Why distances are missing or approximate (no distance is ever shown without the user's position). */}
         {tab !== 'professionals' && <LocationNotice location={geo} />}
 
+        {/* A failed search says so: "nothing found" would be a false answer. */}
+        {searchFailed && tab !== 'shop' && !loading && (
+          <div role="alert" style={{ padding: '28px 16px', textAlign: 'center', background: '#fff', border: `1px solid ${theme.border}`, borderRadius: 14 }}>
+            <div style={{ fontSize: 15, fontWeight: 800, color: theme.navy, marginBottom: 4 }}>We couldn’t load results</div>
+            <div style={{ fontSize: 13, color: theme.textMid, marginBottom: 14 }}>Check your connection and try again. Your search has been kept.</div>
+            <button type="button" onClick={() => refetch()} disabled={isFetching} style={{ minHeight: 44, padding: '0 20px', borderRadius: 12, border: 'none', background: theme.tealDeep, color: '#fff', fontWeight: 800, fontSize: 14, cursor: isFetching ? 'wait' : 'pointer', fontFamily: 'inherit' }}>
+              {isFetching ? 'Trying again…' : 'Try again'}
+            </button>
+          </div>
+        )}
+
         {/* Loading states */}
         {loading && tab !== 'shop' && (
           <ProductGrid rows={[]} loading={true} skeletonType={tab === 'products' ? 'grid' : 'list'} variant={tab === 'products' ? 'products' : 'shop'} />
@@ -500,22 +576,22 @@ function Search() {
             segment={saleType}
             query={query}
             embedded
-            filters={{ priceMin, priceMax, category: filterCategory, showRxOnly, inStockOnly, sort }}
+            filters={{ priceMin, priceMax, category: filterCategory, showRxOnly, confirmedOnly, sort }}
             onCategoriesChange={setShopCategories}
             userCoords={userCoords}
           />
         )}
 
         {/* Products tab — original CareFind healthcare product cards */}
-        {!loading && tab === 'products' && products.length === 0 && (query.trim() || stateFilter) && (
+        {!loading && !searchFailed && tab === 'products' && products.length === 0 && (query.trim() || stateFilter) && (
           <>
             <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>No products found</div><div style={{ fontSize: 12, color: theme.textMid }}>Try another name or state.</div></>} />
             <ProductRequestPrompt onRequest={() => setRequestOpen(true)} />
           </>
         )}
-        {!loading && tab === 'products' && sortedProducts.length > 0 && (
+        {!loading && tab === 'products' && products.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {sortedProducts.map((p, idx) => (
+            {products.map((p, idx) => (
               <ProductResultCard
                 key={p.id}
                 product={p}
@@ -530,12 +606,15 @@ function Search() {
         {requestOpen && <ProductRequestForm show onClose={() => setRequestOpen(false)} searchQuery={searchQuery} user={user} />}
 
         {/* Businesses tab */}
-        {!loading && tab === 'businesses' && sortedBusinesses.length === 0 && (
-          <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>No health facilities found</div><div style={{ fontSize: 12, color: theme.textMid }}>Try another state.</div></>} />
+        {!loading && !searchFailed && tab === 'businesses' && businesses.length === 0 && (
+          <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>{noFacilitiesMessage({ type: facilityType, location: stateFilter.trim(), bookableOnly })}</div><div style={{ fontSize: 12, color: theme.textMid }}>{facilityType || bookableOnly || stateFilter.trim() || searchQuery ? 'Try fewer filters, another place, or All facilities.' : 'Listings appear here as providers join CareFind.'}</div></>} />
         )}
-        {!loading && tab === 'businesses' && sortedBusinesses.length > 0 && (
+        {!loading && tab === 'businesses' && businesses.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {sortedBusinesses.map((b) => (
+            {nearestFirst && (
+              <p style={{ margin: 0, fontSize: 12, color: theme.textMid }}>Closest matches first, using your location.</p>
+            )}
+            {businesses.map((b) => (
               <FacilityCard
                 key={b.id}
                 business={b}
@@ -543,11 +622,21 @@ function Search() {
                 onBook={() => handleBook(b)}
               />
             ))}
+            {hasMoreBusinesses && (
+              <button
+                type="button"
+                onClick={() => setFacilityLimit((n) => n + FACILITY_PAGE_SIZE)}
+                disabled={isFetching}
+                style={{ minHeight: 44, borderRadius: 12, border: `1px solid ${theme.border}`, background: '#fff', color: theme.tealDeep, fontWeight: 800, fontSize: 14, cursor: isFetching ? 'wait' : 'pointer', fontFamily: 'inherit' }}
+              >
+                {isFetching ? 'Loading more…' : 'Show more facilities'}
+              </button>
+            )}
           </div>
         )}
 
         {/* Professionals tab */}
-        {!loading && tab === 'professionals' && professionals.length === 0 && (
+        {!loading && !searchFailed && tab === 'professionals' && professionals.length === 0 && (
           <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>No professionals found</div><div style={{ fontSize: 12, color: theme.textMid }}>Try another specialty or state.</div></>} />
         )}
         {!loading && tab === 'professionals' && professionals.length > 0 && (
@@ -570,7 +659,8 @@ function Search() {
 
       {/* Filter Bottom Sheet */}
       <FilterSheet
-        open={filterOpen}
+        open={filterOpen && !!filterScope}
+        scope={filterScope || 'shop'}
         onClose={() => setFilterOpen(false)}
         saleType={saleType}
         onSaleTypeChange={setSaleType}
@@ -583,11 +673,11 @@ function Search() {
         categories={tab === 'shop' ? shopCategories : filterCategories}
         showRxOnly={showRxOnly}
         onShowRxOnlyChange={setShowRxOnly}
-        inStockOnly={inStockOnly}
-        onInStockOnlyChange={setInStockOnly}
+        confirmedOnly={confirmedOnly}
+        onConfirmedOnlyChange={tab === 'shop' ? setConfirmedOnly : undefined}
         sort={sort}
         onSortChange={setSort}
-        onClear={() => { setSaleType('all'); setPriceMin(''); setPriceMax(''); setFilterCategory('all'); setShowRxOnly(false); setInStockOnly(true); setSort('popular') }}
+        onClear={() => { setSaleType('all'); setPriceMin(''); setPriceMax(''); setFilterCategory('all'); setShowRxOnly(false); setConfirmedOnly(false); setSort('popular') }}
       />
     </div>
   )

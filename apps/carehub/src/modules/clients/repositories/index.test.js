@@ -230,10 +230,39 @@ describe('clientRepository.getAccountRecords', () => {
     expect(r.sales).toHaveLength(150)
     expect(calls.find((p) => p.startsWith('sales?'))).toMatch(/^sales\?client_id=eq\.c1&business_id=eq\.biz-A&/)
     expect(calls.find((p) => p.startsWith('debts?'))).toMatch(/^debts\?client_id=eq\.c1&business_id=eq\.biz-A&/)
-    const pay = calls.filter((p) => p.startsWith('sale_payments?'))
+    // Sale payments come from the effective ledger (sale_payment_lines, carehub_20270411).
+    const pay = calls.filter((p) => p.startsWith('sale_payment_lines?'))
     expect(pay.length).toBeGreaterThanOrEqual(2)
     expect(pay.every((p) => p.includes('business_id=eq.biz-A'))).toBe(true)
+    expect(calls.some((p) => p.startsWith('sale_payments?'))).toBe(false)
     // Payments of hand-recorded debts only: a credit-sale debt's payments are the sale's.
     expect(calls.find((p) => p.startsWith('debt_payments?'))).toMatch(/debt_id=in\.\(d1\)/)
+  })
+
+  it('gives one row per payment with its corrected method, and falls back to sale_payments before the view exists', async () => {
+    const S1 = '00000000-0000-4000-8000-000000000001'
+    const lines = [
+      { id: 'pay1', sale_id: S1, kind: 'sale', method: 'Cash', amount: 900, payment_amount: 1500, original_method: 'Cash', method_corrected: true, allocation: 1, received_at: '2026-12-01T08:00:00Z' },
+      { id: 'pay1', sale_id: S1, kind: 'sale', method: 'Transfer', amount: 600, payment_amount: 1500, original_method: 'Cash', method_corrected: true, allocation: 2, received_at: '2026-12-01T08:00:00Z' },
+    ]
+    const withView = async (path) => (path.startsWith('sales?') ? (path.includes('offset=0') ? [{ id: S1 }] : [])
+      : path.startsWith('sale_payment_lines?') ? (path.includes('offset=0') ? lines : []) : [])
+    const r = await createClientRepository(withView).getAccountRecords('c1', 'biz-A')
+    expect(r.salePayments).toHaveLength(1)
+    expect(r.salePayments[0]).toMatchObject({ id: 'pay1', amount: 1500, method: 'Split', original_method: 'Cash', method_corrected: true,
+      allocations: [{ method: 'Cash', amount: 900 }, { method: 'Transfer', amount: 600 }] })
+
+    const calls = []
+    const noView = async (path) => {
+      calls.push(path)
+      if (path.startsWith('sale_payment_lines?')) throw new Error("Supabase error (404): Could not find the table 'public.sale_payment_lines' in the schema cache")
+      if (path.startsWith('sales?')) return path.includes('offset=0') ? [{ id: S1 }] : []
+      if (path.startsWith('sale_payments?')) return path.includes('offset=0') ? [{ id: 'pay2', sale_id: S1, kind: 'sale', method: 'POS', amount: 700 }] : []
+      return []
+    }
+    const old = await createClientRepository(noView).getAccountRecords('c1', 'biz-A')
+    expect(old.salePayments).toMatchObject([{ id: 'pay2', method: 'POS', amount: 700, method_corrected: false, allocations: [{ method: 'POS', amount: 700 }] }])
+    // The fallback asks only for the table's own columns.
+    expect(calls.find((p) => p.startsWith('sale_payments?'))).not.toMatch(/original_method/)
   })
 })

@@ -14,7 +14,7 @@ import { fmt, todayDate } from '../../lib/utils'
 import { auditRepository } from '../audit/repositories'
 import {
   PERIODS, SALE_METHODS, STATUSES, EMPTY_FILTERS, periodRange, reportView, isDeletionReversal,
-  toReportRows, filterOptions, parseDbTime, cashierKey, expectedCash,
+  toReportRows, filterOptions, parseDbTime, cashierKey, shiftCashPosition,
 } from './salesReport'
 import { useBusinessToday } from '../../hooks/useBusinessToday'
 import { exportSalesReportXlsx, salesReportDocument } from './salesReportExport'
@@ -22,11 +22,13 @@ import DocumentPreview from '../../components/documents/DocumentPreview'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { useAuthUserId, useSalesReportData, useInvalidateSalesReport } from './useSalesReportData'
 import SaleDetailModal from './SaleDetailModal'
+import { useAddCustomer } from './useAddCustomer'
 import { saleCorrections } from '../../lib/permissions'
 import { useProductCatalog } from '../inventory/hooks/useProductCatalog'
 import { createSearchIndex, paymentMatches, looksLikeReceipt } from './transactionSearch'
 import { saleRepository } from './repositories'
 import ShiftControl from './ShiftControl'
+import { paymentLineKey, methodName, correctionNote } from '../../lib/paymentLedger'
 import { Pager, pageWindow } from '@care-ecosystem/design-system/components/ui'
 
 const { navy, gray400, gray500, gray600, gray100, border, bg, tealDeep, tealMist, danger, success, warning, warningBg } = theme
@@ -36,6 +38,9 @@ const LIVE_REFRESH_MS = 60_000
 const STATUS_PILL = { Paid: 'green', 'Part-paid': 'amber', Unpaid: 'red' }
 const KIND_LABEL = { sale: 'At the till', collection: 'Repayment', refund: 'Refund' }
 const kindLabel = (p) => (isDeletionReversal(p) ? 'Sale deleted (reversed)' : KIND_LABEL[p.kind])
+// A ledger line whose method was corrected, or that is one method's share of a split payment (lib/paymentLedger.js).
+const lineNote = (p) => [correctionNote(p), Number(p.allocations) > 1 ? `part of a ${fmt(p.payment_amount)} payment` : '']
+  .filter(Boolean).map((x) => ' · ' + x).join('')
 const shortTime = (d) => (d ? d.toLocaleString('en-NG', { timeZone: BUSINESS_TZ, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
 
 // The till's Sales & Accounts report (route /dashboard/pos/report). A cashier
@@ -63,6 +68,8 @@ export default function SalesReport({ brand, role, perms, staffName, documentAct
   const seeAll = role === 'Owner' || !!perms?.canViewReports
   // Refund / edit / delete a completed sale, each by its own switch (the database checks the same: can_correct_sales).
   const corrections = saleCorrections(perms, { isOwner: role === 'Owner' })
+  // "Edit prices" decides whether a sale edit may change a line's price (edit_sale enforces the same rule).
+  const canEditPrice = role === 'Owner' || !!perms?.canEditPrice
   const catalog = useProductCatalog(corrections.edit ? brand?.id : undefined)
 
   const [period, setPeriod] = useState('today')
@@ -97,6 +104,8 @@ export default function SalesReport({ brand, role, perms, staffName, documentAct
   // the export and the sale; each sale keeps client_name as recorded (lib/clientNames.js).
   const clientsQuery = useClients(brand?.id)
   const clientIndex = useMemo(() => clientsById(clientsQuery.data), [clientsQuery.data])
+  // Edit sale can link the sale to a customer who is not on the list yet (the same add-customer as the POS till).
+  const addCustomer = useAddCustomer(brand?.id, 'sales-edit')
   const data = useMemo(() => {
     if (!loaded || !clientIndex.size) return loaded
     const ids = Object.keys(loaded.salesById || {})
@@ -348,21 +357,30 @@ export default function SalesReport({ brand, role, perms, staffName, documentAct
               <StatCard icon={<Tag />} label='Discounts' value={fmt(view.summary.discounts)} />
             </div>
 
-            {selectedShift && (
-              <Card style={{ padding: 14 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: navy, marginBottom: 8 }}>Shift · {selectedShift.staff_name}{selectedShift.closed_at ? '' : ' (open)'}</div>
-                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4, 1fr)', gap: 10, fontSize: 13 }}>
-                  <ShiftFact label='Opening cash' value={fmt(selectedShift.opening_float)} />
-                  <ShiftFact label='Expected cash' value={fmt(selectedShift.closed_at ? selectedShift.expected_cash : expectedCash(selectedShift, data.payments))} />
-                  <ShiftFact label='Counted cash' value={selectedShift.closed_at ? fmt(selectedShift.counted_cash) : 'Not closed yet'} />
-                  {selectedShift.closed_at && (() => {
-                    const d = Number(selectedShift.counted_cash) - Number(selectedShift.expected_cash)
-                    return <ShiftFact label={d === 0 ? 'Balanced' : d > 0 ? 'Over by' : 'Short by'} value={fmt(Math.abs(d))} color={d === 0 ? success : danger} />
-                  })()}
-                </div>
-                {selectedShift.close_note && <div style={{ marginTop: 8, fontSize: 12.5, color: gray600, fontStyle: 'italic' }}>Note: {selectedShift.close_note}</div>}
-              </Card>
-            )}
+            {selectedShift && (() => {
+              const pos = shiftCashPosition(selectedShift, data.payments, data.shiftAdjustments)
+              const d = pos.closed ? pos.difference : 0
+              return (
+                <Card style={{ padding: 14 }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: navy, marginBottom: 8 }}>Shift · {selectedShift.staff_name}{pos.closed ? '' : ' (open)'}</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4, 1fr)', gap: 10, fontSize: 13 }}>
+                    <ShiftFact label='Opening cash' value={fmt(pos.openingFloat)} />
+                    <ShiftFact label={pos.adjustmentCount ? 'Expected cash at close' : 'Expected cash'} value={fmt(pos.expected)} />
+                    {pos.adjustmentCount > 0 && <ShiftFact label='Corrected after close' value={(pos.adjustment > 0 ? '+' : pos.adjustment < 0 ? '−' : '') + fmt(Math.abs(pos.adjustment))} />}
+                    {pos.adjustmentCount > 0 && <ShiftFact label='Expected cash now' value={fmt(pos.expectedNow)} />}
+                    <ShiftFact label='Counted cash' value={pos.closed ? fmt(pos.counted) : 'Not closed yet'} />
+                    {pos.closed && <ShiftFact label={d === 0 ? 'Balanced' : d > 0 ? 'Over by' : 'Short by'} value={fmt(Math.abs(d))} color={d === 0 ? success : danger} />}
+                  </div>
+                  {pos.adjustmentCount > 0 && (
+                    <div role='note' style={{ marginTop: 8, fontSize: 12.5, color: gray600, lineHeight: 1.5 }}>
+                      {pos.adjustmentCount === 1 ? 'One payment method was' : `${pos.adjustmentCount} payment methods were`} corrected after this shift closed.
+                      The figures recorded at close are kept{pos.differenceAtClose !== pos.difference ? ` (at close the drawer was ${pos.differenceAtClose === 0 ? 'balanced' : (pos.differenceAtClose > 0 ? 'over by ' : 'short by ') + fmt(Math.abs(pos.differenceAtClose))})` : ''}; the balance above includes the corrections.
+                    </div>
+                  )}
+                  {selectedShift.close_note && <div style={{ marginTop: 8, fontSize: 12.5, color: gray600, fontStyle: 'italic' }}>Note: {selectedShift.close_note}</div>}
+                </Card>
+              )
+            })()}
 
             {/* Sales / Payments */}
             <div role='tablist' aria-label='Report lists' style={{ display: 'flex', gap: 24, borderBottom: `1px solid ${border}` }}>
@@ -408,7 +426,8 @@ export default function SalesReport({ brand, role, perms, staffName, documentAct
 
       <SaleDetailModal show={!!openSaleId} sale={openSaleId ? (data?.salesById[openSaleId] || lookupById[openSaleId] || null) : null} onClose={() => setOpenSaleId(null)}
         shiftsById={view?.shiftsById} brand={brand} settings={settings} clients={clientsQuery.data || []} ledgerAvailable={!!data?.ledgerAvailable}
-        corrections={corrections} products={catalog.products} onStockChanged={() => catalog.reload?.()}
+        clientsLoading={!!clientsQuery.isLoading} clientsError={!!clientsQuery.isError} onRetryClients={() => clientsQuery.refetch?.()} onCreateClient={addCustomer}
+        canEditPrice={canEditPrice} corrections={corrections} products={catalog.products} onStockChanged={() => catalog.reload?.()}
         showToast={showToast} onChanged={invalidate} />
       {preview && <DocumentPreview show document={preview} actions={documentActions} onClose={() => setPreview(null)} />}
       <Toast msg={toastMsg} type={toastType} />
@@ -541,10 +560,10 @@ function PaymentsList({ rows, salesById, isMobile, onOpen }) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {rows.map((p) => (
-          <Card key={p.id} style={{ padding: 0 }}>
+          <Card key={paymentLineKey(p)} style={{ padding: 0 }}>
             <button onClick={() => salesById[p.sale_id] && onOpen(p.sale_id)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, width: '100%', textAlign: 'left', background: 'none', border: 'none', padding: 12, cursor: 'pointer' }}>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 13, color: navy }}>{kindLabel(p)} · {p.method === 'Unspecified' ? 'Not recorded' : p.method}</div>
+                <div style={{ fontWeight: 700, fontSize: 13, color: navy }}>{kindLabel(p)} · {methodName(p.method)}{lineNote(p)}</div>
                 <div style={{ fontSize: 11.5, color: gray500, marginTop: 2 }}>{salesById[p.sale_id]?.txn_no || 'Sale'} · {shortTime(parseDbTime(p.received_at))} · {p.staff_name || 'Not recorded'}</div>
               </div>
               {amount(p)}
@@ -564,12 +583,12 @@ function PaymentsList({ rows, salesById, isMobile, onOpen }) {
           {rows.map((p) => {
             const s = salesById[p.sale_id]
             return (
-              <tr key={p.id}>
+              <tr key={paymentLineKey(p)}>
                 <td style={{ ...td, whiteSpace: 'nowrap', color: gray600 }}>{shortTime(parseDbTime(p.received_at))}</td>
                 <td style={td}>{s ? <button onClick={() => onOpen(p.sale_id)} style={linkBtn}>{s.txn_no}</button> : <span style={{ color: gray400 }}>Not available</span>}</td>
                 <td style={td}>{s?.client_name || 'Walk-in'}</td>
                 <td style={td}>{kindLabel(p)}{p.kind === 'refund' && p.note ? <div style={{ fontSize: 11.5, color: gray500 }}>{p.note}</div> : null}</td>
-                <td style={td}>{p.method === 'Unspecified' ? 'Not recorded' : p.method}</td>
+                <td style={td}>{methodName(p.method)}{lineNote(p) ? <div style={{ fontSize: 11.5, color: gray500 }}>{lineNote(p).replace(/^ · /, '')}</div> : null}</td>
                 <td style={td}>{p.staff_name || 'Not recorded'}</td>
                 <td style={num}>{amount(p)}</td>
               </tr>

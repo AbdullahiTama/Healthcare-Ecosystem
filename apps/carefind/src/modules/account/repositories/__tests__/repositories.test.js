@@ -123,6 +123,10 @@ describe('profileRepository', () => {
     businesses: [
       { id: 'b1', name: 'My Clinic', owner_id: 'u1', business_type: 'clinic', cover_url: null, visible_on_carefind: true },
     ],
+    // The public listing (CODE_AUDIT A154): names of other businesses are read from it.
+    carefind_businesses: [
+      { id: 'b1', name: 'My Clinic', business_type: 'clinic', visible_on_carefind: true },
+    ],
     notifications: [
       { id: 'n1', recipient_id: 'u1', read: false },
     ],
@@ -194,10 +198,20 @@ describe('profileRepository', () => {
     expect(v.status).toBe('pending')
   })
 
-  it('getMyBusinesses returns businesses', async () => {
-    const b = await repo.getMyBusinesses('u1')
-    expect(b).toHaveLength(1)
-    expect(b[0].name).toBe('My Clinic')
+  // CODE_AUDIT A155: the list comes from my_carefind_businesses, which knows the caller from the session; there is no
+  // argument a page could use to ask for someone else's businesses.
+  it('getMyBusinesses reads my_carefind_businesses, with no caller-supplied identity', async () => {
+    const rpc = vi.fn(async () => ({ data: [{ id: 'b1', name: 'My Clinic', relation: 'owner' }], error: null }))
+    const from = vi.fn()
+    const b = await createProfileRepository({ client: { rpc, from } }).getMyBusinesses()
+    expect(rpc).toHaveBeenCalledWith('my_carefind_businesses')
+    expect(from).not.toHaveBeenCalled()
+    expect(b).toEqual([{ id: 'b1', name: 'My Clinic', relation: 'owner' }])
+  })
+
+  it('getMyBusinesses throws a failure instead of reporting no businesses', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: { message: 'network down' } }))
+    await expect(createProfileRepository({ client: { rpc } }).getMyBusinesses()).rejects.toMatchObject({ message: 'network down' })
   })
 
   it('getBusinessesByIds returns matching businesses', async () => {

@@ -11,16 +11,17 @@ import { blankItem, isBlankItem } from './lineItems'
 import { usePersistentDraft } from '../../hooks/usePersistentDraft'
 import { useAuth } from '../../providers/AuthProvider'
 import { upsertProducts } from '../inventory/productListState'
-import { PurchasePaymentModal, purchaseStatus } from './SupplierPayments'
+import { PurchasePaymentModal, purchaseStatus, PURCHASE_PAYMENT_FILTERS } from './SupplierPayments'
 import SupplierAccounts from './SupplierAccounts'
 import PurchaseDetailModal from './PurchaseDetail'
 import EditPurchaseModal from './EditPurchase'
 import PurchaseHistory from './PurchaseHistory'
 import PurchaseForm, { formLineProblems } from './PurchaseForm'
 import { useProductCategories } from '../inventory/hooks/useProductCategories'
-import { useSupplierDirectory, useProductInsights } from './hooks'
+import { useSupplierDirectory, useProductInsights, invalidateAfterPurchaseStock } from './hooks'
+import { PendingInventorySync, InventorySyncLines, RecordedPurchaseSummary } from './components/InventorySync'
 import { useSuppliers, keys as queryKeys } from '../../hooks/queries'
-import { recordPurchase, resolveExistingProduct, NEW_PRODUCT_MARKUP_PCT } from './recordPurchase'
+import { recordPurchase, resolveExistingProduct, newPurchaseRequestKey, purchaseResultNotes } from './recordPurchase'
 import { usePlanGate } from '../../hooks/usePlanGate'
 import { restrictedMessage } from '../../lib/planStatus'
 import { isMissingObject } from '../../lib/dbErrors'
@@ -60,8 +61,12 @@ function describePurchaseRestore(r) {
 
 const blankForm = () => ({ supplier: '', supplierPhone: '', supplyDate: todayDate(), dueDate: '', amountPaid: '', notes: '', items: [blankItem()] })
 // The draft holds the form AND whether it was open, so a tab the browser
-// discarded in the background reopens exactly where the user left it.
-const blankDraft = () => ({ open: false, form: blankForm() })
+// discarded in the background reopens exactly where the user left it. `requestKey` identifies this purchase to the
+// database until it is saved: Save pressed again after a lost answer returns the purchase already recorded instead of
+// recording it twice (record_purchase). `recordedAs` is set only by the previous recording path (a database without
+// record_purchase) when the purchase was saved but some stock did not reach Inventory: the draft is then kept, locked
+// to that purchase, so it can be retried and never recorded a second time.
+const blankDraft = () => ({ open: false, form: blankForm(), requestKey: newPurchaseRequestKey(), recordedAs: null })
 const formHasContent = (form) => !!(String(form.supplier || '').trim() || form.amountPaid || form.dueDate || String(form.notes || '').trim() || form.items.some(i => !isBlankItem(i)))
 
 // `products`/`setProducts`/`catalog` are the dashboard's shared catalog
@@ -108,6 +113,10 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   const [search, setSearch] = useState('')
   const [period, setPeriod] = useState(ALL_TIME)
   const [supplierFilter, setSupplierFilter] = useState('')
+  // Paid / Partially paid / Unpaid ('' = every purchase), applied by the database (carehub_20270412).
+  const [paymentFilter, setPaymentFilter] = useState('')
+  // Set when the database predates the payment filter: the select is turned off and says why.
+  const [paymentFilterUnavailable, setPaymentFilterUnavailable] = useState(false)
   // Set when the database predates the date / supplier filters and the list
   // was loaded without them (carehub_20261229 not applied yet).
   const [filtersUnavailable, setFiltersUnavailable] = useState(false)
@@ -116,6 +125,8 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   // filtered totals (carehub_20270131 not applied), so they are all purchases and say so.
   const [totalsScope, setTotalsScope] = useState('list')
   const [saving, setSaving] = useState(false)
+  // What the last purchase recorded added to Inventory, shown above the list until closed.
+  const [lastRecorded, setLastRecorded] = useState(null)
   const [showErrors, setShowErrors] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const formRef = useRef(null)
@@ -147,6 +158,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   })
   const form = draft.form
   const showAdd = draft.open
+  const recordedAs = draft.recordedAs || null
   const hasDraft = formHasContent(form)
   // Earlier purchases of each product, fetched once while the form is open.
   const insights = useProductInsights(brand?.id, showAdd)
@@ -160,13 +172,14 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
 
   const { from: periodFrom, to: periodTo, label: periodLabel } = periodBounds(period)
   // What the figures above the list cover, in words; the same selection as the list and History & analytics.
+  const paymentLabel = paymentFilterUnavailable ? '' : (PURCHASE_PAYMENT_FILTERS.find(([k]) => k === paymentFilter) || [])[1] || ''
   const totalsLabel = totalsScope === 'all'
     ? 'All purchases'
-    : [periodLabel, supplierFilter ? (directory.suppliers.find(s => s.key === supplierFilter)?.name || supplierFilter) : '', search ? '"' + search + '"' : ''].filter(Boolean).join(' · ')
+    : [periodLabel, supplierFilter ? (directory.suppliers.find(s => s.key === supplierFilter)?.name || supplierFilter) : '', paymentLabel, search ? '"' + search + '"' : ''].filter(Boolean).join(' · ')
   // A new search, period or supplier starts again from the first page with the full loading state; a new page or
   // rows per page keeps the rows on screen until the next ones arrive. Marks are for the rows shown, so they are
   // cleared with the page (a purchase marked on another page is never edited or deleted unseen).
-  const filterKey = [brand?.id, periodFrom, periodTo, supplierFilter, search].join('|')
+  const filterKey = [brand?.id, periodFrom, periodTo, supplierFilter, paymentFilter, search].join('|')
   const lastFilterKey = useRef(null)
   const freshList = useRef(false)
   useEffect(() => {
@@ -198,15 +211,34 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   }
 
   const filtersUnavailableRef = useRef(false)
-  const pageFilters = () => (filtersUnavailableRef.current ? { search } : { search, from: periodFrom, to: periodTo, supplierKey: supplierFilter })
+  const paymentUnavailableRef = useRef(false)
+  const pageFilters = () => {
+    const payment = paymentFilter && !paymentUnavailableRef.current ? { paymentStatus: paymentFilter } : {}
+    return filtersUnavailableRef.current ? { search, ...payment } : { search, from: periodFrom, to: periodTo, supplierKey: supplierFilter, ...payment }
+  }
+
+  // A database without the payment filter (carehub_20270412 not applied) answers "function not found" when a status
+  // is sent. The status is then dropped (never the date and supplier filters) and the select says why, rather than
+  // listing every purchase under a "Paid" heading.
+  // `sent` are the filters the failed call carried (the list and the totals are asked together, so both can fail).
+  function paymentFilterMissing(e, sent) {
+    if (!isMissingObject(e) || !sent?.paymentStatus) return false
+    if (!paymentUnavailableRef.current) console.warn('[purchases] payment status filter not deployed yet; listing without it')
+    paymentUnavailableRef.current = true
+    setPaymentFilterUnavailable(true)
+    setPaymentFilter('')
+    return true
+  }
 
   // The list for the period and supplier chosen. A database without the
   // filters (migration not applied yet) answers "function not found": the list
   // is then loaded unfiltered and the filters say why they do nothing.
   async function fetchPage({ offset, limit }) {
+    const sent = pageFilters()
     try {
-      return await purchaseRepository.getPage(brand.id, { ...pageFilters(), offset, limit })
+      return await purchaseRepository.getPage(brand.id, { ...sent, offset, limit })
     } catch (e) {
+      if (paymentFilterMissing(e, sent)) return fetchPage({ offset, limit })
       if (!isMissingObject(e) || filtersUnavailableRef.current) throw e
       console.warn('[purchases] date and supplier filters not deployed yet; listing without them')
       filtersUnavailableRef.current = true
@@ -220,12 +252,13 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   // shown instead, labelled as such, rather than figures that silently disagree with the list.
   async function fetchTotals() {
     const f = pageFilters()
-    const filtered = !!(f.search || f.from || f.to || f.supplierKey)
+    const filtered = !!(f.search || f.from || f.to || f.supplierKey || f.paymentStatus)
     try {
       const rows = await purchaseRepository.getTotals(brand.id, f)
       setTotalsScope('list')
       return rows
     } catch (e) {
+      if (paymentFilterMissing(e, f)) return fetchTotals()
       if (!filtered || !isMissingObject(e)) throw e
       console.warn('[purchases] filtered totals not deployed yet; showing all purchases')
       setTotalsScope('all')
@@ -320,7 +353,14 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   function onImportDone(r) {
     const changed = r.recorded.flatMap(x => x.result?.changedRows || [])
     if (changed.length && setProducts) setProducts(prev => upsertProducts(prev, changed))
-    if (r.recorded.length) { load(); refreshRelated() }
+    if (r.recorded.length) { load(); invalidateAfterPurchaseStock(queryClient) }
+  }
+  // A retry or dismissal of stock that did not reach Inventory: the products as stored now go into the shared
+  // catalogue, and the list reloads.
+  function onInventorySynced(r) {
+    const rows = Array.isArray(r?.products) ? r.products : []
+    if (rows.length && setProducts) setProducts(prev => upsertProducts(prev, rows))
+    load()
   }
   async function exportList(format) {
     if (!plan.allow('exporting')) return false
@@ -341,7 +381,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
             exportType: 'purchases.' + format,
             rowCount,
             // The search term itself is not stored, only that one was applied.
-            filters: { from: periodFrom || null, to: periodTo || null, supplier: supplierFilter || null, search_applied: !!search.trim(), purchases: purchasesToExport.length },
+            filters: { from: periodFrom || null, to: periodTo || null, supplier: supplierFilter || null, payment_status: (!paymentUnavailableRef.current && paymentFilter) || null, search_applied: !!search.trim(), purchases: purchasesToExport.length },
           })
           return audit.status !== 'refused'
         },
@@ -362,6 +402,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   const exportScope = (() => {
     const parts = []
     if (supplierFilter) parts.push('from ' + (directory.suppliers.find(x => x.key === supplierFilter)?.name || 'this supplier'))
+    if (paymentLabel) parts.push('that are ' + paymentLabel.toLowerCase())
     if (period.mode !== 'all' && !filtersUnavailable) parts.push('for ' + periodLabel.toLowerCase())
     if (search.trim()) parts.push('matching "' + search.trim() + '"')
     return parts.length ? 'the purchases ' + parts.join(' ') : 'all your purchases'
@@ -406,29 +447,36 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       }
     }
     setSaving(true)
+    // The same reference for every attempt at this purchase, kept with the draft (on this device) until it is saved.
+    const requestKey = draft.requestKey || newPurchaseRequestKey()
+    if (!draft.requestKey) setDraft(d => ({ ...d, requestKey }))
+    const supplier = String(form.supplier || '').trim()
     try {
-      const r = await recordPurchase({ businessId: brand.id, form, inventory, canReprice })
-      // One update to the shared catalog with the rows the database returned.
+      const r = await recordPurchase({ businessId: brand.id, form, inventory, canReprice, requestKey })
+      // One update to the shared catalogue with the rows the database returned, then everything that shows stock,
+      // purchases, debts or reports refreshes.
       if (r.changedRows.length > 0 && setProducts) setProducts(prev => upsertProducts(prev, r.changedRows))
-      const parts = ['Purchase recorded!']
-      if (r.created > 0 || r.updated > 0) {
-        parts.push(r.created + ' new product(s) added to Inventory, ' + r.updated + ' updated')
-        if (r.newProductsAutoPriced) parts.push('new items priced at a ' + NEW_PRODUCT_MARKUP_PCT + '% markup on cost: adjust in Inventory anytime')
-      }
-      if (r.syncFailed.length > 0) parts.push('Not added to Inventory: ' + r.syncFailed.join(', ') + '. Add their stock from Inventory')
-      if (r.costFailed?.length > 0) parts.push('Stock added, but the new cost was not saved for: ' + r.costFailed.join(', ') + '. Correct it with Edit purchase')
-      if (r.balance > 0) parts.push(r.debtFailed ? 'The ' + fmt(r.balance) + ' balance could not be added to Debts: add it there' : 'Debt of ' + fmt(r.balance) + ' added to Debts automatically')
-      if (r.phone === 'kept') parts.push("A different phone is already on file for this supplier, so it was kept: change it in Supplier summary")
-      if (r.phone === 'failed' || r.phone === 'unavailable') parts.push("The supplier's phone could not be saved: add it in Supplier summary")
+      invalidateAfterPurchaseStock(queryClient)
       if (r.phone === 'saved' || r.phone === 'kept') queryClient.invalidateQueries({ queryKey: queryKeys.suppliers(brand.id) })
-      const warn = r.syncFailed.length > 0 || r.costFailed?.length > 0 || r.debtFailed || r.phone === 'failed' || r.phone === 'unavailable'
-      showToast(parts.join(' · '), { type: warn ? 'warning' : 'success', duration: warn ? 10000 : 5000 })
-      setShowErrors(false)
-      clearDraft()
+      const notes = purchaseResultNotes(r)
+      if (!r.complete) {
+        // Only the previous path (a database without record_purchase) saves a purchase whose stock did not all
+        // arrive. Nothing is cleared: the draft is locked to that purchase, with Retry, so it is never recorded twice.
+        setDraft(d => ({ ...d, recordedAs: { purchaseId: r.purchaseId, supplier, failed: r.failedLines || [] } }))
+        showToast('Purchase saved, but stock for ' + (r.failedLines || []).map(f => f.name).join(', ') + ' did not reach Inventory. Do not record it again: use Retry inventory sync on the form.', { type: 'warning', duration: 12000 })
+      } else {
+        setLastRecorded({ ...r, supplier, notes })
+        const warn = r.debtFailed || r.costFailed?.length > 0 || r.pricesSkipped?.length > 0 || r.phone === 'failed' || r.phone === 'unavailable'
+        showToast((r.replayed ? 'This purchase was already recorded. ' : 'Purchase recorded: ') + r.received.length + ' line' + (r.received.length === 1 ? '' : 's') + ' added to Inventory.' + (notes.length ? ' ' + notes.join(' ') : ''),
+          { type: warn ? 'warning' : 'success', duration: warn ? 10000 : 6000 })
+        setShowErrors(false)
+        clearDraft()
+      }
       load()
     } catch (e) {
+      // Nothing was recorded (the database saves all of it or none of it): the entries stay, with the same reference.
       console.error('[purchases] save failed:', e)
-      showToast('Could not save purchase. Your entries are kept: please try again.', { type: 'error' })
+      showToast((e?.message || 'Could not save the purchase. Please try again.') + ' Your entries are kept.', { type: 'error', duration: 10000 })
     }
     setSaving(false)
   }
@@ -444,6 +492,9 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
           ...(canExport ? [{ label: 'Export', icon: <Download size={14} aria-hidden='true' />, onClick: () => setShowExport(true), title: 'Export purchases to Excel or CSV' }] : []),
           ...(canDeletePurchases ? [{ label: 'Recently deleted', icon: <RotateCcw size={14} aria-hidden='true' />, onClick: () => setShowDeleted(true) }] : []),
         ]} />
+
+      <RecordedPurchaseSummary result={lastRecorded} onView={lastRecorded?.purchaseId ? () => setViewing({ id: lastRecorded.purchaseId }) : undefined} onClose={() => setLastRecorded(null)} />
+      <PendingInventorySync brandId={brand?.id} onChanged={onInventorySynced} showToast={showToast} onOpenPurchase={(id) => setViewing({ id })} />
 
       {hasDraft && !showAdd && (
         <div role='status' style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', padding: '12px 16px', marginBottom: '16px', borderRadius: theme.radius.md, background: warningBg, border: `1px solid ${warning}` }}>
@@ -499,6 +550,15 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
               {directory.suppliers.map(s => <option key={s.key} value={s.key}>{s.name}</option>)}
             </select>
           </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700, color: gray600 }}>
+            Payment status
+            <select value={paymentFilter} onChange={e => setPaymentFilter(e.target.value)} disabled={paymentFilterUnavailable}
+              aria-describedby={paymentFilterUnavailable ? 'purchase-payment-filter-note' : undefined}
+              style={{ padding: '9px 12px', minHeight: 40, borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: '13px', fontWeight: 400, outline: 'none', background: 'white', color: navy }}>
+              <option value=''>All payment statuses</option>
+              {PURCHASE_PAYMENT_FILTERS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </label>
         </div>
         <div style={{ flex: '2 1 320px', minWidth: 0 }}>
           <PeriodFilter value={period} onChange={setPeriod} label='Supply date' />
@@ -507,11 +567,14 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       {filtersUnavailable && (
         <div role='status' style={{ fontSize: 12, color: gray500, marginBottom: 12 }}>Filtering by date and supplier becomes available once the latest database update is applied. All purchases are listed.</div>
       )}
+      {paymentFilterUnavailable && (
+        <div id='purchase-payment-filter-note' role='status' style={{ fontSize: 12, color: gray500, marginBottom: 12 }}>Filtering by payment status becomes available once the latest database update is applied. Purchases of every payment status are listed.</div>
+      )}
 
       {loading ? <Loading /> : loadError ? <ErrorState message={loadError} onRetry={load} /> : purchases.length === 0 ? (
-        (search || supplierFilter || period.mode !== 'all') && !filtersUnavailable
-          ? <Empty icon={<Search size={40} />} cause='filtered' title='No purchases match' description={'Nothing for ' + periodLabel.toLowerCase().replace(/^all time$/, 'any date') + (supplierFilter ? ' from this supplier' : '') + (search ? ' matching "' + search + '"' : '') + '.'}
-              action='Clear filters' onAction={() => { setSearch(''); setSupplierFilter(''); setPeriod(ALL_TIME) }} />
+        ((search || supplierFilter || period.mode !== 'all') && !filtersUnavailable) || !!paymentLabel
+          ? <Empty icon={<Search size={40} />} cause='filtered' title='No purchases match' description={'Nothing for ' + periodLabel.toLowerCase().replace(/^all time$/, 'any date') + (supplierFilter ? ' from this supplier' : '') + (paymentLabel ? ' that is ' + paymentLabel.toLowerCase() : '') + (search ? ' matching "' + search + '"' : '') + '.'}
+              action='Clear filters' onAction={() => { setSearch(''); setSupplierFilter(''); setPaymentFilter(''); setPeriod(ALL_TIME) }} />
           : <Empty icon={<Truck size={40} />} message='No purchases recorded' action={hasDraft ? 'Resume draft' : '+ Record Purchase'} onAction={openForm} />
       ) : (
         <>
@@ -594,7 +657,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       {showImport && (
         <PurchaseImportModal show onClose={() => setShowImport(false)} inventory={inventory} catalogReady={!catalogLoading}
           restricted={!!plan.restricted} canReprice={canReprice} canAddProducts={canAddProducts} loadExistingKeys={loadExistingKeys}
-          record={(f, known) => recordPurchase({ businessId: brand.id, form: f, inventory: known, canReprice })}
+          record={(f, known, requestKey) => recordPurchase({ businessId: brand.id, form: f, inventory: known, canReprice, requestKey })}
           mergeProducts={upsertProducts} onDone={onImportDone} />
       )}
       {showExport && <PurchaseExportModal show onClose={() => setShowExport(false)} scope={exportScope} onExport={exportList} />}
@@ -617,7 +680,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       )}
 
       {viewing && !paying && !editing && <PurchaseDetailModal brand={brand} purchase={viewing} onClose={() => setViewing(null)} onPay={(p) => { setViewing(null); setPaying(p) }}
-        onEdit={canEditPurchases ? (p) => { setViewing(null); setEditing(p) } : undefined} />}
+        onEdit={canEditPurchases ? (p) => { setViewing(null); setEditing(p) } : undefined} onInventorySynced={onInventorySynced} showToast={showToast} />}
       {editing && <EditPurchaseModal brand={brand} purchase={editing} inventory={inventory} inventoryStatus={inventoryStatus} catalog={catalog} setProducts={setProducts}
         staffName={staffName} showToast={showToast} onClose={() => setEditing(null)} onSaved={load} canReprice={canReprice} />}
       {paying && <PurchasePaymentModal brand={brand} purchase={paying} staffName={staffName} showToast={showToast} onPaid={load} onClose={() => setPaying(null)} />}
@@ -625,13 +688,34 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       {/* A tap outside the sheet or Escape must never cost a long entry, so the
           backdrop does not close it; Close keeps the draft, Discard is explicit. */}
       <Modal show={showAdd} onClose={closeForm} title='Record Purchase' wide preventBackdropClose
-        footer={<>
+        footer={recordedAs ? <>
+          <GhostBtn onClick={closeForm} style={{ flex: 1, padding: '12px' }}>Close</GhostBtn>
+          <TealBtn onClick={() => { clearDraft(); setShowErrors(false) }} style={{ flex: 2, padding: '12px' }}>Start a new purchase</TealBtn>
+        </> : <>
           <GhostBtn onClick={closeForm} style={{ flex: 1, padding: '12px' }}>Close</GhostBtn>
           <TealBtn onClick={save} disabled={saving || catalogLoading} aria-busy={saving} title={catalogLoading ? 'Available once your products have loaded' : undefined}
             style={{ flex: 2, padding: '12px', opacity: saving ? 0.7 : 1, cursor: saving ? 'wait' : 'pointer' }}>
             {saving ? 'Saving...' : catalogLoading ? 'Loading products…' : 'Save Purchase' + (draftLines > 0 ? ' (' + draftLines + ')' : '')}
           </TealBtn>
         </>}>
+        {recordedAs ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div role='alert' style={{ padding: '12px 14px', borderRadius: theme.radius.md, background: warningBg, border: `1px solid ${warning}`, fontSize: 13, color: navy, lineHeight: 1.5 }}>
+              <strong>Saved as a purchase from {recordedAs.supplier || 'this supplier'}, but some stock did not reach Inventory.</strong> Do not record this purchase again.
+              Retry adds only the lines below (lines already in stock are never added twice).
+            </div>
+            <InventorySyncLines purchaseId={recordedAs.purchaseId}
+              lines={(recordedAs.failed || []).map(f => ({ line_id: f.lineId, name: f.name, qty: f.qty, reason: f.reason }))}
+              showToast={showToast}
+              onChanged={(r) => {
+                onInventorySynced(r)
+                if (r?.complete || (Array.isArray(r?.dismissed) && r.dismissed.length)) {
+                  setLastRecorded({ purchaseId: recordedAs.purchaseId, supplier: recordedAs.supplier, received: (r.received || []).map(x => ({ lineId: x.line_id, name: x.name, qty: x.qty, batch: x.batch, expiry: x.expiry })), notes: [] })
+                  clearDraft()
+                }
+              }} />
+          </div>
+        ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', fontSize: '11.5px', color: gray500 }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
@@ -651,6 +735,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
             supplierPhones={supplierPhones}
             categories={productCategories.categories} onCreateCategory={productCategories.create} />
         </div>
+        )}
       </Modal>
 
       <ConfirmDialog show={confirmDiscard} onClose={() => setConfirmDiscard(false)} onConfirm={discardDraft}

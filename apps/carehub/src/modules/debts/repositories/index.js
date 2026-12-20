@@ -35,6 +35,22 @@ export function createDebtRepository(request = sbFetch) {
       return pagedQuery(request, `debts?business_id=in.(${ids.join(',')})&order=created_at.desc,id.asc&select=*`)
     },
 
+    // When each debt was paid (get_debt_payment_dates, carehub_20270412): a Map of debt id → { lastPaidOn, firstPaidOn,
+    // count } for the debts with at least one payment, read from the ledger each debt belongs to (hand-recorded,
+    // purchase or credit sale). The database decides what is visible (RLS). Returns null when the database does not
+    // have the function yet, so the page can fall back to the date recorded and say so.
+    async getPaymentDates(businessIds) {
+      const ids = [...new Set((businessIds || []).filter((id) => /^[0-9a-f-]{36}$/i.test(String(id))))]
+      if (ids.length === 0) return new Map()
+      try {
+        const rows = await request('rpc/get_debt_payment_dates', { method: 'POST', body: JSON.stringify({ p_business_ids: ids }) })
+        return new Map((rows || []).map((r) => [String(r.debt_id), { lastPaidOn: r.last_paid_on || null, firstPaidOn: r.first_paid_on || null, count: Number(r.payment_count) || 0 }]))
+      } catch (e) {
+        if (isMissingObject(e)) return null
+        throw e
+      }
+    },
+
     // Debts still open (not paid, something left to pay), for the Owner's
     // follow-ups: only what needs chasing, not the whole history.
     async getOpen(businessId) {

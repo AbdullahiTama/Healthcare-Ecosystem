@@ -47,7 +47,8 @@ function Profile() {
 
   // ── React Query data ──────────────────────────────────────────────────────
   const { data: profile, isLoading: profileLoading } = useProfile(user?.id)
-  const { data: ownedBusinesses = [] } = useOwnedBusinesses(user?.id)
+  const ownedQuery = useOwnedBusinesses(user?.id)
+  const ownedBusinesses = ownedQuery.data || []
   const { data: approvedClaims = [] } = useApprovedClaims(user?.id)
   const { data: postCount = 0 } = usePostCount(user?.id)
   const { data: followerCount = 0 } = useFollowerCount(user?.id)
@@ -816,7 +817,20 @@ function Profile() {
             <Link to="/business-dashboard" style={{ fontSize: 12, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none' }}>Manage →</Link>
           </div>
 
-          {!hasAnyIdentity && (
+          {ownedQuery.isError && (
+            <div role="alert" style={{ border: `1px solid ${theme.border}`, borderRadius: 14, padding: 12, marginBottom: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <p style={{ margin: 0, fontSize: 12.5, color: theme.textMid }}>We couldn’t load your businesses.</p>
+              <button type="button" onClick={() => ownedQuery.refetch()} style={{ minHeight: 36, background: 'none', border: `1px solid ${theme.tealDeep}`, color: theme.tealDeep, borderRadius: 16, padding: '6px 12px', fontSize: 12, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
+                Try again
+              </button>
+            </div>
+          )}
+
+          {ownedQuery.isLoading && !hasAnyIdentity && (
+            <p role="status" style={{ margin: '0 0 8px 0', fontSize: 12.5, color: theme.textLight }}>Loading your businesses…</p>
+          )}
+
+          {!hasAnyIdentity && !ownedQuery.isLoading && !ownedQuery.isError && (
             <div style={{ border: `1px dashed ${theme.border}`, borderRadius: 14, padding: 16, textAlign: 'center' }}>
               <p style={{ margin: '0 0 8px 0', fontSize: 13, color: theme.textLight }}>You don't manage any businesses or positions yet.</p>
               <Link to="/claim-business" style={{ fontSize: 12.5, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none', display: 'block', marginBottom: 6 }}>Claim a business →</Link>
@@ -851,7 +865,10 @@ function Profile() {
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{ margin: 0, fontSize: 13.5, fontWeight: 800, color: theme.navy, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.name}</p>
-                  <p style={{ margin: 0, fontSize: 11, color: theme.textLight, textTransform: 'capitalize' }}>{b.business_type}</p>
+                  <p style={{ margin: 0, fontSize: 11, color: theme.textLight }}>
+                    <span style={{ textTransform: 'capitalize' }}>{b.business_type}</span>
+                    {b.visible_on_carefind === false && <> · Hidden from CareFind</>}
+                  </p>
                 </div>
                 {isActive ? (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, color: theme.tealDeep }}><Check size={13} strokeWidth={3} aria-hidden="true" /> Active</span>

@@ -212,7 +212,7 @@ export function usePostEngagement({
     const [shareRows, saveRows, bizRows, followRows, mySavedRows, mySubRows] = await Promise.all([
       supabase.from('post_shares').select('post_id').in('post_id', postIds),
       supabase.from('saved_posts').select('post_id').in('post_id', postIds),
-      supabase.from('businesses')
+      supabase.from('carefind_businesses')
         .select('id, business_type, status, city, state, location_label')
         .in('id', postedAsIds),
       followRepository.getFollowsForUsers(userIds),

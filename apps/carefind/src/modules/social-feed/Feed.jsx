@@ -14,7 +14,7 @@ import { createViewRecorder } from './engagement'
 import { usePostEngagement } from './usePostEngagement.js'
 import { REPORT_REASONS } from './postSelectors.js'
 import { POSTS_DIRTY_EVENT } from './postSync.js'
-import { CREATE_PARAM, logCreateSelectorRendered } from './createSelector.js'
+import { CREATE_PARAM, logCreateSelectorRendered, logCreateTap } from './createSelector.js'
 import { dropUrlParam } from '../../utils/urlParams.js'
 import { resolveExperiment, applyExperimentConfig, logExperimentEvent } from './distributionExperiments'
 import {
@@ -2092,7 +2092,27 @@ style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
 
       {showGoLive && <UserGoLive onClose={() => setShowGoLive(false)} />}
       <SupportPrompt creatorName="CareFind creators" />
-      {isMobile && <BottomNav autoHide={feedTab === 'video' && !isSearching} onCompose={() => setCreateOpen(true)} />}
+      {/* Create lives in Community: the bottom bar holds the five destinations (programme doc §7), so on phones the
+          feed carries its own Create button, above the bar. It opens the selector in place, as the bar's button did. */}
+      {isMobile && !(feedTab === 'video' && !isSearching) && (
+        <button
+          type="button"
+          aria-label="Create post"
+          onClick={() => {
+            logCreateTap({ source: 'feed-fab', route: 'in-place', path: location.pathname })
+            setCreateOpen(true)
+          }}
+          style={{
+            position: 'fixed', right: 'max(16px, calc(50vw - 224px))', bottom: 'calc(84px + env(safe-area-inset-bottom))',
+            zIndex: 101, display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 48, padding: '0 18px',
+            borderRadius: 24, border: 'none', background: theme.tealDeep, color: '#fff', fontFamily: 'inherit',
+            fontWeight: 800, fontSize: 14, boxShadow: '0 6px 18px rgba(0,0,0,0.18)', cursor: 'pointer',
+          }}
+        >
+          <Plus size={18} strokeWidth={2.6} aria-hidden="true" /> Create
+        </button>
+      )}
+      {isMobile && <BottomNav autoHide={feedTab === 'video' && !isSearching} />}
       {giftingPost && (
         <GiftPanel
           postId={giftingPost.postId}

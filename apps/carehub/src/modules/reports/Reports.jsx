@@ -22,6 +22,7 @@ import { addDays, datesBetween } from '../../lib/datePeriods'
 import { createSearchIndex } from '../pos/transactionSearch'
 import { isCompletedSale, saleNet, saleRefunded, paymentStatus } from '../pos/salesReport'
 import SaleDetailModal from '../pos/SaleDetailModal'
+import { useAddCustomer } from '../pos/useAddCustomer'
 import { useInvalidateSalesReport } from '../pos/useSalesReportData'
 import { useProductCatalog } from '../inventory/hooks/useProductCatalog'
 import { saleCorrections } from '../../lib/permissions'
@@ -72,10 +73,14 @@ export default function Reports({ brand, role, perms, embedded = false }) {
   // Refunding, editing and deleting a completed sale: the Owner, or a role given "Process refunds", "Edit sales" or
   // "Delete sales" (each on its own). This only decides what is offered; the database enforces it (can_correct_sales).
   const corrections = saleCorrections(perms, { isOwner: role === 'Owner' })
+  // "Edit prices" decides whether a sale edit may change a line's price (edit_sale enforces the same rule).
+  const canEditPrice = role === 'Owner' || !!perms?.canEditPrice
   // Profit rests on cost prices: the Owner and roles allowed to see them (the database answers no one else).
   const canSeeProfit = role === 'Owner' || !!perms?.canViewCostPrice
   const { data: settings } = useSettings(brand?.id)
   const clientsQuery = useClients(brand?.id)
+  // Edit sale can link the sale to a customer who is not on the list yet (the same add-customer as the POS till).
+  const addCustomer = useAddCustomer(brand?.id, 'sales-edit')
   const catalog = useProductCatalog(corrections.edit ? brand?.id : undefined)
   const invalidate = useInvalidateSalesReport()
   // Only the selected period is read from the server (sales and purchases are
@@ -440,7 +445,8 @@ export default function Reports({ brand, role, perms, embedded = false }) {
 
       <SaleDetailModal show={!!openSale} sale={openSale} onClose={() => setOpenSaleId(null)} brand={brand} settings={settings}
         corrections={corrections} ledgerAvailable products={catalog.products} clients={clientsQuery.data || []} showToast={showToast} onChanged={invalidate}
-        onStockChanged={() => catalog.reload?.()} />
+        clientsLoading={!!clientsQuery.isLoading} clientsError={!!clientsQuery.isError} onRetryClients={() => clientsQuery.refetch?.()} onCreateClient={addCustomer}
+        canEditPrice={canEditPrice} onStockChanged={() => catalog.reload?.()} />
       <Toast msg={msg} type={toastType} />
     </div>
   )

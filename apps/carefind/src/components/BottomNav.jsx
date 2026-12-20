@@ -1,19 +1,17 @@
 import { useState, useEffect, useRef } from 'react'
-import { Link, useLocation, useSearchParams, useNavigate } from 'react-router-dom'
-import { Home, Store, Newspaper, User, Plus, ShoppingCart } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
 import { theme } from '../styles/theme'
-import { CREATE_PATH, logCreateTap } from '../modules/social-feed/createSelector.js'
 import { useCart } from '../modules/shop/CartProvider'
+import { PRIMARY_DESTINATIONS, destinationFor } from './navigation/primaryDestinations.js'
 
 // One icon size / stroke for all five items, so no destination looks heavier
 // than its neighbours. Active items go a step bolder, same as each other.
 const ICON_SIZE = 20
 const strokeFor = (active) => (active ? 2.4 : 2)
 
-function BottomNav({ onCompose, autoHide = false }) {
+// Create is not a destination: it lives in Community (the feed's own Create button, and the desktop sidebar).
+function BottomNav({ autoHide = false }) {
   const location = useLocation()
-  const [searchParams] = useSearchParams()
-  const navigate = useNavigate()
   const { count } = useCart()
   const [visible, setVisible] = useState(true)
   const hideTimerRef = useRef(null)
@@ -47,25 +45,7 @@ function BottomNav({ onCompose, autoHide = false }) {
     }
   }, [autoHide])
 
-  const isFeed = location.pathname === '/feed'
-  const isProfile = location.pathname === '/profile'
-  const isSearch = location.pathname === '/search'
-  const isNews = location.pathname === '/news' || location.pathname.startsWith('/news/')
-
-  const isHomeActive = isFeed
-  const isMedMarketActive = isSearch
-  const isNewsActive = isNews
-  const isProfileActive = isProfile
-
-  function handleCompose() {
-    if (onCompose) {
-      logCreateTap({ source: 'bottom-nav', route: 'in-place', path: location.pathname })
-      onCompose()
-      return
-    }
-    logCreateTap({ source: 'bottom-nav', route: 'navigate', path: location.pathname })
-    navigate(CREATE_PATH)
-  }
+  const activeKey = destinationFor(location.pathname)?.key
 
   const itemStyle = (active) => ({
     display: 'flex',
@@ -129,84 +109,41 @@ function BottomNav({ onCompose, autoHide = false }) {
         pointerEvents: autoHide && !visible ? 'none' : 'auto',
       }}
     >
-      <Link to="/feed" style={itemStyle(isHomeActive)} aria-current={isHomeActive ? 'page' : undefined}>
-        <span style={iconCapsule(isHomeActive)}>
-          <Home size={ICON_SIZE} strokeWidth={strokeFor(isHomeActive)} aria-hidden="true" />
-        </span>
-        Home
-      </Link>
-      <Link
-        to="/search?tab=shop"
-        style={itemStyle(isMedMarketActive)}
-        aria-current={isMedMarketActive ? 'page' : undefined}
-      >
-        <span style={iconCapsule(isMedMarketActive)}>
-          <Store size={ICON_SIZE} strokeWidth={strokeFor(isMedMarketActive)} aria-hidden="true" />
-          {count > 0 && (
-            <span
-              style={{
-                position: 'absolute',
-                top: -2,
-                right: -4,
-                minWidth: 16,
-                height: 16,
-                borderRadius: 8,
-                background: theme.danger,
-                color: '#fff',
-                fontSize: 9,
-                fontWeight: 800,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '0 4px',
-                lineHeight: 1,
-              }}
-              aria-label={`${count} items in cart`}
-            >
-              {count > 99 ? '99+' : count}
+      {PRIMARY_DESTINATIONS.map(({ key, to, label, Icon }) => {
+        const active = key === activeKey
+        return (
+          <Link key={key} to={to} style={itemStyle(active)} aria-current={active ? 'page' : undefined}>
+            <span style={iconCapsule(active)}>
+              <Icon size={ICON_SIZE} strokeWidth={strokeFor(active)} aria-hidden="true" />
+              {key === 'discover' && count > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: -2,
+                    right: -4,
+                    minWidth: 16,
+                    height: 16,
+                    borderRadius: 8,
+                    background: theme.danger,
+                    color: '#fff',
+                    fontSize: 9,
+                    fontWeight: 800,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0 4px',
+                    lineHeight: 1,
+                  }}
+                  aria-label={`${count} items in cart`}
+                >
+                  {count > 99 ? '99+' : count}
+                </span>
+              )}
             </span>
-          )}
-        </span>
-        MedMarket
-      </Link>
-      <button
-        type="button"
-        onClick={handleCompose}
-        aria-label="Create post"
-        style={{
-          ...itemStyle(false),
-          background: 'none',
-          border: 'none',
-          cursor: 'pointer',
-        }}
-      >
-        <span
-          style={{
-            ...iconCapsule(false),
-            background: theme.tealDeep,
-            color: '#fff',
-          }}
-        >
-          <Plus size={ICON_SIZE} strokeWidth={strokeFor(true)} aria-hidden="true" color="#fff" />
-        </span>
-        Create
-      </button>
-      <Link
-        to="/news"
-        style={itemStyle(isNewsActive)}
-        aria-current={isNewsActive ? 'page' : undefined}
-      >
-        <span style={iconCapsule(isNewsActive)}>
-          <Newspaper size={ICON_SIZE} strokeWidth={strokeFor(isNewsActive)} aria-hidden="true" />
-        </span>
-        News
-      </Link>
-      <Link to="/profile" style={itemStyle(isProfileActive)} aria-current={isProfileActive ? 'page' : undefined}>
-        <span style={iconCapsule(isProfileActive)}>
-          <User size={ICON_SIZE} strokeWidth={strokeFor(isProfileActive)} aria-hidden="true" />
-        </span>
-        Profile
-      </Link>
+            {label}
+          </Link>
+        )
+      })}
     </nav>
   )
 }

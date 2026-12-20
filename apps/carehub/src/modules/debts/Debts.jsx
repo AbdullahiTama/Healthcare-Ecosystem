@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useKeyboardScanner, fieldSnapshot, restoreField } from '../../hooks/useKeyboardScanner'
 import { debtLedgerTotals } from './debtTotals'
-import { DEFAULT_DEBT_FILTERS, PAYMENT_STATUSES, DEBT_SOURCES, AMOUNT_BASES, filterDebts, debtPaymentStatus, activeDebtFilterCount, describeDebtFilters } from './debtFilters'
+import { DEFAULT_DEBT_FILTERS, PAYMENT_STATUSES, DEBT_SOURCES, AMOUNT_BASES, DATE_BASES, debtFilterDate, filterDebts, debtPaymentStatus, activeDebtFilterCount, describeDebtFilters } from './debtFilters'
 import { Landmark, Truck, ShoppingCart, Pencil, Search, UserCheck, MapPin, Trash2, RotateCcw, Upload, Download, AlertTriangle, Link2 } from 'lucide-react'
 import { debtRepository } from './repositories'
 // Owners read every location's debts (the database allows it: current_business_ids()); the list of locations comes
@@ -92,6 +92,11 @@ export default function Debts({ brand, role, perms, staffName }) {
   const defaultLocation = multiLocation ? String(brand?.id) : ''
   const [filters, setFilters] = useState(DEFAULT_DEBT_FILTERS)
   const setFilter = (k, v) => setFilters(p => ({ ...p, [k]: v }))
+  // Whether each debt's payment dates (last_paid_on) were loaded: 'ready', 'unavailable' (the database predates
+  // get_debt_payment_dates) or 'failed'. Until they are ready the period filter reads the date recorded and says so.
+  const [paymentDates, setPaymentDates] = useState('ready')
+  const paidDatesReady = paymentDates === 'ready'
+  const dateFilters = paidDatesReady ? filters : { ...filters, dateBasis: 'recorded' }
   // Receivables or Payables; the direction filter is the tab.
   const [tab, setTab] = useState('owes_us')
   const receivables = tab === 'owes_us'
@@ -164,6 +169,22 @@ export default function Debts({ brand, role, perms, staffName }) {
     }
   }
 
+  // The payment dates never block the list: without them the debts are listed and the date filter reads the date
+  // recorded, with a note saying why.
+  async function loadPaymentDates(businessIds) {
+    if (typeof debtRepository.getPaymentDates !== 'function') { setPaymentDates('unavailable'); return null }
+    try {
+      const dates = await debtRepository.getPaymentDates(businessIds)
+      if (!dates) console.warn('[debts] get_debt_payment_dates not deployed yet; date filter uses the date recorded')
+      setPaymentDates(dates ? 'ready' : 'unavailable')
+      return dates
+    } catch (e) {
+      console.error('[debts] payment dates could not be loaded:', e?.message)
+      setPaymentDates('failed')
+      return null
+    }
+  }
+
   async function load() {
     setLoading(true)
     setLoadError('')
@@ -171,10 +192,12 @@ export default function Debts({ brand, role, perms, staffName }) {
       const locs = await loadLocations()
       const many = locs.length > 1
       const d = many ? await debtRepository.getForBusinesses(locs.map(l => l.id)) : await debtRepository.getAll(brand.id)
+      const dates = await loadPaymentDates(many ? locs.map(l => l.id) : [brand.id])
       setLocations(many ? locs : [])
       // First load (or the locations changed): the default view is the location in use.
       setFilters(p => ({ ...p, location: many ? (p.location && (p.location === 'all' || locs.some(l => String(l.id) === p.location)) ? p.location : String(brand.id)) : '' }))
-      setDebts(d || [])
+      // Each debt carries the date of its latest payment, which the "Date paid" filter and the Last paid column read.
+      setDebts((d || []).map(x => ({ ...x, last_paid_on: dates?.get(String(x.id))?.lastPaidOn || null })))
     } catch (e) {
       // Shown in place of the list: a failed load must not read as "no debts".
       console.error('[debts] load failed:', e)
@@ -307,7 +330,7 @@ export default function Debts({ brand, role, perms, staffName }) {
   // A debt of another location is shown and counted, but settled from that location (switch to it first): its
   // sale, purchase, receipt settings and staff attribution all belong there.
   const isHere = (d) => !d.business_id || String(d.business_id) === String(brand?.id)
-  const filtered = useMemo(() => filterDebts(shownDebts, { ...filters, direction: tab }), [shownDebts, filters, tab])
+  const filtered = useMemo(() => filterDebts(shownDebts, { ...dateFilters, direction: tab }), [shownDebts, filters, tab, paidDatesReady])
   const activeCount = activeDebtFilterCount({ ...filters, direction: '' }, defaultLocation)
   const isFiltered = activeCount > 0
   // The cards always total the rows on screen: the tab and every filter (including location) recalculate them.
@@ -319,8 +342,8 @@ export default function Debts({ brand, role, perms, staffName }) {
     filtered.forEach(d => { c[debtPaymentStatus(d)]++ })
     return c
   }, [filtered])
-  const filterLabel = describeDebtFilters(filters, { fmt, locationName, defaultLocation })
-  const years = useMemo(() => yearsOf(debts.map(d => d.created_at), todayDate()), [debts])
+  const filterLabel = describeDebtFilters(dateFilters, { fmt, locationName, defaultLocation })
+  const years = useMemo(() => yearsOf(debts.map(d => debtFilterDate(d, dateFilters.dateBasis)), todayDate()), [debts, dateFilters.dateBasis])
 
   // ── Bulk actions: mark this location's debts, edit them together, delete them (restorable) ──────────────────
   // Another location's debts cannot be marked: like settling, they are changed from their own location.
@@ -469,7 +492,22 @@ export default function Debts({ brand, role, perms, staffName }) {
 
       <FilterPanel title='Debt filters' activeCount={activeCount} onClear={clearFilters}>
         <div style={{ gridColumn: '1 / -1' }}>
-          <PeriodFilter value={filters.period} onChange={v => setFilter('period', v)} years={years} label='Date recorded' />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: gray600, marginBottom: 6 }}>
+            <span>Filter dates by</span>
+            <select aria-label='Which date the period filter uses' value={dateFilters.dateBasis} onChange={e => setFilter('dateBasis', e.target.value)}
+              disabled={!paidDatesReady} aria-describedby={paidDatesReady ? undefined : 'debt-date-basis-note'}
+              style={{ minHeight: 34, padding: '4px 8px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12.5, color: navy, background: 'white' }}>
+              {DATE_BASES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+          {!paidDatesReady && (
+            <div id='debt-date-basis-note' role='status' style={{ fontSize: 12, color: gray500, marginBottom: 6 }}>
+              {paymentDates === 'failed'
+                ? 'Payment dates could not be loaded, so dates are filtered by the date each debt was recorded. Reload the page to try again.'
+                : 'Filtering by the date paid becomes available once the latest database update is applied. Dates are filtered by the date each debt was recorded.'}
+            </div>
+          )}
+          <PeriodFilter value={filters.period} onChange={v => setFilter('period', v)} years={years} label={dateFilters.dateBasis === 'recorded' ? 'Date recorded' : 'Date paid'} />
         </div>
         {multiLocation && (
           <FilterSelect label='Location' value={filters.location === 'all' ? '' : filters.location} allLabel='All locations'
@@ -570,6 +608,11 @@ export default function Debts({ brand, role, perms, staffName }) {
               key: 'balance', label: 'Balance', sortable: true, align: 'right',
               render: d => <span style={{ fontSize: '13px', fontWeight: '900', color: (d.balance || 0) > 0 ? danger : success }}>{fmt(d.balance || 0)}</span>,
             },
+            ...(paidDatesReady ? [{
+              key: 'last_paid_on', label: 'Last paid', sortable: true,
+              sortValue: d => d.last_paid_on || '',
+              render: d => <span style={{ fontSize: '12px', color: d.last_paid_on ? gray600 : gray400 }}>{d.last_paid_on || 'No payment yet'}</span>,
+            }] : []),
             {
               key: 'due_date', label: 'Due Date', sortable: true,
               render: d => <span style={{ fontSize: '12px', color: gray400 }}>{d.due_date || 'Not set'}</span>,

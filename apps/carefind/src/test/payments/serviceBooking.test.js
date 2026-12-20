@@ -2,10 +2,10 @@
 // CODE_AUDIT A119: the CareFind booking API writes only columns that exist on the live `appointments` table, books a service
 // slot through book_appointment_slot (the slot lock) with no unlocked fallback, and reads slot times as Postgres returns them.
 // The database side is proven in serviceBookingSlot.db.test.js. See docs/architecture/CareFind-Service-Booking.md.
-const h = vi.hoisted(() => ({ db: null, provider: null }))
+const h = vi.hoisted(() => ({ db: null, provider: null, user: null }))
 
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: (...a) => h.db.from(...a), rpc: (...a) => h.db.rpc(...a) }) }))
-vi.mock('../../../api/_lib/verifyUser.js', () => ({ verifyUser: async () => null }))
+vi.mock('../../../api/_lib/verifyUser.js', () => ({ verifyUser: async () => h.user }))
 vi.mock('../../../api/_lib/payments.js', () => ({ getPaystackProvider: () => h.provider, paymentLogger: { info() {}, warn() {}, error() {} } }))
 vi.mock('../../../api/_lib/emailService.js', () => ({ enqueue: vi.fn(async () => {}), processBatch: vi.fn(async () => {}) }))
 
@@ -33,7 +33,7 @@ function world({ biz = business(), services = [physio], slots = [], rpc = {} } =
   h.db = createFakeSupabase({ tables: { businesses: [biz], business_services: services, service_availability: slots, appointments: [] }, rpc })
 }
 
-beforeEach(() => { h.provider = createFakeProvider(); world() })
+beforeEach(() => { h.user = null; h.provider = createFakeProvider(); world() })
 
 describe('A119: CareFind booking writes', () => {
   it('a booking without a service inserts only live columns: no `amount`, no `service_id`', async () => {
@@ -133,4 +133,31 @@ describe('A119: insert failures', () => {
 
 describe('toHourMinute', () => {
   it.each([['10:00:00', '10:00'], ['9:00', '09:00'], ['09:30', '09:30'], ['23:59:59.5', '23:59']])('%s -> %s', (t, out) => expect(toHourMinute(t)).toBe(out))
+})
+
+// A149: a signed-in patient's booking names their account, so it appears on their Appointments screen.
+describe('A149: the booking names the signed-in patient, from the verified session only', () => {
+  it('an anonymous booking records no account', async () => {
+    await post(body())
+    expect(writes()[0].row.patient_user_id).toBeNull()
+  })
+
+  it('a signed-in booking records the verified account on the insert', async () => {
+    h.user = { id: 'user-ada' }
+    expect((await post(body())).statusCode).toBe(201)
+    expect(writes()[0].row.patient_user_id).toBe('user-ada')
+  })
+
+  it('an account id in the request body is ignored', async () => {
+    await post(body({ patient_user_id: 'someone-else', user_id: 'someone-else' }))
+    expect(writes()[0].row.patient_user_id).toBeNull()
+  })
+
+  it('a slot booking records the account with its follow-up update', async () => {
+    h.user = { id: 'user-ada' }
+    const rpc = { book_appointment_slot: vi.fn(async () => 'appt-1') }
+    world({ slots: [slotRow()], rpc })
+    expect((await post(body({ service_id: 'svc-1' }))).statusCode).toBe(200)
+    expect(writes().find((c) => c.op === 'update').patch).toEqual({ patient_user_id: 'user-ada' })
+  })
 })

@@ -22,7 +22,7 @@ import { rows, one, allRows } from '../_lib/publicData.js'
 import ogHandler from './og.js'
 
 const BUSINESS_COLUMNS = 'id,name,address,city,state,business_type,whatsapp,phone,website,hours,maps_link,cover_url,logo_url,description,status,visible_on_carefind,latitude,longitude,lat,lng,show_prices'
-const LISTING_COLUMNS = 'id,name,generic_name,price,show_price,rx_restricted,rx_status,stock,image_url,description,seller_location,business_id,businesses(id,name,city,state,business_type,show_prices,status,visible_on_carefind)'
+const LISTING_COLUMNS = 'id,name,generic_name,price,show_price,rx_restricted,rx_status,stock,reorder_level,stock_checked_at,image_url,description,seller_location,business_id,businesses(id,name,city,state,business_type,show_prices,status,visible_on_carefind)'
 const PUBLIC_BUSINESSES = { select: 'id,name,city,state,business_type', status: 'eq.active', visible_on_carefind: 'eq.true', order: 'name.asc', limit: '1000' }
 const PUBLIC_ARTICLE_POSTS = { post_type: 'eq.article', repost_of: 'is.null', or: '(subscriber_only.is.null,subscriber_only.eq.false)', and: '(or(is_premium.is.null,is_premium.eq.false))' }
 
@@ -118,7 +118,7 @@ export async function pageFor(siteUrl, url) {
     const biz = await one('businesses', { select: BUSINESS_COLUMNS, id: `eq.${id}` }, { optional: 'updated_at' })
     if (!biz) return unavailablePage(siteUrl, rawPath, 'business')
     const [products, services, reviews] = await Promise.all([
-      rows('carefind_products', { select: 'id,name,generic_name,price,show_price,rx_restricted,rx_status,stock', business_id: `eq.${id}`, order: 'name.asc', limit: '1000' }),
+      rows('carefind_products', { select: 'id,name,generic_name,price,show_price,rx_restricted,rx_status,stock,reorder_level,stock_checked_at', business_id: `eq.${id}`, order: 'name.asc', limit: '1000' }),
       rows('business_services', { select: 'name,price_kobo,is_active', business_id: `eq.${id}`, is_active: 'eq.true' }),
       rows('reviews', { select: 'rating,comment,created_at', business_id: `eq.${id}`, order: 'created_at.desc', limit: '50' }),
     ])

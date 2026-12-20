@@ -14,7 +14,7 @@ const isMissingTable = (error) => MISSING_TABLE_CODES.includes(String(error.code
 // retried without it.
 // A shop item's own columns on its page. businesses.show_prices is the seller's "Show product prices on CareFind"
 // setting: shopPriceKobo (lib/priceVisibility.js) applies it, because ecommerce_price_kobo comes straight from the table.
-const DETAIL_COLUMNS = 'id,business_id,product_id,status,description,category,ecommerce_price_kobo,attributes,active_at,prescription_required,warnings,restrictions,is_restricted,businesses(show_prices,name,phone,whatsapp)'
+const DETAIL_COLUMNS = 'id,business_id,product_id,status,description,category,ecommerce_price_kobo,attributes,active_at,prescription_required,warnings,restrictions,is_restricted,businesses:carefind_businesses(show_prices,name,phone,whatsapp)'
 
 const PRODUCT_DETAIL_COLUMNS = 'id,name,generic_name,whatsapp,price,stock,category,price_unit,sale_type,emoji,image_url,description'
 
@@ -22,9 +22,10 @@ async function productDetailsById(client, productIds) {
   const ids = [...new Set((productIds || []).filter(Boolean))]
   if (ids.length === 0) return new Map()
   const read = (columns) => client.from('carefind_products').select(columns).in('id', ids)
-  let { data, error } = await read(PRODUCT_DETAIL_COLUMNS + ',reorder_level')
+  // stock_checked_at (carefind_20270319, A147) dates the stock figure; without it the badge says "Stock not confirmed".
+  let { data, error } = await read(PRODUCT_DETAIL_COLUMNS + ',reorder_level,stock_checked_at')
   if (error && isMissingColumn(error)) {
-    console.warn('[shop] carefind_products has no reorder_level yet (carefind_20270206 not applied); reading without it')
+    console.warn('[shop] carefind_products lacks reorder_level or stock_checked_at (carefind_20270206 / 20270319 not applied); reading without them')
     ;({ data, error } = await read(PRODUCT_DETAIL_COLUMNS))
   }
   if (error) throw error
@@ -39,7 +40,7 @@ async function withProductDetails(client, rows) {
 
 // The columns of a shop item on a card. `businesses` is the seller shown on each card. Public RLS only exposes active,
 // visible businesses, so a vendor outside that comes back as null — callers must tolerate a product with no seller.
-const LISTING_COLUMNS = 'id,business_id,product_id,status,description,category,ecommerce_price_kobo,active_at,prescription_required,warnings,restrictions,is_restricted, businesses(id,name,business_type,logo_url,city,state,latitude,longitude,lat,lng,show_prices,phone,whatsapp)'
+const LISTING_COLUMNS = 'id,business_id,product_id,status,description,category,ecommerce_price_kobo,active_at,prescription_required,warnings,restrictions,is_restricted, businesses:carefind_businesses(id,name,business_type,logo_url,city,state,latitude,longitude,lat,lng,show_prices,phone,whatsapp)'
 
 // RLS already enforces Approved vendor + stock>0; this keeps stale rows out (no public product, restricted, sold out).
 const isSellable = (r) => !!r.products && !r.is_restricted && (r.products.stock ?? 0) > 0
@@ -180,7 +181,7 @@ export function createShopRepository(client = supabase) {
 
     async getVendorPayOnDelivery(vendorId) {
       const { data, error } = await client
-        .from('businesses')
+        .from('carefind_businesses')
         .select('shop_allow_pay_on_delivery')
         .eq('id', vendorId)
         .maybeSingle()

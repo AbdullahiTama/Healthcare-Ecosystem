@@ -2,19 +2,23 @@ import { useRef } from 'react'
 import { theme } from '../../styles/theme'
 import useLandingMotion from './landing/useLandingMotion'
 import SiteNav from './landing/sections/SiteNav.jsx'
-import Hero from './landing/sections/Hero.jsx'
+import HomeTasks from './landing/sections/HomeTasks.jsx'
+import HomeTrust from './landing/sections/HomeTrust.jsx'
 import HowItWorks from './landing/sections/HowItWorks.jsx'
 import Capabilities from './landing/sections/Capabilities.jsx'
 import FinalCTA from './landing/sections/FinalCTA.jsx'
 import SiteFooter from './landing/sections/SiteFooter.jsx'
+import BottomNav from '../../components/BottomNav.jsx'
+import { useBreakpoint } from '../../hooks/useBreakpoint'
 
-// The public landing page at "/". Despite the historical filename this is the
+// The public home page at "/". Despite the historical filename this is the
 // patient/consumer entry point; the business-facing page is /claim-business.
 //
-// The page is deliberately short: a photographic hero that carries the feature
-// strip and the capability strip inside the first viewport, then How it works,
-// What you can do, and one closing call to action. Everything above the fold
-// sells the product; nothing below it repeats what the hero already said.
+// Patient first (docs/carefind/CAREFIND_PRODUCT_TRANSFORMATION.md §7): the
+// first viewport asks "How can we help you today?" and offers a search and the
+// eight most common tasks, each opening a real, pre-filtered screen. Then what
+// CareFind does and does not check, how it works, what you can do, and a
+// closing band for providers. No photograph, no sample listings, no counts.
 //
 // All copy, routes and illustrative fixtures live in
 // landing/data/landingContent.js, which carries the honesty rules this page is
@@ -25,6 +29,8 @@ import SiteFooter from './landing/sections/SiteFooter.jsx'
 export default function ForBusiness() {
   const pageRef = useRef(null)
   useLandingMotion(pageRef)
+  // On phones Home is the first of the five destinations, so the bottom bar is here too (programme doc §7).
+  const { isMobile } = useBreakpoint()
 
   return (
     <div
@@ -39,16 +45,19 @@ export default function ForBusiness() {
         overflowX: 'hidden',
         maxWidth: '100%',
         position: 'relative',
+        paddingBottom: isMobile ? 'calc(72px + env(safe-area-inset-bottom))' : 0,
       }}
     >
       <SiteNav />
       <main>
-        <Hero />
+        <HomeTasks />
+        <HomeTrust />
         <HowItWorks />
         <Capabilities />
         <FinalCTA />
       </main>
       <SiteFooter />
+      {isMobile && <BottomNav />}
     </div>
   )
 }

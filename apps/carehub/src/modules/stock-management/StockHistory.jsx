@@ -136,7 +136,8 @@ function SessionDetail({ session, onBack }) {
           { key: 'previous_stock', label: 'Previous', align: 'right', render: i => i.previous_stock },
           {
             key: 'adjustment', label: 'Adjustment', align: 'right',
-            render: i => (
+            // A line checked and found right (saved since the CareFind stock check prompt) has no adjustment.
+            render: i => (Number(i.adjustment_qty) || 0) === 0 ? <span style={{ color: theme.gray500 }}>No change</span> : (
               <span style={{ fontWeight: '700', color: i.adjustment_direction === '+' ? theme.success : theme.danger }}>
                 {i.adjustment_direction}{i.adjustment_qty}
               </span>

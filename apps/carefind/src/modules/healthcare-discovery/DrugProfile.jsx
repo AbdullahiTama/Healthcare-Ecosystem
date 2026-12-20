@@ -8,6 +8,8 @@ import {
   Sparkles, Star, ThumbsDown, ThumbsUp,
 } from 'lucide-react'
 import { theme } from '../../styles/theme'
+import StockAvailability from '../../components/StockAvailability.jsx'
+import { isConfirmedAvailable } from '../../lib/stockAvailability.js'
 import { notifyReview } from '../../services/reviewNotifications.js'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
@@ -385,8 +387,8 @@ function DrugProfile() {
         <div style={isMobile
           ? { display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 24 }
           : { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 10, marginBottom: 24 }}>
-          {/* In stock, nearest, then cheapest (CODE_AUDIT A51, lib/nearbyRanking.js). */}
-          {rankSellers(products, { userCoords, pick: (r) => ({ stock: r.stock, coords: productCoords(r), price: canShowPrice(r) ? r.price : null }) }).map((p) => {
+          {/* In stock (recently confirmed first, A147), nearest, then cheapest (CODE_AUDIT A51, lib/nearbyRanking.js). */}
+          {rankSellers(products, { userCoords, pick: (r) => ({ stock: r.stock, confirmed: r.business_id ? isConfirmedAvailable(r) : undefined, coords: productCoords(r), price: canShowPrice(r) ? r.price : null }) }).map((p) => {
             const wa = waLinkFor(p)
             const seller = sellerName(p)
             const bizLoc = [p.businesses?.city, p.businesses?.state].filter(Boolean).join(', ')
@@ -419,13 +421,15 @@ function DrugProfile() {
                     ) : (
                       <p style={{ margin: 0, fontWeight: 700, fontSize: 13, color: theme.textLight }}>{noPriceLabel(p)}</p>
                     )}
-                    {p.business_id && p.stock != null && <p style={{ margin: 0, fontSize: 11, color: theme.textLight }}>Stock: {p.stock}</p>}
                     {(() => {
                       const dist = distanceLabel(p, userCoords)
                       return dist ? <p style={{ margin: 0, fontSize: 10.5, color: theme.textMid, fontWeight: 600 }}>{dist}</p> : null
                     })()}
                   </div>
                 </div>
+
+                {/* Availability with its date, on its own line so a long "updated" note never squeezes the seller's name. */}
+                {p.business_id && p.stock != null && <div style={{ marginBottom: 10 }}><StockAvailability product={p} /></div>}
 
                 {(p.sale_type || p.min_purchase) && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>

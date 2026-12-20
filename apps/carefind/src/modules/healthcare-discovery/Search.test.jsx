@@ -18,8 +18,10 @@ const mockSupabase = vi.hoisted(() => {
       search_logs: [],
     },
   }
-  // carefind_products is the public view of products (carehub_20261221).
-  const rows = (table) => data.tables[table === 'carefind_products' ? 'products' : table] || []
+  // carefind_products and carefind_businesses are the public views of products (carehub_20261221) and businesses
+  // (carefind_20270322, CODE_AUDIT A154); here they read the same fixture rows, and fail when their table is set to fail.
+  const base = (table) => ({ carefind_products: 'products', carefind_businesses: 'businesses' })[table] || table
+  const rows = (table) => data.tables[base(table)] || []
   const matches = (row, cons) =>
     Object.entries(cons).every(([col, vals]) => {
       const arr = Array.isArray(vals) ? vals : [vals]
@@ -36,6 +38,7 @@ const mockSupabase = vi.hoisted(() => {
       select: vi.fn(() => b),
       eq: vi.fn((col, v) => { (cons[col] = cons[col] || []).push(v); return b }),
       or: vi.fn(() => b),
+      in: vi.fn((col, vals) => { (cons[col] = cons[col] || []).push(...vals); return b }),
       ilike: vi.fn(() => b),
       gt: vi.fn(() => b),
       gte: vi.fn(() => b),
@@ -48,6 +51,7 @@ const mockSupabase = vi.hoisted(() => {
       insert: vi.fn(() => Promise.resolve({ data: null, error: null })),
       upsert: vi.fn(() => Promise.resolve({ data: null, error: null })),
       then: (resolve) => {
+        if ((data.failTables || []).includes(base(table))) return Promise.resolve({ data: null, error: { code: '08006', message: 'network down' } }).then(resolve)
         let filtered = rows(table).filter((r) => matches(r, cons))
         if (rangeFrom !== null && rangeTo !== null) filtered = filtered.slice(rangeFrom, rangeTo + 1)
         else if (limitN !== null) filtered = filtered.slice(0, limitN)
@@ -56,15 +60,40 @@ const mockSupabase = vi.hoisted(() => {
     }
     return b
   }
+  // search_carefind_businesses (carefind_20270320, A148) over the mocked businesses table: the same filters, name
+  // matches first, then nearest (rough planar distance is enough for ordering here), then name. Its SQL is tested on
+  // a real database in test/catalogue/facilitySearch.db.test.js.
+  function searchBusinessesRpc(args) {
+    if ((data.failTables || []).includes('businesses')) return { data: null, error: { code: '08006', message: 'network down' } }
+    const lc = (v) => String(v || '').toLowerCase()
+    const q = lc(args.p_query), place = lc(args.p_place)
+    const hits = rows('businesses').filter((b) => b.status === 'active' && b.visible_on_carefind
+      && (!q || [b.name, b.business_type, b.city, b.state].some((v) => lc(v).includes(q)))
+      && (!place || lc(b.city).includes(place) || lc(b.state).includes(place))
+      && (!args.p_types || args.p_types.includes(lc(b.business_type)))
+      && (!args.p_bookable || b.booking_enabled === true))
+    const lat = (b) => b.latitude ?? b.lat, lng = (b) => b.longitude ?? b.lng
+    const ranked = hits.map((b) => ({
+      id: b.id,
+      name: lc(b.name),
+      tier: q && lc(b.name).startsWith(q) ? 0 : q && lc(b.name).includes(q) ? 1 : 2,
+      distance_m: args.p_lat != null && lat(b) != null ? Math.hypot(lat(b) - args.p_lat, lng(b) - args.p_lng) * 111_000 : null,
+    }))
+    const dist = (r) => r.distance_m ?? Number.MAX_VALUE
+    ranked.sort((a, b) => (a.tier > 1) - (b.tier > 1) || dist(a) - dist(b)
+      || a.tier - b.tier || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    return { data: ranked.slice(args.p_offset, args.p_offset + args.p_limit).map(({ id, distance_m }) => ({ id, distance_m, match_rank: 0 })), error: null }
+  }
+  const defaultRpc = (fn, args) => Promise.resolve(fn === 'search_carefind_businesses' ? searchBusinessesRpc(args) : { data: null, error: null })
   const supabase = {
     from: vi.fn((table) => builder(table)),
     auth: { getSession: vi.fn(() => Promise.resolve({ data: { session: null } })) },
-    rpc: vi.fn(() => Promise.resolve({ data: null, error: null })),
+    rpc: vi.fn(defaultRpc),
     channel: vi.fn(() => ({ on: vi.fn().mockReturnThis(), subscribe: vi.fn().mockReturnThis(), unsubscribe: vi.fn() })),
     removeChannel: vi.fn(),
     storage: { from: vi.fn(() => ({ upload: vi.fn(() => Promise.resolve({ error: null })), getPublicUrl: vi.fn(() => ({ data: { publicUrl: 'blob:mock' } })) })) },
   }
-  return { supabase, data }
+  return { supabase, data, defaultRpc }
 })
 
 vi.mock('../../config/supabaseClient', () => ({ supabase: mockSupabase.supabase }))
@@ -239,7 +268,7 @@ describe('Search facility cards — View Profile / Book Appointment', () => {
 
     // Verify the select call included booking_enabled
     const selectCalls = mockSupabase.supabase.from.mock.calls
-      .filter(c => c[0] === 'businesses')
+      .filter(c => c[0] === 'carefind_businesses')
       .map(() => {})
     // Check that at least one builder was created with select containing booking_enabled
     // Since our mock's select is a vi.fn, we can inspect the last builder's select calls
@@ -418,7 +447,7 @@ describe('Search — shop tab layout and search card', () => {
 
   it('keeps query, location, Search and Filters in one search form', async () => {
     render(
-      <MemoryRouter initialEntries={['/search?tab=businesses']}>
+      <MemoryRouter initialEntries={['/search?tab=shop']}>
         <Search />
       </MemoryRouter>
     )
@@ -431,7 +460,7 @@ describe('Search — shop tab layout and search card', () => {
 
   it('opens the filters without submitting the search form', async () => {
     render(
-      <MemoryRouter initialEntries={['/search?tab=businesses']}>
+      <MemoryRouter initialEntries={['/search?tab=shop']}>
         <Search />
       </MemoryRouter>
     )
@@ -443,6 +472,45 @@ describe('Search — shop tab layout and search card', () => {
     fireEvent.click(filters)
     // A submit would have recorded the query as a recent search and put it in the URL.
     expect(localStorage.getItem('carefind_recent_searches')).toBeNull()
+  })
+
+  // The sheet offers only what the tab applies (components/FilterSheet.jsx scope).
+  it.each(['businesses', 'professionals'])('offers no Filters button on the %s tab, where nothing in the sheet applies', async (tab) => {
+    render(
+      <MemoryRouter initialEntries={[`/search?tab=${tab}`]}>
+        <Search />
+      </MemoryRouter>
+    )
+    const form = await screen.findByRole('search', { name: 'Marketplace search' })
+    expect(within(form).queryByRole('button', { name: /filters/i })).toBeNull()
+    expect(form).toHaveClass('cf-search-card--nofilt')
+  })
+
+  it('on Products the sheet offers the sale type only; on Shop, every filter', async () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/search?tab=products']}>
+        <Search />
+      </MemoryRouter>
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /filters/i }))
+    let dialog = screen.getByRole('dialog', { name: 'Filter medicines' })
+    expect(within(dialog).getByRole('group', { name: 'Sale type' })).toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('Minimum price')).toBeNull()
+    expect(within(dialog).queryByLabelText('Sort by')).toBeNull()
+    expect(within(dialog).queryByRole('checkbox')).toBeNull()
+    unmount()
+
+    render(
+      <MemoryRouter initialEntries={['/search?tab=shop']}>
+        <Search />
+      </MemoryRouter>
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /filters/i }))
+    dialog = screen.getByRole('dialog', { name: 'Filters' })
+    expect(within(dialog).getByLabelText('Minimum price')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Sort by')).toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox', { name: /Stock confirmed this week/ })).toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox', { name: /Rx only/ })).toBeInTheDocument()
   })
 })
 
@@ -546,7 +614,7 @@ describe('Search: request a product that was not found (Part E)', () => {
     if (typeof sessionStorage !== 'undefined') sessionStorage.clear()
     global.fetch = fetchMock
   })
-  afterEach(() => { mockSupabase.supabase.rpc.mockImplementation(() => Promise.resolve({ data: null, error: null })) })
+  afterEach(() => { mockSupabase.supabase.rpc.mockImplementation(mockSupabase.defaultRpc) })
 
   const renderSearch = (q) => render(
     <MemoryRouter initialEntries={[`/search?tab=products&q=${encodeURIComponent(q)}`]}>
@@ -571,10 +639,128 @@ describe('Search: request a product that was not found (Part E)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     mockSupabase.supabase.rpc.mockImplementation((fn) => Promise.resolve(fn === 'search_carefind_products'
       ? { data: null, error: { code: 'PGRST202', message: 'missing' } }
-      : { data: null, error: null }))
+      : mockSupabase.defaultRpc(fn)))
     renderSearch('Paracetamol')
     expect((await screen.findAllByText('Paracetamol 500mg')).length).toBeGreaterThan(0)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Request it' })).toBeInTheDocument())
     expect(screen.queryByText('No products found')).not.toBeInTheDocument()
+  })
+})
+
+// Facility discovery (CAREFIND_PRODUCT_TRANSFORMATION.md, Phase 3 slice 1): linkable type, place and booking filters, a
+// truthful error state, and paging instead of a silent cap.
+describe('Search facilities — type, place, booking, errors and paging', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockSupabase.data.tables.businesses = []
+    mockSupabase.data.failTables = []
+    if (typeof sessionStorage !== 'undefined') sessionStorage.clear()
+    global.fetch = fetchMock
+  })
+  afterEach(() => { mockSupabase.data.failTables = [] })
+
+  const renderAt = (url) => render(
+    <MemoryRouter initialEntries={[url]}>
+      <Search />
+    </MemoryRouter>
+  )
+
+  it('opens on the type and place from the URL and filters by the stored business types', async () => {
+    mockSupabase.data.tables.businesses = [
+      makeBusiness({ id: 'h1', name: 'General Hospital', business_type: 'hospital', city: 'Kano', state: 'Kano' }),
+      makeBusiness({ id: 'c1', name: 'Family Clinic', business_type: 'clinic', city: 'Kano', state: 'Kano' }),
+      makeBusiness({ id: 'p1', name: 'Corner Pharmacy', business_type: 'pharmacy', city: 'Kano', state: 'Kano' }),
+      makeBusiness({ id: 'h2', name: 'Lagos Hospital', business_type: 'hospital' }),
+    ]
+    renderAt('/search?tab=businesses&type=hospital&state=Kano')
+    expect(await screen.findByText('General Hospital')).toBeInTheDocument()
+    expect(screen.getByText('Family Clinic')).toBeInTheDocument()
+    expect(screen.queryByText('Corner Pharmacy')).not.toBeInTheDocument()
+    expect(screen.queryByText('Lagos Hospital')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hospitals & clinics' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Filter by city or state')).toHaveValue('Kano')
+  })
+
+  it('switches type from the chips and says plainly when none are listed', async () => {
+    mockSupabase.data.tables.businesses = [makeBusiness({ id: 'p1', name: 'Corner Pharmacy', business_type: 'pharmacy' })]
+    renderAt('/search?tab=businesses')
+    expect(await screen.findByText('Corner Pharmacy')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Laboratories' }))
+    expect(await screen.findByText('No laboratory listings found yet.')).toBeInTheDocument()
+    expect(screen.queryByText('Corner Pharmacy')).not.toBeInTheDocument()
+  })
+
+  it('shows only facilities that accept booking when asked', async () => {
+    mockSupabase.data.tables.businesses = [
+      makeBusiness({ id: 'b1', name: 'Takes Bookings', booking_enabled: true }),
+      makeBusiness({ id: 'b2', name: 'No Bookings', booking_enabled: false }),
+    ]
+    renderAt('/search?tab=businesses&bookable=1')
+    expect(await screen.findByText('Takes Bookings')).toBeInTheDocument()
+    expect(screen.queryByText('No Bookings')).not.toBeInTheDocument()
+  })
+
+  it('says the search failed, with Try again, instead of "nothing found"', async () => {
+    mockSupabase.data.failTables = ['businesses']
+    renderAt('/search?tab=businesses')
+    expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t load results')
+    expect(screen.queryByText(/No health facilities/)).not.toBeInTheDocument()
+    mockSupabase.data.failTables = []
+    mockSupabase.data.tables.businesses = [makeBusiness({ id: 'b1', name: 'Back Online Clinic' })]
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Back Online Clinic')).toBeInTheDocument()
+  })
+
+  it('pages with Show more instead of silently capping the list', async () => {
+    mockSupabase.data.tables.businesses = Array.from({ length: 25 }, (_, i) => makeBusiness({ id: `b${i}`, name: `Facility ${String(i).padStart(2, '0')}` }))
+    renderAt('/search?tab=businesses')
+    expect(await screen.findByText('Facility 19')).toBeInTheDocument()
+    expect(screen.queryByText('Facility 20')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show more facilities' }))
+    expect(await screen.findByText('Facility 24')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show more facilities' })).not.toBeInTheDocument()
+  })
+
+  it('lists the nearest facility first when the patient shared a location, and sends it to the server', async () => {
+    geoState.value = { coords: { lat: 6.6, lng: 3.35 } }
+    mockSupabase.data.tables.businesses = [
+      makeBusiness({ id: 'far', name: 'Abuja Clinic', lat: 9.07, lng: 7.4 }),
+      makeBusiness({ id: 'none', name: 'Aaa No Location', lat: null, lng: null }),
+      makeBusiness({ id: 'near', name: 'Zed Ikeja Clinic', lat: 6.6018, lng: 3.3515 }),
+    ]
+    try {
+      renderAt('/search?tab=businesses')
+      expect(await screen.findByText('Zed Ikeja Clinic')).toBeInTheDocument()
+      const before = (a, b) => !!(screen.getByText(a).compareDocumentPosition(screen.getByText(b)) & Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(before('Zed Ikeja Clinic', 'Abuja Clinic')).toBe(true)
+      expect(before('Abuja Clinic', 'Aaa No Location')).toBe(true)
+      expect(screen.getByText('Closest matches first, using your location.')).toBeInTheDocument()
+      expect(mockSupabase.supabase.rpc).toHaveBeenCalledWith('search_carefind_businesses', expect.objectContaining({ p_lat: 6.6, p_lng: 3.35 }))
+    } finally {
+      geoState.value = { coords: null }
+    }
+  })
+
+  it('sends no location when none was shared, and keeps name order', async () => {
+    mockSupabase.data.tables.businesses = [makeBusiness({ id: 'b', name: 'Beta Clinic' }), makeBusiness({ id: 'a', name: 'Alpha Clinic' })]
+    renderAt('/search?tab=businesses')
+    expect(await screen.findByText('Alpha Clinic')).toBeInTheDocument()
+    expect(mockSupabase.supabase.rpc).toHaveBeenCalledWith('search_carefind_businesses', expect.objectContaining({ p_lat: null, p_lng: null }))
+    expect(screen.queryByText('Closest matches first, using your location.')).not.toBeInTheDocument()
+  })
+
+  it('falls back to the name-ordered query while the search function is not installed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mockSupabase.supabase.rpc.mockImplementation((fn, args) => (fn === 'search_carefind_businesses'
+      ? Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'missing' } })
+      : mockSupabase.defaultRpc(fn, args)))
+    try {
+      mockSupabase.data.tables.businesses = [makeBusiness({ id: 'b1', name: 'Fallback Clinic' })]
+      renderAt('/search?tab=businesses')
+      expect(await screen.findByText('Fallback Clinic')).toBeInTheDocument()
+      expect(mockSupabase.supabase.from).toHaveBeenCalledWith('carefind_businesses')
+    } finally {
+      mockSupabase.supabase.rpc.mockImplementation(mockSupabase.defaultRpc)
+    }
   })
 })

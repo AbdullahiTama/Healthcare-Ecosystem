@@ -31,9 +31,12 @@ export default async function handler(req, res) {
   // Find appointments matching this business and phone (last 90 days)
   const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
 
+  // No `id` in the answer: the appointment id is the patient's capability to cancel (cancel-appointment), and this
+  // form needs only a business id and a phone number, both of which other people can know (CODE_AUDIT A153).
+  // No `client_name` either: the form shows the booking, not who made it.
   const { data: appointments, error } = await supabase
     .from('appointments')
-    .select('id, client_name, service, date, time, status, payment_status, fee_amount, booking_type, created_at')
+    .select('service, date, time, status, payment_status, fee_amount, booking_type, created_at')
     .eq('business_id', businessId)
     .eq('phone', normalizedPhone)
     .gte('date', ninetyDaysAgo)

@@ -361,7 +361,9 @@ describe('Purchases — bulk stock entry', () => {
     expect(host.textContent).toContain('Batch number needed')
   })
 
-  it('names a line the stock ledger refused, with the reason', async () => {
+  // The previous recording path (a database without record_purchase): the purchase is saved, the refused line is
+  // named with its reason, and the form stays on that purchase (never cleared, never "add it from Inventory").
+  it('names a line the stock ledger refused, with the reason, and keeps the form on that purchase', async () => {
     receiveImpl = async () => {
       const e = new Error('This product is tracked by batch. Enter its batch number.')
       e.code = 'BATCH_REQUIRED'
@@ -374,7 +376,11 @@ describe('Purchases — bulk stock entry', () => {
     await type(field(0, 'qty'), '2')
     await click(button('Save Purchase'))
     await flush()
-    expect(host.textContent).toContain('Not added to Inventory: Amoxil 500mg (This product is tracked by batch. Enter its batch number.)')
+    expect(host.textContent).toContain('Not added: This product is tracked by batch. Enter its batch number.')
+    expect(host.textContent).toContain('Do not record this purchase again')
+    expect(button('Retry inventory sync')).toBeTruthy()
+    expect(host.textContent).not.toContain('Add their stock from Inventory')
+    expect(button('Save Purchase')).toBeFalsy()
   })
 })
 

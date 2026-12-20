@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { slugify, idFromParam, businessPath, professionalPath, newsPath, medicinePath } from './slugs.js'
 import { isSearchOrAiCrawler, CRAWLER_UA_REGEX_SOURCE } from './crawlers.js'
 import { normaliseSiteUrl, serverSiteUrl } from './site.js'
-import { businessPage, medicinePage, professionalPage, newsPage, articlePostPage, homePage, directoryPage, INDEX, NOINDEX } from './pages.js'
+import { businessPage, medicinePage, professionalPage, newsPage, articlePostPage, homePage, directoryPage, offerAvailability, INDEX, NOINDEX } from './pages.js'
 import { renderPage, esc } from './render.js'
 import { sitemapIndexXml, urlsetXml } from './sitemap.js'
 
@@ -216,5 +216,26 @@ describe('hubs, rendering and sitemaps', () => {
     const xml = urlsetXml(SITE, [{ path: '/drug/a%26b' }, { path: '/drug/a%26b' }, { path: '/x?y=1&z=2' }])
     expect(xml.match(/<url>/g)).toHaveLength(2)
     expect(xml).toContain('https://carefind.app/x?y=1&amp;z=2')
+  })
+})
+
+// A147: structured data claims InStock only for a figure confirmed recently, the same rule the screens use.
+describe('offerAvailability', () => {
+  const recent = new Date(Date.now() - 2 * 86400e3).toISOString()
+  const old = new Date(Date.now() - 40 * 86400e3).toISOString()
+  it('InStock only when recently confirmed; OutOfStock at zero; no claim otherwise', () => {
+    expect(offerAvailability({ stock: 5, stock_checked_at: recent })).toEqual({ availability: 'https://schema.org/InStock' })
+    expect(offerAvailability({ stock: 0, stock_checked_at: old })).toEqual({ availability: 'https://schema.org/OutOfStock' })
+    expect(offerAvailability({ stock: 5, stock_checked_at: old })).toEqual({})
+    expect(offerAvailability({ stock: 5 })).toEqual({})
+    expect(offerAvailability({ stock: null })).toEqual({})
+  })
+  it('a medicine page\'s offers follow it', () => {
+    const listings = [
+      { name: 'Zinc', price: 300, show_price: true, stock: 10, stock_checked_at: recent, business_id: BIZ.id, businesses: { ...BIZ } },
+      { name: 'Zinc', price: 250, show_price: true, stock: 4, stock_checked_at: old, business_id: 'b2', businesses: { id: 'b2', name: 'Alpha Pharmacy', city: 'Yaba', business_type: 'pharmacy', show_prices: true } },
+    ]
+    const offers = ld(medicinePage(SITE, 'Zinc', { listings }), 'Product').offers.offers
+    expect(offers.map((o) => o.availability)).toEqual(['https://schema.org/InStock', undefined])
   })
 })
