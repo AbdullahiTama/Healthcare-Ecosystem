@@ -37,7 +37,7 @@ which response field holds each value.
    are stored as empty, and empty is better than wrong.
 3. **Add a contract test** that uses one real response page, saved with identifying details removed, so a change in the
    registry's format fails a test rather than a sync.
-4. **Apply the migration** `supabase/migrations/carefind_20270410_healthcare_access_foundation.sql`, with the owner's
+4. **Apply the migration** `supabase/migrations/carefind_20270413_healthcare_access_foundation.sql`, with the owner's
    go-ahead (repository rule: migrations are tested on PGlite and applied only when the owner approves).
 5. **Set the server variables** in Vercel (Production, and Preview only if needed):
    - `HFR_API_KEY`: the key. It is server-only. Never give it a `VITE_` prefix.
@@ -138,7 +138,7 @@ automatically.
 | `apps/carefind/api/_lib/hfr/matching.js` | Match suggestions |
 | `apps/carefind/api/_handlers/healthcare-admin.js` | Admin actions |
 | `apps/carefind/src/modules/admin/sections/HealthcareDataSection.jsx` | Admin screen |
-| `supabase/migrations/carefind_20270410_healthcare_access_foundation.sql` | Tables, functions, policies |
+| `supabase/migrations/carefind_20270413_healthcare_access_foundation.sql` | Tables, functions, policies |
 
 ## Tests
 

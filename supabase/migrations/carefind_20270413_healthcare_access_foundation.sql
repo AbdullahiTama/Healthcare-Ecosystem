@@ -1,5 +1,5 @@
 -- ─────────────────────────────────────────────────────────────────────────────
--- carefind_20270410_healthcare_access_foundation
+-- carefind_20270413_healthcare_access_foundation
 -- CareFind healthcare access, Phases 1 and 2: a trustworthy data foundation for facilities, services, availability,
 -- prices, location provenance, official registry records (Federal Health Facility Registry, HFR), insurance listings,
 -- accessibility and verification records, plus one public discovery search.
@@ -34,7 +34,8 @@
 -- 5. facility_accessibility_features: provider-confirmed accessibility, missing information stays missing.
 -- 6. facility_verifications: specific verification records with source and date (one verified attribute is not an
 --    endorsement of the provider).
--- 7. products.stock_checked_at: when the stock figure last changed or was confirmed; carefind_products exposes it.
+-- 7. Medicine stock freshness is NOT here: carefind_20270319_stock_freshness (CODE_AUDIT A147) already records it from
+--    CareHub's stock movements and exposes carefind_products.stock_checked_at.
 -- 8. search_care_facilities(): businesses and unlinked registry records in one ranked, paged, server-side search.
 --
 -- SECURITY
@@ -45,16 +46,20 @@
 -- * Service availability and prices stay writable by the business's own members (existing business_services RLS). The
 --   trigger stamps who confirmed and when from the session, so a client cannot forge a confirmation date; members
 --   cannot set "patient reported".
--- * businesses: new columns are readable by anon through column grants (the table uses column-level SELECT grants).
+-- * businesses: patients read listings through the carefind_businesses view (CODE_AUDIT A154), not the table. The view
+--   gains three columns at the end: lga (the facility's local government area, needed for the LGA filter; public
+--   information for a public facility, and in the Federal registry anyway), coordinates_source and
+--   coordinates_verified_at (where the map pin came from). No table grant is added. Everything else in the view is
+--   unchanged (carefind_20270322, read 2026-12-20).
 --
 -- ROLLBACK (reverse order)
 --   drop function search_care_facilities, registry_* functions, service_availability_effective, care_facility_category;
 --   drop view carefind_facility_services, carefind_registry_facilities, carefind_facility_verifications;
---   recreate carefind_products as in carefind_20270208 (without stock_checked_at);
+--   recreate carefind_businesses as in carefind_20270322 (without the three appended columns);
 --   drop tables facility_verifications, facility_accessibility_features, facility_insurance_listings, insurance_schemes,
 --   registry_mapping_audit, registry_match_candidates, registry_sync_errors, registry_sync_runs,
 --   registry_facility_payloads, registry_facilities, healthcare_service_catalogue (after dropping the business_services
---   columns that reference it); drop the new columns and triggers on business_services, businesses and products.
+--   columns that reference it); drop the new columns and triggers on business_services and businesses.
 --
 -- PROBE AFTER APPLYING (read only)
 --   select count(*) from healthcare_service_catalogue;                         -- the seeded catalogue
@@ -79,7 +84,7 @@ create table if not exists public.healthcare_service_catalogue (
 );
 
 comment on table public.healthcare_service_catalogue is
-  'Discovery categories for healthcare services. Not a claim that any facility provides a service (carefind_20270410).';
+  'Discovery categories for healthcare services. Not a claim that any facility provides a service (carefind_20270413).';
 
 insert into public.healthcare_service_catalogue (slug, name, category, synonyms, facility_categories, sort_order) values
   ('general-outpatient', 'General outpatient consultation', 'general', array['gopd','outpatient','consultation','see a doctor','general practitioner','gp','doctor','clinic visit'], array['hospital','clinic','primary_health_centre'], 10),
@@ -363,7 +368,22 @@ create trigger businesses_zz_coordinate_provenance before insert or update on pu
 update public.businesses set coordinates_source = 'provider_confirmed'
  where coordinates_source is null and public.valid_coordinates(latitude, longitude);
 
-grant select (coordinates_source, coordinates_verified_at, coordinates_accuracy_m) on public.businesses to anon, authenticated;
+-- The public listing view (carefind_20270322, unchanged) with three columns appended. Keep its WHERE clause in step
+-- with the public row policy, as that migration says.
+create or replace view public.carefind_businesses
+with (security_barrier = true)
+as
+  select id, name, business_type, address, city, state, location_label, phone, whatsapp, website, hours, maps_link,
+    cover_url, logo_url, description, latitude, longitude, lat, lng, booking_enabled, booking_type, booking_slots,
+    consultation_medium, online_consultation_fee, physical_consultation_fee, show_prices, show_price_on_carefind,
+    shop_allow_pay_on_delivery, status, visible_on_carefind, created_at, updated_at,
+    lga, coordinates_source, coordinates_verified_at
+    from public.businesses
+   where status = 'active'
+     and visible_on_carefind = true
+     and deleted_at is null;
+revoke all on public.carefind_businesses from public, anon, authenticated;
+grant select on public.carefind_businesses to anon, authenticated, service_role;
 
 -- ── 4. Facility category (one vocabulary for businesses and registry records) ──────────────────────────────────────
 create or replace function public.care_facility_category(p_type text) returns text
@@ -431,7 +451,7 @@ create index if not exists idx_registry_facilities_coords on public.registry_fac
   where latitude is not null;
 
 comment on table public.registry_facilities is
-  'Official health facility registry records (HFR). Registry presence only: not a CareHub business, not proof of operation or of any service (carefind_20270410).';
+  'Official health facility registry records (HFR). Registry presence only: not a CareHub business, not proof of operation or of any service (carefind_20270413).';
 
 create table if not exists public.registry_facility_payloads (
   registry_facility_id uuid primary key references public.registry_facilities(id) on delete cascade,
@@ -919,48 +939,11 @@ select s.id, s.business_id, s.catalogue_service_id, c.slug as service_slug, c.ca
        case when b.show_prices = false then null else s.price_updated_at end as price_updated_at,
        case when b.show_prices = false then null else s.price_source end as price_source
   from public.business_services s
-  join public.businesses b on b.id = s.business_id
+  join public.carefind_businesses b on b.id = s.business_id   -- public listings only (the view's rule)
   left join public.healthcare_service_catalogue c on c.id = s.catalogue_service_id
- where s.is_active = true and b.status = 'active' and b.visible_on_carefind is distinct from false;
+ where s.is_active = true;
 revoke all on public.carefind_facility_services from public, anon, authenticated;
 grant select on public.carefind_facility_services to anon, authenticated, service_role;
-
--- ── 10. Medicine stock freshness ────────────────────────────────────────────────────────────────────────────────────
-alter table public.products add column if not exists stock_checked_at timestamptz;
-comment on column public.products.stock_checked_at is
-  'When the stock figure last changed or was confirmed by the business (carefind_20270410). NULL: unknown.';
-
-create or replace function public.products_stamp_stock_checked() returns trigger
-language plpgsql set search_path = public, pg_temp as $f$
-begin
-  if tg_op = 'INSERT' then
-    new.stock_checked_at := case when new.stock is not null then now() end;
-  elsif new.stock is distinct from old.stock or new.stock_checked_at is distinct from old.stock_checked_at then
-    new.stock_checked_at := case when new.stock is not null then now() end;
-  end if;
-  return new;
-end
-$f$;
-drop trigger if exists products_stamp_stock_checked on public.products;
-create trigger products_stamp_stock_checked before insert or update on public.products
-  for each row execute function public.products_stamp_stock_checked();
-
--- The public products view (body as carefind_20270208), with stock_checked_at appended.
-create or replace view public.carefind_products as
- select p.id, p.business_id, p.owner_id, p.name, p.generic_name, p.category, p.emoji, p.image_url, p.description,
-    p.whatsapp, p.sale_type, p.price_unit, p.min_purchase, p.seller_location, p.latitude, p.longitude, p.stock,
-    p.list_on_carefind, p.created_at, p.rx_status,
-    is_rx_restricted(p.rx_status) as rx_restricted,
-    case when is_rx_restricted(p.rx_status) or b.show_prices = false then null::numeric else p.price end as price,
-    (not is_rx_restricted(p.rx_status) and b.show_prices is distinct from false) as show_price,
-    p.updated_at,
-    p.reorder_level,
-    p.stock_checked_at
-   from products p
-     left join businesses b on b.id = p.business_id
-  where p.list_on_carefind = true and not is_carefind_unpriced(p.rx_status, p.price);
-revoke all on public.carefind_products from public, anon, authenticated;
-grant select on public.carefind_products to anon, authenticated, service_role;
 
 -- ── 11. Saved facilities ────────────────────────────────────────────────────────────────────────────────────────────
 create table if not exists public.saved_facilities (
@@ -1046,8 +1029,7 @@ begin
            exists (select 1 from registry_facilities r where r.business_id = b.id and r.listing_status = 'active') as registry_matched,
            (select max(r.last_synced_at) from registry_facilities r where r.business_id = b.id) as registry_synced_at,
            b.show_prices
-      from businesses b
-     where b.status = 'active' and b.visible_on_carefind is distinct from false
+      from carefind_businesses b   -- public listings only: active, listed, not deleted (CODE_AUDIT A154)
   ), reg as (
     select 'registry'::text, r.id, r.name, r.facility_category, r.facility_type, r.ownership_category,
            r.address, r.city, r.state, r.lga, r.latitude, r.longitude, r.coordinates_source,

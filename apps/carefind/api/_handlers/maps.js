@@ -82,7 +82,8 @@ async function facilityDestination(db, kind, id) {
     if (error) throw error
     return data && data.listing_status === 'active' ? validCoords(data.latitude, data.longitude) : null
   }
-  const { data, error } = await db.from('businesses').select('latitude, longitude, status, visible_on_carefind').eq('id', id).maybeSingle()
+  // The public listing view (CODE_AUDIT A154): only active, listed, not deleted facilities can be routed to.
+  const { data, error } = await db.from('carefind_businesses').select('latitude, longitude, status, visible_on_carefind').eq('id', id).maybeSingle()
   if (error) throw error
   return data && data.status === 'active' && data.visible_on_carefind !== false ? validCoords(data.latitude, data.longitude) : null
 }

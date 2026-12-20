@@ -2,7 +2,7 @@
 
 How CareFind stores what a patient needs to find care: who provides a service, whether it is available, what it costs,
 where the facility is, which insurance it is listed for, and what has actually been checked. Migration:
-`supabase/migrations/carefind_20270410_healthcare_access_foundation.sql` (**written and tested on PGlite, not applied**;
+`supabase/migrations/carefind_20270413_healthcare_access_foundation.sql` (**written and tested on PGlite, not applied**;
 it needs the owner's go-ahead).
 
 Design rules:
@@ -75,6 +75,10 @@ Also stored: `price_conditions`, `price_currency` (`NGN`), `price_includes_all_c
 
 ## Location provenance (`businesses`, extended)
 
+Patients read business listings through the `carefind_businesses` view (CODE_AUDIT A154), never the table. This
+migration appends three columns to that view: `lga` (for the LGA filter), `coordinates_source` and
+`coordinates_verified_at`. Nothing else in the view changes, and no table grant is added.
+
 `coordinates_source`: `verified_manual` (checked by CareFind staff) > `provider_confirmed` > `hfr` > `google_geocode`.
 `coordinates_verified_at` and `coordinates_accuracy_m` go with it. The trigger `businesses_zz_coordinate_provenance`
 stamps a signed-in member's move as `provider_confirmed` with the date. It refuses an automated, lower-ranked source
@@ -114,9 +118,10 @@ checked against PCN register, 12 March 2027"), never just "Verified".
 
 ## Medicine stock freshness
 
-`products.stock_checked_at` is stamped whenever stock changes, by trigger `products_stamp_stock_checked`. It is
-exposed through `carefind_products`, which was recreated with the column appended. MedMarket shows "Stock updated
-{time}" and treats stock older than the freshness window as "call to confirm".
+Not part of this migration. `carefind_20270319_stock_freshness` (CODE_AUDIT A147) already records when each product's
+stock was last touched by a real stock process (sales, receipts, counts, validations), in `product_stock_freshness`.
+`carefind_products.stock_checked_at` exposes it, and `lib/stockAvailability.js` turns it into the labels MED Market
+shows. This work reuses that.
 
 ## Saved facilities
 
@@ -124,7 +129,12 @@ exposed through `carefind_products`, which was recreated with the column appende
 
 ## Search: `search_care_facilities(...)`
 
-One function, `SECURITY DEFINER`, callable by everyone. Filtering, ranking and paging run on the server.
+One function, `SECURITY DEFINER`, callable by everyone. Filtering, ranking and paging run on the server. Business rows
+come from `carefind_businesses`, so it follows the public listing rule exactly (active, listed, not deleted).
+
+It extends, and does not replace, `search_carefind_businesses` (carefind_20270320, A148). That function still serves
+the MED Market Businesses tab by name and distance. This one adds what care search needs: services and their
+availability, prices, insurance, accessibility, verification records and official registry records.
 
 Parameters: `p_query` (name or area text), `p_service_slugs`, `p_state`, `p_lga`, `p_lat`/`p_lng`/`p_radius_km`,
 `p_categories`, `p_ownership`, `p_scheme_slug`, `p_accessibility`, `p_bookable_only`, `p_confirmed_only`,
@@ -146,6 +156,7 @@ records come after listings that state the service.
 | Object | anon | authenticated | service role |
 |---|---|---|---|
 | `healthcare_service_catalogue` | read | read | all |
+| `carefind_businesses` (view, 3 columns appended) | read | read | read |
 | `business_services` (new columns) | read active rows through existing policy | members write own business | all |
 | `carefind_facility_services`, `carefind_registry_facilities`, `carefind_facility_verifications` (views) | read | read | read |
 | `registry_*` tables | none | none | all (through the functions) |
@@ -158,5 +169,5 @@ records come after listings that state the service.
 ## Rolling back
 
 The migration header lists the statements. In short: drop the new views, functions and tables, then the new columns
-on `business_services`, `businesses` and `products`, and restore the earlier `carefind_products` definition
-(`carefind_20270208`). Nothing existing is renamed or deleted.
+on `business_services` and `businesses`, and restore the `carefind_businesses` definition from `carefind_20270322`.
+Nothing existing is renamed or deleted.

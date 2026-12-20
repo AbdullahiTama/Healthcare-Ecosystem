@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carefind_20270410_healthcare_access_foundation on PGlite (docs/carefind/HEALTHCARE_DISCOVERY_DATA_MODEL.md).
+// carefind_20270413_healthcare_access_foundation on PGlite (docs/carefind/HEALTHCARE_DISCOVERY_DATA_MODEL.md).
 // Real Postgres compiled to WebAssembly, with stand-ins for Supabase's auth schema and the tenant tables. Not a
 // substitute for a probe on the live project; it proves the migration's rules.
 import { describe, it, expect, beforeAll } from 'vitest'
@@ -10,7 +10,13 @@ import { fileURLToPath } from 'node:url'
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 180000 })
 const read = (name) => readFileSync(fileURLToPath(new URL(`../../../../../supabase/migrations/${name}`, import.meta.url)), 'utf8')
-const MIGRATION = read('carefind_20270410_healthcare_access_foundation.sql')
+const MIGRATION = read('carefind_20270413_healthcare_access_foundation.sql')
+// The public listing view exactly as production has it (carefind_20270322), so the search and the services view are
+// tested against the real access rule, not a copy of it.
+const LISTING = read('carefind_20270322_public_business_listing.sql')
+const LISTING_GRANT = 'grant select on public.carefind_businesses to anon, authenticated, service_role;'
+const LISTING_VIEW = LISTING.slice(LISTING.indexOf('create or replace view public.carefind_businesses'),
+  LISTING.indexOf(LISTING_GRANT) + LISTING_GRANT.length)
 
 const B = (n) => 'b0000000-0000-4000-8000-' + String(n).padStart(12, '0')
 const OWNER = 'a0000000-0000-4000-8000-000000000001'
@@ -52,15 +58,15 @@ beforeAll(async () => {
     create function public.valid_coordinates(p_lat double precision, p_lng double precision) returns boolean
       language sql immutable as $f$ select p_lat is not null and p_lng is not null and p_lat between -90 and 90
         and p_lng between -180 and 180 and not (p_lat = 0 and p_lng = 0) $f$;
-    create function public.is_rx_restricted(p text) returns boolean language sql immutable as $f$
-      select coalesce(p, '') in ('prescription_only', 'controlled') $f$;
-    create function public.is_carefind_unpriced(p text, price numeric) returns boolean language sql immutable as $f$
-      select not public.is_rx_restricted(p) and coalesce(price, 0) <= 0 $f$;
 
     create table businesses (id uuid primary key, name text not null, owner_uid uuid, business_type text, status text default 'active',
       visible_on_carefind boolean default true, address text, city text, state text, lga text, phone text, whatsapp text,
       cover_url text, booking_enabled boolean default false, show_prices boolean default true,
-      lat numeric, lng numeric, latitude double precision, longitude double precision);
+      lat numeric, lng numeric, latitude double precision, longitude double precision,
+      location_label text, website text, hours jsonb, maps_link text, logo_url text, description text, booking_type text,
+      booking_slots jsonb, consultation_medium text, online_consultation_fee numeric, physical_consultation_fee numeric,
+      show_price_on_carefind boolean, shop_allow_pay_on_delivery boolean, created_at timestamptz default now(),
+      updated_at timestamptz default now(), deleted_at timestamptz);
     alter table businesses enable row level security;
     create policy "public read" on businesses for select using (true);
     create policy "owner write" on businesses for update to authenticated using (owner_uid = auth.uid());
@@ -76,11 +82,7 @@ beforeAll(async () => {
       using (business_id in (select current_business_ids())) with check (business_id in (select current_business_ids()));
     grant select, insert, update on business_services to authenticated; grant select on business_services to anon;
 
-    create table products (id uuid primary key default gen_random_uuid(), business_id uuid, owner_id uuid, name text, generic_name text,
-      category text, emoji text, image_url text, description text, whatsapp text, sale_type text, price_unit text, min_purchase int,
-      seller_location text, latitude double precision, longitude double precision, stock integer, list_on_carefind boolean default true,
-      created_at timestamptz default now(), rx_status text, price numeric, show_price boolean default true,
-      updated_at timestamptz default now(), reorder_level integer);
+    ${LISTING_VIEW}
   `)
 
   // Before the migration: two businesses with a priced and an unpriced service, one product.
@@ -93,7 +95,6 @@ beforeAll(async () => {
   await db.query(`update businesses set owner_uid = $1 where id = $2`, [OWNER, B(1)])
   await db.query(`update businesses set visible_on_carefind = false where id = $1`, [B(3)])
   await db.query(`insert into business_services (business_id, name, price_kobo) values ($1, 'Ultrasound', 1500000), ($1, 'Malaria test', null), ($2, 'Consultation', 500000)`, [B(1), B(2)])
-  await db.query(`insert into products (id, business_id, name, stock, price) values ('c0000000-0000-4000-8000-000000000001', $1, 'Paracetamol', 10, 500)`, [B(1)])
 
   await db.exec(MIGRATION)
   // Applying twice changes nothing and does not fail (deployments re-run migrations).
@@ -415,6 +416,26 @@ describe('search_care_facilities', () => {
     expect(Number(rows[0].total_count)).toBe(rows.length)
   })
 
+  it('follows the public listing rule: a deleted business and its services disappear', async () => {
+    const [rows, services] = await (async () => {
+      await db.exec('begin')
+      try {
+        await db.query(`update businesses set deleted_at = now() where id = $1`, [B(2)])
+        await db.exec('set local role anon')
+        return [(await db.query('select name from search_care_facilities()')).rows,
+          (await db.query('select business_id from carefind_facility_services where business_id = $1', [B(2)])).rows]
+      } finally { await db.exec('rollback') }
+    })()
+    expect(rows.map((r) => r.name)).not.toContain('Ikeja General Clinic')
+    expect(services).toEqual([])
+  })
+
+  it('exposes the area and the pin source on the public view, and nothing private', async () => {
+    const [r] = await as('anon', null, () => q('select lga, coordinates_source from carefind_businesses where id = $1', [B(1)]))
+    expect(r).toEqual({ lga: 'Lagos Mainland', coordinates_source: 'provider_confirmed' })
+    await expect(as('anon', null, () => q('select coordinates_source from businesses limit 1'))).rejects.toThrow(/permission denied/)
+  })
+
   it('ranks a provider that offers the service, confirmed, above closer or unconfirmed ones', async () => {
     await db.query(`update business_services set availability_status = 'provider_confirmed' where name = 'Ultrasound'`)
     const rows = await search({ slugs: ['ultrasound'], ...YABA })
@@ -468,7 +489,7 @@ describe('search_care_facilities', () => {
   })
 })
 
-describe('accessibility, saved facilities and stock freshness', () => {
+describe('accessibility and saved facilities', () => {
   it('lets a business record its own accessibility, stamped from the session', async () => {
     const r = await as('authenticated', OWNER, async () => {
       await db.query(`insert into facility_accessibility_features (business_id, feature, status, confirmed_at) values ($1, 'ramp', 'available', '2001-01-01')`, [B(1)])
@@ -491,14 +512,5 @@ describe('accessibility, saved facilities and stock freshness', () => {
     expect(seen).toEqual([])
     await expect(as('authenticated', U2, () => q(`insert into saved_facilities (user_id, business_id) values ($1, $2)`, [OWNER, B(1)])))
       .rejects.toThrow(/row-level security/)
-  })
-
-  it('stamps stock_checked_at when stock changes and shows it on the public view', async () => {
-    const id = 'c0000000-0000-4000-8000-000000000001'
-    const [before] = await q('select stock_checked_at from carefind_products where id = $1', [id])
-    expect(before.stock_checked_at).toBeNull() // unknown before the migration: not invented
-    await q('update products set stock = 4 where id = $1', [id])
-    const [after] = await as('anon', null, () => q(`select stock_checked_at > now() - interval '1 minute' as fresh from carefind_products where id = $1`, [id]))
-    expect(after.fresh).toBe(true)
   })
 })

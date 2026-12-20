@@ -5,10 +5,17 @@ built, the files, the database changes, the tests and their results, the externa
 Data model: [HEALTHCARE_DISCOVERY_DATA_MODEL.md](HEALTHCARE_DISCOVERY_DATA_MODEL.md). Registry:
 [HFR_INTEGRATION.md](HFR_INTEGRATION.md). Maps: [GOOGLE_MAPS_INTEGRATION.md](GOOGLE_MAPS_INTEGRATION.md).
 
+**Relationship to the transformation programme.** [CAREFIND_PRODUCT_TRANSFORMATION.md](CAREFIND_PRODUCT_TRANSFORMATION.md)
+owns the programme's decisions. While this work was under way, `main` gained its first slices: the patient home at `/`
+with intent search (`searchIntent.js`), five destinations, the Appointments screen, stock freshness, facility search
+with distance, and the removal of the "Verified" and "Black-owned" labels. Those parts of the brief are therefore not
+rebuilt here. This work builds on them: the verification ladder's records (§12 of that document), service
+availability, prices and insurance, the Federal registry, routes and care journeys.
+
 Two things hold back everything below from reaching patients:
 
 - **A48**: CareFind production does not deploy from `main` (planning/CODE_AUDIT.md). The owner must promote a build.
-- **The migration** `carefind_20270410_healthcare_access_foundation.sql` is tested on PGlite and **not applied**. It
+- **The migration** `carefind_20270413_healthcare_access_foundation.sql` is tested on PGlite and **not applied**. It
   needs the owner's go-ahead. Until it is applied, the new screens report that the data is not available yet. They
   do not show invented data.
 
@@ -29,21 +36,34 @@ Two things hold back everything below from reaching patients:
 
 Findings that shape the work:
 
-- `/` opens the provider marketing page (`ForBusiness`). Patients land on a sales page.
-- `BusinessProfile.jsx` shows "Verified on CareHub", "✓ Verified" and a "Black-owned" label on **every** business,
-  checked or not. These are unsupported claims (Phase 11).
+- At `b27d2c1`, `/` opened the provider marketing page, and `BusinessProfile.jsx` labelled every business "Verified on
+  CareHub" and "✓ Verified". Both were fixed on `main` by the transformation programme before this work merged (see
+  above).
 - `directory_businesses` is a platform-admin prospecting list. It is deliberately not reused for public registry
   records, because opening it to everyone would reverse an owner decision.
-- The geolocation hook asks for the location as soon as a page uses it (Phase 3 makes this opt-in).
 
 ## Phase 1: healthcare data foundation
 
-**Built**: migration `supabase/migrations/carefind_20270410_healthcare_access_foundation.sql` (see the data model doc):
+**Built**: migration `supabase/migrations/carefind_20270413_healthcare_access_foundation.sql` (see the data model doc):
 service catalogue, service availability with provenance and expiry, price shapes, location provenance, insurance
 schemes and listings, accessibility features, specific verification records, stock freshness on products, saved
 facilities, and the server-side search `search_care_facilities`.
 
-**Tests**: `apps/carefind/src/test/healthcare-access/healthcareAccessFoundation.db.test.js` (PGlite): **41 passed**.
+**Tests**: `apps/carefind/src/test/healthcare-access/healthcareAccessFoundation.db.test.js` (PGlite): **42 passed**. The
+test builds `carefind_businesses` from the text of `carefind_20270322`, so search is tested against the real
+listing rule.
+
+**Reconciled with `origin/main` (merged 2026-12-20, 28 commits).** While this work was under way, main gained stock
+freshness (A147, `carefind_20270319` and `_20270325`), server-side facility search (A148, `_20270320`) and the public
+listing view `carefind_businesses` (A154, `_20270321` and `_20270322`, applied). The migration was changed to fit:
+
+- It was renumbered from `20270410` to `20270413`, because `carehub_20270410` to `_20270412` exist.
+- The migration's own `products.stock_checked_at`, its trigger and its rebuild of `carefind_products` were removed:
+  they duplicated A147 and would have replaced its view. The test for them went with them.
+- It no longer grants new `businesses` columns to anon. It appends `lga`, `coordinates_source` and
+  `coordinates_verified_at` to `carefind_businesses` instead.
+- `search_care_facilities` and `carefind_facility_services` read `carefind_businesses`. This also fixed a bug: they
+  did not exclude soft-deleted businesses (`deleted_at`). Two tests were added for it.
 
 Bugs the tests found and fixed before commit:
 
