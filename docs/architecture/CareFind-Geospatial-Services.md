@@ -46,7 +46,7 @@ changed in Vercel without a new build. The values are not secret.
 |---|---|---|
 | `ROUTING_PROVIDER` | unset (off) | `osrm` or `valhalla` |
 | `ROUTING_URL` | unset | Base URL (http/https) of the routing instance |
-| `ROUTING_MODES` | `DRIVE` (OSRM), `DRIVE,TWO_WHEELER,WALK` (Valhalla) | Ways of travelling the instance serves. OSRM profiles: `driving`, `foot` (one OSRM process per profile; list `WALK` only if the instance has the foot profile). Valhalla costing: `auto`, `motorcycle`, `pedestrian`. Others are dropped |
+| `ROUTING_MODES` | `DRIVE` (OSRM), `DRIVE,TWO_WHEELER,WALK` (Valhalla) | Ways of travelling the instance serves. OSRM profiles: `driving`, `foot` (one OSRM process per profile, and OSRM ignores the profile name in the URL: list `WALK` only when a foot-profile process sits behind a proxy that sends `/route/v1/foot/` to it, or walking gets car routes; [OSRM_SELF_HOSTING.md](../carefind/OSRM_SELF_HOSTING.md) §1, §8). Valhalla costing: `auto`, `motorcycle`, `pedestrian`. Others are dropped |
 
 Server-only secrets: `HFR_API_KEY` (and `HFR_API_BASE_URL`, official host only), described in
 [HFR_INTEGRATION.md](../carefind/HFR_INTEGRATION.md).
@@ -162,7 +162,7 @@ money and time:
 1. **Now (pilot):** public OSM tiles at low volume, public Nominatim within policy, routing off, navigation handoff on,
    HFR off until the key and documentation arrive.
 2. **HFR:** follow "Switching it on" in [HFR_INTEGRATION.md](../carefind/HFR_INTEGRATION.md).
-3. **Routing:** deploy OSRM or Valhalla with a Nigeria extract → set `ROUTING_PROVIDER`, `ROUTING_URL` and, if needed,
+3. **Routing:** deploy OSRM ([OSRM_SELF_HOSTING.md](../carefind/OSRM_SELF_HOSTING.md)) or Valhalla with a Nigeria extract → set `ROUTING_PROVIDER`, `ROUTING_URL` and, if needed,
    `ROUTING_MODES` in Vercel (server variables; no rebuild needed for the function, a redeploy applies them). Show
    travel time then returns figures; nothing else changes. Until then it says travel time is not available yet.
 4. **Geocoding:** deploy Nominatim → set `VITE_GEOCODER_URL`. Spacing and the bulk restriction lift automatically.
