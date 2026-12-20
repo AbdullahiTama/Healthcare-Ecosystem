@@ -13,8 +13,8 @@ import { notifyReview } from '../../services/reviewNotifications.js'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
 import { useGeolocation } from '../../hooks/useGeolocation'
-import LocationNotice from '../../components/LocationNotice'
-import RouteSummary from '../../components/maps/RouteSummary.jsx'
+import FacilityDirections from '../../components/maps/FacilityDirections.jsx'
+import { googleDirectionsUrl } from '../../services/geo/navigation.js'
 import FacilityRecords from './components/FacilityRecords.jsx'
 import SaveFacilityButton from '../../components/SaveFacilityButton.jsx'
 import { alternativesPath, availabilityLabel, priceLabel, priceNote } from '../../lib/careLabels.js'
@@ -714,17 +714,22 @@ function BusinessProfile() {
     pct: reviews.length ? Math.round((reviews.filter((r) => r.rating === n).length / reviews.length) * 100) : 0,
   }))
 
-  // Google Maps link for the Directions button: the business-supplied map URL
-  // wins; otherwise the location saved in CareHub Settings (lib/geo.js: a valid
-  // pair only, never the old (0, 0) placeholder); without either, no button.
+  // Directions button: an external navigation handoff (no API key) built from the
+  // location saved in CareHub Settings (lib/geo.js: a valid pair only, never the
+  // old (0, 0) placeholder); without one, the business-supplied map URL; without
+  // either, no button.
   const bizCoords = coordsFrom(biz)
-  const mapHref = biz.maps_link
-    || (bizCoords
-      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${bizCoords.lat},${bizCoords.lng}`)}`
-      : null)
+  const mapHref = googleDirectionsUrl(bizCoords) || biz.maps_link || null
 
-  // Travel time on request, only to a saved, valid location (the server looks it up again by id).
-  const routePanel = bizCoords ? <RouteSummary facility={{ kind: 'business', id: biz.id }} geo={geo} /> : null
+  // Map preview and travel time on request (docs/architecture/CareFind-Geospatial-Services.md §6). The route endpoint
+  // looks the facility's location up again by id; the map only draws what it returns.
+  const routePanel = (
+    <FacilityDirections
+      facility={bizCoords ? { kind: 'business', id: biz.id, name: biz.name, ...bizCoords } : { kind: 'business', id: biz.id, name: biz.name }}
+      location={geo}
+      mapsLink={biz.maps_link || null}
+    />
+  )
 
   // Website field accepts bare domains or handles — normalize to a usable href
   const websiteHref = biz.website && (biz.website.startsWith('http') ? biz.website : 'https://' + biz.website)
@@ -950,9 +955,8 @@ function BusinessProfile() {
             <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 12px 0' }}>
               Available Products
             </p>
-            {bizCoords
-              ? <LocationNotice location={geo} />
-              : <p role="note" style={{ fontSize: 12, color: theme.textMid, margin: '0 0 12px 0' }}>This business has not set its location yet, so no distance is shown.</p>}
+            {/* Where distances are measured from is chosen in the "Map and directions" panel. */}
+            {!bizCoords && <p role="note" style={{ fontSize: 12, color: theme.textMid, margin: '0 0 12px 0' }}>This business has not set its location yet, so no distance is shown.</p>}
             {filteredProducts.length === 0 ? (
               <p style={{ fontSize: 12.5, color: theme.textLight, margin: '0 0 16px 0' }}>No matching products</p>
             ) : (

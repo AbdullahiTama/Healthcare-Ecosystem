@@ -1,9 +1,10 @@
 // Map engine shared by CareHub and CareFind.
 //
 // One small interface over two providers, so a screen draws its map once:
-//   - Google Maps (Maps JavaScript API), used when the app has a browser key;
-//   - Leaflet with OpenStreetMap tiles, the fallback when there is no key, Google fails to load, or Google
-//     rejects the key after loading (gm_authFailure: key not allowed for this site, API not enabled, billing off).
+//   - Leaflet with a configurable tile layer (OpenStreetMap by default). CareFind uses only this: its maps must not
+//     depend on a paid API (docs/architecture/CareFind-Geospatial-Services.md).
+//   - Google Maps (Maps JavaScript API), used only when an app passes a browser key (CareHub may); Leaflet is then
+//     the fallback when Google fails to load or rejects the key (gm_authFailure).
 //
 // handle = await openMap(element, options)
 //   handle.provider                        'google' | 'leaflet' (changes to 'leaflet' if Google rejects the key;
@@ -11,7 +12,13 @@
 //   handle.setMarkers(markers)              replaces every marker
 //   handle.fitTo(points, { padding, maxZoom, singleZoom })
 //   handle.onViewChange(fn)                 fn({ south, west, north, east }, zoom) when ready and after every move
+//   handle.setRoute(points | null)          draws (or removes) one route line through [{ lat, lng }, ...]
+//   handle.onMapClick(fn | null)            fn({ lat, lng }) when the map itself is clicked or tapped
 //   handle.destroy()
+//
+// options.tiles (Leaflet only): { url, attribution, maxZoom, subdomains }. Defaults to the public OpenStreetMap tile
+// server, which suits a low-volume pilot only; production points this at its own or a contracted tile service. The
+// attribution is required whenever OpenStreetMap data or tiles are shown.
 //
 // marker: { lat, lng, color, radius, fillOpacity, title, popup, onClick }
 //   popup is a DOM node (never an HTML string): names and addresses are typed by people, and an HTML string would
@@ -27,6 +34,14 @@
 // injected from maps.googleapis.com only when a key is given.
 
 const DEFAULT_CENTER = { lat: 6.5244, lng: 3.3792 } // Lagos
+const ROUTE_COLOR = '#1d4ed8'
+export const OSM_ATTRIBUTION =
+  '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>'
+export const DEFAULT_TILES = Object.freeze({
+  url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  attribution: OSM_ATTRIBUTION,
+  maxZoom: 19,
+})
 const GOOGLE_TIMEOUT_MS = 12000
 const CALLBACK = '__careEcosystemGoogleMapsReady'
 
@@ -117,6 +132,8 @@ export function createGoogleEngine(gm, el, { center = DEFAULT_CENTER, zoom = 11,
   const info = new gm.InfoWindow()
   let markers = []
   let viewListener = null
+  let route = null
+  let clickListener = null
 
   const removeMarker = (m) => { if (advanced) m.map = null; else m.setMap(null) }
 
@@ -184,10 +201,21 @@ export function createGoogleEngine(gm, el, { center = DEFAULT_CENTER, zoom = 11,
       viewListener = map.addListener('idle', report)
       report()
     },
+    setRoute(points) {
+      if (route) { route.setMap(null); route = null }
+      if (!points || points.length < 2) return
+      route = new gm.Polyline({ map, path: points, strokeColor: ROUTE_COLOR, strokeOpacity: 0.85, strokeWeight: 5 })
+    },
+    onMapClick(fn) {
+      if (clickListener) { clickListener.remove(); clickListener = null }
+      if (fn) clickListener = map.addListener('click', (e) => fn({ lat: e.latLng.lat(), lng: e.latLng.lng() }))
+    },
     destroy() {
       markers.forEach(removeMarker)
       markers = []
       info.close()
+      if (route) route.setMap(null)
+      if (clickListener) clickListener.remove()
       if (viewListener) viewListener.remove()
       gm.event.clearInstanceListeners(map)
       el.innerHTML = ''
@@ -196,14 +224,16 @@ export function createGoogleEngine(gm, el, { center = DEFAULT_CENTER, zoom = 11,
 }
 
 // ── Leaflet engine (OpenStreetMap tiles) ───────────────────────────────────────
-export function createLeafletEngine(L, el, { center = DEFAULT_CENTER, zoom = 11, zoomControl = true, scrollWheelZoom = true } = {}) {
+export function createLeafletEngine(L, el, { center = DEFAULT_CENTER, zoom = 11, zoomControl = true, scrollWheelZoom = true, tiles } = {}) {
   const map = L.map(el, { center: [center.lat, center.lng], zoom, zoomControl, scrollWheelZoom })
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>',
-  }).addTo(map)
+  const t = { ...DEFAULT_TILES, ...(tiles || {}) }
+  const tileOptions = { maxZoom: t.maxZoom, attribution: t.attribution || OSM_ATTRIBUTION }
+  if (t.subdomains) tileOptions.subdomains = t.subdomains
+  L.tileLayer(t.url, tileOptions).addTo(map)
   const layer = L.layerGroup().addTo(map)
   let viewHandler = null
+  let route = null
+  let clickHandler = null
 
   return {
     provider: 'leaflet',
@@ -233,6 +263,18 @@ export function createLeafletEngine(L, el, { center = DEFAULT_CENTER, zoom = 11,
       map.on('moveend', viewHandler)
       viewHandler()
     },
+    setRoute(points) {
+      if (route) { route.remove(); route = null }
+      if (!points || points.length < 2) return
+      route = L.polyline(points.map((p) => [p.lat, p.lng]), { color: ROUTE_COLOR, weight: 5, opacity: 0.85 }).addTo(map)
+    },
+    onMapClick(fn) {
+      if (clickHandler) { map.off('click', clickHandler); clickHandler = null }
+      if (fn) {
+        clickHandler = (e) => fn({ lat: e.latlng.lat, lng: e.latlng.lng })
+        map.on('click', clickHandler)
+      }
+    },
     destroy() { map.remove() },
   }
 }
@@ -253,6 +295,7 @@ export async function advancedMarkerOptions(gm, mapId) {
 /**
  * @param {HTMLElement} el
  * @param {{ googleApiKey?: string, googleMapId?: string, loadLeaflet: () => Promise<any>, center?, zoom?, zoomControl?, scrollWheelZoom?,
+ *           tiles?: { url: string, attribution: string, maxZoom?: number, subdomains?: string },
  *           win?: Window, loadGoogle?: typeof loadGoogleMaps }} options
  */
 export async function openMap(el, options) {
@@ -271,13 +314,15 @@ export async function openMap(el, options) {
   if (!engine) engine = await toLeaflet()
 
   // Remember what the screen asked for, so a late switch to Leaflet redraws the same map.
-  const last = { markers: null, fit: null, view: null }
+  const last = { markers: null, fit: null, view: null, route: null, click: null }
   let destroyed = false
   const handle = {
     provider: engine.provider,
     setMarkers(m) { last.markers = m; engine.setMarkers(m) },
     fitTo(points, opts) { last.fit = [points, opts]; engine.fitTo(points, opts) },
     onViewChange(fn) { last.view = fn; engine.onViewChange(fn) },
+    setRoute(points) { last.route = points; engine.setRoute(points) },
+    onMapClick(fn) { last.click = fn; engine.onMapClick(fn) },
     destroy() {
       destroyed = true
       authFailureListeners.delete(onAuthFailure)
@@ -295,13 +340,15 @@ export async function openMap(el, options) {
     } catch (e) {
       // Nothing left to draw with: leave the empty map rather than throw out of Google's callback.
       console.error('[maps] OpenStreetMap fallback could not be loaded', e)
-      engine = { provider: 'none', setMarkers() {}, fitTo() {}, onViewChange() {}, destroy() {} }
+      engine = { provider: 'none', setMarkers() {}, fitTo() {}, onViewChange() {}, setRoute() {}, onMapClick() {}, destroy() {} }
     }
     handle.provider = engine.provider
     if (destroyed) { engine.destroy(); return }
     if (last.markers) engine.setMarkers(last.markers)
     if (last.fit) engine.fitTo(last.fit[0], last.fit[1])
     if (last.view) engine.onViewChange(last.view)
+    if (last.route) engine.setRoute(last.route)
+    if (last.click) engine.onMapClick(last.click)
   }
   if (engine.provider === 'google') authFailureListeners.add(onAuthFailure)
 

@@ -110,7 +110,10 @@ export default function CompareFacilities({ repository = businessProfileReposito
               </thead>
               <tbody>
                 <Row label="Type and place" columns={columns} render={(c) => c.place} />
-                {geo.coords && <Row label="Distance" columns={columns} render={(c) => c.distance || 'Location not confirmed'} />}
+                {geo.coords && (
+                  <Row label={geo.source === 'manual' && geo.label ? `Distance from ${geo.label}` : 'Distance from you'} columns={columns}
+                    render={(c) => c.distance || 'Location not confirmed'} />
+                )}
                 {serviceSlug && (
                   <Row label={serviceName || 'The service you searched for'} columns={columns} render={(c) => (
                     <>

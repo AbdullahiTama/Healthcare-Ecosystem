@@ -1,9 +1,11 @@
 /**
  * Location Service
- * Handles geocoding, distance calculations, and location utilities
+ * Handles geocoding, distance calculations, and location utilities.
+ *
+ * Geocoding goes through the shared geocoder adapter (services/geo/geocoder.js): one request per second, cached,
+ * user-triggered only on the public Nominatim service, and replaceable by a self-hosted instance through configuration.
  */
-
-const NOMINATIM_BASE_URL = 'https://nominatim.openstreetmap.org';
+import { geocoder } from '../../../services/geo/geocoder.js';
 
 /**
  * Get current device position
@@ -84,24 +86,17 @@ export function clearWatch(watchId) {
  */
 export async function geocodeAddress(address) {
   try {
-    const response = await fetch(
-      `${NOMINATIM_BASE_URL}/search?format=json&q=${encodeURIComponent(address)}&limit=1&countrycodes=ng`
-    );
-    const data = await response.json();
-
-    if (data.length > 0) {
-      return {
-        latitude: parseFloat(data[0].lat),
-        longitude: parseFloat(data[0].lon),
-        displayName: data[0].display_name,
-        type: data[0].type,
-        importance: data[0].importance,
-      };
-    }
-
-    return null;
+    const [place] = await geocoder.search(address, { limit: 1 });
+    if (!place) return null;
+    return {
+      latitude: place.lat,
+      longitude: place.lng,
+      displayName: place.label,
+      type: place.type,
+      source: place.source, // 'openstreetmap': geographical context, not a verified facility location
+    };
   } catch (error) {
-    console.error('Geocoding error:', error);
+    console.error('Geocoding error:', error?.code || error?.message);
     throw error;
   }
 }
@@ -111,23 +106,15 @@ export async function geocodeAddress(address) {
  */
 export async function reverseGeocode(latitude, longitude) {
   try {
-    const response = await fetch(
-      `${NOMINATIM_BASE_URL}/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`
-    );
-    const data = await response.json();
-
-    if (data) {
-      return {
-        displayName: data.display_name,
-        address: data.address || {},
-        type: data.type,
-        osmId: data.osm_id,
-      };
-    }
-
-    return null;
+    const place = await geocoder.reverse(latitude, longitude);
+    if (!place) return null;
+    return {
+      displayName: place.label,
+      type: place.type,
+      osmId: place.osmId,
+    };
   } catch (error) {
-    console.error('Reverse geocoding error:', error);
+    console.error('Reverse geocoding error:', error?.code || error?.message);
     throw error;
   }
 }

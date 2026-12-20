@@ -1,25 +1,30 @@
-// POST /api/maps/route: a route from the patient's chosen origin to a CareFind facility, from Google's Routes API
-// (computeRoutes), called on the server so the key never reaches the browser (docs/carefind/GOOGLE_MAPS_INTEGRATION.md).
+// POST /api/maps/route: a road route from the patient's chosen origin to a CareFind facility, calculated by open-source
+// routing software (OSRM or Valhalla) over OpenStreetMap roads (docs/architecture/CareFind-Geospatial-Services.md).
+// No paid API and no API key: the routing instance is set by non-secret server variables (ROUTING_PROVIDER,
+// ROUTING_URL, ROUTING_MODES; src/services/geo/config.js readRoutingConfig).
 //
 // Rules:
-// * Only on request: the browser calls this when the patient presses "Get directions", never per card.
+// * Only on request: the browser calls this when the patient asks for travel time, never per card.
 // * The destination is a facility CareFind lists (a business or an active registry record), looked up here by id, so
-//   the key cannot be used to route anywhere else. The origin is the patient's position or a place they chose.
-// * An explicit field mask: distance, duration and the polyline (and step instructions only when asked). No wildcard.
-// * No invented numbers: when Google returns no route, the answer says so and the screen offers Google Maps instead.
+//   the endpoint cannot be used to route anywhere else. The origin is the patient's position or a place they chose.
+// * No invented numbers: when there is no calculated route (routing not switched on, a mode the instance does not
+//   serve, no road path, a failure), the answer says so and the screen offers the navigation handoff instead.
+// * Public demonstration routing servers are refused in production.
 // * The origin is never logged or stored.
 import { createClient } from '@supabase/supabase-js'
 import { validCoords, haversineMeters } from '../../src/lib/geo.js'
+import { readRoutingConfig, TRAVEL_MODES } from '../../src/services/geo/config.js'
+import { createRouter } from '../../src/services/geo/routing.js'
+import { googleDirectionsUrl } from '../../src/services/geo/navigation.js'
 
-export const ROUTES_ENDPOINT = 'https://routes.googleapis.com/directions/v2:computeRoutes'
-export const TRAVEL_MODES = Object.freeze(['DRIVE', 'WALK', 'TWO_WHEELER', 'TRANSIT'])
-const BASE_FIELDS = ['routes.distanceMeters', 'routes.duration', 'routes.polyline.encodedPolyline', 'routes.warnings']
-const STEP_FIELDS = ['routes.legs.steps.navigationInstruction.instructions', 'routes.legs.steps.distanceMeters']
+export { TRAVEL_MODES }
+const MAX_GEOMETRY_POINTS = 1000
 const MAX_STRAIGHT_LINE_M = 1_500_000 // farther than any trip within Nigeria
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// Best-effort per-instance limiter: a burst from one address is refused before it reaches Google (billing). Vercel
-// instances do not share memory, so the Google Cloud quota is the hard limit (see the doc).
+// Best-effort per-instance limiter: a burst from one address is refused before it reaches the routing instance, which
+// CareFind hosts and must protect. Vercel instances do not share memory; the routing host's own limits are the hard
+// limit (docs/architecture/CareFind-Geospatial-Services.md).
 const WINDOW_MS = 60_000
 const MAX_PER_WINDOW = 20
 const hits = new Map()
@@ -33,48 +38,38 @@ export function allowRequest(key, now = Date.now()) {
 }
 export function resetRateLimitForTests() { hits.clear() }
 
-export function fieldMask({ steps = false } = {}) {
-  return (steps ? [...BASE_FIELDS, ...STEP_FIELDS] : BASE_FIELDS).join(',')
+// One router per configuration, kept between requests on the same instance so its route cache is reused.
+let cachedRouter = null
+let cachedKey = ''
+export function routerFor(env, deps) {
+  const config = readRoutingConfig(env)
+  const key = JSON.stringify(config)
+  if (deps?.fetchImpl) return createRouter(config, deps) // tests: a fresh router with the stand-in fetch
+  if (!cachedRouter || key !== cachedKey) { cachedRouter = createRouter(config); cachedKey = key }
+  return cachedRouter
 }
+export function resetRouterForTests() { cachedRouter = null; cachedKey = '' }
 
-export function buildRouteRequest(origin, destination, mode) {
-  const point = (c) => ({ location: { latLng: { latitude: c.lat, longitude: c.lng } } })
-  const body = { origin: point(origin), destination: point(destination), travelMode: mode, units: 'METRIC', languageCode: 'en-GB', regionCode: 'NG' }
-  // Traffic-aware routing exists for road vehicles only.
-  if (mode === 'DRIVE' || mode === 'TWO_WHEELER') body.routingPreference = 'TRAFFIC_AWARE'
-  return body
-}
-
-// "1234s" -> 1234 (Routes API durations are protobuf Duration strings).
-export function durationSeconds(value) {
-  const m = /^(\d+(?:\.\d+)?)s$/.exec(String(value || ''))
-  return m ? Math.round(Number(m[1])) : null
-}
-
-export function parseRouteResponse(json, { steps = false } = {}) {
-  const route = Array.isArray(json?.routes) ? json.routes[0] : null
-  const distance = Number(route?.distanceMeters)
-  const duration = durationSeconds(route?.duration)
-  if (!route || !Number.isFinite(distance) || duration == null) return null
-  const out = {
-    distanceMeters: distance,
-    durationSeconds: duration,
-    polyline: typeof route.polyline?.encodedPolyline === 'string' ? route.polyline.encodedPolyline : null,
-    warnings: Array.isArray(route.warnings) ? route.warnings.filter((w) => typeof w === 'string').slice(0, 5) : [],
-  }
-  if (steps) {
-    out.steps = (route.legs || []).flatMap((leg) => leg.steps || [])
-      .map((s) => ({ instruction: String(s.navigationInstruction?.instructions || '').slice(0, 300), distanceMeters: Number(s.distanceMeters) || null }))
-      .filter((s) => s.instruction)
-      .slice(0, 200)
-  }
+// A long line is thinned to at most MAX_GEOMETRY_POINTS (first and last kept), enough to draw it on a phone map.
+export function thinGeometry(points) {
+  if (!Array.isArray(points) || points.length <= MAX_GEOMETRY_POINTS) return points || []
+  const step = Math.ceil(points.length / (MAX_GEOMETRY_POINTS - 1))
+  const out = points.filter((_, i) => i % step === 0)
+  if (out[out.length - 1] !== points[points.length - 1]) out.push(points[points.length - 1])
   return out
 }
 
-export function googleMapsDirectionsUrl(destination, mode) {
-  const travel = { DRIVE: 'driving', WALK: 'walking', TWO_WHEELER: 'driving', TRANSIT: 'transit' }[mode] || 'driving'
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${destination.lat},${destination.lng}`)}&travelmode=${travel}`
+const UNAVAILABLE = {
+  not_configured: ['not_configured', 'Travel time inside CareFind is not available yet. Open the directions in a navigation app instead.'],
+  demo_server_blocked: ['not_configured', 'Travel time inside CareFind is not available yet. Open the directions in a navigation app instead.'],
+  unsupported_mode: ['unsupported', 'CareFind cannot calculate this way of travelling yet. Open the directions in a navigation app instead.'],
+  no_route: ['no_route', 'No route was found for this way of travelling.'],
+  timeout: ['unreachable', 'The route could not be calculated right now.'],
+  service_error: ['error', 'The route could not be calculated right now.'],
+  invalid_response: ['error', 'The route could not be calculated right now.'],
+  invalid_coordinates: ['error', 'The route could not be calculated right now.'],
 }
+
 
 async function facilityDestination(db, kind, id) {
   if (kind === 'registry') {
@@ -88,7 +83,7 @@ async function facilityDestination(db, kind, id) {
   return data && data.status === 'active' && data.visible_on_carefind !== false ? validCoords(data.latitude, data.longitude) : null
 }
 
-export default async function handler(req, res, { env = process.env, fetchImpl = globalThis.fetch,
+export default async function handler(req, res, { env = process.env, fetchImpl,
   createDb = () => createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY) } = {}) {
   const sub = (req.url || '').split('?')[0].replace(/\/+$/, '').split('/').filter(Boolean).slice(2).join('/')
   if (sub !== 'route') return res.status(404).json({ error: 'Not found' })
@@ -115,49 +110,35 @@ export default async function handler(req, res, { env = process.env, fetchImpl =
   if (!destination) {
     return res.status(404).json({ error: 'This facility has no confirmed location, so directions cannot be calculated.', code: 'no_destination' })
   }
-  const external = googleMapsDirectionsUrl(destination, mode)
+  const external = googleDirectionsUrl(destination, mode) // optional handoff: a public Maps URL, no key, no charge
   if (haversineMeters(origin.lat, origin.lng, destination.lat, destination.lng) > MAX_STRAIGHT_LINE_M) {
     return res.status(400).json({ error: 'The starting point is too far away for a route.', code: 'too_far', external })
   }
 
-  const key = typeof env.GOOGLE_MAPS_ROUTES_API_KEY === 'string' ? env.GOOGLE_MAPS_ROUTES_API_KEY.trim() : ''
-  if (!key) {
-    return res.status(200).json({ available: false, reason: 'not_configured',
-      message: 'In-app route calculation is not available. Open the directions in Google Maps instead.', external })
+  if (mode === 'TRANSIT') {
+    return res.status(200).json({ available: false, reason: 'unsupported', mode, external,
+      message: 'Public transport routes are not available in CareFind. Open the directions in a navigation app for public transport.' })
   }
 
-  const steps = body.steps === true
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 10000)
-  let response
-  try {
-    response = await fetchImpl(ROUTES_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': fieldMask({ steps }) },
-      body: JSON.stringify(buildRouteRequest(origin, destination, mode)),
-      signal: controller.signal,
-    })
-  } catch (err) {
-    clearTimeout(timer)
-    console.warn('[maps/route] Routes API unreachable:', err?.name || 'error')
-    return res.status(200).json({ available: false, reason: 'unreachable', message: 'The route could not be calculated right now.', external })
+  const result = await routerFor(env, fetchImpl ? { fetchImpl } : undefined).route(origin, destination, { mode })
+  if (result.status !== 'ok') {
+    if (['timeout', 'service_error', 'invalid_response'].includes(result.reason)) {
+      console.warn('[maps/route] routing failed:', result.reason) // the reason only, never positions
+    }
+    const [reason, message] = UNAVAILABLE[result.reason] || UNAVAILABLE.service_error
+    return res.status(200).json({ available: false, reason, mode, message, external })
   }
-  clearTimeout(timer)
-
-  let json = null
-  try { json = await response.json() } catch { json = null }
-  if (!response.ok) {
-    // Status only: Google's error text can name the key's restrictions.
-    console.error('[maps/route] Routes API answered', response.status, json?.error?.status || '')
-    const reason = response.status === 429 ? 'quota' : response.status === 400 ? 'unsupported' : 'error'
-    return res.status(200).json({ available: false, reason, message: reason === 'unsupported'
-      ? 'This kind of route is not available for this trip.' : 'The route could not be calculated right now.', external })
-  }
-  const route = parseRouteResponse(json, { steps })
-  if (!route) {
-    return res.status(200).json({ available: false, reason: 'no_route', mode,
-      message: mode === 'TRANSIT' ? 'No public transport route was found for this trip.' : 'No route was found for this way of travelling.', external })
-  }
-  return res.status(200).json({ available: true, mode, route, external,
-    caution: mode === 'WALK' ? 'Walking directions may not show every safe pedestrian path. Check the route as you go.' : null })
+  return res.status(200).json({
+    available: true,
+    mode,
+    route: {
+      distanceMeters: Math.round(result.distanceMeters),
+      durationSeconds: Math.round(result.durationSeconds),
+      geometry: thinGeometry(result.geometry),
+      provider: result.provider,
+      source: 'openstreetmap',
+    },
+    external,
+    caution: mode === 'WALK' ? 'Walking directions may not show every safe pedestrian path. Check the route as you go.' : null,
+  })
 }

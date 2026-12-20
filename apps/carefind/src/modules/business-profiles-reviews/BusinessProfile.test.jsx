@@ -70,6 +70,10 @@ vi.mock('../../components/layout/SidebarSection.jsx', () => ({
   SidebarSection: ({ children }) => <div>{children}</div>,
 }))
 vi.mock('../../components/BottomNav.jsx', () => ({ default: () => null }))
+// The map engine is a stand-in: Leaflet does not draw in jsdom. Map behaviour is tested in components/maps.
+vi.mock('@care-ecosystem/design-system/components/maps/mapEngine', () => ({
+  openMap: vi.fn(async () => ({ provider: 'leaflet', setMarkers() {}, fitTo() {}, setRoute() {}, onMapClick() {}, onViewChange() {}, destroy() {} })),
+}))
 
 import BusinessProfile from './BusinessProfile.jsx'
 

@@ -7,13 +7,16 @@ import { theme } from '../../styles/theme'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { SALE_TYPES, unitsForSaleType, isUnitValidForSaleType, saleUnitError } from '../utils/marketplace.js'
 import { Toast, useToast } from '../../components/ui'
+import LocationPicker from '../../components/maps/LocationPicker.jsx'
 
 // Verified sellers list unlimited products on MedMarket. Non-verified users
 // can only sell by claiming a position at a verified company, and their
 // listings are tagged with that company's name.
 function ProductUpload({ businesses, claimBusinesses = [], onClose, onAdded }) {
   const { user } = useAuth()
-  const { coords: geoCoords } = useGeolocation({ ask: true }) // the seller is pinning this product's place
+  const geo = useGeolocation()
+  const geoCoords = geo.coords
+  const [choosingPlace, setChoosingPlace] = useState(false)
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [showPrice, setShowPrice] = useState(true)
@@ -61,8 +64,10 @@ function ProductUpload({ businesses, claimBusinesses = [], onClose, onAdded }) {
     const row = {
       name: name.trim(), price: showPrice ? (Number(price) || 0) : null,
       show_price: showPrice,
-      latitude: geoCoords?.lat ?? null,
-      longitude: geoCoords?.lng ?? null,
+      // Only a personal listing has its own map point (a business product is where its business is: lib/geo.js
+      // productCoords). It is the point the seller chose or shared for this listing, never taken without asking.
+      latitude: !bizId ? geoCoords?.lat ?? null : null,
+      longitude: !bizId ? geoCoords?.lng ?? null : null,
       category: category.trim() || null,
       generic_name: genericName.trim() || null,
       whatsapp: whatsapp.trim() || null,
@@ -113,6 +118,20 @@ function ProductUpload({ businesses, claimBusinesses = [], onClose, onAdded }) {
             {sellerLocation
               ? <p style={{ margin: '0 0 10px 0', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: theme.tealDeep, fontWeight: 600 }}><MapPin size={12} aria-hidden="true" /> Listed in {sellerLocation} (from your profile)</p>
               : <p style={{ margin: '0 0 10px 0', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, color: theme.warning }}><AlertTriangle size={12} aria-hidden="true" /> Add a location to your profile so buyers know where you are.</p>}
+
+            {!bizId && (
+              <div style={{ margin: '0 0 10px 0', fontSize: 11.5, color: theme.textMid }} aria-live="polite">
+                {geoCoords
+                  ? <p style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5, color: theme.tealDeep, fontWeight: 600 }}><MapPin size={12} aria-hidden="true" /> Map point: {geo.source === 'manual' ? (geo.label || 'the place you chose') : 'your current location'}</p>
+                  : <p style={{ margin: 0 }}>Optional: add a map point so nearby buyers see how far this listing is.</p>}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                  <button type="button" onClick={() => { setChoosingPlace(false); geo.request() }} style={{ minHeight: 44, padding: '8px 14px', borderRadius: 8, border: `1px solid ${theme.border}`, background: '#fff', color: theme.tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Use my location</button>
+                  <button type="button" onClick={() => setChoosingPlace((v) => !v)} aria-expanded={choosingPlace} style={{ minHeight: 44, padding: '8px 14px', borderRadius: 8, border: `1px solid ${theme.border}`, background: '#fff', color: theme.tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Choose a place</button>
+                </div>
+                {geo.status === 'denied' && <p style={{ margin: '6px 0 0' }}>Location is off for CareFind in this browser. Choose a place instead.</p>}
+                {choosingPlace && <LocationPicker onChoose={(place) => { if (geo.setManual(place)) setChoosingPlace(false) }} onCancel={() => setChoosingPlace(false)} />}
+              </div>
+            )}
 
             {/* Price visibility toggle */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '11px 13px', border: `1px solid ${theme.border}`, borderRadius: 10, marginBottom: 10, background: showPrice ? '#fff' : theme.bg }}>

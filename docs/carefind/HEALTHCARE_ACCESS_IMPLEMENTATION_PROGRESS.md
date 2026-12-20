@@ -3,7 +3,7 @@
 The work that turns CareFind into a patient-first way to find and reach care in Nigeria. Each phase records what was
 built, the files, the database changes, the tests and their results, the external dependencies, and what remains.
 Data model: [HEALTHCARE_DISCOVERY_DATA_MODEL.md](HEALTHCARE_DISCOVERY_DATA_MODEL.md). Registry:
-[HFR_INTEGRATION.md](HFR_INTEGRATION.md). Maps: [GOOGLE_MAPS_INTEGRATION.md](GOOGLE_MAPS_INTEGRATION.md).
+[HFR_INTEGRATION.md](HFR_INTEGRATION.md). Maps: [CareFind-Geospatial-Services.md](../architecture/CareFind-Geospatial-Services.md) (Phase 3's Google design is superseded: [GOOGLE_MAPS_INTEGRATION.md](GOOGLE_MAPS_INTEGRATION.md)).
 
 **Relationship to the transformation programme.** [CAREFIND_PRODUCT_TRANSFORMATION.md](CAREFIND_PRODUCT_TRANSFORMATION.md)
 owns the programme's decisions. While this work was under way, `main` gained its first slices: the patient home at `/`
@@ -115,6 +115,12 @@ second entry point to defend.
 (the cron allowance is used up); `get_healthcare_access_metrics` needs the Phase 12 metrics function.
 
 ## Phase 3: Google Maps
+
+> **Superseded 2026-12-20 (A159).** CareFind no longer uses any Google Maps API or key. The route endpoint and panel
+> below now use CareFind's own OSRM or Valhalla instance (off until configured), maps are Leaflet on OpenStreetMap,
+> location never starts by itself (even with a held permission), a place can be chosen instead, the route is drawn on
+> the facility's map, and the seller form asks only on a button. See
+> [CareFind-Geospatial-Services.md](../architecture/CareFind-Geospatial-Services.md). The record below is kept as history.
 
 **Built** ([GOOGLE_MAPS_INTEGRATION.md](GOOGLE_MAPS_INTEGRATION.md)):
 
@@ -314,7 +320,7 @@ recorded and counted) are covered by unit and PGlite tests, plus a rolled-back r
 Full suite 2026-12-20, after phases 7 to 12: 435 files, 6161 tests passed, 72 skipped. Lint 0 errors (285 warnings,
 unchanged). Build OK. CareHub unchanged since its run above.
 
-## Follow-up: comparison, referrals, languages, Places, Advanced Markers, content governance (2026-12-20)
+## Follow-up: comparison, referrals, languages, content governance; Places and Advanced Markers (2026-12-20)
 
 New migration `supabase/migrations/carefind_20270414_referrals_and_health_content.sql`. It is **not applied**: it
 needs the owner's approval, like 20270413. Until it is applied, every screen below that needs it says "not switched on
@@ -364,10 +370,23 @@ screen whose text is in the catalogue.
 - Each message carries the `lang` it is actually in. `<html lang>` changes only for a fully translated language.
 - Tests: `i18n/languagePicker.test.jsx` (5).
 
-**Places autocomplete (3.5) and Advanced Markers (3.1).** See GOOGLE_MAPS_INTEGRATION.md. Both were tested with
-stand-ins only, **not with a real key or Map ID**. Before release:
-- enable Places API (New) on the browser key;
-- optionally set `VITE_GOOGLE_MAPS_MAP_ID`.
+**Places autocomplete (3.5) and Advanced Markers (3.1): not adopted in CareFind.**
+- While this work was in progress, A159 landed on `main` ("owner direction 2026-12-20"): CareFind's maps, place search
+  and routing must be free and open-source. It removed the Google browser key from CareFind, moved maps to Leaflet
+  only and place search to Nominatim, which searches on submit with no autocomplete, as Nominatim's usage policy
+  requires.
+- A Google Places (New) autocomplete was built for `/care`. Its design:
+  - session tokens reused for Place Details;
+  - Nigeria only, with location bias;
+  - three detail fields only;
+  - a 300 ms debounce;
+  - an ARIA combobox;
+  - a plain-text fallback.
+  It was removed again in the merge commit so as not to override that direction. It remains in commit c0de113 if a
+  paid, optional autocomplete is ever wanted.
+- Advanced Markers stay in the shared map engine, where they serve **CareHub**, which still uses Google. With
+  `VITE_GOOGLE_MAPS_MAP_ID` set, pins are `AdvancedMarkerElement`s; otherwise classic markers (docs/architecture/Maps.md).
+  They were tested with a stand-in only, not with a real Map ID.
 
 **Health content governance (11.3).**
 
@@ -418,7 +437,8 @@ only the report columns, with the status forced to pending.
 **Not checked in a browser.** These screens were tested with Testing Library only, not driven in a real browser.
 
 **Full suite after this work:**
-- CareFind: 452 files, 6277 tests passed, 72 skipped (the Postgres concurrency suites, as before). Lint 0 errors.
-  Build OK.
+- CareFind, before merging A159: 452 files, 6277 tests passed, 72 skipped (the Postgres concurrency suites, as
+  before). Lint 0 errors. Build OK.
+- CareFind after merging A159: 457 files, 6324 passed, 72 skipped. Lint 0 errors. Build OK.
 - CareHub: 541 files, 5770 tests passed. Build OK.
 

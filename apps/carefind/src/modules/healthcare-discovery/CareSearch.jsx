@@ -7,8 +7,6 @@
 // "offers it", and an official registry record is shown as exactly that, with no services.
 //
 // URL: ?service=<catalogue slug>&q=&place=&confirmed=1&bookable=1&access=wheelchair_access&view=map (all linkable).
-// A place chosen from Google's suggestions adds at=<lat,lng> (rounded to about 100 m) and area=<its address>: results
-// are then ordered by distance from that place, ahead of the device's own position.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -25,11 +23,11 @@ import { CardSkeleton, Empty, ErrorState } from '../../components/ui'
 import ResultsMap from '../business-discovery/components/ResultsMap.jsx'
 import { businessPath } from '../../lib/seo/slugs.js'
 import { formatDistance } from '../../lib/geo.js'
+import { googleDirectionsUrl } from '../../services/geo/navigation.js'
 import { telLink, whatsappLink } from '../utils/marketplace.js'
 import { ACCESS_TEXT, CARE_SERVICES, availabilityLabel, parseServiceSlug, priceLabel, serviceMatchLabel, serviceName } from '../../lib/careLabels.js'
 import { careSearchRepository, CARE_PAGE_SIZE } from './repositories/careSearchRepository.js'
 import { comparePath, compareSelection, MAX_COMPARE } from '../../lib/facilityComparison.js'
-import PlaceField from './components/PlaceField.jsx'
 
 // Ways in for the needs patients most often start from (Phase 9): pregnancy and newborn care, long-term conditions,
 // and tests. Each link is a plain service search; nothing here gives clinical advice.
@@ -78,6 +76,7 @@ export function ResultCard({ row, serviceSlug, serviceText }) {
   const distance = formatDistance(row.distance_m)
   const place = [row.lga, row.city, row.state].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ')
   const tel = row.phone ? telLink(row.phone) : null
+  const directionsHref = googleDirectionsUrl({ lat: row.latitude, lng: row.longitude })
   const wa = row.whatsapp ? whatsappLink(row.whatsapp, `Hello, I found ${row.name} on CareFind${serviceText ? ` and would like to ask about ${serviceText}` : ''}.`) : null
   const title = row.kind === 'business'
     ? <Link to={businessPath(row)} style={{ color: theme.navy, textDecoration: 'none' }}>{row.name}</Link>
@@ -112,8 +111,8 @@ export function ResultCard({ row, serviceSlug, serviceText }) {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
         {tel && <a href={tel} style={action}><Phone size={15} aria-hidden="true" />Call</a>}
         {wa && <a href={wa} target="_blank" rel="noopener noreferrer" style={action}><MessageCircle size={15} aria-hidden="true" />WhatsApp</a>}
-        {row.latitude != null && row.longitude != null && (
-          <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${row.latitude},${row.longitude}`)}`} target="_blank" rel="noopener noreferrer" style={action}>
+        {directionsHref && (
+          <a href={directionsHref} target="_blank" rel="noopener noreferrer" style={action}>
             <MapPin size={15} aria-hidden="true" />Directions
           </a>
         )}
@@ -138,9 +137,9 @@ export default function CareSearch() {
   const bookableOnly = params.get('bookable') === '1'
   const wheelchair = params.get('access') === 'wheelchair_access'
   const view = params.get('view') === 'map' ? 'map' : 'list'
-  const [placeDraft, setPlaceDraft] = useState(() => params.get('area') || place)
+  const [placeDraft, setPlaceDraft] = useState(place)
   const [limit, setLimit] = useState(CARE_PAGE_SIZE)
-  useEffect(() => { setPlaceDraft(params.get('area') || place) }, [place]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPlaceDraft(place) }, [place])
 
   const setParam = (key, value) => {
     const next = new URLSearchParams(params)
@@ -159,10 +158,7 @@ export default function CareSearch() {
   }, [catalogue.data])
   const serviceText = service ? (serviceName(service, catalogue.data) || service.replace(/-/g, ' ')) : ''
 
-  const chosenAt = parseAt(params.get('at'))
-  const area = params.get('area') || ''
-  const deviceNear = geo.coords ? { lat: Math.round(geo.coords.lat * 1000) / 1000, lng: Math.round(geo.coords.lng * 1000) / 1000 } : null
-  const near = chosenAt || deviceNear
+  const near = geo.coords ? { lat: Math.round(geo.coords.lat * 1000) / 1000, lng: Math.round(geo.coords.lng * 1000) / 1000 } : null
   const searchArgs = { service, q, place, coords: near, confirmedOnly, bookableOnly, accessibility: wheelchair ? ['wheelchair_access'] : [], limit }
   const result = useQuery({
     queryKey: ['careSearch', searchArgs],
@@ -193,16 +189,7 @@ export default function CareSearch() {
         {' '}<Link to="/emergency" style={{ color: '#7F1D1D', fontWeight: 700 }}>Emergency help</Link>
       </p>
 
-      <form role="search" aria-label="Find a service" onSubmit={(e) => {
-        e.preventDefault()
-        const n = new URLSearchParams(params)
-        const text = placeDraft.trim()
-        if (text) n.set('place', text); else n.delete('place')
-        // Searching typed text drops a previously chosen place's position.
-        if (text !== area) { n.delete('at'); n.delete('area') }
-        setParams(n, { replace: true })
-        setLimit(CARE_PAGE_SIZE)
-      }}
+      <form role="search" aria-label="Find a service" onSubmit={(e) => { e.preventDefault(); setParam('place', placeDraft.trim()) }}
         style={{ display: 'grid', gap: 10, marginBottom: 12 }}>
         <label style={label}>
           Service
@@ -213,16 +200,10 @@ export default function CareSearch() {
           </select>
         </label>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-          <PlaceField value={placeDraft} onChange={setPlaceDraft} coords={deviceNear} style={{ ...field, width: '100%', boxSizing: 'border-box' }}
-            onPick={(picked) => {
-              const n = new URLSearchParams(params)
-              if (picked.state) n.set('place', picked.state); else n.delete('place')
-              if (picked.coords) n.set('at', `${picked.coords.lat},${picked.coords.lng}`); else n.delete('at')
-              n.set('area', picked.label)
-              setPlaceDraft(picked.label)
-              setParams(n, { replace: true })
-              setLimit(CARE_PAGE_SIZE)
-            }} />
+          <label style={{ ...label, flex: 1 }}>
+            State, city or LGA
+            <input value={placeDraft} onChange={(e) => setPlaceDraft(e.target.value)} placeholder="e.g. Ikeja or Kano" style={field} maxLength={80} />
+          </label>
           <button type="submit" style={{ ...action, background: theme.tealDeep, color: '#fff', borderColor: theme.tealDeep, minHeight: 46 }}>Search</button>
         </div>
       </form>
@@ -240,7 +221,7 @@ export default function CareSearch() {
 
       <div role="status" aria-live="polite" style={{ ...muted, margin: '6px 0 10px' }}>
         {asked && result.data && !result.data.unavailable && !result.isFetching && (total
-          ? `${total.toLocaleString('en-NG')} result${total === 1 ? '' : 's'}${serviceText ? ` for ${serviceText}` : ''}${place ? ` in ${place}` : ''}. Best match first${near ? `, then nearest${chosenAt && area ? ` to ${area}` : ''}` : ''}.`
+          ? `${total.toLocaleString('en-NG')} result${total === 1 ? '' : 's'}${serviceText ? ` for ${serviceText}` : ''}${place ? ` in ${place}` : ''}. Best match first${near ? ', then nearest' : ''}.`
           : '')}
       </div>
 
@@ -280,7 +261,7 @@ export default function CareSearch() {
 
       {rows.length > 0 && view === 'map' && (
         <div style={{ height: 420, marginBottom: 12 }}>
-          <ResultsMap businesses={rows.filter((r) => r.kind === 'business')} isLoading={false} error={null} center={deviceNear || undefined} />
+          <ResultsMap businesses={rows.filter((r) => r.kind === 'business')} isLoading={false} error={null} center={near || undefined} />
           <p style={muted}>The map shows CareFind listings with a saved location. Registry records and listings without a location are in the list.</p>
         </div>
       )}
@@ -310,14 +291,6 @@ function Toggle({ on, onClick, children }) {
 const muted = { margin: '2px 0 0', fontSize: 12.5, color: '#4B5B55', lineHeight: 1.45 }
 const card = { padding: 14, border: `1px solid ${theme.border}`, borderRadius: 14, background: '#fff' }
 const badge = { display: 'inline-flex', alignItems: 'center', gap: 5, margin: '8px 0 0', padding: '3px 8px', borderRadius: 8, fontSize: 12, fontWeight: 700, color: theme.navy }
-// at=<lat,lng> from a chosen place, or null. Only Nigeria-sized values are accepted.
-export function parseAt(value) {
-  const m = /^(-?\d{1,2}(?:\.\d{1,6})?),(-?\d{1,3}(?:\.\d{1,6})?)$/.exec(String(value || ''))
-  if (!m) return null
-  const lat = Number(m[1]); const lng = Number(m[2])
-  return lat >= 3 && lat <= 15 && lng >= 2 && lng <= 16 ? { lat, lng } : null
-}
-
 const action = { display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 14px', borderRadius: 10, border: `1px solid ${theme.border}`, background: '#fff', color: theme.navy, fontWeight: 700, fontSize: 13, textDecoration: 'none', cursor: 'pointer', fontFamily: 'inherit' }
 const chip = { minHeight: 44, padding: '6px 14px', borderRadius: 999, border: `1px solid ${theme.border}`, background: '#fff', color: theme.gray600, fontWeight: 700, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit' }
 const chipOn = { borderColor: theme.tealDeep, background: theme.tealMist, color: theme.tealDeep }
