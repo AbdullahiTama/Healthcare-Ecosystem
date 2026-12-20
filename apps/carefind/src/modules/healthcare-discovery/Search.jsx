@@ -23,7 +23,7 @@ import { recordContactLead } from '../utils/contactLeads.js'
 import MarketplaceTabs from '../marketplace/MarketplaceTabs.jsx'
 import BrandLogo, { HEADER_LOGO_HEIGHT } from '../../components/BrandLogo.jsx'
 import { useCart } from '../shop/CartProvider'
-import FilterSheet from '../../components/FilterSheet.jsx'
+import FilterSheet, { filterSheetActiveCount } from '../../components/FilterSheet.jsx'
 import FilterFAB from '../../components/FilterFAB.jsx'
 import ProductGrid from '../marketplace/ProductGrid.jsx'
 import ProductResultCard from './components/ProductResultCard.jsx'
@@ -38,6 +38,9 @@ import { FACILITY_TYPES, FACILITY_PAGE_SIZE, parseFacilityType, noFacilitiesMess
 // Bare /search opens medicine search, not the storefront (programme doc §7, J16): Discover is for finding care first;
 // the Shop stays one tab away (/search?tab=shop).
 export const DEFAULT_TAB = 'products'
+
+// The × on an active filter chip: a 24px target (WCAG 2.2 target size) inside the small chip.
+const CHIP_REMOVE = { display: 'inline-grid', placeItems: 'center', minWidth: 24, minHeight: 24, margin: '-4px -6px -4px 0', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 15, lineHeight: 1 }
 
 function Search() {
   const { user } = useAuth()
@@ -233,15 +236,13 @@ function Search() {
     })
   }
 
-  const activeFilterCount = [
-    saleType !== 'all',
-    priceMin !== '',
-    priceMax !== '',
-    filterCategory !== 'all',
-    showRxOnly,
-    confirmedOnly,
-    sort !== 'popular',
-  ].filter(Boolean).length
+  // Which filters this tab applies (components/FilterSheet.jsx): MED Market all of them, medicine search the sale type,
+  // Facilities and Professionals none (their own controls are on the page), so no Filters button there. Values set on
+  // another tab are kept but neither counted nor shown here.
+  const filterScope = tab === 'shop' ? 'shop' : tab === 'products' ? 'products' : null
+  const activeFilterCount = filterScope
+    ? filterSheetActiveCount(filterScope, { saleType, priceMin, priceMax, category: filterCategory, showRxOnly, confirmedOnly, sort })
+    : 0
 
   const bodyContent = (
     <div style={isMobile ? { fontFamily: theme.fontFamily, maxWidth: 480, margin: '0 auto', padding: '0 16px', paddingBottom: 'calc(100px + env(safe-area-inset-bottom))', background: theme.bg, minHeight: '100vh', overflowX: 'hidden', boxSizing: 'border-box' } : { fontFamily: theme.fontFamily }}>
@@ -306,7 +307,7 @@ function Search() {
 
       {/* 3 — Search card: query + Search, then location + Filters (one row on desktop — see .cf-search-card) */}
       <div className="cf-search-card-wrap" style={{ padding: '0 0 12px', position: 'relative' }}>
-        <form onSubmit={runSearch} role="search" aria-label="Marketplace search" className="cf-search-card">
+        <form onSubmit={runSearch} role="search" aria-label="Marketplace search" className={'cf-search-card' + (filterScope ? '' : ' cf-search-card--nofilt')}>
           <div className="cf-search-card__q" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <SearchIcon size={18} color={theme.textMid} aria-hidden="true" style={{ position: 'absolute', left: 12, pointerEvents: 'none' }} />
             <input
@@ -389,9 +390,11 @@ function Search() {
             Search
           </button>
 
-          <div className="cf-search-card__filt">
-            <FilterFAB onClick={() => setFilterOpen(true)} activeCount={activeFilterCount} />
-          </div>
+          {filterScope && (
+            <div className="cf-search-card__filt">
+              <FilterFAB onClick={() => setFilterOpen(true)} activeCount={activeFilterCount} />
+            </div>
+          )}
         </form>
         {/* Recent searches dropdown */}
         {showRecent && recentSearches.length > 0 && (
@@ -472,27 +475,27 @@ function Search() {
           <span style={{ fontSize: 11, fontWeight: 700, color: theme.textMid }}>Active:</span>
           {saleType !== 'all' && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              {saleType} <button onClick={() => setSaleType('all')} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 13, lineHeight: 1 }}>×</button>
+              {saleType} <button type="button" aria-label={`Remove filter: ${saleType}`} onClick={() => setSaleType('all')} style={CHIP_REMOVE}>×</button>
             </span>
           )}
-          {priceMin && (
+          {filterScope === 'shop' && priceMin && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              Min ₦{priceMin} <button onClick={() => setPriceMin('')} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 13, lineHeight: 1 }}>×</button>
+              Min ₦{priceMin} <button type="button" aria-label="Remove filter: minimum price" onClick={() => setPriceMin('')} style={CHIP_REMOVE}>×</button>
             </span>
           )}
-          {priceMax && (
+          {filterScope === 'shop' && priceMax && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              Max ₦{priceMax} <button onClick={() => setPriceMax('')} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 13, lineHeight: 1 }}>×</button>
+              Max ₦{priceMax} <button type="button" aria-label="Remove filter: maximum price" onClick={() => setPriceMax('')} style={CHIP_REMOVE}>×</button>
             </span>
           )}
-          {showRxOnly && (
+          {filterScope === 'shop' && showRxOnly && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              Rx only <button onClick={() => setShowRxOnly(false)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 13, lineHeight: 1 }}>×</button>
+              Rx only <button type="button" aria-label="Remove filter: Rx only" onClick={() => setShowRxOnly(false)} style={CHIP_REMOVE}>×</button>
             </span>
           )}
-          {confirmedOnly && (
+          {filterScope === 'shop' && confirmedOnly && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              Stock confirmed this week <button type="button" aria-label="Remove filter: stock confirmed this week" onClick={() => setConfirmedOnly(false)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.tealDeep, fontSize: 13, lineHeight: 1 }}>×</button>
+              Stock confirmed this week <button type="button" aria-label="Remove filter: stock confirmed this week" onClick={() => setConfirmedOnly(false)} style={CHIP_REMOVE}>×</button>
             </span>
           )}
           <button onClick={() => { setSaleType('all'); setPriceMin(''); setPriceMax(''); setFilterCategory('all'); setShowRxOnly(false); setConfirmedOnly(false); setSort('popular') }}
@@ -656,7 +659,8 @@ function Search() {
 
       {/* Filter Bottom Sheet */}
       <FilterSheet
-        open={filterOpen}
+        open={filterOpen && !!filterScope}
+        scope={filterScope || 'shop'}
         onClose={() => setFilterOpen(false)}
         saleType={saleType}
         onSaleTypeChange={setSaleType}

@@ -218,8 +218,13 @@ showing stock, 1,813 had been touched by a stock process in the last 7 days, 3,4
   updated in the last 7 days, and an empty result says why and how to see every item. Offered only on the shop tab,
   where it works. On 2026-12-20, 0 of the 8 items for sale were confirmed, which is why it is not on by default.
   Tests: `Shop.filters.test.jsx`, `FilterSheet.test.jsx`.
-- **Seen, not changed**: on the medicine and facility tabs the filter sheet still offers price, Rx only and sort, which
-  only the shop applies; at 360px the sheet's "Max ₦" field runs past the right edge.
+- **Filter sheet (2026-12-20)**: the sheet offers only what each tab applies. Shop gets every filter; Products gets
+  the sale type only (the one filter medicine search takes); Facilities and Professionals have no Filters button
+  (their own controls are on the page) and the location field takes the full row. The badge and "Active" chips count
+  only the tab's own filters. The "Max ₦" field no longer runs past the edge at 360px. The sheet is now a labelled
+  modal dialog (focus moves in on open and back on close), the sale type says which is chosen, the section titles
+  name their controls, and each chip's × has a name and a 24px target. Tests: `FilterSheet.test.jsx`,
+  `Search.test.jsx`; checked in a browser at 360px on all four tabs.
 - **Seller prompt (2026-12-20, CareHub; live once CareHub is deployed)**: Stock Validation names the CareFind listings with stock but
   no check in 7 days and adds them to the count 50 at a time; CareFind Profile shows the number with a link. Found and
   fixed on the way: the count screen dropped products found right, so a count never confirmed them; every counted line

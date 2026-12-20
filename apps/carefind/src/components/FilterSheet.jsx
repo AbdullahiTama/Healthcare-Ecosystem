@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import { theme } from '../styles/theme'
 
@@ -10,9 +10,22 @@ const SORT_OPTIONS = [
   { value: 'rating', label: 'Rating' },
 ]
 
+// The Search page's filter sheet. `scope` says which results the sheet can change, so it never offers a control that
+// does nothing:
+//   'shop'      MED Market: sale type, price, category, stock confirmed this week, Rx only, sort (Shop applies them all)
+//   'products'  medicine search: sale type only (search_carefind_products takes the sale type; nothing else here)
+// A dialog: focus moves into it on open and back to what opened it on close; Escape closes it.
+// How many of the filters this scope offers are set away from their defaults (the Filters badge and "Clear all").
+export function filterSheetActiveCount(scope, { saleType, priceMin, priceMax, category, showRxOnly, confirmedOnly, sort }) {
+  const saleSet = saleType !== 'all'
+  if (scope !== 'shop') return saleSet ? 1 : 0
+  return [saleSet, priceMin !== '', priceMax !== '', category !== 'all', showRxOnly, confirmedOnly, sort !== 'popular'].filter(Boolean).length
+}
+
 export default function FilterSheet({
   open,
   onClose,
+  scope = 'shop',
   saleType,
   onSaleTypeChange,
   priceMin,
@@ -32,29 +45,32 @@ export default function FilterSheet({
 }) {
   const overlayRef = useRef(null)
   const sheetRef = useRef(null)
+  const closeRef = useRef(null)
+  const ids = useId()
+  const shop = scope === 'shop'
+  // The latest onClose, read through a ref: the effect below runs once per opening, not on every render (Search passes
+  // an inline function, which would otherwise pull focus back to the close button while someone types a price).
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useEffect(() => {
     if (!open) return
-    const handleKey = (e) => { if (e.key === 'Escape') onClose() }
+    const opener = document.activeElement
+    const handleKey = (e) => { if (e.key === 'Escape') onCloseRef.current() }
     document.addEventListener('keydown', handleKey)
     document.body.style.overflow = 'hidden'
+    closeRef.current?.focus()
     return () => {
       document.removeEventListener('keydown', handleKey)
       document.body.style.overflow = ''
+      if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus()
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 
-  const activeCount = [
-    saleType !== 'all',
-    priceMin !== '',
-    priceMax !== '',
-    category !== 'all',
-    showRxOnly,
-    confirmedOnly,
-    sort !== 'popular',
-  ].filter(Boolean).length
+  const activeCount = filterSheetActiveCount(scope, { saleType, priceMin, priceMax, category, showRxOnly, confirmedOnly, sort })
+  const heading = { display: 'block', fontSize: 13, fontWeight: 800, color: theme.navy, marginBottom: 10, padding: 0 }
 
   return (
     <div
@@ -77,6 +93,9 @@ export default function FilterSheet({
       `}</style>
       <div
         ref={sheetRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${ids}-title`}
         style={{
           width: '100%',
           maxWidth: 480,
@@ -97,12 +116,12 @@ export default function FilterSheet({
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 20px 8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 16, fontWeight: 800, color: theme.navy }}>Filters</span>
+            <h2 id={`${ids}-title`} style={{ margin: 0, fontSize: 16, fontWeight: 800, color: theme.navy }}>{shop ? 'Filters' : 'Filter medicines'}</h2>
             {activeCount > 0 && (
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', background: theme.tealDeep, borderRadius: 999, padding: '2px 8px', lineHeight: '16px' }}>{activeCount}</span>
+              <span aria-label={`${activeCount} active`} style={{ fontSize: 11, fontWeight: 700, color: '#fff', background: theme.tealDeep, borderRadius: 999, padding: '2px 8px', lineHeight: '16px' }}>{activeCount}</span>
             )}
           </div>
-          <button onClick={onClose} aria-label="Close filters" style={{ width: 32, height: 32, borderRadius: 999, border: `1px solid ${theme.border}`, background: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
+          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close filters" style={{ width: 40, height: 40, borderRadius: 999, border: `1px solid ${theme.border}`, background: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
             <X size={16} color={theme.textMid} />
           </button>
         </div>
@@ -111,10 +130,10 @@ export default function FilterSheet({
         <div style={{ flex: 1, overflowY: 'auto', padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Sale Type */}
           <section>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 800, color: theme.navy, marginBottom: 10 }}>Sale Type</label>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <h3 id={`${ids}-sale`} style={heading}>Sale type</h3>
+            <div role="group" aria-labelledby={`${ids}-sale`} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {['all', 'retail', 'wholesale', 'distributor'].map(s => (
-                <button key={s} onClick={() => onSaleTypeChange(s)}
+                <button key={s} type="button" aria-pressed={saleType === s} onClick={() => onSaleTypeChange(s)}
                   style={{
                     padding: '8px 16px', borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: 'pointer', minHeight: 40,
                     border: `2px solid ${saleType === s ? theme.tealDeep : theme.border}`,
@@ -127,17 +146,18 @@ export default function FilterSheet({
             </div>
           </section>
 
+          {shop && (<>
           {/* Price Range */}
-          <section>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 800, color: theme.navy, marginBottom: 10 }}>Price Range</label>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <fieldset style={{ border: 'none', margin: 0, padding: 0, minWidth: 0 }}>
+            <legend style={heading}>Price range</legend>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', minWidth: 0 }}>
               <input
                 placeholder="Min ₦"
                 value={priceMin}
                 onChange={(e) => onPriceMinChange(e.target.value)}
                 inputMode="numeric"
                 aria-label="Minimum price"
-                style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, fontSize: 13, minHeight: 44, boxSizing: 'border-box' }}
+                style={{ flex: 1, minWidth: 0, width: 0, padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, fontSize: 13, minHeight: 44, boxSizing: 'border-box' }}
               />
               <span style={{ color: theme.textMid, fontSize: 13 }}>to</span>
               <input
@@ -146,19 +166,19 @@ export default function FilterSheet({
                 onChange={(e) => onPriceMaxChange(e.target.value)}
                 inputMode="numeric"
                 aria-label="Maximum price"
-                style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, fontSize: 13, minHeight: 44, boxSizing: 'border-box' }}
+                style={{ flex: 1, minWidth: 0, width: 0, padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, fontSize: 13, minHeight: 44, boxSizing: 'border-box' }}
               />
             </div>
-          </section>
+          </fieldset>
 
           {/* Category */}
           {categories.length > 1 && (
             <section>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 800, color: theme.navy, marginBottom: 10 }}>Category</label>
+              <label htmlFor={`${ids}-category`} style={heading}>Category</label>
               <select
+                id={`${ids}-category`}
                 value={category}
                 onChange={(e) => onCategoryChange(e.target.value)}
-                aria-label="Filter by category"
                 style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, fontSize: 13, minHeight: 44, background: '#fff' }}
               >
                 {categories.map(c => <option key={c} value={c}>{c === 'all' ? 'All categories' : c}</option>)}
@@ -190,26 +210,27 @@ export default function FilterSheet({
 
           {/* Sort */}
           <section>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 800, color: theme.navy, marginBottom: 10 }}>Sort by</label>
+            <label htmlFor={`${ids}-sort`} style={heading}>Sort by</label>
             <select
+              id={`${ids}-sort`}
               value={sort}
               onChange={(e) => onSortChange(e.target.value)}
-              aria-label="Sort products"
               style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, fontSize: 13, minHeight: 44, background: '#fff' }}
             >
               {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </section>
+          </>)}
         </div>
 
         {/* Footer actions */}
         <div style={{ padding: '12px 20px calc(12px + env(safe-area-inset-bottom))', borderTop: `1px solid ${theme.border}`, display: 'flex', gap: 10, background: '#fff' }}>
           {activeCount > 0 && (
-            <button onClick={onClear} style={{ flex: 1, minHeight: 48, borderRadius: 12, border: `1px solid ${theme.border}`, background: '#fff', color: theme.tealDeep, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
+            <button type="button" onClick={onClear} style={{ flex: 1, minHeight: 48, borderRadius: 12, border: `1px solid ${theme.border}`, background: '#fff', color: theme.tealDeep, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
               Clear all
             </button>
           )}
-          <button onClick={onClose} style={{ flex: activeCount > 0 ? 1 : 2, minHeight: 48, borderRadius: 12, border: 'none', background: theme.tealDeep, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>
+          <button type="button" onClick={onClose} style={{ flex: activeCount > 0 ? 1 : 2, minHeight: 48, borderRadius: 12, border: 'none', background: theme.tealDeep, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>
             Show results
           </button>
         </div>

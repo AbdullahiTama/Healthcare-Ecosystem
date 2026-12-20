@@ -447,7 +447,7 @@ describe('Search — shop tab layout and search card', () => {
 
   it('keeps query, location, Search and Filters in one search form', async () => {
     render(
-      <MemoryRouter initialEntries={['/search?tab=businesses']}>
+      <MemoryRouter initialEntries={['/search?tab=shop']}>
         <Search />
       </MemoryRouter>
     )
@@ -460,7 +460,7 @@ describe('Search — shop tab layout and search card', () => {
 
   it('opens the filters without submitting the search form', async () => {
     render(
-      <MemoryRouter initialEntries={['/search?tab=businesses']}>
+      <MemoryRouter initialEntries={['/search?tab=shop']}>
         <Search />
       </MemoryRouter>
     )
@@ -472,6 +472,45 @@ describe('Search — shop tab layout and search card', () => {
     fireEvent.click(filters)
     // A submit would have recorded the query as a recent search and put it in the URL.
     expect(localStorage.getItem('carefind_recent_searches')).toBeNull()
+  })
+
+  // The sheet offers only what the tab applies (components/FilterSheet.jsx scope).
+  it.each(['businesses', 'professionals'])('offers no Filters button on the %s tab, where nothing in the sheet applies', async (tab) => {
+    render(
+      <MemoryRouter initialEntries={[`/search?tab=${tab}`]}>
+        <Search />
+      </MemoryRouter>
+    )
+    const form = await screen.findByRole('search', { name: 'Marketplace search' })
+    expect(within(form).queryByRole('button', { name: /filters/i })).toBeNull()
+    expect(form).toHaveClass('cf-search-card--nofilt')
+  })
+
+  it('on Products the sheet offers the sale type only; on Shop, every filter', async () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/search?tab=products']}>
+        <Search />
+      </MemoryRouter>
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /filters/i }))
+    let dialog = screen.getByRole('dialog', { name: 'Filter medicines' })
+    expect(within(dialog).getByRole('group', { name: 'Sale type' })).toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('Minimum price')).toBeNull()
+    expect(within(dialog).queryByLabelText('Sort by')).toBeNull()
+    expect(within(dialog).queryByRole('checkbox')).toBeNull()
+    unmount()
+
+    render(
+      <MemoryRouter initialEntries={['/search?tab=shop']}>
+        <Search />
+      </MemoryRouter>
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /filters/i }))
+    dialog = screen.getByRole('dialog', { name: 'Filters' })
+    expect(within(dialog).getByLabelText('Minimum price')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Sort by')).toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox', { name: /Stock confirmed this week/ })).toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox', { name: /Rx only/ })).toBeInTheDocument()
   })
 })
 

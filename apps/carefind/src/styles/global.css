@@ -531,8 +531,11 @@ body {
 .cf-search-card__loc { grid-area: loc; }
 .cf-search-card__go { grid-area: go; }
 .cf-search-card__filt { grid-area: filt; }
+/* A tab with no filters to offer (Facilities, Professionals): location takes the whole second row. */
+.cf-search-card--nofilt { grid-template-areas: "q go" "loc loc"; }
 @container cfsearch (min-width: 720px) {
   .cf-search-card { grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) auto auto; grid-template-areas: "q loc go filt"; }
+  .cf-search-card--nofilt { grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) auto; grid-template-areas: "q loc go"; }
 }
 
 /* Market marquee — CSS only, GPU via transform, respects reduced motion */
