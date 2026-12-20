@@ -34,7 +34,9 @@ export default function Shop({ segment: initialSegment = 'all', query: externalQ
   const [brand, setBrand] = useState('all')
   const [category, setCategory] = useState('all')
   const [showRxOnly, setShowRxOnly] = useState(false)
-  const [inStockOnly, setInStockOnly] = useState(true)
+  // "Stock confirmed this week" (lib/stockAvailability.js, A147): off by default. The shop already lists only items
+  // with stock; this keeps those whose figure a seller confirmed in the last 7 days.
+  const [confirmedOnly, setConfirmedOnly] = useState(false)
   const [sort, setSort] = useState('popular')
   const [recentIds, setRecentIds] = useState([])
   const [ratings, setRatings] = useState({})
@@ -122,7 +124,7 @@ export default function Shop({ segment: initialSegment = 'all', query: externalQ
   useEffect(() => { onCategoriesChange?.(categories) }, [categories, onCategoriesChange])
 
   // The filter values in effect: the parent's sheet when embedded, Shop's own controls otherwise.
-  const active = embedded && filters ? filters : { priceMin, priceMax, category, showRxOnly, inStockOnly, sort }
+  const active = embedded && filters ? filters : { priceMin, priceMax, category, showRxOnly, confirmedOnly, sort }
 
   const filtered = useMemo(() => {
     let rows = [...products]
@@ -137,7 +139,9 @@ export default function Shop({ segment: initialSegment = 'all', query: externalQ
       return k != null && k <= Math.round(parseFloat(active.priceMax)*100)
     })
     if (active.showRxOnly) rows = rows.filter(r => r.prescription_required)
-    if (active.inStockOnly) rows = rows.filter(r => (r.products?.stock ?? 0) > 0)
+    // Sold-out items are never listed (the repository drops them too; this keeps the rule here whatever the source).
+    rows = rows.filter(r => (r.products?.stock ?? 0) > 0)
+    if (active.confirmedOnly) rows = rows.filter(r => isConfirmedAvailable(r.products))
     // Items whose seller hides prices have no price to sort by: they go last either way.
     if (active.sort === 'price_asc' || active.sort === 'price_desc') {
       const dir = active.sort === 'price_asc' ? 1 : -1
@@ -163,10 +167,10 @@ export default function Shop({ segment: initialSegment = 'all', query: externalQ
         coords: productCoords({ businesses: r.businesses }), createdAt: null }),
     })
     return rows
-  }, [products, brand, active.category, active.priceMin, active.priceMax, active.showRxOnly, active.inStockOnly, active.sort, ratings, externalQuery, userCoords])
+  }, [products, brand, active.category, active.priceMin, active.priceMax, active.showRxOnly, active.confirmedOnly, active.sort, ratings, externalQuery, userCoords])
 
   // The unfiltered landing shows a featured row; any query, segment or filter shows every match straight away.
-  const filtersActive = active.priceMin !== '' || active.priceMax !== '' || active.category !== 'all' || active.showRxOnly || !active.inStockOnly || active.sort !== 'popular'
+  const filtersActive = active.priceMin !== '' || active.priceMax !== '' || active.category !== 'all' || active.showRxOnly || active.confirmedOnly || active.sort !== 'popular'
   const isFiltered = externalQuery.trim() !== '' || segment !== 'all' || brand !== 'all' || filtersActive
   const canCollapse = !isFiltered && filtered.length > 4
   const collapsed = canCollapse && !showAll
@@ -318,7 +322,7 @@ export default function Shop({ segment: initialSegment = 'all', query: externalQ
           <input placeholder="Min ₦" value={priceMin} onChange={e=>setPriceMin(e.target.value)} inputMode="numeric" aria-label="Minimum price" style={{ width:90, padding:'8px 8px', borderRadius:8, border:`1px solid ${theme.border}`, fontSize:12, minHeight:44, boxSizing:'border-box' }} />
           <input placeholder="Max ₦" value={priceMax} onChange={e=>setPriceMax(e.target.value)} inputMode="numeric" aria-label="Maximum price" style={{ width:90, padding:'8px 8px', borderRadius:8, border:`1px solid ${theme.border}`, fontSize:12, minHeight:44, boxSizing:'border-box' }} />
           <label style={{ display:'inline-flex', alignItems:'center', gap:6, fontSize:12, color:theme.navy, minHeight:44 }}><input type="checkbox" checked={showRxOnly} onChange={e=>setShowRxOnly(e.target.checked)} /> Rx only</label>
-          <label style={{ display:'inline-flex', alignItems:'center', gap:6, fontSize:12, color:theme.navy, minHeight:44 }}><input type="checkbox" checked={inStockOnly} onChange={e=>setInStockOnly(e.target.checked)} /> In stock</label>
+          <label style={{ display:'inline-flex', alignItems:'center', gap:6, fontSize:12, color:theme.navy, minHeight:44 }}><input type="checkbox" checked={confirmedOnly} onChange={e=>setConfirmedOnly(e.target.checked)} /> Stock confirmed this week</label>
           <div style={{ marginLeft:'auto', display:'flex', alignItems:'center', gap:6, fontSize:12, minHeight:44 }}>
             Sort <select value={sort} onChange={e=>setSort(e.target.value)} aria-label="Sort products" style={{ padding:'8px 10px', borderRadius:8, border:`1px solid ${theme.border}`, background:'#fff', minHeight:44 }}>
               <option value="popular">Popular</option><option value="newest">Newest</option><option value="price_asc">Price ↑</option><option value="price_desc">Price ↓</option><option value="rating">Rating</option>
@@ -326,7 +330,7 @@ export default function Shop({ segment: initialSegment = 'all', query: externalQ
           </div>
         </div>
       )}
-      {!embedded && <div style={{ fontSize:11, color: theme.textMid, marginBottom: 12 }}>{filtered.length} products {inStockOnly ? '· in stock' : ''} · {showRxOnly ? 'Rx only · ' : ''}sorted {sort}</div>}
+      {!embedded && <div style={{ fontSize:11, color: theme.textMid, marginBottom: 12 }}>{filtered.length} products {confirmedOnly ? '· stock confirmed this week' : ''} · {showRxOnly ? 'Rx only · ' : ''}sorted {sort}</div>}
 
       {/* Section header: "Featured products" on the landing, a result count once the buyer has searched or filtered */}
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, margin: '4px 0 12px' }}>
@@ -363,8 +367,10 @@ export default function Shop({ segment: initialSegment = 'all', query: externalQ
         ratings={ratings}
         userCoords={userCoords}
         variant="shop"
-        emptyTitle={externalQuery ? `No products found for "${externalQuery}"` : 'No products match'}
-        emptyHint={externalQuery ? 'Try a different search term or adjust filters.' : 'Try adjusting filters or search.'}
+        emptyTitle={active.confirmedOnly && products.length > 0 ? 'No stock confirmed this week' : externalQuery ? `No products found for "${externalQuery}"` : 'No products match'}
+        emptyHint={active.confirmedOnly && products.length > 0
+          ? 'A seller confirms stock when they sell, receive or count it. Turn off "Stock confirmed this week" to see every item, each with when its stock was last updated.'
+          : externalQuery ? 'Try a different search term or adjust filters.' : 'Try adjusting filters or search.'}
       />
 
       {/* Recently viewed */}

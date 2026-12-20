@@ -212,7 +212,14 @@ showing stock, 1,813 had been touched by a stock process in the last 7 days, 3,4
   last week, then older or never confirmed, then distance. The date was already on each item (the shop reads product
   details from `carefind_products`); an earlier note here said it was not, which was wrong. An explicit sort (price,
   newest, rating) is left as chosen. Test `Shop.nearby.test.jsx`.
-- **Not done**: the "In stock only" filter still means "figure above zero".
+- **Filter (2026-12-20)**: MED Market's "In stock only" box was ticked by default but filtered nothing (the shop
+  never lists sold-out items), and its label claimed "in stock" for items reading "Stock not confirmed". Replaced, by
+  the owner's choice, with "Stock confirmed this week", unticked by default: ticked, it keeps only items whose stock was
+  updated in the last 7 days, and an empty result says why and how to see every item. Offered only on the shop tab,
+  where it works. On 2026-12-20, 0 of the 8 items for sale were confirmed, which is why it is not on by default.
+  Tests: `Shop.filters.test.jsx`, `FilterSheet.test.jsx`.
+- **Seen, not changed**: on the medicine and facility tabs the filter sheet still offers price, Rx only and sort, which
+  only the shop applies; at 360px the sheet's "Max ₦" field runs past the right edge.
 - **Seller prompt (2026-12-20, CareHub; live once CareHub is deployed)**: Stock Validation names the CareFind listings with stock but
   no check in 7 days and adds them to the count 50 at a time; CareFind Profile shows the number with a link. Found and
   fixed on the way: the count screen dropped products found right, so a count never confirmed them; every counted line

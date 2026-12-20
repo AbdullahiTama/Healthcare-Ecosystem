@@ -22,7 +22,7 @@ import Shop from './Shop'
 import { CartProvider } from './CartProvider'
 import { WishlistProvider } from './WishlistProvider'
 
-const DEFAULTS = { priceMin: '', priceMax: '', category: 'all', showRxOnly: false, inStockOnly: true, sort: 'popular' }
+const DEFAULTS = { priceMin: '', priceMax: '', category: 'all', showRxOnly: false, confirmedOnly: false, sort: 'popular' }
 
 function mount(props) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -40,7 +40,7 @@ const shown = () => screen.queryAllByRole('button', { name: /^Add .+ to cart$/ }
 const settled = () => waitFor(() => expect(shown().length).toBeGreaterThan(0))
 
 describe('Shop embedded: filters from the Search sheet', () => {
-  it('without a filters prop keeps the old defaults (in stock only)', async () => {
+  it('without a filters prop: every item with stock, sold-out never listed', async () => {
     mount()
     await settled()
     expect(shown()).toEqual(['Bravo', 'Alpha'])
@@ -64,12 +64,22 @@ describe('Shop embedded: filters from the Search sheet', () => {
     expect(shown()).toEqual(['Bravo'])
   })
 
-  it('includes out-of-stock products when "in stock only" is switched off', async () => {
-    mount({ filters: { ...DEFAULTS, inStockOnly: false } })
-    // The sold-out product appears, but its button says so and cannot be used to add it.
-    const soldOut = await screen.findByRole('button', { name: 'Charlie is out of stock' })
-    expect(soldOut).toBeDisabled()
-    expect(shown()).toEqual(['Bravo', 'Alpha'])
+  it('"Stock confirmed this week" keeps only items whose stock was updated in the last 7 days', async () => {
+    const alpha = rows[1]
+    const original = alpha.products
+    alpha.products = { ...original, stock_checked_at: new Date(Date.now() - 86_400_000).toISOString() }
+    try {
+      mount({ filters: { ...DEFAULTS, confirmedOnly: true } })
+      await settled()
+      expect(shown()).toEqual(['Alpha'])
+    } finally { alpha.products = original }
+  })
+
+  it('with nothing confirmed, says why the list is empty and how to see every item', async () => {
+    mount({ filters: { ...DEFAULTS, confirmedOnly: true } })
+    expect(await screen.findByText('No stock confirmed this week')).toBeInTheDocument()
+    expect(screen.getByText(/Turn off "Stock confirmed this week" to see every item/)).toBeInTheDocument()
+    expect(shown()).toEqual([])
   })
 
   it('applies the category', async () => {
