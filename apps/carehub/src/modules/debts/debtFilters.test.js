@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { DEFAULT_DEBT_FILTERS, filterDebts, debtPaymentStatus, activeDebtFilterCount, describeDebtFilters } from './debtFilters'
+import { DEFAULT_DEBT_FILTERS, filterDebts, debtPaymentStatus, activeDebtFilterCount, describeDebtFilters, debtFilterDate } from './debtFilters'
 import { debtTotals } from './debtTotals'
 
 const fmt = (n) => '₦' + Number(n).toLocaleString('en-NG')
@@ -26,11 +26,27 @@ describe('filterDebts', () => {
     expect(ids(filterDebts(D, DEFAULT_DEBT_FILTERS))).toEqual(['a', 'b', 'c', 'd', 'e'])
   })
 
-  it('by year, month, day and custom range (calendar day of the record)', () => {
-    expect(ids(filterDebts(D, f({ period: { mode: 'year', year: '2025' } })))).toEqual(['c'])
-    expect(ids(filterDebts(D, f({ period: { mode: 'month', month: '2026-10' } })))).toEqual(['a', 'd'])
-    expect(ids(filterDebts(D, f({ period: { mode: 'day', date: '2026-09-02' } })))).toEqual(['b'])
-    expect(ids(filterDebts(D, f({ period: { mode: 'range', from: '2026-01-01', to: '2026-09-30' } })))).toEqual(['b', 'e'])
+  it('by year, month, day and custom range of the date recorded', () => {
+    const rec = (period) => f({ dateBasis: 'recorded', period })
+    expect(ids(filterDebts(D, rec({ mode: 'year', year: '2025' })))).toEqual(['c'])
+    expect(ids(filterDebts(D, rec({ mode: 'month', month: '2026-10' })))).toEqual(['a', 'd'])
+    expect(ids(filterDebts(D, rec({ mode: 'day', date: '2026-09-02' })))).toEqual(['b'])
+    expect(ids(filterDebts(D, rec({ mode: 'range', from: '2026-01-01', to: '2026-09-30' })))).toEqual(['b', 'e'])
+  })
+
+  it('by default the period reads the date of the latest payment, not the date recorded', () => {
+    // a: recorded 21 Oct, part paid, latest payment 3 Dec. d: recorded 5 Oct, paid in full on 7 Nov. Others: never paid.
+    const paid = D.map((d) => ({ ...d, last_paid_on: { a: '2026-12-03', d: '2026-11-07' }[d.id] }))
+    expect(DEFAULT_DEBT_FILTERS.dateBasis).toBe('paid')
+    expect(ids(filterDebts(paid, f({ period: { mode: 'month', month: '2026-12' } })))).toEqual(['a'])
+    expect(ids(filterDebts(paid, f({ period: { mode: 'month', month: '2026-11' } })))).toEqual(['d'])
+    // Recorded in October, but no payment was made in October.
+    expect(ids(filterDebts(paid, f({ period: { mode: 'month', month: '2026-10' } })))).toEqual([])
+    // A debt never paid is in no payment period; with no period every debt is listed.
+    expect(ids(filterDebts(paid, f({ period: { mode: 'year', year: '2026' } })))).toEqual(['a', 'd'])
+    expect(ids(filterDebts(paid, DEFAULT_DEBT_FILTERS))).toHaveLength(5)
+    expect(debtFilterDate(paid[0])).toBe('2026-12-03')
+    expect(debtFilterDate(paid[0], 'recorded')).toBe('2026-10-21T09:00:00')
   })
 
   it('by party name, location, payment status, source and direction', () => {
@@ -69,7 +85,8 @@ describe('activeDebtFilterCount and describeDebtFilters', () => {
   it('describes the filters in words', () => {
     const text = describeDebtFilters(f({ search: 'bola', period: { mode: 'month', month: '2026-10' }, location: 'L2', status: 'unpaid', amount: { min: '1000', max: '' } }),
       { fmt, locationName: (id) => (id === 'L2' ? 'Ikeja branch' : ''), defaultLocation: 'L1' })
-    expect(text).toBe('"bola" · Oct 2026 · Ikeja branch · Unpaid · outstanding at least ₦1,000')
+    expect(text).toBe('"bola" · paid Oct 2026 · Ikeja branch · Unpaid · outstanding at least ₦1,000')
+    expect(describeDebtFilters(f({ dateBasis: 'recorded', period: { mode: 'year', year: '2026' } }))).toBe('recorded 2026')
     expect(describeDebtFilters(f({ location: 'all' }), { defaultLocation: 'L1' })).toBe('all locations')
   })
 })

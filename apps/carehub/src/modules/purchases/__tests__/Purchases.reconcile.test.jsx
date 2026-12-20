@@ -36,6 +36,7 @@ async function choose(select, value) {
   })
   await settle()
 }
+const paymentSelect = () => [...host.querySelectorAll('label')].find((l) => l.textContent.startsWith('Payment status'))?.querySelector('select')
 const supplierSelect = () => [...host.querySelectorAll('label')].find((l) => l.textContent.startsWith('Supplier'))?.querySelector('select')
 
 beforeEach(() => {
@@ -74,6 +75,36 @@ describe('Purchases figures follow the list', () => {
     await choose(supplierSelect(), 'emzor')
     expect(card('Total Purchases').textContent).toMatch(/All purchases/)
     expect(card('Total Amount').textContent).toMatch(/₦10,000/)   // paid + owed when the old function has no total
+    warn.mockRestore()
+  })
+
+  it('the payment status filter narrows the list and the figures together (Paid / Partially paid / Unpaid)', async () => {
+    await mount()
+    expect(paymentSelect().disabled).toBe(false)
+    expect([...paymentSelect().options].map((o) => o.textContent)).toEqual(['All payment statuses', 'Paid', 'Partially paid', 'Unpaid'])
+    await choose(paymentSelect(), 'partial')
+    expect(repo.getPage).toHaveBeenLastCalledWith('B1', expect.objectContaining({ paymentStatus: 'partial' }))
+    expect(repo.getTotals).toHaveBeenLastCalledWith('B1', expect.objectContaining({ paymentStatus: 'partial' }))
+    expect(card('Total Purchases').textContent).toMatch(/Partially paid/)
+    // Nothing unpaid: the empty state names the filter and offers to clear it.
+    repo.getPage.mockResolvedValue([])
+    await choose(paymentSelect(), 'unpaid')
+    expect(text()).toMatch(/that is unpaid/)
+  })
+
+  it('before carehub_20270412 a payment status is dropped (not the other filters) and the select says why', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const missing = () => new Error('Could not find the function public.get_purchases_page(p_business_id, p_payment_status) in the schema cache')
+    repo.getPage.mockImplementation(async (_b, f) => { if (f.paymentStatus) throw missing(); return [] })
+    repo.getTotals.mockImplementation(async (_b, f) => { if (f.paymentStatus) throw missing(); return [{ purchase_count: 0, total_amount: 0, total_paid: 0, total_owed: 0 }] })
+    await mount()
+    await choose(supplierSelect(), 'emzor')
+    await choose(paymentSelect(), 'paid')
+    expect(paymentSelect().disabled).toBe(true)
+    expect(paymentSelect().value).toBe('')
+    expect(text()).toMatch(/Filtering by payment status becomes available once the latest database update is applied/)
+    expect(repo.getPage).toHaveBeenLastCalledWith('B1', expect.objectContaining({ supplierKey: 'emzor' }))
+    expect(repo.getPage.mock.lastCall[1].paymentStatus).toBeUndefined()
     warn.mockRestore()
   })
 

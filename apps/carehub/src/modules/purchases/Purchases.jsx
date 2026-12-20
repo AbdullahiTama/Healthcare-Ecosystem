@@ -11,7 +11,7 @@ import { blankItem, isBlankItem } from './lineItems'
 import { usePersistentDraft } from '../../hooks/usePersistentDraft'
 import { useAuth } from '../../providers/AuthProvider'
 import { upsertProducts } from '../inventory/productListState'
-import { PurchasePaymentModal, purchaseStatus } from './SupplierPayments'
+import { PurchasePaymentModal, purchaseStatus, PURCHASE_PAYMENT_FILTERS } from './SupplierPayments'
 import SupplierAccounts from './SupplierAccounts'
 import PurchaseDetailModal from './PurchaseDetail'
 import EditPurchaseModal from './EditPurchase'
@@ -113,6 +113,10 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   const [search, setSearch] = useState('')
   const [period, setPeriod] = useState(ALL_TIME)
   const [supplierFilter, setSupplierFilter] = useState('')
+  // Paid / Partially paid / Unpaid ('' = every purchase), applied by the database (carehub_20270412).
+  const [paymentFilter, setPaymentFilter] = useState('')
+  // Set when the database predates the payment filter: the select is turned off and says why.
+  const [paymentFilterUnavailable, setPaymentFilterUnavailable] = useState(false)
   // Set when the database predates the date / supplier filters and the list
   // was loaded without them (carehub_20261229 not applied yet).
   const [filtersUnavailable, setFiltersUnavailable] = useState(false)
@@ -168,13 +172,14 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
 
   const { from: periodFrom, to: periodTo, label: periodLabel } = periodBounds(period)
   // What the figures above the list cover, in words; the same selection as the list and History & analytics.
+  const paymentLabel = paymentFilterUnavailable ? '' : (PURCHASE_PAYMENT_FILTERS.find(([k]) => k === paymentFilter) || [])[1] || ''
   const totalsLabel = totalsScope === 'all'
     ? 'All purchases'
-    : [periodLabel, supplierFilter ? (directory.suppliers.find(s => s.key === supplierFilter)?.name || supplierFilter) : '', search ? '"' + search + '"' : ''].filter(Boolean).join(' · ')
+    : [periodLabel, supplierFilter ? (directory.suppliers.find(s => s.key === supplierFilter)?.name || supplierFilter) : '', paymentLabel, search ? '"' + search + '"' : ''].filter(Boolean).join(' · ')
   // A new search, period or supplier starts again from the first page with the full loading state; a new page or
   // rows per page keeps the rows on screen until the next ones arrive. Marks are for the rows shown, so they are
   // cleared with the page (a purchase marked on another page is never edited or deleted unseen).
-  const filterKey = [brand?.id, periodFrom, periodTo, supplierFilter, search].join('|')
+  const filterKey = [brand?.id, periodFrom, periodTo, supplierFilter, paymentFilter, search].join('|')
   const lastFilterKey = useRef(null)
   const freshList = useRef(false)
   useEffect(() => {
@@ -206,15 +211,34 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   }
 
   const filtersUnavailableRef = useRef(false)
-  const pageFilters = () => (filtersUnavailableRef.current ? { search } : { search, from: periodFrom, to: periodTo, supplierKey: supplierFilter })
+  const paymentUnavailableRef = useRef(false)
+  const pageFilters = () => {
+    const payment = paymentFilter && !paymentUnavailableRef.current ? { paymentStatus: paymentFilter } : {}
+    return filtersUnavailableRef.current ? { search, ...payment } : { search, from: periodFrom, to: periodTo, supplierKey: supplierFilter, ...payment }
+  }
+
+  // A database without the payment filter (carehub_20270412 not applied) answers "function not found" when a status
+  // is sent. The status is then dropped (never the date and supplier filters) and the select says why, rather than
+  // listing every purchase under a "Paid" heading.
+  // `sent` are the filters the failed call carried (the list and the totals are asked together, so both can fail).
+  function paymentFilterMissing(e, sent) {
+    if (!isMissingObject(e) || !sent?.paymentStatus) return false
+    if (!paymentUnavailableRef.current) console.warn('[purchases] payment status filter not deployed yet; listing without it')
+    paymentUnavailableRef.current = true
+    setPaymentFilterUnavailable(true)
+    setPaymentFilter('')
+    return true
+  }
 
   // The list for the period and supplier chosen. A database without the
   // filters (migration not applied yet) answers "function not found": the list
   // is then loaded unfiltered and the filters say why they do nothing.
   async function fetchPage({ offset, limit }) {
+    const sent = pageFilters()
     try {
-      return await purchaseRepository.getPage(brand.id, { ...pageFilters(), offset, limit })
+      return await purchaseRepository.getPage(brand.id, { ...sent, offset, limit })
     } catch (e) {
+      if (paymentFilterMissing(e, sent)) return fetchPage({ offset, limit })
       if (!isMissingObject(e) || filtersUnavailableRef.current) throw e
       console.warn('[purchases] date and supplier filters not deployed yet; listing without them')
       filtersUnavailableRef.current = true
@@ -228,12 +252,13 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   // shown instead, labelled as such, rather than figures that silently disagree with the list.
   async function fetchTotals() {
     const f = pageFilters()
-    const filtered = !!(f.search || f.from || f.to || f.supplierKey)
+    const filtered = !!(f.search || f.from || f.to || f.supplierKey || f.paymentStatus)
     try {
       const rows = await purchaseRepository.getTotals(brand.id, f)
       setTotalsScope('list')
       return rows
     } catch (e) {
+      if (paymentFilterMissing(e, f)) return fetchTotals()
       if (!filtered || !isMissingObject(e)) throw e
       console.warn('[purchases] filtered totals not deployed yet; showing all purchases')
       setTotalsScope('all')
@@ -356,7 +381,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
             exportType: 'purchases.' + format,
             rowCount,
             // The search term itself is not stored, only that one was applied.
-            filters: { from: periodFrom || null, to: periodTo || null, supplier: supplierFilter || null, search_applied: !!search.trim(), purchases: purchasesToExport.length },
+            filters: { from: periodFrom || null, to: periodTo || null, supplier: supplierFilter || null, payment_status: (!paymentUnavailableRef.current && paymentFilter) || null, search_applied: !!search.trim(), purchases: purchasesToExport.length },
           })
           return audit.status !== 'refused'
         },
@@ -377,6 +402,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   const exportScope = (() => {
     const parts = []
     if (supplierFilter) parts.push('from ' + (directory.suppliers.find(x => x.key === supplierFilter)?.name || 'this supplier'))
+    if (paymentLabel) parts.push('that are ' + paymentLabel.toLowerCase())
     if (period.mode !== 'all' && !filtersUnavailable) parts.push('for ' + periodLabel.toLowerCase())
     if (search.trim()) parts.push('matching "' + search.trim() + '"')
     return parts.length ? 'the purchases ' + parts.join(' ') : 'all your purchases'
@@ -524,6 +550,15 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
               {directory.suppliers.map(s => <option key={s.key} value={s.key}>{s.name}</option>)}
             </select>
           </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700, color: gray600 }}>
+            Payment status
+            <select value={paymentFilter} onChange={e => setPaymentFilter(e.target.value)} disabled={paymentFilterUnavailable}
+              aria-describedby={paymentFilterUnavailable ? 'purchase-payment-filter-note' : undefined}
+              style={{ padding: '9px 12px', minHeight: 40, borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: '13px', fontWeight: 400, outline: 'none', background: 'white', color: navy }}>
+              <option value=''>All payment statuses</option>
+              {PURCHASE_PAYMENT_FILTERS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </label>
         </div>
         <div style={{ flex: '2 1 320px', minWidth: 0 }}>
           <PeriodFilter value={period} onChange={setPeriod} label='Supply date' />
@@ -532,11 +567,14 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       {filtersUnavailable && (
         <div role='status' style={{ fontSize: 12, color: gray500, marginBottom: 12 }}>Filtering by date and supplier becomes available once the latest database update is applied. All purchases are listed.</div>
       )}
+      {paymentFilterUnavailable && (
+        <div id='purchase-payment-filter-note' role='status' style={{ fontSize: 12, color: gray500, marginBottom: 12 }}>Filtering by payment status becomes available once the latest database update is applied. Purchases of every payment status are listed.</div>
+      )}
 
       {loading ? <Loading /> : loadError ? <ErrorState message={loadError} onRetry={load} /> : purchases.length === 0 ? (
-        (search || supplierFilter || period.mode !== 'all') && !filtersUnavailable
-          ? <Empty icon={<Search size={40} />} cause='filtered' title='No purchases match' description={'Nothing for ' + periodLabel.toLowerCase().replace(/^all time$/, 'any date') + (supplierFilter ? ' from this supplier' : '') + (search ? ' matching "' + search + '"' : '') + '.'}
-              action='Clear filters' onAction={() => { setSearch(''); setSupplierFilter(''); setPeriod(ALL_TIME) }} />
+        ((search || supplierFilter || period.mode !== 'all') && !filtersUnavailable) || !!paymentLabel
+          ? <Empty icon={<Search size={40} />} cause='filtered' title='No purchases match' description={'Nothing for ' + periodLabel.toLowerCase().replace(/^all time$/, 'any date') + (supplierFilter ? ' from this supplier' : '') + (paymentLabel ? ' that is ' + paymentLabel.toLowerCase() : '') + (search ? ' matching "' + search + '"' : '') + '.'}
+              action='Clear filters' onAction={() => { setSearch(''); setSupplierFilter(''); setPaymentFilter(''); setPeriod(ALL_TIME) }} />
           : <Empty icon={<Truck size={40} />} message='No purchases recorded' action={hasDraft ? 'Resume draft' : '+ Record Purchase'} onAction={openForm} />
       ) : (
         <>
