@@ -6,8 +6,9 @@
 -- Docs:  docs/carefind/HEALTHCARE_DISCOVERY_DATA_MODEL.md, docs/carefind/HFR_INTEGRATION.md
 -- Tests: apps/carefind/src/test/healthcare-access/healthcareAccessFoundation.db.test.js (PGlite)
 --
--- Status: NOT APPLIED. Written and PGlite-tested 2026-12-20. Apply only with the owner's go-ahead, then run the probe at
--- the end of this header.
+-- Status: APPLIED TO PRODUCTION 2026-12-20 with the owner's approval (Supabase migration version 20261220151040). Its
+-- own verify block passed; the stored text matches this file apart from this status line and a trailing blank line.
+-- Catalog, grants, a rolled-back role check and the security advisors were checked afterwards (CODE_AUDIT A158).
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- WHY
@@ -205,7 +206,7 @@ create index if not exists idx_business_services_catalogue on public.business_se
 
 -- How long a provider confirmation stands before it must be confirmed again.
 create or replace function public.service_confirmation_period() returns interval
-language sql immutable as $f$ select interval '90 days' $f$;
+language sql immutable set search_path = public, pg_temp as $f$ select interval '90 days' $f$;
 
 -- The availability a patient may be shown. A confirmation (or an "unavailable" mark) whose review date has passed is
 -- no longer current; a missing status is never "confirmed".
@@ -319,7 +320,7 @@ $c$;
 
 -- Higher is more reliable.
 create or replace function public.coordinate_source_rank(p_source text) returns integer
-language sql immutable as $f$
+language sql immutable set search_path = public, pg_temp as $f$
   select case p_source when 'verified_manual' then 4 when 'provider_confirmed' then 3 when 'hfr' then 2
                        when 'google_geocode' then 1 else 0 end
 $f$;
@@ -399,7 +400,7 @@ grant select on public.carefind_businesses to anon, authenticated, service_role;
 
 -- ── 4. Facility category (one vocabulary for businesses and registry records) ──────────────────────────────────────
 create or replace function public.care_facility_category(p_type text) returns text
-language sql immutable as $f$
+language sql immutable set search_path = public, pg_temp as $f$
   select case
     when p_type is null then 'other'
     when lower(p_type) ~ '(pharm|chemist|drug ?store|patent medicine)' then 'pharmacy'
@@ -539,7 +540,7 @@ create table if not exists public.registry_mapping_audit (
 );
 
 create or replace function public.registry_mapping_audit_append_only() returns trigger
-language plpgsql as $f$
+language plpgsql set search_path = public, pg_temp as $f$
 begin
   raise exception 'registry_mapping_audit is append-only' using errcode = '42501';
 end
@@ -1197,3 +1198,57 @@ returns jsonb language sql stable set search_path = public, pg_temp as $f$
 $f$;
 revoke all on function public.healthcare_access_metrics(integer) from public, anon, authenticated;
 grant execute on function public.healthcare_access_metrics(integer) to service_role;
+
+-- ── 14. Trigger functions are not callable directly; verification ────────────────────────────────────────────────
+-- Supabase grants EXECUTE on new functions to anon and authenticated by default. Triggers fire without it.
+revoke all on function public.business_services_stamp_provenance(), public.businesses_tag_coordinate_source(),
+  public.facility_accessibility_stamp(), public.registry_mapping_audit_append_only() from public, anon, authenticated;
+
+-- A statement completing is not evidence (docs/architecture/pending-migrations/README.md): check what was set up.
+do $v$
+declare
+  v_missing text;
+begin
+  select string_agg(t, ', ') into v_missing from unnest(array['healthcare_service_catalogue', 'registry_facilities',
+    'registry_sync_runs', 'registry_sync_errors', 'registry_match_candidates', 'registry_mapping_audit', 'insurance_schemes',
+    'facility_insurance_listings', 'facility_accessibility_features', 'facility_verifications', 'saved_facilities']) t
+   where to_regclass('public.' || t) is null;
+  if v_missing is not null then raise exception 'verify: missing tables %', v_missing; end if;
+
+  select string_agg(c.relname, ', ') into v_missing from pg_class c
+   where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not c.relrowsecurity
+     and c.relname in ('healthcare_service_catalogue', 'registry_facilities', 'registry_sync_runs', 'registry_sync_errors',
+       'registry_match_candidates', 'registry_mapping_audit', 'insurance_schemes', 'facility_insurance_listings',
+       'facility_accessibility_features', 'facility_verifications', 'saved_facilities');
+  if v_missing is not null then raise exception 'verify: RLS off on %', v_missing; end if;
+
+  if (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'search_care_facilities') <> 1
+     or (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'registry_begin_sync') <> 1
+     or (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'registry_finish_sync') <> 1 then
+    raise exception 'verify: expected exactly one overload of search_care_facilities, registry_begin_sync and registry_finish_sync';
+  end if;
+
+  if has_function_privilege('anon', 'public.healthcare_access_metrics(integer)', 'execute')
+     or has_function_privilege('authenticated', 'public.healthcare_access_metrics(integer)', 'execute')
+     or has_function_privilege('authenticated', 'public.registry_begin_sync(text, text, uuid, boolean)', 'execute')
+     or has_function_privilege('anon', 'public.registry_link_business(uuid, uuid, uuid, text)', 'execute') then
+    raise exception 'verify: an admin-only function is executable by anon or authenticated';
+  end if;
+
+  if has_table_privilege('anon', 'public.facility_verifications', 'select')
+     or has_table_privilege('anon', 'public.saved_facilities', 'select')
+     or has_table_privilege('anon', 'public.registry_facilities', 'select') then
+    raise exception 'verify: a private table is readable by anon';
+  end if;
+
+  if (select count(*) from public.business_services where price_type is null) > 0 then
+    raise exception 'verify: business_services rows without price_type';
+  end if;
+
+  if not exists (select 1 from information_schema.columns where table_schema = 'public'
+                  and table_name = 'carefind_businesses' and column_name = 'coordinates_source') then
+    raise exception 'verify: carefind_businesses does not expose coordinates_source';
+  end if;
+end
+$v$;
+

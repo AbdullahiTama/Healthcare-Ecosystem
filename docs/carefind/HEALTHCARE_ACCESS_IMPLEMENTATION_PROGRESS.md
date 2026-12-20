@@ -12,20 +12,22 @@ with distance, and the removal of the "Verified" and "Black-owned" labels. Those
 rebuilt here. This work builds on them: the verification ladder's records (§12 of that document), service
 availability, prices and insurance, the Federal registry, routes and care journeys.
 
-Two things hold back everything below from reaching patients:
+One thing holds back everything below from reaching patients:
 
 - **A48**: CareFind production does not deploy from `main` (planning/CODE_AUDIT.md). The owner must promote a build.
-- **The migration** `carefind_20270413_healthcare_access_foundation.sql` is tested on PGlite and **not applied**. It
-  needs the owner's go-ahead. Until it is applied, the new screens report that the data is not available yet. They
-  do not show invented data.
+
+**The migration** `carefind_20270413_healthcare_access_foundation.sql` was **applied to production on 2026-12-20**
+with the owner's approval (version 20261220151040) and verified (CODE_AUDIT A158). The database now holds the
+catalogue and the empty registry, insurance, accessibility and verification tables. No provider has confirmed a
+service yet, so search finds facilities by type until providers confirm their services in CareHub.
 
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Baseline | Done |
-| 1 | Healthcare data foundation | Done (migration not applied) |
+| 1 | Healthcare data foundation | Done; migration applied 2026-12-20 |
 | 2 | Federal Health Facility Registry | Built and tested with fixtures. **Not operational**: needs the HFR key; the documentation (read 2026-12-20) does not show the response format, so it must come from a real response |
 | 3 | Google Maps: opt-in location, travel time | Done. In-app routes need `GOOGLE_MAPS_ROUTES_API_KEY` (not tested live); Places autocomplete and Advanced Markers not implemented |
-| 4 | Find a service: `/care`, intent routing, filters, server ranking | Done (needs the migration to return results) |
+| 4 | Find a service: `/care`, intent routing, filters, server ranking | Done (the database side is live; the page reaches patients once A48 is done) |
 | 5 | Patient home, emergency page, provider page | Done: home was already patient-first; `/emergency` and `/for-providers` added |
 | 6 | Prices, insurance, checks on the facility page; provider editor in CareHub | Done. Facility comparison not built |
 | 7 | Medicines: NAFDAC lookup, requests, owner badges | Done (NAFDAC: link only; no registration data exists) |
@@ -33,7 +35,7 @@ Two things hold back everything below from reaching patients:
 | 9 | Emergency, pregnancy, long-term conditions, accessibility | Done (entry points and filters; no clinical content) |
 | 10 | Low data use, languages, accessibility | Structure done: five languages, English only until reviewed translations exist |
 | 11 | Specific checks, privacy, claims | Done for the screens in this work; About page claims corrected |
-| 12 | Metrics and journeys | Done: `healthcare_access_metrics` (needs the migration); journeys checked in a browser against an unreachable backend |
+| 12 | Metrics and journeys | Done: `healthcare_access_metrics` (live); journeys checked in a browser against an unreachable backend |
 
 ## Phase 0: baseline (2026-12-20)
 
@@ -297,7 +299,7 @@ checks routing, states and accessibility, not live data):
 - H: target sizes.
 
 All passed, with no page errors. Journeys that need live data (a confirmed service found and booked, a visit
-recorded and counted) are covered by unit and PGlite tests only, until the migration is applied.
+recorded and counted) are covered by unit and PGlite tests, plus a rolled-back role check on production after the migration was applied.
 
 **Tests added.**
 
