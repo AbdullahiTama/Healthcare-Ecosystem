@@ -7,7 +7,21 @@
 -- Docs:  docs/architecture/Purchase-Expiry-and-Payment-Filters.md
 -- Tests: apps/carefind/src/test/purchases/purchaseExpiryPaymentFilters.db.test.js (PGlite)
 --
--- Status: NOT APPLIED. Written and tested on PGlite 2026-12-20; apply to production only with the owner's approval.
+-- Status: APPLIED 2026-12-20 (version 20261220095022), owner's go-ahead. Applied text md5 3925e657b8feb2ca1dd3b418e3a3a063
+--   (this file before this status block; the header comments were left out of the applied text). Tested first on
+--   PGlite (13/13). Before applying: get_purchases_page / get_purchase_totals live bodies matched (fa7b0870…, 6e0cba4c…),
+--   none of the new functions existed, 130 products had a purchase-batch expiry but none on the product.
+--   After: one of each function; get_purchases_page, get_purchase_totals, get_debt_payment_dates executable by
+--   authenticated and service_role only; the two trigger functions by no API role; both triggers present.
+--   purchase_payment_status is executable by anon too (Supabase's default grant on new functions; it is a pure
+--   function of its arguments and reads no table). Backfill: products with an expiry 3,453 -> 3,581 (128 filled); 2
+--   products remain whose batches never came from a purchase receipt (outside this rule, by design).
+--   Probes as the owner of the business with most purchases, each in a rolled-back transaction:
+--     get_purchases_page: 105 in all = 88 paid + 3 partial + 14 unpaid; get_purchase_totals partial = 3 purchases;
+--     get_debt_payment_dates: 657 debts with a date = the 657 debts of that business with amount_paid > 0; other
+--       businesses' ids: 0 rows (RLS);
+--     receive_stock on a product with stock (expiry 2028-03-08): a batch expiring sooner set it to that date; a later
+--       batch then left it. Afterwards 0 probe movements and 0 probe batches.
 -- Requires (all applied live, checked 2026-12-20): stock_movements with qty_before (carehub_20261140 / 20261223),
 --   stock_batches, purchase_effective_date (carehub_20261229), get_purchases_page as in carehub_20261229 and
 --   get_purchase_totals as in carehub_20270131 (live bodies md5 fa7b0870… and 6e0cba4c…, identical to those files),

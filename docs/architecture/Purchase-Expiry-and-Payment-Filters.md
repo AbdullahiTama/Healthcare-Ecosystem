@@ -7,8 +7,8 @@
 3. The Debts date filter read the date the goods were received (the debt's recording date) instead of the date a
    payment was made, including the latest payment of a part-paid debt.
 
-Migration: `supabase/migrations/carehub_20270412_purchase_expiry_and_payment_filters.sql` (**written and tested,
-NOT applied**). Tests: `apps/carefind/src/test/purchases/purchaseExpiryPaymentFilters.db.test.js` (13 checks on PGlite)
+Migration: `supabase/migrations/carehub_20270412_purchase_expiry_and_payment_filters.sql` (**applied to production
+2026-12-20**, version `20261220095022`, owner's go-ahead; live checks below). Tests: `apps/carefind/src/test/purchases/purchaseExpiryPaymentFilters.db.test.js` (13 checks on PGlite)
 and the CareHub Vitest suites listed below. CODE_AUDIT A157.
 
 The app changes are safe before the migration is applied: each feature detects the missing database function and says
@@ -118,11 +118,20 @@ Live: every debt with `amount_paid > 0` has at least one ledger row.
   * `Purchases.reconcile.test.jsx`: the payment filter narrows the list and the figures; the fallback before the
     migration keeps the other filters.
 
-## Applying
+## Applied (2026-12-20)
 
-Apply `carehub_20270412` with the owner's approval, then run the VERIFY block at the end of the file. The expected
-count of products that have a purchase-batch expiry but no product expiry is 0 (it was 130 on 2026-12-20). The
-migration does not depend on `carehub_20270410` or `carehub_20270411` and can be applied before or after them.
+Applied with the owner's go-ahead. The migration does not depend on `carehub_20270410` or `carehub_20270411`.
+
+* **Backfill.** 128 products received their expiry from purchases (3,453 -> 3,581 with an expiry). Two products still
+  have a batch expiry but none on the product: their batches did not come from a purchase receipt, so this rule does
+  not cover them. They can be set in Inventory ▸ Edit or a stock count.
+* **Probes** as the owner of the business with the most purchases, each rolled back:
+  * the payment filter splits its 105 purchases into 88 paid, 3 partial and 14 unpaid;
+  * all 657 of its debts with a payment have a payment date, and other businesses' debts return nothing;
+  * a real `receive_stock` with a sooner batch moved the product's expiry to that date, and a later batch left it.
+    No probe rows remain.
+* **Grants.** `purchase_payment_status` is executable by `anon` through Supabase's default grant on new functions. It
+  is a pure function of its arguments and reads no table.
 
 ## Rollback
 
