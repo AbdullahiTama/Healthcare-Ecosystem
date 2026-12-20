@@ -142,7 +142,7 @@ export default function HomeTasks() {
 
         <p role="note" style={{ margin: '20px 0 0', display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, lineHeight: 1.5, color: theme.textDark, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: '12px 14px' }}>
           <TriangleAlert size={18} aria-hidden="true" style={{ color: '#92400e', flexShrink: 0, marginTop: 1 }} />
-          <span>{HOME.emergency}</span>
+          <span>{HOME.emergency} <Link to="/emergency" style={{ color: '#92400e', fontWeight: 800 }}>Emergency help</Link></span>
         </p>
       </div>
     </section>

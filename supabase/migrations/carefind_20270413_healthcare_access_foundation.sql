@@ -262,6 +262,17 @@ begin
     new.availability_source := old.availability_source;
   end if;
 
+  -- Writers that know only price_kobo (CareHub's service settings, the booking flow) keep working: while the writer
+  -- leaves price_type as it was, a fixed or "contact the provider" price follows price_kobo, as the backfill above does.
+  -- Without this, a price entered in CareHub would be hidden as "contact the provider", and clearing a fixed price
+  -- there would fail the fixed-needs-a-price check. A starting-from or range price is never changed this way.
+  if tg_op = 'INSERT' then
+    if new.price_type = 'contact_provider' and new.price_kobo is not null then new.price_type := 'fixed'; end if;
+  elsif new.price_type is not distinct from old.price_type and new.price_kobo is distinct from old.price_kobo
+        and old.price_type in ('fixed', 'contact_provider') then
+    new.price_type := case when new.price_kobo is null then 'contact_provider' else 'fixed' end;
+  end if;
+
   if tg_op = 'INSERT' or row(new.price_type, new.price_kobo, new.price_min_kobo, new.price_max_kobo, new.price_conditions,
                             new.price_currency, new.price_includes_all_components)
                          is distinct from row(old.price_type, old.price_kobo, old.price_min_kobo, old.price_max_kobo,
@@ -1063,6 +1074,7 @@ begin
       left join lateral (
         select jsonb_agg(jsonb_build_object('id', s.id, 'slug', c.slug, 'name', s.name,
                  'availability', public.service_availability_effective(s.availability_status, s.availability_confirmed_at, s.availability_review_due_at),
+                 'availability_confirmed_at', s.availability_confirmed_at,
                  'price_type', case when f.show_prices = false then 'contact_provider' else s.price_type end,
                  'price_kobo', case when f.show_prices = false then null else s.price_kobo end,
                  'price_min_kobo', case when f.show_prices = false then null else s.price_min_kobo end,

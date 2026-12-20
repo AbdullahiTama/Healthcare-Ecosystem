@@ -29,3 +29,27 @@ describe('searchIntentUrl — one home search box, the right discovery tab', () 
     expect(parse(searchIntentUrl({}))).toEqual({ tab: 'products' })
   })
 })
+
+describe('services and emergencies', () => {
+  it('opens Find a service for a named service, with the place', () => {
+    expect(searchIntentUrl({ q: 'ultrasound', place: 'Kano' })).toBe('/care?service=ultrasound&place=Kano')
+    expect(searchIntentUrl({ q: 'baby scan' })).toBe('/care?service=ultrasound')
+    expect(searchIntentUrl({ q: 'antenatal care near me' })).toBe('/care?service=antenatal-care')
+    expect(searchIntentUrl({ q: 'malaria test' })).toBe('/care?service=malaria-test')
+  })
+  it('reads the specific service before the general one', () => {
+    expect(searchIntentUrl({ q: 'CT scan' })).toBe('/care?service=ct-scan')
+    expect(searchIntentUrl({ q: 'MRI scan' })).toBe('/care?service=mri')
+  })
+  it('leaves product names that share a word with a service alone', () => {
+    expect(searchIntentUrl({ q: 'dental floss' })).toBe('/search?tab=products&q=dental+floss')
+    expect(searchIntentUrl({ q: 'drug delivery' })).toBe('/search?tab=products&q=drug+delivery')
+  })
+  it('sends emergencies to emergency help', () => {
+    expect(searchIntentUrl({ q: 'emergency' })).toBe('/emergency')
+    expect(searchIntentUrl({ q: 'ambulance', place: 'Ikeja' })).toBe('/emergency')
+  })
+  it('never reads a symptom as a service', () => {
+    expect(searchIntentUrl({ q: 'chest pain' })).toBe('/search?tab=products&q=chest+pain')
+  })
+})

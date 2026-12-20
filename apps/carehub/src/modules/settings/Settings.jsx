@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react'
+import { EMPTY_SERVICE_FORM, servicePayload, serviceFormFromRow, servicePriceText, serviceAvailabilityText } from './services/serviceForm.js'
+import ServiceCareFields from './ServiceCareFields.jsx'
 import { Lock } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { settingsRepository } from './repositories'
@@ -46,7 +48,9 @@ export default function Settings({ brand, role, perms }) {
   const [servicesError, setServicesError] = useState('')
   const [showServiceModal, setShowServiceModal] = useState(false)
   const [editingService, setEditingService] = useState(null)
-  const [serviceForm, setServiceForm] = useState({ name: '', description: '', price: '', duration: '' })
+  const [serviceForm, setServiceForm] = useState(EMPTY_SERVICE_FORM)
+  // CareFind's catalogue; null until carefind_20270413 is applied, and then the care fields stay hidden.
+  const [serviceCatalogue, setServiceCatalogue] = useState(null)
   const [savingService, setSavingService] = useState(false)
   const [deleteServiceTarget, setDeleteServiceTarget] = useState(null)
   const [availDate, setAvailDate] = useState('')
@@ -274,6 +278,7 @@ export default function Settings({ brand, role, perms }) {
     try {
       const s = await settingsRepository.getServices(brand.id)
       setServices(s || [])
+      setServiceCatalogue(await settingsRepository.getServiceCatalogue().catch(() => null))
       const av = await settingsRepository.getAvailability(brand.id)
       setAvailability(av || [])
     } catch (e) { setServicesError('Could not load services. Check your connection and try again.'); setServices([]) }
@@ -281,20 +286,12 @@ export default function Settings({ brand, role, perms }) {
   }
 
   async function handleSaveService() {
-    if (!serviceForm.name || !serviceForm.name.trim()) { showToast('Service name is required.', { type: 'warning' }); return }
-    const priceNum = serviceForm.price ? parseFloat(serviceForm.price) : null
-    if (priceNum != null && (isNaN(priceNum) || priceNum < 0)) { showToast('Price must be a valid non-negative amount.', { type: 'warning' }); return }
-    const durNum = serviceForm.duration ? parseInt(serviceForm.duration) : null
-    if (durNum != null && (isNaN(durNum) || durNum <= 0)) { showToast('Duration must be a positive number of minutes.', { type: 'warning' }); return }
+    let payload
+    try {
+      payload = servicePayload(serviceForm, { careFields: serviceCatalogue !== null, previous: editingService })
+    } catch (e) { showToast(e.message, { type: 'warning' }); return }
     setSavingService(true)
     try {
-      const payload = {
-        name: serviceForm.name.trim(),
-        description: serviceForm.description || null,
-        price_kobo: serviceForm.price !== '' && serviceForm.price != null ? Math.round(parseFloat(serviceForm.price) * 100) : null,
-        duration_minutes: serviceForm.duration ? parseInt(serviceForm.duration) : null,
-        is_active: serviceForm.is_active !== false,
-      }
       if (editingService) {
         await settingsRepository.updateService(editingService.id, brand.id, payload)
         showToast('Service updated! Future bookings will use the new price; past bookings keep their snapshot.', { type: 'success' })
@@ -302,7 +299,7 @@ export default function Settings({ brand, role, perms }) {
         await settingsRepository.createService(brand.id, payload)
         showToast('Service created!', { type: 'success' })
       }
-      setShowServiceModal(false); setEditingService(null); setServiceForm({ name: '', description: '', price: '', duration: '' })
+      setShowServiceModal(false); setEditingService(null); setServiceForm(EMPTY_SERVICE_FORM)
       loadServices()
     } catch (e) { showToast(e.message || 'Could not save service. Please try again.', { type: 'error' }) }
     setSavingService(false)
@@ -340,7 +337,7 @@ export default function Settings({ brand, role, perms }) {
 
   const openEditService = (svc) => {
     setEditingService(svc)
-    setServiceForm({ name: svc.name, description: svc.description || '', price: svc.price_kobo != null ? String(svc.price_kobo / 100) : '', duration: svc.duration_minutes ? String(svc.duration_minutes) : '', is_active: svc.is_active })
+    setServiceForm(serviceFormFromRow(svc))
     setShowServiceModal(true)
   }
 
@@ -525,7 +522,7 @@ export default function Settings({ brand, role, perms }) {
             <div style={{ fontSize: '16px', fontWeight: '800', color: navy }}>Services</div>
             <div style={{ fontSize: '13px', color: gray500, marginTop: '4px' }}>Create your services, set prices and manage availability</div>
           </div>
-          <TealBtn onClick={() => { setEditingService(null); setServiceForm({ name: '', description: '', price: '', duration: '', is_active: true }); setShowServiceModal(true) }} style={{ padding: '10px 18px' }}>+ Add Service</TealBtn>
+          <TealBtn onClick={() => { setEditingService(null); setServiceForm(EMPTY_SERVICE_FORM); setShowServiceModal(true) }} style={{ padding: '10px 18px' }}>+ Add Service</TealBtn>
         </div>
 
         {servicesError && (
@@ -537,7 +534,7 @@ export default function Settings({ brand, role, perms }) {
           <div style={{ textAlign: 'center', padding: '32px', border: `2px dashed ${border}`, borderRadius: theme.radius.lg, background: bg }}>
             <div style={{ fontSize: '14px', fontWeight: '700', color: gray600, marginBottom: '6px' }}>No services yet</div>
             <div style={{ fontSize: '12px', color: gray400, marginBottom: '12px' }}>Add your first service to let customers book by service.</div>
-            <GhostBtn onClick={() => { setEditingService(null); setServiceForm({ name: '', description: '', price: '', duration: '', is_active: true }); setShowServiceModal(true) }}>+ Add Service</GhostBtn>
+            <GhostBtn onClick={() => { setEditingService(null); setServiceForm(EMPTY_SERVICE_FORM); setShowServiceModal(true) }}>+ Add Service</GhostBtn>
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
@@ -549,7 +546,8 @@ export default function Settings({ brand, role, perms }) {
                   </div>
                   {svc.description && <div style={{ fontSize: '12px', color: gray500, marginTop: '2px' }}>{svc.description}</div>}
                   <div style={{ display: 'flex', gap: '12px', marginTop: '6px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '12px', fontWeight: '700', color: tealDeep }}>{svc.price_kobo != null ? `₦${(svc.price_kobo / 100).toLocaleString()}` : 'Free'}</span>
+                    <span style={{ fontSize: '12px', fontWeight: '700', color: tealDeep }}>{servicePriceText(svc)}</span>
+                    {serviceAvailabilityText(svc) && <span style={{ fontSize: '12px', color: svc.availability_status === 'provider_confirmed' ? tealDeep : gray500 }}>{serviceAvailabilityText(svc)}</span>}
                     {svc.duration_minutes && <span style={{ fontSize: '12px', color: gray400 }}>{svc.duration_minutes} min</span>}
                     <span style={{ fontSize: '11px', color: gray400 }}>Created {svc.created_at ? new Date(svc.created_at).toLocaleDateString() : ''}</span>
                   </div>
@@ -603,9 +601,16 @@ export default function Settings({ brand, role, perms }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <Inp label="Service name *" value={serviceForm.name} onChange={v => setServiceForm(p => ({ ...p, name: v }))} placeholder="e.g. Dental Cleaning" required />
               <Textarea label="Description" value={serviceForm.description} onChange={v => setServiceForm(p => ({ ...p, description: v }))} placeholder="What does this service include?" rows={2} />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <Inp label="Price (₦, blank = free)" type="number" value={serviceForm.price} onChange={v => setServiceForm(p => ({ ...p, price: v }))} placeholder="0" />
-                <Inp label="Duration (minutes)" type="number" value={serviceForm.duration} onChange={v => setServiceForm(p => ({ ...p, duration: v }))} placeholder="30" />
+              {serviceCatalogue === null ? (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <Inp label="Price (₦)" type="number" value={serviceForm.price} onChange={v => setServiceForm(p => ({ ...p, price: v }))} placeholder="Blank: consultation fee" />
+                  <Inp label="Duration (minutes)" type="number" value={serviceForm.duration} onChange={v => setServiceForm(p => ({ ...p, duration: v }))} placeholder="30" />
+                </div>
+              ) : (
+                <ServiceCareFields form={serviceForm} setForm={setServiceForm} catalogue={serviceCatalogue} editing={editingService} />
+              )}
+              <div style={{ fontSize: '11.5px', color: gray500, marginTop: '-6px' }}>
+                Online bookings use this price when it is a fixed price. Otherwise they use your consultation fee from Booking above. Enter 0 for a free service.
               </div>
               <Toggle label="Active" desc="Inactive services are hidden from customers" value={serviceForm.is_active !== false} onChange={v => setServiceForm(p => ({ ...p, is_active: v }))} />
               <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>

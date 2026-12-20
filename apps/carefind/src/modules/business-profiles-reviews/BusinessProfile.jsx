@@ -15,6 +15,8 @@ import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import LocationNotice from '../../components/LocationNotice'
 import RouteSummary from '../../components/maps/RouteSummary.jsx'
+import FacilityRecords from './components/FacilityRecords.jsx'
+import { availabilityLabel, priceLabel, priceNote } from '../../lib/careLabels.js'
 import { canShowPrice, noPriceLabel, distanceLabel, coordsFrom } from '../utils/marketplace'
 import AppShell from '../../components/layout/AppShell.jsx'
 import { StickySidebar, SidebarSection } from '../../components/layout/SidebarSection.jsx'
@@ -115,6 +117,13 @@ function PatientAppointmentLookup({ bizId }) {
   )
 }
 
+// The fee a booking will be charged, as the booking dialog computes it: the service's own price, otherwise the
+// business's consultation fee. A service with no price of its own is not free when a consultation fee applies.
+function bookingFeeText(kobo) {
+  if (kobo == null) return ''
+  return Number(kobo) > 0 ? `· ₦${(Number(kobo) / 100).toLocaleString()}` : '· no fee'
+}
+
 function BookingCard({ biz }) {
   const toast = useToast()
   const { user } = useAuth()
@@ -166,7 +175,7 @@ function BookingCard({ biz }) {
   useEffect(() => {
     if (!isBookingEnabled) return
     let live = true
-    businessProfileRepository.getBusinessServices(biz.id).then((data) => {
+    businessProfileRepository.getBookableServices(biz.id).then((data) => {
       if (live) {
         setServices(data || [])
         if (data && data.length === 1) setSelectedService(data[0].id)
@@ -281,7 +290,7 @@ function BookingCard({ biz }) {
       date,
       time: slot,
       priceKobo: feeKobo,
-      priceLabel: feeKobo != null ? `₦${(feeKobo/100).toLocaleString()}` : 'Free',
+      priceLabel: feeKobo > 0 ? `₦${(feeKobo / 100).toLocaleString()}` : feeKobo === 0 ? 'No fee' : 'Price to be confirmed by the provider',
     })
     setShowReview(true)
   }
@@ -437,7 +446,7 @@ function BookingCard({ biz }) {
               <select value={selectedService} onChange={e => setSelectedService(e.target.value)} required={services.length > 0} style={{ width: '100%', padding: '10px 12px', borderRadius: 12, border: `1px solid ${theme.border}`, background: '#fff', fontSize: 13, color: theme.navy }}>
                 <option value="">Select a service</option>
                 {services.map(s => (
-                  <option key={s.id} value={s.id}>{s.name} {s.price_kobo != null ? `· ₦${(s.price_kobo / 100).toLocaleString()}` : '· Free'} {s.duration_minutes ? `· ${s.duration_minutes} min` : ''}</option>
+                  <option key={s.id} value={s.id}>{s.name} {bookingFeeText(s.price_kobo ?? (apptType === 'online' ? biz.online_consultation_fee : biz.physical_consultation_fee))} {s.duration_minutes ? `· ${s.duration_minutes} min` : ''}</option>
                 ))}
               </select>
             </div>
@@ -637,7 +646,7 @@ function BusinessProfile() {
     // Only hide products explicitly out of stock (stock may be null for some listings)
     const visibleProducts = listed.filter((p) => p.stock == null || p.stock > 0)
 
-    const visibleServices = await businessProfileRepository.getBusinessServices(id)
+    const visibleServices = await businessProfileRepository.getBusinessServices(id, { showPrices: bizData?.show_prices !== false })
 
     const rv = await businessProfileRepository.getBusinessReviews(id)
 
@@ -1000,13 +1009,11 @@ function BusinessProfile() {
                     <div style={{ flex: 1 }}>
                       <p style={{ margin: '0 0 2px 0', fontWeight: 700, fontSize: 14, color: theme.navy }}>{s.name}</p>
                       {s.duration_minutes && <p style={{ margin: 0, fontSize: 11.5, color: theme.textLight }}>{s.duration_minutes} min</p>}
+                      <p style={{ margin: '2px 0 0', fontSize: 11.5, color: availabilityLabel(s).tone === 'confirmed' ? theme.tealDeep : theme.textLight }}>{availabilityLabel(s).text}</p>
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      {s.price_kobo != null ? (
-                        <p style={{ margin: 0, fontSize: 14, fontWeight: 900, color: theme.tealDeep }}>₦{(s.price_kobo / 100).toLocaleString()}</p>
-                      ) : (
-                        <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: theme.textLight }}>Free</p>
-                      )}
+                    <div style={{ textAlign: 'right', maxWidth: '45%' }}>
+                      <p style={{ margin: 0, fontSize: s.price_type === 'fixed' || s.price_type === 'starting_from' || s.price_type === 'range' ? 14 : 12, fontWeight: 800, color: theme.tealDeep }}>{priceLabel(s)}</p>
+                      {priceNote(s) && <p style={{ margin: '2px 0 0', fontSize: 11, color: theme.textLight }}>{priceNote(s)}</p>}
                     </div>
                   </Card>
                 ))}
@@ -1014,6 +1021,8 @@ function BusinessProfile() {
             )}
           </>
         )}
+
+        <FacilityRecords businessId={biz.id} />
 
         <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 12px 0' }}>
           Reviews

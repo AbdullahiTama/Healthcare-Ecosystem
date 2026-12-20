@@ -62,7 +62,7 @@ the request. It stops members from setting `patient_reported` and keeps the stam
 
 | `price_type` | Needs |
 |---|---|
-| `fixed` | `price_min_kobo` (the price) |
+| `fixed` | `price_kobo` (the existing price column) |
 | `starting_from` | `price_min_kobo` |
 | `range` | `price_min_kobo` ≤ `price_max_kobo` |
 | `requires_assessment` | none: "Price after assessment" |
@@ -72,6 +72,22 @@ the request. It stops members from setting `patient_reported` and keeps the stam
 Also stored: `price_conditions`, `price_currency` (`NGN`), `price_includes_all_components`, and `price_updated_at`
 (stamped), and `price_source`. Existing `price_kobo` values were backfilled as `fixed` and everything else as
 `contact_provider`. When a business sets `show_prices = false`, the public view hides its prices.
+
+**Writers that only know `price_kobo`** (older CareHub builds, the booking flow) keep working. While a write leaves
+`price_type` unchanged, a `fixed` or `contact_provider` price follows `price_kobo`: an amount makes it `fixed`, and
+clearing the amount makes it `contact_provider` (it does not fail the shape check). A `starting_from` or `range`
+price is never rewritten this way. A new row with an amount is `fixed`.
+
+**`price_kobo` is also the booking price.** A service with no `price_kobo` is booked at the business's consultation
+fee (`BusinessProfile.jsx`, `feeKobo`), so a missing price is never shown as "Free" anywhere. The booking menu shows
+the fee that will apply. Only a `fixed` price sets `price_kobo`; CareHub's service form says so.
+
+**Where providers edit it.** CareHub, Settings, Services (`apps/carehub/src/modules/settings/ServiceCareFields.jsx`;
+rules in `services/serviceForm.js`). The form shows the catalogue service, availability and price shape only once
+`healthcare_service_catalogue` can be read, so before the migration it saves exactly the old columns.
+
+**Words.** Patients see the statements through `apps/carefind/src/lib/careLabels.js`: one module for the search card,
+the facility page and the records section, so they never disagree.
 
 ## Location provenance (`businesses`, extended)
 

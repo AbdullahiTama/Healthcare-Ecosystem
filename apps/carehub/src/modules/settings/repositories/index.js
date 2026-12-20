@@ -130,6 +130,17 @@ export function createSettingsRepository(request = sbFetch) {
       }
     },
 
+    // CareFind's service catalogue (carefind_20270413), or null while that migration is not applied. Its presence is
+    // also how the form knows the availability and price-shape columns exist.
+    async getServiceCatalogue() {
+      try {
+        return await request('healthcare_service_catalogue?is_active=eq.true&order=sort_order.asc&select=id,slug,name,category')
+      } catch (e) {
+        if (String(e.message).includes('healthcare_service_catalogue')) return null
+        throw e
+      }
+    },
+
     _validateService(service) {
       if (!service.name || !String(service.name).trim()) throw new Error('Service name is required')
       if (service.price_kobo != null && (typeof service.price_kobo !== 'number' || service.price_kobo < 0)) throw new Error('Price must be a non-negative integer in kobo')

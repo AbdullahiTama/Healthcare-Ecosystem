@@ -205,6 +205,29 @@ describe('price shape', () => {
     await db.query('update businesses set show_prices = true where id = $1', [B(1)])
   })
 
+  it('keeps writers that only send price_kobo working (CareHub service settings)', async () => {
+    const [{ id }] = await q(`insert into business_services (business_id, name) values ($1, 'Widal test') returning id`, [B(1)])
+    expect((await q('select price_type from business_services where id = $1', [id]))[0].price_type).toBe('contact_provider')
+    await db.query('update business_services set price_kobo = 300000 where id = $1', [id])
+    expect((await q('select price_type from business_services where id = $1', [id]))[0].price_type).toBe('fixed')
+    // Clearing the amount of a fixed price does not fail the shape check: it becomes "contact the provider".
+    await db.query('update business_services set price_kobo = null where id = $1', [id])
+    expect((await q('select price_type, price_updated_at from business_services where id = $1', [id]))[0])
+      .toEqual({ price_type: 'contact_provider', price_updated_at: null })
+    // A starting-from price is the provider's choice and is not rewritten by an amount change.
+    await db.query(`update business_services set price_type = 'starting_from', price_min_kobo = 100000 where id = $1`, [id])
+    await db.query('update business_services set price_kobo = 900000 where id = $1', [id])
+    expect((await q('select price_type from business_services where id = $1', [id]))[0].price_type).toBe('starting_from')
+    await q('delete from business_services where id = $1', [id])
+  })
+
+  it('stores a new service with an amount as a fixed price', async () => {
+    const [r] = await q(`insert into business_services (business_id, name, price_kobo) values ($1, 'Lipid profile', 750000)
+      returning price_type, price_source`, [B(1)])
+    expect(r).toEqual({ price_type: 'fixed', price_source: 'platform_verified' })
+    await q(`delete from business_services where name = 'Lipid profile'`)
+  })
+
   it('does not expose who confirmed a service', async () => {
     const cols = (await q(`select column_name from information_schema.columns where table_name = 'carefind_facility_services'`)).map((r) => r.column_name)
     expect(cols).not.toContain('availability_confirmed_by')
@@ -441,6 +464,8 @@ describe('search_care_facilities', () => {
     const rows = await search({ slugs: ['ultrasound'], ...YABA })
     expect(rows[0]).toMatchObject({ name: 'Yaba Diagnostic Centre', service_match: 'listed', confirmed_service: true })
     expect(rows[0].matched_services[0]).toMatchObject({ slug: 'ultrasound', availability: 'provider_confirmed', price_kobo: 1500000 })
+    // The card dates the confirmation ("confirmed by the provider on …"), so the search returns when it was made.
+    expect(Number.isNaN(Date.parse(rows[0].matched_services[0].availability_confirmed_at))).toBe(false)
     // A facility type that usually offers ultrasound, but has not listed it, is shown below and labelled.
     const fallback = rows.find((r) => r.name === 'No Location Hospital')
     expect(fallback).toMatchObject({ service_match: 'facility_type_only', confirmed_service: false, distance_m: null })

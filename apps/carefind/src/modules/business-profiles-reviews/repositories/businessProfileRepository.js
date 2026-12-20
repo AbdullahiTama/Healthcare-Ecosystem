@@ -1,6 +1,10 @@
 import { supabase } from '../../../config/supabaseClient'
 
-const PROFILE_COLUMNS = 'id, name, address, city, state, business_type, whatsapp, phone, website, hours, maps_link, cover_url, logo_url, description, booking_enabled, booking_type, booking_slots, status, visible_on_carefind, latitude, longitude, lat, lng, online_consultation_fee, physical_consultation_fee'
+const PROFILE_COLUMNS = 'id, name, address, city, state, business_type, whatsapp, phone, website, hours, maps_link, cover_url, logo_url, description, booking_enabled, booking_type, booking_slots, status, visible_on_carefind, latitude, longitude, lat, lng, online_consultation_fee, physical_consultation_fee, show_prices'
+// carefind_20270413 not applied yet: the view, table or column does not exist.
+const MISSING = ['PGRST202', 'PGRST205', '42P01', '42883', '42703', 'PGRST204']
+const isMissing = (error) => MISSING.includes(String(error?.code))
+const SERVICE_COLUMNS = 'id, name, description, duration_minutes, service_slug, availability_status, availability_confirmed_at, price_type, price_kobo, price_min_kobo, price_max_kobo, price_conditions, price_includes_all_components, price_updated_at'
 
 export function createBusinessProfileRepository({ client = supabase } = {}) {
   return {
@@ -26,7 +30,9 @@ export function createBusinessProfileRepository({ client = supabase } = {}) {
       return data || []
     },
 
-    async getBusinessServices(businessId) {
+    // The services the booking dialog offers, with the stored price it books at (the server checks it again). Not for
+    // display: it ignores the business's "show prices" choice, as booking always has.
+    async getBookableServices(businessId) {
       const { data, error } = await client
         .from('business_services')
         .select('id, name, price_kobo, duration_minutes, is_active')
@@ -34,6 +40,50 @@ export function createBusinessProfileRepository({ client = supabase } = {}) {
         .eq('is_active', true)
       if (error) throw error
       return (data || []).filter((s) => s.is_active !== false)
+    },
+
+    // Services with the provider's availability statement and the price in its own shape (carefind_facility_services:
+    // public listings only, prices hidden when the business hides them). Before that view exists, the table is read and
+    // each service gets the honest defaults: availability not confirmed, and a price only where one is stored and the
+    // business shows prices (`showPrices`); otherwise "contact the provider". A missing price is never "free".
+    async getBusinessServices(businessId, { showPrices = true } = {}) {
+      const view = await client.from('carefind_facility_services').select(SERVICE_COLUMNS).eq('business_id', businessId).order('name')
+      if (!view.error) return view.data || []
+      if (!isMissing(view.error)) throw view.error
+      const { data, error } = await client
+        .from('business_services')
+        .select('id, name, price_kobo, duration_minutes, is_active')
+        .eq('business_id', businessId)
+        .eq('is_active', true)
+      if (error) throw error
+      return (data || []).filter((s) => s.is_active !== false).map((s) => ({
+        ...s,
+        price_kobo: showPrices ? s.price_kobo : null,
+        price_type: showPrices && s.price_kobo != null ? 'fixed' : 'contact_provider',
+        availability_status: 'awaiting_confirmation',
+      }))
+    },
+
+    // What has been checked, insurance listings and accessibility, each from its own record. null for a part whose
+    // table is not there yet (the page then leaves that part out rather than saying "none").
+    async getFacilityRecords(businessId) {
+      const [verifications, insurance, access] = await Promise.all([
+        client.from('carefind_facility_verifications').select('kind, source, verified_at, expires_at, status').eq('business_id', businessId),
+        client.from('facility_insurance_listings').select('id, plan_name, listing_status, source, verified_at, insurance_schemes(name, website)')
+          .eq('business_id', businessId).neq('listing_status', 'listing_ended'),
+        client.from('facility_accessibility_features').select('feature, status, confirmed_at').eq('business_id', businessId),
+      ])
+      const pick = (r) => {
+        if (!r.error) return r.data || []
+        if (isMissing(r.error)) return null
+        throw r.error
+      }
+      const checks = pick(verifications)
+      return {
+        verifications: checks && checks.map((v) => ({ ...v, expired: v.status === 'expired' })),
+        insurance: pick(insurance),
+        accessibility: pick(access),
+      }
     },
 
     async getBusinessReviews(businessId) {

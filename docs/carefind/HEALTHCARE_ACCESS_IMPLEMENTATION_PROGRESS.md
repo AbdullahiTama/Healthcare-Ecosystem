@@ -25,6 +25,9 @@ Two things hold back everything below from reaching patients:
 | 1 | Healthcare data foundation | Done (migration not applied) |
 | 2 | Federal Health Facility Registry | Built and tested with fixtures. **Not operational**: needs the HFR key and the documented API format |
 | 3 | Google Maps: opt-in location, travel time | Done. In-app routes need `GOOGLE_MAPS_ROUTES_API_KEY` (not tested live); Places autocomplete and Advanced Markers not implemented |
+| 4 | Find a service: `/care`, intent routing, filters, server ranking | Done (needs the migration to return results) |
+| 5 | Patient home, emergency page, provider page | Done: home was already patient-first; `/emergency` and `/for-providers` added |
+| 6 | Prices, insurance, checks on the facility page; provider editor in CareHub | Done. Comparison and saved-facility screens not built |
 
 ## Phase 0: baseline (2026-12-20)
 
@@ -123,3 +126,89 @@ second entry point to defend.
 
 **Not implemented**: Places API (New) autocomplete for a typed starting point; Advanced Markers (need a Map ID);
 drawing the route on a map.
+
+## Phases 4 to 6: find a service, entry points, prices and records
+
+**Find a service (`/care`, Phase 4).** Choose a service from CareFind's catalogue and, optionally, a place. The
+server (`search_care_facilities`) ranks: the provider lists the service, then confirmed and current, then a facility
+type that usually offers it, then distance, insurance, a shown price and checks. The page keeps that order and says
+for each result who said what and when:
+
+- "Available: confirmed by the provider on …";
+- "Listed by the provider: call to confirm it is available";
+- "Not listed by this provider. Facilities of this type often offer …: call to check";
+- "Official registry record: services are not listed".
+
+Filters (confirmed only, online booking, wheelchair access) and list or map are in the URL, so a search can be
+shared. Registry records are never put on the map and never get a profile link or a Book button. Until the
+migration is applied, the page says service search is not switched on and links to facility browsing. It does not
+approximate.
+
+**Intent routing.** The home search sends service words to `/care?service=…` ("antenatal", "scan", "x-ray", "ct
+scan", "malaria test", "dentist" and so on; specific words are checked before general ones) and emergency words to
+`/emergency`. Everything else goes where it went before.
+
+**Entry points (Phase 5).**
+
+- The patient home at `/` already existed (transformation programme). It gains an "Emergency help" link.
+- `/emergency` leads with a real `tel:112` link. It says CareFind sends no ambulance and contacts no one, and links
+  to emergency departments and emergency obstetric care on `/care`.
+- `/for-providers` explains what a listing shows and where it comes from, and what CareFind checks and does not. It
+  leads to the existing claim flow. The landing menu's "For healthcare businesses" now opens it.
+- Discover covers `/care` and `/emergency`. On phones each new page is the main landmark (`AppShell` supplies it on
+  larger screens).
+
+**Facility page (Phase 6).**
+
+- Services read `carefind_facility_services`: the provider's availability statement with its date, and the price in
+  its own shape, with conditions and the date it changed.
+- "Free" for a service with no price is gone. It was wrong: such a service is booked at the consultation fee. The
+  booking menu now shows the fee that will apply.
+- A records section lists what has been checked (what, against what, when, and whether it has expired), insurance
+  listings by source ("listed in the network" or "the provider says"), and accessibility as the provider's statement.
+  A part whose table does not exist yet is left out.
+
+**Provider editor (CareHub, Phase 6).** Settings, Services gains the catalogue service, "Is it available now?"
+(listed, available and confirmed, temporarily unavailable, not offered; "confirm again" restarts the 90 days) and
+the price shape. These fields appear only once the catalogue can be read; before that the form saves exactly the
+old columns. The provider's list shows the same words patients see and warns when a confirmation has expired. The
+old label "blank = free" was wrong and has been replaced.
+
+**Found and fixed in the migration.** CareHub saves only `price_kobo`. Without a change, a price entered there after
+the migration would have been hidden as "contact the provider", and clearing a fixed price would have failed the
+shape check. The provenance trigger now keeps price-only writers working
+([data model](HEALTHCARE_DISCOVERY_DATA_MODEL.md#prices)). `matched_services` now carries
+`availability_confirmed_at`, so the search card can date a confirmation.
+
+**Files.**
+
+- CareFind: `src/lib/careLabels.js` (the words for availability, price, match, insurance, checks and accessibility),
+  `modules/healthcare-discovery/CareSearch.jsx`, `EmergencyHelp.jsx`, `repositories/careSearchRepository.js`,
+  `modules/business-profiles-reviews/components/FacilityRecords.jsx`, `repositories/businessProfileRepository.js`
+  (`getBookableServices`, `getBusinessServices` with fallback, `getFacilityRecords`), `BusinessProfile.jsx`,
+  `modules/marketing/ForProviders.jsx`, `searchIntent.js`, `main.jsx`, `primaryDestinations.js`, `HomeTasks.jsx`,
+  `landingContent.js`.
+- CareHub: `modules/settings/ServiceCareFields.jsx`, `services/serviceForm.js`, `Settings.jsx`, `repositories/index.js`
+  (`getServiceCatalogue`).
+
+**Tests.**
+
+- CareFind:
+  - `careLabels.test.js`: 26.
+  - `careSearch.test.jsx`: 23 (result cards; page states: idle, results, malformed slug, not switched on, error and
+    retry, filtered empty, filters, map; emergency page; records; repository fallbacks; provider page).
+  - `BusinessProfile.test.jsx`: 36 (one added: availability and price wording, no "Free").
+  - `searchIntent.test.js`: 9.
+  - `healthcareAccessFoundation.db.test.js`: 44 (two added for price-only writers, plus the confirmation date in
+    search).
+  - Full suite 2026-12-20: 431 files, 6134 tests passed, 72 skipped. Lint 0 errors (285 warnings, unchanged).
+    Build OK.
+- CareHub:
+  - `serviceForm.test.js`: 14.
+  - `Settings.services.test.jsx`: 4.
+  - Full suite: 541 files, 5767 passed. Lint 0 errors (426 warnings, unchanged). Build OK.
+
+**Not built.** Side-by-side comparison of facilities, and a saved-facilities screen (the `saved_facilities` table
+exists); a public, private or faith-based ownership filter (registry `ownership` is stored verbatim but not shown);
+showing insurance on the search card beyond "has an insurance listing".
+

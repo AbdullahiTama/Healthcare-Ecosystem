@@ -16,8 +16,10 @@ const mockSupabase = vi.hoisted(() => {
       service_availability: [],
     },
   }
-  // carefind_products is the public view of products (carehub_20261221).
-  const rows = (table) => data.tables[table === 'carefind_products' ? 'products' : table] || []
+  // carefind_products is the public view of products (carehub_20261221); carefind_facility_services is the public
+  // view of business_services (carefind_20270413).
+  const VIEWS = { carefind_products: 'products', carefind_facility_services: 'business_services' }
+  const rows = (table) => data.tables[VIEWS[table] || table] || []
   const matches = (row, cons) =>
     Object.entries(cons).every(([col, vals]) => {
       const arr = Array.isArray(vals) ? vals : [vals]
@@ -31,6 +33,7 @@ const mockSupabase = vi.hoisted(() => {
       select: vi.fn(() => b),
       eq: vi.fn((col, v) => { (cons[col] = cons[col] || []).push(v); return b }),
       in: vi.fn((col, vs) => { (cons[col] = cons[col] || []).push(vs); return b }),
+      neq: vi.fn(() => b),
       maybeSingle: vi.fn(() => Promise.resolve({ data: rows(table).find((r) => matches(r, cons)) || null, error: null })),
       single: vi.fn(() => Promise.resolve({ data: rows(table).find((r) => matches(r, cons)) || null, error: null })),
       order: vi.fn(() => b),
@@ -281,6 +284,21 @@ describe('BusinessProfile — facility actions and per-business search', () => {
     expect(screen.getByPlaceholderText('Full name')).toBeInTheDocument()
     // No unavailable message
     expect(screen.queryByText('This healthcare facility is not accepting appointments at the moment.')).not.toBeInTheDocument()
+  })
+
+  it('services show the provider\'s availability and the price in its shape; a missing price is never "Free"', async () => {
+    mockSupabase.data.tables.businesses = [makeBiz({ id: 'b1', name: 'Price Clinic' })]
+    mockSupabase.data.tables.business_services = [
+      makeService({ id: 's1', name: 'Consultation', price_type: 'fixed', price_kobo: 500000, availability_status: 'provider_confirmed', availability_confirmed_at: '2026-12-01T00:00:00Z' }),
+      makeService({ id: 's2', name: 'Scan', price_type: 'contact_provider', price_kobo: null, availability_status: 'awaiting_confirmation' }),
+    ]
+    renderProfile()
+    expect(await screen.findByText('Scan')).toBeInTheDocument()
+    expect(screen.getByText('₦5,000')).toBeInTheDocument()
+    expect(screen.getByText(/^Available: confirmed by the provider on/)).toBeInTheDocument()
+    expect(screen.getByText('Contact the provider for the price')).toBeInTheDocument()
+    expect(screen.getByText('Listed by the provider: call to confirm it is available')).toBeInTheDocument()
+    expect(screen.queryByText('Free')).toBeNull()
   })
 
   it('per-business search filters only that business’s products/services (client-side, not global)', async () => {

@@ -71,7 +71,7 @@ const REAL_ROUTES = new Set([
   '/search?tab=products', '/search?tab=businesses', '/search?tab=professionals',
   '/search?tab=businesses&type=pharmacy', '/search?tab=businesses&type=hospital',
   '/search?tab=businesses&type=laboratory', '/search?tab=businesses&bookable=1',
-  '/claim-business',
+  '/claim-business', '/for-providers',
 ])
 
 describe('ForBusiness — the public landing page at /', () => {

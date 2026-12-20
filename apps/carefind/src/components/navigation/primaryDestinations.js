@@ -6,7 +6,7 @@ export const startsWithAny = (path, prefixes) => prefixes.some((p) => path === p
 export const PRIMARY_DESTINATIONS = [
   { key: 'home', to: '/', label: 'Home', Icon: Home, match: (p) => p === '/' },
   { key: 'discover', to: '/search', label: 'Discover', Icon: Search,
-    match: (p) => startsWithAny(p, ['/search', '/drug', '/business', '/shop', '/store', '/cart', '/checkout', '/wishlist']) },
+    match: (p) => startsWithAny(p, ['/search', '/care', '/emergency', '/drug', '/business', '/shop', '/store', '/cart', '/checkout', '/wishlist']) },
   { key: 'appointments', to: '/appointments', label: 'Appointments', Icon: CalendarCheck, match: (p) => startsWithAny(p, ['/appointments']) },
   { key: 'community', to: '/feed', label: 'Community', Icon: Users,
     match: (p) => startsWithAny(p, ['/feed', '/news', '/post', '/live', '/live-show', '/playlist']) },

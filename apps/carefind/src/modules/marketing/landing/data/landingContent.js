@@ -43,6 +43,7 @@ export const ROUTES = {
   news: '/news',
   reportSideEffect: '/report-side-effect',
   claimBusiness: '/claim-business',
+  forProviders: '/for-providers',
   login: '/login',
   signup: '/login?mode=signup',
   feed: '/feed',
@@ -57,7 +58,7 @@ export const NAV_LINKS = [
   { label: 'How CareFind works', anchor: 'how-it-works' },
   { label: 'Features', anchor: 'what-you-can-do' },
   { label: 'For healthcare professionals', to: ROUTES.searchProfessionals },
-  { label: 'For healthcare businesses', to: ROUTES.claimBusiness },
+  { label: 'For healthcare businesses', to: ROUTES.forProviders },
 ]
 
 // ── HOME: "How can we help you today?" ─────────────────────────────────────────
@@ -228,6 +229,7 @@ export const FOOTER = {
     {
       title: 'For providers',
       links: [
+        { label: 'How CareFind works for providers', to: ROUTES.forProviders },
         { label: 'List your business', to: ROUTES.claimBusiness },
         { label: 'Sign in', to: ROUTES.login },
       ],
