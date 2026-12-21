@@ -171,6 +171,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A157 | High | Purchases → Inventory expiry; purchase payment filter; debt payment dates (business reminder 2026-12-20) | (1) A purchase line's expiry reached only its `stock_batches` row, never `products.expiry_date`, which Inventory, the expiry alerts and reports read (live 2026-12-20: 130 of 343 products with a purchase-batch expiry have none on the product). (2) Purchases had no Paid / Unpaid / Partially paid filter. (3) The Debts period filter read `debts.created_at` (when the goods were received) instead of when payment was made | **Fixed 2026-12-20; migration applied to production the same day** (version `20261220095022`, owner's go-ahead; 128 product expiries backfilled, owner probes passed): `carehub_20270412_purchase_expiry_and_payment_filters` (receipt trigger + batch-correction trigger + backfill of empty expiries; `p_payment_status` on `get_purchases_page` / `get_purchase_totals`; `get_debt_payment_dates` over the three payment ledgers). App: Payment status select on Purchases; Debts "Filter dates by" (Date paid by default, latest payment; or Date recorded) and a Last paid column; each falls back visibly before the migration. PGlite 13 checks. The 2 products the rule did not cover (batches not from a purchase receipt) were set by hand from their only batch on the owner's request; VERIFY count 0. See §A157 and [Purchase-Expiry-and-Payment-Filters.md](../docs/architecture/Purchase-Expiry-and-Payment-Filters.md) |
 | A158 | High | CareFind healthcare access (patient-first care discovery; docs/carefind/HEALTHCARE_ACCESS_IMPLEMENTATION_PROGRESS.md) | No service-level availability, price shape, insurance listing or specific verification record exists (the verification ladder of CAREFIND_PRODUCT_TRANSFORMATION.md §12 has no data model); no link to the Federal Health Facility Registry; directions only open Google Maps | In progress 2026-12-20: phases 0–12 built (find a service at `/care`, `/emergency`, `/for-providers`, prices and checks on the facility page, CareHub service editor, saved facilities, NAFDAC lookup link, language structure, connection metrics). Migration `carefind_20270413_healthcare_access_foundation.sql` PGlite-tested (47 tests) and **applied to production 2026-12-20** (version 20261220151040, verified). Follow-up built: comparison, referrals, language picker, news/post content governance (Google Places and Advanced Markers not adopted in CareFind, A159); its migration `carefind_20270414` is tested and **applied to production 2026-12-20** (version 20261220232614, verified). HFR adapter built, not operational: needs `HFR_API_KEY` and the documented API format (docs/carefind/HFR_INTEGRATION.md) |
 | A159 | High | CareFind geospatial services must be free and open-source (owner direction 2026-12-20; docs/architecture/CareFind-Geospatial-Services.md) | Essential patient workflows depended on paid Google APIs: map display on `VITE_GOOGLE_MAPS_BROWSER_KEY`, in-app routes on `GOOGLE_MAPS_ROUTES_API_KEY` (A158); location started by itself when the permission was already held; the seller form asked on open and saved the uploader's position on every product, business products included; place search and import geocoding on public Nominatim without throttling or a bulk guard; links built from unvalidated coordinates | Fixed 2026-12-20 (code; not deployed): Leaflet with a configurable tile provider and OSM attribution; Nominatim adapter (submit only, ≥1.1 s, cached, no bulk on the public service); `/api/maps/route` on OSRM or Valhalla via server `ROUTING_*` (off until configured, demo servers refused in production, real figures or "unavailable"), route drawn on the facility map; location only on the patient's action, with Choose a place; personal listings only get a map point, on a button; one validated Google Maps handoff link builder; both Google keys removed. Needs the owner: host OSRM/Valhalla (and later tiles and Nominatim) |
+| A160 | High | Business website builder: responsive templates, multi-page sites, guest checkout, custom domains (docs/website-builder/WEBSITE_BUILDER_IMPLEMENTATION.md) | Websites were one page per template; the shop filtered in the browser over the first products only; buying needed a CareFind account; custom domains were saved by hand with no hosting check; no canonical URL, per-site robots or sitemap | Built 2026-12-21 (code on main; not deployed): pages, sections, navigation and redirects with a database guard; server-side shop filters; guest checkout with one-time Paystack payment settled once on the server; Vercel custom domains (server-side token, verified only on the provider's answer); canonical URLs, crawler pages, robots and sitemaps per host. Migrations `carehub_20270413`–`20270416` PGlite-tested, **not applied** (owner's go-ahead). Not verified live: a Paystack test payment, a real domain, SSL |
 
 ## 2. Items
 
@@ -1894,3 +1895,30 @@ reachable from the development environment).
 3. Remove `VITE_GOOGLE_MAPS_BROWSER_KEY` and `GOOGLE_MAPS_ROUTES_API_KEY` from CareFind's Vercel project if they were
    set; CareFind no longer reads them. (CareHub's own optional display key is unaffected.)
 4. Deploy CareFind (A48).
+
+
+### A160: Business website builder (2026-12-21)
+
+**Found.** A business website was one page laid out by its template. The shop read the first products and filtered them
+in the browser. Buying from a website needed a CareFind account. A custom domain was typed in and stayed pending until
+someone verified it by hand, with nothing checking the hosting project. There was no canonical address, so the same
+site could be indexed at several URLs.
+
+**Built (code, on main; not deployed).** See docs/website-builder/WEBSITE_BUILDER_IMPLEMENTATION.md for the full report.
+- Pages, sections, navigation and redirects in the website document. A trigger refuses broken or unsafe structures.
+- `website_public_catalogue_query`: search, category, subcategory, price, availability, sorts and pages on the server.
+- Guest checkout through the existing shop-order payment and settlement: server pricing, idempotent orders, settlement
+  once, stock reserved once, guest order page by reference and email.
+- Custom domains through the Vercel REST API with a server-side token. Permission is checked as the user; the site is
+  served only once Vercel reports the domain attached, verified and correctly configured.
+- Canonical URLs, crawler pages with JSON-LD, robots.txt and sitemaps per host (CareFind's robots output unchanged).
+
+**Tests.** CareFind 6464 passed, CareHub 5845 passed, shared-payments 663, shared-email 508; responsive audit 1485
+checks, 0 failures; both builds succeed (2026-12-21).
+
+**Needs the owner.**
+1. Go-ahead to apply `carehub_20270413` → `20270414` → `20270415` → `20270416` after each header's pre-apply checks.
+2. A Paystack test-key payment on a preview deployment before live use.
+3. `VERCEL_TOKEN`, `VERCEL_PROJECT_ID` (and `VERCEL_TEAM_ID`) on CareHub and `VITE_WEBSITE_CUSTOM_DOMAINS=on` on CareFind,
+   then one real domain connected to confirm verification and SSL. Confirm the plan's custom-domain limit.
+4. Deploy both apps.
