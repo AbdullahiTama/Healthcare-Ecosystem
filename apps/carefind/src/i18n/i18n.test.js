@@ -5,6 +5,11 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { CATALOGUES, LOCALES, coverage, message, t } from './index.js'
 import en from './messages/en.js'
+import { readdirSync } from 'node:fs'
+import haDraft from './drafts/ha.js'
+import yoDraft from './drafts/yo.js'
+import igDraft from './drafts/ig.js'
+import pcmDraft from './drafts/pcm.js'
 
 describe('i18n', () => {
   it('offers English, Hausa, Yoruba, Igbo and Nigerian Pidgin', () => {
@@ -40,5 +45,29 @@ describe('i18n', () => {
   it('the emergency page reads all its text from the catalogue', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/modules/healthcare-discovery/EmergencyHelp.jsx'), 'utf8')
     for (const key of Object.keys(en).filter((k) => k.startsWith('emergency.'))) expect(src).toContain(`t('${key}')`)
+  })
+
+  describe('unreviewed drafts (src/i18n/drafts)', () => {
+    const DRAFTS = { ha: haDraft, yo: yoDraft, ig: igDraft, pcm: pcmDraft }
+    it('cover every English message as plain text (a draft has no reviewer field), keeping 112', () => {
+      for (const [code, draft] of Object.entries(DRAFTS)) {
+        expect(Object.keys(draft).sort(), code).toEqual(Object.keys(en).sort())
+        for (const [key, text] of Object.entries(draft)) {
+          expect(typeof text, `${code}:${key}`).toBe('string')
+          expect(text.trim(), `${code}:${key}`).not.toBe('')
+          if (/112/.test(en[key])) expect(text, `${code}:${key} keeps 112`).toMatch(/112/)
+        }
+      }
+    })
+    it('are never shown: no app file imports the drafts folder', () => {
+      const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
+        const p = resolve(dir, d.name)
+        if (d.isDirectory()) return d.name === 'drafts' || d.name === 'test' ? [] : walk(p)
+        return /\.(jsx?|mjs)$/.test(d.name) && !/\.test\./.test(d.name) ? [p] : []
+      })
+      for (const file of walk(resolve(process.cwd(), 'src'))) {
+        expect(readFileSync(file, 'utf8'), file).not.toMatch(/i18n\/drafts|from '\.\/drafts|from '\.\.\/drafts/)
+      }
+    })
   })
 })

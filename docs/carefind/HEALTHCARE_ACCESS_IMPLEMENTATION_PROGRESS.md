@@ -466,3 +466,16 @@ sidebar (a compact form; hidden when the sidebar is collapsed) and on the Accoun
 phones. All three set the same choice. No language has a reviewed
 translation yet (0 of 8 messages each), so choosing one says plainly that CareFind stays in English. Content labels show on an article only once an editor sets one;
 all live articles are plain news. Tests: `components/navigation/careEntryPoints.test.jsx`, `ForBusiness.test.jsx`.
+
+## Translations: drafts for review (2026-12-21)
+
+The owner asked for Hausa, Yoruba, Igbo and Nigerian Pidgin translations. All eight messages are emergency-safety text,
+and the Phase 10 rule is that emergency and clinical text is never shown machine-translated and that every shown
+translation names its reviewer. So:
+
+- Complete drafts of all eight messages in all four languages are in `apps/carefind/src/i18n/drafts/`. They are
+  machine-assisted and **unreviewed**. The app never imports that folder (`i18n.test.js` checks every source file), so
+  nothing changes on screen yet.
+- `docs/carefind/TRANSLATION_REVIEW.md` is the review sheet: English beside each draft, what a reviewer checks, a
+  column for corrections and how to publish. `node scripts/translation-review-sheet.mjs` regenerates it.
+- A language appears once a named reviewer's corrected entries are copied into `src/i18n/messages/<code>.js`.
