@@ -16,3 +16,9 @@ export const PRIMARY_DESTINATIONS = [
 
 // The destination a path belongs to, or undefined for a screen outside the five (no false "you are here").
 export const destinationFor = (path) => PRIMARY_DESTINATIONS.find((d) => d.match(path))
+
+// "Find a health service" is current on the search and on the comparison it leads to, not on saved places or referrals.
+export function careActive(to, path) {
+  if (to === '/care') return path === '/care' || path.startsWith('/care/compare')
+  return path === to || path.startsWith(`${to}/`)
+}

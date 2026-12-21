@@ -1,13 +1,19 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Newspaper, Wallet, Bookmark, Bell, Plus } from 'lucide-react'
+import { Newspaper, Wallet, Bookmark, Bell, Plus, HeartPulse, MapPin, ClipboardList } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Avatar } from '../ui'
 import { CREATE_PATH, logCreateTap } from '../../modules/social-feed/createSelector.js'
-import { PRIMARY_DESTINATIONS } from '../navigation/primaryDestinations.js'
+import { PRIMARY_DESTINATIONS, careActive } from '../navigation/primaryDestinations.js'
 
 // The same five destinations as the phone's bottom bar (programme doc §7), with the same rule for which is current.
 // Account is the profile link at the foot of the sidebar; Health news sits under Community.
 const NAV_PRIMARY = PRIMARY_DESTINATIONS.filter((d) => d.key !== 'account')
+// The care pages: finding a service (and comparing providers from its results), saved places and referrals.
+const NAV_CARE = [
+  { to: '/care', label: 'Find a health service', Icon: HeartPulse },
+  { to: '/care/saved', label: 'Saved places', Icon: MapPin },
+  { to: '/care/referrals', label: 'Referrals', Icon: ClipboardList },
+]
 const NAV_COMMUNITY = [
   { to: '/news', label: 'Health news', Icon: Newspaper },
 ]
@@ -123,6 +129,12 @@ export default function LeftSidebar({ user, myUsername, myAvatar, unreadNotifs, 
       ))}
       {NAV_COMMUNITY.map((item) => (
         <NavRow key={item.to} item={item} collapsed={collapsed} active={location.pathname.startsWith(item.to)} badge={0} />
+      ))}
+
+      {!collapsed && <div style={{ height: 8 }} />}
+      {!collapsed && <NavSectionLabel>Care</NavSectionLabel>}
+      {NAV_CARE.map((item) => (
+        <NavRow key={item.to} item={item} collapsed={collapsed} active={careActive(item.to, location.pathname)} badge={0} />
       ))}
 
       {!collapsed && <div style={{ height: 8 }} />}

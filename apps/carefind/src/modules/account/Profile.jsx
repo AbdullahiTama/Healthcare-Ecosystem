@@ -7,7 +7,7 @@ import { useAuth } from '../../providers/AuthContext'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Award, BadgeCheck, BookOpen, Bookmark, Building2, CalendarClock, Camera,
-  Check, ChevronDown, ChevronRight, ChevronUp, Coins, Film, Flag, Link2, Lock, MapPin, Menu,
+  Check, ChevronDown, ChevronRight, ChevronUp, ClipboardList, Coins, Film, Flag, HeartPulse, Link2, Lock, MapPin, Menu,
   MessageSquare, Newspaper, Package, Repeat2,
   Pencil, Plus, Radio, ShoppingCart, Star, Stethoscope, Trash2, Wallet as WalletIcon, X,
 } from 'lucide-react'
@@ -727,6 +727,24 @@ function Profile() {
             <p style={{ margin: 0, fontSize: 11, color: theme.textLight, fontWeight: 600 }}>{myReviews.length} review{myReviews.length !== 1 ? 's' : ''}</p>
           </button>
         </div>
+
+        {/* Your care: the patient's own care pages, always in reach on the phone (the sidebar has them on desktop). */}
+        <nav aria-label="Your care" style={{ marginBottom: 14 }}>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+            {[
+              { to: '/care', label: 'Find a service', Icon: HeartPulse },
+              { to: '/care/saved', label: 'Saved places', Icon: MapPin },
+              { to: '/care/referrals', label: 'Referrals', Icon: ClipboardList },
+            ].map(({ to, label, Icon }) => (
+              <li key={to} style={{ minWidth: 0 }}>
+                <Link to={to} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 64, padding: '10px 6px', borderRadius: 12, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.navy, textDecoration: 'none', fontSize: 12.5, fontWeight: 800, textAlign: 'center', boxSizing: 'border-box' }}>
+                  <Icon size={18} color={theme.tealDeep} aria-hidden="true" />
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
         {/* Account menu toggle */}
         <button onClick={() => setMenuOpen(m => !m)} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', background: theme.bg, border: `1px solid ${theme.border}`, borderRadius: 12, marginBottom: 14, cursor: 'pointer' }}>

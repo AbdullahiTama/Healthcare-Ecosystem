@@ -303,6 +303,13 @@ function Search() {
         </div>
       )}
 
+      {/* Looking for a particular service (antenatal care, a scan, a test)? That search has prices, checks and Compare. */}
+      <p style={{ margin: '12px 0 0', fontSize: 13.5, color: theme.textMid }}>
+        Need a particular service, such as antenatal care, a scan or a test?{' '}
+        <Link to="/care" style={{ color: theme.tealDeep, fontWeight: 800 }}>Find a health service</Link>
+        {' '}and compare providers.
+      </p>
+
       {/* 2 — Tab Navigation (not sticky — flows naturally) */}
       <div style={{ padding: '12px 0 8px' }}>
         <MarketplaceTabs activeTab={tab} onChange={setTab} />

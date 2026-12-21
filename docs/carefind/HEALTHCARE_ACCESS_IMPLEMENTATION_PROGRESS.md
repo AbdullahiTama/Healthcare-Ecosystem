@@ -447,3 +447,20 @@ only the report columns, with the status forced to pending.
 - CareFind after merging A159: 457 files, 6324 passed, 72 skipped. Lint 0 errors. Build OK.
 - CareHub: 541 files, 5770 tests passed. Build OK.
 
+
+## Entry points for the care pages (2026-12-21)
+
+The care pages were built but could only be reached by typing a service word into the home search, or from
+`/emergency`. They now have their own way in:
+
+- Home (`/`): four more task tiles, making twelve (three rows on desktop): **Find a health service** (`/care`),
+  **Compare providers** (`/care`, where Compare is ticked on results), **Your referrals** (`/care/referrals`) and
+  **Emergency help** (`/emergency`).
+- Desktop sidebar: a **Care** section with Find a health service, Saved places (`/care/saved`) and Referrals. Only the
+  page you are on is marked (`careActive` in `components/navigation/primaryDestinations.js`).
+- Account (`/profile`, the phone's way to personal pages): a "Your care" row with the same three links.
+- Discover (`/search`): a line above the tabs, "Need a particular service…? Find a health service and compare providers."
+
+The language picker stays on `/emergency`: no language has a reviewed translation yet (0 of 8 messages each), so a
+picker elsewhere would offer nothing but English. Content labels show on an article only once an editor sets one;
+all live articles are plain news. Tests: `components/navigation/careEntryPoints.test.jsx`, `ForBusiness.test.jsx`.

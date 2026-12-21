@@ -4,9 +4,9 @@
 // to a neutral mark rather than crashing the page.
 
 import {
-  Activity, BadgeCheck, Building2, Calendar, Eye, FlaskConical, Heart, Hospital,
+  Activity, BadgeCheck, Building2, Calendar, ClipboardList, Columns3, Eye, FlaskConical, Heart, HeartPulse, Hospital,
   Leaf, Lock, MapPin, MessageCircle, Phone, Pill, Scan, ShieldCheck, ShoppingBag,
-  Smile, Star, Store, Stethoscope, Users, Wallet,
+  Siren, Smile, Star, Store, Stethoscope, Users, Wallet,
 } from 'lucide-react'
 
 const ICONS = {
@@ -14,9 +14,12 @@ const ICONS = {
   BadgeCheck,
   Building2,
   Calendar,
+  ClipboardList,
+  Columns3,
   Eye,
   FlaskConical,
   Heart,
+  HeartPulse,
   Hospital,
   Leaf,
   Lock,
@@ -27,6 +30,7 @@ const ICONS = {
   Scan,
   ShieldCheck,
   ShoppingBag,
+  Siren,
   Smile,
   Star,
   Stethoscope,

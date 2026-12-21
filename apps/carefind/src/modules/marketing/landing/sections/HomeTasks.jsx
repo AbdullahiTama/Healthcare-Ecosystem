@@ -11,7 +11,7 @@ import { NG_STATES } from '../../../../lib/ngStates.js'
 // The patient-first home: "How can we help you today?"
 //
 // The first viewport is a task. One search box (searchIntent.js decides whether it opens medicines, facilities or
-// professionals), an optional place, then eight entry points that open the discovery screen already filtered.
+// professionals), an optional place, then twelve entry points: discovery already filtered, and the care pages (service search, referrals, emergency).
 //
 // Deliberately plain for slow networks and inexpensive phones: no photograph, no animation, no data fetched before
 // the visitor asks for something. Everything is a real <form> and real links, so it works with the keyboard and with

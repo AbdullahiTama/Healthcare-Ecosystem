@@ -72,6 +72,7 @@ const REAL_ROUTES = new Set([
   '/search?tab=businesses&type=pharmacy', '/search?tab=businesses&type=hospital',
   '/search?tab=businesses&type=laboratory', '/search?tab=businesses&bookable=1',
   '/claim-business', '/for-providers',
+  '/care', '/care/referrals', '/emergency',
 ])
 
 describe('ForBusiness — the public landing page at /', () => {
@@ -91,11 +92,14 @@ describe('ForBusiness — the public landing page at /', () => {
       ).toEqual(['home-tasks', 'what-we-check', 'how-it-works', 'capabilities', 'final-cta'])
     })
 
-    it('offers the eight tasks as links into pre-filtered discovery', () => {
+    it('offers the twelve tasks as links into pre-filtered discovery and the care pages', () => {
       renderLanding()
       const list = screen.getByRole('list', { name: 'Healthcare tasks' })
       const links = within(list).getAllByRole('link')
-      expect(links).toHaveLength(8)
+      expect(links).toHaveLength(12)
+      expect(within(list).getByRole('link', { name: /Find a health service/ })).toHaveAttribute('href', '/care')
+      expect(within(list).getByRole('link', { name: /Your referrals/ })).toHaveAttribute('href', '/care/referrals')
+      expect(within(list).getByRole('link', { name: /Emergency help/ })).toHaveAttribute('href', '/emergency')
       expect(within(list).getByRole('link', { name: /Find a pharmacy/ })).toHaveAttribute('href', '/search?tab=businesses&type=pharmacy')
       expect(within(list).getByRole('link', { name: /Book an appointment/ })).toHaveAttribute('href', '/search?tab=businesses&bookable=1')
     })

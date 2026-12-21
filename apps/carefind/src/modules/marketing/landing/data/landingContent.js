@@ -47,6 +47,9 @@ export const ROUTES = {
   login: '/login',
   signup: '/login?mode=signup',
   feed: '/feed',
+  care: '/care',
+  careReferrals: '/care/referrals',
+  emergency: '/emergency',
 }
 
 // ── NAVIGATION ───────────────────────────────────────────────────────────────
@@ -82,6 +85,10 @@ export const HOME = {
 }
 
 export const HOME_TASKS = [
+  { id: 'service', icon: 'HeartPulse', title: 'Find a health service', body: 'Antenatal care, scans, tests and more, with prices and checks where shown.', to: ROUTES.care },
+  { id: 'compare', icon: 'Columns3', title: 'Compare providers', body: 'Find a service, tick Compare on up to three, and see them side by side.', to: ROUTES.care },
+  { id: 'referrals', icon: 'ClipboardList', title: 'Your referrals', body: 'Keep track of a referral: who sent you, where you chose, what happened.', to: ROUTES.careReferrals },
+  { id: 'emergency', icon: 'Siren', title: 'Emergency help', body: 'Call 112, then find an emergency department or emergency obstetric care.', to: ROUTES.emergency },
   { id: 'medicine', icon: 'Pill', title: 'Find a medicine', body: 'See who sells it, the price where shown, and how to reach them.', to: ROUTES.searchProducts },
   { id: 'pharmacy', icon: 'Store', title: 'Find a pharmacy', body: 'Pharmacies listed on CareFind, by place.', to: ROUTES.searchPharmacies },
   { id: 'hospital', icon: 'Hospital', title: 'Hospitals and clinics', body: 'Services, opening hours and directions.', to: ROUTES.searchHospitals },
