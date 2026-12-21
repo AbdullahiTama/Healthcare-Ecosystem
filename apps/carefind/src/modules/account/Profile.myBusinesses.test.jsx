@@ -95,6 +95,14 @@ describe('Profile: my businesses (A155)', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('shows the care links and the language picker on the account page', async () => {
+    await renderProfile()
+    const care = screen.getByRole('navigation', { name: 'Your care' })
+    expect(within(care).getByRole('link', { name: /Find a service/ })).toHaveAttribute('href', '/care')
+    expect(within(care).getByRole('link', { name: /Referrals/ })).toHaveAttribute('href', '/care/referrals')
+    expect(screen.getByLabelText('Language')).toHaveValue('en')
+  })
+
   it('says the list could not load, with Try again, instead of "none"', async () => {
     answer.businesses = { data: null, error: { message: 'network down' } }
     await renderProfile()

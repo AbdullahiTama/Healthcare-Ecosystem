@@ -19,6 +19,7 @@ import BottomNav from '../../components/BottomNav.jsx'
 import { stripMarkers, previewText } from '../social-feed/richText.jsx'
 import { renderMarkdown } from '../social-feed/markdown.jsx'
 import ProductUpload from './ProductUpload.jsx'
+import LanguagePicker from '../../i18n/LanguagePicker.jsx'
 import FollowersSheet from '../social-feed/FollowersSheet.jsx'
 import { resizeImage } from '../../utils/imageResize.js'
 import { MAX_PRICE_COINS, coinsToNaira } from '../subscriptions-monetization/subscriptions.js'
@@ -745,6 +746,9 @@ function Profile() {
             ))}
           </ul>
         </nav>
+
+        {/* Language: the same choice as the desktop sidebar and Emergency help (one LanguageProvider). */}
+        <LanguagePicker compact style={{ marginBottom: 14 }} />
 
         {/* Account menu toggle */}
         <button onClick={() => setMenuOpen(m => !m)} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', background: theme.bg, border: `1px solid ${theme.border}`, borderRadius: 12, marginBottom: 14, cursor: 'pointer' }}>
