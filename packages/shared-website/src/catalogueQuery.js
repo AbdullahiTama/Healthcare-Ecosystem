@@ -157,3 +157,10 @@ export const categoryFromSlug = (slug, categories) => (categories || []).find((c
 const UUID = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 export const productPathSegment = (item) => `${categorySlug(item?.name).slice(0, 60) || 'product'}--${item?.listing_id}`
 export const listingIdFromSegment = (segment) => String(segment || '').match(UUID)?.[1]?.toLowerCase() || ''
+
+// A loadProducts for SiteRenderer from rows already in memory (the CareHub preview): the same filtering and order as
+// the server query, so a product grid in the preview shows what the public site will.
+export const loadProductsFrom = (rows) => ({ category = '', sort = 'featured', limit = CATALOGUE_PAGE_SIZE } = {}) => {
+  const r = applyCatalogueQuery(rows || [], { ...EMPTY_QUERY, category: category || '', sort: sort || 'featured' }, limit || CATALOGUE_PAGE_SIZE)
+  return { items: r.items, categories: r.facets.categories, total: r.total }
+}

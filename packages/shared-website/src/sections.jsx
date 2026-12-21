@@ -296,7 +296,16 @@ export function LoadMore({ catalogue, ctx }) {
 }
 
 export function ProductName({ item, ctx, style }) {
-  if (ctx.productHref) return <a href={ctx.productHref(item)} style={{ color: 'inherit', textDecoration: 'none', ...style }}>{item.name}</a>
+  if (ctx.productHref) {
+    // inside a site's pages the path is site-relative: ctx.href adds the site's base and ctx.navigate keeps it in-app
+    const to = ctx.productHref(item)
+    const onClick = (e) => {
+      if (!ctx.navigate || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      e.preventDefault()
+      ctx.navigate(to)
+    }
+    return <a href={ctx.href ? ctx.href(to) : to} onClick={onClick} style={{ color: 'inherit', textDecoration: 'none', ...style }}>{item.name}</a>
+  }
   return <span style={style}>{item.name}</span>
 }
 

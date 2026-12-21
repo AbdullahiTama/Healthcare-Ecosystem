@@ -78,14 +78,29 @@ export function CatalogueFilters({ query, facets, onChange, brand, idPrefix = 'f
 function FilterSheet({ open, onClose, query, facets, onApply, brand }) {
   const [draft, setDraft] = useState(query)
   const panel = useRef(null)
+  const close = useRef(onClose)
+  close.current = onClose
   useEffect(() => { if (open) setDraft(query) }, [open, query])
+  // A modal sheet: focus moves in, Tab stays inside, Escape closes, and focus returns to what opened it.
   useEffect(() => {
     if (!open) return undefined
+    const opener = document.activeElement
     panel.current?.querySelector('button')?.focus()
-    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e) => {
+      if (e.key === 'Escape') { close.current(); return }
+      if (e.key !== 'Tab' || !panel.current) return
+      const items = [...panel.current.querySelectorAll('button, input, select, a[href]')].filter((el) => !el.disabled)
+      if (!items.length) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+    }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+    const scroll = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = scroll; opener?.focus?.() }
+  }, [open])
   if (!open) return null
   return (
     <div className='cw-sheet' onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>

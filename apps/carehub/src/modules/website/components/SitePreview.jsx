@@ -1,9 +1,14 @@
-// A website preview with a device switch (desktop, tablet, mobile) and a list of the page's sections to jump to. Used
-// by the builder's Preview tab and by the template gallery, so both show the site the same way. Ordering and
-// enquiries are always off here (ctx.mode 'preview'): a preview can never create an order or an enquiry.
-import { useCallback, useEffect, useRef, useState } from 'react'
+// A website preview with a device switch (desktop, tablet, mobile), a page picker and a list of the page's sections to
+// jump to. Used by the builder's Preview tab and by the template gallery, so both show the site the same way: the
+// shared SiteRenderer (header, navigation, footer, pages) the public site uses, with links between pages, the shop
+// and product pages working inside the preview. Draft pages can be previewed here; the public site never serves them.
+// Ordering and enquiries are always off here (ctx.mode 'preview'): a preview can never create an order or an enquiry.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Monitor, Tablet, Smartphone } from 'lucide-react'
-import { WebsiteRenderer } from '@care-ecosystem/shared-website'
+import {
+  ProductView, ShopView, SiteRenderer, applyCatalogueQuery, categoryFromSlug, categorySlug, loadProductsFrom, normalizeContent,
+  pagePath, parseCatalogueQuery, productPathSegment, resolveSitePath, serializeCatalogueQuery, siteBrand, sitePages,
+} from '@care-ecosystem/shared-website'
 import { theme } from '../../../styles/theme'
 import PreviewFrame from './PreviewFrame'
 
@@ -41,16 +46,64 @@ function sectionsIn(doc) {
   return contact ? [...found, { key: 'footer', label: 'Footer', el: contact }] : found
 }
 
-export default function SitePreview({ title, template, content, business, catalogue, ctx = {}, height = 'min(72vh, 900px)', device, onDeviceChange, toolbarExtra }) {
+// The site at one path, as the public site would draw it (drafts included). Navigation stays inside the preview.
+export function PreviewSite({ template, content, business, catalogue, rows = [], ctx = {}, path, onPath }) {
+  const normalized = useMemo(() => normalizeContent(content, template), [content, template])
+  const brand = siteBrand(normalized)
+  const loadProducts = useMemo(() => loadProductsFrom(rows), [rows])
+  const [pathname, search = ''] = String(path || '/').split('?')
+  const route = resolveSitePath(normalized, pathname, { includeDrafts: true })
+  const siteCtx = {
+    ...ctx, mode: 'preview', currentPath: pathname, href: (to) => to, navigate: onPath, loadProducts,
+    productHref: (item) => `/products/${productPathSegment(item)}`,
+  }
+  const props = { template, content: normalized, business, catalogue, ctx: siteCtx }
+  if (route.kind === 'redirect') return <SiteRenderer {...props} page={resolveSitePath(normalized, route.to, { includeDrafts: true }).page} />
+  if (route.kind === 'page') return <SiteRenderer {...props} page={route.page} />
+  if (route.kind === 'shop' || route.kind === 'category') {
+    const base = parseCatalogueQuery(search)
+    const categories = applyCatalogueQuery(rows, {}).facets.categories
+    const category = route.kind === 'category' ? categoryFromSlug(route.slug, categories) : base.category
+    const query = { ...base, category }
+    const onQuery = (q) => {
+      const qs = serializeCatalogueQuery(route.kind === 'category' && q.category === category ? { ...q, category: '' } : q)
+      const at = route.kind === 'category' && q.category === category ? `/categories/${categorySlug(category)}` : '/shop'
+      onPath(qs ? `${at}?${qs}` : at)
+    }
+    return (
+      <SiteRenderer {...props}>
+        <ShopView title={category || 'Shop'} query={query} onQuery={onQuery} result={{ loading: false, error: '', ...applyCatalogueQuery(rows, query) }} ctx={siteCtx} brand={brand} />
+      </SiteRenderer>
+    )
+  }
+  if (route.kind === 'product') {
+    const item = rows.find((r) => r.listing_id === route.listingId)
+    return <SiteRenderer {...props}>{item ? <ProductView state={{ item }} ctx={siteCtx} brand={brand} /> : null}</SiteRenderer>
+  }
+  return <SiteRenderer {...props} page={null} />
+}
+
+export default function SitePreview({ title, template, content, business, catalogue, rows, ctx = {}, height = 'min(72vh, 900px)', device, onDeviceChange, toolbarExtra, path, onPathChange }) {
   const [ownDevice, setOwnDevice] = useState('desktop')
   const current = device || ownDevice
   const setDevice = onDeviceChange || setOwnDevice
+  const [ownPath, setOwnPath] = useState('/')
+  const sitePath = path ?? ownPath
+  const setSitePath = onPathChange || setOwnPath
+  const pageOptions = useMemo(() => [
+    ...sitePages(normalizeContent(content, template)).map((p) => ({ value: pagePath(p), label: `${p.title}${p.status === 'draft' ? ' (draft)' : ''}` })),
+    { value: '/shop', label: 'Shop' },
+  ], [content, template])
+  const pickerValue = pageOptions.some((o) => o.value === sitePath) ? sitePath : ''
+  const previewRows = rows || catalogue?.items || []
   const [doc, setDoc] = useState(null)
   const [sections, setSections] = useState([])
   const onDocument = useCallback((d) => setDoc(d), [])
 
   // Re-read the section list whenever what is drawn changes (another template, other content, another width).
-  useEffect(() => { setSections(sectionsIn(doc)) }, [doc, template, content, current])
+  useEffect(() => { setSections(sectionsIn(doc)) }, [doc, template, content, current, sitePath])
+  // A new page starts at its top.
+  useEffect(() => { doc?.defaultView?.scrollTo?.(0, 0) }, [doc, sitePath])
 
   const width = DEVICES.find((d) => d.key === current)?.width || '100%'
   const jump = (el) => el?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
@@ -84,6 +137,14 @@ export default function SitePreview({ title, template, content, business, catalo
             )
           })}
         </div>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: theme.space[3], fontSize: theme.type.bodySm.size, fontWeight: 600, color: gray600 }}>
+          Page
+          <select value={pickerValue} onChange={(e) => e.target.value && setSitePath(e.target.value)}
+            style={{ minHeight: theme.button.height.sm, borderRadius: theme.radius.sm, border: `1px solid ${border}`, padding: `0 ${theme.space[4]}px`, fontFamily: theme.fontFamily, color: textDark, background: 'white' }}>
+            {!pickerValue && <option value=''>{sitePath}</option>}
+            {pageOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
         {sections.length > 1 && (
           <nav aria-label='Jump to a section' style={{ display: 'flex', gap: theme.space[2], overflowX: 'auto', maxWidth: '100%', alignItems: 'center' }}>
             <span style={{ fontSize: theme.type.caption.size, fontWeight: 700, color: gray600, textTransform: 'uppercase', letterSpacing: '0.04em', flex: 'none' }}>Sections</span>
@@ -110,7 +171,7 @@ export default function SitePreview({ title, template, content, business, catalo
           : { width: layoutWidth || width, maxWidth: '100%', flex: current === 'desktop' ? 1 : 'none' }) }}>
           <div style={scaled ? { width: layoutWidth, height: `${100 / scale}%`, transform: `scale(${scale})`, transformOrigin: '0 0' } : { height: '100%' }}>
             <PreviewFrame title={title} width='100%' height={scaled ? '100%' : height} onDocument={onDocument}>
-              <WebsiteRenderer template={template} content={content} business={business} catalogue={catalogue} reviews={null} ctx={{ ...ctx, mode: 'preview' }} />
+              <PreviewSite template={template} content={content} business={business} catalogue={catalogue} rows={previewRows} ctx={ctx} path={sitePath} onPath={setSitePath} />
             </PreviewFrame>
           </div>
         </div>

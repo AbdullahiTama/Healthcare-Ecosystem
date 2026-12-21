@@ -105,7 +105,8 @@ export function previewCatalogue({ listings = [], images = [], products = [], se
       const stock = Number(p.stock || 0)
       return {
         listing_id: l.id, product_id: p.id, name: p.name, generic_name: p.generic_name || null, description: l.description || null,
-        category: l.category || null, sale_type: p.sale_type || null,
+        category: l.category || null, subcategory: p.category || null, sale_type: p.sale_type || null,
+        published_at: l.product_publications?.[0]?.published_at || l.active_at || l.created_at || null,
         price_kobo: l.ecommerce_price_kobo ?? Math.round(Number(p.price || 0) * 100),
         availability: stock <= 0 ? 'out_of_stock' : p.reorder_level != null && stock <= p.reorder_level ? 'low_stock' : 'in_stock',
         max_order_qty: Math.max(Math.min(stock, 50), 0), images: imagesBy.get(l.id) || [], warnings: l.warnings || null,
