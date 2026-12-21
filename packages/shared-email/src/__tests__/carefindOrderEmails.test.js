@@ -34,6 +34,17 @@ describe('CareFind order emails', () => {
     expect(html).toContain('Track your order')
   })
 
+  it('a website guest order links to its order page on the website (both payload shapes); any other path is ignored', () => {
+    const path = '/site/kemi/order-success/WO-0123456789ABCDEF0123'
+    expect(render('order_confirmation', { orderId: ORDER_ID, orderRef: 'CF-1', items: [], orderPath: path })).toContain(path)
+    expect(render('order_status_update', { order_id: ORDER_ID, order_reference: 'CF-1', status: 'delivery_quoted', order_path: path })).toContain(path)
+    for (const bad of ['https://evil.example/x', '/site/kemi/order-success/WO-1', '//evil.example/site/kemi/order-success/WO-0123456789ABCDEF0123', '/site/kemi/../admin']) {
+      const html = render('order_confirmation', { orderId: ORDER_ID, orderRef: 'CF-1', items: [], orderPath: bad })
+      expect(html).not.toContain(bad)
+      expect(html).toContain(`/orders/${ORDER_ID}`)
+    }
+  })
+
   it('renders the database trigger\'s catalog payload (snake_case), not "Hi undefined"', () => {
     const html = render('order_status_update', { recipient_name: 'Ada Obi', order_reference: 'CF-000040', order_id: ORDER_ID, business_name: 'MediCare', status: 'delivery_quoted' })
     expect(html).toContain('Ada Obi')

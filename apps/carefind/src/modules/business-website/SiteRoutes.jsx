@@ -2,16 +2,21 @@
 //   /site/<slug>/…            on CareFind's own hosts (always available)
 //   <slug>.<base domain>/…     or a verified custom domain, where the site is the whole app (HostSiteApp)
 // Pages, the shop, categories and products are SitePage (one resolver for every site address, carehub_20270413); the
-// cart is open to signed-out visitors (as on CareFind); checkout and orders need the customer's CareFind account.
+// cart is open to signed-out visitors. Checkout: a signed-in CareFind customer gets CareFind's checkout (their account,
+// addresses, order history); anyone else checks out as a guest (carehub_20270415) and follows the order at
+// /order-success/<reference>. The account order pages (orders, orders/:id) need the CareFind account.
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import RequireAuth from '../account/RequireAuth.jsx'
+import { useAuth } from '../../providers/AuthContext'
 import SiteShell from './SiteShell.jsx'
 
 const SitePage = lazy(() => import('./SitePage.jsx'))
 const SiteOrders = lazy(() => import('./SiteOrders.jsx'))
 const Cart = lazy(() => import('../shop/Cart.jsx'))
 const Checkout = lazy(() => import('../shop/Checkout.jsx'))
+const GuestCheckout = lazy(() => import('./GuestCheckout.jsx'))
+const GuestOrder = lazy(() => import('./GuestOrder.jsx'))
 const OrderDetail = lazy(() => import('../shop/OrderDetail.jsx'))
 const Login = lazy(() => import('../account/Login.jsx'))
 const ResetPassword = lazy(() => import('../account/ResetPassword.jsx'))
@@ -21,7 +26,8 @@ const pages = (
   <>
     <Route index element={<SitePage />} />
     <Route path="cart" element={<Cart />} />
-    <Route path="checkout" element={<RequireAuth><Checkout /></RequireAuth>} />
+    <Route path="checkout" element={<SiteCheckout />} />
+    <Route path="order-success/:reference" element={<GuestOrder />} />
     <Route path="orders" element={<RequireAuth><SiteOrders /></RequireAuth>} />
     <Route path="orders/:orderId" element={<RequireAuth><OrderDetail /></RequireAuth>} />
     <Route path="*" element={<SitePage />} />
@@ -29,6 +35,12 @@ const pages = (
 )
 
 const fallback = <div role="status" style={{ minHeight: '60vh', display: 'grid', placeItems: 'center' }}>Loading…</div>
+
+function SiteCheckout() {
+  const { user, loading } = useAuth()
+  if (loading) return fallback
+  return user ? <Checkout /> : <GuestCheckout />
+}
 
 // Mounted by CareFind's router for /site/*.
 export function SiteRoutes() {

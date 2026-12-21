@@ -54,6 +54,8 @@ import excelExportHandler from './_handlers/excel-export.js'
 import excelImportHandler from './_handlers/excel-import.js'
 import productRequestHandler from './_handlers/product-request.js'
 import mapsHandler from './_handlers/maps.js'
+import websiteCheckoutHandler from './_handlers/website-checkout.js'
+import websiteOrderHandler from './_handlers/website-order.js'
 
 const ROUTES = {
   'admin-auth': adminAuthHandler,
@@ -89,6 +91,8 @@ const ROUTES = {
   'excel-import': excelImportHandler,
   'product-request': productRequestHandler,
   'maps': mapsHandler,
+  'website-checkout': websiteCheckoutHandler,
+  'website-order': websiteOrderHandler,
   'cron': emailHandler,
   'webhooks': emailHandler,
 }

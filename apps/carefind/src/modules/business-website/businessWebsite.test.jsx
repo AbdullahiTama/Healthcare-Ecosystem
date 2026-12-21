@@ -247,20 +247,24 @@ describe('Business website (public)', () => {
     expect(screen.getByRole('link', { name: /continue shopping/i }).getAttribute('href')).toBe('/site/mercy')
   })
 
-  it('sends a signed-out customer to sign in and back to the website checkout', async () => {
+  // carehub_20270415: a website sells to guests, so a signed-out customer goes straight to the (guest) checkout. The CareFind
+  // Shop cart still sends them to sign in (Cart.test.jsx).
+  it('takes a signed-out customer straight to the website checkout, without signing in', async () => {
     localStorage.setItem(websiteCartKey('mercy'), JSON.stringify([{ ecommerce_product_id: 'l1', product_name: 'Vitamin C 1000mg', unit_price_kobo: 120000, quantity: 1 }]))
     render(
       <MemoryRouter initialEntries={['/site/mercy/cart']}>
         <Routes>
           <Route path="/site/:slug" element={<SiteShell repository={repo()} />}>
             <Route path="cart" element={<Cart />} />
+            <Route path="checkout" element={<Where />} />
           </Route>
           <Route path="/login" element={<LoginProbe />} />
         </Routes>
       </MemoryRouter>,
     )
     fireEvent.click(await screen.findByRole('button', { name: /checkout/i }))
-    expect(await screen.findByTestId('from')).toHaveProperty('textContent', '/site/mercy/checkout')
+    expect(await screen.findByTestId('where')).toHaveProperty('textContent', '/site/mercy/checkout')
+    expect(screen.queryByTestId('from')).toBeNull()
   })
 })
 

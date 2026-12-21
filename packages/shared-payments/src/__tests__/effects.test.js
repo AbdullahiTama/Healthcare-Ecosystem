@@ -114,6 +114,28 @@ describe('effects: the paths around the happy ones', () => {
     })])
   })
 
+  it('a business website guest order: the confirmation is the business\'s and links to the guest\'s order page on the website', async () => {
+    const order = { id: 'o2', order_ref: 'CF-654321', total_kobo: 160000, delivery_address: null, delivery_email: 'ngozi@example.com', customer_name: 'Ngozi', source_channel: 'business_website', vendor_business_id: 'b1' }
+    const { run, sent } = setup({ tables: {
+      shop_orders: [order], businesses: [{ id: 'b1', name: 'Kemi Pharmacy' }],
+      shop_order_guest_access: [{ order_id: 'o2', reference: 'WO-0123456789ABCDEF0123', website_id: 'w1' }],
+      business_websites: [{ id: 'w1', slug: 'kemi' }],
+    } })
+    await run({ outcome: 'settled', purpose: 'shop_order', order_id: 'o2', order_ref: 'CF-654321', vendor_business_id: 'b1', total_kobo: 160000 })
+    expect(sent).toEqual([expect.objectContaining({
+      templateKey: 'order_confirmation', toEmail: 'ngozi@example.com',
+      payload: expect.objectContaining({ businessName: 'Kemi Pharmacy', orderPath: '/site/kemi/order-success/WO-0123456789ABCDEF0123' }),
+    })])
+  })
+
+  it('a CareFind Shop order keeps the CareFind confirmation, with no website link', async () => {
+    const order = { id: 'o3', order_ref: 'CF-1', total_kobo: 1000, delivery_email: 'ada@example.com', source_channel: 'carefind', vendor_business_id: 'b1' }
+    const { run, sent } = setup({ tables: { shop_orders: [order], businesses: [{ id: 'b1', name: 'Kemi Pharmacy' }] } })
+    await run({ outcome: 'settled', purpose: 'shop_order', order_id: 'o3', order_ref: 'CF-1', vendor_business_id: 'b1', total_kobo: 1000 })
+    expect(sent[0].payload).toMatchObject({ businessName: 'CareFind' })
+    expect(sent[0].payload).not.toHaveProperty('orderPath')
+  })
+
   it('business wallet top-up: the owner is told the wallet was credited, with the new balance, keyed by the reference', async () => {
     const { run, sent } = setup({
       tables: {

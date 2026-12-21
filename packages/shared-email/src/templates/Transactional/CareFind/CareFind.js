@@ -51,8 +51,12 @@ export function emailVerification({ fullName, verifyLink } = {}) {
 // ── Orders ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 // The order page is /orders/<order id>; the order reference (CF-123456) is for people, the page cannot be opened with it.
 const orderLink = (orderId) => siteLink(APP, orderId ? `/orders/${encodeURIComponent(orderId)}` : '/orders')
+// A business website guest's order (no CareFind account) is opened on the website with its reference and email
+// (carehub_20270415). Only that exact shape is accepted, so a payload can never turn the button into another link.
+const GUEST_ORDER_PATH = /^\/site\/[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])\/order-success\/WO-[A-F0-9]{20}$/
+const orderLinkFor = (orderId, orderPath) => (typeof orderPath === 'string' && GUEST_ORDER_PATH.test(orderPath) ? siteLink(APP, orderPath) : orderLink(orderId))
 
-export function orderConfirmation({ fullName, orderId, orderRef, items, totalNaira, businessName, deliveryAddress } = {}) {
+export function orderConfirmation({ fullName, orderId, orderRef, items, totalNaira, businessName, deliveryAddress, orderPath } = {}) {
   return email({
     title: 'Your order is confirmed',
     preheader: `We have received your payment${businessName ? ` for your order from ${businessName}` : ''}.`,
@@ -61,7 +65,7 @@ export function orderConfirmation({ fullName, orderId, orderRef, items, totalNai
       detailsTable([['Order reference', orderRef], ['Date', fmtDate(new Date().toISOString())], ['Delivery address', deliveryAddress]]),
       itemsTable(items, { totalLabel: 'Total paid', total: totalNaira == null ? null : Number(totalNaira) }),
     ],
-    cta: { href: orderLink(orderId), label: 'Track your order' },
+    cta: { href: orderLinkFor(orderId, orderPath), label: 'Track your order' },
   })
 }
 
@@ -94,6 +98,7 @@ export function orderStatusUpdate(payload = {}) {
   const orderId = payload.orderId ?? payload.order_id
   const orderRef = payload.orderRef ?? payload.order_reference
   const businessName = payload.businessName ?? payload.business_name
+  const orderPath = payload.orderPath ?? payload.order_path
   const { status } = payload
   const state = ORDER_STATUS[status] || { title: 'An update on your order', tone: 'info', text: 'There is an update on your order.' }
   return email({
@@ -104,7 +109,7 @@ export function orderStatusUpdate(payload = {}) {
       notice(state.tone, state.text),
       detailsTable([['Order reference', orderRef], ['Seller', businessName]]),
     ],
-    cta: { href: orderLink(orderId), label: status === 'delivery_quoted' ? 'Pay for your order' : 'View order' },
+    cta: { href: orderLinkFor(orderId, orderPath), label: status === 'delivery_quoted' ? 'Pay for your order' : 'View order' },
   })
 }
 

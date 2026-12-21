@@ -50,10 +50,10 @@ describe('sweepWithdrawals: the in-flight notice', () => {
 
 // ---- the declined-payment notice ----------------------------------------------------------------------------------------
 describe('createSettlementEffects: a payment the provider declined', () => {
-  const fake = ({ user = { email: 'ada@example.com', user_metadata: { full_name: 'Ada Obi' } }, biz = null, appt = null } = {}) => ({
+  const fake = ({ user = { email: 'ada@example.com', user_metadata: { full_name: 'Ada Obi' } }, biz = null, appt = null, order = null } = {}) => ({
     auth: { admin: { getUserById: async () => (user ? { data: { user } } : { data: null }) } },
     from: (table) => {
-      const b = { select: () => b, eq: () => b, maybeSingle: async () => ({ data: table === 'businesses' ? biz : table === 'appointments' ? appt : null }), insert: async () => ({}) }
+      const b = { select: () => b, eq: () => b, maybeSingle: async () => ({ data: table === 'businesses' ? biz : table === 'appointments' ? appt : table === 'shop_orders' ? order : null }), insert: async () => ({}) }
       return b
     },
   })
@@ -91,6 +91,14 @@ describe('createSettlementEffects: a payment the provider declined', () => {
     await run({ outcome: 'not_paid', providerStatus: 'failed', purpose: 'business_wallet_topup', intent: intent({ purpose: 'business_wallet_topup', application: 'carehub', customer_id: null, business_id: 'b1', reference: 'ch_topup_1' }) })
     expect(sent[0]).toMatchObject({ templateKey: 'payment_failed', toEmail: 'owner@clinic.com', app: 'carehub', subject: 'CareHub: your payment did not go through' })
     expect(sent[0].payload.purpose).toBe('Wallet deposit')
+  })
+
+  it('a business website guest order goes to the buyer on the order, never to the seller', async () => {
+    const { run, sent } = setup({ order: { delivery_email: 'buyer@example.com', customer_name: 'Ngozi' }, biz: { owner_email: 'owner@pharmacy.ng' } })
+    await run({ outcome: 'not_paid', providerStatus: 'failed', purpose: 'shop_order', intent: intent({ purpose: 'shop_order', customer_id: null, business_id: 'b1', entity_type: 'shop_order', entity_id: 'o1', reference: 'cf_shop_1' }) })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ toEmail: 'buyer@example.com', app: 'carefind' })
+    expect(sent[0].payload).toMatchObject({ fullName: 'Ngozi', purpose: 'Order' })
   })
 
   it('a guest booking goes to the address on the appointment', async () => {

@@ -77,7 +77,7 @@ export default function SiteShell({ slug: slugProp, host, basePath: baseProp, re
   // Cart, checkout and orders are CareFind's own pages framed by the business; every other address is a site page
   // with the site's own header and footer.
   const inner = location.pathname.slice(basePath.replace(/\/+$/, '').length).split('/').filter(Boolean)[0] || ''
-  const framed = ['cart', 'checkout', 'orders'].includes(inner)
+  const framed = ['cart', 'checkout', 'orders', 'order-success'].includes(inner)
   return (
     <ShopChannelProvider value={channel}>
       <CartProvider repository={cart}>

@@ -250,12 +250,25 @@ export function createSettlementEffects({ supabase, send, logger = { error() {} 
       await step('customer_email', async () => {
         const { data: order } = await supabase
           .from('shop_orders')
-          .select('id, order_ref, total_kobo, delivery_address, delivery_email, customer_name')
+          .select('id, order_ref, total_kobo, delivery_address, delivery_email, customer_name, source_channel, vendor_business_id')
           .eq('id', order_id)
           .maybeSingle()
         const email = order?.delivery_email
         if (!order || !email || !email.includes('@')) return
         const { data: items } = await supabase.from('shop_order_items').select('product_name, quantity, unit_price_kobo').eq('order_id', order_id)
+        // A business website order is the business's sale (its name, not CareFind's); a guest's has no CareFind order page, so the
+        // email links to their order page on the website (carehub_20270415).
+        let businessName = 'CareFind'
+        let orderPath
+        if (order.source_channel === 'business_website') {
+          const { data: biz } = await supabase.from('businesses').select('name').eq('id', order.vendor_business_id).maybeSingle()
+          if (biz?.name) businessName = biz.name
+          const { data: guest } = await supabase.from('shop_order_guest_access').select('reference, website_id').eq('order_id', order_id).maybeSingle()
+          if (guest?.reference && guest.website_id) {
+            const { data: site } = await supabase.from('business_websites').select('slug').eq('id', guest.website_id).maybeSingle()
+            if (site?.slug) orderPath = `/site/${site.slug}/order-success/${guest.reference}`
+          }
+        }
         await safeSend({
           templateKey: 'order_confirmation',
           toEmail: email,
@@ -265,8 +278,9 @@ export function createSettlementEffects({ supabase, send, logger = { error() {} 
             orderRef: order.order_ref,
             items: (items || []).map((it) => ({ name: it.product_name, quantity: it.quantity, price: Math.round((it.unit_price_kobo || 0) / 100) })),
             totalNaira: Math.round((order.total_kobo || 0) / 100),
-            businessName: 'CareFind',
+            businessName,
             deliveryAddress: order.delivery_address || '',
+            ...(orderPath ? { orderPath } : {}),
           },
           subject: `Order confirmed: ${order.order_ref}`,
           idempotencyKey: `order-confirmation:${order.id}`,
@@ -295,6 +309,12 @@ export function createSettlementEffects({ supabase, send, logger = { error() {} 
       const user = await emailOf(intent.customer_id)
       toEmail = user?.email || null
       fullName = user?.user_metadata?.full_name || 'there'
+    } else if (intent.purpose === 'shop_order' && intent.entity_id) {
+      // A business website's guest order (no CareFind account): the buyer is the email on the order. Never the seller,
+      // whose business_id is also on the intent but who did not make the payment.
+      const { data: order } = await supabase.from('shop_orders').select('delivery_email, customer_name').eq('id', intent.entity_id).maybeSingle()
+      toEmail = order?.delivery_email && order.delivery_email.includes('@') ? order.delivery_email : null
+      fullName = order?.customer_name || 'there'
     } else if (intent.business_id) {
       const { data: biz } = await supabase.from('businesses').select('name, owner_name, owner_email, email').eq('id', intent.business_id).maybeSingle()
       toEmail = biz?.owner_email || biz?.email || null
