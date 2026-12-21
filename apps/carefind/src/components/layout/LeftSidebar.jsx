@@ -4,6 +4,7 @@ import { theme } from '../../styles/theme'
 import { Avatar } from '../ui'
 import { CREATE_PATH, logCreateTap } from '../../modules/social-feed/createSelector.js'
 import { PRIMARY_DESTINATIONS, careActive } from '../navigation/primaryDestinations.js'
+import LanguagePicker from '../../i18n/LanguagePicker.jsx'
 
 // The same five destinations as the phone's bottom bar (programme doc §7), with the same rule for which is current.
 // Account is the profile link at the foot of the sidebar; Health news sits under Community.
@@ -148,6 +149,9 @@ export default function LeftSidebar({ user, myUsername, myAvatar, unreadNotifs, 
           badge={item.to === '/notifications' ? unreadNotifs : 0}
         />
       ))}
+
+      {/* The same choice as on Emergency help (one LanguageProvider); too narrow to show when the sidebar is collapsed. */}
+      {!collapsed && <LanguagePicker compact style={{ margin: '16px 14px 0' }} />}
 
       <div style={{ marginTop: 'auto', paddingTop: 12, borderTop: `1px solid ${theme.hairline}` }}>
         <Link

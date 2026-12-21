@@ -461,6 +461,7 @@ The care pages were built but could only be reached by typing a service word int
 - Account (`/profile`, the phone's way to personal pages): a "Your care" row with the same three links.
 - Discover (`/search`): a line above the tabs, "Need a particular service…? Find a health service and compare providers."
 
-The language picker stays on `/emergency`: no language has a reviewed translation yet (0 of 8 messages each), so a
-picker elsewhere would offer nothing but English. Content labels show on an article only once an editor sets one;
+The language picker is on `/emergency` and, since 2026-12-21 at the owner's request, at the foot of the desktop
+sidebar (a compact form; hidden when the sidebar is collapsed). Both set the same choice. No language has a reviewed
+translation yet (0 of 8 messages each), so choosing one says plainly that CareFind stays in English. Content labels show on an article only once an editor sets one;
 all live articles are plain news. Tests: `components/navigation/careEntryPoints.test.jsx`, `ForBusiness.test.jsx`.

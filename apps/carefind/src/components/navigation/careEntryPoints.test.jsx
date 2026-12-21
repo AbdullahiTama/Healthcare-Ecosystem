@@ -1,10 +1,11 @@
 // The care pages (find a service, compare, saved places, referrals, emergency) must be reachable from the app's own
 // navigation, not only by typing a service word into the home search.
 import { describe, it, expect } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, fireEvent, cleanup } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import LeftSidebar from '../layout/LeftSidebar.jsx'
 import { careActive } from './primaryDestinations.js'
+import { LanguageProvider } from '../../i18n/LanguageContext.jsx'
 import { HOME_TASKS } from '../../modules/marketing/landing/data/landingContent.js'
 
 describe('care entry points', () => {
@@ -32,5 +33,20 @@ describe('care entry points', () => {
     expect(byId.referrals).toBe('/care/referrals')
     expect(byId.emergency).toBe('/emergency')
     expect(HOME_TASKS.length % 4).toBe(0) // the tile grid stays even on desktop (four across)
+  })
+})
+
+describe('language picker in the sidebar', () => {
+  it('shows the picker when expanded and hides it when collapsed', () => {
+    localStorage.clear()
+    render(<LanguageProvider><MemoryRouter><LeftSidebar user={null} /></MemoryRouter></LanguageProvider>)
+    const select = screen.getByLabelText('Language')
+    fireEvent.change(select, { target: { value: 'yo' } })
+    expect(localStorage.getItem('carefind_language')).toBe('yo')
+    expect(screen.getByRole('status')).toHaveTextContent('Yoruba is not translated yet, so CareFind is in English.')
+    cleanup()
+    render(<LanguageProvider><MemoryRouter><LeftSidebar user={null} collapsed /></MemoryRouter></LanguageProvider>)
+    expect(screen.queryByLabelText('Language')).toBeNull()
+    localStorage.clear()
   })
 })
