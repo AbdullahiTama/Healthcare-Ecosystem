@@ -450,9 +450,12 @@ describe('carefind cron contract', () => {
 
     // 2026-11-22 (SEO and AI search visibility): sitemaps and search / AI crawlers are routed to the same single
     // router (api/_handlers/sitemap.js, seo.js); still one function. The crawler list lives in src/lib/seo/crawlers.js.
+    // 2026-12-21 (website builder): /robots.txt goes to the same router, so a business website's own host gets its own
+    // robots.txt (api/_handlers/website-seo.js) and CareFind's hosts keep theirs unchanged (src/lib/seo/robotsTxt.js).
     expect(CAREFIND.config.rewrites).toEqual([
       { source: '/api/(.*)', destination: '/api/router' },
       { source: '/sitemap.xml', destination: '/api/router' },
+      { source: '/robots.txt', destination: '/api/router' },
       { source: '/sitemaps/(.*)', destination: '/api/router' },
       {
         source: '/(.*)',

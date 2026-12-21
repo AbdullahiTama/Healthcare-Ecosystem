@@ -38,6 +38,7 @@ import affiliateSignupHandler from './_handlers/affiliate-signup.js'
 import manualPlanPaymentsHandler from './_handlers/manual-plan-payments.js'
 import supportStaffInviteHandler from './_handlers/support-staff-invite.js'
 import supportGuestHandler from './_handlers/support-guest.js'
+import websiteDomainHandler from './_handlers/website-domain.js'
 
 export const config = { api: { bodyParser: false } }
 
@@ -113,6 +114,7 @@ const HANDLERS = {
   'manual-plan-payments':         manualPlanPaymentsHandler,
   'support-staff-invite':         supportStaffInviteHandler,
   'support-guest':                supportGuestHandler,
+  'website-domain':               websiteDomainHandler,
 }
 
 export default async function handler(req, res) {

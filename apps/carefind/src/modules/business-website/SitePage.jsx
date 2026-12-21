@@ -190,6 +190,12 @@ export default function SitePage() {
       : isShop ? (category || 'Shop') : route.kind === 'product' ? productTitle : route.kind === 'notfound' ? 'Page not found' : '',
     description: route.kind === 'page' ? route.page.seo.description : route.kind === 'product' ? product.state.item?.description : '',
     noindex: route.kind === 'notfound' || unknownCategory || (route.kind === 'product' && !product.state.loading && !product.state.item),
+    // The canonical address: the page's own path (a renamed product slug or filters in the query never make a copy).
+    path: route.kind === 'page' ? (route.page.isHome ? '/' : `/${route.page.slug}`)
+      : route.kind === 'product' ? (product.state.item ? `/products/${productPathSegment(product.state.item)}` : null)
+        : isShop ? path.split('?')[0] : null,
+    image: route.kind === 'product' ? product.state.item?.images?.[0] : null,
+    product: route.kind === 'product' && product.state.item ? { price_kobo: product.state.item.price_kobo, availability: product.state.item.availability } : null,
   })
 
   if (route.kind === 'redirect') return <Navigate to={href(route.to)} replace />

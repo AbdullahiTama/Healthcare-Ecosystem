@@ -10,6 +10,7 @@ import { medicineListings, isIndexableProfessional } from '../../src/lib/seo/pag
 import { sitemapIndexXml, urlsetXml, SITEMAP_KINDS, STATIC_PAGES } from '../../src/lib/seo/sitemap.js'
 import { titleFromContent } from '../../src/lib/openGraph.js'
 import { allRows } from '../_lib/publicData.js'
+import { carefindWebsiteUrls } from './website-seo.js'
 
 export async function urlsFor(kind) {
   switch (kind) {
@@ -50,6 +51,9 @@ export async function urlsFor(kind) {
         ...posts.map((p) => ({ path: postPath(p, titleFromContent(p.content, 'Article')), lastmod: p.updated_at || p.created_at, changefreq: 'monthly', priority: 0.5 })),
       ]
     }
+    // Business websites without a verified custom domain, at /site/<slug> (absolute URLs; a site with a domain is in
+    // that domain's own sitemap).
+    case 'websites': return carefindWebsiteUrls()
     default: return null
   }
 }

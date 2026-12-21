@@ -85,7 +85,7 @@ export function websiteReadiness({ website = null, form, dirty = false, websiteP
     },
     ...(domain ? [{
       key: 'domain', label: 'Custom domain verified', required: false, done: domainStatus === 'verified',
-      detail: domainStatus === 'verified' ? `${domain} is live.` : domainStatus === 'failed' ? `${domain} could not be verified. Check the DNS records.` : `${domain} is waiting for the platform team to verify it.`,
+      detail: domainStatus === 'verified' ? `${domain} is live.` : domainStatus === 'failed' ? `${domain} could not be verified. Check the DNS records.` : `${domain} is waiting for verification. Add the DNS records under Domain and publishing.`,
       fix: { tab: 'publish' },
     }] : []),
   ]

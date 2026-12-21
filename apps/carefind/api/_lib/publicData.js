@@ -77,3 +77,24 @@ export async function allRows(table, params, { max = 60000, optional } = {}) {
   }
   return out
 }
+
+// A public function (SECURITY DEFINER, granted to anon) called as a logged-out visitor. Returns its result, or null on
+// any failure (logged), like the reads above.
+export async function rpc(name, args = {}) {
+  if (!publicDataAvailable()) return null
+  try {
+    const res = await fetch(`${SUPABASE_URL()}/rest/v1/rpc/${name}`, {
+      method: 'POST',
+      headers: { apikey: ANON_KEY(), Authorization: `Bearer ${ANON_KEY()}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(args),
+    })
+    if (!res.ok) {
+      const body = await res.text().catch(() => '')
+      throw new Error(`${name}: HTTP ${res.status} ${body.slice(0, 200)}`)
+    }
+    return await res.json()
+  } catch (e) {
+    console.error('[public-data] rpc failed', e.message)
+    return null
+  }
+}

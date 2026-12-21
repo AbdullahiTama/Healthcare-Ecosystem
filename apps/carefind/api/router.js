@@ -20,6 +20,8 @@ import { isCrawlerUserAgent } from '../src/lib/openGraph.js'
 import ogHandler from './_handlers/og.js'
 import seoHandler from './_handlers/seo.js'
 import sitemapHandler from './_handlers/sitemap.js'
+import { websiteRequest, websitePageHandler, websiteHostFile } from './_handlers/website-seo.js'
+import { CAREFIND_ROBOTS_TXT } from '../src/lib/seo/robotsTxt.js'
 import { isSearchOrAiCrawler } from '../src/lib/seo/crawlers.js'
 import adminAuthHandler from './_handlers/admin-auth.js'
 import banksHandler from './_handlers/banks.js'
@@ -167,6 +169,17 @@ export default async function handler(req, res) {
     const pathOnly = (req.url || '').split('?')[0]
     const isApiPath = /^\/api(\/|$)/.test(pathOnly)
     if (!isApiPath && (req.method === 'GET' || req.method === 'HEAD')) {
+      // Business websites (api/_handlers/website-seo.js): on a website's own host, its robots.txt and sitemap; for
+      // crawlers and preview bots, its server-rendered page at the canonical address (on any host, /site/<slug>/… too).
+      const website = websiteRequest(req)
+      if (website && website.via !== 'path' && (pathOnly === '/robots.txt' || pathOnly === '/sitemap.xml')) return websiteHostFile(req, res, website)
+      if (website && (isSearchOrAiCrawler(req.headers['user-agent']) || isCrawlerUserAgent(req.headers['user-agent']))) return websitePageHandler(req, res, website)
+      // robots.txt for CareFind's own hosts (vercel.json rewrites /robots.txt here so each host gets its own).
+      if (pathOnly === '/robots.txt') {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+        res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600')
+        return res.status(200).send(CAREFIND_ROBOTS_TXT)
+      }
       // Sitemaps are for anyone (vercel.json rewrites /sitemap.xml and /sitemaps/* here).
       if (pathOnly === '/sitemap.xml' || pathOnly.startsWith('/sitemaps/')) return sitemapHandler(req, res)
       // Search engines and AI crawlers: the server-rendered page for this URL (api/_handlers/seo.js).

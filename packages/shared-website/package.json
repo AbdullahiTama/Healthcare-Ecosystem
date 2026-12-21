@@ -8,7 +8,10 @@
   "exports": {
     ".": "./src/index.js",
     "./content": "./src/content.js",
-    "./registry": "./src/registry.js"
+    "./registry": "./src/registry.js",
+    "./routes": "./src/routes.js",
+    "./pages": "./src/pages.js",
+    "./catalogueQuery": "./src/catalogueQuery.js"
   },
   "peerDependencies": {
     "react": ">=18",

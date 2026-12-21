@@ -23,10 +23,10 @@ import { theme } from '../../styles/theme'
 import {
   Button, Card, ConfirmDialog, Empty, ErrorState, GhostBtn, Loading, Pill, SectionHead, Sel, TabPanel, Tabs, TealBtn,
 } from '../../components/ui'
-import { createWebsiteRepository } from './repositories/websiteRepository'
+import { createDomainClient, createWebsiteRepository } from './repositories/websiteRepository'
 import { createEcommerceRepository, mergeInventoryStatus } from '../ecommerce/repositories'
 import {
-  domainProblem, forgetPreviousDesign, previewCatalogue, previousDesign, publicSiteUrl, rememberPreviousDesign, slugFromName, slugProblem,
+  forgetPreviousDesign, previewCatalogue, previousDesign, publicSiteUrl, rememberPreviousDesign, slugFromName, slugProblem,
   subdomainUrl, websiteErrorMessage, websiteStatus,
 } from './services/websiteService'
 import { websiteReadiness } from './services/readiness'
@@ -51,6 +51,7 @@ export default function Website({ brand, role, perms, products = [], showToast }
   const canManage = role === 'Owner' || !!perms?.canManageWebsite
   const repo = useMemo(() => createWebsiteRepository(), [])
   const ecommerce = useMemo(() => createEcommerceRepository(), [])
+  const domainClient = useMemo(() => repo.domains || createDomainClient(), [repo])
   const [params, setParams] = useSearchParams()
   const asked = LEGACY_TABS[params.get('tab')] || params.get('tab')
   const requestedTab = TABS.some(([k]) => k === asked) ? asked : null
@@ -77,7 +78,6 @@ export default function Website({ brand, role, perms, products = [], showToast }
   const revision = useRef(null)
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
   const [unpublishReason, setUnpublishReason] = useState('')
-  const [domain, setDomain] = useState('')
   // The guided setup: on for a business that had no website when the page opened (unless a link asked for a tab),
   // until it publishes or opens the full editor. Decided once, on the first successful load.
   const [wizard, setWizard] = useState(false)
@@ -103,7 +103,6 @@ export default function Website({ brand, role, perms, products = [], showToast }
       revision.current = site?.draft_revision ?? null
       setPublished(pub)
       setApproved(app?.status === 'Approved')
-      setDomain(site?.custom_domain || '')
       setPrevious(previousDesign(businessId))
       if (site) {
         setForm({ template: site.template, slug: site.slug, content: normalizeContent(site.draft, site.template) })
@@ -282,17 +281,6 @@ export default function Website({ brand, role, perms, products = [], showToast }
     } catch (e) { setActionError(websiteErrorMessage(e)) } finally { setBusy('') }
   }
 
-  async function saveDomain() {
-    const problem = domainProblem(domain)
-    if (problem) { setActionError(problem); return }
-    setBusy('domain'); setActionError('')
-    try {
-      await repo.requestDomain(businessId, domain.trim().toLowerCase())
-      showToast?.(domain.trim() ? 'Domain requested. We will verify it before it goes live.' : 'Custom domain removed', { type: 'success' })
-      await load()
-    } catch (e) { setActionError(websiteErrorMessage(e)) } finally { setBusy('') }
-  }
-
   const catalogue = previewCatalogue({ ...published, products, ...previewQuery, vendorApproved: approved })
   const allPreviewRows = previewCatalogue({ ...published, products, vendorApproved: approved })
   const websiteProductCount = allPreviewRows.total
@@ -386,8 +374,9 @@ export default function Website({ brand, role, perms, products = [], showToast }
             {tab === 'enquiries' && <Card style={PANEL}>{website ? <EnquiriesInbox repo={repo} businessId={businessId} showToast={showToast} /> : <Empty title='No website yet' description='Create and publish your website to receive enquiries.' />}</Card>}
             {tab === 'publish' && (
               <PublishingPanel form={form} website={website} status={status} slugError={slugError} problems={problems} canPublish={canPublish} publishBlock={publishBlock}
-                busy={busy} domain={domain} setDomain={setDomain} history={history} siteUrl={siteUrl} subUrl={subUrl} onSlugChange={onSlugChange}
-                onPublish={publish} onUnpublish={() => setConfirmUnpublish(true)} onSaveDomain={saveDomain} showToast={showToast} />
+                busy={busy} history={history} siteUrl={siteUrl} subUrl={subUrl} onSlugChange={onSlugChange}
+                onPublish={publish} onUnpublish={() => setConfirmUnpublish(true)} showToast={showToast}
+                businessId={businessId} domainClient={domainClient} onDomainChanged={load} />
             )}
           </TabPanel>
         </>

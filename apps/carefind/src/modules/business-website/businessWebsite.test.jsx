@@ -1,6 +1,6 @@
 // The public business website served by CareFind: which host serves which site, the public RPCs it calls, the site shell
 // (loading, not found, error, per-site cart), the home page (catalogue, add to cart, enquiries) and the website cart page.
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 
 vi.mock('../../components/layout/AppShell.jsx', () => ({ default: ({ children }) => <div data-testid="app-shell">{children}</div> }))
@@ -305,6 +305,29 @@ describe('Business website pages (public)', () => {
   it('redirects a renamed page’s old address, and shows the site’s own not-found page for an unknown one', async () => {
     mountSite(pagedRepo(), '/site/mercy/about-us')
     expect(await screen.findByRole('heading', { level: 1, name: 'About us' })).toBeTruthy()
+  })
+
+  it('a page names its canonical address (CareFind’s /site address, or the verified custom domain) and its preview tags', async () => {
+    mountSite(pagedRepo(), '/site/mercy/about?utm=x')
+    expect(await screen.findByRole('heading', { level: 1, name: 'About us' })).toBeTruthy()
+    await waitFor(() => expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://carefind.app/site/mercy/about'))
+    expect(document.querySelector('meta[property="og:url"]').getAttribute('content')).toBe('https://carefind.app/site/mercy/about')
+    expect(document.querySelector('meta[property="og:title"]').getAttribute('content')).toBe('Our story | Mercy Pharmacy')
+    cleanup()
+    mountSite(pagedRepo({ getSite: vi.fn(async () => ({ ...pagedSite(), custom_domain: 'www.mercy.ng' })) }), '/site/mercy/about')
+    await waitFor(() => expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://www.mercy.ng/about'))
+  })
+
+  it('a product page carries product tags; an unknown page has no canonical', async () => {
+    const item = PAGED_ITEMS[0]
+    mountSite(pagedRepo(), `/site/mercy/products/x--${item.listing_id}`)
+    await waitFor(() => expect(document.querySelector('meta[property="og:type"]')?.getAttribute('content')).toBe('product'))
+    expect(document.querySelector('link[rel="canonical"]').getAttribute('href')).toMatch(new RegExp(`/site/mercy/products/.+--${item.listing_id}$`))
+    expect(document.querySelector('meta[property="product:price:currency"]').getAttribute('content')).toBe('NGN')
+    cleanup()
+    mountSite(pagedRepo(), '/site/mercy/nothing-here')
+    await waitFor(() => expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex'))
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull()
   })
 
   it('an unknown page is not found, marked noindex', async () => {
