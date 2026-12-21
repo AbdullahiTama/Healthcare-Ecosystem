@@ -4,9 +4,13 @@ import { ChevronRight, MapPin, Search as SearchIcon, TriangleAlert } from 'lucid
 import { theme } from '../../../../styles/theme'
 import { useBreakpoint } from '../../../../hooks/useBreakpoint'
 import { resolveIcon } from '../components/icons.js'
-import { HOME, HOME_TASKS } from '../data/landingContent.js'
+import { HOME_TASKS } from '../data/landingContent.js'
 import { searchIntentUrl } from '../../../healthcare-discovery/searchIntent.js'
 import { NG_STATES } from '../../../../lib/ngStates.js'
+import { useT, useText } from '../../../../i18n/LanguageContext.jsx'
+
+// A task's description is interface text, except where it is safety text (the emergency tile): see i18n/messages/en.js.
+const bodyKey = (task) => (task.id === 'emergency' ? `safety.task.${task.id}.body` : `ui.task.${task.id}.body`)
 
 // The patient-first home: "How can we help you today?"
 //
@@ -33,6 +37,7 @@ const fieldStyle = {
 const labelStyle = { display: 'block', fontSize: 13, fontWeight: 800, color: theme.textDark, marginBottom: 6 }
 
 function TaskTile({ task }) {
+  const t = useT()
   const Icon = resolveIcon(task.icon)
   return (
     <li style={{ listStyle: 'none', minWidth: 0 }}>
@@ -50,10 +55,10 @@ function TaskTile({ task }) {
         </span>
         <span style={{ minWidth: 0, flex: 1 }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 15, fontWeight: 800, lineHeight: 1.3 }}>
-            {task.title}
+            {t(`ui.task.${task.id}.title`)}
             <ChevronRight size={16} aria-hidden="true" style={{ color: theme.textLight, flexShrink: 0 }} />
           </span>
-          <span style={{ display: 'block', marginTop: 3, fontSize: 13, lineHeight: 1.45, color: theme.textMid }}>{task.body}</span>
+          <span style={{ display: 'block', marginTop: 3, fontSize: 13, lineHeight: 1.45, color: theme.textMid }}>{t(bodyKey(task))}</span>
         </span>
       </Link>
     </li>
@@ -62,6 +67,8 @@ function TaskTile({ task }) {
 
 export default function HomeTasks() {
   const navigate = useNavigate()
+  const t = useT()
+  const text = useText()
   const { isMobile, isMobileOrTablet } = useBreakpoint()
   const [q, setQ] = useState('')
   const [place, setPlace] = useState('')
@@ -86,9 +93,9 @@ export default function HomeTasks() {
             fontSize: 'clamp(1.9rem, 4.2vw, 3rem)', color: theme.textDark, margin: 0, textWrap: 'balance',
           }}
         >
-          {HOME.title}
+          {t('ui.home.title')}
         </h1>
-        <p style={{ margin: '12px 0 0', maxWidth: 620, fontSize: 16, lineHeight: 1.6, color: theme.textMid }}>{HOME.body}</p>
+        <p style={{ margin: '12px 0 0', maxWidth: 620, fontSize: 16, lineHeight: 1.6, color: theme.textMid }}>{t('ui.home.body')}</p>
 
         <form
           role="search"
@@ -102,17 +109,17 @@ export default function HomeTasks() {
           }}
         >
           <div style={{ minWidth: 0 }}>
-            <label htmlFor="home-q" style={labelStyle}>{HOME.searchLabel}</label>
+            <label htmlFor="home-q" style={labelStyle}>{t('ui.home.searchLabel')}</label>
             <div style={{ position: 'relative' }}>
               <SearchIcon size={18} aria-hidden="true" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: theme.textMid, pointerEvents: 'none' }} />
-              <input id="home-q" type="search" enterKeyHint="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder={HOME.searchPlaceholder} style={fieldStyle} />
+              <input id="home-q" type="search" enterKeyHint="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder={text('ui.home.searchPlaceholder')} style={fieldStyle} />
             </div>
           </div>
           <div style={{ minWidth: 0 }}>
-            <label htmlFor="home-place" style={labelStyle}>{HOME.placeLabel}</label>
+            <label htmlFor="home-place" style={labelStyle}>{t('ui.home.placeLabel')}</label>
             <div style={{ position: 'relative' }}>
               <MapPin size={17} aria-hidden="true" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: theme.textMid, pointerEvents: 'none' }} />
-              <input id="home-place" list="home-places" autoComplete="address-level1" value={place} onChange={(e) => setPlace(e.target.value)} placeholder={HOME.placePlaceholder} style={fieldStyle} />
+              <input id="home-place" list="home-places" autoComplete="address-level1" value={place} onChange={(e) => setPlace(e.target.value)} placeholder={text('ui.home.placePlaceholder')} style={fieldStyle} />
               <datalist id="home-places">{NG_STATES.map((s) => <option key={s} value={s} />)}</datalist>
             </div>
           </div>
@@ -125,11 +132,11 @@ export default function HomeTasks() {
             }}
           >
             <SearchIcon size={18} aria-hidden="true" />
-            {HOME.submit}
+            {t('ui.home.submit')}
           </button>
         </form>
 
-        <h2 style={{ margin: '32px 0 12px', fontSize: 17, fontWeight: 800, color: theme.textDark }}>{HOME.tasksTitle}</h2>
+        <h2 style={{ margin: '32px 0 12px', fontSize: 17, fontWeight: 800, color: theme.textDark }}>{t('ui.home.tasksTitle')}</h2>
         <ul
           aria-label="Healthcare tasks"
           style={{
@@ -142,7 +149,7 @@ export default function HomeTasks() {
 
         <p role="note" style={{ margin: '20px 0 0', display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, lineHeight: 1.5, color: theme.textDark, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: '12px 14px' }}>
           <TriangleAlert size={18} aria-hidden="true" style={{ color: '#92400e', flexShrink: 0, marginTop: 1 }} />
-          <span>{HOME.emergency} <Link to="/emergency" style={{ color: '#92400e', fontWeight: 800 }}>Emergency help</Link></span>
+          <span>{t('safety.home.emergencyNote')} <Link to="/emergency" style={{ color: '#92400e', fontWeight: 800 }}>{t('ui.task.emergency.title')}</Link></span>
         </p>
       </div>
     </section>

@@ -1,3 +1,69 @@
-// pcm: no reviewed translations yet, so every message shows in English (see ../index.js).
-// Add entries as { 'key': { text: '...', reviewedBy: 'Full name, role', reviewedOn: 'YYYY-MM-DD' } }.
-export default {}
+// Nigerian Pidgin (see ../index.js).
+//
+// Interface text (`ui.*`): plain strings, shown now. Machine-assisted and NOT yet reviewed (owner decision
+// 2026-12-21); listed for review in docs/carefind/TRANSLATION_REVIEW.md. Buttons named in quotes (“Compare”) are
+// still English on their screens.
+//
+// Emergency, safety and clinical text: only as { text, reviewedBy: 'Full name, role', reviewedOn: 'YYYY-MM-DD' }.
+// Unreviewed drafts of it are in ../drafts and are never shown.
+export default {
+  'ui.home.title': "How we fit help you today?",
+  'ui.home.body': "Find medicine, pharmacy, hospital or clinic, laboratory or health worker. You no need account to search.",
+  'ui.home.searchLabel': "Wetin you need?",
+  'ui.home.searchPlaceholder': "Medicine, pharmacy, clinic or doctor",
+  'ui.home.placeLabel': "Where?",
+  'ui.home.placePlaceholder': "State, city or area (if you want)",
+  'ui.home.submit': "Search",
+  'ui.home.tasksTitle': "Or start from here",
+  'ui.task.service.title': "Find health service",
+  'ui.task.service.body': "Antenatal, scan, test and more, with price and checks where dem show am.",
+  'ui.task.compare.title': "Compare providers",
+  'ui.task.compare.body': "Find service, tick “Compare” for up to three, and see dem side by side.",
+  'ui.task.referrals.title': "Your referrals",
+  'ui.task.referrals.body': "Keep track of referral: who send you, where you choose, wetin happen.",
+  'ui.task.emergency.title': "Emergency help",
+  'ui.task.medicine.title': "Find medicine",
+  'ui.task.medicine.body': "See who dey sell am, the price where dem show am, and how to reach dem.",
+  'ui.task.pharmacy.title': "Find pharmacy",
+  'ui.task.pharmacy.body': "Pharmacy wey dey for CareFind, by place.",
+  'ui.task.hospital.title': "Hospital and clinic",
+  'ui.task.hospital.body': "Services, opening time and direction.",
+  'ui.task.professional.title': "Find health worker",
+  'ui.task.professional.body': "Doctor, pharmacist, nurse and others wey get CareFind badge.",
+  'ui.task.laboratory.title': "Laboratory test",
+  'ui.task.laboratory.body': "Laboratory wey dey for CareFind.",
+  'ui.task.book.title': "Book appointment",
+  'ui.task.book.body': "Providers wey dey take booking online.",
+  'ui.task.learn.title': "Health information",
+  'ui.task.learn.body': "News and articles, with the name of who write am.",
+  'ui.task.community.title': "Ask the community",
+  'ui.task.community.body': "Question and answer from CareFind members.",
+  'ui.nav.home': "Home",
+  'ui.nav.discover': "Discover",
+  'ui.nav.appointments': "Appointments",
+  'ui.nav.community': "Community",
+  'ui.nav.account': "Account",
+  'ui.nav.navigate': "Menu",
+  'ui.nav.care': "Care",
+  'ui.nav.personal': "My own",
+  'ui.nav.healthNews': "Health news",
+  'ui.nav.wallet': "Wallet",
+  'ui.nav.saved': "Wetin you save",
+  'ui.nav.notifications': "Notifications",
+  'ui.nav.findService': "Find health service",
+  'ui.nav.findServiceShort': "Find service",
+  'ui.nav.savedPlaces': "Places wey you save",
+  'ui.nav.referrals': "Referrals",
+  'ui.nav.yourCare': "Your care",
+  'ui.nav.create': "Create",
+  'ui.nav.createPost': "Create post",
+  'ui.nav.logIn': "Log in",
+  'ui.nav.myProfile': "My profile",
+  'ui.language.label': "Language",
+  'ui.language.notTranslated': "dem never translate am yet",
+  'ui.language.partly': "dem don translate small",
+  'ui.language.noneShort': "Dem never translate CareFind to {name} yet, so CareFind dey for English.",
+  'ui.language.partShort': "Na only small part of CareFind dey for {name} now. Health and emergency text go still dey for English until person wey we name check am.",
+  'ui.language.noneLong': "{name} translation never ready, so this page dey for English. Na only people dey translate health and emergency text, and person wey we name go check am before e show.",
+  'ui.language.partLong': "Na only small part of CareFind dey for {name} now. Health and emergency text go still dey for English until person wey we name check am.",
+}

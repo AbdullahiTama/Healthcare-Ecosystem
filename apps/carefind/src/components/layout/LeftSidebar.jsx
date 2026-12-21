@@ -5,27 +5,29 @@ import { Avatar } from '../ui'
 import { CREATE_PATH, logCreateTap } from '../../modules/social-feed/createSelector.js'
 import { PRIMARY_DESTINATIONS, careActive } from '../navigation/primaryDestinations.js'
 import LanguagePicker from '../../i18n/LanguagePicker.jsx'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
 // The same five destinations as the phone's bottom bar (programme doc §7), with the same rule for which is current.
 // Account is the profile link at the foot of the sidebar; Health news sits under Community.
-const NAV_PRIMARY = PRIMARY_DESTINATIONS.filter((d) => d.key !== 'account')
+const NAV_PRIMARY = PRIMARY_DESTINATIONS.filter((d) => d.key !== 'account').map((d) => ({ ...d, labelKey: `ui.nav.${d.key}` }))
 // The care pages: finding a service (and comparing providers from its results), saved places and referrals.
 const NAV_CARE = [
-  { to: '/care', label: 'Find a health service', Icon: HeartPulse },
-  { to: '/care/saved', label: 'Saved places', Icon: MapPin },
-  { to: '/care/referrals', label: 'Referrals', Icon: ClipboardList },
+  { to: '/care', labelKey: 'ui.nav.findService', Icon: HeartPulse },
+  { to: '/care/saved', labelKey: 'ui.nav.savedPlaces', Icon: MapPin },
+  { to: '/care/referrals', labelKey: 'ui.nav.referrals', Icon: ClipboardList },
 ]
 const NAV_COMMUNITY = [
-  { to: '/news', label: 'Health news', Icon: Newspaper },
+  { to: '/news', labelKey: 'ui.nav.healthNews', Icon: Newspaper },
 ]
 
 const NAV_PERSONAL = [
-  { to: '/wallet', label: 'Wallet', Icon: Wallet },
-  { to: '/saved', label: 'Saved', Icon: Bookmark },
-  { to: '/notifications', label: 'Notifications', Icon: Bell },
+  { to: '/wallet', labelKey: 'ui.nav.wallet', Icon: Wallet },
+  { to: '/saved', labelKey: 'ui.nav.saved', Icon: Bookmark },
+  { to: '/notifications', labelKey: 'ui.nav.notifications', Icon: Bell },
 ]
 
 function NavRow({ item, active, collapsed, badge }) {
+  const t = useT()
   const cls = [
     'cf-nav-row',
     active ? 'cf-nav-row--active' : '',
@@ -51,7 +53,7 @@ function NavRow({ item, active, collapsed, badge }) {
       }}
     >
       <item.Icon size={21} strokeWidth={active ? 2.4 : 2} color={active ? theme.tealDeep : theme.gray500} style={{ flexShrink: 0 }} aria-hidden="true" />
-      {!collapsed && <span>{item.label}</span>}
+      {!collapsed && t(item.labelKey)}
       {badge > 0 && (
         <span className="cf-notif-badge" style={{
           position: collapsed ? 'absolute' : 'static', top: collapsed ? 4 : undefined, right: collapsed ? 4 : undefined,
@@ -61,7 +63,7 @@ function NavRow({ item, active, collapsed, badge }) {
           display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box',
         }}>{badge > 99 ? '99+' : badge}</span>
       )}
-      {collapsed && <span className="cf-collapsed-tooltip">{item.label}</span>}
+      {collapsed && <span className="cf-collapsed-tooltip">{t(item.labelKey)}</span>}
     </Link>
   )
 }
@@ -73,6 +75,8 @@ function NavSectionLabel({ children }) {
 export default function LeftSidebar({ user, myUsername, myAvatar, unreadNotifs, onCompose, collapsed = false }) {
   const location = useLocation()
   const navigate = useNavigate()
+  const t = useT()
+  const text = useText()
 
   function handleCompose() {
     if (onCompose) {
@@ -112,13 +116,13 @@ export default function LeftSidebar({ user, myUsername, myAvatar, unreadNotifs, 
             minHeight: 44, marginBottom: 12, padding: collapsed ? 0 : '11px 20px',
             border: 'none', color: '#fff', fontWeight: 800, fontSize: 14, cursor: 'pointer',
           }}
-          aria-label="Create post"
+          aria-label={text('ui.nav.createPost')}
         >
-          <Plus size={19} strokeWidth={2.6} aria-hidden="true" />{!collapsed && <span>Create</span>}
+          <Plus size={19} strokeWidth={2.6} aria-hidden="true" />{!collapsed && t('ui.nav.create')}
         </button>
       )}
 
-      {!collapsed && <NavSectionLabel>Navigate</NavSectionLabel>}
+      {!collapsed && <NavSectionLabel>{t('ui.nav.navigate')}</NavSectionLabel>}
       {NAV_PRIMARY.map((item) => (
         <NavRow
           key={item.to}
@@ -133,13 +137,13 @@ export default function LeftSidebar({ user, myUsername, myAvatar, unreadNotifs, 
       ))}
 
       {!collapsed && <div style={{ height: 8 }} />}
-      {!collapsed && <NavSectionLabel>Care</NavSectionLabel>}
+      {!collapsed && <NavSectionLabel>{t('ui.nav.care')}</NavSectionLabel>}
       {NAV_CARE.map((item) => (
         <NavRow key={item.to} item={item} collapsed={collapsed} active={careActive(item.to, location.pathname)} badge={0} />
       ))}
 
       {!collapsed && <div style={{ height: 8 }} />}
-      {!collapsed && <NavSectionLabel>Personal</NavSectionLabel>}
+      {!collapsed && <NavSectionLabel>{t('ui.nav.personal')}</NavSectionLabel>}
       {NAV_PERSONAL.map((item) => (
         <NavRow
           key={item.to}
@@ -167,7 +171,7 @@ export default function LeftSidebar({ user, myUsername, myAvatar, unreadNotifs, 
           {!collapsed && (
             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
               <span style={{ fontSize: 13, fontWeight: 700, color: theme.navy, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {user ? (myUsername || 'My profile') : 'Log in'}
+                {user ? (myUsername || t('ui.nav.myProfile')) : t('ui.nav.logIn')}
               </span>
               {user && (
                 <span style={{ fontSize: 11, fontWeight: 500, color: theme.gray500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -176,7 +180,7 @@ export default function LeftSidebar({ user, myUsername, myAvatar, unreadNotifs, 
               )}
             </div>
           )}
-          {collapsed && <span className="cf-collapsed-tooltip">{user ? (myUsername || 'My profile') : 'Log in'}</span>}
+          {collapsed && <span className="cf-collapsed-tooltip">{user ? (myUsername || t('ui.nav.myProfile')) : t('ui.nav.logIn')}</span>}
         </Link>
       </div>
     </nav>

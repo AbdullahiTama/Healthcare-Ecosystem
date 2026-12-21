@@ -1,6 +1,7 @@
 # Draft translations (not shown in the app)
 
-These files hold **unreviewed, machine-assisted drafts** of the English messages in `../messages/en.js`. Nothing in
+These files hold **unreviewed, machine-assisted drafts** of the safety and health messages in `../messages/en.js`
+(every key that does not start with `ui.`; interface text is in `../messages/<code>.js` and is shown). Nothing in
 the app imports this folder (`../i18n.test.js` checks), so a draft is never shown to anyone.
 
 Emergency and clinical text is never shown machine-translated. To publish a message in a language:

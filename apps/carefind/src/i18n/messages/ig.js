@@ -1,3 +1,69 @@
-// ig: no reviewed translations yet, so every message shows in English (see ../index.js).
-// Add entries as { 'key': { text: '...', reviewedBy: 'Full name, role', reviewedOn: 'YYYY-MM-DD' } }.
-export default {}
+// Igbo (see ../index.js).
+//
+// Interface text (`ui.*`): plain strings, shown now. Machine-assisted and NOT yet reviewed (owner decision
+// 2026-12-21); listed for review in docs/carefind/TRANSLATION_REVIEW.md. Buttons named in quotes (“Compare”) are
+// still English on their screens.
+//
+// Emergency, safety and clinical text: only as { text, reviewedBy: 'Full name, role', reviewedOn: 'YYYY-MM-DD' }.
+// Unreviewed drafts of it are in ../drafts and are never shown.
+export default {
+  'ui.home.title': "Kedu ka anyị ga-esi nyere gị aka taa?",
+  'ui.home.body': "Chọọ ọgwụ, ụlọ ahịa ọgwụ, ụlọ ọgwụ ma ọ bụ klinik, ụlọ nyocha ma ọ bụ onye ọrụ ahụike. Ịchọghị akaụntụ iji chọọ.",
+  'ui.home.searchLabel': "Gịnị ka ị chọrọ?",
+  'ui.home.searchPlaceholder': "Ọgwụ, ụlọ ahịa ọgwụ, klinik ma ọ bụ dọkịta",
+  'ui.home.placeLabel': "Ebee?",
+  'ui.home.placePlaceholder': "Steeti, obodo ma ọ bụ mpaghara (ọ bụghị iwu)",
+  'ui.home.submit': "Chọọ",
+  'ui.home.tasksTitle': "Ma ọ bụ malite ebe a",
+  'ui.task.service.title': "Chọta ọrụ ahụike",
+  'ui.task.service.body': "Nlekọta ime, nyocha onyonyo (scan), ule na ndị ọzọ, ya na ọnụahịa na nyocha ebe e gosiri ha.",
+  'ui.task.compare.title': "Tụnyere ndị na-enye ọrụ",
+  'ui.task.compare.body': "Chọta ọrụ, pịa “Compare” na ihe ruru atọ, ma hụ ha n'akụkụ ibe ha.",
+  'ui.task.referrals.title': "Ntụaka gị",
+  'ui.task.referrals.body': "Soro ntụaka: onye zitere gị, ebe ị họọrọ, ihe mere.",
+  'ui.task.emergency.title': "Enyemaka mberede",
+  'ui.task.medicine.title': "Chọta ọgwụ",
+  'ui.task.medicine.body': "Hụ onye na-ere ya, ọnụahịa ebe e gosiri ya, na otu esi eru ha.",
+  'ui.task.pharmacy.title': "Chọta ụlọ ahịa ọgwụ",
+  'ui.task.pharmacy.body': "Ụlọ ahịa ọgwụ dị na CareFind, dịka ebe ha dị.",
+  'ui.task.hospital.title': "Ụlọ ọgwụ na klinik",
+  'ui.task.hospital.body': "Ọrụ, oge mmeghe na ụzọ.",
+  'ui.task.professional.title': "Chọta onye ọkachamara ahụike",
+  'ui.task.professional.body': "Dọkịta, ndị na-ere ọgwụ, nọọsụ na ndị ọzọ nwere baajị CareFind.",
+  'ui.task.laboratory.title': "Ule ụlọ nyocha",
+  'ui.task.laboratory.body': "Ụlọ nyocha dị na CareFind.",
+  'ui.task.book.title': "Debe oge nzukọ",
+  'ui.task.book.body': "Ndị na-enye ọrụ na-anabata ndebanye oge n'ịntanetị.",
+  'ui.task.learn.title': "Ozi ahụike",
+  'ui.task.learn.body': "Akụkọ na edemede, ya na aha onye dere ya.",
+  'ui.task.community.title': "Jụọ obodo",
+  'ui.task.community.body': "Ajụjụ na azịza sitere n'aka ndị otu CareFind.",
+  'ui.nav.home': "Ụlọ",
+  'ui.nav.discover': "Chọpụta",
+  'ui.nav.appointments': "Oge nzukọ",
+  'ui.nav.community': "Obodo",
+  'ui.nav.account': "Akaụntụ",
+  'ui.nav.navigate': "Gaa gburugburu",
+  'ui.nav.care': "Nlekọta",
+  'ui.nav.personal': "Nke m",
+  'ui.nav.healthNews': "Akụkọ ahụike",
+  'ui.nav.wallet': "Akpa ego",
+  'ui.nav.saved': "Ndị echekwara",
+  'ui.nav.notifications': "Ọkwa",
+  'ui.nav.findService': "Chọta ọrụ ahụike",
+  'ui.nav.findServiceShort': "Chọta ọrụ",
+  'ui.nav.savedPlaces': "Ebe echekwara",
+  'ui.nav.referrals': "Ntụaka",
+  'ui.nav.yourCare': "Nlekọta gị",
+  'ui.nav.create': "Mepụta",
+  'ui.nav.createPost': "Mepụta ozi",
+  'ui.nav.logIn': "Banye",
+  'ui.nav.myProfile': "Profaịlụ m",
+  'ui.language.label': "Asụsụ",
+  'ui.language.notTranslated': "a sụgharịbeghị ya",
+  'ui.language.partly': "a sụgharịrị ya ntakịrị",
+  'ui.language.noneShort': "A sụgharịbeghị CareFind gaa na {name}, ya mere CareFind dị n'asụsụ Bekee.",
+  'ui.language.partShort': "Ọ bụ naanị akụkụ CareFind dị na {name} ugbu a. Ozi ahụike na nke mberede ga-anọ n'asụsụ Bekee ruo mgbe onye nyocha a kpọrọ aha lere ya anya.",
+  'ui.language.noneLong': "Ntụgharị {name} adịbeghị njikere, ya mere ibe a dị n'asụsụ Bekee. Ọ bụ naanị mmadụ na-asụgharị ozi ahụike na nke mberede, onye nyocha a kpọrọ aha na-elekwa ya anya tupu o pụta.",
+  'ui.language.partLong': "Ọ bụ naanị akụkụ CareFind dị na {name} ugbu a. Ozi ahụike na nke mberede ga-anọ n'asụsụ Bekee ruo mgbe onye nyocha a kpọrọ aha lere ya anya.",
+}

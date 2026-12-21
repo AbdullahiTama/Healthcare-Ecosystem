@@ -47,6 +47,12 @@ export const useLanguage = () => useContext(LanguageContext)
 /**
  * t(key, vars) -> the message as a <span lang="…"> in the language it is actually in. Without a provider: English.
  */
+/** text(key, vars) -> the message as a plain string, for attributes (placeholder, aria-label, title). */
+export function useText() {
+  const { locale } = useLanguage()
+  return useCallback((key, vars) => message(key, locale, vars).text, [locale])
+}
+
 export function useT() {
   const { locale } = useLanguage()
   return useCallback((key, vars) => {

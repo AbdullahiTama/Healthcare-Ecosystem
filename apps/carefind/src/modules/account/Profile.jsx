@@ -20,6 +20,7 @@ import { stripMarkers, previewText } from '../social-feed/richText.jsx'
 import { renderMarkdown } from '../social-feed/markdown.jsx'
 import ProductUpload from './ProductUpload.jsx'
 import LanguagePicker from '../../i18n/LanguagePicker.jsx'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 import FollowersSheet from '../social-feed/FollowersSheet.jsx'
 import { resizeImage } from '../../utils/imageResize.js'
 import { MAX_PRICE_COINS, coinsToNaira } from '../subscriptions-monetization/subscriptions.js'
@@ -43,6 +44,8 @@ function Profile() {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
   const { isMobile } = useBreakpoint()
+  const t = useT()
+  const text = useText()
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
   const qc = useQueryClient()
 
@@ -730,17 +733,17 @@ function Profile() {
         </div>
 
         {/* Your care: the patient's own care pages, always in reach on the phone (the sidebar has them on desktop). */}
-        <nav aria-label="Your care" style={{ marginBottom: 14 }}>
+        <nav aria-label={text('ui.nav.yourCare')} style={{ marginBottom: 14 }}>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
             {[
-              { to: '/care', label: 'Find a service', Icon: HeartPulse },
-              { to: '/care/saved', label: 'Saved places', Icon: MapPin },
-              { to: '/care/referrals', label: 'Referrals', Icon: ClipboardList },
-            ].map(({ to, label, Icon }) => (
+              { to: '/care', labelKey: 'ui.nav.findServiceShort', Icon: HeartPulse },
+              { to: '/care/saved', labelKey: 'ui.nav.savedPlaces', Icon: MapPin },
+              { to: '/care/referrals', labelKey: 'ui.nav.referrals', Icon: ClipboardList },
+            ].map(({ to, labelKey, Icon }) => (
               <li key={to} style={{ minWidth: 0 }}>
                 <Link to={to} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 64, padding: '10px 6px', borderRadius: 12, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.navy, textDecoration: 'none', fontSize: 12.5, fontWeight: 800, textAlign: 'center', boxSizing: 'border-box' }}>
                   <Icon size={18} color={theme.tealDeep} aria-hidden="true" />
-                  {label}
+                  {t(labelKey)}
                 </Link>
               </li>
             ))}

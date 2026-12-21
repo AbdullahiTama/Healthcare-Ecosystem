@@ -1,3 +1,69 @@
-// ha: no reviewed translations yet, so every message shows in English (see ../index.js).
-// Add entries as { 'key': { text: '...', reviewedBy: 'Full name, role', reviewedOn: 'YYYY-MM-DD' } }.
-export default {}
+// Hausa (see ../index.js).
+//
+// Interface text (`ui.*`): plain strings, shown now. Machine-assisted and NOT yet reviewed (owner decision
+// 2026-12-21); listed for review in docs/carefind/TRANSLATION_REVIEW.md. Buttons named in quotes (“Compare”) are
+// still English on their screens.
+//
+// Emergency, safety and clinical text: only as { text, reviewedBy: 'Full name, role', reviewedOn: 'YYYY-MM-DD' }.
+// Unreviewed drafts of it are in ../drafts and are never shown.
+export default {
+  'ui.home.title': "Yaya za mu taimake ka yau?",
+  'ui.home.body': "Nemi magani, kantin magani, asibiti ko asibitin shan magani, dakin gwaje-gwaje ko ma'aikacin lafiya. Ba ka buƙatar asusu don yin bincike.",
+  'ui.home.searchLabel': "Me kake buƙata?",
+  'ui.home.searchPlaceholder': "Magani, kantin magani, asibitin shan magani ko likita",
+  'ui.home.placeLabel': "A ina?",
+  'ui.home.placePlaceholder': "Jiha, birni ko yanki (ba dole ba)",
+  'ui.home.submit': "Bincika",
+  'ui.home.tasksTitle': "Ko ka fara daga nan",
+  'ui.task.service.title': "Nemi sabis na lafiya",
+  'ui.task.service.body': "Kulawar mata masu ciki, hoton cikin jiki (scan), gwaje-gwaje da sauransu, tare da farashi da bincike inda aka nuna.",
+  'ui.task.compare.title': "Kwatanta masu bayar da sabis",
+  'ui.task.compare.body': "Nemi sabis, ka zaɓi “Compare” a kan har guda uku, ka gan su gefe da gefe.",
+  'ui.task.referrals.title': "Takardun turawarka",
+  'ui.task.referrals.body': "Ka bibiyi takardar turawa: wa ya tura ka, inda ka zaɓa, abin da ya faru.",
+  'ui.task.emergency.title': "Taimakon gaggawa",
+  'ui.task.medicine.title': "Nemi magani",
+  'ui.task.medicine.body': "Duba wanda ke sayar da shi, farashin inda aka nuna, da yadda za a same su.",
+  'ui.task.pharmacy.title': "Nemi kantin magani",
+  'ui.task.pharmacy.body': "Kantunan magani da ke kan CareFind, bisa wuri.",
+  'ui.task.hospital.title': "Asibitoci da asibitocin shan magani",
+  'ui.task.hospital.body': "Ayyuka, lokutan buɗewa da kwatance.",
+  'ui.task.professional.title': "Nemi ma'aikacin lafiya",
+  'ui.task.professional.body': "Likitoci, masu harhaɗa magunguna, ma'aikatan jinya da sauransu masu alamar CareFind.",
+  'ui.task.laboratory.title': "Gwaje-gwajen dakin gwaji",
+  'ui.task.laboratory.body': "Dakunan gwaje-gwaje da ke kan CareFind.",
+  'ui.task.book.title': "Yi alƙawari",
+  'ui.task.book.body': "Masu bayar da sabis da ke karɓar alƙawari ta intanet.",
+  'ui.task.learn.title': "Bayanan lafiya",
+  'ui.task.learn.body': "Labarai da maƙaloli, tare da sunan marubuci.",
+  'ui.task.community.title': "Tambayi al'umma",
+  'ui.task.community.body': "Tambayoyi da amsoshi daga mambobin CareFind.",
+  'ui.nav.home': "Gida",
+  'ui.nav.discover': "Gano",
+  'ui.nav.appointments': "Alƙawura",
+  'ui.nav.community': "Al'umma",
+  'ui.nav.account': "Asusu",
+  'ui.nav.navigate': "Kewayawa",
+  'ui.nav.care': "Kulawa",
+  'ui.nav.personal': "Na kaina",
+  'ui.nav.healthNews': "Labaran lafiya",
+  'ui.nav.wallet': "Walat",
+  'ui.nav.saved': "Abubuwan da aka adana",
+  'ui.nav.notifications': "Sanarwa",
+  'ui.nav.findService': "Nemi sabis na lafiya",
+  'ui.nav.findServiceShort': "Nemi sabis",
+  'ui.nav.savedPlaces': "Wuraren da aka adana",
+  'ui.nav.referrals': "Takardun turawa",
+  'ui.nav.yourCare': "Kulawarka",
+  'ui.nav.create': "Ƙirƙira",
+  'ui.nav.createPost': "Ƙirƙiri rubutu",
+  'ui.nav.logIn': "Shiga",
+  'ui.nav.myProfile': "Bayanan martabata",
+  'ui.language.label': "Harshe",
+  'ui.language.notTranslated': "ba a fassara ba tukuna",
+  'ui.language.partly': "an fassara wani sashi",
+  'ui.language.noneShort': "Ba a fassara {name} ba tukuna, don haka CareFind na cikin Turanci.",
+  'ui.language.partShort': "Wani sashi ne kawai na CareFind ke cikin {name} a yanzu. Bayanan lafiya da na gaggawa za su kasance cikin Turanci har sai wani mai bita da aka ambaci sunansa ya duba su.",
+  'ui.language.noneLong': "Fassarar {name} ba ta shirya ba tukuna, don haka wannan shafin na cikin Turanci. Mutane ne kaɗai ke fassara bayanan lafiya da na gaggawa, kuma wani mai bita da aka ambaci sunansa yana duba su kafin su bayyana.",
+  'ui.language.partLong': "Wani sashi ne kawai na CareFind ke cikin {name} a yanzu. Bayanan lafiya da na gaggawa za su kasance cikin Turanci har sai wani mai bita da aka ambaci sunansa ya duba su.",
+}

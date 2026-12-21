@@ -8,4 +8,6 @@ export default {
   'emergency.departments': 'Ngalaba mberede dị gị nso',
   'emergency.obstetric': "Nlekọta mberede n'oge afọ ime na ịmụ nwa",
   'emergency.listingNote': "Ndepụta ndị a na-egosi ụlọ ọgwụ ndị depụtara ọrụ a, na ma onye na-enye ọrụ ahụ akwadoola ya na mgbe o kwadoro ya. Ịnọ na ndepụta apụtaghị na ụlọ ọgwụ ahụ nwere ike ịnabata onye ọrịa ugbu a: kpọọ ha tupu ị gaa ma ọ bụrụ na ị nwere ike, ma ọ bụrụ na ị nweghị ike, gaa n'ụlọ ọgwụ kacha gị nso.",
+  'safety.home.emergencyNote': "N'oge mberede, gaa n'ụlọ ọgwụ kacha gị nso ma ọ bụ kpọọ 112. CareFind abụghị ọrụ mberede.",
+  'safety.task.emergency.body': "Kpọọ 112, wee chọta ngalaba mberede ma ọ bụ nlekọta mberede maka afọ ime na ịmụ nwa.",
 }

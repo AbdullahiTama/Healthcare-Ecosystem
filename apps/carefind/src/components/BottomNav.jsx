@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { theme } from '../styles/theme'
 import { useCart } from '../modules/shop/CartProvider'
 import { PRIMARY_DESTINATIONS, destinationFor } from './navigation/primaryDestinations.js'
+import { useT } from '../i18n/LanguageContext.jsx'
 
 // One icon size / stroke for all five items, so no destination looks heavier
 // than its neighbours. Active items go a step bolder, same as each other.
@@ -46,6 +47,7 @@ function BottomNav({ autoHide = false }) {
   }, [autoHide])
 
   const activeKey = destinationFor(location.pathname)?.key
+  const t = useT()
 
   const itemStyle = (active) => ({
     display: 'flex',
@@ -109,7 +111,7 @@ function BottomNav({ autoHide = false }) {
         pointerEvents: autoHide && !visible ? 'none' : 'auto',
       }}
     >
-      {PRIMARY_DESTINATIONS.map(({ key, to, label, Icon }) => {
+      {PRIMARY_DESTINATIONS.map(({ key, to, Icon }) => {
         const active = key === activeKey
         return (
           <Link key={key} to={to} style={itemStyle(active)} aria-current={active ? 'page' : undefined}>
@@ -140,7 +142,7 @@ function BottomNav({ autoHide = false }) {
                 </span>
               )}
             </span>
-            {label}
+            {t(`ui.nav.${key}`)}
           </Link>
         )
       })}

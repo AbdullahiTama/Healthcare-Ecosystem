@@ -1,3 +1,69 @@
-// yo: no reviewed translations yet, so every message shows in English (see ../index.js).
-// Add entries as { 'key': { text: '...', reviewedBy: 'Full name, role', reviewedOn: 'YYYY-MM-DD' } }.
-export default {}
+// Yoruba (see ../index.js).
+//
+// Interface text (`ui.*`): plain strings, shown now. Machine-assisted and NOT yet reviewed (owner decision
+// 2026-12-21); listed for review in docs/carefind/TRANSLATION_REVIEW.md. Buttons named in quotes (“Compare”) are
+// still English on their screens.
+//
+// Emergency, safety and clinical text: only as { text, reviewedBy: 'Full name, role', reviewedOn: 'YYYY-MM-DD' }.
+// Unreviewed drafts of it are in ../drafts and are never shown.
+export default {
+  'ui.home.title': "Báwo la ṣe lè ràn ọ́ lọ́wọ́ lónìí?",
+  'ui.home.body': "Wá oògùn, ilé ìtajà oògùn, ilé ìwòsàn tàbí kíníìkì, ilé ìdánwò tàbí òṣìṣẹ́ ìlera. O kò nílò àkáǹtì láti wá nǹkan.",
+  'ui.home.searchLabel': "Kí lo nílò?",
+  'ui.home.searchPlaceholder': "Oògùn, ilé ìtajà oògùn, kíníìkì tàbí dókítà",
+  'ui.home.placeLabel': "Níbo?",
+  'ui.home.placePlaceholder': "Ìpínlẹ̀, ìlú tàbí agbègbè (kò pọndandan)",
+  'ui.home.submit': "Wá",
+  'ui.home.tasksTitle': "Tàbí bẹ̀rẹ̀ níbí",
+  'ui.task.service.title': "Wá iṣẹ́ ìlera",
+  'ui.task.service.body': "Ìtọ́jú aboyún, àyẹ̀wò àwòrán (scan), ìdánwò àti bẹ́ẹ̀ bẹ́ẹ̀ lọ, pẹ̀lú iye owó àti àyẹ̀wò níbi tí wọ́n bá wà.",
+  'ui.task.compare.title': "Fi àwọn olùpèsè wéra",
+  'ui.task.compare.body': "Wá iṣẹ́ kan, tẹ “Compare” lórí èyí tó tó mẹ́ta, kí o sì rí wọn lẹ́gbẹ̀ẹ́ ara wọn.",
+  'ui.task.referrals.title': "Àwọn ìtọ́kasí rẹ",
+  'ui.task.referrals.body': "Tọpinpin ìtọ́kasí kan: ẹni tó rán ọ, ibi tí o yàn, ohun tó ṣẹlẹ̀.",
+  'ui.task.emergency.title': "Ìrànlọ́wọ́ pàjáwìrì",
+  'ui.task.medicine.title': "Wá oògùn",
+  'ui.task.medicine.body': "Wo àwọn tó ń tà á, iye owó níbi tí wọ́n bá fi hàn, àti bí o ṣe lè kàn sí wọn.",
+  'ui.task.pharmacy.title': "Wá ilé ìtajà oògùn",
+  'ui.task.pharmacy.body': "Àwọn ilé ìtajà oògùn tó wà lórí CareFind, ní ìbámu pẹ̀lú ibi.",
+  'ui.task.hospital.title': "Ilé ìwòsàn àti kíníìkì",
+  'ui.task.hospital.body': "Iṣẹ́, àkókò ṣíṣí àti ọ̀nà.",
+  'ui.task.professional.title': "Wá òṣìṣẹ́ ìlera",
+  'ui.task.professional.body': "Dókítà, apòògùn, nọ́ọ̀sì àti àwọn mìíràn tí wọ́n ní àmì CareFind.",
+  'ui.task.laboratory.title': "Ìdánwò ilé ìdánwò",
+  'ui.task.laboratory.body': "Àwọn ilé ìdánwò tó wà lórí CareFind.",
+  'ui.task.book.title': "Gba àkókò ìpàdé",
+  'ui.task.book.body': "Àwọn olùpèsè tó ń gba ìforúkọsílẹ̀ àkókò lórí ayélujára.",
+  'ui.task.learn.title': "Ìmọ̀ nípa ìlera",
+  'ui.task.learn.body': "Ìròyìn àti àpilẹ̀kọ, pẹ̀lú orúkọ òǹkọ̀wé.",
+  'ui.task.community.title': "Béèrè lọ́wọ́ àwùjọ",
+  'ui.task.community.body': "Ìbéèrè àti ìdáhùn láti ọ̀dọ̀ àwọn ọmọ ẹgbẹ́ CareFind.",
+  'ui.nav.home': "Ilé",
+  'ui.nav.discover': "Ṣàwárí",
+  'ui.nav.appointments': "Àkókò ìpàdé",
+  'ui.nav.community': "Àwùjọ",
+  'ui.nav.account': "Àkáǹtì",
+  'ui.nav.navigate': "Lílọ kiri",
+  'ui.nav.care': "Ìtọ́jú",
+  'ui.nav.personal': "Tèmi",
+  'ui.nav.healthNews': "Ìròyìn ìlera",
+  'ui.nav.wallet': "Àpò owó",
+  'ui.nav.saved': "Àwọn tí a fi pamọ́",
+  'ui.nav.notifications': "Ìfitónilétí",
+  'ui.nav.findService': "Wá iṣẹ́ ìlera",
+  'ui.nav.findServiceShort': "Wá iṣẹ́",
+  'ui.nav.savedPlaces': "Àwọn ibi tí a fi pamọ́",
+  'ui.nav.referrals': "Àwọn ìtọ́kasí",
+  'ui.nav.yourCare': "Ìtọ́jú rẹ",
+  'ui.nav.create': "Ṣẹ̀dá",
+  'ui.nav.createPost': "Ṣẹ̀dá àròkọ",
+  'ui.nav.logIn': "Wọlé",
+  'ui.nav.myProfile': "Àkọsílẹ̀ mi",
+  'ui.language.label': "Èdè",
+  'ui.language.notTranslated': "kò tíì túmọ̀",
+  'ui.language.partly': "a ti túmọ̀ díẹ̀",
+  'ui.language.noneShort': "A kò tíì túmọ̀ CareFind sí {name}, nítorí náà CareFind wà ní Gẹ̀ẹ́sì.",
+  'ui.language.partShort': "Apá kan péré ti CareFind ló wà ní {name} báyìí. Ọ̀rọ̀ ìlera àti pàjáwìrì yóò wà ní Gẹ̀ẹ́sì títí ẹni tí a dárúkọ yóò fi ṣàyẹ̀wò rẹ̀.",
+  'ui.language.noneLong': "Ìtúmọ̀ {name} kò tíì ṣetán, nítorí náà ojú-ìwé yìí wà ní Gẹ̀ẹ́sì. Ènìyàn nìkan ló ń túmọ̀ ọ̀rọ̀ ìlera àti pàjáwìrì, ẹni tí a dárúkọ sì ń ṣàyẹ̀wò rẹ̀ kí ó tó hàn.",
+  'ui.language.partLong': "Apá kan péré ti CareFind ló wà ní {name} báyìí. Ọ̀rọ̀ ìlera àti pàjáwìrì yóò wà ní Gẹ̀ẹ́sì títí ẹni tí a dárúkọ yóò fi ṣàyẹ̀wò rẹ̀.",
+}

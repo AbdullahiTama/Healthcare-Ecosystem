@@ -479,3 +479,23 @@ translation names its reviewer. So:
 - `docs/carefind/TRANSLATION_REVIEW.md` is the review sheet: English beside each draft, what a reviewer checks, a
   column for corrections and how to publish. `node scripts/translation-review-sheet.mjs` regenerates it.
 - A language appears once a named reviewer's corrected entries are copied into `src/i18n/messages/<code>.js`.
+
+## Interface text in Hausa, Yoruba, Igbo and Pidgin (2026-12-21)
+
+The owner decided that interface text may be shown before review. Health and safety text still may not.
+
+- Two kinds of message (`src/i18n/index.js`): keys starting `ui.` are interface text (menus, buttons, labels, page
+  headings that give no health advice) and may be a plain, unreviewed string; every other key needs `reviewedBy` to
+  be shown. `isInterfaceKey` decides; the test refuses anything else without a reviewer, even as a plain string.
+- Translated now (59 messages × 4 languages, machine-assisted, unreviewed): the home page (heading, search form, the
+  twelve task tiles), the phone's bottom bar, the desktop sidebar (sections, links, Create, Log in), Account's
+  "Your care" links, and the language picker's own words.
+- Kept in English until reviewed: Emergency help, the home page's emergency note, and the emergency tile's
+  description (`safety.*` keys; drafts in `src/i18n/drafts/`).
+- Not translated yet: every other screen (search results, facility pages, booking, feed, news, account settings),
+  the landing header (Sign in, Sign up, menu) and the desktop header's search box. Their text is still inline English.
+- English home-page text is written once in `landingContent.js`; `messages/en.js` reads it from there.
+- A language with interface text is "partly translated"; `<html lang>` stays `en` until every message is shown.
+- `docs/carefind/TRANSLATION_REVIEW.md` lists both kinds for review (`node scripts/translation-review-sheet.mjs`).
+- Checked in a browser (Vite dev server, Chromium): the home page in Hausa and the sidebar in Yoruba render with
+  their diacritics and hooked letters; the emergency text stays English with `lang="en"`.
