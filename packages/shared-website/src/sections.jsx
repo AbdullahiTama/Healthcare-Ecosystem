@@ -19,6 +19,8 @@ export const btnRadius = (px = 999) => `var(--site-btn-radius, ${px}px)`
 export const band = (fallback = '#f9fafb') => `var(--site-band, ${fallback})`
 export const wrap = { maxWidth: 1160, margin: '0 auto', padding: '0 clamp(16px, 4vw, 32px)' }
 export const sectionPad = { padding: 'clamp(40px, 7vw, 72px) 0' }
+// A padded page column: `wrap` and `sectionPad` together (spreading both would drop the side padding).
+export const pageWrap = { ...wrap, padding: 'clamp(40px, 7vw, 72px) clamp(16px, 4vw, 32px)' }
 
 export function useBrand(content) {
   const primary = content.branding.primaryColor
@@ -218,6 +220,12 @@ export function AddToCart({ item, ctx, brand, compact }) {
           background: block ? '#e5e7eb' : brand.primary, color: block ? '#6b7280' : brand.onPrimary, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         <ShoppingCart size={15} aria-hidden /> {added ? 'Added' : 'Add to cart'}
       </button>
+      {!block && ctx.onBuyNow && (
+        <button type='button' onClick={() => ctx.onBuyNow(item, qty)} aria-label={`Buy ${item.name} now`}
+          style={{ minHeight: 40, padding: '0 14px', borderRadius: btnRadius(), border: `2px solid ${brand.primary}`, background: '#fff', color: brand.primary, fontWeight: 700, cursor: 'pointer' }}>
+          Buy now
+        </button>
+      )}
       <span role='status' style={{ fontSize: 12, color: '#6b7280' }}>{added ? `${qty} added to your cart` : block && block !== 'Out of stock.' ? block : ''}</span>
     </div>
   )

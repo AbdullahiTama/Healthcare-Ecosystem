@@ -2,13 +2,12 @@
 // the header, departments and specialties, the care team, insurance/HMOs accepted, facilities, an appointment request
 // form, and the hospital pharmacy as a compact list (only when the facility sells online).
 import { Siren, Stethoscope, Building2 } from 'lucide-react'
-import {
-  AddToCart, Address, Availability, CardList, CartButton, CatalogueControls, CatalogueState, ContactActions, EnquiryForm, Footer, HoursTable,
-  LoadMore, Logo, OpenBadge, ProductImage, ProductName, Promotions, SectionTitle, Tags, Testimonials, font, sectionPad, useBrand, wrap, band, btnRadius, radius,
-} from '../sections.jsx'
+import { AddToCart, Address, Availability, CardList, CartButton, CatalogueControls, CatalogueState, ContactActions, EnquiryForm, Footer, HoursTable, LoadMore, Logo, OpenBadge, ProductImage, ProductName, Promotions, SectionTitle, Tags, Testimonials, font, sectionPad, useBrand, wrap, band, btnRadius, radius, pageWrap } from '../sections.jsx'
 import { activePromotions, formatNaira, telHref } from '../content.js'
 
 export default function HospitalTemplate({ content, business, catalogue, reviews, ctx }) {
+  // Inside the shared site chrome (SiteRenderer) the template supplies only its body: no header, footer or <main>.
+  const Main = ctx.embedded ? 'div' : 'main'
   const brand = useBrand(content)
   const promos = activePromotions(content.promotions)
   const emergency = content.emergency.phone
@@ -19,7 +18,7 @@ export default function HospitalTemplate({ content, business, catalogue, reviews
   const lightOnBrand = brand.onPrimary === '#ffffff'
   return (
     <div style={{ fontFamily: font, color: '#0f172a', background: '#fff' }}>
-      {emergency && (
+      {emergency && !ctx.embedded && (
         <div role='region' aria-label='Emergency' style={{ background: '#b91c1c', color: '#fff' }}>
           <div style={{ ...wrap, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'center', minHeight: 44, fontWeight: 600 }}>
             <Siren size={18} aria-hidden /> <span>Emergency? Call</span>
@@ -28,6 +27,7 @@ export default function HospitalTemplate({ content, business, catalogue, reviews
           </div>
         </div>
       )}
+      {!ctx.embedded && (
       <header style={{ borderBottom: '1px solid #e2e8f0', background: brandHeader ? brand.primary : '#fff', color: brandHeader ? brand.onPrimary : undefined }}>
         <div style={{ ...wrap, display: 'flex', alignItems: 'center', gap: 14, minHeight: 72, flexWrap: 'wrap' }}>
           <Logo content={content} business={business} size={46} light={brandHeader && lightOnBrand} />
@@ -44,10 +44,11 @@ export default function HospitalTemplate({ content, business, catalogue, reviews
           <CartButton ctx={ctx} brand={brand} light={brandHeader && lightOnBrand} />
         </div>
       </header>
+      )}
 
-      <main id='site-main'>
+      <Main id={ctx.embedded ? undefined : 'site-main'}>
         <section aria-labelledby='hero-title' style={{ background: brandHero ? brand.primary : '#f1f5f9', color: brandHero ? brand.onPrimary : undefined }}>
-          <div style={{ ...wrap, ...sectionPad, display: 'grid', gap: 32, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', alignItems: 'center' }}>
+          <div style={{ ...pageWrap, display: 'grid', gap: 32, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', alignItems: 'center' }}>
             <div>
               <OpenBadge hours={content.hours} timeZone={ctx.timeZone} />
               <h1 id='hero-title' style={{ margin: '12px 0 0', fontSize: 'clamp(28px, 4.6vw, 46px)', lineHeight: 1.1 }}>{content.about.headline || business.name}</h1>
@@ -161,8 +162,8 @@ export default function HospitalTemplate({ content, business, catalogue, reviews
             </div>
           </section>
         )}
-      </main>
-      <Footer business={business} content={content} brand={brand} />
+      </Main>
+      {!ctx.embedded && <Footer business={business} content={content} brand={brand} />}
     </div>
   )
 }
