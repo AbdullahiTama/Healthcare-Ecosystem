@@ -24,6 +24,11 @@ import { StickySidebar, SidebarSection } from '../../components/layout/SidebarSe
 import { getSentimentSummary } from './sentiment'
 import { Card, Pill, TealBtn, Inp, Textarea, Empty, StarPicker, Stars, Toast, useToast, CardSkeleton } from '../../components/ui'
 import VerifiedBadge from '../../components/VerifiedBadge.jsx'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
+
+// Language: the page's interface (headings, counts, buttons, reviews) comes from the i18n catalogue. Availability,
+// price, insurance and verification statements, and the booking and payment steps, stay in English until a named
+// reviewer has checked a translation (src/i18n/index.js).
 import { idFromParam } from '../../lib/seo/slugs.js'
 import { businessPage } from '../../lib/seo/pages.js'
 import { useSeoPage, appSiteUrl } from '../../lib/seo/useSeo.js'
@@ -593,6 +598,8 @@ function BusinessProfile() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const { isMobile } = useBreakpoint()
+  const t = useT()
+  const text = useText()
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
   const [biz, setBiz] = useState(null)
   const [products, setProducts] = useState([])
@@ -686,11 +693,11 @@ function BusinessProfile() {
       if (!sent.sent) console.warn('[review] no notification sent', sent.reason)
       setComment('')
       setRating(5)
-      toast.show('Review posted. Thank you!')
+      toast.show(text('ui.biz.reviewPosted'))
       loadAll()
     } catch (error) {
       console.error('Review error:', error)
-      toast.show('Could not post your review: ' + error.message)
+      toast.show(text('ui.biz.reviewFailed', { error: error.message }))
     }
     setSubmitting(false)
   }
@@ -702,7 +709,7 @@ function BusinessProfile() {
       <CardSkeleton />
     </div>
   )
-  if (!biz) return <Empty icon={<Building2 size={44} color={theme.gray300} strokeWidth={1.5} />} message="This business is not currently listed on CareFind." action="Back to search" onAction={() => navigate('/search')} />
+  if (!biz) return <Empty icon={<Building2 size={44} color={theme.gray300} strokeWidth={1.5} />} message={t('ui.biz.notListed')} action={text('ui.biz.backToSearch')} onAction={() => navigate('/search')} />
 
   const avgRating = reviews.length
     ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
@@ -756,28 +763,28 @@ function BusinessProfile() {
   // column here is a long scroll of products + reviews).
   const sidebarContent = (
     <StickySidebar width={300}>
-      <SidebarSection title="At a glance">
+      <SidebarSection title={t('ui.biz.atAGlance')}>
         <div style={{ display: 'flex', gap: 8 }}>
           <div style={{ flex: 1, textAlign: 'center' }}>
-            <p style={{ margin: 0, fontSize: 18, fontWeight: 900, color: theme.navy }}>{avgRating || 'No rating'}</p>
-            <p style={{ margin: 0, fontSize: 10.5, color: theme.textLight, fontWeight: 700 }}>Avg Rating</p>
+            <p style={{ margin: 0, fontSize: 18, fontWeight: 900, color: theme.navy }}>{avgRating || t('ui.biz.noRating')}</p>
+            <p style={{ margin: 0, fontSize: 10.5, color: theme.textLight, fontWeight: 700 }}>{t('ui.biz.avgRating')}</p>
           </div>
           <div style={{ flex: 1, textAlign: 'center' }}>
             <p style={{ margin: 0, fontSize: 18, fontWeight: 900, color: theme.navy }}>{reviews.length}</p>
-            <p style={{ margin: 0, fontSize: 10.5, color: theme.textLight, fontWeight: 700 }}>Reviews</p>
+            <p style={{ margin: 0, fontSize: 10.5, color: theme.textLight, fontWeight: 700 }}>{t('ui.biz.reviews')}</p>
           </div>
           <div style={{ flex: 1, textAlign: 'center' }}>
             <p style={{ margin: 0, fontSize: 18, fontWeight: 900, color: theme.navy }}>{products.length}</p>
-            <p style={{ margin: 0, fontSize: 10.5, color: theme.textLight, fontWeight: 700 }}>Products</p>
+            <p style={{ margin: 0, fontSize: 10.5, color: theme.textLight, fontWeight: 700 }}>{t('ui.biz.products')}</p>
           </div>
         </div>
       </SidebarSection>
 
-      <SidebarSection title="Contact">
+      <SidebarSection title={t('ui.compare.contact')}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 14 }}>
           <p style={{ margin: 0, fontSize: 13, color: theme.textMid }}>{biz.address}</p>
-          {biz.hours && <p style={{ margin: 0, color: theme.textLight, fontSize: 12 }}>Hours: {biz.hours}</p>}
-          {biz.phone && <p style={{ margin: 0, color: theme.textMid, fontSize: 13 }}>Phone: {biz.phone}</p>}
+          {biz.hours && <p style={{ margin: 0, color: theme.textLight, fontSize: 12 }}>{t('ui.biz.hours', { hours: biz.hours })}</p>}
+          {biz.phone && <p style={{ margin: 0, color: theme.textMid, fontSize: 13 }}>{t('ui.biz.phone', { phone: biz.phone })}</p>}
           {websiteHref && (
             <p style={{ margin: 0, fontSize: 12.5, overflowWrap: 'anywhere' }}>
               <a href={websiteHref} target="_blank" rel="noreferrer" style={{ color: theme.tealDeep, textDecoration: 'none', fontWeight: 700 }}>{biz.website}</a>
@@ -792,7 +799,7 @@ function BusinessProfile() {
               rel="noreferrer"
               style={{ textAlign: 'center', minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '11px 16px', background: theme.tealDeep, color: '#fff', borderRadius: 12, textDecoration: 'none', fontSize: 13.5, fontWeight: 700, boxSizing: 'border-box' }}
             >
-              Directions
+              {t('ui.common.directions')}
             </a>
           )}
           {sellsOnline && (
@@ -800,7 +807,7 @@ function BusinessProfile() {
               to={storePath(biz.id)}
               style={{ textAlign: 'center', minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '11px 16px', background: theme.tealMist, color: theme.tealDeep, borderRadius: 12, textDecoration: 'none', fontSize: 13.5, fontWeight: 700, boxSizing: 'border-box' }}
             >
-              Shop online
+              {t('ui.biz.shopOnline')}
             </Link>
           )}
         </div>
@@ -827,11 +834,11 @@ function BusinessProfile() {
         <div style={{ position: 'relative', zIndex: 1 }}>
           {isMobile && (
             <Link to="/search" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'rgba(255,255,255,0.82)', textDecoration: 'none', fontSize: 13, fontWeight: 700, marginBottom: 14 }}>
-              <ArrowLeft size={15} aria-hidden="true" /> Back to search
+              <ArrowLeft size={15} aria-hidden="true" /> {t('ui.biz.backToSearch')}
             </Link>
           )}
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 12px', borderRadius: 999, background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.18)', color: 'rgba(255,255,255,0.92)', fontSize: 11, fontWeight: 700, letterSpacing: '0.03em', backdropFilter: 'blur(6px)', marginBottom: 12 }}>
-            Listed on CareFind{biz.business_type ? ` · ${biz.business_type}` : ''}{biz.city ? ` · ${biz.city}` : ''}
+            {t('ui.biz.listed')}{biz.business_type ? ` · ${biz.business_type}` : ''}{biz.city ? ` · ${biz.city}` : ''}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 4 }}>
             <span style={{
@@ -853,16 +860,16 @@ function BusinessProfile() {
           {isMobile && (
             <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
               <div style={{ flex: 1, background: 'rgba(255,255,255,0.13)', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 16, padding: '12px 12px', textAlign: 'center', backdropFilter: 'blur(6px)' }}>
-                <p style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>{avgRating || 'No rating'}</p>
-                <p style={{ margin: 0, fontSize: 10.5, color: 'rgba(255,255,255,0.72)', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>Avg Rating</p>
+                <p style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>{avgRating || t('ui.biz.noRating')}</p>
+                <p style={{ margin: 0, fontSize: 10.5, color: 'rgba(255,255,255,0.72)', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>{t('ui.biz.avgRating')}</p>
               </div>
               <div style={{ flex: 1, background: 'rgba(255,255,255,0.13)', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 16, padding: '12px 12px', textAlign: 'center', backdropFilter: 'blur(6px)' }}>
                 <p style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>{reviews.length}</p>
-                <p style={{ margin: 0, fontSize: 10.5, color: 'rgba(255,255,255,0.72)', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>Reviews</p>
+                <p style={{ margin: 0, fontSize: 10.5, color: 'rgba(255,255,255,0.72)', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>{t('ui.biz.reviews')}</p>
               </div>
               <div style={{ flex: 1, background: 'rgba(255,255,255,0.13)', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 16, padding: '12px 12px', textAlign: 'center', backdropFilter: 'blur(6px)' }}>
                 <p style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>{products.length}</p>
-                <p style={{ margin: 0, fontSize: 10.5, color: 'rgba(255,255,255,0.72)', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>Products</p>
+                <p style={{ margin: 0, fontSize: 10.5, color: 'rgba(255,255,255,0.72)', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>{t('ui.biz.products')}</p>
               </div>
             </div>
           )}
@@ -874,8 +881,8 @@ function BusinessProfile() {
           <>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 14 }}>
               <p style={{ margin: 0, fontSize: 13.5, color: theme.textMid }}>{biz.address}</p>
-              {biz.hours && <p style={{ margin: 0, color: theme.textLight, fontSize: 12.5 }}>Hours: {biz.hours}</p>}
-              {biz.phone && <p style={{ margin: 0, fontSize: 13.5, color: theme.textMid }}>Phone: {biz.phone}</p>}
+              {biz.hours && <p style={{ margin: 0, color: theme.textLight, fontSize: 12.5 }}>{t('ui.biz.hours', { hours: biz.hours })}</p>}
+              {biz.phone && <p style={{ margin: 0, fontSize: 13.5, color: theme.textMid }}>{t('ui.biz.phone', { phone: biz.phone })}</p>}
               {websiteHref && (
                 <p style={{ margin: 0, fontSize: 13, overflowWrap: 'anywhere' }}>
                   <a href={websiteHref} target="_blank" rel="noreferrer" style={{ color: theme.tealDeep, textDecoration: 'none', fontWeight: 700 }}>{biz.website}</a>
@@ -891,7 +898,7 @@ function BusinessProfile() {
                   rel="noreferrer"
                   style={{ flex: 1, textAlign: 'center', minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '11px 16px', background: theme.tealDeep, color: '#fff', borderRadius: 14, textDecoration: 'none', fontSize: 13.5, fontWeight: 700, boxSizing: 'border-box' }}
                 >
-                  Directions
+                  {t('ui.common.directions')}
                 </a>
               )}
               {sellsOnline && (
@@ -899,7 +906,7 @@ function BusinessProfile() {
                   to={storePath(biz.id)}
                   style={{ flex: 1, textAlign: 'center', minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '11px 16px', background: theme.tealMist, color: theme.tealDeep, borderRadius: 14, textDecoration: 'none', fontSize: 13.5, fontWeight: 700, boxSizing: 'border-box' }}
                 >
-                  Shop online
+                  {t('ui.biz.shopOnline')}
                 </Link>
               )}
             </div>
@@ -910,7 +917,7 @@ function BusinessProfile() {
         {biz.description && (
           <>
             <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 8px 0' }}>
-              About
+              {t('ui.biz.about')}
             </p>
             <Card style={{ padding: 14, marginBottom: 26 }}>
               <p style={{ margin: 0, fontSize: 13.5, color: theme.textMid, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{biz.description}</p>
@@ -926,8 +933,8 @@ function BusinessProfile() {
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <SearchIcon size={16} color={theme.textLight} aria-hidden="true" style={{ position: 'absolute', left: 12, pointerEvents: 'none' }} />
             <input
-              aria-label="Search products and services in this facility"
-              placeholder="Search products and services in this facility"
+              aria-label={text('ui.biz.searchHere')}
+              placeholder={text('ui.biz.searchHere')}
               value={profileQuery}
               onChange={(e) => setProfileQuery(e.target.value)}
               style={{
@@ -944,21 +951,21 @@ function BusinessProfile() {
             />
           </div>
           <div aria-live="polite" style={{ marginTop: 6, fontSize: 12, color: theme.textLight }}>
-            {profileQuery.trim() ? `${totalFilteredCount} result${totalFilteredCount !== 1 ? 's' : ''} found` : `${totalUnfilteredCount} items`}
+            {profileQuery.trim() ? text(totalFilteredCount === 1 ? 'ui.biz.foundOne' : 'ui.biz.foundMany', { count: totalFilteredCount }) : text('ui.biz.items', { count: totalUnfilteredCount })}
           </div>
         </div>
 
         {totalFilteredCount === 0 ? (
-          <Empty icon={<PillIcon size={40} color={theme.gray300} strokeWidth={1.5} />} message="No products/services found in this facility" />
+          <Empty icon={<PillIcon size={40} color={theme.gray300} strokeWidth={1.5} />} message={t('ui.biz.nothingHere')} />
         ) : (
           <>
             <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 12px 0' }}>
-              Available Products
+              {t('ui.biz.availableProducts')}
             </p>
             {/* Where distances are measured from is chosen in the "Map and directions" panel. */}
-            {!bizCoords && <p role="note" style={{ fontSize: 12, color: theme.textMid, margin: '0 0 12px 0' }}>This business has not set its location yet, so no distance is shown.</p>}
+            {!bizCoords && <p role="note" style={{ fontSize: 12, color: theme.textMid, margin: '0 0 12px 0' }}>{t('ui.biz.noLocation')}</p>}
             {filteredProducts.length === 0 ? (
-              <p style={{ fontSize: 12.5, color: theme.textLight, margin: '0 0 16px 0' }}>No matching products</p>
+              <p style={{ fontSize: 12.5, color: theme.textLight, margin: '0 0 16px 0' }}>{t('ui.biz.noMatchingProducts')}</p>
             ) : (
               <div style={isMobile
                 ? { display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }
@@ -982,7 +989,7 @@ function BusinessProfile() {
                           {(() => { const dist = distanceLabel(p, userCoords); return dist ? <Pill label={dist} type="gray" style={{ fontSize: 9.5 }} /> : null })()}
                         </div>
                         <p style={{ margin: '3px 0 0 0', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, color: theme.tealDeep, fontWeight: 700 }}>
-                          <Star size={11} aria-hidden="true" /> See reviews
+                          <Star size={11} aria-hidden="true" /> {t('ui.search.seeReviews')}
                         </p>
                       </div>
                       <div style={{ textAlign: 'right' }}>
@@ -1001,10 +1008,10 @@ function BusinessProfile() {
             )}
 
             <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 12px 0' }}>
-              Services
+              {t('ui.biz.services')}
             </p>
             {filteredServices.length === 0 ? (
-              <p style={{ fontSize: 12.5, color: theme.textLight, margin: '0 0 26px 0' }}>{profileQuery.trim() ? 'No matching services' : 'No services listed yet.'}</p>
+              <p style={{ fontSize: 12.5, color: theme.textLight, margin: '0 0 26px 0' }}>{profileQuery.trim() ? t('ui.biz.noMatchingServices') : t('ui.biz.noServices')}</p>
             ) : (
               <div style={isMobile
                 ? { display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 26 }
@@ -1018,7 +1025,7 @@ function BusinessProfile() {
                       {/* Referral navigation (8.3): where this provider cannot deliver the service, point to others. */}
                       {alternativesPath(s) && (
                         <Link to={alternativesPath(s)} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 12.5, fontWeight: 700, color: theme.tealDeep }}>
-                          Find another provider for {s.name}
+                          {t('ui.biz.findAnother', { service: s.name })}
                         </Link>
                       )}
                     </div>
@@ -1037,7 +1044,7 @@ function BusinessProfile() {
         <FacilityRecords businessId={biz.id} />
 
         <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 12px 0' }}>
-          Reviews
+          {t('ui.biz.reviews')}
         </p>
 
         {reviews.length > 0 && (
@@ -1068,24 +1075,24 @@ function BusinessProfile() {
           const { positive, negative, neutral, themes } = getSentimentSummary(reviews)
           return (
             <Card style={{ padding: 14, marginBottom: 16 }}>
-              <p style={{ margin: '0 0 10px 0', fontSize: 12, fontWeight: 800, color: theme.textMid, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Sentiment</p>
+              <p style={{ margin: '0 0 10px 0', fontSize: 12, fontWeight: 800, color: theme.textMid, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{t('ui.biz.sentiment')}</p>
               <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
                 <div style={{ flex: 1, background: theme.tealMist, borderRadius: 12, padding: '10px 8px', textAlign: 'center' }}>
                   <p style={{ margin: 0, fontSize: 16, fontWeight: 900, color: theme.success }}>{positive.length}</p>
-                  <p style={{ margin: 0, fontSize: 10.5, color: theme.success, fontWeight: 700 }}>Positive</p>
+                  <p style={{ margin: 0, fontSize: 10.5, color: theme.success, fontWeight: 700 }}>{t('ui.biz.positive')}</p>
                 </div>
                 <div style={{ flex: 1, background: theme.amberSoft, borderRadius: 12, padding: '10px 8px', textAlign: 'center' }}>
                   <p style={{ margin: 0, fontSize: 16, fontWeight: 900, color: theme.warning }}>{neutral.length}</p>
-                  <p style={{ margin: 0, fontSize: 10.5, color: theme.warning, fontWeight: 700 }}>Neutral</p>
+                  <p style={{ margin: 0, fontSize: 10.5, color: theme.warning, fontWeight: 700 }}>{t('ui.biz.neutral')}</p>
                 </div>
                 <div style={{ flex: 1, background: theme.dangerBg, borderRadius: 12, padding: '10px 8px', textAlign: 'center' }}>
                   <p style={{ margin: 0, fontSize: 16, fontWeight: 900, color: theme.alert }}>{negative.length}</p>
-                  <p style={{ margin: 0, fontSize: 10.5, color: theme.alert, fontWeight: 700 }}>Negative</p>
+                  <p style={{ margin: 0, fontSize: 10.5, color: theme.alert, fontWeight: 700 }}>{t('ui.biz.negative')}</p>
                 </div>
               </div>
               {themes.length > 0 && (
                 <>
-                  <p style={{ margin: '0 0 6px 0', fontSize: 11, fontWeight: 800, color: theme.textMid, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Common themes</p>
+                  <p style={{ margin: '0 0 6px 0', fontSize: 11, fontWeight: 800, color: theme.textMid, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{t('ui.biz.themes')}</p>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {themes.map((t) => <Pill key={t} label={t} type="gray" style={{ fontSize: 12, fontWeight: 600 }} />)}
                   </div>
@@ -1103,25 +1110,25 @@ function BusinessProfile() {
             <Textarea
               value={comment}
               onChange={setComment}
-              placeholder="Share your experience..."
+              placeholder={text('ui.biz.shareExperience')}
               rows={3}
             />
             <TealBtn type="submit" disabled={submitting} style={{ marginTop: 10 }}>
-              {submitting ? 'Posting...' : 'Post Review'}
+              {submitting ? t('ui.biz.posting') : t('ui.biz.postReview')}
             </TealBtn>
           </form>
         ) : (
           <p style={{ color: theme.textLight, fontSize: 13, marginBottom: 18 }}>
-            <Link to="/login" style={{ color: theme.tealDeep, fontWeight: 700 }}>Log in</Link> to leave a review.
+            <Link to="/login" style={{ color: theme.tealDeep, fontWeight: 700 }}>{t('ui.nav.logIn')}</Link> {t('ui.biz.toReview')}
           </p>
         )}
 
-        {reviews.length === 0 && <Empty icon={<Star size={40} color={theme.gray300} strokeWidth={1.5} />} message="No reviews yet. Be the first!" />}
+        {reviews.length === 0 && <Empty icon={<Star size={40} color={theme.gray300} strokeWidth={1.5} />} message={t('ui.biz.noReviews')} />}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {reviews.map((r) => {
             const who = reviewers[r.user_id]
-            const whoName = who?.full_name || who?.display_name || 'CareFind user'
+            const whoName = who?.full_name || who?.display_name || text('ui.biz.anonymousUser')
             return (
               <Card key={r.id} style={{ padding: 13 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>

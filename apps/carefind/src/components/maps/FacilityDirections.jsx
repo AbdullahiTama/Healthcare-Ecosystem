@@ -4,6 +4,7 @@ import { mapOptions } from '../../services/geo/tiles.js'
 import { googleDirectionsUrl } from '../../services/geo/navigation.js'
 import { validCoords } from '../../lib/geo.js'
 import RouteSummary from './RouteSummary.jsx'
+import { useT } from '../../i18n/LanguageContext.jsx'
 
 // A facility's map preview and directions (docs/architecture/CareFind-Geospatial-Services.md §6).
 //
@@ -24,27 +25,28 @@ const YOU_COLOR = '#2563eb'
  */
 export default function FacilityDirections({ facility, location, mapsLink = null, open = openMap, fetchImpl }) {
   const headingId = useId()
+  const t = useT()
   const destination = facility ? validCoords(facility.lat, facility.lng) : null
   const from = location?.coords ? validCoords(location.coords.lat, location.coords.lng) : null
   const [routeLine, setRouteLine] = useState(null)
 
   return (
     <section aria-labelledby={headingId} style={sectionStyle}>
-      <h2 id={headingId} style={headingStyle}>Map and directions</h2>
+      <h2 id={headingId} style={headingStyle}>{t('ui.map.heading')}</h2>
 
       {!destination ? (
         <>
-          <p style={textStyle}>This facility has not saved its map location on CareFind, so a map and directions are not available here.</p>
+          <p style={textStyle}>{t('ui.map.noLocation')}</p>
           {mapsLink && (
             <a href={mapsLink} target="_blank" rel="noopener noreferrer" style={secondaryLink}>
-              Map link provided by the facility <span style={srOnly}>(opens outside CareFind)</span>
+              {t('ui.map.facilityLink')} <span style={srOnly}>{t('ui.map.opensOutside')}</span>
             </a>
           )}
         </>
       ) : (
         <>
           <FacilityMap name={facility.name} destination={destination} from={from} routeLine={routeLine} open={open} />
-          <p style={{ ...textStyle, fontSize: 11.5, margin: '6px 0 10px' }}>Location saved by the facility on CareHub.</p>
+          <p style={{ ...textStyle, fontSize: 11.5, margin: '6px 0 10px' }}>{t('ui.map.savedBy')}</p>
           <RouteSummary
             facility={{ kind: facility.kind === 'registry' ? 'registry' : 'business', id: facility.id }}
             geo={location}

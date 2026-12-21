@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import LocationPicker from './maps/LocationPicker.jsx'
+import { t } from '../i18n/index.js'
+import { useText } from '../i18n/LanguageContext.jsx'
 
 // Where distances are measured from, and why they may be missing (Part C, item 12; CareFind-Location-and-Distance.md
 // C-d; CareFind-Geospatial-Services.md §3). Shown on search, the medicine page and the business profile. Takes the
@@ -13,28 +15,25 @@ export const APPROXIMATE_M = 1000
 
 // { text, retry, use, choose }: which actions fit the status. The component shows an action only when the location
 // object provides it, so older callers that pass { status, retry } keep their earlier behaviour.
-export function locationMessage({ status, accuracy, label } = {}) {
+// `text` is the i18n lookup for the reader's language (useText()); English by default.
+export function locationMessage({ status, accuracy, label } = {}, text = (key, vars) => t(key, 'en', vars)) {
   switch (status) {
     case 'idle':
-      return { text: 'Share your location or choose a place to see the nearest first and how far each is. It is used for this search only and is not saved.', retry: false, use: true, choose: true }
+      return { text: text('ui.location.idle'), retry: false, use: true, choose: true }
     case 'locating':
-      return { text: 'Finding your location…', retry: false }
+      return { text: text('ui.location.locating'), retry: false }
     case 'manual':
-      return { text: `Distances are measured from ${label || 'the place you chose'}.`, retry: false, use: true, choose: true, chooseLabel: 'Change place' }
+      return { text: text('ui.location.manual', { place: label || text('ui.location.chosenPlace') }), retry: false, use: true, choose: true, chooseLabel: text('ui.location.changePlace') }
     case 'denied':
-      return {
-        text: 'Location is off for CareFind, so distances are hidden. Allow location for this site in your browser or phone settings, then try again, or choose a place instead.',
-        retry: true,
-        choose: true,
-      }
+      return { text: text('ui.location.denied'), retry: true, choose: true }
     case 'unavailable':
-      return { text: 'Your location could not be found. Check that location (GPS) is on, then try again, or choose a place instead.', retry: true, choose: true }
+      return { text: text('ui.location.unavailable'), retry: true, choose: true }
     case 'unsupported':
-      return { text: 'This browser cannot share your location. Choose a place to see distances.', retry: false, choose: true }
+      return { text: text('ui.location.unsupported'), retry: false, choose: true }
     case 'ready':
       if (Number.isFinite(accuracy) && accuracy > APPROXIMATE_M) {
         const km = Math.max(1, Math.round(accuracy / 1000))
-        return { text: `Your location is approximate (within about ${km.toLocaleString('en-NG')} km), so distances are estimates.`, retry: false, choose: true }
+        return { text: text('ui.location.approximate', { km: km.toLocaleString('en-NG') }), retry: false, choose: true }
       }
       return null
     default:
@@ -44,7 +43,8 @@ export function locationMessage({ status, accuracy, label } = {}) {
 
 export default function LocationNotice({ location, style, picker: Picker = LocationPicker }) {
   const [choosing, setChoosing] = useState(false)
-  const message = location ? locationMessage(location) : null
+  const text = useText()
+  const message = location ? locationMessage(location, text) : null
   const canUse = typeof location?.request === 'function'
   const canChoose = typeof location?.setManual === 'function'
   const canRetry = typeof location?.retry === 'function'
@@ -59,13 +59,13 @@ export default function LocationNotice({ location, style, picker: Picker = Locat
         <>
           <span style={{ flex: '1 1 220px', minWidth: 0 }}>{message.text}</span>
           {message.use && canUse && (
-            <button type="button" onClick={() => { setChoosing(false); location.request() }} style={button}>Use my location</button>
+            <button type="button" onClick={() => { setChoosing(false); location.request() }} style={button}>{text('ui.location.use')}</button>
           )}
           {message.retry && canRetry && (
-            <button type="button" onClick={() => location.retry()} style={button}>Try again</button>
+            <button type="button" onClick={() => location.retry()} style={button}>{text('ui.common.tryAgain')}</button>
           )}
           {message.choose && canChoose && !choosing && (
-            <button type="button" onClick={() => setChoosing(true)} style={button}>{message.chooseLabel || 'Choose a place'}</button>
+            <button type="button" onClick={() => setChoosing(true)} style={button}>{message.chooseLabel || text('ui.location.choose')}</button>
           )}
           {message.choose && canChoose && choosing && (
             <Picker onChoose={choose} onCancel={() => setChoosing(false)} />

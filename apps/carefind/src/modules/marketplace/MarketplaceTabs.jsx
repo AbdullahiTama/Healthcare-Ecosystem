@@ -1,5 +1,6 @@
 import { ShoppingBag, Pill as PillIcon, Building2, Stethoscope } from 'lucide-react'
 import { theme } from '../../styles/theme'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
 const TAB_CONFIG = [
   { key: 'shop', label: 'Shop', Icon: ShoppingBag },
@@ -9,10 +10,12 @@ const TAB_CONFIG = [
 ]
 
 export default function MarketplaceTabs({ activeTab, onChange }) {
+  const t = useT()
+  const text = useText()
   return (
     <div
       role="tablist"
-      aria-label="Marketplace categories"
+      aria-label={text('ui.search.categories')}
       style={{
         display: 'flex',
         gap: 8,
@@ -32,7 +35,7 @@ export default function MarketplaceTabs({ activeTab, onChange }) {
         div[role="tablist"]::-webkit-scrollbar { display: none; height: 0; }
         div[role="tablist"] { -webkit-overflow-scrolling: touch; }
       `}</style>
-      {TAB_CONFIG.map(({ key, label, Icon }) => {
+      {TAB_CONFIG.map(({ key, Icon }) => {
         const active = activeTab === key
         return (
           <button
@@ -64,7 +67,7 @@ export default function MarketplaceTabs({ activeTab, onChange }) {
             }}
           >
             <Icon size={16} strokeWidth={active ? 2.4 : 2} aria-hidden="true" color={active ? '#fff' : theme.gray500} />
-            {label}
+            {t(`ui.search.tab.${key}`)}
           </button>
         )
       })}

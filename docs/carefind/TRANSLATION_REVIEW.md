@@ -107,6 +107,222 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.language.partShort` | CareFind is only partly in {name} so far. Health and emergency text stays in English until a named reviewer checks it. | Wani sashi ne kawai na CareFind ke cikin {name} a yanzu. Bayanan lafiya da na gaggawa za su kasance cikin Turanci har sai wani mai bita da aka ambaci sunansa ya duba su. |  |
 | `ui.language.noneLong` | {name} translations are not ready yet, so this page is in English. Health and emergency text is translated only by people and checked by a named reviewer before it appears. | Fassarar {name} ba ta shirya ba tukuna, don haka wannan shafin na cikin Turanci. Mutane ne kaɗai ke fassara bayanan lafiya da na gaggawa, kuma wani mai bita da aka ambaci sunansa yana duba su kafin su bayyana. |  |
 | `ui.language.partLong` | Only part of CareFind is in {name} so far. Health and emergency text stays in English until a named reviewer checks it. | Wani sashi ne kawai na CareFind ke cikin {name} a yanzu. Bayanan lafiya da na gaggawa za su kasance cikin Turanci har sai wani mai bita da aka ambaci sunansa ya duba su. |  |
+| `ui.common.search` | Search | Bincika |  |
+| `ui.common.clear` | Clear | Share |  |
+| `ui.common.clearFilters` | Clear filters | Share matattara |  |
+| `ui.common.filters` | Filters | Matattara |  |
+| `ui.common.list` | List | Jeri |  |
+| `ui.common.map` | Map | Taswira |  |
+| `ui.common.loading` | Loading… | Ana lodawa… |  |
+| `ui.common.showMore` | Show more | Nuna ƙari |  |
+| `ui.common.call` | Call | Kira |  |
+| `ui.common.directions` | Directions | Kwatance |  |
+| `ui.common.book` | Book | Yi alƙawari |  |
+| `ui.care.title` | Find a service | Nemi sabis |  |
+| `ui.care.intro` | Who offers it, whether the provider has confirmed it, what it costs, and how to get there. | Wa ke bayar da shi, ko mai bayar da sabis ɗin ya tabbatar da shi, nawa ne kuɗinsa, da yadda za a je wurin. |  |
+| `ui.care.referredElsewhere` | Referred elsewhere? | An tura ka wani wuri? |  |
+| `ui.care.trackReferrals` | Keep track of your referrals | Bibiyi takardun turawarka |  |
+| `ui.care.service` | Service | Sabis |  |
+| `ui.care.chooseService` | Choose a service | Zaɓi sabis |  |
+| `ui.care.place` | State, city or LGA | Jiha, birni ko ƙaramar hukuma |  |
+| `ui.care.placePlaceholder` | e.g. Ikeja or Kano | misali Ikeja ko Kano |  |
+| `ui.care.confirmedOnly` | Confirmed by the provider | Mai bayar da sabis ya tabbatar |  |
+| `ui.care.bookOnline` | Book online | Yi alƙawari ta intanet |  |
+| `ui.care.wheelchair` | Wheelchair access | Hanyar keken guragu |  |
+| `ui.care.resultsOne` | {count} result | Sakamako {count} |  |
+| `ui.care.resultsMany` | {count} results | Sakamako {count} |  |
+| `ui.care.forService` | for {service} | na {service} |  |
+| `ui.care.inPlace` | in {place} | a {place} |  |
+| `ui.care.order` | Best match first. | Mafi dacewa a farko. |  |
+| `ui.care.orderNear` | Best match first, then nearest. | Mafi dacewa a farko, sannan mafi kusa. |  |
+| `ui.care.emptyPrompt` | Choose a service, or type a place, to see who offers it. | Zaɓi sabis, ko rubuta wuri, don ganin wanda ke bayar da shi. |  |
+| `ui.care.error` | The search could not be completed. Check your connection and try again. | Ba a iya kammala binciken ba. Duba hanyar sadarwarka ka sake gwadawa. |  |
+| `ui.care.offTitle` | Service search is not switched on yet. | Ba a kunna binciken sabis ba tukuna. |  |
+| `ui.care.offBody` | Until providers can state which services they offer, CareFind cannot say who offers {service}. | Har sai masu bayar da sabis sun iya bayyana ayyukan da suke bayarwa, CareFind ba zai iya cewa wa ke bayar da {service} ba. |  |
+| `ui.care.aService` | a service | wani sabis |  |
+| `ui.care.stillBefore` | You can still | Har yanzu za ka iya |  |
+| `ui.care.browseFacilities` | browse facilities | duba cibiyoyin lafiya |  |
+| `ui.care.stillAfter` | and call to ask. | ka kira don tambaya. |  |
+| `ui.care.noneFound` | No facilities found | Ba a sami cibiyoyin lafiya ba |  |
+| `ui.care.withFilters` | with these filters | da waɗannan matattara |  |
+| `ui.care.mapNote` | The map shows CareFind listings with a saved location. Registry records and listings without a location are in the list. | Taswirar tana nuna cibiyoyin CareFind da suka adana wurinsu. Bayanan rajista da cibiyoyin da ba su da wuri suna cikin jerin. |  |
+| `ui.care.results` | Results | Sakamako |  |
+| `ui.care.narrow` | Narrow the search to see more | Takaita binciken don ganin ƙari |  |
+| `ui.care.compare` | Compare | Kwatanta |  |
+| `ui.care.chosenToCompare` | Chosen to compare | An zaɓa don kwatantawa |  |
+| `ui.care.compareLimit` | You can compare up to {max} providers | Za ka iya kwatanta masu bayar da sabis har {max} |  |
+| `ui.care.providersToCompare` | Providers to compare | Masu bayar da sabis da za a kwatanta |  |
+| `ui.care.chosenCount` | {count} of {max} chosen to compare | An zaɓi {count} cikin {max} don kwatantawa |  |
+| `ui.care.compareNow` | Compare now | Kwatanta yanzu |  |
+| `ui.care.chooseOneMore` | Choose one more | Zaɓi ƙarin ɗaya |  |
+| `ui.common.clearAll` | Clear all | Share duka |  |
+| `ui.common.tryAgain` | Try again | Sake gwadawa |  |
+| `ui.common.tryingAgain` | Trying again… | Ana sake gwadawa… |  |
+| `ui.common.loadingMore` | Loading more… | Ana lodawa ƙari… |  |
+| `ui.common.verified` | Verified | An tabbatar |  |
+| `ui.facility.pharmacy` | Pharmacies | Kantunan magani |  |
+| `ui.facility.pharmacy.singular` | pharmacy | kantin magani |  |
+| `ui.facility.hospital` | Hospitals & clinics | Asibitoci da asibitocin shan magani |  |
+| `ui.facility.hospital.singular` | hospital or clinic | asibiti ko asibitin shan magani |  |
+| `ui.facility.laboratory` | Laboratories | Dakunan gwaje-gwaje |  |
+| `ui.facility.laboratory.singular` | laboratory | dakin gwaje-gwaje |  |
+| `ui.search.notAccepting` | This healthcare facility is not accepting appointments at the moment. | Wannan cibiyar lafiya ba ta karɓar alƙawura a halin yanzu. |  |
+| `ui.search.needService` | Need a particular service, such as antenatal care, a scan or a test? | Kana buƙatar wani sabis na musamman, kamar kulawar mata masu ciki, hoton cikin jiki ko gwaji? |  |
+| `ui.search.andCompare` | and compare providers. | ka kwatanta masu bayar da sabis. |  |
+| `ui.search.formLabel` | Marketplace search | Binciken kasuwa |  |
+| `ui.search.placeholder` | Search medication, facility, professional... | Nemi magani, cibiyar lafiya, ma'aikacin lafiya... |  |
+| `ui.search.queryLabel` | Search medication, facility, professional | Nemi magani, cibiyar lafiya, ma'aikacin lafiya |  |
+| `ui.search.placePlaceholder` | City or state | Birni ko jiha |  |
+| `ui.search.placeLabel` | Filter by city or state | Tace ta birni ko jiha |  |
+| `ui.search.recentSearches` | Recent searches | Bincike na baya-bayan nan |  |
+| `ui.search.recent` | Recent | Na baya-bayan nan |  |
+| `ui.search.removeRecent` | Remove {term} from recent searches | Cire {term} daga bincike na baya-bayan nan |  |
+| `ui.search.facilityType` | Facility type | Nau'in cibiyar lafiya |  |
+| `ui.search.allFacilities` | All facilities | Duk cibiyoyin lafiya |  |
+| `ui.search.acceptsBooking` | Accepts online booking | Tana karɓar alƙawari ta intanet |  |
+| `ui.search.specialtyPlaceholder` | Filter by specialty... | Tace ta ƙwarewa... |  |
+| `ui.search.specialtyLabel` | Filter by specialty | Tace ta ƙwarewa |  |
+| `ui.search.active` | Active: | Masu aiki: |  |
+| `ui.search.removeFilter` | Remove filter: {name} | Cire matattara: {name} |  |
+| `ui.search.min` | Min {amount} | Mafi ƙaranci {amount} |  |
+| `ui.search.max` | Max {amount} | Mafi yawa {amount} |  |
+| `ui.search.minPrice` | minimum price | mafi ƙarancin farashi |  |
+| `ui.search.maxPrice` | maximum price | mafi yawan farashi |  |
+| `ui.search.rxOnly` | Rx only | Sai da takardar likita kawai |  |
+| `ui.search.stockConfirmed` | Stock confirmed this week | An tabbatar da kaya a wannan makon |  |
+| `ui.search.featured` | Featured promotions | Tallace-tallace na musamman |  |
+| `ui.search.trending` | Trending Now | Masu tashe yanzu |  |
+| `ui.search.promo` | Promo | Talla |  |
+| `ui.search.loadError` | We couldn’t load results | Ba mu iya loda sakamako ba |  |
+| `ui.search.loadErrorBody` | Check your connection and try again. Your search has been kept. | Duba hanyar sadarwarka ka sake gwadawa. An adana binciken ka. |  |
+| `ui.search.noProducts` | No products found | Ba a sami kayayyaki ba |  |
+| `ui.search.noProductsHint` | Try another name or state. | Gwada wani suna ko jiha. |  |
+| `ui.search.noneOfType` | No {type} listings | Babu jerin {type} |  |
+| `ui.search.noneAny` | No health facilities | Babu cibiyoyin lafiya |  |
+| `ui.search.acceptBooking` | that accept online bookings | da ke karɓar alƙawari ta intanet |  |
+| `ui.search.noneFound` | {what}{booking} found{where} yet. | {what}{booking}{where} tukuna. |  |
+| `ui.search.fewerFilters` | Try fewer filters, another place, or All facilities. | Gwada ƙananan matattara, wani wuri, ko Duk cibiyoyin lafiya. |  |
+| `ui.search.listingsAppear` | Listings appear here as providers join CareFind. | Cibiyoyi za su bayyana a nan yayin da masu bayar da sabis ke shiga CareFind. |  |
+| `ui.search.showAs` | Show facilities as | Nuna cibiyoyin lafiya a matsayin |  |
+| `ui.search.closestFirst` | Closest matches first, using your location. | Mafi kusa a farko, ta amfani da wurinka. |  |
+| `ui.search.moreFacilities` | Show more facilities | Nuna ƙarin cibiyoyin lafiya |  |
+| `ui.search.noProfessionals` | No professionals found | Ba a sami ma'aikatan lafiya ba |  |
+| `ui.search.noProfessionalsHint` | Try another specialty or state. | Gwada wata ƙwarewa ko jiha. |  |
+| `ui.search.categories` | Marketplace categories | Rukunonin kasuwa |  |
+| `ui.search.tab.shop` | Shop | Shago |  |
+| `ui.search.tab.products` | Products | Kayayyaki |  |
+| `ui.search.tab.businesses` | Facilities | Cibiyoyin lafiya |  |
+| `ui.search.tab.professionals` | Professionals | Ma'aikatan lafiya |  |
+| `ui.search.viewProfile` | View Profile | Duba bayanai |  |
+| `ui.search.bookAppointment` | Book Appointment | Yi alƙawari |  |
+| `ui.search.bookUnavailable` | Book Appointment unavailable | Babu damar yin alƙawari |  |
+| `ui.search.seeReviews` | See reviews | Duba sharhi |  |
+| `ui.location.idle` | Share your location or choose a place to see the nearest first and how far each is. It is used for this search only and is not saved. | Raba wurinka ko zaɓi wuri don ganin mafi kusa a farko da nisan kowanne. Ana amfani da shi don wannan binciken kawai, kuma ba a adana shi. |  |
+| `ui.location.locating` | Finding your location… | Ana neman wurinka… |  |
+| `ui.location.manual` | Distances are measured from {place}. | Ana auna nisa daga {place}. |  |
+| `ui.location.chosenPlace` | the place you chose | wurin da ka zaɓa |  |
+| `ui.location.changePlace` | Change place | Canza wuri |  |
+| `ui.location.denied` | Location is off for CareFind, so distances are hidden. Allow location for this site in your browser or phone settings, then try again, or choose a place instead. | An kashe wuri ga CareFind, don haka an ɓoye nisa. Ka ba wannan shafin damar amfani da wuri a saitunan burauza ko wayarka, sannan ka sake gwadawa, ko ka zaɓi wuri. |  |
+| `ui.location.unavailable` | Your location could not be found. Check that location (GPS) is on, then try again, or choose a place instead. | Ba a iya gano wurinka ba. Ka duba cewa wuri (GPS) yana kunne, sannan ka sake gwadawa, ko ka zaɓi wuri. |  |
+| `ui.location.unsupported` | This browser cannot share your location. Choose a place to see distances. | Wannan burauzar ba za ta iya raba wurinka ba. Zaɓi wuri don ganin nisa. |  |
+| `ui.location.approximate` | Your location is approximate (within about {km} km), so distances are estimates. | Wurinka kimanin ne (a cikin kusan km {km}), don haka nisan ƙiyasi ne. |  |
+| `ui.location.use` | Use my location | Yi amfani da wurina |  |
+| `ui.location.choose` | Choose a place | Zaɓi wuri |  |
+| `ui.filter.open` | Open filters | Buɗe matattara |  |
+| `ui.filter.activeCount` | Filters, {count} active | Matattara, {count} masu aiki |  |
+| `ui.filter.medicines` | Filter medicines | Tace magunguna |  |
+| `ui.filter.close` | Close filters | Rufe matattara |  |
+| `ui.filter.saleType` | Sale type | Nau'in sayarwa |  |
+| `ui.filter.sale.all` | All | Duka |  |
+| `ui.filter.sale.retail` | Retail | Kiri |  |
+| `ui.filter.sale.wholesale` | Wholesale | Jimla |  |
+| `ui.filter.sale.distributor` | Distributor | Mai rarrabawa |  |
+| `ui.filter.priceRange` | Price range | Iyakar farashi |  |
+| `ui.filter.minPlaceholder` | Min ₦ | Mafi ƙaranci ₦ |  |
+| `ui.filter.minLabel` | Minimum price | Mafi ƙarancin farashi |  |
+| `ui.filter.maxPlaceholder` | Max ₦ | Mafi yawa ₦ |  |
+| `ui.filter.maxLabel` | Maximum price | Mafi yawan farashi |  |
+| `ui.filter.category` | Category | Rukuni |  |
+| `ui.filter.allCategories` | All categories | Duk rukunoni |  |
+| `ui.filter.stockHelp` | Only items whose seller updated the stock in the last 7 days | Kayayyakin da mai sayarwa ya sabunta adadinsu a cikin kwanaki 7 da suka gabata kawai |  |
+| `ui.filter.rxOnly` | Rx only (prescription required) | Sai da takardar likita kawai |  |
+| `ui.filter.sortBy` | Sort by | Jera ta |  |
+| `ui.filter.sort.popular` | Popular | Shahararru |  |
+| `ui.filter.sort.newest` | Newest | Sabbi |  |
+| `ui.filter.sort.price_asc` | Price ↑ | Farashi ↑ |  |
+| `ui.filter.sort.price_desc` | Price ↓ | Farashi ↓ |  |
+| `ui.filter.sort.rating` | Rating | Ƙima |  |
+| `ui.filter.showResults` | Show results | Nuna sakamako |  |
+| `ui.compare.intro` | Side by side, in the provider's own words or from a record. CareFind does not score or rank providers: the information is often incomplete, so check what matters to you by calling before you go. | Gefe da gefe, a kalaman mai bayar da sabis ko daga wani rikodi. CareFind ba ya ba masu bayar da sabis maki ko jera su: bayanan sau da yawa ba su cika ba, don haka ka duba abin da ke da muhimmanci a gare ka ta hanyar kira kafin ka je. |  |
+| `ui.compare.empty` | Nothing to compare yet. In Find a service, choose Compare on up to three providers. | Babu abin da za a kwatanta tukuna. A Nemi sabis, zaɓi Kwatanta a kan masu bayar da sabis har guda uku. |  |
+| `ui.compare.error` | The comparison could not be loaded. | Ba a iya loda kwatancen ba. |  |
+| `ui.compare.findingYou` | Finding you… | Ana neman ka… |  |
+| `ui.compare.distanceFromMe` | Show distance from me | Nuna nisa daga gare ni |  |
+| `ui.compare.table` | Comparison table | Teburin kwatance |  |
+| `ui.compare.caption` | Comparison of {count} providers | Kwatancen masu bayar da sabis {count} |  |
+| `ui.compare.remove` | Remove | Cire |  |
+| `ui.compare.removeLabel` | Remove {name} from the comparison | Cire {name} daga kwatancen |  |
+| `ui.compare.typePlace` | Type and place | Nau'i da wuri |  |
+| `ui.compare.distanceFrom` | Distance from {place} | Nisa daga {place} |  |
+| `ui.compare.distanceFromYou` | Distance from you | Nisa daga gare ka |  |
+| `ui.compare.locationUnknown` | Location not confirmed | Ba a tabbatar da wuri ba |  |
+| `ui.compare.yourService` | The service you searched for | Sabis ɗin da ka nema |  |
+| `ui.compare.feeInPerson` | Consultation fee (in person) | Kuɗin ganin likita (ido da ido) |  |
+| `ui.compare.feeOnline` | Consultation fee (online) | Kuɗin ganin likita (ta intanet) |  |
+| `ui.compare.hours` | Opening hours | Lokutan buɗewa |  |
+| `ui.compare.insurance` | Insurance | Inshora |  |
+| `ui.compare.checks` | What has been checked | Abin da aka duba |  |
+| `ui.compare.accessibility` | Accessibility | Sauƙin shiga |  |
+| `ui.compare.contact` | Contact | Tuntuɓa |  |
+| `ui.compare.addAnother` | Add another provider | Ƙara wani mai bayar da sabis |  |
+| `ui.compare.upToThree` | (up to three). | (har guda uku). |  |
+| `ui.biz.notListed` | This business is not currently listed on CareFind. | Wannan kasuwancin ba ya cikin jerin CareFind a yanzu. |  |
+| `ui.biz.backToSearch` | Back to search | Koma bincike |  |
+| `ui.biz.atAGlance` | At a glance | A taƙaice |  |
+| `ui.biz.noRating` | No rating | Babu ƙima |  |
+| `ui.biz.avgRating` | Avg Rating | Matsakaicin ƙima |  |
+| `ui.biz.reviews` | Reviews | Sharhi |  |
+| `ui.biz.products` | Products | Kayayyaki |  |
+| `ui.biz.hours` | Hours: {hours} | Lokuta: {hours} |  |
+| `ui.biz.phone` | Phone: {phone} | Waya: {phone} |  |
+| `ui.biz.shopOnline` | Shop online | Saya ta intanet |  |
+| `ui.biz.listed` | Listed on CareFind | Yana cikin jerin CareFind |  |
+| `ui.biz.about` | About | Game da |  |
+| `ui.biz.searchHere` | Search products and services in this facility | Nemi kayayyaki da ayyuka a wannan cibiyar |  |
+| `ui.biz.foundOne` | {count} result found | An sami sakamako {count} |  |
+| `ui.biz.foundMany` | {count} results found | An sami sakamako {count} |  |
+| `ui.biz.items` | {count} items | Abubuwa {count} |  |
+| `ui.biz.nothingHere` | No products/services found in this facility | Ba a sami kayayyaki ko ayyuka a wannan cibiyar ba |  |
+| `ui.biz.availableProducts` | Available Products | Kayayyakin da ake da su |  |
+| `ui.biz.noLocation` | This business has not set its location yet, so no distance is shown. | Wannan kasuwancin bai saita wurinsa ba tukuna, don haka ba a nuna nisa. |  |
+| `ui.biz.noMatchingProducts` | No matching products | Babu kayayyakin da suka dace |  |
+| `ui.biz.services` | Services | Ayyuka |  |
+| `ui.biz.noMatchingServices` | No matching services | Babu ayyukan da suka dace |  |
+| `ui.biz.noServices` | No services listed yet. | Ba a lissafa ayyuka ba tukuna. |  |
+| `ui.biz.findAnother` | Find another provider for {service} | Nemi wani mai bayar da {service} |  |
+| `ui.biz.sentiment` | Sentiment | Ra'ayi |  |
+| `ui.biz.positive` | Positive | Mai kyau |  |
+| `ui.biz.neutral` | Neutral | Tsaka-tsaki |  |
+| `ui.biz.negative` | Negative | Mara kyau |  |
+| `ui.biz.themes` | Common themes | Batutuwan da aka fi tattaunawa |  |
+| `ui.biz.shareExperience` | Share your experience... | Bayyana abin da ka fuskanta... |  |
+| `ui.biz.posting` | Posting... | Ana wallafawa... |  |
+| `ui.biz.postReview` | Post Review | Wallafa sharhi |  |
+| `ui.biz.toReview` | to leave a review. | don barin sharhi. |  |
+| `ui.biz.noReviews` | No reviews yet. Be the first! | Babu sharhi tukuna. Ka zama na farko! |  |
+| `ui.biz.reviewPosted` | Review posted. Thank you! | An wallafa sharhi. Mun gode! |  |
+| `ui.biz.reviewFailed` | Could not post your review: {error} | Ba a iya wallafa sharhinka ba: {error} |  |
+| `ui.biz.anonymousUser` | CareFind user | Mai amfani da CareFind |  |
+| `ui.save.signIn` | Sign in to save | Shiga don adanawa |  |
+| `ui.save.error` | Could not update your saved facilities. Try again. | Ba a iya sabunta cibiyoyin da ka adana ba. Sake gwadawa. |  |
+| `ui.save.save` | Save | Adana |  |
+| `ui.save.saved` | Saved | An adana |  |
+| `ui.save.yourSaved` | Your saved facilities | Cibiyoyin da ka adana |  |
+| `ui.map.heading` | Map and directions | Taswira da kwatance |  |
+| `ui.map.noLocation` | This facility has not saved its map location on CareFind, so a map and directions are not available here. | Wannan cibiyar ba ta adana wurinta a taswirar CareFind ba, don haka babu taswira ko kwatance a nan. |  |
+| `ui.map.facilityLink` | Map link provided by the facility | Hanyar taswira da cibiyar ta bayar |  |
+| `ui.map.opensOutside` | (opens outside CareFind) | (yana buɗewa a wajen CareFind) |  |
+| `ui.map.savedBy` | Location saved by the facility on CareHub. | Cibiyar ce ta adana wannan wuri a CareHub. |  |
 
 ## Yoruba (`yo`)
 
@@ -190,6 +406,222 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.language.partShort` | CareFind is only partly in {name} so far. Health and emergency text stays in English until a named reviewer checks it. | Apá kan péré ti CareFind ló wà ní {name} báyìí. Ọ̀rọ̀ ìlera àti pàjáwìrì yóò wà ní Gẹ̀ẹ́sì títí ẹni tí a dárúkọ yóò fi ṣàyẹ̀wò rẹ̀. |  |
 | `ui.language.noneLong` | {name} translations are not ready yet, so this page is in English. Health and emergency text is translated only by people and checked by a named reviewer before it appears. | Ìtúmọ̀ {name} kò tíì ṣetán, nítorí náà ojú-ìwé yìí wà ní Gẹ̀ẹ́sì. Ènìyàn nìkan ló ń túmọ̀ ọ̀rọ̀ ìlera àti pàjáwìrì, ẹni tí a dárúkọ sì ń ṣàyẹ̀wò rẹ̀ kí ó tó hàn. |  |
 | `ui.language.partLong` | Only part of CareFind is in {name} so far. Health and emergency text stays in English until a named reviewer checks it. | Apá kan péré ti CareFind ló wà ní {name} báyìí. Ọ̀rọ̀ ìlera àti pàjáwìrì yóò wà ní Gẹ̀ẹ́sì títí ẹni tí a dárúkọ yóò fi ṣàyẹ̀wò rẹ̀. |  |
+| `ui.common.search` | Search | Wá |  |
+| `ui.common.clear` | Clear | Pa rẹ́ |  |
+| `ui.common.clearFilters` | Clear filters | Pa àwọn àlẹ̀mọ́ rẹ́ |  |
+| `ui.common.filters` | Filters | Àwọn àlẹ̀mọ́ |  |
+| `ui.common.list` | List | Àkójọ |  |
+| `ui.common.map` | Map | Máàpù |  |
+| `ui.common.loading` | Loading… | Ó ń gbé e wá… |  |
+| `ui.common.showMore` | Show more | Fi púpọ̀ sí i hàn |  |
+| `ui.common.call` | Call | Pè |  |
+| `ui.common.directions` | Directions | Ìtọ́sọ́nà |  |
+| `ui.common.book` | Book | Ṣe ìpàdé |  |
+| `ui.care.title` | Find a service | Wá iṣẹ́ |  |
+| `ui.care.intro` | Who offers it, whether the provider has confirmed it, what it costs, and how to get there. | Wo ẹni tó ń pèsè rẹ̀, bóyá olùpèsè ti fìdí rẹ̀ múlẹ̀, iye owó rẹ̀, àti bí o ṣe lè dé ibẹ̀. |  |
+| `ui.care.referredElsewhere` | Referred elsewhere? | Ṣé wọ́n tọ́ka rẹ sí ibòmíràn? |  |
+| `ui.care.trackReferrals` | Keep track of your referrals | Tọpinpin àwọn ìtọ́kasí rẹ |  |
+| `ui.care.service` | Service | Iṣẹ́ |  |
+| `ui.care.chooseService` | Choose a service | Yan iṣẹ́ kan |  |
+| `ui.care.place` | State, city or LGA | Ìpínlẹ̀, ìlú tàbí ìjọba ìbílẹ̀ |  |
+| `ui.care.placePlaceholder` | e.g. Ikeja or Kano | àpẹẹrẹ Ikeja tàbí Kano |  |
+| `ui.care.confirmedOnly` | Confirmed by the provider | Olùpèsè ti fìdí rẹ̀ múlẹ̀ |  |
+| `ui.care.bookOnline` | Book online | Ṣe ìpàdé lórí ayélujára |  |
+| `ui.care.wheelchair` | Wheelchair access | Ọ̀nà fún kẹ̀kẹ́ arọ |  |
+| `ui.care.resultsOne` | {count} result | Àbájáde {count} |  |
+| `ui.care.resultsMany` | {count} results | Àbájáde {count} |  |
+| `ui.care.forService` | for {service} | fún {service} |  |
+| `ui.care.inPlace` | in {place} | ní {place} |  |
+| `ui.care.order` | Best match first. | Èyí tó bá a mu jùlọ ló kọ́kọ́ wà. |  |
+| `ui.care.orderNear` | Best match first, then nearest. | Èyí tó bá a mu jùlọ ló kọ́kọ́ wà, lẹ́yìn náà èyí tó sún mọ́ jùlọ. |  |
+| `ui.care.emptyPrompt` | Choose a service, or type a place, to see who offers it. | Yan iṣẹ́ kan, tàbí tẹ ibì kan, láti rí ẹni tó ń pèsè rẹ̀. |  |
+| `ui.care.error` | The search could not be completed. Check your connection and try again. | Ìwádìí náà kò parí. Ṣàyẹ̀wò ìsopọ̀ rẹ kí o sì tún gbìyànjú. |  |
+| `ui.care.offTitle` | Service search is not switched on yet. | Wíwá iṣẹ́ kò tíì ṣí sílẹ̀. |  |
+| `ui.care.offBody` | Until providers can state which services they offer, CareFind cannot say who offers {service}. | Títí àwọn olùpèsè yóò fi lè ṣàlàyé àwọn iṣẹ́ tí wọ́n ń pèsè, CareFind kò lè sọ ẹni tó ń pèsè {service}. |  |
+| `ui.care.aService` | a service | iṣẹ́ kan |  |
+| `ui.care.stillBefore` | You can still | O ṣì lè |  |
+| `ui.care.browseFacilities` | browse facilities | wo àwọn ilé ìwòsàn |  |
+| `ui.care.stillAfter` | and call to ask. | kí o sì pè láti béèrè. |  |
+| `ui.care.noneFound` | No facilities found | A kò rí ilé ìwòsàn kankan |  |
+| `ui.care.withFilters` | with these filters | pẹ̀lú àwọn àlẹ̀mọ́ wọ̀nyí |  |
+| `ui.care.mapNote` | The map shows CareFind listings with a saved location. Registry records and listings without a location are in the list. | Máàpù náà ń fi àwọn ilé ìwòsàn CareFind tí wọ́n ti fi ibi wọn pamọ́ hàn. Àwọn àkọsílẹ̀ ìforúkọsílẹ̀ àti àwọn ilé ìwòsàn tí kò ní ibi wà nínú àkójọ. |  |
+| `ui.care.results` | Results | Àwọn àbájáde |  |
+| `ui.care.narrow` | Narrow the search to see more | Dín ìwádìí rẹ kù láti rí púpọ̀ sí i |  |
+| `ui.care.compare` | Compare | Fiwéra |  |
+| `ui.care.chosenToCompare` | Chosen to compare | A ti yàn án fún fífiwéra |  |
+| `ui.care.compareLimit` | You can compare up to {max} providers | O lè fi olùpèsè tó tó {max} wéra |  |
+| `ui.care.providersToCompare` | Providers to compare | Àwọn olùpèsè láti fiwéra |  |
+| `ui.care.chosenCount` | {count} of {max} chosen to compare | A ti yan {count} nínú {max} fún fífiwéra |  |
+| `ui.care.compareNow` | Compare now | Fiwéra báyìí |  |
+| `ui.care.chooseOneMore` | Choose one more | Yan ọ̀kan sí i |  |
+| `ui.common.clearAll` | Clear all | Pa gbogbo rẹ̀ rẹ́ |  |
+| `ui.common.tryAgain` | Try again | Tún gbìyànjú |  |
+| `ui.common.tryingAgain` | Trying again… | Ó ń tún gbìyànjú… |  |
+| `ui.common.loadingMore` | Loading more… | Ó ń gbé púpọ̀ sí i wá… |  |
+| `ui.common.verified` | Verified | A ti fìdí rẹ̀ múlẹ̀ |  |
+| `ui.facility.pharmacy` | Pharmacies | Àwọn ilé oògùn |  |
+| `ui.facility.pharmacy.singular` | pharmacy | ilé oògùn |  |
+| `ui.facility.hospital` | Hospitals & clinics | Àwọn ilé ìwòsàn àti kíníìkì |  |
+| `ui.facility.hospital.singular` | hospital or clinic | ilé ìwòsàn tàbí kíníìkì |  |
+| `ui.facility.laboratory` | Laboratories | Àwọn ilé àyẹ̀wò |  |
+| `ui.facility.laboratory.singular` | laboratory | ilé àyẹ̀wò |  |
+| `ui.search.notAccepting` | This healthcare facility is not accepting appointments at the moment. | Ilé ìwòsàn yìí kò gba ìpàdé lọ́wọ́lọ́wọ́. |  |
+| `ui.search.needService` | Need a particular service, such as antenatal care, a scan or a test? | Ṣé o nílò iṣẹ́ kan pàtó, bíi ìtọ́jú oyún, àwòrán inú ara tàbí àyẹ̀wò? |  |
+| `ui.search.andCompare` | and compare providers. | kí o sì fi àwọn olùpèsè wéra. |  |
+| `ui.search.formLabel` | Marketplace search | Ìwádìí ọjà |  |
+| `ui.search.placeholder` | Search medication, facility, professional... | Wá oògùn, ilé ìwòsàn, òṣìṣẹ́ ìlera... |  |
+| `ui.search.queryLabel` | Search medication, facility, professional | Wá oògùn, ilé ìwòsàn, òṣìṣẹ́ ìlera |  |
+| `ui.search.placePlaceholder` | City or state | Ìlú tàbí ìpínlẹ̀ |  |
+| `ui.search.placeLabel` | Filter by city or state | Ṣàlẹ̀mọ́ nípa ìlú tàbí ìpínlẹ̀ |  |
+| `ui.search.recentSearches` | Recent searches | Àwọn ìwádìí àìpẹ́ |  |
+| `ui.search.recent` | Recent | Àìpẹ́ |  |
+| `ui.search.removeRecent` | Remove {term} from recent searches | Yọ {term} kúrò nínú àwọn ìwádìí àìpẹ́ |  |
+| `ui.search.facilityType` | Facility type | Irú ilé ìwòsàn |  |
+| `ui.search.allFacilities` | All facilities | Gbogbo ilé ìwòsàn |  |
+| `ui.search.acceptsBooking` | Accepts online booking | Ó ń gba ìpàdé lórí ayélujára |  |
+| `ui.search.specialtyPlaceholder` | Filter by specialty... | Ṣàlẹ̀mọ́ nípa àkànṣe iṣẹ́... |  |
+| `ui.search.specialtyLabel` | Filter by specialty | Ṣàlẹ̀mọ́ nípa àkànṣe iṣẹ́ |  |
+| `ui.search.active` | Active: | Tó ń ṣiṣẹ́: |  |
+| `ui.search.removeFilter` | Remove filter: {name} | Yọ àlẹ̀mọ́ kúrò: {name} |  |
+| `ui.search.min` | Min {amount} | Ó kéré jù {amount} |  |
+| `ui.search.max` | Max {amount} | Ó pọ̀ jù {amount} |  |
+| `ui.search.minPrice` | minimum price | iye owó tó kéré jù |  |
+| `ui.search.maxPrice` | maximum price | iye owó tó pọ̀ jù |  |
+| `ui.search.rxOnly` | Rx only | Pẹ̀lú ìwé oògùn dókítà nìkan |  |
+| `ui.search.stockConfirmed` | Stock confirmed this week | A fìdí ọjà múlẹ̀ ní ọ̀sẹ̀ yìí |  |
+| `ui.search.featured` | Featured promotions | Àwọn ìpolówó àkànṣe |  |
+| `ui.search.trending` | Trending Now | Ohun tó gbajúmọ̀ báyìí |  |
+| `ui.search.promo` | Promo | Ìpolówó |  |
+| `ui.search.loadError` | We couldn’t load results | A kò lè gbé àwọn àbájáde wá |  |
+| `ui.search.loadErrorBody` | Check your connection and try again. Your search has been kept. | Ṣàyẹ̀wò ìsopọ̀ rẹ kí o sì tún gbìyànjú. A ti pa ìwádìí rẹ mọ́. |  |
+| `ui.search.noProducts` | No products found | A kò rí ọjà kankan |  |
+| `ui.search.noProductsHint` | Try another name or state. | Gbìyànjú orúkọ mìíràn tàbí ìpínlẹ̀ mìíràn. |  |
+| `ui.search.noneOfType` | No {type} listings | Kò sí àkọsílẹ̀ {type} |  |
+| `ui.search.noneAny` | No health facilities | Kò sí ilé ìwòsàn |  |
+| `ui.search.acceptBooking` | that accept online bookings | tó ń gba ìpàdé lórí ayélujára |  |
+| `ui.search.noneFound` | {what}{booking} found{where} yet. | {what}{booking} tí a rí{where} síbẹ̀. |  |
+| `ui.search.fewerFilters` | Try fewer filters, another place, or All facilities. | Gbìyànjú àlẹ̀mọ́ díẹ̀, ibòmíràn, tàbí Gbogbo ilé ìwòsàn. |  |
+| `ui.search.listingsAppear` | Listings appear here as providers join CareFind. | Àwọn ilé ìwòsàn yóò máa hàn níbí bí àwọn olùpèsè ṣe ń darapọ̀ mọ́ CareFind. |  |
+| `ui.search.showAs` | Show facilities as | Fi àwọn ilé ìwòsàn hàn gẹ́gẹ́ bí |  |
+| `ui.search.closestFirst` | Closest matches first, using your location. | Èyí tó sún mọ́ jùlọ ló kọ́kọ́ wà, pẹ̀lú ibi tí o wà. |  |
+| `ui.search.moreFacilities` | Show more facilities | Fi àwọn ilé ìwòsàn mìíràn hàn |  |
+| `ui.search.noProfessionals` | No professionals found | A kò rí òṣìṣẹ́ ìlera kankan |  |
+| `ui.search.noProfessionalsHint` | Try another specialty or state. | Gbìyànjú àkànṣe iṣẹ́ mìíràn tàbí ìpínlẹ̀ mìíràn. |  |
+| `ui.search.categories` | Marketplace categories | Àwọn ẹ̀ka ọjà |  |
+| `ui.search.tab.shop` | Shop | Ṣọ́ọ̀bù |  |
+| `ui.search.tab.products` | Products | Àwọn ọjà |  |
+| `ui.search.tab.businesses` | Facilities | Àwọn ilé ìwòsàn |  |
+| `ui.search.tab.professionals` | Professionals | Àwọn òṣìṣẹ́ ìlera |  |
+| `ui.search.viewProfile` | View Profile | Wo àlàyé |  |
+| `ui.search.bookAppointment` | Book Appointment | Ṣe ìpàdé |  |
+| `ui.search.bookUnavailable` | Book Appointment unavailable | Kò ṣeé ṣe láti ṣe ìpàdé |  |
+| `ui.search.seeReviews` | See reviews | Wo àwọn àgbéyẹ̀wò |  |
+| `ui.location.idle` | Share your location or choose a place to see the nearest first and how far each is. It is used for this search only and is not saved. | Pín ibi tí o wà tàbí yan ibì kan láti rí èyí tó sún mọ́ jùlọ ní àkọ́kọ́ àti bí ọ̀kọ̀ọ̀kan ṣe jìnnà tó. Ìwádìí yìí nìkan ni a ó lò ó fún, a kò sì ní pa á mọ́. |  |
+| `ui.location.locating` | Finding your location… | Ó ń wá ibi tí o wà… |  |
+| `ui.location.manual` | Distances are measured from {place}. | À ń wọn ìjìnnà láti {place}. |  |
+| `ui.location.chosenPlace` | the place you chose | ibi tí o yàn |  |
+| `ui.location.changePlace` | Change place | Yí ibi padà |  |
+| `ui.location.denied` | Location is off for CareFind, so distances are hidden. Allow location for this site in your browser or phone settings, then try again, or choose a place instead. | A ti pa ibi-ìwà mọ́ fún CareFind, nítorí náà a fi ìjìnnà pamọ́. Gba ojú-ìwé yìí láàyè láti lo ibi-ìwà nínú ètò bráwúsà tàbí fóònù rẹ, lẹ́yìn náà tún gbìyànjú, tàbí yan ibì kan. |  |
+| `ui.location.unavailable` | Your location could not be found. Check that location (GPS) is on, then try again, or choose a place instead. | A kò rí ibi tí o wà. Rí i dájú pé ibi-ìwà (GPS) wà ní títàn, lẹ́yìn náà tún gbìyànjú, tàbí yan ibì kan. |  |
+| `ui.location.unsupported` | This browser cannot share your location. Choose a place to see distances. | Bráwúsà yìí kò lè pín ibi tí o wà. Yan ibì kan láti rí ìjìnnà. |  |
+| `ui.location.approximate` | Your location is approximate (within about {km} km), so distances are estimates. | Ibi tí o wà jẹ́ àfojúdá (láàrin nǹkan bí km {km}), nítorí náà ìjìnnà jẹ́ àkọsílẹ̀ àfojúdá. |  |
+| `ui.location.use` | Use my location | Lo ibi tí mo wà |  |
+| `ui.location.choose` | Choose a place | Yan ibì kan |  |
+| `ui.filter.open` | Open filters | Ṣí àwọn àlẹ̀mọ́ |  |
+| `ui.filter.activeCount` | Filters, {count} active | Àwọn àlẹ̀mọ́, {count} ló ń ṣiṣẹ́ |  |
+| `ui.filter.medicines` | Filter medicines | Ṣàlẹ̀mọ́ àwọn oògùn |  |
+| `ui.filter.close` | Close filters | Pa àwọn àlẹ̀mọ́ dé |  |
+| `ui.filter.saleType` | Sale type | Irú títà |  |
+| `ui.filter.sale.all` | All | Gbogbo rẹ̀ |  |
+| `ui.filter.sale.retail` | Retail | Títà kékeré |  |
+| `ui.filter.sale.wholesale` | Wholesale | Títà ọ̀pọ̀ |  |
+| `ui.filter.sale.distributor` | Distributor | Olùpín ọjà |  |
+| `ui.filter.priceRange` | Price range | Ààlà iye owó |  |
+| `ui.filter.minPlaceholder` | Min ₦ | Ó kéré jù ₦ |  |
+| `ui.filter.minLabel` | Minimum price | Iye owó tó kéré jù |  |
+| `ui.filter.maxPlaceholder` | Max ₦ | Ó pọ̀ jù ₦ |  |
+| `ui.filter.maxLabel` | Maximum price | Iye owó tó pọ̀ jù |  |
+| `ui.filter.category` | Category | Ẹ̀ka |  |
+| `ui.filter.allCategories` | All categories | Gbogbo ẹ̀ka |  |
+| `ui.filter.stockHelp` | Only items whose seller updated the stock in the last 7 days | Àwọn ọjà tí olùtà ti ṣe àtúnṣe iye wọn láàrin ọjọ́ 7 tó kọjá nìkan |  |
+| `ui.filter.rxOnly` | Rx only (prescription required) | Pẹ̀lú ìwé oògùn dókítà nìkan |  |
+| `ui.filter.sortBy` | Sort by | To nípa |  |
+| `ui.filter.sort.popular` | Popular | Gbajúmọ̀ |  |
+| `ui.filter.sort.newest` | Newest | Tuntun jùlọ |  |
+| `ui.filter.sort.price_asc` | Price ↑ | Iye owó ↑ |  |
+| `ui.filter.sort.price_desc` | Price ↓ | Iye owó ↓ |  |
+| `ui.filter.sort.rating` | Rating | Ìdíyelé |  |
+| `ui.filter.showResults` | Show results | Fi àwọn àbájáde hàn |  |
+| `ui.compare.intro` | Side by side, in the provider's own words or from a record. CareFind does not score or rank providers: the information is often incomplete, so check what matters to you by calling before you go. | Ẹgbẹ́ sí ẹgbẹ́, nínú ọ̀rọ̀ olùpèsè tàbí láti inú àkọsílẹ̀ kan. CareFind kì í fún àwọn olùpèsè ní máàkì tàbí tò wọ́n lẹ́sẹẹsẹ: àlàyé kì í pé nígbà púpọ̀, nítorí náà pè láti ṣàyẹ̀wò ohun tó ṣe pàtàkì sí ọ kí o tó lọ. |  |
+| `ui.compare.empty` | Nothing to compare yet. In Find a service, choose Compare on up to three providers. | Kò sí ohun tí a lè fiwéra síbẹ̀. Nínú Wá iṣẹ́, yan Fiwéra lórí olùpèsè tó tó mẹ́ta. |  |
+| `ui.compare.error` | The comparison could not be loaded. | A kò lè gbé ìfiwéra náà wá. |  |
+| `ui.compare.findingYou` | Finding you… | Ó ń wá ọ… |  |
+| `ui.compare.distanceFromMe` | Show distance from me | Fi ìjìnnà láti ọ̀dọ̀ mi hàn |  |
+| `ui.compare.table` | Comparison table | Tábìlì ìfiwéra |  |
+| `ui.compare.caption` | Comparison of {count} providers | Ìfiwéra àwọn olùpèsè {count} |  |
+| `ui.compare.remove` | Remove | Yọ kúrò |  |
+| `ui.compare.removeLabel` | Remove {name} from the comparison | Yọ {name} kúrò nínú ìfiwéra |  |
+| `ui.compare.typePlace` | Type and place | Irú àti ibi |  |
+| `ui.compare.distanceFrom` | Distance from {place} | Ìjìnnà láti {place} |  |
+| `ui.compare.distanceFromYou` | Distance from you | Ìjìnnà láti ọ̀dọ̀ rẹ |  |
+| `ui.compare.locationUnknown` | Location not confirmed | A kò fìdí ibi múlẹ̀ |  |
+| `ui.compare.yourService` | The service you searched for | Iṣẹ́ tí o wá |  |
+| `ui.compare.feeInPerson` | Consultation fee (in person) | Owó ìrí dókítà (ojúkojú) |  |
+| `ui.compare.feeOnline` | Consultation fee (online) | Owó ìrí dókítà (lórí ayélujára) |  |
+| `ui.compare.hours` | Opening hours | Àkókò ìṣísílẹ̀ |  |
+| `ui.compare.insurance` | Insurance | Ìdánilójú (insurance) |  |
+| `ui.compare.checks` | What has been checked | Ohun tí a ṣàyẹ̀wò |  |
+| `ui.compare.accessibility` | Accessibility | Ìrọ̀rùn wíwọlé |  |
+| `ui.compare.contact` | Contact | Kàn sí |  |
+| `ui.compare.addAnother` | Add another provider | Fi olùpèsè mìíràn kún un |  |
+| `ui.compare.upToThree` | (up to three). | (tó tó mẹ́ta). |  |
+| `ui.biz.notListed` | This business is not currently listed on CareFind. | Iṣẹ́ òwò yìí kò sí nínú àkójọ CareFind lọ́wọ́lọ́wọ́. |  |
+| `ui.biz.backToSearch` | Back to search | Padà sí ìwádìí |  |
+| `ui.biz.atAGlance` | At a glance | Ní ṣókí |  |
+| `ui.biz.noRating` | No rating | Kò sí ìdíyelé |  |
+| `ui.biz.avgRating` | Avg Rating | Ìdíyelé àròpọ̀ |  |
+| `ui.biz.reviews` | Reviews | Àwọn àgbéyẹ̀wò |  |
+| `ui.biz.products` | Products | Àwọn ọjà |  |
+| `ui.biz.hours` | Hours: {hours} | Àkókò: {hours} |  |
+| `ui.biz.phone` | Phone: {phone} | Fóònù: {phone} |  |
+| `ui.biz.shopOnline` | Shop online | Rà lórí ayélujára |  |
+| `ui.biz.listed` | Listed on CareFind | Ó wà nínú àkójọ CareFind |  |
+| `ui.biz.about` | About | Nípa |  |
+| `ui.biz.searchHere` | Search products and services in this facility | Wá àwọn ọjà àti iṣẹ́ ní ilé ìwòsàn yìí |  |
+| `ui.biz.foundOne` | {count} result found | A rí àbájáde {count} |  |
+| `ui.biz.foundMany` | {count} results found | A rí àbájáde {count} |  |
+| `ui.biz.items` | {count} items | Nǹkan {count} |  |
+| `ui.biz.nothingHere` | No products/services found in this facility | A kò rí ọjà tàbí iṣẹ́ kankan ní ilé ìwòsàn yìí |  |
+| `ui.biz.availableProducts` | Available Products | Àwọn ọjà tó wà |  |
+| `ui.biz.noLocation` | This business has not set its location yet, so no distance is shown. | Iṣẹ́ òwò yìí kò tíì ṣètò ibi rẹ̀, nítorí náà a kò fi ìjìnnà hàn. |  |
+| `ui.biz.noMatchingProducts` | No matching products | Kò sí ọjà tó bá a mu |  |
+| `ui.biz.services` | Services | Àwọn iṣẹ́ |  |
+| `ui.biz.noMatchingServices` | No matching services | Kò sí iṣẹ́ tó bá a mu |  |
+| `ui.biz.noServices` | No services listed yet. | A kò tíì to àwọn iṣẹ́ kankan sílẹ̀. |  |
+| `ui.biz.findAnother` | Find another provider for {service} | Wá olùpèsè {service} mìíràn |  |
+| `ui.biz.sentiment` | Sentiment | Èrò |  |
+| `ui.biz.positive` | Positive | Dáadáa |  |
+| `ui.biz.neutral` | Neutral | Àárín |  |
+| `ui.biz.negative` | Negative | Kò dáa |  |
+| `ui.biz.themes` | Common themes | Àwọn kókó tí a sọ̀rọ̀ lé jùlọ |  |
+| `ui.biz.shareExperience` | Share your experience... | Sọ ìrírí rẹ... |  |
+| `ui.biz.posting` | Posting... | Ó ń fi ránṣẹ́... |  |
+| `ui.biz.postReview` | Post Review | Fi àgbéyẹ̀wò ránṣẹ́ |  |
+| `ui.biz.toReview` | to leave a review. | láti fi àgbéyẹ̀wò sílẹ̀. |  |
+| `ui.biz.noReviews` | No reviews yet. Be the first! | Kò sí àgbéyẹ̀wò síbẹ̀. Jẹ́ ẹni àkọ́kọ́! |  |
+| `ui.biz.reviewPosted` | Review posted. Thank you! | A ti fi àgbéyẹ̀wò ránṣẹ́. A dúpẹ́! |  |
+| `ui.biz.reviewFailed` | Could not post your review: {error} | A kò lè fi àgbéyẹ̀wò rẹ ránṣẹ́: {error} |  |
+| `ui.biz.anonymousUser` | CareFind user | Olùlò CareFind |  |
+| `ui.save.signIn` | Sign in to save | Wọlé láti pa á mọ́ |  |
+| `ui.save.error` | Could not update your saved facilities. Try again. | A kò lè ṣe àtúnṣe àwọn ibi tí o pa mọ́. Tún gbìyànjú. |  |
+| `ui.save.save` | Save | Pa á mọ́ |  |
+| `ui.save.saved` | Saved | A ti pa á mọ́ |  |
+| `ui.save.yourSaved` | Your saved facilities | Àwọn ibi tí o pa mọ́ |  |
+| `ui.map.heading` | Map and directions | Máàpù àti ìtọ́sọ́nà |  |
+| `ui.map.noLocation` | This facility has not saved its map location on CareFind, so a map and directions are not available here. | Ilé ìwòsàn yìí kò tíì fi ibi rẹ̀ pamọ́ sórí máàpù CareFind, nítorí náà kò sí máàpù tàbí ìtọ́sọ́nà níbí. |  |
+| `ui.map.facilityLink` | Map link provided by the facility | Ìjápọ̀ máàpù tí ilé ìwòsàn pèsè |  |
+| `ui.map.opensOutside` | (opens outside CareFind) | (ó ń ṣí sí ìta CareFind) |  |
+| `ui.map.savedBy` | Location saved by the facility on CareHub. | Ilé ìwòsàn náà ló fi ibi yìí pamọ́ sí CareHub. |  |
 
 ## Igbo (`ig`)
 
@@ -273,6 +705,222 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.language.partShort` | CareFind is only partly in {name} so far. Health and emergency text stays in English until a named reviewer checks it. | Ọ bụ naanị akụkụ CareFind dị na {name} ugbu a. Ozi ahụike na nke mberede ga-anọ n'asụsụ Bekee ruo mgbe onye nyocha a kpọrọ aha lere ya anya. |  |
 | `ui.language.noneLong` | {name} translations are not ready yet, so this page is in English. Health and emergency text is translated only by people and checked by a named reviewer before it appears. | Ntụgharị {name} adịbeghị njikere, ya mere ibe a dị n'asụsụ Bekee. Ọ bụ naanị mmadụ na-asụgharị ozi ahụike na nke mberede, onye nyocha a kpọrọ aha na-elekwa ya anya tupu o pụta. |  |
 | `ui.language.partLong` | Only part of CareFind is in {name} so far. Health and emergency text stays in English until a named reviewer checks it. | Ọ bụ naanị akụkụ CareFind dị na {name} ugbu a. Ozi ahụike na nke mberede ga-anọ n'asụsụ Bekee ruo mgbe onye nyocha a kpọrọ aha lere ya anya. |  |
+| `ui.common.search` | Search | Chọọ |  |
+| `ui.common.clear` | Clear | Hichapụ |  |
+| `ui.common.clearFilters` | Clear filters | Hichapụ nzacha |  |
+| `ui.common.filters` | Filters | Nzacha |  |
+| `ui.common.list` | List | Ndepụta |  |
+| `ui.common.map` | Map | Maapụ |  |
+| `ui.common.loading` | Loading… | Ọ na-ebuli… |  |
+| `ui.common.showMore` | Show more | Gosi ndị ọzọ |  |
+| `ui.common.call` | Call | Kpọọ |  |
+| `ui.common.directions` | Directions | Ntụziaka ụzọ |  |
+| `ui.common.book` | Book | Debe oge |  |
+| `ui.care.title` | Find a service | Chọta ọrụ |  |
+| `ui.care.intro` | Who offers it, whether the provider has confirmed it, what it costs, and how to get there. | Hụ onye na-enye ya, ma onye na-enye ọrụ ekwenyela ya, ego ole ọ na-efu, na otu esi aga ebe ahụ. |  |
+| `ui.care.referredElsewhere` | Referred elsewhere? | Ezigala gị ebe ọzọ? |  |
+| `ui.care.trackReferrals` | Keep track of your referrals | Soro ntụgharị gị |  |
+| `ui.care.service` | Service | Ọrụ |  |
+| `ui.care.chooseService` | Choose a service | Họrọ ọrụ |  |
+| `ui.care.place` | State, city or LGA | Steeti, obodo ma ọ bụ LGA |  |
+| `ui.care.placePlaceholder` | e.g. Ikeja or Kano | dịka Ikeja ma ọ bụ Kano |  |
+| `ui.care.confirmedOnly` | Confirmed by the provider | Onye na-enye ọrụ kwenyere |  |
+| `ui.care.bookOnline` | Book online | Debe oge n'ịntanetị |  |
+| `ui.care.wheelchair` | Wheelchair access | Ụzọ maka oche nkwagharị |  |
+| `ui.care.resultsOne` | {count} result | Nsonaazụ {count} |  |
+| `ui.care.resultsMany` | {count} results | Nsonaazụ {count} |  |
+| `ui.care.forService` | for {service} | maka {service} |  |
+| `ui.care.inPlace` | in {place} | na {place} |  |
+| `ui.care.order` | Best match first. | Ndị kacha dabara na mbụ. |  |
+| `ui.care.orderNear` | Best match first, then nearest. | Ndị kacha dabara na mbụ, mgbe ahụ ndị kacha nso. |  |
+| `ui.care.emptyPrompt` | Choose a service, or type a place, to see who offers it. | Họrọ ọrụ, ma ọ bụ dee ebe, ka ịhụ onye na-enye ya. |  |
+| `ui.care.error` | The search could not be completed. Check your connection and try again. | Nchọ ahụ emechaghị. Lelee njikọ gị wee nwaa ọzọ. |  |
+| `ui.care.offTitle` | Service search is not switched on yet. | Agbanyebeghị nchọ ọrụ. |  |
+| `ui.care.offBody` | Until providers can state which services they offer, CareFind cannot say who offers {service}. | Ruo mgbe ndị na-enye ọrụ nwere ike ịkọwa ọrụ ha na-enye, CareFind enweghị ike ịsị onye na-enye {service}. |  |
+| `ui.care.aService` | a service | otu ọrụ |  |
+| `ui.care.stillBefore` | You can still | Ị ka nwere ike |  |
+| `ui.care.browseFacilities` | browse facilities | lelee ụlọ ọgwụ |  |
+| `ui.care.stillAfter` | and call to ask. | wee kpọọ ka ịjụọ. |  |
+| `ui.care.noneFound` | No facilities found | Ahụghị ụlọ ọgwụ ọ bụla |  |
+| `ui.care.withFilters` | with these filters | na nzacha ndị a |  |
+| `ui.care.mapNote` | The map shows CareFind listings with a saved location. Registry records and listings without a location are in the list. | Maapụ ahụ na-egosi ụlọ ọgwụ CareFind chekwara ebe ha dị. Ndekọ ndebanye aha na ụlọ ọgwụ na-enweghị ebe dị n'ime ndepụta. |  |
+| `ui.care.results` | Results | Nsonaazụ |  |
+| `ui.care.narrow` | Narrow the search to see more | Mee ka nchọ gị dị warara ka ịhụ ọtụtụ |  |
+| `ui.care.compare` | Compare | Tụnyere |  |
+| `ui.care.chosenToCompare` | Chosen to compare | Ahọrọla ya maka ntụnyere |  |
+| `ui.care.compareLimit` | You can compare up to {max} providers | Ị nwere ike ịtụnyere ndị na-enye ọrụ ruo {max} |  |
+| `ui.care.providersToCompare` | Providers to compare | Ndị na-enye ọrụ a ga-atụnyere |  |
+| `ui.care.chosenCount` | {count} of {max} chosen to compare | Ahọrọla {count} n'ime {max} maka ntụnyere |  |
+| `ui.care.compareNow` | Compare now | Tụnyere ugbu a |  |
+| `ui.care.chooseOneMore` | Choose one more | Họrọ otu ọzọ |  |
+| `ui.common.clearAll` | Clear all | Hichapụ ha niile |  |
+| `ui.common.tryAgain` | Try again | Nwaa ọzọ |  |
+| `ui.common.tryingAgain` | Trying again… | Ọ na-anwa ọzọ… |  |
+| `ui.common.loadingMore` | Loading more… | Ọ na-ebuli ndị ọzọ… |  |
+| `ui.common.verified` | Verified | Ekwenyere |  |
+| `ui.facility.pharmacy` | Pharmacies | Ụlọ ahịa ọgwụ |  |
+| `ui.facility.pharmacy.singular` | pharmacy | ụlọ ahịa ọgwụ |  |
+| `ui.facility.hospital` | Hospitals & clinics | Ụlọ ọgwụ na klinik |  |
+| `ui.facility.hospital.singular` | hospital or clinic | ụlọ ọgwụ ma ọ bụ klinik |  |
+| `ui.facility.laboratory` | Laboratories | Ụlọ nyocha |  |
+| `ui.facility.laboratory.singular` | laboratory | ụlọ nyocha |  |
+| `ui.search.notAccepting` | This healthcare facility is not accepting appointments at the moment. | Ụlọ ọgwụ a anaghị anabata ndebe oge ugbu a. |  |
+| `ui.search.needService` | Need a particular service, such as antenatal care, a scan or a test? | Ị chọrọ otu ọrụ pụrụ iche, dịka nlekọta ime, foto ime ahụ ma ọ bụ nyocha? |  |
+| `ui.search.andCompare` | and compare providers. | wee tụnyere ndị na-enye ọrụ. |  |
+| `ui.search.formLabel` | Marketplace search | Nchọ ahịa |  |
+| `ui.search.placeholder` | Search medication, facility, professional... | Chọọ ọgwụ, ụlọ ọgwụ, ọkachamara ahụike... |  |
+| `ui.search.queryLabel` | Search medication, facility, professional | Chọọ ọgwụ, ụlọ ọgwụ, ọkachamara ahụike |  |
+| `ui.search.placePlaceholder` | City or state | Obodo ma ọ bụ steeti |  |
+| `ui.search.placeLabel` | Filter by city or state | Zachaa site na obodo ma ọ bụ steeti |  |
+| `ui.search.recentSearches` | Recent searches | Nchọ nso nso a |  |
+| `ui.search.recent` | Recent | Nso nso a |  |
+| `ui.search.removeRecent` | Remove {term} from recent searches | Wepụ {term} na nchọ nso nso a |  |
+| `ui.search.facilityType` | Facility type | Ụdị ụlọ ọgwụ |  |
+| `ui.search.allFacilities` | All facilities | Ụlọ ọgwụ niile |  |
+| `ui.search.acceptsBooking` | Accepts online booking | Na-anabata ndebe oge n'ịntanetị |  |
+| `ui.search.specialtyPlaceholder` | Filter by specialty... | Zachaa site na ọpụrụiche... |  |
+| `ui.search.specialtyLabel` | Filter by specialty | Zachaa site na ọpụrụiche |  |
+| `ui.search.active` | Active: | Ndị na-arụ ọrụ: |  |
+| `ui.search.removeFilter` | Remove filter: {name} | Wepụ nzacha: {name} |  |
+| `ui.search.min` | Min {amount} | Opekata mpe {amount} |  |
+| `ui.search.max` | Max {amount} | Kacha elu {amount} |  |
+| `ui.search.minPrice` | minimum price | ọnụahịa kacha ala |  |
+| `ui.search.maxPrice` | maximum price | ọnụahịa kacha elu |  |
+| `ui.search.rxOnly` | Rx only | Naanị site na akwụkwọ dọkịta |  |
+| `ui.search.stockConfirmed` | Stock confirmed this week | Ekwenyere ngwaahịa n'izu a |  |
+| `ui.search.featured` | Featured promotions | Mgbasa ozi pụrụ iche |  |
+| `ui.search.trending` | Trending Now | Ndị a na-ekwu maka ha ugbu a |  |
+| `ui.search.promo` | Promo | Mgbasa ozi |  |
+| `ui.search.loadError` | We couldn’t load results | Anyị enweghị ike ibuli nsonaazụ |  |
+| `ui.search.loadErrorBody` | Check your connection and try again. Your search has been kept. | Lelee njikọ gị wee nwaa ọzọ. Echekwala nchọ gị. |  |
+| `ui.search.noProducts` | No products found | Ahụghị ngwaahịa ọ bụla |  |
+| `ui.search.noProductsHint` | Try another name or state. | Nwaa aha ọzọ ma ọ bụ steeti ọzọ. |  |
+| `ui.search.noneOfType` | No {type} listings | Enweghị ndepụta {type} |  |
+| `ui.search.noneAny` | No health facilities | Enweghị ụlọ ọgwụ |  |
+| `ui.search.acceptBooking` | that accept online bookings | na-anabata ndebe oge n'ịntanetị |  |
+| `ui.search.noneFound` | {what}{booking} found{where} yet. | {what}{booking} ahụrụ{where} ugbu a. |  |
+| `ui.search.fewerFilters` | Try fewer filters, another place, or All facilities. | Nwaa nzacha ole na ole, ebe ọzọ, ma ọ bụ Ụlọ ọgwụ niile. |  |
+| `ui.search.listingsAppear` | Listings appear here as providers join CareFind. | Ụlọ ọgwụ ga-apụta ebe a ka ndị na-enye ọrụ na-esonye na CareFind. |  |
+| `ui.search.showAs` | Show facilities as | Gosi ụlọ ọgwụ dịka |  |
+| `ui.search.closestFirst` | Closest matches first, using your location. | Ndị kacha nso na mbụ, site na ebe ị nọ. |  |
+| `ui.search.moreFacilities` | Show more facilities | Gosi ụlọ ọgwụ ndị ọzọ |  |
+| `ui.search.noProfessionals` | No professionals found | Ahụghị ọkachamara ahụike ọ bụla |  |
+| `ui.search.noProfessionalsHint` | Try another specialty or state. | Nwaa ọpụrụiche ọzọ ma ọ bụ steeti ọzọ. |  |
+| `ui.search.categories` | Marketplace categories | Ngalaba ahịa |  |
+| `ui.search.tab.shop` | Shop | Ụlọ ahịa |  |
+| `ui.search.tab.products` | Products | Ngwaahịa |  |
+| `ui.search.tab.businesses` | Facilities | Ụlọ ọgwụ |  |
+| `ui.search.tab.professionals` | Professionals | Ọkachamara ahụike |  |
+| `ui.search.viewProfile` | View Profile | Lee nkọwa |  |
+| `ui.search.bookAppointment` | Book Appointment | Debe oge |  |
+| `ui.search.bookUnavailable` | Book Appointment unavailable | Enweghị ike idebe oge |  |
+| `ui.search.seeReviews` | See reviews | Lee nyocha ndị mmadụ |  |
+| `ui.location.idle` | Share your location or choose a place to see the nearest first and how far each is. It is used for this search only and is not saved. | Kesaa ebe ị nọ ma ọ bụ họrọ ebe ka ịhụ ndị kacha nso na mbụ na otu ha si dị anya. A ga-eji ya maka nchọ a naanị, a gaghị echekwa ya. |  |
+| `ui.location.locating` | Finding your location… | Ọ na-achọ ebe ị nọ… |  |
+| `ui.location.manual` | Distances are measured from {place}. | A na-atụ anya site na {place}. |  |
+| `ui.location.chosenPlace` | the place you chose | ebe ị họọrọ |  |
+| `ui.location.changePlace` | Change place | Gbanwee ebe |  |
+| `ui.location.denied` | Location is off for CareFind, so distances are hidden. Allow location for this site in your browser or phone settings, then try again, or choose a place instead. | Agbanyụọla ọnọdụ ebe maka CareFind, ya mere ezoro anya. Kwe ka ibe a jiri ọnọdụ ebe na ntọala ihe nchọgharị ma ọ bụ ekwentị gị, wee nwaa ọzọ, ma ọ bụ họrọ ebe. |  |
+| `ui.location.unavailable` | Your location could not be found. Check that location (GPS) is on, then try again, or choose a place instead. | Achọtaghị ebe ị nọ. Hụ na ọnọdụ ebe (GPS) gbanyere, wee nwaa ọzọ, ma ọ bụ họrọ ebe. |  |
+| `ui.location.unsupported` | This browser cannot share your location. Choose a place to see distances. | Ihe nchọgharị a enweghị ike ịkesa ebe ị nọ. Họrọ ebe ka ịhụ anya. |  |
+| `ui.location.approximate` | Your location is approximate (within about {km} km), so distances are estimates. | Ebe ị nọ bụ atụmatụ (n'ime ihe dịka km {km}), ya mere anya bụ atụmatụ. |  |
+| `ui.location.use` | Use my location | Jiri ebe m nọ |  |
+| `ui.location.choose` | Choose a place | Họrọ ebe |  |
+| `ui.filter.open` | Open filters | Mepee nzacha |  |
+| `ui.filter.activeCount` | Filters, {count} active | Nzacha, {count} na-arụ ọrụ |  |
+| `ui.filter.medicines` | Filter medicines | Zachaa ọgwụ |  |
+| `ui.filter.close` | Close filters | Mechie nzacha |  |
+| `ui.filter.saleType` | Sale type | Ụdị ire ere |  |
+| `ui.filter.sale.all` | All | Niile |  |
+| `ui.filter.sale.retail` | Retail | Ire nke nta |  |
+| `ui.filter.sale.wholesale` | Wholesale | Ire n'ọtụtụ |  |
+| `ui.filter.sale.distributor` | Distributor | Onye na-ekesa |  |
+| `ui.filter.priceRange` | Price range | Oke ọnụahịa |  |
+| `ui.filter.minPlaceholder` | Min ₦ | Opekata mpe ₦ |  |
+| `ui.filter.minLabel` | Minimum price | Ọnụahịa kacha ala |  |
+| `ui.filter.maxPlaceholder` | Max ₦ | Kacha elu ₦ |  |
+| `ui.filter.maxLabel` | Maximum price | Ọnụahịa kacha elu |  |
+| `ui.filter.category` | Category | Ngalaba |  |
+| `ui.filter.allCategories` | All categories | Ngalaba niile |  |
+| `ui.filter.stockHelp` | Only items whose seller updated the stock in the last 7 days | Naanị ngwaahịa onye na-ere melitere ọnụọgụ ha n'ime ụbọchị 7 gara aga |  |
+| `ui.filter.rxOnly` | Rx only (prescription required) | Naanị site na akwụkwọ dọkịta |  |
+| `ui.filter.sortBy` | Sort by | Hazie site na |  |
+| `ui.filter.sort.popular` | Popular | Ndị a ma ama |  |
+| `ui.filter.sort.newest` | Newest | Ndị kacha ọhụrụ |  |
+| `ui.filter.sort.price_asc` | Price ↑ | Ọnụahịa ↑ |  |
+| `ui.filter.sort.price_desc` | Price ↓ | Ọnụahịa ↓ |  |
+| `ui.filter.sort.rating` | Rating | Ọkwa |  |
+| `ui.filter.showResults` | Show results | Gosi nsonaazụ |  |
+| `ui.compare.intro` | Side by side, in the provider's own words or from a record. CareFind does not score or rank providers: the information is often incomplete, so check what matters to you by calling before you go. | N'akụkụ n'akụkụ, n'okwu onye na-enye ọrụ ma ọ bụ site na ndekọ. CareFind anaghị enye ndị na-enye ọrụ akara ma ọ bụ hazie ha n'usoro: ozi anaghị ezu oke mgbe ụfọdụ, ya mere kpọọ lelee ihe dị gị mkpa tupu ị gaa. |  |
+| `ui.compare.empty` | Nothing to compare yet. In Find a service, choose Compare on up to three providers. | Enweghị ihe a ga-atụnyere ugbu a. Na Chọta ọrụ, họrọ Tụnyere na ndị na-enye ọrụ ruo atọ. |  |
+| `ui.compare.error` | The comparison could not be loaded. | Enweghị ike ibuli ntụnyere ahụ. |  |
+| `ui.compare.findingYou` | Finding you… | Ọ na-achọ gị… |  |
+| `ui.compare.distanceFromMe` | Show distance from me | Gosi anya site n'ebe m nọ |  |
+| `ui.compare.table` | Comparison table | Tebụl ntụnyere |  |
+| `ui.compare.caption` | Comparison of {count} providers | Ntụnyere ndị na-enye ọrụ {count} |  |
+| `ui.compare.remove` | Remove | Wepụ |  |
+| `ui.compare.removeLabel` | Remove {name} from the comparison | Wepụ {name} na ntụnyere |  |
+| `ui.compare.typePlace` | Type and place | Ụdị na ebe |  |
+| `ui.compare.distanceFrom` | Distance from {place} | Anya site na {place} |  |
+| `ui.compare.distanceFromYou` | Distance from you | Anya site n'ebe ị nọ |  |
+| `ui.compare.locationUnknown` | Location not confirmed | Ekwenyeghị ebe ọ dị |  |
+| `ui.compare.yourService` | The service you searched for | Ọrụ ị chọrọ |  |
+| `ui.compare.feeInPerson` | Consultation fee (in person) | Ego ịhụ dọkịta (ihu na ihu) |  |
+| `ui.compare.feeOnline` | Consultation fee (online) | Ego ịhụ dọkịta (n'ịntanetị) |  |
+| `ui.compare.hours` | Opening hours | Oge mmeghe |  |
+| `ui.compare.insurance` | Insurance | Mkpuchi (insurance) |  |
+| `ui.compare.checks` | What has been checked | Ihe a lelere |  |
+| `ui.compare.accessibility` | Accessibility | Ịbanye n'ụzọ dị mfe |  |
+| `ui.compare.contact` | Contact | Kpọtụrụ |  |
+| `ui.compare.addAnother` | Add another provider | Tinye onye ọzọ na-enye ọrụ |  |
+| `ui.compare.upToThree` | (up to three). | (ruo atọ). |  |
+| `ui.biz.notListed` | This business is not currently listed on CareFind. | Azụmahịa a adịghị na ndepụta CareFind ugbu a. |  |
+| `ui.biz.backToSearch` | Back to search | Laghachi na nchọ |  |
+| `ui.biz.atAGlance` | At a glance | Na nchịkọta |  |
+| `ui.biz.noRating` | No rating | Enweghị ọkwa |  |
+| `ui.biz.avgRating` | Avg Rating | Ọkwa nkezi |  |
+| `ui.biz.reviews` | Reviews | Nyocha ndị mmadụ |  |
+| `ui.biz.products` | Products | Ngwaahịa |  |
+| `ui.biz.hours` | Hours: {hours} | Oge: {hours} |  |
+| `ui.biz.phone` | Phone: {phone} | Ekwentị: {phone} |  |
+| `ui.biz.shopOnline` | Shop online | Zụọ n'ịntanetị |  |
+| `ui.biz.listed` | Listed on CareFind | Ọ dị na ndepụta CareFind |  |
+| `ui.biz.about` | About | Banyere |  |
+| `ui.biz.searchHere` | Search products and services in this facility | Chọọ ngwaahịa na ọrụ n'ụlọ ọgwụ a |  |
+| `ui.biz.foundOne` | {count} result found | Ahụrụ nsonaazụ {count} |  |
+| `ui.biz.foundMany` | {count} results found | Ahụrụ nsonaazụ {count} |  |
+| `ui.biz.items` | {count} items | Ihe {count} |  |
+| `ui.biz.nothingHere` | No products/services found in this facility | Ahụghị ngwaahịa ma ọ bụ ọrụ ọ bụla n'ụlọ ọgwụ a |  |
+| `ui.biz.availableProducts` | Available Products | Ngwaahịa dị |  |
+| `ui.biz.noLocation` | This business has not set its location yet, so no distance is shown. | Azụmahịa a edobebeghị ebe ọ dị, ya mere egosighị anya. |  |
+| `ui.biz.noMatchingProducts` | No matching products | Enweghị ngwaahịa dabara |  |
+| `ui.biz.services` | Services | Ọrụ |  |
+| `ui.biz.noMatchingServices` | No matching services | Enweghị ọrụ dabara |  |
+| `ui.biz.noServices` | No services listed yet. | Edepụtabeghị ọrụ ọ bụla. |  |
+| `ui.biz.findAnother` | Find another provider for {service} | Chọta onye ọzọ na-enye {service} |  |
+| `ui.biz.sentiment` | Sentiment | Echiche |  |
+| `ui.biz.positive` | Positive | Ọma |  |
+| `ui.biz.neutral` | Neutral | N'etiti |  |
+| `ui.biz.negative` | Negative | Ọjọọ |  |
+| `ui.biz.themes` | Common themes | Isiokwu a kacha kwuo |  |
+| `ui.biz.shareExperience` | Share your experience... | Kọọ ahụmahụ gị... |  |
+| `ui.biz.posting` | Posting... | Ọ na-eziga... |  |
+| `ui.biz.postReview` | Post Review | Ziga nyocha |  |
+| `ui.biz.toReview` | to leave a review. | ka ịhapụ nyocha. |  |
+| `ui.biz.noReviews` | No reviews yet. Be the first! | Enweghị nyocha ugbu a. Bụrụ onye mbụ! |  |
+| `ui.biz.reviewPosted` | Review posted. Thank you! | Ezigala nyocha. Daalụ! |  |
+| `ui.biz.reviewFailed` | Could not post your review: {error} | Enweghị ike iziga nyocha gị: {error} |  |
+| `ui.biz.anonymousUser` | CareFind user | Onye ọrụ CareFind |  |
+| `ui.save.signIn` | Sign in to save | Banye ka ịchekwa |  |
+| `ui.save.error` | Could not update your saved facilities. Try again. | Enweghị ike imelite ebe ndị ị chekwara. Nwaa ọzọ. |  |
+| `ui.save.save` | Save | Chekwaa |  |
+| `ui.save.saved` | Saved | Echekwala |  |
+| `ui.save.yourSaved` | Your saved facilities | Ebe ndị ị chekwara |  |
+| `ui.map.heading` | Map and directions | Maapụ na ntụziaka ụzọ |  |
+| `ui.map.noLocation` | This facility has not saved its map location on CareFind, so a map and directions are not available here. | Ụlọ ọgwụ a echekwabeghị ebe ọ dị na maapụ CareFind, ya mere enweghị maapụ ma ọ bụ ntụziaka ụzọ ebe a. |  |
+| `ui.map.facilityLink` | Map link provided by the facility | Njikọ maapụ nke ụlọ ọgwụ nyere |  |
+| `ui.map.opensOutside` | (opens outside CareFind) | (ọ na-emepe na mpụga CareFind) |  |
+| `ui.map.savedBy` | Location saved by the facility on CareHub. | Ụlọ ọgwụ ahụ chekwara ebe a na CareHub. |  |
 
 ## Nigerian Pidgin (`pcm`)
 
@@ -356,3 +1004,219 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.language.partShort` | CareFind is only partly in {name} so far. Health and emergency text stays in English until a named reviewer checks it. | Na only small part of CareFind dey for {name} now. Health and emergency text go still dey for English until person wey we name check am. |  |
 | `ui.language.noneLong` | {name} translations are not ready yet, so this page is in English. Health and emergency text is translated only by people and checked by a named reviewer before it appears. | {name} translation never ready, so this page dey for English. Na only people dey translate health and emergency text, and person wey we name go check am before e show. |  |
 | `ui.language.partLong` | Only part of CareFind is in {name} so far. Health and emergency text stays in English until a named reviewer checks it. | Na only small part of CareFind dey for {name} now. Health and emergency text go still dey for English until person wey we name check am. |  |
+| `ui.common.search` | Search | Search |  |
+| `ui.common.clear` | Clear | Clear am |  |
+| `ui.common.clearFilters` | Clear filters | Clear filters |  |
+| `ui.common.filters` | Filters | Filters |  |
+| `ui.common.list` | List | List |  |
+| `ui.common.map` | Map | Map |  |
+| `ui.common.loading` | Loading… | E dey load… |  |
+| `ui.common.showMore` | Show more | Show more |  |
+| `ui.common.call` | Call | Call |  |
+| `ui.common.directions` | Directions | How to reach |  |
+| `ui.common.book` | Book | Book |  |
+| `ui.care.title` | Find a service | Find service |  |
+| `ui.care.intro` | Who offers it, whether the provider has confirmed it, what it costs, and how to get there. | See who dey offer am, whether the provider don confirm am, how much e cost, and how you go take reach there. |  |
+| `ui.care.referredElsewhere` | Referred elsewhere? | Dem send you go another place? |  |
+| `ui.care.trackReferrals` | Keep track of your referrals | Follow your referrals |  |
+| `ui.care.service` | Service | Service |  |
+| `ui.care.chooseService` | Choose a service | Choose service |  |
+| `ui.care.place` | State, city or LGA | State, town or LGA |  |
+| `ui.care.placePlaceholder` | e.g. Ikeja or Kano | like Ikeja or Kano |  |
+| `ui.care.confirmedOnly` | Confirmed by the provider | Provider don confirm am |  |
+| `ui.care.bookOnline` | Book online | Book online |  |
+| `ui.care.wheelchair` | Wheelchair access | Wheelchair fit enter |  |
+| `ui.care.resultsOne` | {count} result | {count} result |  |
+| `ui.care.resultsMany` | {count} results | {count} results |  |
+| `ui.care.forService` | for {service} | for {service} |  |
+| `ui.care.inPlace` | in {place} | for {place} |  |
+| `ui.care.order` | Best match first. | The ones wey match pass dey first. |  |
+| `ui.care.orderNear` | Best match first, then nearest. | The ones wey match pass dey first, then the ones wey near pass. |  |
+| `ui.care.emptyPrompt` | Choose a service, or type a place, to see who offers it. | Choose service, or type place, make you see who dey offer am. |  |
+| `ui.care.error` | The search could not be completed. Check your connection and try again. | The search no finish. Check your network make you try again. |  |
+| `ui.care.offTitle` | Service search is not switched on yet. | Service search never start yet. |  |
+| `ui.care.offBody` | Until providers can state which services they offer, CareFind cannot say who offers {service}. | Until providers fit talk the services wey dem dey offer, CareFind no fit talk who dey offer {service}. |  |
+| `ui.care.aService` | a service | one service |  |
+| `ui.care.stillBefore` | You can still | You still fit |  |
+| `ui.care.browseFacilities` | browse facilities | look the health facilities |  |
+| `ui.care.stillAfter` | and call to ask. | and call make you ask. |  |
+| `ui.care.noneFound` | No facilities found | We no see any facility |  |
+| `ui.care.withFilters` | with these filters | with these filters |  |
+| `ui.care.mapNote` | The map shows CareFind listings with a saved location. Registry records and listings without a location are in the list. | The map dey show CareFind facilities wey don save where dem dey. Registry records and facilities wey no get location dey inside the list. |  |
+| `ui.care.results` | Results | Results |  |
+| `ui.care.narrow` | Narrow the search to see more | Make your search small make you see more |  |
+| `ui.care.compare` | Compare | Compare |  |
+| `ui.care.chosenToCompare` | Chosen to compare | You don choose am to compare |  |
+| `ui.care.compareLimit` | You can compare up to {max} providers | You fit compare reach {max} providers |  |
+| `ui.care.providersToCompare` | Providers to compare | Providers to compare |  |
+| `ui.care.chosenCount` | {count} of {max} chosen to compare | You don choose {count} out of {max} to compare |  |
+| `ui.care.compareNow` | Compare now | Compare now |  |
+| `ui.care.chooseOneMore` | Choose one more | Choose one more |  |
+| `ui.common.clearAll` | Clear all | Clear everything |  |
+| `ui.common.tryAgain` | Try again | Try again |  |
+| `ui.common.tryingAgain` | Trying again… | E dey try again… |  |
+| `ui.common.loadingMore` | Loading more… | E dey load more… |  |
+| `ui.common.verified` | Verified | Dem don check am |  |
+| `ui.facility.pharmacy` | Pharmacies | Pharmacies |  |
+| `ui.facility.pharmacy.singular` | pharmacy | pharmacy |  |
+| `ui.facility.hospital` | Hospitals & clinics | Hospitals and clinics |  |
+| `ui.facility.hospital.singular` | hospital or clinic | hospital or clinic |  |
+| `ui.facility.laboratory` | Laboratories | Labs |  |
+| `ui.facility.laboratory.singular` | laboratory | lab |  |
+| `ui.search.notAccepting` | This healthcare facility is not accepting appointments at the moment. | This facility no dey take booking now. |  |
+| `ui.search.needService` | Need a particular service, such as antenatal care, a scan or a test? | You need one particular service, like antenatal care, scan or test? |  |
+| `ui.search.andCompare` | and compare providers. | and compare providers. |  |
+| `ui.search.formLabel` | Marketplace search | Market search |  |
+| `ui.search.placeholder` | Search medication, facility, professional... | Search medicine, facility, health worker... |  |
+| `ui.search.queryLabel` | Search medication, facility, professional | Search medicine, facility, health worker |  |
+| `ui.search.placePlaceholder` | City or state | Town or state |  |
+| `ui.search.placeLabel` | Filter by city or state | Filter by town or state |  |
+| `ui.search.recentSearches` | Recent searches | Searches wey you do recently |  |
+| `ui.search.recent` | Recent | Recent |  |
+| `ui.search.removeRecent` | Remove {term} from recent searches | Remove {term} from recent searches |  |
+| `ui.search.facilityType` | Facility type | Type of facility |  |
+| `ui.search.allFacilities` | All facilities | All facilities |  |
+| `ui.search.acceptsBooking` | Accepts online booking | E dey take online booking |  |
+| `ui.search.specialtyPlaceholder` | Filter by specialty... | Filter by specialty... |  |
+| `ui.search.specialtyLabel` | Filter by specialty | Filter by specialty |  |
+| `ui.search.active` | Active: | Wetin dey on: |  |
+| `ui.search.removeFilter` | Remove filter: {name} | Remove filter: {name} |  |
+| `ui.search.min` | Min {amount} | Lowest {amount} |  |
+| `ui.search.max` | Max {amount} | Highest {amount} |  |
+| `ui.search.minPrice` | minimum price | lowest price |  |
+| `ui.search.maxPrice` | maximum price | highest price |  |
+| `ui.search.rxOnly` | Rx only | Na with doctor prescription only |  |
+| `ui.search.stockConfirmed` | Stock confirmed this week | Dem confirm stock this week |  |
+| `ui.search.featured` | Featured promotions | Special adverts |  |
+| `ui.search.trending` | Trending Now | Wetin dey hot now |  |
+| `ui.search.promo` | Promo | Advert |  |
+| `ui.search.loadError` | We couldn’t load results | We no fit load the results |  |
+| `ui.search.loadErrorBody` | Check your connection and try again. Your search has been kept. | Check your network make you try again. Your search still dey. |  |
+| `ui.search.noProducts` | No products found | We no see any product |  |
+| `ui.search.noProductsHint` | Try another name or state. | Try another name or another state. |  |
+| `ui.search.noneOfType` | No {type} listings | No {type} listing |  |
+| `ui.search.noneAny` | No health facilities | No facility |  |
+| `ui.search.acceptBooking` | that accept online bookings | wey dey take online booking |  |
+| `ui.search.noneFound` | {what}{booking} found{where} yet. | {what}{booking} dey{where} yet. |  |
+| `ui.search.fewerFilters` | Try fewer filters, another place, or All facilities. | Try small filters, another place, or All facilities. |  |
+| `ui.search.listingsAppear` | Listings appear here as providers join CareFind. | Facilities go dey show here as providers dey join CareFind. |  |
+| `ui.search.showAs` | Show facilities as | Show facilities as |  |
+| `ui.search.closestFirst` | Closest matches first, using your location. | The ones wey near pass dey first, using where you dey. |  |
+| `ui.search.moreFacilities` | Show more facilities | Show more facilities |  |
+| `ui.search.noProfessionals` | No professionals found | We no see any health worker |  |
+| `ui.search.noProfessionalsHint` | Try another specialty or state. | Try another specialty or another state. |  |
+| `ui.search.categories` | Marketplace categories | Market categories |  |
+| `ui.search.tab.shop` | Shop | Shop |  |
+| `ui.search.tab.products` | Products | Products |  |
+| `ui.search.tab.businesses` | Facilities | Facilities |  |
+| `ui.search.tab.professionals` | Professionals | Health workers |  |
+| `ui.search.viewProfile` | View Profile | See profile |  |
+| `ui.search.bookAppointment` | Book Appointment | Book appointment |  |
+| `ui.search.bookUnavailable` | Book Appointment unavailable | Booking no dey |  |
+| `ui.search.seeReviews` | See reviews | See reviews |  |
+| `ui.location.idle` | Share your location or choose a place to see the nearest first and how far each is. It is used for this search only and is not saved. | Share where you dey or choose place make you see the ones wey near pass first and how far each one be. We go use am for this search only, we no go keep am. |  |
+| `ui.location.locating` | Finding your location… | E dey find where you dey… |  |
+| `ui.location.manual` | Distances are measured from {place}. | We dey measure distance from {place}. |  |
+| `ui.location.chosenPlace` | the place you chose | the place wey you choose |  |
+| `ui.location.changePlace` | Change place | Change place |  |
+| `ui.location.denied` | Location is off for CareFind, so distances are hidden. Allow location for this site in your browser or phone settings, then try again, or choose a place instead. | Location don off for CareFind, so we hide distance. Allow this page to use location for your browser or phone settings, then try again, or choose place. |  |
+| `ui.location.unavailable` | Your location could not be found. Check that location (GPS) is on, then try again, or choose a place instead. | We no fit find where you dey. Make sure say location (GPS) dey on, then try again, or choose place. |  |
+| `ui.location.unsupported` | This browser cannot share your location. Choose a place to see distances. | This browser no fit share where you dey. Choose place make you see distance. |  |
+| `ui.location.approximate` | Your location is approximate (within about {km} km), so distances are estimates. | Where you dey na estimate (inside about {km} km), so distance na estimate. |  |
+| `ui.location.use` | Use my location | Use where I dey |  |
+| `ui.location.choose` | Choose a place | Choose place |  |
+| `ui.filter.open` | Open filters | Open filters |  |
+| `ui.filter.activeCount` | Filters, {count} active | Filters, {count} dey on |  |
+| `ui.filter.medicines` | Filter medicines | Filter medicines |  |
+| `ui.filter.close` | Close filters | Close filters |  |
+| `ui.filter.saleType` | Sale type | Type of sale |  |
+| `ui.filter.sale.all` | All | All |  |
+| `ui.filter.sale.retail` | Retail | Retail |  |
+| `ui.filter.sale.wholesale` | Wholesale | Wholesale |  |
+| `ui.filter.sale.distributor` | Distributor | Distributor |  |
+| `ui.filter.priceRange` | Price range | Price range |  |
+| `ui.filter.minPlaceholder` | Min ₦ | Lowest ₦ |  |
+| `ui.filter.minLabel` | Minimum price | Lowest price |  |
+| `ui.filter.maxPlaceholder` | Max ₦ | Highest ₦ |  |
+| `ui.filter.maxLabel` | Maximum price | Highest price |  |
+| `ui.filter.category` | Category | Category |  |
+| `ui.filter.allCategories` | All categories | All categories |  |
+| `ui.filter.stockHelp` | Only items whose seller updated the stock in the last 7 days | Only products wey seller don update their quantity inside the last 7 days |  |
+| `ui.filter.rxOnly` | Rx only (prescription required) | Na with doctor prescription only |  |
+| `ui.filter.sortBy` | Sort by | Arrange by |  |
+| `ui.filter.sort.popular` | Popular | Popular |  |
+| `ui.filter.sort.newest` | Newest | Newest |  |
+| `ui.filter.sort.price_asc` | Price ↑ | Price ↑ |  |
+| `ui.filter.sort.price_desc` | Price ↓ | Price ↓ |  |
+| `ui.filter.sort.rating` | Rating | Rating |  |
+| `ui.filter.showResults` | Show results | Show results |  |
+| `ui.compare.intro` | Side by side, in the provider's own words or from a record. CareFind does not score or rank providers: the information is often incomplete, so check what matters to you by calling before you go. | Side by side, for the provider own words or from one record. CareFind no dey score or rank providers: information no dey complete many times, so call check wetin matter to you before you go. |  |
+| `ui.compare.empty` | Nothing to compare yet. In Find a service, choose Compare on up to three providers. | Nothing to compare yet. For Find service, choose Compare for up to three providers. |  |
+| `ui.compare.error` | The comparison could not be loaded. | We no fit load the comparison. |  |
+| `ui.compare.findingYou` | Finding you… | E dey find you… |  |
+| `ui.compare.distanceFromMe` | Show distance from me | Show distance from me |  |
+| `ui.compare.table` | Comparison table | Comparison table |  |
+| `ui.compare.caption` | Comparison of {count} providers | Comparison of {count} providers |  |
+| `ui.compare.remove` | Remove | Remove |  |
+| `ui.compare.removeLabel` | Remove {name} from the comparison | Remove {name} from comparison |  |
+| `ui.compare.typePlace` | Type and place | Type and place |  |
+| `ui.compare.distanceFrom` | Distance from {place} | Distance from {place} |  |
+| `ui.compare.distanceFromYou` | Distance from you | Distance from you |  |
+| `ui.compare.locationUnknown` | Location not confirmed | Location never confirm |  |
+| `ui.compare.yourService` | The service you searched for | The service wey you find |  |
+| `ui.compare.feeInPerson` | Consultation fee (in person) | Consultation money (face to face) |  |
+| `ui.compare.feeOnline` | Consultation fee (online) | Consultation money (online) |  |
+| `ui.compare.hours` | Opening hours | Opening time |  |
+| `ui.compare.insurance` | Insurance | Insurance |  |
+| `ui.compare.checks` | What has been checked | Wetin dem check |  |
+| `ui.compare.accessibility` | Accessibility | Easy to enter |  |
+| `ui.compare.contact` | Contact | Contact |  |
+| `ui.compare.addAnother` | Add another provider | Add another provider |  |
+| `ui.compare.upToThree` | (up to three). | (reach three). |  |
+| `ui.biz.notListed` | This business is not currently listed on CareFind. | This business no dey CareFind list now. |  |
+| `ui.biz.backToSearch` | Back to search | Go back to search |  |
+| `ui.biz.atAGlance` | At a glance | For short |  |
+| `ui.biz.noRating` | No rating | No rating |  |
+| `ui.biz.avgRating` | Avg Rating | Average rating |  |
+| `ui.biz.reviews` | Reviews | Reviews |  |
+| `ui.biz.products` | Products | Products |  |
+| `ui.biz.hours` | Hours: {hours} | Time: {hours} |  |
+| `ui.biz.phone` | Phone: {phone} | Phone: {phone} |  |
+| `ui.biz.shopOnline` | Shop online | Buy online |  |
+| `ui.biz.listed` | Listed on CareFind | E dey CareFind list |  |
+| `ui.biz.about` | About | About |  |
+| `ui.biz.searchHere` | Search products and services in this facility | Search products and services for this facility |  |
+| `ui.biz.foundOne` | {count} result found | We see {count} result |  |
+| `ui.biz.foundMany` | {count} results found | We see {count} results |  |
+| `ui.biz.items` | {count} items | {count} things |  |
+| `ui.biz.nothingHere` | No products/services found in this facility | We no see any product or service for this facility |  |
+| `ui.biz.availableProducts` | Available Products | Products wey dey |  |
+| `ui.biz.noLocation` | This business has not set its location yet, so no distance is shown. | This business never set where e dey, so we no show distance. |  |
+| `ui.biz.noMatchingProducts` | No matching products | No product wey match |  |
+| `ui.biz.services` | Services | Services |  |
+| `ui.biz.noMatchingServices` | No matching services | No service wey match |  |
+| `ui.biz.noServices` | No services listed yet. | Dem never list any service yet. |  |
+| `ui.biz.findAnother` | Find another provider for {service} | Find another {service} provider |  |
+| `ui.biz.sentiment` | Sentiment | How people feel |  |
+| `ui.biz.positive` | Positive | Good |  |
+| `ui.biz.neutral` | Neutral | Middle |  |
+| `ui.biz.negative` | Negative | No good |  |
+| `ui.biz.themes` | Common themes | Wetin people talk about pass |  |
+| `ui.biz.shareExperience` | Share your experience... | Talk wetin happen to you... |  |
+| `ui.biz.posting` | Posting... | E dey post... |  |
+| `ui.biz.postReview` | Post Review | Post review |  |
+| `ui.biz.toReview` | to leave a review. | to drop review. |  |
+| `ui.biz.noReviews` | No reviews yet. Be the first! | No review yet. Be the first! |  |
+| `ui.biz.reviewPosted` | Review posted. Thank you! | Review don post. Thank you! |  |
+| `ui.biz.reviewFailed` | Could not post your review: {error} | We no fit post your review: {error} |  |
+| `ui.biz.anonymousUser` | CareFind user | CareFind user |  |
+| `ui.save.signIn` | Sign in to save | Log in make you save |  |
+| `ui.save.error` | Could not update your saved facilities. Try again. | We no fit update your saved places. Try again. |  |
+| `ui.save.save` | Save | Save |  |
+| `ui.save.saved` | Saved | E don save |  |
+| `ui.save.yourSaved` | Your saved facilities | Your saved places |  |
+| `ui.map.heading` | Map and directions | Map and how to reach |  |
+| `ui.map.noLocation` | This facility has not saved its map location on CareFind, so a map and directions are not available here. | This facility never save where e dey for CareFind map, so map or direction no dey here. |  |
+| `ui.map.facilityLink` | Map link provided by the facility | Map link wey the facility give |  |
+| `ui.map.opensOutside` | (opens outside CareFind) | (e dey open outside CareFind) |  |
+| `ui.map.savedBy` | Location saved by the facility on CareHub. | Na the facility save this location for CareHub. |  |

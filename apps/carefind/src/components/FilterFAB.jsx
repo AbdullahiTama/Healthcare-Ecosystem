@@ -1,12 +1,15 @@
 import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { theme } from '../styles/theme'
+import { useT, useText } from '../i18n/LanguageContext.jsx'
 
 export default function FilterFAB({ onClick, activeCount = 0 }) {
+  const t = useT()
+  const text = useText()
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={activeCount > 0 ? `Filters, ${activeCount} active` : 'Open filters'}
+      aria-label={activeCount > 0 ? text('ui.filter.activeCount', { count: activeCount }) : text('ui.filter.open')}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -25,7 +28,7 @@ export default function FilterFAB({ onClick, activeCount = 0 }) {
       }}
     >
       <SlidersHorizontal size={14} aria-hidden="true" />
-      Filters
+      {t('ui.common.filters')}
       {activeCount > 0 && (
         <span style={{
           minWidth: 18,

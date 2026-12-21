@@ -28,6 +28,11 @@ import { telLink, whatsappLink } from '../utils/marketplace.js'
 import { ACCESS_TEXT, CARE_SERVICES, availabilityLabel, parseServiceSlug, priceLabel, serviceMatchLabel, serviceName } from '../../lib/careLabels.js'
 import { careSearchRepository, CARE_PAGE_SIZE } from './repositories/careSearchRepository.js'
 import { comparePath, compareSelection, MAX_COMPARE } from '../../lib/facilityComparison.js'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
+
+// Language: interface text (headings, buttons, filters, counts) comes from the i18n catalogue. Service names, the
+// emergency note, and statements about availability, price, insurance, registry records and checks stay in English
+// until a named reviewer has checked a translation (src/i18n/index.js).
 
 // Ways in for the needs patients most often start from (Phase 9): pregnancy and newborn care, long-term conditions,
 // and tests. Each link is a plain service search; nothing here gives clinical advice.
@@ -43,33 +48,38 @@ const useCompareIds = () => useSyncExternalStore(compareSelection.subscribe, com
 
 // Choose up to three CareFind listings to compare (registry records have no services or prices to compare).
 function CompareToggle({ row }) {
+  const t = useT()
+  const text = useText()
   const ids = useCompareIds()
   const chosen = ids.includes(row.id)
   const full = !chosen && ids.length >= MAX_COMPARE
   return (
     <button type="button" aria-pressed={chosen} onClick={() => compareSelection.toggle(row.id)} disabled={full}
-      title={full ? `You can compare up to ${MAX_COMPARE} providers` : undefined}
+      title={full ? text('ui.care.compareLimit', { max: MAX_COMPARE }) : undefined}
       style={{ ...action, background: chosen ? '#E8F5F1' : action.background, opacity: full ? 0.55 : 1, cursor: full ? 'not-allowed' : 'pointer' }}>
-      {chosen ? 'Chosen to compare' : 'Compare'}
+      {chosen ? t('ui.care.chosenToCompare') : t('ui.care.compare')}
     </button>
   )
 }
 
 export function CompareBar({ serviceSlug }) {
+  const t = useT()
+  const text = useText()
   const ids = useCompareIds()
   if (!ids.length) return null
   return (
-    <div role="region" aria-label="Providers to compare" style={{ position: 'sticky', bottom: 72, zIndex: 5, marginTop: 12, padding: '10px 12px', borderRadius: 14, background: theme.navy, color: '#fff', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-      <span style={{ flex: 1, fontSize: 13.5 }} aria-live="polite">{ids.length} of {MAX_COMPARE} chosen to compare</span>
-      <button type="button" onClick={() => compareSelection.clear()} style={{ background: 'none', border: 'none', color: '#fff', textDecoration: 'underline', minHeight: 44, cursor: 'pointer', fontFamily: 'inherit' }}>Clear</button>
+    <div role="region" aria-label={text('ui.care.providersToCompare')} style={{ position: 'sticky', bottom: 72, zIndex: 5, marginTop: 12, padding: '10px 12px', borderRadius: 14, background: theme.navy, color: '#fff', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <span style={{ flex: 1, fontSize: 13.5 }} aria-live="polite">{t('ui.care.chosenCount', { count: ids.length, max: MAX_COMPARE })}</span>
+      <button type="button" onClick={() => compareSelection.clear()} style={{ background: 'none', border: 'none', color: '#fff', textDecoration: 'underline', minHeight: 44, cursor: 'pointer', fontFamily: 'inherit' }}>{t('ui.common.clear')}</button>
       {ids.length >= 2
-        ? <Link to={comparePath(ids, serviceSlug)} style={{ ...action, background: '#fff', color: theme.navy }}>Compare now</Link>
-        : <span style={{ fontSize: 12.5 }}>Choose one more</span>}
+        ? <Link to={comparePath(ids, serviceSlug)} style={{ ...action, background: '#fff', color: theme.navy }}>{t('ui.care.compareNow')}</Link>
+        : <span style={{ fontSize: 12.5 }}>{t('ui.care.chooseOneMore')}</span>}
     </div>
   )
 }
 
 export function ResultCard({ row, serviceSlug, serviceText }) {
+  const t = useT()
   const service = serviceSlug ? (row.matched_services || []).find((s) => s.slug === serviceSlug) : null
   const availability = service ? availabilityLabel({ availability_status: service.availability, availability_confirmed_at: service.availability_confirmed_at }) : null
   const matchNote = serviceSlug ? serviceMatchLabel(row, serviceText) : (row.kind === 'registry' ? 'Official registry record: services are not listed.' : null)
@@ -109,15 +119,15 @@ export function ResultCard({ row, serviceSlug, serviceText }) {
         <p style={{ ...muted, marginTop: 4 }}>Accessibility (provider says): {row.accessibility_features.map((f) => ACCESS_TEXT[f] || f).join(', ')}</p>
       )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-        {tel && <a href={tel} style={action}><Phone size={15} aria-hidden="true" />Call</a>}
+        {tel && <a href={tel} style={action}><Phone size={15} aria-hidden="true" />{t('ui.common.call')}</a>}
         {wa && <a href={wa} target="_blank" rel="noopener noreferrer" style={action}><MessageCircle size={15} aria-hidden="true" />WhatsApp</a>}
         {directionsHref && (
           <a href={directionsHref} target="_blank" rel="noopener noreferrer" style={action}>
-            <MapPin size={15} aria-hidden="true" />Directions
+            <MapPin size={15} aria-hidden="true" />{t('ui.common.directions')}
           </a>
         )}
         {row.kind === 'business' && <CompareToggle row={row} />}
-        {row.kind === 'business' && row.booking_enabled && <Link to={businessPath(row)} style={{ ...action, background: theme.tealDeep, color: '#fff', borderColor: theme.tealDeep }}>Book</Link>}
+        {row.kind === 'business' && row.booking_enabled && <Link to={businessPath(row)} style={{ ...action, background: theme.tealDeep, color: '#fff', borderColor: theme.tealDeep }}>{t('ui.common.book')}</Link>}
       </div>
     </li>
   )
@@ -129,6 +139,8 @@ export default function CareSearch() {
   const { isMobile } = useBreakpoint()
   const PageRegion = isMobile ? 'main' : 'div'
   const geo = useGeolocation()
+  const t = useT()
+  const text = useText()
   const [params, setParams] = useSearchParams()
   const service = parseServiceSlug(params.get('service'))
   const place = params.get('place') || ''
@@ -178,57 +190,61 @@ export default function CareSearch() {
   const body = (
     // AppShell supplies <main> on larger screens; on a phone this page is the main landmark.
     <PageRegion style={{ maxWidth: 760, margin: '0 auto', padding: isMobile ? '16px 14px 96px' : '24px 20px 48px', fontFamily: theme.fontFamily }}>
-      <h1 style={{ fontSize: isMobile ? 22 : 26, margin: '0 0 4px', color: theme.navy }}>Find a service</h1>
+      <h1 style={{ fontSize: isMobile ? 22 : 26, margin: '0 0 4px', color: theme.navy }}>{t('ui.care.title')}</h1>
       <p style={{ ...muted, fontSize: 14, marginBottom: 14 }}>
-        Who offers it, whether the provider has confirmed it, what it costs, and how to get there. Call before you go:
-        availability can change. Referred elsewhere? <Link to="/care/referrals" style={{ color: theme.tealDeep, fontWeight: 700 }}>Keep track of your referrals</Link>.
+        {t('ui.care.intro')} <span lang="en">Call before you go: availability can change.</span>{' '}
+        {t('ui.care.referredElsewhere')} <Link to="/care/referrals" style={{ color: theme.tealDeep, fontWeight: 700 }}>{t('ui.care.trackReferrals')}</Link>.
       </p>
 
       <p style={{ ...muted, margin: '0 0 12px', padding: 10, borderRadius: 10, background: '#FEF2F2', color: '#7F1D1D' }}>
-        In an emergency, call <a href="tel:112" style={{ color: '#7F1D1D', fontWeight: 800 }}>112</a> or go to the nearest emergency department.
-        {' '}<Link to="/emergency" style={{ color: '#7F1D1D', fontWeight: 700 }}>Emergency help</Link>
+        <span lang="en">In an emergency, call <a href="tel:112" style={{ color: '#7F1D1D', fontWeight: 800 }}>112</a> or go to the nearest emergency department.</span>
+        {' '}<Link to="/emergency" style={{ color: '#7F1D1D', fontWeight: 700 }}>{t('ui.task.emergency.title')}</Link>
       </p>
 
-      <form role="search" aria-label="Find a service" onSubmit={(e) => { e.preventDefault(); setParam('place', placeDraft.trim()) }}
+      <form role="search" aria-label={text('ui.care.title')} onSubmit={(e) => { e.preventDefault(); setParam('place', placeDraft.trim()) }}
         style={{ display: 'grid', gap: 10, marginBottom: 12 }}>
         <label style={label}>
-          Service
+          {t('ui.care.service')}
           <select value={service} onChange={(e) => setParam('service', e.target.value)} style={field}>
-            <option value="">Choose a service</option>
+            <option value="">{text('ui.care.chooseService')}</option>
             {services.map((s) => <option key={s.slug} value={s.slug}>{s.name}</option>)}
             {service && !services.some((s) => s.slug === service) && <option value={service}>{serviceText}</option>}
           </select>
         </label>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
           <label style={{ ...label, flex: 1 }}>
-            State, city or LGA
-            <input value={placeDraft} onChange={(e) => setPlaceDraft(e.target.value)} placeholder="e.g. Ikeja or Kano" style={field} maxLength={80} />
+            {t('ui.care.place')}
+            <input value={placeDraft} onChange={(e) => setPlaceDraft(e.target.value)} placeholder={text('ui.care.placePlaceholder')} style={field} maxLength={80} />
           </label>
-          <button type="submit" style={{ ...action, background: theme.tealDeep, color: '#fff', borderColor: theme.tealDeep, minHeight: 46 }}>Search</button>
+          <button type="submit" style={{ ...action, background: theme.tealDeep, color: '#fff', borderColor: theme.tealDeep, minHeight: 46 }}>{t('ui.home.submit')}</button>
         </div>
       </form>
 
-      <div role="group" aria-label="Filters" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-        <Toggle on={confirmedOnly} onClick={() => setParam('confirmed', confirmedOnly ? '' : '1')}>Confirmed by the provider</Toggle>
-        <Toggle on={bookableOnly} onClick={() => setParam('bookable', bookableOnly ? '' : '1')}>Book online</Toggle>
-        <Toggle on={wheelchair} onClick={() => setParam('access', wheelchair ? '' : 'wheelchair_access')}>Wheelchair access</Toggle>
+      <div role="group" aria-label={text('ui.common.filters')} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+        <Toggle on={confirmedOnly} onClick={() => setParam('confirmed', confirmedOnly ? '' : '1')}>{t('ui.care.confirmedOnly')}</Toggle>
+        <Toggle on={bookableOnly} onClick={() => setParam('bookable', bookableOnly ? '' : '1')}>{t('ui.care.bookOnline')}</Toggle>
+        <Toggle on={wheelchair} onClick={() => setParam('access', wheelchair ? '' : 'wheelchair_access')}>{t('ui.care.wheelchair')}</Toggle>
         <span style={{ flex: 1 }} />
-        <Toggle on={view === 'list'} onClick={() => setParam('view', '')}>List</Toggle>
-        <Toggle on={view === 'map'} onClick={() => setParam('view', 'map')}>Map</Toggle>
+        <Toggle on={view === 'list'} onClick={() => setParam('view', '')}>{t('ui.common.list')}</Toggle>
+        <Toggle on={view === 'map'} onClick={() => setParam('view', 'map')}>{t('ui.common.map')}</Toggle>
       </div>
 
       <LocationNotice location={geo} />
 
       <div role="status" aria-live="polite" style={{ ...muted, margin: '6px 0 10px' }}>
         {asked && result.data && !result.data.unavailable && !result.isFetching && (total
-          ? `${total.toLocaleString('en-NG')} result${total === 1 ? '' : 's'}${serviceText ? ` for ${serviceText}` : ''}${place ? ` in ${place}` : ''}. Best match first${near ? ', then nearest' : ''}.`
+          ? [
+            text(total === 1 ? 'ui.care.resultsOne' : 'ui.care.resultsMany', { count: total.toLocaleString('en-NG') }),
+            serviceText && text('ui.care.forService', { service: serviceText }),
+            place && text('ui.care.inPlace', { place }),
+          ].filter(Boolean).join(' ') + '. ' + text(near ? 'ui.care.orderNear' : 'ui.care.order')
           : '')}
       </div>
 
       {!asked && (
         <>
           <Empty icon={<Stethoscope size={40} color={theme.gray300} strokeWidth={1.5} />} cause="none"
-            message="Choose a service, or type a place, to see who offers it." />
+            message={t('ui.care.emptyPrompt')} />
           {NEED_GROUPS.map((g) => (
             <section key={g.group} aria-labelledby={`need-${g.group}`} style={{ marginTop: 16 }}>
               <h2 id={`need-${g.group}`} style={{ fontSize: 15, margin: '0 0 8px', color: theme.navy }}>{g.title}</h2>
@@ -242,31 +258,36 @@ export default function CareSearch() {
         </>
       )}
       {asked && result.isLoading && <div aria-busy="true"><CardSkeleton /><CardSkeleton /><CardSkeleton /></div>}
-      {asked && result.isError && <ErrorState message="The search could not be completed. Check your connection and try again." onRetry={() => result.refetch()} />}
+      {asked && result.isError && <ErrorState message={t('ui.care.error')} onRetry={() => result.refetch()} />}
       {asked && result.data?.unavailable && (
         <div role="note" style={{ ...card, listStyle: 'none' }}>
-          <p style={{ margin: 0, fontWeight: 700, color: theme.navy }}>Service search is not switched on yet.</p>
+          <p style={{ margin: 0, fontWeight: 700, color: theme.navy }}>{t('ui.care.offTitle')}</p>
           <p style={muted}>
-            Until providers can state which services they offer, CareFind cannot say who offers {serviceText || 'a service'}.
-            You can still <Link to={`/search?tab=businesses${place ? `&state=${encodeURIComponent(place)}` : ''}`}>browse facilities</Link> and call to ask.
+            {t('ui.care.offBody', { service: serviceText || text('ui.care.aService') })}{' '}
+            {t('ui.care.stillBefore')} <Link to={`/search?tab=businesses${place ? `&state=${encodeURIComponent(place)}` : ''}`}>{t('ui.care.browseFacilities')}</Link> {t('ui.care.stillAfter')}
           </p>
         </div>
       )}
       {asked && result.data && !result.data.unavailable && rows.length === 0 && (
         <Empty cause={confirmedOnly || bookableOnly || wheelchair ? 'filtered' : 'none'}
-          message={`No facilities found${serviceText ? ` for ${serviceText}` : ''}${place ? ` in ${place}` : ''}${confirmedOnly || bookableOnly || wheelchair ? ' with these filters' : ''}.`}
-          action={confirmedOnly || bookableOnly || wheelchair ? 'Clear filters' : undefined}
+          message={[
+            text('ui.care.noneFound'),
+            serviceText && text('ui.care.forService', { service: serviceText }),
+            place && text('ui.care.inPlace', { place }),
+            (confirmedOnly || bookableOnly || wheelchair) && text('ui.care.withFilters'),
+          ].filter(Boolean).join(' ') + '.'}
+          action={confirmedOnly || bookableOnly || wheelchair ? text('ui.common.clearFilters') : undefined}
           onAction={() => { const n = new URLSearchParams(params); ['confirmed', 'bookable', 'access'].forEach((k) => n.delete(k)); setParams(n, { replace: true }) }} />
       )}
 
       {rows.length > 0 && view === 'map' && (
         <div style={{ height: 420, marginBottom: 12 }}>
           <ResultsMap businesses={rows.filter((r) => r.kind === 'business')} isLoading={false} error={null} center={near || undefined} />
-          <p style={muted}>The map shows CareFind listings with a saved location. Registry records and listings without a location are in the list.</p>
+          <p style={muted}>{t('ui.care.mapNote')}</p>
         </div>
       )}
       {rows.length > 0 && (
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 10 }} aria-label="Results">
+        <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 10 }} aria-label={text('ui.care.results')}>
           {rows.map((r) => <ResultCard key={`${r.kind}-${r.id}`} row={r} serviceSlug={service} serviceText={serviceText} />)}
         </ul>
       )}
@@ -274,7 +295,7 @@ export default function CareSearch() {
       {rows.length > 0 && rows.length < total && (
         <button type="button" onClick={() => setLimit((n) => Math.min(n + CARE_PAGE_SIZE, 50))} disabled={result.isFetching || limit >= 50}
           style={{ ...action, width: '100%', justifyContent: 'center', marginTop: 12 }}>
-          {result.isFetching ? 'Loading…' : limit >= 50 ? 'Narrow the search to see more' : 'Show more'}
+          {result.isFetching ? t('ui.common.loading') : limit >= 50 ? t('ui.care.narrow') : t('ui.common.showMore')}
         </button>
       )}
     </PageRegion>

@@ -492,10 +492,40 @@ The owner decided that interface text may be shown before review. Health and saf
   "Your care" links, and the language picker's own words.
 - Kept in English until reviewed: Emergency help, the home page's emergency note, and the emergency tile's
   description (`safety.*` keys; drafts in `src/i18n/drafts/`).
-- Not translated yet: every other screen (search results, facility pages, booking, feed, news, account settings),
-  the landing header (Sign in, Sign up, menu) and the desktop header's search box. Their text is still inline English.
+- Not translated yet (when this section was written): every other screen (search results, facility pages, booking,
+  feed, news, account settings), the landing header (Sign in, Sign up, menu) and the desktop header's search box. Their text is still inline English.
 - English home-page text is written once in `landingContent.js`; `messages/en.js` reads it from there.
 - A language with interface text is "partly translated"; `<html lang>` stays `en` until every message is shown.
 - `docs/carefind/TRANSLATION_REVIEW.md` lists both kinds for review (`node scripts/translation-review-sheet.mjs`).
 - Checked in a browser (Vite dev server, Chromium): the home page in Hausa and the sidebar in Yoruba render with
   their diacritics and hooked letters; the emergency text stays English with `lang="en"`.
+
+## Search, comparison and facility screens in four languages (2026-12-21)
+
+Interface text on the next screens is in the catalogue: 216 new `ui.*` messages × 4 languages, machine-assisted and
+unreviewed, as the owner allowed for interface text.
+
+- Screens: Find a service (`/care`: form, filters, result summary, empty, error and "not switched on" states, the
+  compare bar), Compare (`/care/compare`: heading, explanation, table headings, empty and error states), Search
+  (`/search`: tabs, search form, Search and Filters buttons, facility-type chips, recent searches, active-filter
+  chips, empty and error states, location notice), the medicine filter sheet, facility and product cards, the save
+  button, and the facility page's own text (headings, counts, per-facility search, reviews form, map heading).
+- Sentences are built from whole fragments (`ui.care.resultsOne` + `forService` + `inPlace` + `order`), not
+  word-by-word, so each language can order its own phrases. Hooks that build text list `text` as a dependency, so a
+  language switch updates them.
+- Kept in English on purpose, because each is a statement a patient may rely on and must be reviewed before it is
+  shown in another language (they are marked `lang="en"` where they sit inside translated text):
+  - service names and the need groups (clinical terms);
+  - availability, price, insurance, registry and verification statements (`careLabels.js`, `FacilityRecords`, the
+    comparison's cell values);
+  - "Call before you go: availability can change." and every emergency line (112, emergency departments);
+  - booking and payment on the facility page (booking card, appointment lookup, payment messages);
+  - route summaries, stock statements, sale-type and minimum-quantity labels, and the WhatsApp prefilled message.
+- Still not translated: booking, feed, news, appointments, account settings, the landing header and the desktop
+  header's search box.
+- Tests: the i18n test requires every `ui.*` key in all four catalogues with the same placeholders; new tests render
+  `/care` in Hausa and the facility page in Yoruba and check that availability, price and the emergency line stay
+  English.
+- Checked in a browser (Vite dev server, Chromium, phone size): `/care`, `/care/compare` and `/search` in Hausa and
+  `/search` in Yoruba. The facility page could not be checked there (no database behind the dev server); the test
+  covers it.

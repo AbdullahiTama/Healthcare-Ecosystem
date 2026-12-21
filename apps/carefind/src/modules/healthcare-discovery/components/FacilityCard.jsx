@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Building2, MapPin } from 'lucide-react'
 import { theme } from '../../../styles/theme'
+import { useT, useText } from '../../../i18n/LanguageContext.jsx'
 
 // The healthcare-facility result row on the /search "Facilities" tab.
 // Extracted from Search.jsx so the search results and the marketing landing
@@ -13,6 +14,8 @@ import { theme } from '../../../styles/theme'
 // landing page points every tile at facility discovery.
 export default function FacilityCard({ business: b, distance = null, onBook }) {
   const isBookable = !!b.booking_enabled
+  const t = useT()
+  const text = useText()
 
   return (
     <div style={{ padding: 16, border: `1px solid ${theme.border}`, borderRadius: 14, background: '#fff' }}>
@@ -50,12 +53,12 @@ export default function FacilityCard({ business: b, distance = null, onBook }) {
             textDecoration: 'none', boxSizing: 'border-box',
           }}
         >
-          View Profile
+          {t('ui.search.viewProfile')}
         </Link>
         <button
           type="button"
           onClick={onBook}
-          aria-label={isBookable ? 'Book Appointment' : 'Book Appointment unavailable'}
+          aria-label={isBookable ? text('ui.search.bookAppointment') : text('ui.search.bookUnavailable')}
           aria-disabled={!isBookable}
           style={{
             flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
@@ -65,7 +68,7 @@ export default function FacilityCard({ business: b, distance = null, onBook }) {
             boxSizing: 'border-box',
           }}
         >
-          Book Appointment
+          {t('ui.search.bookAppointment')}
         </button>
       </div>
     </div>

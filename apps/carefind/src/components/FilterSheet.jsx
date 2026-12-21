@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import { theme } from '../styles/theme'
+import { useT, useText } from '../i18n/LanguageContext.jsx'
 
 const SORT_OPTIONS = [
   { value: 'popular', label: 'Popular' },
@@ -8,6 +9,7 @@ const SORT_OPTIONS = [
   { value: 'price_asc', label: 'Price ↑' },
   { value: 'price_desc', label: 'Price ↓' },
   { value: 'rating', label: 'Rating' },
+  // label: English; the sheet shows ui.filter.sort.<value> in the reader's language.
 ]
 
 // The Search page's filter sheet. `scope` says which results the sheet can change, so it never offers a control that
@@ -43,6 +45,8 @@ export default function FilterSheet({
   onSortChange,
   onClear,
 }) {
+  const t = useT()
+  const text = useText()
   const overlayRef = useRef(null)
   const sheetRef = useRef(null)
   const closeRef = useRef(null)
@@ -116,12 +120,12 @@ export default function FilterSheet({
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 20px 8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <h2 id={`${ids}-title`} style={{ margin: 0, fontSize: 16, fontWeight: 800, color: theme.navy }}>{shop ? 'Filters' : 'Filter medicines'}</h2>
+            <h2 id={`${ids}-title`} style={{ margin: 0, fontSize: 16, fontWeight: 800, color: theme.navy }}>{shop ? t('ui.common.filters') : t('ui.filter.medicines')}</h2>
             {activeCount > 0 && (
               <span aria-label={`${activeCount} active`} style={{ fontSize: 11, fontWeight: 700, color: '#fff', background: theme.tealDeep, borderRadius: 999, padding: '2px 8px', lineHeight: '16px' }}>{activeCount}</span>
             )}
           </div>
-          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close filters" style={{ width: 40, height: 40, borderRadius: 999, border: `1px solid ${theme.border}`, background: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
+          <button ref={closeRef} type="button" onClick={onClose} aria-label={text('ui.filter.close')} style={{ width: 40, height: 40, borderRadius: 999, border: `1px solid ${theme.border}`, background: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
             <X size={16} color={theme.textMid} />
           </button>
         </div>
@@ -130,7 +134,7 @@ export default function FilterSheet({
         <div style={{ flex: 1, overflowY: 'auto', padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Sale Type */}
           <section>
-            <h3 id={`${ids}-sale`} style={heading}>Sale type</h3>
+            <h3 id={`${ids}-sale`} style={heading}>{t('ui.filter.saleType')}</h3>
             <div role="group" aria-labelledby={`${ids}-sale`} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {['all', 'retail', 'wholesale', 'distributor'].map(s => (
                 <button key={s} type="button" aria-pressed={saleType === s} onClick={() => onSaleTypeChange(s)}
@@ -140,7 +144,7 @@ export default function FilterSheet({
                     background: saleType === s ? theme.tealDeep : '#fff',
                     color: saleType === s ? '#fff' : theme.textMid,
                   }}>
-                  {s === 'all' ? 'All' : s.charAt(0).toUpperCase() + s.slice(1)}
+                  {t(`ui.filter.sale.${s}`)}
                 </button>
               ))}
             </div>
@@ -149,23 +153,23 @@ export default function FilterSheet({
           {shop && (<>
           {/* Price Range */}
           <fieldset style={{ border: 'none', margin: 0, padding: 0, minWidth: 0 }}>
-            <legend style={heading}>Price range</legend>
+            <legend style={heading}>{t('ui.filter.priceRange')}</legend>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', minWidth: 0 }}>
               <input
-                placeholder="Min ₦"
+                placeholder={text('ui.filter.minPlaceholder')}
                 value={priceMin}
                 onChange={(e) => onPriceMinChange(e.target.value)}
                 inputMode="numeric"
-                aria-label="Minimum price"
+                aria-label={text('ui.filter.minLabel')}
                 style={{ flex: 1, minWidth: 0, width: 0, padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, fontSize: 13, minHeight: 44, boxSizing: 'border-box' }}
               />
               <span style={{ color: theme.textMid, fontSize: 13 }}>to</span>
               <input
-                placeholder="Max ₦"
+                placeholder={text('ui.filter.maxPlaceholder')}
                 value={priceMax}
                 onChange={(e) => onPriceMaxChange(e.target.value)}
                 inputMode="numeric"
-                aria-label="Maximum price"
+                aria-label={text('ui.filter.maxLabel')}
                 style={{ flex: 1, minWidth: 0, width: 0, padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, fontSize: 13, minHeight: 44, boxSizing: 'border-box' }}
               />
             </div>
@@ -174,14 +178,14 @@ export default function FilterSheet({
           {/* Category */}
           {categories.length > 1 && (
             <section>
-              <label htmlFor={`${ids}-category`} style={heading}>Category</label>
+              <label htmlFor={`${ids}-category`} style={heading}>{t('ui.filter.category')}</label>
               <select
                 id={`${ids}-category`}
                 value={category}
                 onChange={(e) => onCategoryChange(e.target.value)}
                 style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, fontSize: 13, minHeight: 44, background: '#fff' }}
               >
-                {categories.map(c => <option key={c} value={c}>{c === 'all' ? 'All categories' : c}</option>)}
+                {categories.map(c => <option key={c} value={c}>{c === 'all' ? text('ui.filter.allCategories') : c}</option>)}
               </select>
             </section>
           )}
@@ -194,9 +198,9 @@ export default function FilterSheet({
                 <input type="checkbox" checked={confirmedOnly} onChange={(e) => onConfirmedOnlyChange(e.target.checked)} aria-describedby="filter-confirmed-help"
                   style={{ width: 18, height: 18, accentColor: theme.tealDeep, marginTop: 1, flexShrink: 0 }} />
                 <span>
-                  Stock confirmed this week
+                  {t('ui.search.stockConfirmed')}
                   <span id="filter-confirmed-help" style={{ display: 'block', fontSize: 12, color: theme.textMid, marginTop: 2 }}>
-                    Only items whose seller updated the stock in the last 7 days
+                    {t('ui.filter.stockHelp')}
                   </span>
                 </span>
               </label>
@@ -204,20 +208,20 @@ export default function FilterSheet({
             <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: theme.navy, minHeight: 44, cursor: 'pointer' }}>
               <input type="checkbox" checked={showRxOnly} onChange={(e) => onShowRxOnlyChange(e.target.checked)}
                 style={{ width: 18, height: 18, accentColor: theme.tealDeep }} />
-              Rx only (prescription required)
+              {t('ui.filter.rxOnly')}
             </label>
           </section>
 
           {/* Sort */}
           <section>
-            <label htmlFor={`${ids}-sort`} style={heading}>Sort by</label>
+            <label htmlFor={`${ids}-sort`} style={heading}>{t('ui.filter.sortBy')}</label>
             <select
               id={`${ids}-sort`}
               value={sort}
               onChange={(e) => onSortChange(e.target.value)}
               style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, fontSize: 13, minHeight: 44, background: '#fff' }}
             >
-              {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{text(`ui.filter.sort.${o.value}`)}</option>)}
             </select>
           </section>
           </>)}
@@ -227,11 +231,11 @@ export default function FilterSheet({
         <div style={{ padding: '12px 20px calc(12px + env(safe-area-inset-bottom))', borderTop: `1px solid ${theme.border}`, display: 'flex', gap: 10, background: '#fff' }}>
           {activeCount > 0 && (
             <button type="button" onClick={onClear} style={{ flex: 1, minHeight: 48, borderRadius: 12, border: `1px solid ${theme.border}`, background: '#fff', color: theme.tealDeep, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
-              Clear all
+              {t('ui.common.clearAll')}
             </button>
           )}
           <button type="button" onClick={onClose} style={{ flex: activeCount > 0 ? 1 : 2, minHeight: 48, borderRadius: 12, border: 'none', background: theme.tealDeep, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>
-            Show results
+            {t('ui.filter.showResults')}
           </button>
         </div>
       </div>

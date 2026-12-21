@@ -3,6 +3,7 @@ import {
   ChevronRight, MapPin, MessageCircle, Phone, Pill as PillIcon, Star,
 } from 'lucide-react'
 import { theme } from '../../../styles/theme'
+import { useT } from '../../../i18n/LanguageContext.jsx'
 import { Card, Pill } from '../../../components/ui'
 import {
   SALE_TYPE_LABELS, canShowPrice, noPriceLabel, whatsappLink, telLink,
@@ -18,6 +19,7 @@ import { sellerName, sellerContact, sellerPhone } from '../../utils/sellerLookup
 // `onContact` callback is how the owner records the lead, so this component
 // stays reusable by a screen that doesn't want lead tracking.
 export default function ProductResultCard({ product: p, index = 0, distance = null, onContact }) {
+  const t = useT()
   const waLink = whatsappLink(sellerContact(p), `Hi, I'm interested in "${p.name}" on CareFind.`)
   const callLink = telLink(sellerPhone(p))
   const sellerLocation = p.seller_location || p.businesses?.state || p.businesses?.city
@@ -54,7 +56,7 @@ export default function ProductResultCard({ product: p, index = 0, distance = nu
               <p style={{ margin: '0 0 2px 0', fontSize: 11.5, color: theme.textMid, fontStyle: 'italic' }}>{p.generic_name}</p>
             )}
             <p style={{ margin: '0 0 3px 0', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, color: theme.tealDeep, fontWeight: 700 }}>
-              <Star size={11} aria-hidden="true" /> See reviews <ChevronRight size={11} aria-hidden="true" />
+              <Star size={11} aria-hidden="true" /> {t('ui.search.seeReviews')} <ChevronRight size={11} aria-hidden="true" />
             </p>
           </Link>
 
@@ -146,7 +148,7 @@ export default function ProductResultCard({ product: p, index = 0, distance = nu
                 borderRadius: 10, fontWeight: 800, fontSize: 13, textDecoration: 'none', boxSizing: 'border-box',
               }}
             >
-              <Phone size={16} aria-hidden="true" /> Call
+              <Phone size={16} aria-hidden="true" /> {t('ui.common.call')}
             </a>
           )}
         </div>

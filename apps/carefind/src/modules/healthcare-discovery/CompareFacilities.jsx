@@ -19,6 +19,7 @@ import { telLink } from '../utils/marketplace.js'
 import { buildComparison, compareSelection, parseCompareIds, NOT_STATED } from '../../lib/facilityComparison.js'
 import { businessProfileRepository } from '../business-profiles-reviews/repositories/businessProfileRepository.js'
 import { careSearchRepository } from './repositories/careSearchRepository.js'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
 const TONE_COLOR = { confirmed: '#0E6F5A', paused: '#9A3412', unknown: '#4B5B55', none: '#4B5B55' }
 
@@ -42,6 +43,8 @@ export default function CompareFacilities({ repository = businessProfileReposito
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
   const { isMobile } = useBreakpoint()
   const geo = useGeolocation()
+  const t = useT()
+  const text = useText()
   const [params, setParams] = useSearchParams()
   const ids = parseCompareIds(params.get('ids'))
   const serviceSlug = params.get('service') || null
@@ -65,34 +68,33 @@ export default function CompareFacilities({ repository = businessProfileReposito
 
   const body = (
     <PageRegion style={{ maxWidth: 1000, margin: '0 auto', padding: isMobile ? '18px 14px 96px' : '24px 20px 48px', fontFamily: theme.fontFamily }}>
-      <h1 style={{ fontSize: isMobile ? 22 : 26, margin: '0 0 4px', color: theme.navy }}>Compare providers</h1>
+      <h1 style={{ fontSize: isMobile ? 22 : 26, margin: '0 0 4px', color: theme.navy }}>{t('ui.task.compare.title')}</h1>
       <p style={muted}>
-        Side by side, in the provider&apos;s own words or from a record. CareFind does not score or rank providers: the
-        information is often incomplete, so check what matters to you by calling before you go.
+        {t('ui.compare.intro')}
       </p>
 
       {ids.length === 0 && (
         <Empty icon={<Columns3 size={40} color={theme.gray300} strokeWidth={1.5} />} cause="none"
-          message="Nothing to compare yet. In Find a service, choose Compare on up to three providers."
-          action="Find a service" onAction={() => window.location.assign('/care')} />
+          message={t('ui.compare.empty')}
+          action={text('ui.care.title')} onAction={() => window.location.assign('/care')} />
       )}
       {q.isLoading && <div aria-busy="true" style={{ marginTop: 12 }}><CardSkeleton /><CardSkeleton /></div>}
-      {q.isError && <ErrorState message="The comparison could not be loaded." onRetry={() => q.refetch()} />}
+      {q.isError && <ErrorState message={t('ui.compare.error')} onRetry={() => q.refetch()} />}
 
       {q.data && (
         <>
           {!geo.coords && loaded.some((c) => c.business && (c.business.latitude != null || c.business.lat != null)) && (
             <p style={{ ...muted, marginTop: 10 }}>
               <Button size="sm" variant="secondary" onClick={geo.request} disabled={geo.asking}>
-                <MapPin size={14} aria-hidden="true" /> {geo.asking ? 'Finding you…' : 'Show distance from me'}
+                <MapPin size={14} aria-hidden="true" /> {geo.asking ? t('ui.compare.findingYou') : t('ui.compare.distanceFromMe')}
               </Button>
               {geo.error && <span role="status" style={{ marginLeft: 8 }}>{geo.error}</span>}
             </p>
           )}
           <div style={{ overflowX: 'auto', marginTop: 14, border: `1px solid ${theme.border}`, borderRadius: 14, background: '#fff' }}
-            role="region" aria-label="Comparison table" tabIndex={0}>
+            role="region" aria-label={text('ui.compare.table')} tabIndex={0}>
             <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 160 + columns.length * 220, fontSize: 13.5 }}>
-              <caption style={{ position: 'absolute', left: -9999 }}>Comparison of {columns.length} providers</caption>
+              <caption style={{ position: 'absolute', left: -9999 }}>{t('ui.compare.caption', { count: columns.length })}</caption>
               <thead>
                 <tr>
                   <td style={{ ...cell, ...rowHead }} />
@@ -102,44 +104,44 @@ export default function CompareFacilities({ repository = businessProfileReposito
                         ? <span style={{ color: theme.textMid }}>{c.name}</span>
                         : <Link to={businessPath(c.business)} style={{ color: theme.navy, fontSize: 15, fontWeight: 800, textDecoration: 'none' }}>{c.name}</Link>}
                       <div>
-                        <button type="button" onClick={() => remove(c.id)} style={linkBtn} aria-label={`Remove ${c.name} from the comparison`}>Remove</button>
+                        <button type="button" onClick={() => remove(c.id)} style={linkBtn} aria-label={text('ui.compare.removeLabel', { name: c.name })}>{t('ui.compare.remove')}</button>
                       </div>
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                <Row label="Type and place" columns={columns} render={(c) => c.place} />
+                <Row label={t('ui.compare.typePlace')} columns={columns} render={(c) => c.place} />
                 {geo.coords && (
-                  <Row label={geo.source === 'manual' && geo.label ? `Distance from ${geo.label}` : 'Distance from you'} columns={columns}
-                    render={(c) => c.distance || 'Location not confirmed'} />
+                  <Row label={geo.source === 'manual' && geo.label ? t('ui.compare.distanceFrom', { place: geo.label }) : t('ui.compare.distanceFromYou')} columns={columns}
+                    render={(c) => c.distance || t('ui.compare.locationUnknown')} />
                 )}
                 {serviceSlug && (
-                  <Row label={serviceName || 'The service you searched for'} columns={columns} render={(c) => (
+                  <Row label={serviceName || t('ui.compare.yourService')} columns={columns} render={(c) => (
                     <>
                       <span style={{ color: TONE_COLOR[c.service.tone] || theme.navy, fontWeight: 700 }}>{c.service.text}</span>
                       {c.service.price && <span style={{ display: 'block', marginTop: 2 }}>{c.service.price}</span>}
                     </>
                   )} />
                 )}
-                <Row label="Consultation fee (in person)" columns={columns} render={(c) => c.feeInPerson} />
-                <Row label="Consultation fee (online)" columns={columns} render={(c) => c.feeOnline} />
-                <Row label="Opening hours" columns={columns} render={(c) => c.hours} />
-                <Row label="Insurance" columns={columns} render={(c) => <Lines value={c.insurance} />} />
-                <Row label="What has been checked" columns={columns} render={(c) => <Lines value={c.checks} />} />
-                <Row label="Accessibility" columns={columns} render={(c) => <Lines value={c.accessibility} />} />
-                <Row label="Contact" columns={columns} render={(c) => (
+                <Row label={t('ui.compare.feeInPerson')} columns={columns} render={(c) => c.feeInPerson} />
+                <Row label={t('ui.compare.feeOnline')} columns={columns} render={(c) => c.feeOnline} />
+                <Row label={t('ui.compare.hours')} columns={columns} render={(c) => c.hours} />
+                <Row label={t('ui.compare.insurance')} columns={columns} render={(c) => <Lines value={c.insurance} />} />
+                <Row label={t('ui.compare.checks')} columns={columns} render={(c) => <Lines value={c.checks} />} />
+                <Row label={t('ui.compare.accessibility')} columns={columns} render={(c) => <Lines value={c.accessibility} />} />
+                <Row label={t('ui.compare.contact')} columns={columns} render={(c) => (
                   <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     {c.phone && telLink(c.phone)
-                      ? <a href={telLink(c.phone)} style={actionLink}><Phone size={14} aria-hidden="true" /> Call</a>
+                      ? <a href={telLink(c.phone)} style={actionLink}><Phone size={14} aria-hidden="true" /> {t('ui.common.call')}</a>
                       : NOT_STATED}
-                    {c.bookable && <Link to={businessPath(c.business)} style={actionLink}>Book</Link>}
+                    {c.bookable && <Link to={businessPath(c.business)} style={actionLink}>{t('ui.common.book')}</Link>}
                   </span>
                 )} />
               </tbody>
             </table>
           </div>
-          {ids.length < 3 && <p style={{ ...muted, marginTop: 10 }}><Link to={serviceSlug ? `/care?service=${encodeURIComponent(serviceSlug)}` : '/care'}>Add another provider</Link> (up to three).</p>}
+          {ids.length < 3 && <p style={{ ...muted, marginTop: 10 }}><Link to={serviceSlug ? `/care?service=${encodeURIComponent(serviceSlug)}` : '/care'}>{t('ui.compare.addAnother')}</Link> {t('ui.compare.upToThree')}</p>}
         </>
       )}
     </PageRegion>

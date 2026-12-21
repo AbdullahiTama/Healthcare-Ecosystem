@@ -35,6 +35,7 @@ import { healthcareRepository } from './repositories'
 import { replaceUrlParams } from '../../utils/urlParams.js'
 import { NG_STATES } from '../../lib/ngStates.js'
 import { FACILITY_TYPES, FACILITY_PAGE_SIZE, parseFacilityType, noFacilitiesMessage } from './facilityTypes.js'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
 // Bare /search opens medicine search, not the storefront (programme doc §7, J16): Discover is for finding care first;
 // the Shop stays one tab away (/search?tab=shop).
@@ -48,6 +49,8 @@ function Search() {
   const { isMobile } = useBreakpoint()
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
   const geo = useGeolocation()
+  const t = useT()
+  const text = useText()
   const userCoords = geo.coords
   const { count: cartCount } = useCart()
 
@@ -129,7 +132,7 @@ function Search() {
       navigate(`/business/${b.id}#booking`)
       return
     }
-    toast.show('This healthcare facility is not accepting appointments at the moment.')
+    toast.show(text('ui.search.notAccepting'))
     try {
       const key = `booking_interest_${b.id}`
       if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(key)) return
@@ -140,7 +143,7 @@ function Search() {
         body: JSON.stringify({ business_id: b.id }),
       }).catch(() => {})
     } catch (e) { /* storage unavailable — interest signal is best-effort */ }
-  }, [navigate, toast])
+  }, [navigate, toast, text])
 
   // Recent searches
   const RECENT_KEY = 'carefind_recent_searches'
@@ -305,9 +308,9 @@ function Search() {
 
       {/* Looking for a particular service (antenatal care, a scan, a test)? That search has prices, checks and Compare. */}
       <p style={{ margin: '12px 0 0', fontSize: 13.5, color: theme.textMid }}>
-        Need a particular service, such as antenatal care, a scan or a test?{' '}
-        <Link to="/care" style={{ color: theme.tealDeep, fontWeight: 800 }}>Find a health service</Link>
-        {' '}and compare providers.
+        {t('ui.search.needService')}{' '}
+        <Link to="/care" style={{ color: theme.tealDeep, fontWeight: 800 }}>{t('ui.nav.findService')}</Link>
+        {' '}{t('ui.search.andCompare')}
       </p>
 
       {/* 2 — Tab Navigation (not sticky — flows naturally) */}
@@ -317,7 +320,7 @@ function Search() {
 
       {/* 3 — Search card: query + Search, then location + Filters (one row on desktop — see .cf-search-card) */}
       <div className="cf-search-card-wrap" style={{ padding: '0 0 12px', position: 'relative' }}>
-        <form onSubmit={runSearch} role="search" aria-label="Marketplace search" className={'cf-search-card' + (filterScope ? '' : ' cf-search-card--nofilt')}>
+        <form onSubmit={runSearch} role="search" aria-label={text('ui.search.formLabel')} className={'cf-search-card' + (filterScope ? '' : ' cf-search-card--nofilt')}>
           <div className="cf-search-card__q" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <SearchIcon size={18} color={theme.textMid} aria-hidden="true" style={{ position: 'absolute', left: 12, pointerEvents: 'none' }} />
             <input
@@ -325,8 +328,8 @@ function Search() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onFocus={() => { if (recentSearches.length > 0) setShowRecent(true) }}
-              placeholder="Search medication, facility, professional..."
-              aria-label="Search medication, facility, professional"
+              placeholder={text('ui.search.placeholder')}
+              aria-label={text('ui.search.queryLabel')}
               aria-expanded={showRecent && recentSearches.length > 0}
               aria-haspopup="listbox"
               style={{
@@ -353,8 +356,8 @@ function Search() {
             <input
               value={stateFilter}
               onChange={(e) => setStateFilter(e.target.value)}
-              placeholder="City or state"
-              aria-label="Filter by city or state"
+              placeholder={text('ui.search.placePlaceholder')}
+              aria-label={text('ui.search.placeLabel')}
               list="carefind-locations"
               style={{
                 width: '100%',
@@ -375,7 +378,7 @@ function Search() {
 
           <button
             type="submit"
-            aria-label="Search"
+            aria-label={text('ui.common.search')}
             className="cf-search-card__go"
             style={{
               minHeight: 44,
@@ -397,7 +400,7 @@ function Search() {
             }}
           >
             <SearchIcon size={16} aria-hidden="true" />
-            Search
+            {t('ui.common.search')}
           </button>
 
           {filterScope && (
@@ -408,25 +411,25 @@ function Search() {
         </form>
         {/* Recent searches dropdown */}
         {showRecent && recentSearches.length > 0 && (
-          <div ref={recentRef} role="listbox" aria-label="Recent searches" style={{
+          <div ref={recentRef} role="listbox" aria-label={text('ui.search.recentSearches')} style={{
             position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 50,
             background: '#fff', border: `1px solid ${theme.border}`, borderRadius: 12,
             boxShadow: '0 8px 24px rgba(0,0,0,0.12)', marginTop: -8, overflow: 'hidden',
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px 6px', borderBottom: `1px solid ${theme.border}` }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: theme.textLight, textTransform: 'uppercase', letterSpacing: 0.5 }}>Recent</span>
+              <span style={{ fontSize: 11, fontWeight: 700, color: theme.textLight, textTransform: 'uppercase', letterSpacing: 0.5 }}>{t('ui.search.recent')}</span>
               <button onClick={() => {
                 setRecentSearches([])
                 try { localStorage.removeItem(RECENT_KEY) } catch { /* storage unavailable: nothing to clear */ }
                 setShowRecent(false)
-              }} style={{ fontSize: 11, color: theme.danger, background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Clear all</button>
+              }} style={{ fontSize: 11, color: theme.danger, background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>{t('ui.common.clearAll')}</button>
             </div>
             {recentSearches.map((term, i) => (
               <div key={i} role="option" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', cursor: 'pointer', borderBottom: i < recentSearches.length - 1 ? `1px solid ${theme.border}` : 'none' }}
                 onMouseDown={(e) => { e.preventDefault(); setQuery(term); setShowRecent(false); searchInputRef.current?.blur() }}>
                 <SearchIcon size={14} color={theme.textLight} />
                 <span style={{ flex: 1, fontSize: 14, color: theme.navy }}>{term}</span>
-                <button onClick={(e) => { e.stopPropagation(); removeRecentSearch(term) }} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: theme.textLight }} aria-label={`Remove ${term} from recent searches`}>✕</button>
+                <button onClick={(e) => { e.stopPropagation(); removeRecentSearch(term) }} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: theme.textLight }} aria-label={text('ui.search.removeRecent', { term })}>✕</button>
               </div>
             ))}
           </div>
@@ -435,8 +438,8 @@ function Search() {
 
       {/* Facility type and booking filters — facilities tab only */}
       {tab === 'businesses' && (
-        <div role="group" aria-label="Facility type" className="hide-scrollbar" style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '0 0 12px' }}>
-          {[{ key: '', label: 'All facilities' }, ...FACILITY_TYPES].map(({ key, label }) => {
+        <div role="group" aria-label={text('ui.search.facilityType')} className="hide-scrollbar" style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '0 0 12px' }}>
+          {[{ key: '' }, ...FACILITY_TYPES].map(({ key }) => {
             const active = facilityType === key
             return (
               <button
@@ -451,7 +454,7 @@ function Search() {
                   fontFamily: 'inherit', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
                 }}
               >
-                {label}
+                {key ? t(`ui.facility.${key}`) : t('ui.search.allFacilities')}
               </button>
             )
           })}
@@ -466,7 +469,7 @@ function Search() {
               fontFamily: 'inherit', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
             }}
           >
-            Accepts online booking
+            {t('ui.search.acceptsBooking')}
           </button>
         </div>
       )}
@@ -474,7 +477,7 @@ function Search() {
       {/* Specialty filter — professionals tab only */}
       {tab === 'professionals' && (
         <div style={{ padding: '0 0 12px' }}>
-          <input value={specialtyFilter} onChange={(e) => setSpecialtyFilter(e.target.value)} placeholder="Filter by specialty..." aria-label="Filter by specialty"
+          <input value={specialtyFilter} onChange={(e) => setSpecialtyFilter(e.target.value)} placeholder={text('ui.search.specialtyPlaceholder')} aria-label={text('ui.search.specialtyLabel')}
             style={{ width: '100%', minHeight: 40, padding: '9px 12px', fontSize: 13, border: `1px solid ${theme.border}`, borderRadius: 10, boxSizing: 'border-box', fontFamily: theme.fontFamily, background: '#fff' }} />
         </div>
       )}
@@ -482,30 +485,30 @@ function Search() {
       {/* Active filter chips */}
       {activeFilterCount > 0 && (
         <div style={{ padding: '0 0 12px', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: theme.textMid }}>Active:</span>
+          <span style={{ fontSize: 11, fontWeight: 700, color: theme.textMid }}>{t('ui.search.active')}</span>
           {saleType !== 'all' && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              {saleType} <button type="button" aria-label={`Remove filter: ${saleType}`} onClick={() => setSaleType('all')} style={CHIP_REMOVE}>×</button>
+              {saleType} <button type="button" aria-label={text('ui.search.removeFilter', { name: saleType })} onClick={() => setSaleType('all')} style={CHIP_REMOVE}>×</button>
             </span>
           )}
           {filterScope === 'shop' && priceMin && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              Min ₦{priceMin} <button type="button" aria-label="Remove filter: minimum price" onClick={() => setPriceMin('')} style={CHIP_REMOVE}>×</button>
+              {t('ui.search.min', { amount: `₦${priceMin}` })} <button type="button" aria-label={text('ui.search.removeFilter', { name: text('ui.search.minPrice') })} onClick={() => setPriceMin('')} style={CHIP_REMOVE}>×</button>
             </span>
           )}
           {filterScope === 'shop' && priceMax && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              Max ₦{priceMax} <button type="button" aria-label="Remove filter: maximum price" onClick={() => setPriceMax('')} style={CHIP_REMOVE}>×</button>
+              {t('ui.search.max', { amount: `₦${priceMax}` })} <button type="button" aria-label={text('ui.search.removeFilter', { name: text('ui.search.maxPrice') })} onClick={() => setPriceMax('')} style={CHIP_REMOVE}>×</button>
             </span>
           )}
           {filterScope === 'shop' && showRxOnly && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              Rx only <button type="button" aria-label="Remove filter: Rx only" onClick={() => setShowRxOnly(false)} style={CHIP_REMOVE}>×</button>
+              {t('ui.search.rxOnly')} <button type="button" aria-label={text('ui.search.removeFilter', { name: text('ui.search.rxOnly') })} onClick={() => setShowRxOnly(false)} style={CHIP_REMOVE}>×</button>
             </span>
           )}
           {filterScope === 'shop' && confirmedOnly && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 999, background: theme.tealMist, color: theme.tealDeep, fontSize: 11, fontWeight: 700 }}>
-              Stock confirmed this week <button type="button" aria-label="Remove filter: stock confirmed this week" onClick={() => setConfirmedOnly(false)} style={CHIP_REMOVE}>×</button>
+              {t('ui.search.stockConfirmed')} <button type="button" aria-label={text('ui.search.removeFilter', { name: text('ui.search.stockConfirmed') })} onClick={() => setConfirmedOnly(false)} style={CHIP_REMOVE}>×</button>
             </span>
           )}
           <button onClick={() => { setSaleType('all'); setPriceMin(''); setPriceMax(''); setFilterCategory('all'); setShowRxOnly(false); setConfirmedOnly(false); setSort('popular') }}
@@ -520,7 +523,7 @@ function Search() {
         <div style={{ padding: '0 0 16px' }}>
           <p style={{ margin: '0 0 10px 0', fontSize: 15, fontWeight: 800, color: theme.navy }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Sparkles size={16} color={theme.tealDeep} aria-hidden="true" /> {featuredType === 'promo' ? 'Featured promotions' : 'Trending Now'}
+              <Sparkles size={16} color={theme.tealDeep} aria-hidden="true" /> {featuredType === 'promo' ? t('ui.search.featured') : t('ui.search.trending')}
             </span>
           </p>
           <div style={{ overflow: 'hidden', width: '100%', maskImage: 'linear-gradient(90deg, transparent 0%, black 4%, black 96%, transparent 100%)', WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, black 4%, black 96%, transparent 100%)' }}>
@@ -530,7 +533,7 @@ function Search() {
                   <Link key={i} className="mm-card" to={p.link_url || '/search'} style={{ textDecoration: 'none', color: 'inherit', flexShrink: 0, width: 200 }}>
                     <Card style={{ overflow: 'hidden' }}>
                       <div style={{ height: 110, background: p.image_url ? `url(${p.image_url})` : theme.navy, backgroundSize: 'cover', backgroundPosition: 'center', display: 'flex', alignItems: 'flex-start', padding: 8 }}>
-                        <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.06em', color: '#fff', background: theme.tealDeep, padding: '3px 10px', borderRadius: 20, textTransform: 'uppercase' }}>Promo</span>
+                        <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.06em', color: '#fff', background: theme.tealDeep, padding: '3px 10px', borderRadius: 20, textTransform: 'uppercase' }}>{t('ui.search.promo')}</span>
                       </div>
                       <div style={{ padding: '10px 12px 12px' }}>
                         <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: theme.navy, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{p.title}</p>
@@ -567,10 +570,10 @@ function Search() {
         {/* A failed search says so: "nothing found" would be a false answer. */}
         {searchFailed && tab !== 'shop' && !loading && (
           <div role="alert" style={{ padding: '28px 16px', textAlign: 'center', background: '#fff', border: `1px solid ${theme.border}`, borderRadius: 14 }}>
-            <div style={{ fontSize: 15, fontWeight: 800, color: theme.navy, marginBottom: 4 }}>We couldn’t load results</div>
-            <div style={{ fontSize: 13, color: theme.textMid, marginBottom: 14 }}>Check your connection and try again. Your search has been kept.</div>
+            <div style={{ fontSize: 15, fontWeight: 800, color: theme.navy, marginBottom: 4 }}>{t('ui.search.loadError')}</div>
+            <div style={{ fontSize: 13, color: theme.textMid, marginBottom: 14 }}>{t('ui.search.loadErrorBody')}</div>
             <button type="button" onClick={() => refetch()} disabled={isFetching} style={{ minHeight: 44, padding: '0 20px', borderRadius: 12, border: 'none', background: theme.tealDeep, color: '#fff', fontWeight: 800, fontSize: 14, cursor: isFetching ? 'wait' : 'pointer', fontFamily: 'inherit' }}>
-              {isFetching ? 'Trying again…' : 'Try again'}
+              {isFetching ? t('ui.common.tryingAgain') : t('ui.common.tryAgain')}
             </button>
           </div>
         )}
@@ -595,7 +598,7 @@ function Search() {
         {/* Products tab — original CareFind healthcare product cards */}
         {!loading && !searchFailed && tab === 'products' && products.length === 0 && (query.trim() || stateFilter) && (
           <>
-            <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>No products found</div><div style={{ fontSize: 12, color: theme.textMid }}>Try another name or state.</div></>} />
+            <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>{t('ui.search.noProducts')}</div><div style={{ fontSize: 12, color: theme.textMid }}>{t('ui.search.noProductsHint')}</div></>} />
             <ProductRequestPrompt onRequest={() => setRequestOpen(true)} />
           </>
         )}
@@ -617,11 +620,11 @@ function Search() {
 
         {/* Businesses tab */}
         {!loading && !searchFailed && tab === 'businesses' && businesses.length === 0 && (
-          <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>{noFacilitiesMessage({ type: facilityType, location: stateFilter.trim(), bookableOnly })}</div><div style={{ fontSize: 12, color: theme.textMid }}>{facilityType || bookableOnly || stateFilter.trim() || searchQuery ? 'Try fewer filters, another place, or All facilities.' : 'Listings appear here as providers join CareFind.'}</div></>} />
+          <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>{noFacilitiesMessage({ type: facilityType, location: stateFilter.trim(), bookableOnly }, text)}</div><div style={{ fontSize: 12, color: theme.textMid }}>{facilityType || bookableOnly || stateFilter.trim() || searchQuery ? t('ui.search.fewerFilters') : t('ui.search.listingsAppear')}</div></>} />
         )}
         {!loading && tab === 'businesses' && businesses.length > 0 && (
-          <div role="group" aria-label="Show facilities as" style={{ display: 'flex', gap: 6, margin: '0 0 12px' }}>
-            {[['list', 'List'], ['map', 'Map']].map(([value, label]) => (
+          <div role="group" aria-label={text('ui.search.showAs')} style={{ display: 'flex', gap: 6, margin: '0 0 12px' }}>
+            {[['list', text('ui.common.list')], ['map', text('ui.common.map')]].map(([value, label]) => (
               <button
                 key={value}
                 type="button"
@@ -645,7 +648,7 @@ function Search() {
         {!loading && tab === 'businesses' && businesses.length > 0 && facilityView === 'list' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {nearestFirst && (
-              <p style={{ margin: 0, fontSize: 12, color: theme.textMid }}>Closest matches first, using your location.</p>
+              <p style={{ margin: 0, fontSize: 12, color: theme.textMid }}>{t('ui.search.closestFirst')}</p>
             )}
             {businesses.map((b) => (
               <FacilityCard
@@ -662,7 +665,7 @@ function Search() {
                 disabled={isFetching}
                 style={{ minHeight: 44, borderRadius: 12, border: `1px solid ${theme.border}`, background: '#fff', color: theme.tealDeep, fontWeight: 800, fontSize: 14, cursor: isFetching ? 'wait' : 'pointer', fontFamily: 'inherit' }}
               >
-                {isFetching ? 'Loading more…' : 'Show more facilities'}
+                {isFetching ? t('ui.common.loadingMore') : t('ui.search.moreFacilities')}
               </button>
             )}
           </div>
@@ -670,7 +673,7 @@ function Search() {
 
         {/* Professionals tab */}
         {!loading && !searchFailed && tab === 'professionals' && professionals.length === 0 && (
-          <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>No professionals found</div><div style={{ fontSize: 12, color: theme.textMid }}>Try another specialty or state.</div></>} />
+          <Empty icon={<SearchX size={44} color={theme.gray300} strokeWidth={1.5} />} cause="filtered" message={<><div style={{ fontSize: 14, fontWeight: 700, color: theme.navy, marginBottom: 4 }}>{t('ui.search.noProfessionals')}</div><div style={{ fontSize: 12, color: theme.textMid }}>{t('ui.search.noProfessionalsHint')}</div></>} />
         )}
         {!loading && tab === 'professionals' && professionals.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -678,7 +681,7 @@ function Search() {
               <Link key={pr.id} to={`/u/${pr.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'flex', gap: 12, padding: 16, border: `1px solid ${theme.border}`, borderRadius: 14, background: '#fff', alignItems: 'center' }}>
                 <StoryAvatar userId={pr.id} stories={proStories} viewedIds={proViewed} size={48} src={pr.avatar_url} name={pr.full_name || pr.display_name} onClick={async (e) => { e.preventDefault(); const data = await healthcareRepository.getStoriesByUser(pr.id); if (data?.length) setStoryViewer({ stories: data, index: 0, userId: pr.id }) }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <p style={{ margin: '0 0 2px 0', display: 'flex', alignItems: 'center', gap: 5, fontSize: 15, fontWeight: 800, color: theme.navy }}>{pr.full_name || pr.display_name}<BadgeCheck size={14} color={theme.tealDeep} aria-label="Verified" /></p>
+                  <p style={{ margin: '0 0 2px 0', display: 'flex', alignItems: 'center', gap: 5, fontSize: 15, fontWeight: 800, color: theme.navy }}>{pr.full_name || pr.display_name}<BadgeCheck size={14} color={theme.tealDeep} aria-label={text('ui.common.verified')} /></p>
                   <p style={{ margin: 0, fontSize: 13, color: theme.textMid }}>{pr.verification_label || pr.specialty}{pr.location ? ` · ${pr.location}` : ''}</p>
                 </div>
               </Link>

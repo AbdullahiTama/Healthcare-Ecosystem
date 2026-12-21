@@ -76,6 +76,7 @@ vi.mock('@care-ecosystem/design-system/components/maps/mapEngine', () => ({
 }))
 
 import BusinessProfile from './BusinessProfile.jsx'
+import { LanguageProvider } from '../../i18n/LanguageContext.jsx'
 
 function makeBiz(overrides = {}) {
   return {
@@ -303,6 +304,28 @@ describe('BusinessProfile — facility actions and per-business search', () => {
     expect(screen.getByText('Contact the provider for the price')).toBeInTheDocument()
     expect(screen.getByText('Listed by the provider: call to confirm it is available')).toBeInTheDocument()
     expect(screen.queryByText('Free')).toBeNull()
+  })
+
+  // Interface text follows the chosen language; availability and price statements stay English until reviewed.
+  it('in Yoruba, translates the page but keeps availability and price statements in English', async () => {
+    localStorage.clear()
+    mockSupabase.data.tables.businesses = [makeBiz({ id: 'b1', name: 'Price Clinic' })]
+    mockSupabase.data.tables.business_services = [
+      makeService({ id: 's2', name: 'Scan', price_type: 'contact_provider', price_kobo: null, availability_status: 'awaiting_confirmation' }),
+    ]
+    render(
+      <LanguageProvider initial="yo">
+        <MemoryRouter initialEntries={['/business/b1']}>
+          <Routes><Route path="/business/:id" element={<BusinessProfile />} /></Routes>
+        </MemoryRouter>
+      </LanguageProvider>,
+    )
+    expect(await screen.findByText('Scan')).toBeInTheDocument()
+    expect(screen.getByText(/^Ó wà nínú àkójọ CareFind/)).toBeInTheDocument()
+    expect(screen.getByText('Àwọn iṣẹ́')).toBeInTheDocument()
+    expect(screen.getByText('Contact the provider for the price')).toBeInTheDocument()
+    expect(screen.getByText('Listed by the provider: call to confirm it is available')).toBeInTheDocument()
+    localStorage.clear()
   })
 
   it('per-business search filters only that business’s products/services (client-side, not global)', async () => {

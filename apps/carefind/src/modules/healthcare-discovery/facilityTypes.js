@@ -6,6 +6,9 @@
 // type today, so "Laboratories" is the only diagnostics entry until one exists: we do not invent a category that no
 // business can belong to.
 
+import { t } from '../../i18n/index.js'
+
+// `label` and `singular` are the English; screens show the reader's language from ui.facility.<key>(.singular).
 export const FACILITY_TYPES = [
   { key: 'pharmacy', label: 'Pharmacies', singular: 'pharmacy', values: ['pharmacy'] },
   { key: 'hospital', label: 'Hospitals & clinics', singular: 'hospital or clinic', values: ['hospital', 'clinic'] },
@@ -29,11 +32,16 @@ export function facilityTypeLabel(key) {
 }
 
 // The empty-state sentence for a facility search that found nothing, worded for what was actually asked.
-export function noFacilitiesMessage({ type, location, bookableOnly }) {
-  const what = type ? `No ${BY_KEY.get(type)?.singular ?? 'facility'} listings` : 'No health facilities'
-  const where = location ? ` in ${location}` : ''
-  const booking = bookableOnly ? ' that accept online bookings' : ''
-  return `${what}${booking} found${where} yet.`
+// `text` is the i18n lookup for the reader's language (useText()); English by default.
+export function noFacilitiesMessage({ type, location, bookableOnly }, text = (key, vars) => t(key, 'en', vars)) {
+  const what = type && BY_KEY.has(type)
+    ? text('ui.search.noneOfType', { type: text(`ui.facility.${type}.singular`) })
+    : text('ui.search.noneAny')
+  return text('ui.search.noneFound', {
+    what,
+    booking: bookableOnly ? ` ${text('ui.search.acceptBooking')}` : '',
+    where: location ? ` ${text('ui.care.inPlace', { place: location })}` : '',
+  })
 }
 
 // Search text is placed inside a PostgREST or() filter, where , ( ) " \ * % : have meaning. Drop them so a query such as

@@ -4,9 +4,12 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Bookmark, BookmarkCheck } from 'lucide-react'
 import { theme } from '../styles/theme'
+import { useT, useText } from '../i18n/LanguageContext.jsx'
 import { savedFacilitiesRepository } from '../modules/healthcare-discovery/repositories/savedFacilitiesRepository.js'
 
 export default function SaveFacilityButton({ user, businessId, repository = savedFacilitiesRepository }) {
+  const t = useT()
+  const text = useText()
   const location = useLocation()
   const [state, setState] = useState({ saved: false, busy: false, error: '', unavailable: false })
 
@@ -21,7 +24,7 @@ export default function SaveFacilityButton({ user, businessId, repository = save
 
   if (state.unavailable || !businessId) return null
   if (!user) {
-    return <Link to="/login" state={{ from: location.pathname + location.search }} style={btn}><Bookmark size={16} aria-hidden="true" /> Sign in to save</Link>
+    return <Link to="/login" state={{ from: location.pathname + location.search }} style={btn}><Bookmark size={16} aria-hidden="true" /> {t('ui.save.signIn')}</Link>
   }
 
   const toggle = async () => {
@@ -31,7 +34,7 @@ export default function SaveFacilityButton({ user, businessId, repository = save
       setState((s) => (r.unavailable ? { ...s, unavailable: true } : { ...s, saved: !s.saved, busy: false }))
     } catch (e) {
       console.error('[SaveFacilityButton]', e?.message || e)
-      setState((s) => ({ ...s, busy: false, error: 'Could not update your saved facilities. Try again.' }))
+      setState((s) => ({ ...s, busy: false, error: text('ui.save.error') }))
     }
   }
 
@@ -39,9 +42,9 @@ export default function SaveFacilityButton({ user, businessId, repository = save
     <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 4 }}>
       <button type="button" onClick={toggle} disabled={state.busy} aria-pressed={state.saved} style={btn}>
         {state.saved ? <BookmarkCheck size={16} aria-hidden="true" /> : <Bookmark size={16} aria-hidden="true" />}
-        {state.saved ? 'Saved' : 'Save'}
+        {state.saved ? t('ui.save.saved') : t('ui.save.save')}
       </button>
-      {state.saved && <Link to="/care/saved" style={{ fontSize: 12, color: theme.tealDeep }}>Your saved facilities</Link>}
+      {state.saved && <Link to="/care/saved" style={{ fontSize: 12, color: theme.tealDeep }}>{t('ui.save.yourSaved')}</Link>}
       {state.error && <span role="alert" style={{ fontSize: 12, color: '#B91C1C' }}>{state.error}</span>}
     </span>
   )

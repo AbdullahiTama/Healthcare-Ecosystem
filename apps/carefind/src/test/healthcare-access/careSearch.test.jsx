@@ -23,6 +23,7 @@ vi.mock('../../modules/business-discovery/components/ResultsMap.jsx', () => ({
 import CareSearch, { ResultCard } from '../../modules/healthcare-discovery/CareSearch.jsx'
 import EmergencyHelp from '../../modules/healthcare-discovery/EmergencyHelp.jsx'
 import FacilityRecords from '../../modules/business-profiles-reviews/components/FacilityRecords.jsx'
+import { LanguageProvider } from '../../i18n/LanguageContext.jsx'
 import { createCareSearchRepository } from '../../modules/healthcare-discovery/repositories/careSearchRepository.js'
 import { createBusinessProfileRepository } from '../../modules/business-profiles-reviews/repositories/businessProfileRepository.js'
 
@@ -145,6 +146,20 @@ describe('CareSearch page', () => {
     repo.search.mockResolvedValue({ unavailable: false, rows: [business(), { kind: 'registry', id: 'r1', name: 'PHC', latitude: 6, longitude: 3 }], total: 2 })
     renderAt('/care?service=dental&view=map')
     expect(await screen.findByTestId('map')).toHaveTextContent('1 on map')
+  })
+})
+
+describe('CareSearch in Hausa', () => {
+  it('translates the interface but keeps service names, availability and the emergency line in English', async () => {
+    localStorage.clear()
+    repo.search.mockResolvedValue({ unavailable: false, rows: [business({ matched_services: [{ slug: 'ultrasound', name: 'Ultrasound scan', availability: 'awaiting_confirmation', price_type: 'contact_provider' }] })], total: 1 })
+    renderAt('/care?service=ultrasound&place=Lagos', <LanguageProvider initial="ha"><CareSearch /></LanguageProvider>)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Nemi sabis')
+    expect(await screen.findByText('Sakamako 1 na Ultrasound scan a Lagos. Mafi dacewa a farko.')).toHaveAttribute('aria-live', 'polite')
+    expect(screen.getByText('Call before you go: availability can change.')).toHaveAttribute('lang', 'en')
+    expect(screen.getByRole('link', { name: '112' }).closest('[lang]')).toHaveAttribute('lang', 'en')
+    expect(screen.getByText(/call to confirm it is available/)).toBeInTheDocument()
+    localStorage.clear()
   })
 })
 
