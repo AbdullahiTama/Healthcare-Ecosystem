@@ -7,7 +7,8 @@
 -- Requires: carefind_20270413_healthcare_access_foundation (applied 2026-12-20), the news editorial workflow
 --   (carefind_20270303 to _20270308, applied), posts and reports (live).
 --
--- Status: NOT APPLIED. Written and PGlite-tested 2026-12-20. Apply only with the owner's go-ahead.
+-- Status: APPLIED TO PRODUCTION 2026-12-20 (version 20261220232614) on the owner's go-ahead. PGlite-tested 2026-12-20.
+--   Stored statements match this file; grants, policies and a rolled-back role check verified after apply.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
 -- 1. REFERRALS (care_referrals)

@@ -322,9 +322,14 @@ unchanged). Build OK. CareHub unchanged since its run above.
 
 ## Follow-up: comparison, referrals, languages, content governance; Places and Advanced Markers (2026-12-20)
 
-New migration `supabase/migrations/carefind_20270414_referrals_and_health_content.sql`. It is **not applied**: it
-needs the owner's approval, like 20270413. Until it is applied, every screen below that needs it says "not switched on
-yet" or "not available yet" and nothing breaks. PGlite tests: `src/test/healthcare-access/referralsAndHealthContent.db.test.js`
+New migration `supabase/migrations/carefind_20270414_referrals_and_health_content.sql`. It was **applied to
+production 2026-12-20** on the owner's go-ahead (version 20261220232614). Verified after apply: the stored statements
+match the file; `care_referrals` has RLS (own rows) and no anon access; anon has no privileges on `reports` and
+authenticated may insert only (reporter_id, post_id, news_id, reason, category); `news_set_content_label` and the
+trigger functions are not executable by anon or authenticated; a rolled-back role check confirmed the owner is forced,
+future dates and duplicate open article reports are refused, a client cannot set a report's status, update reports or
+set a label, another user cannot see a referral; the security advisors raised nothing about the new objects. The
+screens' "not switched on yet" fallbacks remain for databases without it. PGlite tests: `src/test/healthcare-access/referralsAndHealthContent.db.test.js`
 (19). The data is described in HEALTHCARE_DISCOVERY_DATA_MODEL.md.
 
 **Comparing providers (6.2).** `/care/compare?ids=a,b,c[&service=slug]`, public.
