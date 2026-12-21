@@ -1,9 +1,9 @@
 # Business websites: guest checkout and one-time payments
 
 Status (2026-12-21): implemented and tested on a local database (PGlite) and with fake Paystack and Supabase clients.
-**Migration `carehub_20270415_website_guest_checkout.sql` is NOT applied to production.** Until it is, the guest checkout
-answers "We could not place your order" (the database function does not exist yet). Signed-in customers keep the existing
-website checkout, which works today. No live purchase has been made: see "What has not been verified" below.
+Migration `carehub_20270415_website_guest_checkout.sql` was **applied to production on 2026-12-21** (version
+20261221221614), with the owner's go-ahead, after its pre-apply checks passed. The CareFind code that uses it ships with
+the next CareFind deployment. No purchase (test or live) has been made: see "What has not been verified" below.
 
 ## What a customer can do
 
@@ -144,7 +144,7 @@ No new secrets. The flow uses what CareFind already has: `SUPABASE_URL`, `SUPABA
 
 ## Going live
 
-1. Apply `carehub_20270415_website_guest_checkout.sql` after `20270413` and `20270414`, with the owner's go-ahead, after the
+1. Done 2026-12-21: `carehub_20270415_website_guest_checkout.sql` applied after `20270413` and `20270414`, with the owner's go-ahead, after the
    pre-apply checks in its header.
 2. Deploy CareFind (the API routes and pages ship together).
 3. With a Paystack **test** key on a preview deployment: place a pickup order as a guest, pay with a Paystack test card,
@@ -156,7 +156,7 @@ No new secrets. The flow uses what CareFind already has: `SUPABASE_URL`, `SUPABA
 
 - No live Paystack transaction has been made with guest checkout (test or live key). The settlement logic it relies on is
   the existing one, tested on PGlite (`centralSettlement.db.test.js`, including guest orders) and with fakes.
-- The migration has not been applied, so nothing above has run against production data.
+- The migration is applied (2026-12-21), but no guest order has been placed in production yet (0 guest orders on that day).
 
 ## Tests
 

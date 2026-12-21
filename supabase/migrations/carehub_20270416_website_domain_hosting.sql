@@ -1,5 +1,6 @@
 -- carehub_20270416_website_domain_hosting.sql
--- Status: NOT APPLIED. Needs the owner's go-ahead. Apply after carehub_20270415_website_guest_checkout.sql (and after
+-- Status: APPLIED to production 2026-12-21 with the owner's go-ahead (version 20261221221835; pre-apply checks passed,
+--   function bodies verified against this file). Applied after carehub_20270415_website_guest_checkout.sql (and after
 --   carehub_20270413_website_pages.sql, whose website_public_site this file extends). Before applying, check that
 --   production still matches what this file assumes, and stop if it does not:
 --   * md5(prosrc) of request_website_domain = b6c990436b1decc98c42589757158b80 (20270335 as applied; read 2026-12-21);

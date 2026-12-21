@@ -1,7 +1,7 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Business websites: multiple pages, page sections and navigation.
 -- 2026-12-21. Docs: docs/website-builder/WEBSITE_BUILDER_IMPLEMENTATION.md
--- Status: NOT APPLIED. Needs the owner's go-ahead before it is applied to production.
+-- Status: APPLIED to production 2026-12-21 with the owner's go-ahead (version 20261221221126, verified).
 --   Tested on PGlite: apps/carefind/src/test/carehub-platform/websitePages.db.test.js
 -- Apply after carehub_20270412 (needs carehub_20270335_business_websites).
 -- ─────────────────────────────────────────────────────────────────────────────

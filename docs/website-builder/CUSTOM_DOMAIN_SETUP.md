@@ -2,7 +2,8 @@
 
 Website builder, Phase 5 (domains) and Phase 6 (canonical URLs, sitemaps, robots). Status on 2026-12-21: implemented
 and tested against fakes of the Vercel REST API and of the database. **Not connected to a live Vercel project, and no
-real domain has been attached or verified.** Migration `carehub_20270416_website_domain_hosting.sql` is **not applied**.
+real domain has been attached or verified.** Migration `carehub_20270416_website_domain_hosting.sql` was **applied to production on
+2026-12-21** (version 20261221221835).
 
 ## 1. Addresses a website has
 

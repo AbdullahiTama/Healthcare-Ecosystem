@@ -1,5 +1,6 @@
 -- carehub_20270415_website_guest_checkout.sql
--- Status: NOT APPLIED. Needs the owner's go-ahead. Apply after carehub_20270414_website_catalogue_query.sql (and after
+-- Status: APPLIED to production 2026-12-21 with the owner's go-ahead (version 20261221221614; pre-apply checks passed,
+--   function bodies verified against this file). Applied after carehub_20270414_website_catalogue_query.sql (and after
 --   carehub_20270336_website_commerce.sql, which is live). Before applying, check that production still matches what this
 --   file assumes, and stop if it does not:
 --   * md5(prosrc) of shop_create_order_core = 497e0c23beb943e3f8de590f5c204aad (20270336 as applied; read 2026-12-21);

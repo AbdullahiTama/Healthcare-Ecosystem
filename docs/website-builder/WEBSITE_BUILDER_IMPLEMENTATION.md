@@ -4,8 +4,8 @@ Phases 0–8 of the website builder brief ("responsive templates, multi-page web
 domains"). Status on 2026-12-21.
 
 - **Code:** built and tested on `main` (commits b6d0f07, 1421a7d, 84dc790, 59f8532 and the commit that adds this file).
-- **Database:** migrations `carehub_20270413`–`20270416` are **not applied to production**. Each needs the owner's
-  go-ahead (see §9).
+- **Database:** migrations `carehub_20270413`–`20270416` were **applied to production on 2026-12-21** with the owner's
+  go-ahead, after their pre-apply checks passed (see §9).
 - **Live services:** no live (or Paystack test-key) purchase, no real domain connection and no SSL certificate has been
   verified from this work. Everything below that says "tested" was tested in the automated suites listed in §11.
 
@@ -78,7 +78,7 @@ CareHub (dashboard, apps/carehub)                CareFind (public, apps/carefind
   Active filters show as removable chips with Clear all.
 - **Brand**: not offered. No brand column exists anywhere in the catalogue, and the UI never shows a filter that cannot
   match.
-- **Before 20270414 is applied** the shop calls the old `website_public_catalogue`, takes its first 200 products and
+- **Before 20270414 is applied** (it is, since 2026-12-21) the shop calls the old `website_public_catalogue`, takes its first 200 products and
   filters them in the browser with the same rules (`applyCatalogueQuery`), logging a warning. A shop with more than 200
   products would then be incomplete until the migration is applied.
 
@@ -94,7 +94,7 @@ CareHub (dashboard, apps/carehub)                CareFind (public, apps/carefind
 - A failed or abandoned payment leaves the order unpaid; the customer can pay again from the order page.
 - The business sees the order in its existing order management (vendor-only visibility).
 - The guest opens their order with a random reference plus the email used; the reference alone opens nothing.
-- **Before 20270415 is applied** placing an order fails with "We could not place your order. Please try again." (HTTP
+- **Before 20270415 is applied** (it is, since 2026-12-21) placing an order fails with "We could not place your order. Please try again." (HTTP
   500), because `create_website_guest_order` does not exist yet. No order or payment is created.
 - Details: [GUEST_CHECKOUT_AND_PAYMENTS.md](GUEST_CHECKOUT_AND_PAYMENTS.md).
 
@@ -142,8 +142,23 @@ CareFind (`package.json` and lockfile); Vercel's install links it.
 
 ## 9. Database changes and deployment
 
-Apply in this order, each only with the owner's go-ahead, after the pre-apply checks in the file's header. All four are
-PGlite-tested; none has been applied to production.
+Applied to production on 2026-12-21, in this order, with the owner's go-ahead. Every pre-apply check in the headers
+passed first. Afterwards: every function body in production was compared with the file (identical code; three differ
+only in comment lines left out when applying), grants and RLS were checked, the existing drafts pass the new page check,
+the published site's public content is unchanged, and the server-side shop returns the same 3 products as before.
+
+| Migration | Production version |
+|---|---|
+| `carehub_20270413_website_pages` | 20261221221126 |
+| `carehub_20270414_website_catalogue_query` | 20261221221303 |
+| `carehub_20270415_website_guest_checkout` | 20261221221614 |
+| `carehub_20270416_website_domain_hosting` | 20261221221835 |
+
+The Supabase security advisor reports nothing new that needs action. Its notes on these objects are intended: the
+public site, shop and sitemap functions are readable by anyone (published data only), `request_website_domain` checks
+permission itself, and `shop_order_guest_access` has RLS on with no policies because only the server reads it.
+
+The pre-apply checks, for the record:
 
 | Migration | Adds | Pre-apply checks |
 |---|---|---|
@@ -159,7 +174,7 @@ The prefixes keep the file names distinct; apply order is by the dependency list
 
 **Deployment steps**
 
-1. Apply 20270413 → 20270414 → 20270415 → 20270416 (with go-ahead and checks).
+1. Done 2026-12-21: 20270413 → 20270414 → 20270415 → 20270416 applied (see above).
 2. Deploy CareFind and CareHub (each is one Vercel project; the API routes ship with the app).
 3. On a preview deployment with a Paystack **test** key: place a guest order and pay with a test card. Confirm the
    order shows "Payment confirmed", the business sees it as paid, stock went down once, and a second verify answers
@@ -210,7 +225,7 @@ with faked external APIs, or Chromium for layout). "Live" means it needs a real 
 | Guest adds to cart, changes quantity, checks out with details and delivery, reviews summary | Automated: `guestCheckout.test.jsx`, `Cart.test.jsx` |
 | Server prices, one order per idempotency key, stock reserved once, business sees the order | Automated: `websiteGuestCheckout.db.test.js` |
 | Payment intent and verify on the server | Automated with a faked Paystack: `website-checkout.test.js` |
-| Successful Paystack test transaction | **Live: not done** (needs the migration and a test key on a deployment) |
+| Successful Paystack test transaction | **Live: not done** (needs a Paystack test key on a deployment of the new code) |
 
 **E. Failed and duplicate payments**
 
@@ -267,7 +282,6 @@ shared-email additions. `packages/shared-website` has no suite of its own; its c
   per-host robots and sitemaps.
 
 **Implemented but awaiting credentials or deployment**
-- The four migrations (owner's go-ahead).
 - A Paystack test transaction end to end on a deployment, then live use.
 - Custom domains: `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID` on CareHub; `VITE_WEBSITE_CUSTOM_DOMAINS=on` on
   CareFind. The exact Vercel error codes for limits are inferred from the SDK, not observed.

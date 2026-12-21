@@ -1,7 +1,7 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Business websites: filtered, sorted and paginated shop listing, on the server.
 -- 2026-12-21. Docs: docs/website-builder/WEBSITE_BUILDER_IMPLEMENTATION.md (Product filters)
--- Status: NOT APPLIED. Needs the owner's go-ahead before it is applied to production.
+-- Status: APPLIED to production 2026-12-21 with the owner's go-ahead (version 20261221221303, verified).
 --   Tested on PGlite: apps/carefind/src/test/carehub-platform/websiteCatalogueQuery.db.test.js
 -- Apply after carehub_20270413_website_pages (needs carehub_20270335_business_websites).
 -- ─────────────────────────────────────────────────────────────────────────────
