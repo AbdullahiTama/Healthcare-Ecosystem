@@ -175,7 +175,9 @@ The prefixes keep the file names distinct; apply order is by the dependency list
 **Deployment steps**
 
 1. Done 2026-12-21: 20270413 → 20270414 → 20270415 → 20270416 applied (see above).
-2. Deploy CareFind and CareHub (each is one Vercel project; the API routes ship with the app).
+2. Done 2026-12-22: CareHub and CareFind deployed on `96d860d` (each is one Vercel project; the API routes ship with the
+   app). Live checks on www.carefind.app: checkout and guest-order APIs answer, website crawler pages carry the canonical
+   address and JSON-LD, cart pages are `noindex`, an unknown site is 404, the `websites` sitemap lists the published site.
 3. On a preview deployment with a Paystack **test** key: place a guest order and pay with a test card. Confirm the
    order shows "Payment confirmed", the business sees it as paid, stock went down once, and a second verify answers
    `already_settled`.
