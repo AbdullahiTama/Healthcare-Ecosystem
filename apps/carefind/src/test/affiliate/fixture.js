@@ -14,7 +14,8 @@ export function user(n, email, opts = {}) {
   return { id: `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`, email, ...opts }
 }
 
-export async function createDb({ support = false } = {}) {
+// `agreements` adds the signed terms (carehub_20270417), after which a newly approved affiliate must sign before referring.
+export async function createDb({ support = false, agreements = false } = {}) {
   const db = new PGlite()
   await db.exec(`
     create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -136,6 +137,7 @@ export async function createDb({ support = false } = {}) {
   await db.exec(migration('carehub_20261218_subscription_billing.sql'))
   await db.exec(migration('carehub_20270401_affiliate_programme.sql'))
   await db.exec(migration('carehub_20270402_manual_plan_payments_and_reversals.sql'))
+  if (agreements) await db.exec(migration('carehub_20270417_affiliate_terms_and_agreements.sql'))
   if (support) {
     await db.exec(migration('carehub_20270403_customer_support.sql'))
     await db.exec(migration('carehub_20270404_support_live_chat.sql'))

@@ -45,6 +45,8 @@ affiliate status gives no support rights.
 |---|---|
 | `affiliates`, `affiliate_referral_codes`, `affiliate_commissions`, `affiliate_payouts`, `affiliate_rate_history` | the affiliate whose row it is; platform admins |
 | `affiliate_clicks`, `affiliate_referrals`, `affiliate_events`, `affiliate_programme_settings` | platform admins only (affiliates read referrals through their dashboard function, without the referred business's contact details) |
+| `affiliate_agreements` | the affiliate who signed; platform admins. Append-only for everyone |
+| `affiliate_terms_versions` | platform admins (affiliates read the current terms through `affiliate_my_dashboard`). Append-only |
 | `manual_plan_payments` | the business Owner; platform admins |
 | `plan_payment_reversals` | platform admins |
 | `support_tickets` | the requester; the business Owner; support staff per §2 |
@@ -65,6 +67,9 @@ methods of `modules/ops/repositories` are superseded by `SupportDesk` and can be
   `support_invite_staff` (called by `POST /api/support-staff-invite` after `requirePlatformAdmin`; creates no
   confirmed account, so the role is unusable until the person sets a password from the `support_setup` e-mail).
   `admin_support_set_staff` still serves platform admins directly but accepts only confirmed accounts.
+* Signed terms (`carehub_20270417`, not applied yet): `affiliate_sign_agreement` (the caller's own active record only),
+  `affiliate_agreement_document` (signer or platform admin), `admin_affiliate_terms`, `admin_affiliate_publish_terms` and
+  `admin_affiliate_agreements` (platform admins) go to `authenticated` + `service_role`.
 * No API role: private helpers (`_record_affiliate_commission`, `_reverse_affiliate_commission`,
   `_affiliate_*`, `_support_*`, `_billing_root`) and `renew_business_plan` (unchanged since
   `carefind_20261010_central_settlement`; live ACL `{postgres=X/postgres}`).
