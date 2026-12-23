@@ -1,6 +1,6 @@
 -- carehub_20270418_affiliate_change_emails
 --
--- Status: NOT APPLIED. Deploy the CareHub app first (it holds the two e-mail templates), then apply this.
+-- Status: APPLIED to production 2026-12-23 (version 20261223164408), verified live. For any other environment: deploy the CareHub app first (it holds the two e-mail templates), then apply this.
 --
 -- E-mails active affiliates when their commission rate or the affiliate terms change
 -- (docs/architecture/Affiliate-Marketing-and-Commission-System.md section 12):
