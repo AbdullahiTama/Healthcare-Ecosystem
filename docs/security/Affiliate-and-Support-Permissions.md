@@ -67,7 +67,7 @@ methods of `modules/ops/repositories` are superseded by `SupportDesk` and can be
   `support_invite_staff` (called by `POST /api/support-staff-invite` after `requirePlatformAdmin`; creates no
   confirmed account, so the role is unusable until the person sets a password from the `support_setup` e-mail).
   `admin_support_set_staff` still serves platform admins directly but accepts only confirmed accounts.
-* Signed terms (`carehub_20270417`, not applied yet): `affiliate_sign_agreement` (the caller's own active record only),
+* Signed terms (`carehub_20270417`, applied 2026-12-23): `affiliate_sign_agreement` (the caller's own active record only),
   `affiliate_agreement_document` (signer or platform admin), `admin_affiliate_terms`, `admin_affiliate_publish_terms` and
   `admin_affiliate_agreements` (platform admins) go to `authenticated` + `service_role`.
 * No API role: private helpers (`_record_affiliate_commission`, `_reverse_affiliate_commission`,

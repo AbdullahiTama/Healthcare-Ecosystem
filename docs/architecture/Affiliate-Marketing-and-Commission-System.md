@@ -1,7 +1,7 @@
 # Affiliate Marketing and Commission System
 
 Status: `carehub_20270401` is live (checked 2026-12-23: its functions are identical in production, rate 30%, 3 affiliates).
-`carehub_20270417` (signed terms, section 11) is **not applied to production yet**.
+`carehub_20270417` (signed terms, section 11) was applied on 2026-12-23 (version 20261223162445) after the CareHub deploy.
 
 Related: [Referral-Attribution-and-Payment-Settlement.md](Referral-Attribution-and-Payment-Settlement.md),
 [Customer-Support-System.md](Customer-Support-System.md),

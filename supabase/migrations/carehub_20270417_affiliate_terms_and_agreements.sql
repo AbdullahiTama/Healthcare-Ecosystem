@@ -1,6 +1,6 @@
 -- carehub_20270417_affiliate_terms_and_agreements
 --
--- Status: NOT APPLIED. Written against the live functions read on 2026-12-23 (affiliate_my_dashboard, affiliate_track_click
+-- Status: APPLIED to production 2026-12-23 (version 20261223162445), verified live. Written against the live functions read on 2026-12-23 (affiliate_my_dashboard, affiliate_track_click
 -- and affiliate_attribute_registration are byte-identical to carehub_20270401; 3 affiliates, 1 of them active, 0 commissions).
 -- Deploy the CareHub app first (it works without this migration), then apply this.
 --
