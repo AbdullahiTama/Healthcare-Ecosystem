@@ -21,10 +21,13 @@ export const SUBJECTS = {
   agent_approved: 'CareHub: referral agent application approved',
   agent_rejected: 'CareHub: referral agent application update',
   agent_affiliate_invite: 'CareHub: join the CareHub affiliate programme',
+  affiliate_rate_changed: 'CareHub: your affiliate commission rate has changed',
+  affiliate_terms_updated: 'CareHub: the affiliate terms and conditions have been updated',
 }
 
 const email = (options) => layout({ app: APP, ...options })
 const hi = (name) => `Hi ${name || 'there'},`
+const AFFILIATE_REASON = 'You are receiving this email because you are a CareHub affiliate.'
 const IGNORE = 'If you did not ask for this, you can safely ignore this email.'
 
 // ── Registration and review ──────────────────────────────────────────────────────────────────────────────────────────
@@ -150,6 +153,40 @@ export function affiliateSetup({ setupLink } = {}) {
     ],
     cta: { href: setupLink || siteLink(APP, '/affiliate'), label: 'Verify email and choose a password' },
     showLink: Boolean(setupLink),
+  })
+}
+
+// Sent by the database when an affiliate's own rate changes (carehub_20270418). Keys are as stored in the outbox.
+export function affiliateRateChanged({ name, previous_rate: previousRate, new_rate: newRate, effective_date: effectiveDate } = {}) {
+  return email({
+    title: 'Your affiliate commission rate has changed',
+    preheader: newRate ? `Your commission rate is now ${newRate}.` : 'Your commission rate has changed.',
+    body: [
+      paragraph(html`${hi(name)} CareHub has updated the commission rate on your affiliate account.`),
+      detailsTable([['Previous rate', previousRate], ['New rate', newRate], ['Effective from', effectiveDate]]),
+      paragraph('The new rate applies to eligible payments recorded from now on. Commission already recorded keeps the rate it was earned at.'),
+      smallPrint('Your dashboard and the affiliate terms show your current rate.'),
+    ],
+    cta: { href: siteLink(APP, '/affiliate'), label: 'Open your affiliate dashboard' },
+    reason: AFFILIATE_REASON,
+  })
+}
+
+// action: 'sign' when this affiliate still has to accept, otherwise 'read'.
+export function affiliateTermsUpdated({ name, version, summary, action } = {}) {
+  const sign = action === 'sign'
+  return email({
+    title: 'The affiliate terms have been updated',
+    preheader: sign ? 'Please review and sign the updated terms.' : 'See what changed in the affiliate terms.',
+    body: [
+      paragraph(html`${hi(name)} CareHub has published an updated version of the Affiliate Programme Terms and Conditions.`),
+      detailsTable([['Version', version], ['What changed', summary]]),
+      sign
+        ? notice('info', html`<strong>Your signature is needed.</strong> Sign in to your affiliate dashboard to read the updated terms, then accept and sign them.`)
+        : paragraph('You do not need to sign again. You can read the updated terms on your affiliate dashboard.'),
+    ],
+    cta: { href: siteLink(APP, '/affiliate'), label: sign ? 'Review and sign' : 'Read the updated terms' },
+    reason: AFFILIATE_REASON,
   })
 }
 

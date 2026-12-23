@@ -121,6 +121,7 @@ methods of `modules/ops/repositories` are superseded by `SupportDesk` and can be
 | Agent identity exposure | Customers see an agent's display name (chosen by the admin) and whether they are online; never their e-mail or user id. |
 | Strangers adding agent applications, then CareHub mailing them | `carehub_20270407` drops the `with check (true)` anonymous INSERT policy on `agent_applications` (the public form is gone); only platform admins (`is_platform_admin()`) can write. The bulk invitation shows every recipient before sending. |
 | Affiliate invitation sent twice, or promising terms | `/api/email/send` is platform-admin only and gives `agent_affiliate_invite` a fixed idempotency key per address (unique on `email_outbox`). The payload is the name only, and the template promises no approval, rate or earnings. The status changes only after the e-mail is queued. |
+| Affiliate change e-mails leaking internal notes or being triggered by a user (`carehub_20270418`) | Queued only by triggers on append-only tables that administrators alone can add to; the functions are not executable by any API role. The rate e-mail never contains the administrator's reason. At most one e-mail per change and affiliate. |
 | Personal data minimisation | No fingerprinting; IP and user agent kept only as keyed hashes; referrer host only; landing path without query. |
 
 ## 6. Audit

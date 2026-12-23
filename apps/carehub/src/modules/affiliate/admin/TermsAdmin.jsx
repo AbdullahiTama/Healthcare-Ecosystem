@@ -27,7 +27,7 @@ export default function TermsAdmin({ notify }) {
 
   const publish = () => setDialog({
     title: `Publish version ${current.version + 1}`, confirmLabel: 'Publish',
-    intro: 'Affiliates see the new version at once. A published version cannot be edited or removed, and agreements already signed keep the text they were signed with.',
+    intro: 'Affiliates see the new version at once, and every active affiliate is emailed your summary of what changed. A published version cannot be edited or removed, and agreements already signed keep the text they were signed with.',
     fields: [
       { name: 'summary', label: 'What changed (affiliates see this)', type: 'textarea', required: true, minLength: 3 },
       { name: 'accept', label: 'Must affiliates sign again?', type: 'select', required: true,

@@ -1,7 +1,7 @@
 # Affiliate Marketing and Commission System
 
 Status: `carehub_20270401` is live (checked 2026-12-23: its functions are identical in production, rate 30%, 3 affiliates).
-`carehub_20270417` (signed terms, section 11) was applied on 2026-12-23 (version 20261223162445) after the CareHub deploy.
+`carehub_20270417` (signed terms, section 11) was applied on 2026-12-23 (version 20261223162445) after the CareHub deploy. `carehub_20270418` (change e-mails, section 12) is **not applied to production yet**.
 
 Related: [Referral-Attribution-and-Payment-Settlement.md](Referral-Attribution-and-Payment-Settlement.md),
 [Customer-Support-System.md](Customer-Support-System.md),
@@ -280,7 +280,7 @@ platform permission to the admin roles that should see the panel (roles without 
 | New version, no signature required | A notice says what changed |
 | Rate changed after signing | A notice gives the old and new rate; signing again at the new rate is offered, not required |
 
-An open dashboard refreshes when the affiliate returns to the page. Notices are in the portal only: no e-mail is sent.
+An open dashboard refreshes when the affiliate returns to the page. Rate and terms changes are also e-mailed (section 12).
 
 ### Administration
 
@@ -303,3 +303,20 @@ and `src/modules/affiliate/__tests__/agreementFlow.test.jsx` (screens).
 
 Deploy CareHub first: without the migration the portal works as before. Then apply `carehub_20270417`. In the other order,
 newly approved affiliates would have no way to sign until the app is deployed.
+
+## 12. E-mails on rate and terms changes (`carehub_20270418`)
+
+| E-mail | Sent when | To | Contents |
+|---|---|---|---|
+| `affiliate_rate_changed` | The default or an individual rate changes | Active affiliates whose own rate changed | Old rate, new rate, date. Never the administrator's reason |
+| `affiliate_terms_updated` | A terms version is published | Every active affiliate | Version, the published summary, and whether they have to sign |
+
+Insert triggers on `affiliate_rate_history` and `affiliate_terms_versions` queue the e-mails in `email_outbox` through
+`enqueue_business_email_event`. One change queues at most one e-mail per affiliate. Pending, rejected, suspended and deactivated
+accounts are not e-mailed. A queueing failure never blocks the change: it is recorded in `affiliate_events` as
+`notification_failed`. To pause either e-mail, set `enabled = false` on its `email_event_catalog` row.
+
+Deploy CareHub (which holds the templates) before applying the migration.
+
+Tests: `apps/carefind/src/test/affiliate/affiliateChangeEmails.db.test.js` and
+`packages/shared-email/src/__tests__/carehubTemplates.test.js`.

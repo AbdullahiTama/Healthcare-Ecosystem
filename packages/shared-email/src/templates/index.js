@@ -39,6 +39,8 @@ const HUB_TEMPLATE_MAP = {
   supportResolved: 'support_resolved',
   supportTeamAlert: 'support_team_alert',
   affiliateSetup: 'affiliate_setup',
+  affiliateRateChanged: 'affiliate_rate_changed',
+  affiliateTermsUpdated: 'affiliate_terms_updated',
   supportSetup: 'support_setup',
 }
 

@@ -92,7 +92,7 @@ function AffiliateDetail({ id, onBack, notify }) {
     if (a.status === 'active') actions.push(to('suspended', 'Suspend', true))
     if (a.status !== 'deactivated') actions.push(to('deactivated', 'Deactivate', true))
     actions.push(['Set rate', () => open({ title: 'Commission rate', confirmLabel: 'Save rate',
-      intro: `Current rate ${formatRate(a.rate_percent)}. Leave the rate empty to use the programme default. Existing commissions keep the rate they were created with.`,
+      intro: `Current rate ${formatRate(a.rate_percent)}. Leave the rate empty to use the programme default. Existing commissions keep the rate they were created with. An active affiliate is emailed the old and new rate, not your reason.`,
       fields: [{ name: 'rate', label: 'Rate (%)', type: 'number', initial: a.commission_rate_override ?? '' }, { name: 'reason', label: 'Reason', type: 'textarea', required: true, minLength: 3 }],
       onSubmit: run((v) => affiliateRepository.setRate(a.id, v.rate === '' ? null : Number(v.rate), v.reason), notify, 'Rate updated', reload) })])
     actions.push(['Regenerate code', () => open({ title: 'Regenerate referral code', danger: true, confirmLabel: 'Regenerate',
@@ -316,7 +316,7 @@ function ProgrammeSettings({ notify }) {
   const toggleMethod = (m) => setForm((f) => ({ ...f, eligible_payment_methods: methods.includes(m) ? methods.filter((x) => x !== m) : [...methods, m] }))
   return (
     <Card style={{ padding: 18, maxWidth: 760 }}>
-      <p style={{ marginTop: 0, fontSize: 13, color: gray600 }}>Changes apply to new referrals and new commissions only. Existing commissions keep the rate they were created with. A new default rate shows at once on the dashboard and in the terms of every affiliate without a custom rate.</p>
+      <p style={{ marginTop: 0, fontSize: 13, color: gray600 }}>Changes apply to new referrals and new commissions only. Existing commissions keep the rate they were created with. A new default rate shows at once on the dashboard and in the terms of every affiliate without a custom rate, and active affiliates on that rate are emailed the old and new rate.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
         {SETTING_FIELDS.map(([k, label, type, options]) => type === 'select'
           ? <Select key={k} id={`set-${k}`} label={label} value={form[k]} options={options} onChange={(v) => setForm((f) => ({ ...f, [k]: v }))} />
