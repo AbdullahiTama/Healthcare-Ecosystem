@@ -1,6 +1,6 @@
 # Bulk SMS implementation progress
 
-Updated 2026-12-24. **Development only.** Migrations `carehub_20270423` to `20270426` were applied to production on 2026-12-24 with sending, recharges and the provider off; the live objects were compared with a build from these files and are identical. `carehub_20270427` is written and tested but **not applied**. No provider, sandbox or live message
+Updated 2026-12-24. **Development only.** Migrations `carehub_20270423` to `20270426` were applied to production on 2026-12-24 with sending, recharges and the provider off; the live objects were compared with a build from these files and are identical. `carehub_20270427` was applied the same day; its function and settings were read back and match the file. No provider, sandbox or live message
 has been used, no credit bought and no price published.
 
 | Phase | State | Evidence |

@@ -10,7 +10,7 @@ text and the NCC's Do Not Disturb page were opened on 2026-12-24. The NDPA 2023 
 | **GAID 2025, Article 17(6), (7), (9)**: keep a record of consent; withdrawing must be as easy as giving it; refusing must not harm the person; a clear choice to accept or decline | Append-only consent record; opt-out by link in one step; services do not depend on consent | The wording each business uses to ask |
 | GAID 2025, Article 18(1)(d): consent for processing a child's data | **Nothing: CareHub does not check age** | Whether children's numbers are held, and whose consent is needed |
 | **NCC Do Not Disturb**: people text STOP to 2442 to block marketing, or choose categories (4 is Health) | Marketing goes only on the promotional route. A number the provider skips is not charged. **The first message that meets a block is charged by Sendozi, and so by CareHub.** | How a health business's messages are categorised |
-| Marketing hours | 08:30 to 19:30 Lagos time, matching Sendozi (needs migration `carehub_20270427`; 08:00 to 20:00 until then) | **No published NCC rule on hours was found** |
+| Marketing hours | 08:30 to 19:30 Lagos time, matching Sendozi | **No published NCC rule on hours was found** |
 | Sender ID registration | Sending needs an approved name for the route. Requests are decided by a CareHub admin after the provider confirms. | Documents each network needs |
 
 ## Opting out

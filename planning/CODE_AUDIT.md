@@ -1996,6 +1996,6 @@ person with Manage staff can give a role the switches that spend the SMS balance
 **Corrected once Sendozi's API documentation could be opened (same day).** Refusals such as an empty provider balance or an unapproved
 sender ID are told apart by code; failure reasons are read from where Sendozi puts them; a message longer than Sendozi takes (7 parts or
 1,000 characters) is stopped in the composer and at review, where 10 parts were allowed before; the retry key is sent for marketing too.
-`carehub_20270427_sms_provider_facts` (**not applied**) records the hours, safe repeats and uncharged failures in the database.
+`carehub_20270427_sms_provider_facts` (applied 2026-12-24) records the hours, safe repeats and uncharged failures in the database.
 
-**Needs the owner.** Applying `carehub_20270427`, provider choice, prices, legal review, then the steps in docs/bulk-sms/BULK_SMS_PRODUCTION_CHECKLIST.md.
+**Needs the owner.** Provider choice, prices, legal review, then the steps in docs/bulk-sms/BULK_SMS_PRODUCTION_CHECKLIST.md.

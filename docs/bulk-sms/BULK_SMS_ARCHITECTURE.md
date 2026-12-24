@@ -42,7 +42,7 @@ most customers show "No permission recorded". This is intended.
 5. **Reports** arrive by webhook, or by asking.
 
 **No duplicates.** A batch whose worker died *before* beginning is safe to repeat. *After* beginning, it is repeated only on a route
-with provider idempotency (Sendozi documents it for both; marketing needs `carehub_20270427`). Repeats stop after 23 hours, before
+with provider idempotency (Sendozi documents it for both). Repeats stop after 23 hours, before
 the provider forgets the key at 24. Otherwise its messages become "Being checked" and a person settles them. Money for them stays held.
 
 **Accepted is not delivered.** They are separate states and are never added together.

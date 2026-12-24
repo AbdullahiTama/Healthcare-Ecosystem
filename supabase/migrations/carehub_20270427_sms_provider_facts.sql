@@ -1,5 +1,5 @@
 -- carehub_20270427_sms_provider_facts.sql
--- Status: NOT APPLIED. Apply only with the owner's go-ahead, after carehub_20270426.
+-- Status: APPLIED to production 2026-12-24 with the owner's go-ahead (sending, recharges and the provider off). Apply after carehub_20270426.
 -- Docs:  docs/bulk-sms/SMS_PROVIDER_COMPARISON.md (sendozi.com/docs, read 2026-12-24)
 --
 -- WHAT: corrects what CareHub knows about Sendozi, now that its API documentation has been read.

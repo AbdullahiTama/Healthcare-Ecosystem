@@ -14,7 +14,7 @@ Status 2026-12-24: **Development only.** Tick an item only with evidence.
 
 **Sandbox**
 - [x] Four migrations applied (2026-12-24)
-- [ ] `carehub_20270427_sms_provider_facts` applied (written, **not applied**)
+- [x] `carehub_20270427_sms_provider_facts` applied (2026-12-24)
 - [ ] Sendozi account with its business check (KYC) approved: no key, even a test key, can be made before that
 - [ ] `sms_tick()` returns `requested` when work is waiting
 - [x] Adapter checked against the provider's published API: request, response, message id, error codes (2026-12-24). Not yet against its sandbox
