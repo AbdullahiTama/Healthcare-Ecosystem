@@ -3,6 +3,9 @@
   "outputDirectory": "dist",
   "installCommand": "npm install",
   "framework": "vite",
+  "functions": {
+    "api/router.js": { "maxDuration": 60 }
+  },
   "crons": [
     {
       "path": "/api/cron/process-email-outbox",

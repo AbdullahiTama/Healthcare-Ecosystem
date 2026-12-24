@@ -6,7 +6,7 @@ import {
   Truck, Search, Building2, User, BarChart2, Settings, UserCheck, Activity,
   Stethoscope, Pill, Microscope, Scan, Radio, FileText, Factory, Boxes, Map as MapIcon, Mail,
   ClipboardList, LayoutDashboard, Layers, AlertTriangle, FileCheck, CalendarClock, Store, Globe, IdCard, Clock,
-  MapPin, ListChecks, Sliders, ArrowLeftRight, Wallet, BookOpen, Hospital, FolderOpen, BedDouble, Syringe, Send, HeartPulse,
+  MapPin, ListChecks, Sliders, ArrowLeftRight, Wallet, BookOpen, Hospital, FolderOpen, BedDouble, Syringe, Send, HeartPulse, MessageSquare,
 } from 'lucide-react'
 
 // Role switches added by the CareHub platform programme. Each is read by the database from a custom role's permissions
@@ -22,6 +22,8 @@ export const PLATFORM_FLAGS = [
   // carehub_20270421: the personnel cost total (paid salary payments) in Financial Reports, never anyone's pay. Read by
   // the database (can_view_personnel_costs); like payroll, only the Owner can switch it on or off for a role.
   'canViewPersonnelCosts',
+  // Bulk SMS (carehub_20270423). Read by the database (sms_can). Sending spends the business's SMS balance.
+  'canViewSms', 'canSendSms', 'canManageSmsContacts', 'canManageSmsWallet', 'canExportSms', 'canSendHealthSms',
 ]
 
 export const ROLES = {
@@ -449,6 +451,8 @@ export const MODULES = {
   attendance: { label: 'Attendance', icon: Clock, types: ALL_TYPES, section: 'people', access: 'attendance' },
   // Employee self-service: the signed-in staff member's own employment, attendance, shifts, leave and requests.
   'my-hr': { label: 'My HR', icon: User, types: ALL_TYPES, section: 'people', access: 'self-service' },
+  // Prepaid SMS campaigns to customers (carehub_20270423 to 20270426). Decided by the Bulk SMS switches.
+  'bulk-sms': { label: 'Bulk SMS', icon: MessageSquare, types: ALL_TYPES, section: 'patients', access: 'bulk-sms' },
   settings: { label: 'Settings', icon: Settings, types: ALL_TYPES, section: 'admin' },
   reception: { label: 'Reception', icon: UserCheck, types: HOSPITAL_TYPES, section: 'clinical' },
   triage: { label: 'Triage', icon: Activity, types: HOSPITAL_TYPES, section: 'clinical' },
@@ -528,11 +532,11 @@ export const SECTION_ORDER = ['overview', 'field', 'field-team', 'operations', '
 // legacy nav lists ordered their modules differently and nothing should
 // depend on a reorder happening silently.
 const NAV_ORDER = {
-   default: ['overview', 'dashboard', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'appointments', 'consultation', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'settings'],
+   default: ['overview', 'dashboard', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'bulk-sms', 'appointments', 'consultation', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'settings'],
     // Clinics lead with the appointment book and consultation notes.
-    clinic: ['overview', 'dashboard', 'appointments', 'consultation', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'settings'],
-    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'patient-records', 'care', 'inpatient', 'procedures', 'referrals', 'chronic-care', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'hospital-setup', 'settings'],
-    enterprise: ['overview', 'dashboard', 'activity', 'field-reports', 'field-map', 'field-customers', 'field-checkins', 'field-approvals', 'field-places', 'field-fields', 'discovery', 'orders', 'warehouses', 'stock', 'mastercatalog', 'transfers', 'staff', 'hr', 'attendance', 'my-hr', 'representatives', 'company-account', 'territories', 'messages', 'wallet', 'reports', 'adr-reports', 'pv-tracker', 'carefind', 'ecommerce', 'website', 'settings'],
+    clinic: ['overview', 'dashboard', 'appointments', 'consultation', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'bulk-sms', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'settings'],
+    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'patient-records', 'care', 'inpatient', 'procedures', 'referrals', 'chronic-care', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'bulk-sms', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'hospital-setup', 'settings'],
+    enterprise: ['overview', 'dashboard', 'activity', 'field-reports', 'field-map', 'field-customers', 'field-checkins', 'field-approvals', 'field-places', 'field-fields', 'discovery', 'orders', 'warehouses', 'stock', 'mastercatalog', 'transfers', 'staff', 'hr', 'attendance', 'my-hr', 'representatives', 'company-account', 'territories', 'messages', 'bulk-sms', 'wallet', 'reports', 'adr-reports', 'pv-tracker', 'carefind', 'ecommerce', 'website', 'settings'],
 }
 
 function familyOf(businessType) {
@@ -590,6 +594,7 @@ export const FIELD_REP_NAV = ['activity', 'orders', 'messages', 'discovery']
 // removes it. 'field-manager' is the same rule that decides who sees the whole team's activity. 'place-reviewer'
 // mirrors the database's is_business_manager (the owner, or a role named as a manager), which alone may confirm or
 // dismiss a place a rep added; "Manage field team" does not reach it.
+const SMS_FLAGS = ['canViewSms', 'canSendSms', 'canManageSmsContacts', 'canManageSmsWallet', 'canExportSms']
 function accessAllows(module, { role, perms, context = {} }) {
   // The company's management of representatives lives on the company's own (main) account only.
   if (module.access === 'rep-ledger') return !!context.isMainAccount && (role === 'Owner' || !!perms.canManageRepLedger || !!perms.canViewRepLedger)
@@ -599,6 +604,7 @@ function accessAllows(module, { role, perms, context = {} }) {
   if (module.access === 'website') return role === 'Owner' || !!perms.canManageWebsite
   if (module.access === 'hr') return role === 'Owner' || HR_FLAGS.some((k) => !!perms[k])
   if (module.access === 'attendance') return role === 'Owner' || !!perms.canManageAttendance || !!perms.canApproveAttendance
+  if (module.access === 'bulk-sms') return role === 'Owner' || SMS_FLAGS.some((k) => !!perms[k])
   if (module.access === 'self-service') return role !== 'Owner' && perms.canUseSelfService !== false
   if (module.access === 'place-reviewer') return role === 'Owner' || isManagerRole(role)
   if (module.access === 'field-manager') return canSeeAllActivity({ isOwner: role === 'Owner', role, perms })
@@ -628,7 +634,7 @@ export function isRoleGrantable(id) {
 // every operating module, but not the ones that would publish it, open branches under it, or administer the company.
 // 'field-places' too: confirming places needs is_business_manager(), which a representative running their own account
 // (staff with role Owner, not the owner by email) does not pass, so the page could only fail for them.
-export const REP_ACCOUNT_HIDDEN = ['overview', 'locations', 'mastercatalog', 'carefind', 'ecommerce', 'website', 'warehouses', 'staff', 'hr', 'attendance', 'wallet', 'field-fields', 'field-places']
+export const REP_ACCOUNT_HIDDEN = ['overview', 'locations', 'mastercatalog', 'carefind', 'ecommerce', 'website', 'warehouses', 'staff', 'hr', 'attendance', 'wallet', 'bulk-sms', 'field-fields', 'field-places']
 
 // context: { isMainAccount, accountKind, isRepresentative, hospitalAccess } from the signed-in account
 // (BusinessDashboard). Omitted, it changes nothing, so callers that do not know it (role editor, eligibility checks)

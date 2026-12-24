@@ -1,0 +1,83 @@
+# Bulk SMS architecture
+
+## Parts
+
+| Part | Where |
+|---|---|
+| Permissions, contacts, consent, opt-outs, sender IDs, prices | `supabase/migrations/carehub_20270423_sms_foundation.sql` |
+| Wallet, ledger, recharges, settlement | `carehub_20270424_sms_wallet.sql` |
+| Campaigns, queue, delivery reports, history | `carehub_20270425_sms_campaign_engine.sql` |
+| Platform administration | `carehub_20270426_sms_admin.sql` |
+| Pricing, confirming, recharging, opt-out endpoint | `apps/carehub/api/_handlers/sms.js` (`POST /api/sms`) |
+| Worker | `api/_handlers/cron-sms-worker.js`, `api/_lib/sms/worker.js` (`/cron/sms-worker`) |
+| Delivery reports | `api/_handlers/webhooks-sms.js` (`POST /api/webhooks/sms/<provider>`) |
+| Provider adapters | `api/_lib/sms/adapters.js`, `sendozi.js` (the contract is described there) |
+| Business screens | `apps/carehub/src/modules/bulk-sms/` (`/dashboard/bulk-sms`) |
+| Opt-out page | `OptOutPage.jsx` (`/o/<token>`) |
+| Super Admin | `admin/SmsAdmin.jsx` (Admin ▸ Bulk SMS, platform permission `Bulk-SMS`) |
+
+## Where customers come from (Phase 0)
+
+| Segment | Source of truth | Note |
+|---|---|---|
+| All customers, chosen people | `clients` (merged records left out) | |
+| Groups | new `client_groups` | `clients` has no group field |
+| Not visited recently | last `sales` or completed `appointments`, else the client's creation date | |
+| Upcoming and missed appointments | `appointments` | dates are text; rows without a real date are ignored |
+| Outstanding balance | `debts` that the customer owes | needs View finance |
+| Refill due | new `client_refill_dates` | CareHub stored no refill date; only a date is kept, never a medicine |
+| Imported | new `sms_contacts` | kept apart from `clients` |
+
+**Gap:** no reliable marketing consent existed. Businesses must record permission before the first marketing campaign, so at first
+most customers show "No permission recorded". This is intended.
+
+## Sending
+
+1. **Draft** (`sms_save_draft`). The browser chooses the id, so saving twice is one draft.
+2. **Quote.** The server renders each person's text, counts its parts and prices it.
+3. **Confirm.** The browser returns only the version, count and cost it was shown. The server does step 2 again and
+   `sms_confirm_campaign` re-checks consent, sender, price and balance, then reserves the money and creates the queue in one transaction.
+4. **Work.** `pg_cron` calls the worker each minute (the hosting plan's cron is daily). It claims a batch with a lease, marks it as
+   *begun* before calling the provider, sends, and records results. Consent and opt-outs are checked again at the claim.
+5. **Reports** arrive by webhook, or by asking.
+
+**No duplicates.** A batch whose worker died *before* beginning is safe to repeat. *After* beginning, it is repeated only on a route
+with provider idempotency. Otherwise its messages become "Being checked" and a person settles them. Money for them stays held.
+
+**Accepted is not delivered.** They are separate states and are never added together.
+
+**Lock order:** campaign, batch, recipient, wallet, provider health. Work over several campaigns takes the `sms_worker` advisory lock.
+
+## Money
+
+All amounts are whole kobo. `sms_wallets` holds *available* and *held*. `sms_wallet_transactions` is append-only with a unique
+reference, and the balance changes only through `_sms_wallet_post`. Confirming reserves; provider acceptance charges; refusal releases.
+A message accepted and later reported undelivered is refunded only when the provider does not charge for it
+(`charges_undelivered`). Prices are versioned; a confirmed campaign keeps its price.
+
+Recharges use the shared payment engine with the purpose `sms_wallet_recharge`. The webhook and the return page both settle by
+reference, once. Nothing touches the business wallet or subscription tables.
+
+## Security
+
+- Tables are closed to the browser. Functions check the business and the person's switch: `canViewSms`, `canSendSms`,
+  `canManageSmsContacts`, `canManageSmsWallet`, `canExportSms`, `canSendHealthSms`. No role but Owner has them by default.
+- A person with **Manage staff** can give these switches to a role. They let that person spend the SMS balance.
+- `/api/sms` asks the database *as the signed-in user* before using the service role.
+- Keys live only in server variables. The provider's address is limited to its own domain, so a changed setting cannot send the key
+  elsewhere. A test key is refused in live mode and the reverse.
+- Two locks before a real message: the provider is *live* in the database (needs an approval reference) and `SMS_LIVE_SENDING=on`.
+- There is no fake provider in the application; the database refuses such a name. The fake lives in one test file.
+- Exports neutralise spreadsheet formulas, leave message text out, and are audited.
+
+## Limits
+
+Up to 5,000 recipients in a campaign and 10 parts in a message. Measured on local PostgreSQL 16 with 5,000 customers: list 0.3 s,
+quote 0.6 s, confirm 0.9 s. At the configured 240 messages a minute, 5,000 messages take about 21 minutes.
+
+## Automated reminders (design only, not built, not active)
+
+A rule (`purpose`, segment, days before, time, template, sender, monthly spending limit) would create an ordinary campaign once a day
+through the same quote and confirm path, so consent, prices, reservation and history stay the same. It would need: the owner's switch per
+rule, a unique key of rule, person and event so nobody is reminded twice, a spending limit, automatic pause on low balance, and
+the fixed wording for refills. Build it after a successful pilot.

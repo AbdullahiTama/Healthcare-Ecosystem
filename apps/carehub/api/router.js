@@ -39,6 +39,7 @@ import manualPlanPaymentsHandler from './_handlers/manual-plan-payments.js'
 import supportStaffInviteHandler from './_handlers/support-staff-invite.js'
 import supportGuestHandler from './_handlers/support-guest.js'
 import websiteDomainHandler from './_handlers/website-domain.js'
+import smsHandler from './_handlers/sms.js'
 
 export const config = { api: { bodyParser: false } }
 
@@ -115,6 +116,7 @@ const HANDLERS = {
   'support-staff-invite':         supportStaffInviteHandler,
   'support-guest':                supportGuestHandler,
   'website-domain':               websiteDomainHandler,
+  'sms':                          smsHandler,
 }
 
 export default async function handler(req, res) {

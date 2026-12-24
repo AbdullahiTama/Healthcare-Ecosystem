@@ -1974,3 +1974,23 @@ checks, 0 failures; both builds succeed (2026-12-21).
 3. `VERCEL_TOKEN`, `VERCEL_PROJECT_ID` (and `VERCEL_TEAM_ID`) on CareHub and `VITE_WEBSITE_CUSTOM_DOMAINS=on` on CareFind,
    then one real domain connected to confirm verification and SSL. Confirm the plan's custom-domain limit.
 4. Done 2026-12-22: both apps deployed (CareFind after A48 was fixed) and smoke-tested on www.carefind.app.
+
+
+### A167: Bulk SMS (2026-12-24)
+
+**Found.** CareHub had no SMS. No reliable marketing consent, customer groups or refill dates existed. The hosting plan's cron runs once a
+day, so it cannot drive a queue.
+
+**Built (code on main; migrations `carehub_20270423` to `20270426` not applied; development only).** See docs/bulk-sms/.
+- A separate prepaid SMS wallet with an append-only ledger. The business wallet and subscription payments are untouched.
+- Recipients with recorded consent per purpose, opt-outs, groups, imports; a composer; the server prices and re-checks every campaign.
+- A database queue run each minute by pg_cron. An unanswered message is held for a person, never sent twice.
+- Signed delivery reports, a Sendozi adapter (written from search extracts), sender IDs, history, exports, Super Admin.
+- Six role switches, all off for every role but Owner, and a `Bulk-SMS` platform permission.
+
+**Security.** Keys only on the server. Two locks before a real message: provider live in the database, and `SMS_LIVE_SENDING=on`. A
+person with Manage staff can give a role the switches that spend the SMS balance.
+
+**Tests.** Listed with results in docs/bulk-sms/BULK_SMS_IMPLEMENTATION_PROGRESS.md.
+
+**Needs the owner.** Provider choice, prices, legal review, then the steps in docs/bulk-sms/BULK_SMS_PRODUCTION_CHECKLIST.md.

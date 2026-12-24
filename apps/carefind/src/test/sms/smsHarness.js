@@ -83,7 +83,7 @@ export function helpers(query, block = 1) {
   }
   async function client(b, over = {}) {
     const id = uid()
-    await q('insert into clients (id, business_id, full_name, phone, created_at) values ($1,$2,$3,$4,$5)', [id, b.id, over.name || `Client ${n}`, over.phone === undefined ? phone() : over.phone, over.created || new Date().toISOString()])
+    await q('insert into clients (id, business_id, full_name, phone, created_at) values ($1,$2,$3,$4,$5)', [id, b.id, over.name ?? `Client ${n}`, over.phone === undefined ? phone() : over.phone, over.created || new Date().toISOString()])
     return id
   }
   async function staff(b, perms) {

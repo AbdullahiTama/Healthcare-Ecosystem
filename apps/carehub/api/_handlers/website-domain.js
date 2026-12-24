@@ -13,8 +13,8 @@
 // (custom_domain_attached_at) is ever removed. A domain that is already on the hosting project without having been
 // attached by this flow, or that belongs to the platform itself, is refused: an existing production domain is never
 // adopted or removed. The provider's token stays in api/_lib/vercelDomains.js.
-import { createClient } from '@supabase/supabase-js'
 import { supabase as serviceClient } from '../_lib/supabase.js'
+import { userClientFor } from '../_lib/userClient.js'
 import { createVercelDomains, pointingRecords, VercelError } from '../_lib/vercelDomains.js'
 import { domainState, DOMAIN_PATTERN, normaliseDomain } from '../../src/modules/website/services/domainState.js'
 
@@ -33,13 +33,6 @@ export function reservedDomain(domain, env = process.env) {
   const apex = (d) => d.replace(/^www\./, '')
   return own.some((o) => domain === o || domain.endsWith(`.${o}`) || apex(domain) === apex(o)) ||
     /(^|\.)(carefind|carehub)\.[a-z.]+$|(^|\.)vercel\.(app|com)$/.test(domain)
-}
-
-function userClientFor(token, env = process.env) {
-  const url = env.SUPABASE_URL || env.VITE_SUPABASE_URL
-  const key = env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY
-  if (!url || !key) throw new Error('SUPABASE_ANON_KEY (or VITE_SUPABASE_ANON_KEY) must be set')
-  return createClient(url, key, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false, autoRefreshToken: false } })
 }
 
 // A database refusal the owner can read; the status code the client acts on.

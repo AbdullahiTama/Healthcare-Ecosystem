@@ -12,7 +12,7 @@ export class PaymentIntentError extends Error {
   }
 }
 
-const PURPOSES = ['wallet_topup', 'creator_subscription', 'consultation', 'booking', 'appointment', 'plan_renewal', 'shop_order', 'business_wallet_topup', 'booking_wallet', 'subscription_wallet', 'consultation_wallet', 'shop_order_wallet', 'plan_renewal_wallet', 'appointment_fee_wallet']
+const PURPOSES = ['wallet_topup', 'creator_subscription', 'consultation', 'booking', 'appointment', 'plan_renewal', 'shop_order', 'business_wallet_topup', 'booking_wallet', 'subscription_wallet', 'consultation_wallet', 'shop_order_wallet', 'plan_renewal_wallet', 'appointment_fee_wallet', 'sms_wallet_recharge']
 const APPLICATIONS = ['carefind', 'carehub']
 
 /** A fresh, unguessable payment reference: `<prefix>_<owner8>_<12 hex>`; satisfies the table's format check. */
