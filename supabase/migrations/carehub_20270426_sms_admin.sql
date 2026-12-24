@@ -1,5 +1,5 @@
 -- carehub_20270426_sms_admin.sql
--- Status: NOT APPLIED. Apply after carehub_20270425.
+-- Status: APPLIED to production 2026-12-24 with the owner's go-ahead (sending, recharges and the provider off). Apply after carehub_20270425.
 -- Docs:  docs/bulk-sms/BULK_SMS_OPERATIONS.md
 --
 -- WHAT: the platform admin side of Bulk SMS: providers, switches, prices, packages, sender ID decisions, wallets, unanswered

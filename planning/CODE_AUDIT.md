@@ -1981,7 +1981,7 @@ checks, 0 failures; both builds succeed (2026-12-21).
 **Found.** CareHub had no SMS. No reliable marketing consent, customer groups or refill dates existed. The hosting plan's cron runs once a
 day, so it cannot drive a queue.
 
-**Built (code on main; migrations `carehub_20270423` to `20270426` not applied; development only).** See docs/bulk-sms/.
+**Built (code on main; migrations `carehub_20270423` to `20270426` applied 2026-12-24 with everything switched off; development only).** See docs/bulk-sms/.
 - A separate prepaid SMS wallet with an append-only ledger. The business wallet and subscription payments are untouched.
 - Recipients with recorded consent per purpose, opt-outs, groups, imports; a composer; the server prices and re-checks every campaign.
 - A database queue run each minute by pg_cron. An unanswered message is held for a person, never sent twice.

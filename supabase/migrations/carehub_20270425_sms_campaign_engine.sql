@@ -1,5 +1,5 @@
 -- carehub_20270425_sms_campaign_engine.sql
--- Status: NOT APPLIED. Apply after carehub_20270424.
+-- Status: APPLIED to production 2026-12-24 with the owner's go-ahead (sending, recharges and the provider off). Apply after carehub_20270424.
 -- Docs:  docs/bulk-sms/BULK_SMS_ARCHITECTURE.md §5-§7
 --
 -- WHAT

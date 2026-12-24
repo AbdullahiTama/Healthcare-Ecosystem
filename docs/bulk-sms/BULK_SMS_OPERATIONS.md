@@ -2,7 +2,7 @@
 
 ## Setting up (each step needs the owner's go-ahead)
 
-1. Apply `carehub_20270423`, `20270424`, `20270425`, `20270426` in order. Nothing can be sent: sending, recharges and the provider are off.
+1. Done 2026-12-24: `carehub_20270423`, `20270424`, `20270425`, `20270426` applied in order. Nothing can be sent: sending, recharges and the provider are off.
 2. Deploy CareHub with `SMS_SENDOZI_API_KEY` (a `sk_test_` key), `SMS_SENDOZI_WEBHOOK_SECRET` and `CRON_SECRET`.
 3. In Supabase Vault add `sms_worker_url` (`https://<carehub>/cron/sms-worker`) and `sms_worker_secret` (the value of `CRON_SECRET`).
 4. Admin ▸ Bulk SMS: provider address and *Test mode*; a price; a shared sender ID; one pilot business; then *Sending on*.
@@ -29,6 +29,9 @@ Going live: [production checklist](BULK_SMS_PRODUCTION_CHECKLIST.md).
 | Unmatched reports | Reports for messages CareHub does not know | A few are normal for minutes; growth means a wrong webhook address |
 | Wallet mismatches | Balance differs from its ledger | **Must be 0.** Turn sending off and investigate `sms_wallet_mismatches()` |
 | Payments to refund | Paid but not creditable | Refund in Paystack |
+
+The database timer sometimes skips a minute ("job startup timeout" in `cron.job_run_details`); every timed job in this project has this.
+A skipped minute only delays sending: the next run continues, and nothing is sent twice.
 
 Errors: `provider_balance` top up the provider; `provider_refused_key` check the key; `rate_limited` lower messages a minute.
 

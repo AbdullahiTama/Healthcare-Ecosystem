@@ -1,5 +1,5 @@
 -- carehub_20270423_sms_foundation.sql
--- Status: NOT APPLIED. Apply only with the owner's go-ahead, in order: 20270423, 20270424, 20270425, 20270426.
+-- Status: APPLIED to production 2026-12-24 with the owner's go-ahead (sending, recharges and the provider off). Apply only with the owner's go-ahead, in order: 20270423, 20270424, 20270425, 20270426.
 -- Docs:  docs/bulk-sms/BULK_SMS_ARCHITECTURE.md
 -- Tests: apps/carefind/src/test/sms/*.db.test.js (PGlite) and smsConcurrency.pg.test.js (real Postgres)
 --

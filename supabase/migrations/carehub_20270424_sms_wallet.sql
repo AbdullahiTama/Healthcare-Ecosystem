@@ -1,5 +1,5 @@
 -- carehub_20270424_sms_wallet.sql
--- Status: NOT APPLIED. Apply after carehub_20270423.
+-- Status: APPLIED to production 2026-12-24 with the owner's go-ahead (sending, recharges and the provider off). Apply after carehub_20270423.
 -- Docs:  docs/bulk-sms/BULK_SMS_ARCHITECTURE.md §4
 --
 -- WHAT

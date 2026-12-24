@@ -13,7 +13,8 @@ Status 2026-12-24: **Development only.** Tick an item only with evidence.
 - [ ] Business terms, privacy notice, provider agreement, retention periods
 
 **Sandbox**
-- [ ] Four migrations applied after a backup; `sms_tick()` returns `requested` when work is waiting
+- [x] Four migrations applied (2026-12-24)
+- [ ] `sms_tick()` returns `requested` when work is waiting
 - [ ] Adapter checked against the provider's current API: request, response, message id, error codes. **It was written from extracts**
 - [ ] Sandbox campaign: accepted, delivered, failed and timeout cases; signed webhook accepted, forged one refused
 - [ ] Paystack test payment credited once by return and webhook

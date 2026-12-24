@@ -1,6 +1,6 @@
 # Bulk SMS implementation progress
 
-Updated 2026-12-24. **Development only.** Migrations `carehub_20270423` to `20270426` are **not applied**. No provider, sandbox or live message
+Updated 2026-12-24. **Development only.** Migrations `carehub_20270423` to `20270426` were applied to production on 2026-12-24 with sending, recharges and the provider off; the live objects were compared with a build from these files and are identical. No provider, sandbox or live message
 has been used, no credit bought and no price published.
 
 | Phase | State | Evidence |
@@ -36,7 +36,7 @@ Run 2026-12-24.
 | shared-payments | 663 passed |
 | CareHub lint, undefined names, build | No errors; no warning in SMS files; no key name in the built site |
 
-**Not tested:** any real provider, sandbox or phone; a Paystack test payment; the module on a deployed site or the live database.
+**Not tested:** any real provider, sandbox or phone; a Paystack test payment; the module on a deployed site. On the live database only the structure, the switches and the customer lists (counts only) were checked.
 
 Found by testing and fixed: a deadlock between delivery reports and claims (now a fixed lock order); a campaign name and message
 length allowed by the form but not by the database.
