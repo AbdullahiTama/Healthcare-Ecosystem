@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { renderToString } from 'react-dom/server'
-import CompanySelector, { describeRoute } from './CompanySelector.jsx'
+import CompanySelector, { describeRoute, routeTone, MANUAL_COMPANY_LABEL } from './CompanySelector.jsx'
+import { contactEmailProblem } from './routing.js'
 
 vi.mock('../../styles/theme', () => ({
   theme: {
@@ -20,20 +21,48 @@ function render(el) {
 }
 
 describe('describeRoute', () => {
-  it('labels a verified route with the business name and what has happened to it', () => {
-    expect(describeRoute({ selection_kind: 'verified', status: 'routed' }, 'Acme Ltd'))
-      .toBe('Acme Ltd (sent to the company)')
+  it('says delivered only when the alert log shows an alert was written', () => {
+    const routed = { selection_kind: 'verified', status: 'routed' }
+    expect(describeRoute(routed, 'Acme Ltd', { delivery: { delivery: 'delivered' } })).toBe('Acme Ltd (delivered to the company)')
+    expect(describeRoute(routed, 'Acme Ltd', { delivery: { delivery: 'alert_failed' } })).toBe('Acme Ltd (in its tracker, but the alert failed: not delivered yet)')
+    expect(describeRoute(routed, 'Acme Ltd', { delivery: { delivery: 'unconfirmed' } })).toBe('Acme Ltd (in its tracker, delivery not confirmed)')
+    // No delivery state (older database): only what the route proves.
+    expect(describeRoute(routed, 'Acme Ltd')).toBe('Acme Ltd (in the company’s tracker)')
+    expect(describeRoute(routed, 'Acme Ltd')).not.toMatch(/delivered|sent/)
+  })
+
+  it('labels a registered company that is not routed yet', () => {
     expect(describeRoute({ selection_kind: 'verified', status: 'pending' }, 'Acme Ltd'))
       .toBe('Acme Ltd (will be sent when you submit)')
     expect(describeRoute({ selection_kind: 'verified', status: 'pending' }, 'Acme Ltd', { submitted: true }))
       .toBe('Acme Ltd (awaiting review)')
   })
 
-  it('labels unknown and candidate selections without implying access', () => {
+  it('labels unknown and typed selections without implying access or delivery', () => {
     expect(describeRoute({ selection_kind: 'unknown', status: 'pending' }, null))
       .toBe('Unknown company')
     expect(describeRoute({ selection_kind: 'unverified_candidate', status: 'pending', candidate_name: 'Typed Co' }, null))
-      .toBe('Typed Co (unverified, no access granted)')
+      .toBe('Typed Co (awaiting recipient verification, not sent to any company)')
+  })
+
+  it('colours failed or unconfirmed delivery and typed companies as needing attention', () => {
+    const routed = { selection_kind: 'verified', status: 'routed' }
+    expect(routeTone(routed, { delivery: 'delivered' })).toBe('green')
+    expect(routeTone(routed, { delivery: 'alert_failed' })).toBe('amber')
+    expect(routeTone(routed, { delivery: 'unconfirmed' })).toBe('amber')
+    expect(routeTone(routed, undefined)).toBe('gray')
+    expect(routeTone({ selection_kind: 'unverified_candidate' }, undefined)).toBe('amber')
+  })
+})
+
+describe('contactEmailProblem', () => {
+  it('accepts empty or an e-mail address, and refuses anything else', () => {
+    expect(contactEmailProblem('')).toBe('')
+    expect(contactEmailProblem('   ')).toBe('')
+    expect(contactEmailProblem(' safety@acme.com ')).toBe('')
+    for (const bad of ['acme', 'a@b', 'safety@acme', '@acme.com', 'two@at@acme.com', 'sp ace@acme.com', `${'x'.repeat(250)}@acme.com`]) {
+      expect(contactEmailProblem(bad), bad).toMatch(/e-mail address/)
+    }
   })
 })
 
@@ -46,7 +75,10 @@ describe('CompanySelector', () => {
     )
     expect(html).toContain('Company responsible for this medicine/product in your country')
     expect(html).toContain('I don’t know')
-    expect(html).toContain('can’t find the company')
+    expect(html).toContain('Company not listed? Enter company manually.')
+    expect(MANUAL_COMPANY_LABEL).toBe('Company not listed? Enter company manually.')
+    // Notifying a company is not presented as a regulatory submission.
+    expect(html).toContain('not a submission to NAFDAC or any regulator')
   })
 
   it('reports an unknown selection', () => {
@@ -86,6 +118,9 @@ describe('CompanySelector', () => {
       />
     )
     expect(html).toContain('Acme Labs')
-    expect(html).toMatch(/unverified/i)
+    expect(html).toMatch(/awaiting recipient verification/i)
+    expect(html).toMatch(/no company receives this\s+report/i)
+    // The optional contact, for reviewers only.
+    expect(html).toContain('Company’s safety or contact e-mail (optional)')
   })
 })

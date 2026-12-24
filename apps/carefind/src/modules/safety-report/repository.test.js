@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { createSafetyReportRepository } from './repository.js'
 
 const USER = { id: 'user-1', email: 'a@example.com' }
@@ -130,6 +130,20 @@ describe('safetyReportRepository', () => {
     expect(call.args.p_selection_kind).toBe('unknown')
     expect(call.args.p_idempotency_key).toBe('k1')
     expect(out.route_id).toBe('rt1')
+  })
+
+  it('sends a typed company\'s contact for the reviewer, and tolerates a database without the function', async () => {
+    const client = makeClient({ rpcData: { set_adr_route_candidate_contact: { route_id: 'rt1', contact_provided: true } } })
+    expect(await createSafetyReportRepository(client).setCandidateContact('rt1', 'pv@acme.com')).toEqual({ route_id: 'rt1', contact_provided: true })
+    expect(client.calls.find((c) => c.rpc === 'set_adr_route_candidate_contact').args).toEqual({ p_route_id: 'rt1', p_email: 'pv@acme.com' })
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const missing = { ...makeClient(), rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.set_adr_route_candidate_contact' } }) }
+    expect(await createSafetyReportRepository(missing).setCandidateContact('rt1', 'pv@acme.com')).toBeNull()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+    const refused = { ...makeClient(), rpc: async () => ({ data: null, error: { code: '22023', message: 'Enter the company\'s e-mail address' } }) }
+    await expect(createSafetyReportRepository(refused).setCandidateContact('rt1', 'x')).rejects.toMatchObject({ code: '22023' })
   })
 
   it('submits through the public RPC and unwraps both shapes', async () => {

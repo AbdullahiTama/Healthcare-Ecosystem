@@ -112,6 +112,15 @@ export const PRESETS = [
   ['this_year', 'This year'],
 ]
 
+// The presets for when money moved (supplier payments by payment date): Today and Yesterday first.
+export const PAYMENT_PRESETS = [
+  ['today', 'Today'],
+  ['yesterday', 'Yesterday'],
+  ['this_week', 'This week'],
+  ['this_month', 'This month'],
+  ['last_month', 'Last month'],
+]
+
 // Number of days a period spans (inclusive), or null when an end is open.
 export function periodDays({ from, to }) {
   if (!from || !to) return null

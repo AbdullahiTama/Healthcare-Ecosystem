@@ -75,3 +75,13 @@ export function validateRouteInput({ reportId, productId, kind, businessId = nul
   if (hasBusiness) return { ok: false, error: 'Candidate selection must not carry a business id' }
   return { ok: true }
 }
+
+// The optional contact for a company entered by hand: empty, or an e-mail address.
+// Returns '' or the message to show; the database checks again (carehub_20270422).
+// Only CareHub reviewers read the contact; nothing is ever sent to it.
+export function contactEmailProblem(email) {
+  const v = String(email || '').trim()
+  if (!v) return ''
+  if (v.length < 6 || v.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return 'Enter the company’s e-mail address, for example safety@company.com'
+  return ''
+}

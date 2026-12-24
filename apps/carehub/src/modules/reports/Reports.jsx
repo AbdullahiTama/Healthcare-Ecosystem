@@ -13,6 +13,9 @@ import { expenseDate, sumByCategory, expensePaid, expenseBalance, expensePayment
 import { expenseTotals, EXPENSE_PAYMENT_STATUSES } from '../expenses/expenseFilters'
 import { purchaseRepository } from '../purchases/repositories'
 import { adrReportRepository } from '../adr/repositories'
+// Personnel cost: one total from Payroll, answered only to the people allowed to see it (personnelCosts.js).
+import { payrollRepository } from '../hr/repositories/payrollRepository'
+import { personnelState, reportExpenses, legacyPersonnelExpenses } from './personnelCosts'
 import { inPeriod, periodRange, periodDates, validatePeriod, periodLabel, periodSlug } from './periodFilter'
 import { computeProfit, productIdsOf, refundedSaleIds, returnsBySale } from './profit'
 import { formatPct } from '../../lib/pricingMath'
@@ -128,6 +131,19 @@ export default function Reports({ brand, role, perms, embedded = false }) {
       return { recorded: recorded.bySale, recordedAvailable: recorded.available, currentCost, returns: returnsBySale(returned.rows), returnsAvailable: returned.available }
     },
   })
+  // Salaries, allowances and bonuses paid in the period (by payment date), from Payroll. The database decides who gets a
+  // number; everyone else is told it is left out (personnelCosts.js). Same [from, to) window as the expenses.
+  const personnelQuery = useQuery({
+    queryKey: ['reports-personnel', brand?.id, selectionKey],
+    enabled: !!brand?.id && !periodError,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const dates = periodDates(selection)
+      try {
+        return await payrollRepository.personnelCosts(brand.id, { from: dates.from, before: dates.to })
+      } catch (e) { console.error('[Reports] personnel cost failed:', e?.message); throw e }
+    },
+  })
   const loading = !periodError && reportQuery.isLoading
   // Do not present a failed read as a month with no spending.
   const loadError = reportQuery.isError ? (reportQuery.error?.message || 'Could not load reports.') : null
@@ -160,7 +176,12 @@ export default function Reports({ brand, role, perms, embedded = false }) {
   // Expenses count when they are incurred (logged), paid or not, so profit is unchanged by payment status. What has
   // been paid and what is still owed are shown alongside.
   const periodExpenses = expenseTotals(fExpenses)
-  const totalExpenses = periodExpenses.total
+  // Operating expenses (the Expenses page) plus personnel cost when this person may see it, counted once: pay is no
+  // longer recorded as an expense (carehub_20270421).
+  const personnel = personnelState(personnelQuery)
+  const expenseView = reportExpenses(periodExpenses.total, personnel)
+  const totalExpenses = expenseView.total
+  const legacyPay = legacyPersonnelExpenses(fExpenses)
   // Like credit outstanding, the bills still to pay are every open expense, whatever its date.
   const unpaidExpenses = expenseTotals(unpaidRows.filter(e => expensePaymentStatus(e) !== 'paid'))
   const totalPurchases = fPurchases.reduce((s, x) => s + (x.total_cost || 0), 0)
@@ -168,7 +189,10 @@ export default function Reports({ brand, role, perms, embedded = false }) {
   // what the sales are worth. Net profit is Total Profit less the period's expenses. Stock bought (purchases) is not a
   // cost until it sells, so it is shown on its own, not taken off (it used to be: revenue − expenses − purchases).
   const profit = useMemo(() => (profitQuery.data ? computeProfit(fSales, profitQuery.data) : null), [fSales, profitQuery.data])
-  const netProfit = profit ? Math.round((profit.totalProfit - totalExpenses) * 100) / 100 : null
+  // Net profit waits for the personnel figure when it may still be added, so it never changes under the reader's eyes.
+  const netProfit = profit && personnel.state !== 'loading' ? Math.round((profit.totalProfit - totalExpenses) * 100) / 100 : null
+  const netLabel = expenseView.excluded && personnel.state !== 'loading' ? 'Net profit before personnel costs' : 'Net profit'
+  const netBasis = expenseView.included ? 'Total profit − expenses (operating and personnel)' : expenseView.excluded ? 'Total profit − operating expenses' : 'Total profit − expenses'
   const creditBalance = openSales.filter(s => s.is_credit && (s.balance || 0) > 0).reduce((s, x) => s + (x.balance || 0), 0)
 
   const byMethod = {}
@@ -215,11 +239,16 @@ export default function Reports({ brand, role, perms, embedded = false }) {
         ['Profit Margin on Sales (%)', profit.marginPct ?? ''],
         ['Sales Without a Cost Price (not in profit)', profit.salesWithoutCost],
       ] : []),
-      ['Total Expenses', totalExpenses],
+      // Personnel cost appears only for people the database gave it to; for anyone else the labels say it is left out.
+      ...(expenseView.included ? [
+        ['Operating Expenses', expenseView.operating],
+        ['Personnel Expenses (salaries, allowances and bonuses paid)', expenseView.personnel],
+        ['Total Expenses (operating + personnel)', totalExpenses],
+      ] : [[expenseView.excluded ? 'Total Expenses (operating only; personnel costs not included)' : 'Total Expenses', totalExpenses]]),
       ['Expenses Paid', periodExpenses.paid],
       ['Expenses Still To Pay (this period)', periodExpenses.outstanding],
       ['Stock Purchased (not a cost until sold)', totalPurchases],
-      ...(netProfit != null ? [['Net Profit (Total Profit - Expenses)', netProfit]] : []),
+      ...(netProfit != null ? [[expenseView.excluded ? 'Net Profit before personnel costs (Total Profit - Operating Expenses)' : 'Net Profit (Total Profit - Expenses)', netProfit]] : []),
       ['Credit Outstanding', creditBalance],
       ['Unpaid Expenses (any date)', unpaidExpenses.outstanding],
       [],
@@ -333,14 +362,29 @@ export default function Reports({ brand, role, perms, embedded = false }) {
             <Card style={{ padding: '20px', borderLeft: `4px solid ${danger}` }}>
               <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>Total expenses</div>
               <div style={{ fontSize: '28px', fontWeight: '900', color: danger }}>{fmt(totalExpenses)}</div>
-              <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>Stock purchased: {fmt(totalPurchases)} (a cost only once it sells)</div>
+              <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>
+                {personnel.state === 'shown' && <>Operating {fmt(expenseView.operating)} + personnel {fmt(expenseView.personnel)} · </>}
+                {personnel.state === 'hidden' && <>Operating expenses only: personnel costs are shown to the owner and payroll · </>}
+                {personnel.state === 'loading' && <>Checking personnel costs… · </>}
+                {personnel.state === 'error' && <>Personnel costs could not be loaded and are not included (<button type='button' onClick={() => personnelQuery.refetch()} style={{ background: 'none', border: 'none', padding: 0, color: tealDeep, fontWeight: '700', fontSize: '12px', cursor: 'pointer', textDecoration: 'underline' }}>try again</button>) · </>}
+                Stock purchased: {fmt(totalPurchases)} (a cost only once it sells)
+              </div>
             </Card>
+            {personnel.state === 'shown' && (
+              <Card style={{ padding: '20px', borderLeft: `4px solid ${danger}` }}>
+                <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>Personnel expenses</div>
+                <div style={{ fontSize: '28px', fontWeight: '900', color: danger }}>{fmt(personnel.paid)}</div>
+                <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>
+                  Salaries, allowances and bonuses paid in this period ({personnel.count} payment{personnel.count !== 1 ? 's' : ''}, by date paid), from HR, Payroll{personnel.pending > 0 ? ` · ${fmt(personnel.pending)} pending, not counted` : ''}
+                </div>
+              </Card>
+            )}
             {canSeeProfit && (
               <Card style={{ padding: '20px', borderLeft: `4px solid ${netProfit == null || netProfit >= 0 ? tealDeep : danger}` }}>
-                <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>Net profit</div>
+                <div style={{ fontSize: '12px', color: gray500, fontWeight: '600', marginBottom: '4px' }}>{netLabel}</div>
                 <div style={{ fontSize: '28px', fontWeight: '900', color: netProfit == null || netProfit >= 0 ? tealDeep : danger }}>{netProfit == null ? '…' : fmt(netProfit)}</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: gray400, marginTop: '4px' }}>
-                  {netProfit == null ? 'Total profit − expenses' : netProfit >= 0 ? <><CheckCircle size={12} /> Total profit − expenses</> : <><AlertTriangle size={12} /> Loss: total profit − expenses</>}
+                  {netProfit == null ? netBasis : netProfit >= 0 ? <><CheckCircle size={12} /> {netBasis}</> : <><AlertTriangle size={12} /> Loss: {netBasis.charAt(0).toLowerCase() + netBasis.slice(1)}</>}
                 </div>
               </Card>
             )}
@@ -362,6 +406,13 @@ export default function Reports({ brand, role, perms, embedded = false }) {
               <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>ADR reports</div>
             </Card>
           </div>
+          {/* Pay recorded as an expense before Payroll kept salary payments: the same pay may now be in both. */}
+          {personnel.state === 'shown' && personnel.paid > 0 && legacyPay.count > 0 && (
+            <div role='status' style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', padding: '12px 14px', marginBottom: '20px', borderRadius: theme.radius.md, background: theme.warningBg, border: `1px solid ${warning}`, color: navy, fontSize: '12.5px' }}>
+              <AlertTriangle size={14} color={warning} aria-hidden='true' style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>This period also has {legacyPay.count} expense{legacyPay.count !== 1 ? 's' : ''} recorded under a pay category in Expenses ({fmt(legacyPay.total)}). Pay is now recorded in HR, Payroll: if they are the same payments, they are counted twice here. Check them and move them to the right category in Expenses.</span>
+            </div>
+          )}
 
           {/* Revenue by method */}
           {Object.keys(byMethod).length > 0 && (

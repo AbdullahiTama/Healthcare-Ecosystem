@@ -3,8 +3,8 @@ import { ArrowLeft, Plus, Trash2, Download, Camera, X, RefreshCw, CheckCircle, A
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Pill, Input, Select, Textarea, Toggle, useToast, Toast, Loading, Empty, ErrorState, ConfirmDialog } from '../../components/ui'
 import { adrReportRepository } from './repositories'
-import { validateRouteInput } from './routing'
-import CompanySelector, { describeRoute } from './CompanySelector'
+import { saveCompanySelection } from './services'
+import CompanySelector, { describeRoute, routeTone } from './CompanySelector'
 import { sourceBadge } from './pvWorkflow'
 import { adrValidation, normalizeChildRow } from './validation'
 import { ADR_FORM } from './formEngine'
@@ -67,6 +67,8 @@ export default function AdrReportPage({ reportId, documentActions }) {
   const [eventsLoading, setEventsLoading] = useState(false)
   const [routes, setRoutes] = useState([])
   const [companyNames, setCompanyNames] = useState({})
+  // Each route's delivery state from the alert log (carehub_20270422); empty until it is read or where it is not applied.
+  const [routeDelivery, setRouteDelivery] = useState({})
 
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -128,11 +130,13 @@ export default function AdrReportPage({ reportId, documentActions }) {
   // routing display must never block the report form.
   async function loadRoutes(id = reportId) {
     try {
-      const [rows, companies] = await Promise.all([
+      const [rows, companies, delivery] = await Promise.all([
         adrReportRepository.getProductRoutes(id),
         adrReportRepository.searchEligibleCompanies('', 50).catch(() => []),
+        adrReportRepository.getRouteDelivery(id).catch((e) => { console.warn('[adr] delivery status unavailable', e?.message || e); return { byRoute: {} } }),
       ])
       setRoutes(rows || [])
+      setRouteDelivery(delivery?.byRoute || {})
       const names = {}
       for (const c of companies || []) {
         if (c && c.business_id) names[c.business_id] = c.business_name || c.business_id
@@ -143,42 +147,20 @@ export default function AdrReportPage({ reportId, documentActions }) {
     }
   }
 
-  // Persists the company selection for a saved product. On a draft the server
-  // replaces the product's earlier pending selection, so only the final choice
-  // receives the case at submission (carehub_20270130).
+  // Persists the company selection for a saved product (saveCompanySelection: on a
+  // draft only the final choice receives the case; a typed company's contact goes
+  // to the reviewer only).
   async function handleSaveRoute(productId, selection) {
-    const check = validateRouteInput({
-      reportId,
-      productId,
-      kind: selection.kind,
-      businessId: selection.businessId || null,
-      candidateName: selection.candidateName || null,
-    })
-    if (!check.ok) {
-      showToast(check.error || 'Invalid company selection', { type: 'error' })
+    const out = await saveCompanySelection({ reportId, productId, selection })
+    if (!out.ok) {
+      showToast(out.error, { type: 'error' })
       return
     }
-    try {
-      const created = await adrReportRepository.createProductRoute({
-        reportId,
-        productId,
-        kind: selection.kind,
-        businessId: selection.businessId || null,
-        candidateName: selection.candidateName || null,
-      })
-      if (selection.kind === 'verified' && selection.businessId && selection.businessName) {
-        setCompanyNames(prev => ({ ...prev, [selection.businessId]: selection.businessName }))
-      }
-      await loadRoutes()
-      showToast(
-        selection.kind === 'verified' && created && created.status === 'pending'
-          ? `Company saved. The report goes to ${selection.businessName || 'this company'} when you submit it`
-          : 'Company selection saved',
-        { type: 'success' }
-      )
-    } catch (e) {
-      showToast('Could not save the company selection. Check the values and try again', { type: 'error' })
+    if (selection.kind === 'verified' && selection.businessId && selection.businessName) {
+      setCompanyNames(prev => ({ ...prev, [selection.businessId]: selection.businessName }))
     }
+    await loadRoutes()
+    showToast(out.message, { type: out.type })
   }
 
   // Audit trail (Phase 2, Item 5): append-only lifecycle events written by the
@@ -557,6 +539,7 @@ export default function AdrReportPage({ reportId, documentActions }) {
         industry={isIndustry}
         showToast={showToast}
         routes={routes}
+        routeDelivery={routeDelivery}
         companyNames={companyNames}
         onSaveRoute={handleSaveRoute}
       />
@@ -752,7 +735,7 @@ const emptyProduct = () => ({
 
 const ROUTE_OPTIONS = ['Oral', 'Topical', 'IV', 'IM', 'Subcutaneous', 'Inhalation', 'Ophthalmic', 'Other']
 
-const BLANK_COMPANY = { kind: 'unknown', businessId: '', businessName: '', candidateName: '' }
+const BLANK_COMPANY = { kind: 'unknown', businessId: '', businessName: '', candidateName: '', candidateEmail: '' }
 
 function groupRoutesByProduct(routes) {
   const map = {}
@@ -768,15 +751,16 @@ function routeToSelection(route, companyNames = {}) {
   if (!route) return { ...BLANK_COMPANY }
   if (route.selection_kind === 'verified') {
     const businessId = route.responsible_business_id || ''
-    return { kind: 'verified', businessId, businessName: companyNames[businessId] || '', candidateName: '' }
+    return { kind: 'verified', businessId, businessName: companyNames[businessId] || '', candidateName: '', candidateEmail: '' }
   }
   if (route.selection_kind === 'unverified_candidate') {
-    return { kind: 'unverified_candidate', businessId: '', businessName: '', candidateName: route.candidate_name || '' }
+    // The contact is never read back (reviewers only): leaving it empty keeps what was given; typing replaces it.
+    return { kind: 'unverified_candidate', businessId: '', businessName: '', candidateName: route.candidate_name || '', candidateEmail: '' }
   }
   return { ...BLANK_COMPANY }
 }
 
-function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, industry, showToast, routes, companyNames, onSaveRoute }) {
+function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, industry, showToast, routes, routeDelivery = {}, companyNames, onSaveRoute }) {
   const [editing, setEditing] = useState(null)
   const [draft, setDraft] = useState(emptyProduct())
   const [company, setCompany] = useState({ ...BLANK_COMPANY })
@@ -852,7 +836,7 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
                   <div style={{ fontSize: 12, color: theme.textLight, marginTop: 2, lineHeight: 1.6 }}>
                     {[p.product_generic_name, p.manufacturer, p.batch_lot_number, p.dose, p.route, p.indication].filter(Boolean).join(' · ') || 'No details yet'}
                   </div>
-                  <ProductRouteChips routes={routesByProduct[p.product_id] || []} companyNames={companyNames} submitted={disabled} />
+                  <ProductRouteChips routes={routesByProduct[p.product_id] || []} delivery={routeDelivery} companyNames={companyNames} submitted={disabled} />
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {!disabled && <Button variant="ghost" size="sm" onClick={() => startEdit(p)}>Edit</Button>}
@@ -873,19 +857,29 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
   )
 }
 
-function ProductRouteChips({ routes, companyNames, submitted }) {
+// Chip colours by delivery: a failed or unconfirmed delivery stands out (routeTone).
+const CHIP_TONES = {
+  gray: { color: theme.textDark, background: theme.gray100 },
+  green: { color: theme.success, background: theme.successBg },
+  amber: { color: theme.textDark, background: theme.warningBg, border: `1px solid ${theme.warning}` },
+}
+
+function ProductRouteChips({ routes, delivery = {}, companyNames, submitted }) {
   if (!routes || routes.length === 0) return null
   return (
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-      {routes.map(r => (
-        <span
-          key={r.route_id}
-          title={`Selection: ${r.selection_kind}; status: ${r.status}`}
-          style={{ fontSize: 11.5, fontWeight: 600, color: theme.textDark, background: theme.gray100, borderRadius: 999, padding: '2px 10px', whiteSpace: 'nowrap' }}
-        >
-          {describeRoute(r, companyNames[r.responsible_business_id], { submitted })}
-        </span>
-      ))}
+      {routes.map(r => {
+        const d = delivery[r.route_id]
+        return (
+          <span
+            key={r.route_id}
+            title={`Selection: ${r.selection_kind}; status: ${r.status}${d?.attempts ? `; alert attempts: ${d.attempts}` : ''}`}
+            style={{ fontSize: 11.5, fontWeight: 600, borderRadius: 999, padding: '2px 10px', whiteSpace: 'nowrap', ...CHIP_TONES[routeTone(r, d)] }}
+          >
+            {describeRoute(r, companyNames[r.responsible_business_id], { submitted, delivery: d })}
+          </span>
+        )
+      })}
     </div>
   )
 }

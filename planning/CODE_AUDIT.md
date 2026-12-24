@@ -173,6 +173,11 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A159 | High | CareFind geospatial services must be free and open-source (owner direction 2026-12-20; docs/architecture/CareFind-Geospatial-Services.md) | Essential patient workflows depended on paid Google APIs: map display on `VITE_GOOGLE_MAPS_BROWSER_KEY`, in-app routes on `GOOGLE_MAPS_ROUTES_API_KEY` (A158); location started by itself when the permission was already held; the seller form asked on open and saved the uploader's position on every product, business products included; place search and import geocoding on public Nominatim without throttling or a bulk guard; links built from unvalidated coordinates | Fixed 2026-12-20 (code; not deployed): Leaflet with a configurable tile provider and OSM attribution; Nominatim adapter (submit only, ≥1.1 s, cached, no bulk on the public service); `/api/maps/route` on OSRM or Valhalla via server `ROUTING_*` (off until configured, demo servers refused in production, real figures or "unavailable"), route drawn on the facility map; location only on the patient's action, with Choose a place; personal listings only get a map point, on a button; one validated Google Maps handoff link builder; both Google keys removed. Needs the owner: host OSRM/Valhalla (and later tiles and Nominatim) |
 | A160 | High | Business website builder: responsive templates, multi-page sites, guest checkout, custom domains (docs/website-builder/WEBSITE_BUILDER_IMPLEMENTATION.md) | Websites were one page per template; the shop filtered in the browser over the first products only; buying needed a CareFind account; custom domains were saved by hand with no hosting check; no canonical URL, per-site robots or sitemap | Built 2026-12-21; **live 2026-12-22** (CareHub and CareFind production on `96d860d`, smoke-tested): pages, sections, navigation and redirects with a database guard; server-side shop filters; guest checkout with one-time Paystack payment settled once on the server; Vercel custom domains (server-side token, verified only on the provider's answer); canonical URLs, crawler pages, robots and sitemaps per host. Migrations `carehub_20270413`–`20270416` PGlite-tested and **applied to production 2026-12-21** (versions 20261221221126, 20261221221303, 20261221221614, 20261221221835; checks passed, bodies verified). Not verified live: a Paystack test payment, a real domain, SSL |
 | A161 | Medium | Affiliate programme (terms and signed agreement) | Affiliates joined with no terms and no record of the rate they agreed to | **Closed 2026-12-23**: app deployed, then `carehub_20270417_affiliate_terms_and_agreements` applied with owner approval (version 20261223162445) and probed (trial signature rolled back). E-mails on rate and terms changes: `carehub_20270418_affiliate_change_emails`, applied 2026-12-23 with owner approval after the CareHub deploy (version 20261223164408) and probed (trial changes rolled back). [Affiliate-Marketing-and-Commission-System.md](../docs/architecture/Affiliate-Marketing-and-Commission-System.md) §11 |
+| A162 | Medium | Purchases (receiving, batches) | A purchase could only be recorded as already received (all stock at once): no draft, no partial delivery, nothing showed a product's batches with the purchase each came from. (The expiry reaching Inventory is A157's, applied.) | **Fixed in code 2026-12-23, migration not applied**: `carehub_20270419_purchase_orders_receiving` (draft orders; receive in full or in parts through `record_purchase`, retry-safe; each delivery its own batch and expiry, the product's expiry by A157's live trigger, none invented; `get_product_batches`). PGlite `purchaseOrdersReceiving.pglite.mjs` 109 checks, on A157's triggers. See Purchase-Inventory-Sync.md § Drafts, receiving and expiry and § A162–A166 below |
+| A163 | Medium | Purchases (payments) | A purchase payment could not be undone (a bounced cheque stayed paid or was hidden by editing the amount paid); no reference or request key (double taps recorded twice); UTC payment date; A157's Payment status filter reads the stored figures, and there was no payment-date filter | **Fixed in code 2026-12-23, migration not applied**: `carehub_20270420_purchase_payment_tracking` (each instalment a transaction with reference and request key; reversal rows instead of overwrites; the same Payment status filter, from the payments; Payment date period; Payment activity). Replaces A157's `get_purchases_page` / `get_purchase_totals` with supersets (no overload); a PRE-APPLY query counts purchases whose status would change. PGlite `purchasePaymentTracking.pglite.mjs` 86 checks, on A157's functions. See Purchase-Payment-Tracking.md |
+| A164 | Medium | HR / Expenses (personnel costs) | Salaries were recorded as Expenses (category Salary), so individual pay was visible to anyone who could open Expenses and was outside payroll's confidentiality; Financial Reports had no personnel figure; payroll's "Paid" left no payment record | **Fixed in code 2026-12-23, migration not applied**: `carehub_20270421_personnel_payments_reporting` (`hr_salary_payments`, payroll-only; Mark as paid writes payments; Expenses refuses personnel categories; `get_personnel_expense_summary` returns one total only to the Owner, payroll and the Owner-given switch *See personnel cost totals*). Reports show operating-only figures, labelled so, to others. No money is sent; disbursement requirements in HR-and-Attendance.md. Tests `personnelPayments.db.test.js`, `salaryPayments.test.jsx`, `Reports.personnel.test.jsx`. **Owner step**: review existing Salary expenses (Reports warns where they overlap salary payments) |
+| A165 | Medium | ADR (delivery status) | The reporter's screen said "sent to the company" whenever a route was routed, even when every company alert had failed; a typed company had no way to help the reviewer and no "awaiting verification" status; reviewers could not see routed cases never alerted, and a retry left no history | **Fixed in code 2026-12-23, migration not applied**: `carehub_20270422_adr_route_delivery` (`get_adr_route_delivery` from the alert log; "Company not listed? Enter company manually." with a reviewer-only contact e-mail on CareHub and CareFind; `list_adr_route_delivery_issues` with Retry; retries in the case history). PGlite `routeDelivery.db.test.js` 9 cases (B1–B8). See ADR-Facility-Company-Routing.md § Delivery status |
+| A166 | Low | Tests (time of day) | `hrScheduledJobs.db.test.js` used the UTC date + 1 as "tomorrow"; from 23:00 to 24:00 UTC that is today in Lagos, so the change applied at once and the test failed | **Fixed 2026-12-23**: the test uses `hr_today(business)`. Reproduced at 23:41 UTC before the fix, passes after |
 
 ## 2. Items
 
@@ -1790,6 +1795,47 @@ Already done by the transformation programme, and not repeated here: the patient
 Appointments, stock freshness (A147), facility search with distance (A148) and the removal of unsupported "Verified"
 labels (J6).
 
+### A162–A166. Owner brief 2026-12-19, "Additional development updates" — fixed in code 2026-12-23, migrations not applied
+
+Plan: `docs/superpowers/plans/2026-12-19-purchases-pv-payroll-payments.md`. Design, security and tests are in the
+documents named in each summary row.
+
+**Owner steps.**
+
+1. Apply as tracked migrations, in this order. Each ends with VERIFY queries: re-read `proacl` for the new functions.
+   * `carehub_20270410` (A143, already waiting)
+   * `carehub_20270411` (A144, already waiting)
+   * `carehub_20270419` (needs 20270410 and A157's `carehub_20270412`, applied; it checks both before changing anything)
+   * `carehub_20270420` (run its PRE-APPLY query first: purchases whose payment status would change; expect none)
+   * `carehub_20270421`
+   * `carehub_20270422`
+
+   20270420 does not depend on 20270410 or 20270419. 20270420 replaces A157's `get_purchases_page` and
+   `get_purchase_totals` with versions that take the same parameters and more, so the app deployed for A157 keeps
+   working before and after it.
+2. Deploy the app. Every new screen reads "not available yet" or falls back to the previous behaviour against a
+   database without its migration, and never claims success it cannot see.
+3. Give *See personnel cost totals* only to the roles that should see one total of salaries, allowances and bonuses.
+   Payroll holders and the Owner see it already.
+4. Review old Salary expenses. Financial Reports warns when they overlap salary payments in a period.
+
+**Limits recorded, not fixed here.**
+
+* **Salary payments**
+  * They have no attachment (payment proof).
+  * The tab lists the newest 200 payments for a filter; the totals cover all of them, and the screen says so.
+  * No money is sent. Paying salaries from CareHub needs a payout provider, credentials, approval and reconciliation,
+    listed in HR-and-Attendance.md § Salary disbursement.
+* **Purchases and inventory**
+  * Products have no description, unit or packaging columns, so a purchase line carries name, quantity, cost, prices,
+    batch, expiry and barcode only.
+  * Order-line costs are visible to members, as purchase lines already are (A25 follow-up).
+  * A supplier-account payment that also paid debts is reversed from the supplier account, not from the purchase.
+  * A corrected batch expiry follows A157's live rule: the product takes the corrected date when it showed the old one,
+    even if another batch on hand expires sooner (the batches themselves keep their own dates and are listed soonest
+    first). Moving the product to the earliest date on hand instead is a change to A157's rule for the owner to decide.
+* **Time zone.** Browser date presets use Lagos dates; the database uses each business's time zone.
+* **ADR.** The candidate contact is never used to send the case. A reviewer still has to confirm a registered company.
 
 ## 3. Open items recorded in other audits
 

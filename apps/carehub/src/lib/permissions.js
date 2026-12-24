@@ -19,6 +19,9 @@ export const PLATFORM_FLAGS = [
   'canManageAttendance', 'canApproveAttendance',
   'canManageEmployees', 'canAdministerHR', 'canApproveLeave', 'canManagePayroll', 'canManagePerformance', 'canManageRecruitment',
   'canUseSelfService',
+  // carehub_20270421: the personnel cost total (paid salary payments) in Financial Reports, never anyone's pay. Read by
+  // the database (can_view_personnel_costs); like payroll, only the Owner can switch it on or off for a role.
+  'canViewPersonnelCosts',
 ]
 
 export const ROLES = {

@@ -321,3 +321,52 @@ describe('getPlatformReports (admin console)', () => {
     expect(paths[0]).not.toContain('status=')
   })
 })
+
+// carehub_20270422: delivery read from the alert log, the reviewer-only contact for a company typed by hand,
+// and routed cases not confirmed as delivered. Each read degrades to "not available" until the migration is applied.
+describe('route delivery', () => {
+  function rpcRepo(answer) {
+    const calls = []
+    const repo = createAdrReportRepository({
+      request: async (path, options) => {
+        calls.push({ path, body: options?.body ? JSON.parse(options.body) : null })
+        return answer(path)
+      },
+    })
+    return { calls, repo }
+  }
+  const missing = () => { throw new Error('Could not find the function public.get_adr_route_delivery(p_report_id) in the schema cache') }
+
+  it('getRouteDelivery indexes the delivery state by route', async () => {
+    const { calls, repo } = rpcRepo(() => [{ route_id: 'rt1', delivery: 'delivered', sent: 2 }, { route_id: 'rt2', delivery: 'alert_failed', sent: 0 }])
+    const out = await repo.getRouteDelivery('rep1')
+    expect(calls).toEqual([{ path: 'rpc/get_adr_route_delivery', body: { p_report_id: 'rep1' } }])
+    expect(out).toEqual({ available: true, byRoute: { rt1: { route_id: 'rt1', delivery: 'delivered', sent: 2 }, rt2: { route_id: 'rt2', delivery: 'alert_failed', sent: 0 } } })
+  })
+
+  it('reads as not available before the migration, and passes other errors on', async () => {
+    expect(await rpcRepo(missing).repo.getRouteDelivery('rep1')).toEqual({ available: false, byRoute: {} })
+    expect(await rpcRepo(missing).repo.getDeliveryIssues()).toEqual({ available: false, rows: [] })
+    expect(await rpcRepo(missing).repo.getCandidateContacts()).toEqual({})
+    const denied = () => { throw new Error('Only platform reviewers can see delivery problems') }
+    await expect(rpcRepo(denied).repo.getDeliveryIssues()).rejects.toThrow(/Only platform reviewers/)
+    await expect(rpcRepo(denied).repo.getRouteDelivery('rep1')).rejects.toThrow(/Only platform reviewers/)
+  })
+
+  it('setCandidateContact sends the address, or null to remove it', async () => {
+    const { calls, repo } = rpcRepo(() => ({ route_id: 'rt1', contact_provided: true }))
+    expect(await repo.setCandidateContact('rt1', 'pv@acme.com')).toEqual({ route_id: 'rt1', contact_provided: true })
+    await repo.setCandidateContact('rt1', '')
+    expect(calls.map((c) => c.body)).toEqual([{ p_route_id: 'rt1', p_email: 'pv@acme.com' }, { p_route_id: 'rt1', p_email: null }])
+    expect(calls[0].path).toBe('rpc/set_adr_route_candidate_contact')
+  })
+
+  it('getDeliveryIssues and getCandidateContacts call the reviewer lists', async () => {
+    const { calls, repo } = rpcRepo((path) => path.endsWith('list_adr_candidate_contacts')
+      ? [{ route_id: 'rt1', contact_email: 'pv@acme.com' }]
+      : [{ route_id: 'rt9', failed_count: 2 }])
+    expect(await repo.getDeliveryIssues()).toEqual({ available: true, rows: [{ route_id: 'rt9', failed_count: 2 }] })
+    expect(await repo.getCandidateContacts()).toEqual({ rt1: 'pv@acme.com' })
+    expect(calls.map((c) => c.path)).toEqual(['rpc/list_adr_route_delivery_issues', 'rpc/list_adr_candidate_contacts'])
+  })
+})

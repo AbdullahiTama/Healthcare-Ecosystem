@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { validateExpense, parseAmount, expenseDate, inMonth, sumExpenses, sumByCategory, expensePaymentStatus, expensePaid, expenseBalance } from './expenseRules.js'
+import { validateExpense, parseAmount, expenseDate, inMonth, sumExpenses, sumByCategory, expensePaymentStatus, expensePaid, expenseBalance, isPersonnelCategory } from './expenseRules.js'
 import { EXPENSE_CATS } from '../../config/constants.js'
 
 const good = { category: 'Rent', amount: '1,250.50', date: '2026-10-05', description: ' Shop rent ', staffName: ' Ada ' }
@@ -152,5 +152,18 @@ describe('set new budget rules', async () => {
     expect(validateNewBudget({ amount: '0', startsOn: '2026-11-18' }, range).errors).toEqual({ amount: 'The new budget must be more than zero.' })
     expect(validateNewBudget({ amount: '5', startsOn: '2026-11-01' }, range).errors).toEqual({ startsOn: 'Choose a day from 2026-11-02 to 2026-11-30.' })
     expect(validateNewBudget({ amount: '5', startsOn: '2026-11-05' }, null).errors.startsOn).toMatch(/cannot start/)
+  })
+})
+
+// carehub_20270421: pay is recorded in HR, Payroll, so it stays confidential and is counted once in Financial Reports.
+describe('personnel categories', () => {
+  it('offers no pay category for a new expense, and refuses one', () => {
+    expect(EXPENSE_CATS.some(isPersonnelCategory)).toBe(false)
+    expect(validateExpense({ ...good, category: 'Salary' }, EXPENSE_CATS).errors.category).toBe('Choose a category from the list.')
+  })
+
+  it('recognises the same pay categories as the database', () => {
+    for (const c of ['Salary', ' salaries ', 'WAGES', 'Wage', 'Payroll', 'Staff salary', 'Staff Salaries', 'Bonus', 'bonuses', 'Allowance', 'allowances', 'Staff pay']) expect(isPersonnelCategory(c)).toBe(true)
+    for (const c of ['Rent', 'Transport', '', null, undefined, 'Salary advance recovery']) expect(isPersonnelCategory(c)).toBe(false)
   })
 })

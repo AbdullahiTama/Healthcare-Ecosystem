@@ -3,6 +3,8 @@
 // approved by a different payroll holder (the owner excepted) and then marked paid with the payment reference.
 // CareHub records and calculates; it moves no money and computes no tax or statutory deduction: PAYE, pension and
 // similar items are the business's own deduction components, entered as advised by its accountant.
+// Salary payments (carehub_20270421) are the record of what was actually paid, each on its date: marking a run paid adds
+// one per payslip, and payments outside a run are recorded by hand. Their paid total is the personnel cost in reports.
 import { useMemo, useState } from 'react'
 import { DataTable, GhostBtn, Inp, Modal, Pill, RedBtn, Sel, TealBtn, Textarea, Toggle } from '../../../components/ui'
 import { downloadCsv, fileSlug } from '../../../lib/carefindhubExports'
@@ -12,6 +14,7 @@ import { PAYROLL_STATUS, PAYROLL_WARNINGS, PAY_BASIS, formatDate, formatNaira, h
 import { DecisionDialog, Details, FormDialog, FormError, Grid, Muted, ResourceView, Section, StatusPill, TabBar, TabPanel, useResource } from './common'
 import { useDirectory } from './useDirectory'
 import Payslip from './Payslip'
+import SalaryPayments, { SALARY_PAYMENT_METHODS } from './SalaryPayments'
 
 const defaultPayroll = createPayrollRepository()
 const naira = (kobo) => (kobo == null ? '' : (Number(kobo) / 100).toFixed(2))
@@ -32,9 +35,10 @@ export default function PayrollPanel({ businessId, showToast, today, repo = hrRe
               <>
                 <p style={{ marginTop: 0 }}><Muted>Payroll is confidential: only people with the payroll permission can open it. CareHub does not calculate tax or statutory deductions; add them as deduction components as advised by your accountant.</Muted></p>
                 <TabBar label='Payroll' idPrefix='pay' value={view} onChange={setView}
-                  tabs={[{ key: 'periods', label: 'Pay runs' }, { key: 'pay', label: 'Employee pay' }, { key: 'components', label: 'Pay items' }, { key: 'settings', label: 'Settings' }]} />
+                  tabs={[{ key: 'periods', label: 'Pay runs' }, { key: 'payments', label: 'Salary payments' }, { key: 'pay', label: 'Employee pay' }, { key: 'components', label: 'Pay items' }, { key: 'settings', label: 'Settings' }]} />
                 <TabPanel id={view} idPrefix='pay'>
                   {view === 'periods' && <Periods {...props} />}
+                  {view === 'payments' && <SalaryPayments {...props} />}
                   {view === 'pay' && <Compensation {...props} />}
                   {view === 'components' && <Components {...props} reload={components.reload} />}
                   {view === 'settings' && <Settings {...props} settings={settings} />}
@@ -124,7 +128,7 @@ function PayRun({ period: p, d, components, currency, payroll, showToast, onClos
           {open && <TealBtn onClick={calculate} disabled={!!busy}>{busy === 'calculate' ? 'Calculating…' : p.status === 'calculated' ? 'Recalculate' : 'Calculate'}</TealBtn>}
           {p.status === 'calculated' && <TealBtn onClick={approve} disabled={!!busy || pendingAdjustments > 0}>{busy === 'approve' ? 'Approving…' : 'Approve'}</TealBtn>}
           {open && <GhostBtn onClick={() => setDialog({ type: 'adjust', employee_id: '', component_id: '', amount: '', note: '' })}>Add adjustment</GhostBtn>}
-          {p.status === 'approved' && <TealBtn onClick={() => setDialog({ type: 'paid', reference: '' })}>Mark as paid</TealBtn>}
+          {p.status === 'approved' && <TealBtn onClick={() => setDialog({ type: 'paid', reference: '', method: 'Transfer' })}>Mark as paid</TealBtn>}
           {(entries.data || []).length > 0 && <GhostBtn onClick={exportCsv}>Export CSV</GhostBtn>}
           {open && <RedBtn onClick={() => setDialog({ type: 'cancel', reason: '' })}>Cancel pay run</RedBtn>}
         </div>
@@ -203,12 +207,14 @@ function PayRun({ period: p, d, components, currency, payroll, showToast, onClos
       <FormDialog show={dialog?.type === 'paid'} title='Mark as paid' onClose={() => setDialog(null)} submitLabel='Mark paid'
         onSubmit={async () => {
           if ((dialog.reference || '').trim().length < 3) throw new Error('Enter the payment reference')
-          await payroll.markPaid(p.id, dialog.reference.trim()); showToast('Recorded as paid'); await refreshPeriod()
+          await payroll.markPaid(p.id, dialog.reference.trim(), dialog.method); showToast('Recorded as paid'); await refreshPeriod()
         }}>
         {dialog?.type === 'paid' && (
-          <>
+          <div style={{ display: 'grid', gap: 12 }}>
             <Inp label='Payment reference' value={dialog.reference} onChange={(v) => setDialog((x) => ({ ...x, reference: v }))} helperText='The bank batch or transfer reference. CareHub does not send the payment.' />
-          </>
+            <Sel label='Paid by' value={dialog.method} onChange={(v) => setDialog((x) => ({ ...x, method: v || 'Transfer' }))} options={SALARY_PAYMENT_METHODS} placeholder='Transfer' />
+            <Muted>Each payslip gets a salary payment for what is still unpaid on it, dated the pay date (today, if the pay date is still ahead). Payments already recorded against a payslip are not paid again.</Muted>
+          </div>
         )}
       </FormDialog>
 

@@ -18,7 +18,7 @@ import { runBulkUpdates } from '../../lib/bulkUpdates'
 import { FilterPanel, FilterSelect, AmountRangeFilter } from '../../components/RecordFilters'
 import { yearsOf } from '../../lib/recordFilters'
 import { fmt, todayDate, currentMonth } from '../../lib/utils'
-import { EXPENSE_CATS } from '../../config/constants'
+import { EXPENSE_CATS, PERSONNEL_EXPENSE_HINT } from '../../config/constants'
 import { theme } from '../../styles/theme'
 import { Card, StatCard, SectionHead, Modal, ConfirmDialog, Pill, Inp, Sel, Textarea, GhostBtn, TealBtn, RedBtn, Loading, Empty, useToast, Toast } from '../../components/ui'
 import { Pager, pageWindow } from '@care-ecosystem/design-system/components/ui'
@@ -138,7 +138,9 @@ export default function Expenses({ brand, role, perms, staffName }) {
       console.error('[Expenses] save failed:', e?.message)
       // ExpensePaymentsUnavailable (repositories): an unpaid expense before the payment update is installed.
       const notYet = e?.name === 'ExpensePaymentsUnavailable'
-      showToast(notYet ? e.message : 'Could not save the expense. Nothing was recorded; please try again.', { type: notYet ? 'warning' : 'error' })
+      // carehub_20270421 refuses personnel categories: say where they go instead of "try again".
+      const personnel = /recorded in Human Resources/i.test(String(e?.message || ''))
+      showToast(notYet ? e.message : personnel ? PERSONNEL_EXPENSE_HINT : 'Could not save the expense. Nothing was recorded; please try again.', { type: notYet || personnel ? 'warning' : 'error' })
     }
     saveInFlight.current = false
     setSaving(false)
@@ -574,7 +576,7 @@ export default function Expenses({ brand, role, perms, staffName }) {
               {overBudget ? <><AlertTriangle size={13} /> Already over budget by {fmt(Math.abs(remaining))}</> : <><DollarSign size={13} /> Budget remaining this month: {fmt(remaining)}</>}
             </div>
           )}
-          <Sel label='Category *' value={form.category} onChange={v => f('category', v)} options={EXPENSE_CATS} required error={formErrors.category} />
+          <Sel label='Category *' value={form.category} onChange={v => f('category', v)} options={EXPENSE_CATS} required error={formErrors.category} helperText={PERSONNEL_EXPENSE_HINT} />
           <Inp id='expense-description' label='Description' value={form.description} onChange={v => f('description', v)} placeholder='What was this expense for?' error={formErrors.description} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <Inp id='expense-amount' label='Amount (₦) *' value={form.amount} onChange={v => f('amount', v)} type='number' min='0' placeholder='0' required error={formErrors.amount} />

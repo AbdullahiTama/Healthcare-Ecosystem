@@ -122,7 +122,7 @@ function ReviewForm({ row, repository, onDone }) {
 
 // `anchorId` is set on one card per linked report (a report can have several
 // product routes) so the alert deep link has exactly one DOM target.
-export function QueueCard({ row, repository, onDecided, highlighted = false, anchorId }) {
+export function QueueCard({ row, repository, onDecided, highlighted = false, anchorId, contactEmail = '' }) {
   const [open, setOpen] = useState(false)
   const ev = row.match_evidence || {}
   return (
@@ -145,7 +145,13 @@ export function QueueCard({ row, repository, onDecided, highlighted = false, anc
               {row.selected_business_state ? ` (${row.selected_business_state})` : ''}
               {' · '}{row.selected_business_eligible ? 'currently eligible' : <strong>no longer eligible</strong>}</>
           )}
-          {row.selection_kind === 'unverified_candidate' && <>Reporter typed: <strong>{row.candidate_name}</strong></>}
+          {row.selection_kind === 'unverified_candidate' && (
+            <>Reporter typed: <strong>{row.candidate_name}</strong>
+              {contactEmail
+                ? <span style={{ display: 'block', fontSize: 12.5, marginTop: 2 }}>Contact given by the reporter: <strong>{contactEmail}</strong> (to confirm the company only; the case is not sent there)</span>
+                : <span style={{ display: 'block', fontSize: 12.5, marginTop: 2, color: 'var(--muted)' }}>No contact given. Awaiting recipient verification.</span>}
+            </>
+          )}
           {row.selection_kind === 'unknown' && <>Reporter did not know the company</>}
         </div>
         <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
@@ -175,6 +181,9 @@ export default function RouteReviewQueue({ repository = defaultRepository, focus
   const [state, setState] = useState('open')
   const [rows, setRows] = useState(null)
   const [failures, setFailures] = useState([])
+  // carehub_20270422: routed cases with no alert written, and the contacts given for companies entered by hand.
+  const [issues, setIssues] = useState({ available: false, rows: [] })
+  const [contacts, setContacts] = useState({})
   const [error, setError] = useState(null)
   const [loadedAt, setLoadedAt] = useState(null)
   const [retrying, setRetrying] = useState(null)
@@ -182,12 +191,16 @@ export default function RouteReviewQueue({ repository = defaultRepository, focus
   const load = useCallback(async () => {
     setError(null)
     try {
-      const [queue, failed] = await Promise.all([
+      const [queue, failed, undelivered, contactsByRoute] = await Promise.all([
         repository.getRouteReviewQueue(state),
         repository.getNotificationFailures().catch(() => []),
+        repository.getDeliveryIssues().catch((e) => { console.warn('[adr] delivery problems unavailable', e?.message || e); return { available: false, rows: [] } }),
+        repository.getCandidateContacts().catch(() => ({})),
       ])
       setRows(queue)
       setFailures(failed)
+      setIssues(undelivered)
+      setContacts(contactsByRoute || {})
       setLoadedAt(new Date())
     } catch (e) {
       setError(e?.message || 'Unknown error')
@@ -207,21 +220,29 @@ export default function RouteReviewQueue({ repository = defaultRepository, focus
     el.focus({ preventScroll: true })
   }, [focusRow, focusReportId])
 
+  // "Notified" is said only when the alert result shows someone was alerted.
   function decided(row, out) {
     const failed = out?.notification?.failed > 0
+    const notified = Number(out?.notification?.notified) || 0
+    const unconfirmed = !out?.noop && out?.action !== 'hold' && !failed && notified === 0
     const msg = out?.noop ? 'No change: this decision was already recorded.'
       : out?.action === 'hold' ? 'Route held.'
-      : failed ? 'Routed. The company alert failed; retry it from the banner.'
-      : 'Routed and the company has been notified.'
-    showToast(msg, { type: failed ? 'warning' : 'success' })
+      : failed ? 'Routed, but the company alert failed, so it is not delivered yet. Retry it from the banner.'
+      : notified > 0 ? 'Routed and the company has been notified.'
+      : 'Routed. No alert was confirmed, so delivery is not confirmed yet: check the list above.'
+    showToast(msg, { type: failed || unconfirmed ? 'warning' : 'success' })
     load()
   }
 
   async function retry(routeId) {
     setRetrying(routeId)
     try {
-      await repository.retryRouteNotification(routeId)
-      showToast('Alert retried.', { type: 'success' })
+      const out = await repository.retryRouteNotification(routeId)
+      const sent = Number(out?.notified) || 0
+      const failedNow = Number(out?.failed) || 0
+      showToast(failedNow > 0 ? `The alert failed again for ${failedNow} recipient${failedNow === 1 ? '' : 's'}. It is still not delivered.`
+        : sent > 0 ? `Delivered: ${sent} recipient${sent === 1 ? '' : 's'} alerted.` : 'Nothing new to send: everyone had already been alerted.',
+      { type: failedNow > 0 ? 'warning' : 'success' })
       await load()
     } catch (e) {
       showToast('Retry failed: ' + (e?.message || 'unknown error'), { type: 'error' })
@@ -229,6 +250,9 @@ export default function RouteReviewQueue({ repository = defaultRepository, focus
       setRetrying(null)
     }
   }
+
+  // With the delivery list, company alerts are shown there (with the company and case); reviewer alerts stay here.
+  const shownFailures = issues.available ? failures.filter((f) => f.kind !== 'adr_case_routed') : failures
 
   if (error) return <ErrorState message={`We couldn't load the routing queue: ${error}`} onRetry={load} />
   if (!rows) return <Loading text="Loading routing queue…" />
@@ -248,11 +272,29 @@ export default function RouteReviewQueue({ repository = defaultRepository, focus
         </div>
       </div>
 
-      {failures.length > 0 && (
-        <div role="alert" style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--amber)', background: 'var(--amber-bg)' }}>
-          <strong style={{ fontSize: 13 }}>{failures.length} notification{failures.length === 1 ? '' : 's'} failed to send</strong>
+      {issues.available && issues.rows.length > 0 && (
+        <div role="alert" aria-label="Delivery not confirmed" style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--amber)', background: 'var(--amber-bg)' }}>
+          <strong style={{ fontSize: 13 }}>{issues.rows.length} routed case{issues.rows.length === 1 ? '' : 's'} not confirmed as delivered</strong>
+          <div style={{ fontSize: 12.5, marginTop: 2 }}>The company can open the case in its tracker, but no alert reached anyone there. Retry alerts each person at most once.</div>
           <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 13 }}>
-            {failures.map((f) => (
+            {issues.rows.map((i) => (
+              <li key={i.route_id}>
+                <strong>{i.report_number || i.report_id}</strong> · {i.product_name || 'Product'} → {i.company_name || 'Registered company'} ·{' '}
+                {i.failed_count > 0 ? `${i.failed_count} failed attempt${i.failed_count === 1 ? '' : 's'}, last ${fmtDateTime(i.last_attempt_at)}${i.last_error ? `: ${i.last_error}` : ''}` : 'no alert attempt recorded'}
+                {i.route_status === 'routed' && (
+                  <> {' '}<Button size="sm" variant="secondary" disabled={retrying === i.route_id} onClick={() => retry(i.route_id)} aria-label={`Retry the alert for ${i.report_number || i.report_id}`}>{retrying === i.route_id ? 'Retrying…' : 'Retry'}</Button></>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {shownFailures.length > 0 && (
+        <div role="alert" style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--amber)', background: 'var(--amber-bg)' }}>
+          <strong style={{ fontSize: 13 }}>{shownFailures.length} notification{shownFailures.length === 1 ? '' : 's'} failed to send</strong>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 13 }}>
+            {shownFailures.map((f) => (
               <li key={f.log_id}>
                 {f.kind === 'adr_case_routed' ? 'Company alert' : 'Reviewer alert'} · {fmtDateTime(f.created_at)} · {f.error || 'unknown error'}
                 {f.route_id && f.kind === 'adr_case_routed' && (
@@ -285,7 +327,7 @@ export default function RouteReviewQueue({ repository = defaultRepository, focus
       ) : (
         <div role="list" aria-label="Routes awaiting review" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {rows.map((row) => (
-            <QueueCard key={row.route_id} row={row} repository={repository} onDecided={decided}
+            <QueueCard key={row.route_id} row={row} repository={repository} onDecided={decided} contactEmail={contacts[row.route_id] || ''}
               highlighted={!!focusReportId && row.report_id === focusReportId}
               anchorId={focusRow && row.route_id === focusRow.route_id ? reviewAnchorId(row.report_id) : undefined} />
           ))}

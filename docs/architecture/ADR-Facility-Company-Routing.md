@@ -91,6 +91,50 @@ the registered companies are listed, the closest first ▸ pick one ▸ Save pro
 you submit)" ▸ change it to another company and save: one chip, the new company ▸ complete and submit: the chip reads
 "(sent to the company)" ▸ sign in as that company: the case is in PV Tracker with the reporter's details hidden.
 
+## Delivery status and companies entered by hand (`carehub_20270422`, not applied)
+
+Owner brief 2026-12-19, "Pharmacovigilance ADR company selection and routing". Plan decision 11.
+
+* **Delivered means an alert was written.** `get_adr_route_delivery(report)` returns each route's delivery state from
+  `adr_notification_log`. It is answered to people who may open the report and to reviewers, as counts and a time:
+  no recipients and no error text.
+
+  | State | Meaning |
+  |---|---|
+  | `delivered` | At least one alert to the company was written. |
+  | `alert_failed` | Every attempt failed. Not delivered. |
+  | `unconfirmed` | Routed with no attempt recorded. |
+  | `awaiting_verification` | A company entered by hand. |
+  | `awaiting_submission` / `awaiting_review` | Not routed yet. |
+  | `not_applicable` | "I don't know". |
+
+  The form's chips read "(delivered to the company)" only for `delivered`. Without the migration, a routed chip
+  reads "(in the company's tracker)": the route proves that, not delivery.
+* **Company not listed? Enter company manually.** This replaces "I can't find the company" in CareHub and on the
+  public CareFind form.
+  * The typed name is kept exactly as typed, and the report says "awaiting recipient verification".
+  * An optional **contact e-mail** (`adr_route_candidate_contacts`, written by `set_adr_route_candidate_contact`) is
+    read by platform reviewers only, to confirm the company. Nothing is ever sent to it.
+  * The case history records that a contact was given, never the address. The same address again records nothing.
+  * The contact is dropped when the selection changes.
+  * An empty field never erases a contact: the contact is not read back, so a resumed draft shows the field empty.
+* **Reviewers.**
+  * The routing queue lists **routed cases not confirmed as delivered** (`list_adr_route_delivery_issues`), with the
+    company, the failed attempts and the last error, and a Retry button.
+  * A retry alerts each person at most once and is recorded in the case history (`routing_notification_retried`).
+    Its toast says what happened: delivered, failed again, or nothing new to send.
+  * After a reviewer routes a case, "the company has been notified" appears only when someone was alerted.
+  * A typed company's card shows the contact, if one was given.
+* **Not a regulatory submission.** The picker says notifying the company is not a submission to NAFDAC or any
+  regulator.
+* **Tests.**
+  * `apps/carefind/src/test/adr/routeDelivery.db.test.js` (9, PGlite on the real ADR migrations): B1–B8, including a
+    failed alert never shown as delivered, retry without duplicates, contact privacy and validation, access and
+    grants.
+  * CareHub: `CompanySelector*.test.jsx`, `RouteReviewQueue.delivery.test.jsx`, `companySelection.test.js` and the
+    repository suite.
+  * CareFind: `SafetyReport.test.jsx` and `repository.test.js`.
+
 ## Not done here
 
 - A reviewer "re-route" for a case already routed to the wrong company (`review_adr_product_route` acts on pending

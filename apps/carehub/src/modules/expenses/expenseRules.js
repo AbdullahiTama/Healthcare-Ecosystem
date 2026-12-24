@@ -37,6 +37,12 @@ export function sumByCategory(list) {
   return Object.fromEntries(Object.entries(kobo).map(([k, v]) => [k, v / 100]))
 }
 
+// Category names that mean pay (salaries, wages, allowances, bonuses). The same list as the database's
+// expense_is_personnel_category (carehub_20270421), which refuses them for new expenses: pay is recorded in Payroll.
+// Expenses recorded under them before that are kept, and Financial Reports points them out.
+const PERSONNEL_CATEGORIES = new Set(['salary', 'salaries', 'wage', 'wages', 'payroll', 'staff salary', 'staff salaries', 'bonus', 'bonuses', 'allowance', 'allowances', 'staff pay'])
+export const isPersonnelCategory = (category) => PERSONNEL_CATEGORIES.has(String(category || '').trim().toLowerCase())
+
 // Accepts what a person types into an amount box: "1,250.50", " 300 ".
 export function parseAmount(raw) {
   const s = String(raw ?? '').replace(/[,\s]/g, '')

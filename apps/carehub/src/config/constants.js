@@ -26,7 +26,12 @@ import { NIGERIA_STATES } from '../lib/nigeriaGeo.js'
 export const NIG_STATES = NIGERIA_STATES.map(s => s.name)
 export const NG_STATES = NIG_STATES
 
-export const EXPENSE_CATS = ['Rent','Salary','Utilities','Supplies','Equipment','Transport','Marketing','Maintenance','Insurance','Tax','Other']
+// Categories for new expenses. Salaries, wages, allowances and bonuses are not among them: they are recorded in Human
+// Resources ▸ Payroll ▸ Salary payments, which only payroll holders can see, and counted once in Financial Reports as
+// personnel expenses (carehub_20270421 refuses new personnel expenses). Older "Salary" expenses stay listed and
+// filterable: the Expenses page adds the categories its records already use to its filter.
+export const EXPENSE_CATS = ['Rent','Utilities','Supplies','Equipment','Transport','Marketing','Maintenance','Insurance','Tax','Other']
+export const PERSONNEL_EXPENSE_HINT = 'Salaries, allowances and bonuses are recorded in Human Resources, Payroll, Salary payments, so they stay confidential and are counted once.'
 
 export const PRODUCT_CATS = ['Medicines','Skincare','Cosmetics','Services','Consumables','Equipment','Tools','Other']
 

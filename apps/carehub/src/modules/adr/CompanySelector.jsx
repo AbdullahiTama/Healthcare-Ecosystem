@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Button, Input } from '../../components/ui'
 import { theme } from '../../styles/theme'
-import { PUBLIC_COMPANY_LABEL, ROUTE_SELECTION_KINDS } from './routing'
+import { PUBLIC_COMPANY_LABEL, ROUTE_SELECTION_KINDS, contactEmailProblem } from './routing'
 
 // ── CompanySelector ─────────────────────────────────────────────────────────
 // Optional per-product responsible-company picker for the CareHub ADR form.
@@ -15,23 +15,43 @@ import { PUBLIC_COMPANY_LABEL, ROUTE_SELECTION_KINDS } from './routing'
 
 // `submitted`: the report has left the draft state, so a pending route is
 // waiting for a reviewer rather than for the submission.
-export function describeRoute(route, businessName, { submitted = false } = {}) {
+// `delivery`: the route's delivery state read from the alert log
+// (get_adr_route_delivery, carehub_20270422). "Delivered" is said only when an
+// alert to the company was actually written; without the state (an older
+// database) a routed case is described by what the route proves: it is in the
+// company's tracker.
+export function describeRoute(route, businessName, { submitted = false, delivery = null } = {}) {
   if (!route) return 'Not set'
   if (route.selection_kind === 'verified') {
     const name = businessName || 'Registered company'
-    if (route.status === 'routed' || route.status === 'verified') return `${name} (sent to the company)`
+    if (route.status === 'routed' || route.status === 'verified') {
+      if (delivery?.delivery === 'delivered') return `${name} (delivered to the company)`
+      if (delivery?.delivery === 'alert_failed') return `${name} (in its tracker, but the alert failed: not delivered yet)`
+      if (delivery?.delivery === 'unconfirmed') return `${name} (in its tracker, delivery not confirmed)`
+      return `${name} (in the company’s tracker)`
+    }
     return `${name} (${submitted ? 'awaiting review' : 'will be sent when you submit'})`
   }
   if (route.selection_kind === 'unverified_candidate') {
-    return `${route.candidate_name || 'Typed name'} (unverified, no access granted)`
+    return `${route.candidate_name || 'Typed name'} (awaiting recipient verification, not sent to any company)`
   }
   return 'Unknown company'
 }
 
+// How a route's chip is coloured: a failed or unconfirmed delivery stands out.
+export function routeTone(route, delivery) {
+  if (route?.selection_kind === 'unverified_candidate') return 'amber'
+  if (delivery?.delivery === 'alert_failed' || delivery?.delivery === 'unconfirmed') return 'amber'
+  if (delivery?.delivery === 'delivered') return 'green'
+  return 'gray'
+}
+
+export const MANUAL_COMPANY_LABEL = 'Company not listed? Enter company manually.'
+
 const KIND_LABELS = {
   verified: 'Select the company',
   unknown: 'I don’t know',
-  unverified_candidate: 'I can’t find the company',
+  unverified_candidate: MANUAL_COMPANY_LABEL,
 }
 
 // How long typing pauses before the list is filtered.
@@ -45,11 +65,13 @@ export default function CompanySelector({ value, onChange, searchCompanies, disa
   const [searching, setSearching] = useState(false)
   const [searched, setSearched] = useState(false)
   const [searchError, setSearchError] = useState(null)
+  // The contact's error shows once the field is left, not while an address is still being typed.
+  const [contactLeft, setContactLeft] = useState(false)
   const latest = useRef(0)
 
   const setKind = (kind) => {
     if (kind === 'verified') onChange({ ...value, kind })
-    else if (kind === 'unknown') onChange({ kind: 'unknown', businessId: '', businessName: '', candidateName: '' })
+    else if (kind === 'unknown') onChange({ kind: 'unknown', businessId: '', businessName: '', candidateName: '', candidateEmail: '' })
     else onChange({ ...value, kind })
   }
 
@@ -66,7 +88,7 @@ export default function CompanySelector({ value, onChange, searchCompanies, disa
     } catch (e) {
       if (ticket !== latest.current) return
       console.warn('[adr] company search failed', e?.message || e)
-      setSearchError('Company search is unavailable right now. You can continue with “I can’t find the company”.')
+      setSearchError('Company search is unavailable right now. You can enter the company manually instead.')
       setResults([])
     } finally {
       if (ticket === latest.current) { setSearching(false); setSearched(true) }
@@ -92,7 +114,8 @@ export default function CompanySelector({ value, onChange, searchCompanies, disa
       </span>
       <p id="adr-company-help" style={{ fontSize: 12, color: theme.textLight, margin: '0 0 4px' }}>
         When you submit, the report is sent to the registered manufacturer or importer you select here, in its
-        pharmacovigilance tracker. Your name and contact details are not shown to the company.
+        pharmacovigilance tracker. Your name and contact details are not shown to the company. This notifies the
+        company; it is not a submission to NAFDAC or any regulator.
       </p>
       <div role="group" aria-labelledby="adr-company-label" aria-describedby="adr-company-help">
         {ROUTE_SELECTION_KINDS.map((kind) => (
@@ -133,7 +156,7 @@ export default function CompanySelector({ value, onChange, searchCompanies, disa
             )}
             {!searching && searched && results.length === 0 && !searchError && (
               <p role="status" style={{ fontSize: 12.5, color: theme.textLight, marginTop: 4 }}>
-                {query.trim() ? 'No registered company matches. Try another spelling, or “I can’t find the company”.' : 'No manufacturer or importer is registered yet. Use “I can’t find the company”.'}
+                {query.trim() ? 'No registered company matches. Try another spelling, or enter the company manually.' : 'No manufacturer or importer is registered yet. Enter the company manually.'}
               </p>
             )}
             {results.length > 0 && (
@@ -142,7 +165,7 @@ export default function CompanySelector({ value, onChange, searchCompanies, disa
                   <li key={c.business_id}>
                     <button
                       type="button"
-                      onClick={() => onChange({ kind: 'verified', businessId: c.business_id, businessName: c.business_name, candidateName: '' })}
+                      onClick={() => onChange({ kind: 'verified', businessId: c.business_id, businessName: c.business_name, candidateName: '', candidateEmail: '' })}
                       disabled={disabled}
                       aria-pressed={value.businessId === c.business_id}
                       style={{ display: 'block', width: '100%', textAlign: 'left', fontSize: 13.5, padding: '8px 10px', cursor: 'pointer', background: value.businessId === c.business_id ? theme.tealMist || '#e6f4ef' : '#fff', border: 'none', borderBottom: `1px solid ${theme.gray100}` }}
@@ -167,8 +190,20 @@ export default function CompanySelector({ value, onChange, searchCompanies, disa
               placeholder="Type the name exactly as printed"
               disabled={disabled}
             />
-            <p style={{ fontSize: 12, color: theme.textLight, marginTop: 2 }}>
-              Stored as an unverified note only. It does not give any company access to this report.
+            <Input
+              label="Company’s safety or contact e-mail (optional)"
+              type="email"
+              value={value.candidateEmail || ''}
+              onChange={(v) => onChange({ ...value, candidateEmail: v })}
+              onBlur={() => setContactLeft(true)}
+              placeholder="e.g. safety@company.com"
+              error={(contactLeft && contactEmailProblem(value.candidateEmail)) || undefined}
+              helperText="Only CareHub reviewers see it, to confirm the company. Your report is not sent to this address."
+              disabled={disabled}
+            />
+            <p role="note" style={{ fontSize: 12, color: theme.textLight, marginTop: 4 }}>
+              Awaiting recipient verification: the name is kept exactly as you typed it, and no company receives this
+              report or gets access to it until a CareHub reviewer confirms the registered company.
             </p>
           </div>
         )}

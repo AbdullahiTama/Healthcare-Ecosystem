@@ -336,6 +336,19 @@ export function createProductRepository(request = sbFetch) {
       }
     },
 
+    // A product's batches with the purchase each came from (get_product_batches, carehub_20270419): batch number,
+    // expiry, quantity, supplier, date received, the purchase and how much it received; unit_cost only for people who
+    // may see cost prices (the database decides). `available: false` before the migration is applied.
+    async getBatches(productId) {
+      try {
+        const rows = await request('rpc/get_product_batches', { method: 'POST', body: JSON.stringify({ p_product_id: productId }) })
+        return { available: true, rows: Array.isArray(rows) ? rows : [] }
+      } catch (e) {
+        if (isMissingObject(e)) return { available: false, rows: [] }
+        throw e
+      }
+    },
+
     // The same product's totals for the period: current, opening and closing stock (from the ledger; null where the
     // ledger has nothing before the period), received, sold, returned, adjustments, written off, transfers, dispensed,
     // damaged / expired returns. null before the migration is applied.

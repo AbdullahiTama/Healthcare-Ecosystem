@@ -209,6 +209,8 @@ function StaffTeam({ brand, role, perms, addRequest = 0, onAddHandled = () => {}
     ['canAdministerHR', 'HR administration', 'Can configure leave types and entitlements, onboarding and offboarding, HR actions (warnings, suspensions) and see HR reports, including sickness absence details.'],
     ['canApproveLeave', 'Approve leave', 'Can approve or decline leave for everyone. Managers can always do this for their own direct reports.'],
     ['canManagePayroll', 'Compensation and payroll', 'Can see and edit salaries, allowances, deductions and payroll runs, and issue payslips. Nobody else sees pay.'],
+    // Read by the database (can_view_personnel_costs, carehub_20270421). Owner-only to change, like payroll.
+    ['canViewPersonnelCosts', 'See personnel cost totals', 'Can see one total of salaries, allowances and bonuses paid in Financial Reports, and net profit after it. Never anyone\'s pay. Payroll holders see it too. Only the Owner can give this.'],
     ['canManagePerformance', 'Performance and training', 'Can run review periods, record appraisals, objectives, training, certifications and recognition.'],
     ['canManageRecruitment', 'Recruitment', 'Can manage vacancies, applicants, interviews and hiring decisions.'],
     ['canUseSelfService', 'Employee self-service', 'Can open My HR: their own employment record, attendance, shifts, leave balances and requests. On for every role unless turned off.'],

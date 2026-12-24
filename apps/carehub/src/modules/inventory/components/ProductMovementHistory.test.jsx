@@ -7,10 +7,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const h = vi.hoisted(() => ({ ledger: null, summary: null, sales: [], fail: false }))
+const h = vi.hoisted(() => ({ ledger: null, summary: null, sales: [], fail: false, batches: { available: true, rows: [] }, batchesFail: false }))
 vi.mock('../repositories', () => ({ productRepository: {
   getMovements: vi.fn(async (_b, _p, { offset = 0 } = {}) => { if (h.fail) throw new Error('offline'); return { ...h.ledger, offset } }),
   getMovementSummary: vi.fn(async () => h.summary),
+  getBatches: vi.fn(async () => { if (h.batchesFail) throw new Error('offline'); return h.batches }),
 } }))
 vi.mock('../../pos/repositories', () => ({ saleRepository: { getSince: vi.fn(async () => h.sales) } }))
 vi.mock('../../reports/repositories', () => ({ profitRepository: {
@@ -53,6 +54,8 @@ beforeEach(() => {
   h.ledger = { available: true, rows: [row({ id: 'm2' }), row({ id: 'm1', type: 'purchase_receipt', qty_in: 10, qty_out: 0, balance_after: 10, reference: 'Purchase · Emzor', unit_cost: 350 })], total: 2, limit: 50, costVisible: true }
   h.summary = { current_stock: 9, opening_stock: null, closing_stock: 9, received: 10, sold: 1, returned: 0, adjustments: 0, written_off: 0, returned_damaged: 0, returned_expired: 0, first_movement_at: '2026-03-01T00:00:00Z' }
   h.sales = []
+  h.batches = { available: true, rows: [] }
+  h.batchesFail = false
 })
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); document.body.innerHTML = '' })
 
@@ -152,5 +155,56 @@ describe('Product Movement History', () => {
     h.ledger = { available: false, rows: [], total: 0 }
     await mount()
     expect(doc().textContent).toContain('Movement history will be available once the latest CareHub update is installed.')
+  })
+  describe('batches (carehub_20270419)', () => {
+    const batch = (o) => ({ id: o.id, batch_number: null, expiry_date: null, quantity: 0, received_qty: 0, supplier: null, purchase_id: null, purchase_supplier: null,
+      purchase_supply_date: null, source_type: null, unit_cost: null, ...o })
+    const batchTable = () => doc().querySelector('table[aria-label="Batches of Amoxil 500mg"]')
+
+    it('lists each batch with its own number, expiry, quantity, supplier and purchase', async () => {
+      h.batches = { available: true, rows: [
+        batch({ id: 'b1', batch_number: 'BET-9', expiry_date: '2027-05-31', quantity: 40, received_qty: 40, supplier: 'Beta Distributors', purchase_id: 'pb', purchase_supply_date: '2026-12-15', source_type: 'purchase', unit_cost: 6.25 }),
+        batch({ id: 'b2', batch_number: 'ALP-1', expiry_date: '2027-12-31', quantity: 100, received_qty: 100, supplier: 'Alpha Pharma', purchase_id: 'pa', purchase_supply_date: '2026-12-14', source_type: 'purchase', unit_cost: 5.5 }),
+      ] }
+      await mount()
+      expect(productRepository.getBatches).toHaveBeenCalledWith('p1')
+      const text = batchTable().textContent
+      expect(text).toContain('BET-9')
+      expect(text).toContain('2027-05-31')
+      expect(text).toContain('Beta Distributors')
+      expect(text).toContain('ALP-1')
+      expect(text).toContain('2027-12-31')
+      expect(text).toContain('Alpha Pharma')
+      expect(text).toContain('Purchase of 2026-12-15')
+      expect([...batchTable().querySelectorAll('th')].map((t) => t.textContent)).toContain('Unit cost')
+      expect(text).toContain('₦6.25')
+    })
+
+    it('no unit cost column when the database returned no costs (not allowed to see cost prices)', async () => {
+      h.batches = { available: true, rows: [batch({ id: 'b1', batch_number: 'X', quantity: 3 })] }
+      await mount({ role: 'Sales Rep' })
+      expect([...batchTable().querySelectorAll('th')].map((t) => t.textContent)).not.toContain('Unit cost')
+    })
+
+    it('a batch without an expiry says so, never a made-up date', async () => {
+      h.batches = { available: true, rows: [batch({ id: 'b1', batch_number: 'NO-EXP', quantity: 3 })] }
+      await mount()
+      expect(batchTable().textContent).toContain('Not recorded')
+    })
+
+    it('empty, failed and not-yet-installed states', async () => {
+      await mount()
+      expect(doc().textContent).toContain('No batches recorded for this product')
+      await act(async () => root.unmount()); host.remove(); document.body.innerHTML = ''
+      h.batchesFail = true
+      await mount()
+      expect(doc().textContent).toContain('Batches could not be loaded')
+      await act(async () => root.unmount()); host.remove(); document.body.innerHTML = ''
+      h.batchesFail = false
+      h.batches = { available: false, rows: [] }
+      await mount()
+      expect(doc().textContent).not.toContain('Batches')
+      expect(doc().querySelector('table[aria-label="Stock movements of Amoxil 500mg"]')).not.toBeNull()
+    })
   })
 })

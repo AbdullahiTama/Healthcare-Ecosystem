@@ -89,7 +89,7 @@ export function usePurchaseInventorySync(brandId, purchaseId, enabled = true) {
 // activity feed and every product's movement history. Inventory and POS are updated from the rows the database
 // returned (setProducts), and Stock & Batches reads its batches when it opens.
 export function invalidateAfterPurchaseStock(queryClient) {
-  for (const prefix of ['purchases', 'debts', 'reports', 'ownerActivity', 'product-movements', 'product-movement-summary']) {
+  for (const prefix of ['purchases', 'debts', 'reports', 'ownerActivity', 'product-movements', 'product-movement-summary', 'product-batches', 'purchase-orders']) {
     queryClient.invalidateQueries({ queryKey: [prefix] })
   }
 }

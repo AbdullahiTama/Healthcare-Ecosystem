@@ -9,8 +9,9 @@ import { theme } from '../../styles/theme'
 // (Purchases). The amount is checked against the balance before sending; the
 // database checks it again and its refusal is shown under the field.
 //
-// onSubmit({ amount, method, paidOn, note }) must return a promise; a rejected
-// promise's message is shown as the form error.
+// onSubmit({ amount, method, paidOn, note, reference }) must return a promise; a rejected
+// promise's message is shown as the form error. `showReference` adds a transfer / cheque reference field (supplier
+// payments, carehub_20270420); `today` is the latest date allowed and the date offered (default: the device's date).
 export default function RecordPaymentForm({
   idPrefix,
   balance,
@@ -18,6 +19,8 @@ export default function RecordPaymentForm({
   defaultMethod,
   showDate = false,
   showNote = false,
+  showReference = false,
+  today,
   submitLabel = 'Record payment',
   compact = false,
   onSubmit,
@@ -25,8 +28,10 @@ export default function RecordPaymentForm({
 }) {
   const [amount, setAmount] = useState('')
   const [method, setMethod] = useState(defaultMethod || methods[0])
-  const [paidOn, setPaidOn] = useState(todayDate())
+  const maxDate = today || todayDate()
+  const [paidOn, setPaidOn] = useState(maxDate)
   const [note, setNote] = useState('')
+  const [reference, setReference] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -35,12 +40,15 @@ export default function RecordPaymentForm({
     const check = validatePaymentAmount(amount, balance)
     if (check.error) { setError(check.error); return }
     if (!method) { setError('Choose how it was paid.'); return }
+    if (showDate && (!paidOn || paidOn > maxDate)) { setError('Choose the date it was paid: today or earlier.'); return }
     setError('')
     setSaving(true)
     try {
-      await onSubmit({ amount: check.amount, method, paidOn: showDate ? paidOn : null, note: showNote ? note.trim() || null : null })
+      await onSubmit({ amount: check.amount, method, paidOn: showDate ? paidOn : null, note: showNote ? note.trim() || null : null,
+        ...(showReference ? { reference: reference.trim() || null } : {}) })
       setAmount('')
       setNote('')
+      setReference('')
     } catch (err) {
       setError(err?.message || "We couldn't record the payment. Try again.")
     }
@@ -60,8 +68,9 @@ export default function RecordPaymentForm({
         </button>
       </div>
       <Sel id={`${idPrefix}-method`} label='Paid by' value={method} onChange={setMethod} options={methods} placeholder='Choose…' />
-      {showDate && <Inp id={`${idPrefix}-date`} label='Date paid' type='date' value={paidOn} onChange={setPaidOn} max={todayDate()} />}
-      {showNote && <Inp id={`${idPrefix}-note`} label='Note (optional)' value={note} onChange={setNote} placeholder='e.g. cheque number, reference' maxLength={300} />}
+      {showDate && <Inp id={`${idPrefix}-date`} label='Date paid' type='date' value={paidOn} onChange={setPaidOn} max={maxDate} />}
+      {showReference && <Inp id={`${idPrefix}-reference`} label='Reference (optional)' value={reference} onChange={setReference} placeholder='e.g. transfer or cheque number' maxLength={100} />}
+      {showNote && <Inp id={`${idPrefix}-note`} label='Note (optional)' value={note} onChange={setNote} placeholder={showReference ? 'Anything else to remember' : 'e.g. cheque number, reference'} maxLength={300} />}
       <div style={{ display: 'flex', gap: 8 }}>
         {onCancel && <GhostBtn type='button' onClick={onCancel} disabled={saving}>Cancel</GhostBtn>}
         <TealBtn type='submit' disabled={saving} aria-busy={saving} style={{ flex: 1, minHeight: 40 }}>{saving ? 'Saving…' : submitLabel}</TealBtn>

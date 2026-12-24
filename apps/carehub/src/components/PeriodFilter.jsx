@@ -16,9 +16,12 @@ const srOnly = theme.visuallyHidden
 // year or a custom range, plus one-tap presets. Controlled: `value` is a period
 // ({ mode, date, month, year, from, to }, see lib/datePeriods) and onChange
 // receives the next one. `years` lists the years offered (newest first).
-export default function PeriodFilter({ value, onChange, years, label = 'Period' }) {
+// `presets` replaces the one-tap buttons ([key, text] pairs, see lib/datePeriods); `today` is the date they and the
+// date limits count from (default: the device's date; pass lib/businessDay businessDate() where the server counts
+// in the business's day).
+export default function PeriodFilter({ value, onChange, years, label = 'Period', presets = PRESETS, today: todayProp }) {
   const uid = useId()
-  const today = todayDate()
+  const today = todayProp || todayDate()
   const p = value || { mode: 'all' }
   const bounds = periodBounds(p)
   const yearList = years?.length ? years : Array.from({ length: 6 }, (_, i) => String(Number(today.slice(0, 4)) - i))
@@ -68,7 +71,7 @@ export default function PeriodFilter({ value, onChange, years, label = 'Period' 
         </>)}
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {PRESETS.map(([key, text]) => {
+        {presets.map(([key, text]) => {
           const on = p.mode !== 'all' && isPreset(key)
           return (
             <button key={key} type='button' aria-pressed={on} onClick={() => onChange(presetPeriod(key, today))}

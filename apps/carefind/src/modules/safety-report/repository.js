@@ -233,6 +233,20 @@ export function createSafetyReportRepository(client = defaultClient) {
       return unwrapSingle(data)
     },
 
+    // The optional contact for a company entered by hand (carehub_20270422), read by CareHub reviewers only.
+    // Before that migration is applied the contact is not kept: logged, and the draft saves as before.
+    async setCandidateContact(routeId, email) {
+      const { data, error } = await client.rpc('set_adr_route_candidate_contact', { p_route_id: routeId, p_email: email || null })
+      if (error) {
+        if (/could not find the function|does not exist|PGRST202|42883/i.test(`${error.code || ''} ${error.message || ''}`)) {
+          console.warn('[safety-report] company contact not kept: set_adr_route_candidate_contact is not available')
+          return null
+        }
+        throw error
+      }
+      return unwrapSingle(data)
+    },
+
     async submit(reportId) {
       const { data, error } = await client.rpc('submit_adr_public_report', { p_report_id: reportId })
       if (error) throw error

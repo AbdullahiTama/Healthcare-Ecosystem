@@ -8,6 +8,7 @@ export const WELCOME_HEADING = 'Report a suspected side effect'
 
 export const PUBLIC_COMPANY_LABEL =
   'Company responsible for this medicine/product in your country (if known)'
+export const MANUAL_COMPANY_LABEL = 'Company not listed? Enter company manually.'
 
 export const ADDITIONAL_INFO_LABEL = 'Additional Information (Optional)'
 
