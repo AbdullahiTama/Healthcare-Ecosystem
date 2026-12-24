@@ -1,14 +1,16 @@
 # Bulk SMS compliance notes
 
-**Legal review is required before any live campaign. CareHub is not legally certified, and this is not legal advice.** The rules below
-were read in search extracts (2026-12-24); the source documents were not opened from this environment.
+**Legal review is required before any live campaign. CareHub is not legally certified, and this is not legal advice.** The GAID 2025
+text and the NCC's Do Not Disturb page were opened on 2026-12-24. The NDPA 2023 itself was read only in search extracts.
 
 | Rule | What the module does | Still to confirm |
 |---|---|---|
 | **NDPA 2023**, consent and the right to object (s.36) | Permission is recorded per purpose with who, when, how and where it is kept, append-only. An opt-out stops messages at once, including campaigns already queued. | Each business's lawful basis; CareHub's role as processor and its agreements |
-| **GAID 2025** (in force 19 Sep 2025): consent for direct marketing and sensitive data | Marketing and health messages need recorded consent. A phone number, a purchase or an import is never treated as consent. | Article numbers and wording against the official text |
-| **NCC Do Not Disturb** (2442) | Marketing goes only on the promotional route. A DND refusal is shown as skipped and not charged. | Provider's written DND handling per network |
-| Marketing hours | 08:00 to 20:00 business time, set by CareHub | Vendors quote these hours; **no published NCC rule was found** |
+| **GAID 2025, Article 18(1)**: consent is required "for any direct marketing activity" and "for the processing of sensitive personal data" | Marketing and health messages need recorded consent. A phone number, a purchase or an import is never treated as consent. | How the businesses' existing records count as consent |
+| **GAID 2025, Article 17(6), (7), (9)**: keep a record of consent; withdrawing must be as easy as giving it; refusing must not harm the person; a clear choice to accept or decline | Append-only consent record; opt-out by link in one step; services do not depend on consent | The wording each business uses to ask |
+| GAID 2025, Article 18(1)(d): consent for processing a child's data | **Nothing: CareHub does not check age** | Whether children's numbers are held, and whose consent is needed |
+| **NCC Do Not Disturb**: people text STOP to 2442 to block marketing, or choose categories (4 is Health) | Marketing goes only on the promotional route. A number the provider skips is not charged. **The first message that meets a block is charged by Sendozi, and so by CareHub.** | How a health business's messages are categorised |
+| Marketing hours | 08:30 to 19:30 Lagos time, matching Sendozi (needs migration `carehub_20270427`; 08:00 to 20:00 until then) | **No published NCC rule on hours was found** |
 | Sender ID registration | Sending needs an approved name for the route. Requests are decided by a CareHub admin after the provider confirms. | Documents each network needs |
 
 ## Opting out

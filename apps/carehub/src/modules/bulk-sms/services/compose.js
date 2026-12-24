@@ -11,7 +11,10 @@ export const PLACEHOLDERS = {
 const APPOINTMENT_SEGMENTS = ['upcoming_appointments', 'missed_appointments']
 export const placeholdersFor = (segmentType) => Object.keys(PLACEHOLDERS).filter((k) => !PLACEHOLDERS[k].appointment || APPOINTMENT_SEGMENTS.includes(segmentType))
 
-export const MAX_SEGMENTS = 10
+// The longest message the provider takes (Sendozi: seven parts, and 1,000 places in GSM-7). Longer ones are refused, never cut.
+export const MAX_SEGMENTS = 7
+export const MAX_CHARACTERS = 1000
+export const isTooLong = (m) => m.segments > MAX_SEGMENTS || m.units > MAX_CHARACTERS
 const TOKEN = /\{\{\s*([^{}]*?)\s*\}\}/g
 const clean = (v, max) => String(v ?? '').replace(/[{}\p{Cc}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
 
@@ -81,8 +84,8 @@ export function buildMessages(quote, { origin, measure = standardMeasure }) {
     const body = text + optOutFooter({ purpose: campaign.purpose, settings, token: row.token, origin })
     const m = measure(body)
     const id = row.client_id || row.contact_id || row.appointment_id
-    if (missing.length || m.segments > MAX_SEGMENTS) {
-      needsCorrection.push({ id, name: row.full_name, phone: row.phone, reason: missing.length ? `Missing: ${missing.map((k) => PLACEHOLDERS[k]?.label.toLowerCase() || k).join(', ')}` : `Longer than ${MAX_SEGMENTS} parts` })
+    if (missing.length || isTooLong(m)) {
+      needsCorrection.push({ id, name: row.full_name, phone: row.phone, reason: missing.length ? `Missing: ${missing.map((k) => PLACEHOLDERS[k]?.label.toLowerCase() || k).join(', ')}` : `Longer than ${MAX_SEGMENTS} parts or ${MAX_CHARACTERS.toLocaleString()} characters` })
       continue
     }
     if (!row.price_kobo) priceMissing = true

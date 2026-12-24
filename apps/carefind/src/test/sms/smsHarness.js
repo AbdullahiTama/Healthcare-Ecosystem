@@ -47,7 +47,7 @@ const LIVE_TABLES = `
   create or replace function public.plan_state(p_expires_at timestamptz) returns text language sql stable as $$
     select case when p_expires_at is null or p_expires_at > now() then 'active' when p_expires_at > now() - interval '14 days' then 'grace' else 'restricted' end $$;`
 
-export const SMS_MIGRATIONS = ['carehub_20270423_sms_foundation', 'carehub_20270424_sms_wallet', 'carehub_20270425_sms_campaign_engine', 'carehub_20270426_sms_admin'].map(M)
+export const SMS_MIGRATIONS = ['carehub_20270423_sms_foundation', 'carehub_20270424_sms_wallet', 'carehub_20270425_sms_campaign_engine', 'carehub_20270426_sms_admin', 'carehub_20270427_sms_provider_facts'].map(M)
 
 const WRITERS = M('carefind_20261005_coin_writers_use_ledger')
 export const ALL_SQL = [
@@ -101,6 +101,8 @@ export function helpers(query, block = 1) {
     await q(`update sms_platform_settings set sending_enabled = true, recharge_enabled = true, pilot_only = false, default_provider = 'sendozi', promo_start = '00:00', promo_end = '23:59:59.999'`)
     for (const route of ['promotional', 'transactional']) await q(`insert into sms_prices (provider_key, route, provider_cost_kobo, provider_vat_bps, selling_price_kobo, selling_vat_bps, created_by) values ('sendozi', $1, 700, 750, 1000, 750, 'test')`, [route])
   }
+  /** For tests about a route where repeating a request could send it twice. */
+  const idempotent = (...routes) => q(`update sms_providers set idempotent_routes = $1 where key = 'sendozi'`, [routes])
   async function ready(b, kobo = 100_000) {
     await q(`update sms_platform_settings set pilot_business_ids = pilot_business_ids || $1::uuid`, [b.id])
     b.sender = {}
@@ -109,7 +111,7 @@ export function helpers(query, block = 1) {
     return b
   }
   const wallet = async (b) => { const w = await one('select available_kobo a, reserved_kobo r from sms_wallets where business_id = $1', [b.id]); return { available: Number(w?.a ?? 0), reserved: Number(w?.r ?? 0) } }
-  return { uid, q, one, phone, business, client, staff, consent, openPlatform, ready, wallet }
+  return { uid, q, one, phone, business, client, staff, consent, openPlatform, idempotent, ready, wallet }
 }
 
 /** The API server's part (render + confirm) for tests that start at the database. */

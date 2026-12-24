@@ -186,7 +186,22 @@ describe('the queue', () => {
     expect(Number((await h.one(`select count(*) n from sms_wallet_transactions where business_id = $1 and type = 'refund'`, [b.id])).n)).toBe(1)
     await h.q(`update sms_providers set charges_undelivered = true`)
   })
-  it('a timeout is never blindly resent: promotional waits for a person with its money held', async () => {
+  it('refunds a failure the provider says it did not charge for, and no other', async () => {
+    const { b, ids } = await setup(2)
+    const c = await draftAndConfirm(h, b, { ids }); const [x] = await claim(); await begin(x); await finish(x, accept(x))
+    const failed = (i, reason) => h.q(`select sms_record_delivery('sendozi',$1,$2,'failed','failed',$3,null,'webhook')`, [`why_${reason}`, `m_${x.recipients[i].id}`, reason])
+    await failed(0, 'dnd'); expect((await h.wallet(b)).available).toBe(98_000) // met the block on the network: charged
+    await failed(1, 'dnd_skipped'); await failed(1, 'worker_timeout'); expect((await h.wallet(b)).available).toBe(99_000)
+    expect(await camp(c.id)).toMatchObject({ refunded_kobo: 1000 }); expect(await h.q('select * from sms_wallet_mismatches()')).toEqual([])
+  })
+  it('knows the provider as its documents describe it, and stays switched off', async () => {
+    const col = (t, c) => h.one(`select column_default d from information_schema.columns where table_name = $1 and column_name = $2`, [t, c])
+    expect((await h.one(`select idempotent_routes r from sms_providers where key = 'sendozi'`)).r).toEqual(['promotional', 'transactional'])
+    expect((await col('sms_platform_settings', 'promo_start')).d).toMatch(/08:30/); expect((await col('sms_platform_settings', 'promo_end')).d).toMatch(/19:30/)
+    expect((await col('sms_platform_settings', 'sending_enabled')).d).toBe('false')
+  })
+  it('a timeout is never blindly resent: without idempotency it waits for a person with its money held', async () => {
+    await h.idempotent('transactional')
     const { b, ids } = await setup(2)
     const c = await draftAndConfirm(h, b, { ids }); const [x] = await claim(); await begin(x)
     await finish(x, [{ recipient_id: x.recipients[0].id, outcome: 'accepted', provider_message_id: 'm1' }, { recipient_id: x.recipients[1].id, outcome: 'unknown', error: 'timeout' }])
@@ -198,10 +213,11 @@ describe('the queue', () => {
     await as(ADMIN, `sms_admin_resolve_unknown($1,false,'Not in the provider log')`, [c.id])
     expect(await h.wallet(b)).toEqual({ available: 99_000, reserved: 0 })
     expect((await camp(c.id)).status).toBe('completed')
+    await h.idempotent('promotional', 'transactional')
   })
-  it('where the provider documents idempotency the same message is repeated, and only for a while', async () => {
-    const { b, ids } = await setup(1, 'service')
-    const c = await draftAndConfirm(h, b, { ids, purpose: 'service' }); let [x] = await claim(); await begin(x)
+  it.each(['service', 'marketing'])('where the provider documents idempotency the same %s message is repeated, and only for a while', async (purpose) => {
+    const { b, ids } = await setup(1, purpose)
+    const c = await draftAndConfirm(h, b, { ids, purpose }); let [x] = await claim(); await begin(x)
     await finish(x, []) // no answer recorded at all
     expect(await tally(c.id)).toEqual({ queued: 1 })
     const first = x.recipients[0].id
@@ -225,6 +241,7 @@ describe('the queue', () => {
     expect(await h.wallet(b)).toEqual({ available: 100_000, reserved: 0 })
   })
   it('recovers from a worker that stopped before or during sending', async () => {
+    await h.idempotent('transactional')
     const { b, ids } = await setup(4)
     const c = await draftAndConfirm(h, b, { ids }); const [x, y] = await claim(); await begin(y)
     await h.q(`update sms_batches set lease_until = now() - interval '1 second' where campaign_id = $1`, [c.id])
@@ -235,6 +252,7 @@ describe('the queue', () => {
     expect(await tally(c.id)).toEqual({ accepted: 2, unknown: 2 })
     expect(await finish(y, accept(y))).toMatchObject({ ok: true, accepted: 2 }) // its late answer is still welcome
     expect(await camp(c.id)).toMatchObject({ status: 'completed', charged_kobo: 4000, reserved_kobo: 0 })
+    await h.idempotent('promotional', 'transactional')
   })
   it('serves campaigns in turn, respects the rate limit, and leaves a live provider alone without the server switch', async () => {
     const big = await setup(8), small = await setup(1)

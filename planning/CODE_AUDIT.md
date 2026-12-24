@@ -1985,7 +1985,7 @@ day, so it cannot drive a queue.
 - A separate prepaid SMS wallet with an append-only ledger. The business wallet and subscription payments are untouched.
 - Recipients with recorded consent per purpose, opt-outs, groups, imports; a composer; the server prices and re-checks every campaign.
 - A database queue run each minute by pg_cron. An unanswered message is held for a person, never sent twice.
-- Signed delivery reports, a Sendozi adapter (written from search extracts), sender IDs, history, exports, Super Admin.
+- Signed delivery reports, a Sendozi adapter (from its published API; never run against its sandbox), sender IDs, history, exports, Super Admin.
 - Six role switches, all off for every role but Owner, and a `Bulk-SMS` platform permission.
 
 **Security.** Keys only on the server. Two locks before a real message: provider live in the database, and `SMS_LIVE_SENDING=on`. A
@@ -1993,4 +1993,9 @@ person with Manage staff can give a role the switches that spend the SMS balance
 
 **Tests.** Listed with results in docs/bulk-sms/BULK_SMS_IMPLEMENTATION_PROGRESS.md.
 
-**Needs the owner.** Provider choice, prices, legal review, then the steps in docs/bulk-sms/BULK_SMS_PRODUCTION_CHECKLIST.md.
+**Corrected once Sendozi's API documentation could be opened (same day).** Refusals such as an empty provider balance or an unapproved
+sender ID are told apart by code; failure reasons are read from where Sendozi puts them; a message longer than Sendozi takes (7 parts or
+1,000 characters) is stopped in the composer and at review, where 10 parts were allowed before; the retry key is sent for marketing too.
+`carehub_20270427_sms_provider_facts` (**not applied**) records the hours, safe repeats and uncharged failures in the database.
+
+**Needs the owner.** Applying `carehub_20270427`, provider choice, prices, legal review, then the steps in docs/bulk-sms/BULK_SMS_PRODUCTION_CHECKLIST.md.

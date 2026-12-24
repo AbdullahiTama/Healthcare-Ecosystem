@@ -90,12 +90,14 @@ describe('from draft to delivered', () => {
     expect((await post(null, { action: 'opt_out', token, scope: 'marketing' })).body.opted_out).toEqual(['marketing'])
     expect((await post(b.email, { action: 'quote', campaign_id: await campaign(b) })).body.counts).toMatchObject({ eligible: 1, suppressed: 1 })
   })
-  it('a provider timeout on a promotion is held for a person, never sent again', async () => {
+  it('a timeout where repeating is not safe is held for a person, never sent again', async () => {
+    await t.idempotent('transactional')
     const b = await t.ready(await t.business(), 50_000); await t.consent(b, [await t.client(b)])
     const id = await campaign(b); const q = await post(b.email, { action: 'quote', campaign_id: id }); await post(b.email, { action: 'confirm', campaign_id: id, version: 1, cost_kobo: q.body.cost_kobo, recipients: 1 })
     const p = fakeProvider(() => ({ outcome: 'unknown', provider_message_id: undefined, error: 'timeout' }))
     await work(p); await work(p); expect(p.sent.length).toBe(1)
     expect((await t.one('select status from sms_campaigns where id = $1', [id])).status).toBe('needs_reconciliation')
+    await t.idempotent('promotional', 'transactional')
   })
   it('blocks what cannot be sent and says why', async () => {
     const b = await t.ready(await t.business(), 500); await t.consent(b, [await t.client(b, { name: '' })])

@@ -51,6 +51,10 @@ export const REASONS = {
   needs_correction: 'Some messages cannot be completed. Add a fallback name, or remove those people.', paused_by_user: 'Paused by your team.', cancelled: 'Cancelled', too_late: 'It could not start within a day of its time, so it was not sent.',
   no_answer: 'The provider did not confirm this message. CareHub is checking it.', retry_limit: 'The provider could not take it after several tries.', dnd: 'The number is on Do Not Disturb.', suppressed: 'Opted out before sending.', no_consent: 'No permission at the time of sending.',
   invalid_phone: 'Number not valid', phone_changed: 'The phone number changed before sending.', appointment_changed: 'The appointment changed before sending.', balance_paid: 'The balance was paid before sending.', no_longer_due: 'The refill is no longer due.',
+  dnd_skipped: 'The number is on Do Not Disturb.', recipient_suppressed: 'This person opted out with the provider.', message_policy_violation: 'The provider refused the wording. Change it and try again.',
+  sender_id_not_approved: 'The provider has not approved this sender ID.', sender_id_route_mismatch: 'The provider approved this sender ID for marketing only.', sender_id_airtel_not_whitelisted: 'Airtel has not approved this sender ID for marketing yet.',
+  delivery_unconfirmed: 'The network did not answer. The message may still arrive.', delivery_expired: 'No delivery report came within 72 hours.', invalid_recipient: 'The number could not be reached.',
+  delivery_failed: 'The network did not deliver it.', permanent_delivery_failure: 'The network did not deliver it.', delivery_rejected: 'The network refused the message.', network_unavailable: 'The network was not available.', worker_timeout: 'The provider stopped before sending it.', delivery_temporarily_unavailable: 'The provider could not send it.',
   not_delivered: 'The network did not deliver it.', not_sent: 'Confirmed as not sent.', confirmed_by_carehub: 'Confirmed as sent by CareHub.',
 }
 export const reasonText = (code) => (code ? REASONS[code] || String(code).replace(/_/g, ' ') : '')

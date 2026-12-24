@@ -1,48 +1,50 @@
 # SMS provider comparison (Nigeria)
 
-**Checked:** 2026-12-24. **How:** search-engine extracts of each provider's own pages. This environment's network policy blocks the
-provider sites, so **no page was opened directly, no provider was contacted, and no sandbox or live request was made.** Every
-figure below must be confirmed on the linked page and in writing before money is spent. No provider has been activated.
+**Checked:** 2026-12-24, by opening each provider's public pages (listed at the end). No account was made, no provider was contacted, and
+**no sandbox or live request was made.** Confirm prices in writing before money is spent. No provider has been activated.
 
-Labels: **P** published by the provider (seen in an extract). **?** not found or contradictory. Nothing here is *confirmed by the
-provider*, *negotiated*, *sandbox tested* or *tested on Nigerian networks*.
+Labels: **P** published on a page that was opened. **?** not found. Nothing here is *confirmed by the provider*, *negotiated*,
+*sandbox tested* or *tested on Nigerian networks*.
+
+This replaces an earlier version written from search extracts. What changed: Mesaj no longer publishes a price (₦5.90 is gone); BulkSMS
+Nigeria has a sandbox; Sendozi's safe retry covers marketing too; Sendozi's charging rules and hours are now known.
 
 ## Comparison
 
 | | Sendozi | BulkSMS Nigeria | Mesaj | MTN direct |
 |---|---|---|---|---|
-| Price per SMS part | ₦7.00, both routes (P) | ₦6.49 before VAT (P) | ₦5.90, charged only when delivery is confirmed (P) | Not published (?) |
-| VAT | Not stated (?) | 7.5% added when funding the wallet (P) | Not stated (?) | ? |
-| Set-up fee / minimum | None / no monthly minimum (P); minimum top-up ? | ? | No set-up fee (P) | Commercial agreement (?) |
-| Coverage | Nigerian mobile numbers (P) | Nigerian networks, international route (P) | Nigerian networks (P) | MTN subscribers; other networks ? |
-| Routes | `transactional`, `promotional` (P) | Default "direct refund", corporate/OTP, international (P) | `TRANSACTIONAL`, `PROMOTIONAL` (P) | ? |
-| Do Not Disturb | Promotional route filtered for DND (P) | **Contradictory:** the pricing page says DND delivery is included; an older guide needs the corporate route at ₦6.50 to ₦8.00 | ? | ? |
-| Sender IDs | Registered per route and per network (P); time and cost ? | Free registration (P, old page) | Per network, signed letter, 24 to 72 hours (P) | ? |
-| Delivery reports | Signed webhook and lookup by message id (P) | `callback_url` and lookup (P) | Webhook claimed; payload ? | Query and subscription (P) |
-| Webhook security | HMAC-SHA256 over timestamp and body, 5-minute window (P) | None found (?) | None found (?) | ? |
-| Safe retry (idempotency) | `Idempotency-Key`, transactional only, 24 hours (P) | None found; `customer_reference` only (?) | None found (?) | ? |
-| Sandbox | `sk_test_` keys: nothing sent or charged (P) | None found (?) | None found (?) | Developer portal sandbox (?) |
-| Unicode and long messages | 160/153 and 70/67 (P) | Calculator published (P) | "Per 160 characters"; Unicode ? | ? |
-| Failed messages | Refund rule not found (?) | Unreachable on the corporate route skipped without charge (P) | Not charged unless delivered (P) | ? |
-| Limits | 300 sends a minute per workspace; transactional 600 a minute, 50,000 a day (P) | ? | ? | One recipient a request (P) |
-| Bulk request | Up to 1,000,000 promotional recipients (P) | Several numbers in `to` (P) | Bulk endpoint; documentation inconsistent | No |
-| Scheduling, support, service level | Scheduling not needed (CareHub's own queue); SLA ? | SLA ? | SLA ? | SLA ? |
+| Price per SMS part | ₦7.00, both routes (P) | ₦6.49 before VAT, all networks (P) | **Not published**: contact sales | Not published |
+| VAT | "Shown at top-up and on invoices where it applies" (P); amount ? | 7.5% added when funding the wallet (P) | ? | ? |
+| Set-up fee / minimum | None, no monthly minimum (P); minimum top-up ? | None (P); manual bank transfer from ₦5,000 (P) | ? | ? |
+| Credit | Does not expire; refundable when the account is closed (P) | Does not expire; refunds "generally not provided" (P) | ? | ? |
+| Routes | `transactional`, `promotional` (P) | `direct-refund`, corporate/OTP for transactional only, international (P) | `category` on each message (P) | Login needed |
+| Do Not Disturb | Networks block marketing. A number that returned a block is skipped, not charged, for 90 days (P) | **Contradictory:** the price page says DND delivery is included; the guide needs the dearer corporate route (P) | ? | ? |
+| Sender IDs | Per network and per route; no promised time; usually CAC papers (P) | Needed for the corporate route, with business registration (P) | Offered (P); details ? | ? |
+| Delivery reports | Webhook and lookup (P) | `callback_url` and lookup (P) | Webhook and lookup (P) | ? |
+| Webhook security | HMAC-SHA256 with a timestamp (P) | **Not signed**; they suggest a secret in the address (P) | Signed (P); format not read | ? |
+| Safe retry (idempotency) | `Idempotency-Key`, both routes, 24 hours (P) | None found | `Idempotency-Key` (P) | ? |
+| Sandbox | `sk_test_` keys; nothing sent or charged. **Business check (KYC) must be approved before any key** (P) | `/api/sandbox/v2`, same token as live (P) | On request (P) | ? |
+| Parts | 160/153 and 70/67; at most 7 parts, 1,000 characters (P) | 160 and 70 (P) | ? | ? |
+| Failed messages | Refused before the network: free. Accepted then undelivered: **charged** (P) | DND block on the standard route: not charged (P); others ? | ? | ? |
+| Limits | 300 requests a minute; 1,000,000 recipients a request; transactional 600 a minute, 50,000 a day (P) | Sandbox 120 requests a minute (P); live ? | ? | ? |
+| Marketing hours | 08:30 to 19:30 WAT (P) | ? | ? | ? |
+| Service level | None on standard plans (P). Support Mon to Fri 9 to 6 (P) | ? | ? | ? |
 
 ## What a message costs CareHub (naira, published prices)
 
-BulkSMS Nigeria includes its 7.5% VAT (₦6.97675). For Sendozi both cases are shown because its VAT treatment is unknown. Mesaj is per
-*delivered* message, so its real cost is lower when messages fail; VAT is unknown. MTN has no published price.
+BulkSMS Nigeria includes its 7.5% VAT (₦6.97675). Sendozi's price page does not say that ₦7.00 includes VAT, so **plan on the higher
+figure**. Mesaj and MTN publish no price.
 
-| | Sendozi, VAT included | Sendozi, 7.5% VAT added | BulkSMS Nigeria | Mesaj |
-|---|---:|---:|---:|---:|
-| 1 part (up to 160 GSM-7 characters) | 7.00 | 7.53 | 6.98 | 5.90 |
-| 2 parts (161 to 306 characters) | 14.00 | 15.05 | 13.95 | 11.80 |
-| Unicode, up to 70 characters | 7.00 | 7.53 | 6.98 | 5.90 (unverified for Unicode) |
-| Promotional, 1 part | 7.00 | 7.53 | 6.98 (DND delivery unverified) | 5.90 |
-| Transactional, 1 part | 7.00 | 7.53 | 6.98, or up to 8.60 on the corporate route | 5.90 |
-| Campaign to 100 | 700 | 753 | 698 | 590 |
-| Campaign to 1,000 | 7,000 | 7,525 | 6,977 | 5,900 |
-| Campaign to 10,000 | 70,000 | 75,250 | 69,768 | 59,000 |
+| | Sendozi, no VAT added | Sendozi, 7.5% VAT added | BulkSMS Nigeria |
+|---|---:|---:|---:|
+| 1 part (up to 160 GSM-7 characters) | 7.00 | 7.53 | 6.98 |
+| 2 parts (161 to 306 characters) | 14.00 | 15.05 | 13.95 |
+| Unicode, up to 70 characters | 7.00 | 7.53 | 6.98 |
+| Promotional, 1 part | 7.00 | 7.53 | 6.98 |
+| Transactional, 1 part | 7.00 | 7.53 | Corporate route: dearer, price not published |
+| Campaign to 100 | 700 | 753 | 698 |
+| Campaign to 1,000 | 7,000 | 7,525 | 6,977 |
+| Campaign to 10,000 | 70,000 | 75,250 | 69,768 |
 
 CareHub adds an opt-out line of about 35 to 45 characters to marketing messages, so many will use two parts.
 
@@ -56,35 +58,34 @@ Selling price per part **including** 7.5% VAT, Sendozi cost, CareHub not recover
 | ₦10.00 | 9.30 | 2.30 (25%) | 1.78 (19%) |
 | ₦12.00 | 11.16 | 4.16 (37%) | 3.64 (33%) |
 
-Refunds for undelivered messages come out of this margin unless the provider also refunds them.
+Sendozi charges for undelivered messages, so refunding those to businesses would come straight out of this margin. CareHub refunds only
+what Sendozi says it did not charge.
 
 ## Recommendation
 
-**Sendozi, for a sandbox test first.** It is not the cheapest. It is the only one for which published material was found on all of: a sandbox,
-idempotent retries (transactional route), signed delivery reports and separate marketing and service routes. Those decide whether
-customers get duplicates and whether a delivery report can be trusted, which matters more than about ₦1 a part.
+**Sendozi, for a sandbox test first.** The pages now opened support this more firmly than the extracts did. It is the only one that
+publishes a price together with safe retries on both routes, signed reports, a sandbox and exact charging rules. Those decide whether
+customers get duplicates and whether a report can be trusted. BulkSMS Nigeria is about ₦0.02 to ₦0.55 a part cheaper but does not sign its
+reports and documents no safe retry.
 
-**Second choice: Mesaj**, if it supplies webhook security, retry rules and a test environment in writing: it charges only for
-delivered messages. BulkSMS Nigeria needs its DND contradiction resolved. MTN direct reaches one network and suits a later stage.
+**Second choice: Mesaj**, which now documents signed reports, safe retries and a sandbox, if its quote is good. MTN direct publishes too little.
+
+**Weak points of Sendozi:** no service level, no weekend support, no certifications, and no licence statement found on the pages opened.
 
 **This is a recommendation, not a selection.** The owner decides.
 
-## Questions to put to the provider in writing
+## Questions to put to Sendozi in writing
 
-1. API base URL, and current request and response formats for both routes, with a test key.
-2. Is VAT included in ₦7.00? Minimum top-up, expiry of credit, volume discounts, invoices.
-3. Are failed, undelivered or DND-refused messages charged or refunded, and when?
-4. What happens to a promotional request that times out: how can we find out whether it was accepted?
-5. Sender ID registration: cost, documents, time and approval per network. May CareHub register names for its businesses?
-6. Delivery rates per network, and proof of NCC licensing or the aggregator's licence.
-7. Service level, support hours, incident notices, data processing agreement, where data is stored, retention.
+1. Is 7.5% VAT added to ₦7.00? What is the minimum top-up?
+2. May CareHub register sender IDs for the businesses that use it, and what papers does each network need? (Nothing published on this.)
+3. Which NCC licence or licensed aggregator carries the messages?
+4. Does the balance return for a message with `DELIVERY_UNCONFIRMED`, `expired` or `RECIPIENT_DND`? The documents say only the first is not charged.
+5. A data processing agreement: where data is stored, for how long. Incident notices, and support at weekends.
+6. Delivery rates per network.
 
-## Sources
+## Sources (all opened 2026-12-24)
 
-- Sendozi: sendozi.com/resources/ (sms-delivery-reports-and-webhooks, otp-sms-nigeria, sms-character-limits-unicode,
-  sms-consent-compliance-nigeria), sendozi.com/products/transactional-otp-sms,
-  sendozi.com/blog/sms-api-in-nigeria-a-developers-complete-integration-guide, sendozi.com/support
-- BulkSMS Nigeria: www.bulksmsnigeria.com/ (api, api/code-examples, pricing, resources/sms-pricing-calculator,
-  resources/dnd-delivery-guide, resources/sender-id-guide)
-- Mesaj: mesaj.cloud/ (pricing.html, docs.html, features.html, channels.html)
-- MTN: developers.mtn.com/products/ (mtn-sms-api-v1, sms-ng-prod, mtn-sms-interface, sms-v3-api)
+- Sendozi: sendozi.com/docs/ (quickstart, authentication, sandbox, sms-api, transactional-sms, messages-and-batches, webhooks, idempotency,
+  errors, rate-limits, account-and-sender-ids), and its pricing, FAQ, terms, security, DND, sender ID and price guide pages
+- BulkSMS Nigeria: www.bulksmsnigeria.com (pricing, API, DND guide). Mesaj: mesaj.cloud (/pricing leads to a sales form; /developers; /products)
+- MTN: developers.mtn.com/products/sms-v3-api (specification needs a login)

@@ -1,5 +1,5 @@
-// Sendozi adapter. Built from Sendozi's published documentation as quoted by search extracts (docs/bulk-sms/SMS_PROVIDER_COMPARISON.md);
-// it has NOT been run against Sendozi's sandbox or network. Anything the documents leave open is treated as "unknown", never as sent.
+// Sendozi adapter. Built from Sendozi's API documentation (sendozi.com/docs, read 2026-12-24: sms-api, transactional-sms, idempotency,
+// messages-and-batches, webhooks, errors); it has NOT been run against Sendozi's sandbox or network. Anything the documents leave open is treated as "unknown", never as sent.
 //
 // Every adapter offers:
 //   problem(provider, env)                      null, or why it cannot be used (missing key, wrong kind of key, wrong address)
@@ -13,7 +13,9 @@ import { measure } from '../../../src/modules/bulk-sms/services/segments.js'
 
 const TIMEOUT_MS = 8000
 const CONCURRENCY = 10
-const FINAL = { delivered: 'delivered', failed: 'failed', undelivered: 'failed', expired: 'failed', rejected: 'rejected' }
+const FINAL = { delivered: 'delivered', failed: 'failed', expired: 'failed', cancelled: 'failed' }
+// Refusals that say something about the account, not the message: nothing was taken, and it may work once the account is put right.
+const ACCOUNT = { insufficient_balance: 'provider_balance', wallet_frozen: 'provider_balance', rate_limit_exceeded: 'rate_limited', queue_unavailable: 'provider_busy', wallet_unavailable: 'provider_busy' }
 
 const keyOf = (provider, env) => String(env[provider.secret_name] || '').trim()
 
@@ -46,27 +48,35 @@ async function call(url, { method = 'GET', key, body, idempotencyKey, fetchImpl 
   } finally { clearTimeout(timer) }
 }
 
-const messageIdOf = (d) => { const x = d?.data ?? d; const v = x?.message_id ?? x?.id ?? x?.messages?.[0]?.message_id ?? x?.messages?.[0]?.id; return v == null ? '' : String(v) }
-const unitsOf = (d) => { const x = d?.data ?? d; const v = Number(x?.segments ?? x?.pages ?? x?.messages?.[0]?.segments); return Number.isInteger(v) && v > 0 ? v : undefined }
-const codeOf = (d, status) => String(d?.error?.code ?? d?.code ?? d?.error_code ?? `http_${status}`).toLowerCase().replace(/[^a-z0-9_.-]+/g, '_').slice(0, 80)
+// Why a message did not arrive. RECIPIENT_DND met the block on the network and is charged; recipient_dnd was skipped beforehand and is not.
+const failureOf = (d) => {
+  const code = d?.error?.code
+  if (!code) return null
+  return code === 'RECIPIENT_DND' ? 'dnd' : code === 'recipient_dnd' ? 'dnd_skipped' : String(code).toLowerCase().slice(0, 80)
+}
+const codeOf = (d, status) => String(d?.error?.code ?? `http_${status}`).toLowerCase().replace(/[^a-z0-9_.-]+/g, '_').slice(0, 80)
 
 export function readSendResult({ status, data }) {
   const code = codeOf(data, status)
   if (status >= 200 && status < 300 && data?.success !== false) {
-    const id = messageIdOf(data)
-    return id ? { outcome: 'accepted', provider_message_id: id, billed_units: unitsOf(data) } : { outcome: 'unknown', error: 'no_message_id' }
+    // message_id is present when exactly one recipient was accepted, which is what every request here asks for.
+    const id = String(data?.data?.message_id ?? '')
+    return id ? { outcome: 'accepted', provider_message_id: id } : { outcome: 'unknown', error: 'no_message_id' }
   }
-  if (/dnd|do_not_disturb/.test(code)) return { outcome: 'rejected', error: 'dnd' }
-  if ([401, 402, 403, 429].includes(status)) return { outcome: 'retry', error: status === 402 ? 'provider_balance' : status === 429 ? 'rate_limited' : 'provider_refused_key' }
+  if (code === 'recipient_dnd') return { outcome: 'rejected', error: 'dnd' }
+  if (ACCOUNT[code] || status === 429) return { outcome: 'retry', error: ACCOUNT[code] || 'rate_limited' }
+  if (code.startsWith('sender_id_')) return { outcome: 'rejected', error: code }
+  if ([401, 403].includes(status)) return { outcome: 'retry', error: 'provider_refused_account' }
   if ([400, 404, 413, 422].includes(status)) return { outcome: 'rejected', error: code }
-  return { outcome: 'unknown', error: code } // 5xx, 408, 409 or anything unexpected: it may have been taken
+  return { outcome: 'unknown', error: code } // 5xx, 408, 409 (the first request is still running) or anything unexpected: it may have been taken
 }
 
 async function sendOne({ provider, route, sender, r, key, fetchImpl }) {
-  const body = { sender, message: r.body, route, ...(route === 'promotional' ? { recipients: [r.phone] } : { recipient: r.phone }) }
+  // A repeat must be the same request byte for byte, so nothing that changes between attempts may be added here.
+  const body = { sender, message: r.body, route, recipient: r.phone }
   try {
     // The key is the recipient's own id: the same message, tried again, is the same request.
-    const answer = await call(new URL('/v1/sms/send', provider.base_url), { method: 'POST', key, body, idempotencyKey: route === 'transactional' ? r.id : undefined, fetchImpl })
+    const answer = await call(new URL('/v1/sms/send', provider.base_url), { method: 'POST', key, body, idempotencyKey: r.id, fetchImpl })
     return { recipient_id: r.id, ...readSendResult(answer) }
   } catch (e) {
     const code = e?.cause?.code || e?.code || ''
@@ -92,12 +102,12 @@ export const sendozi = {
   async status({ provider, messageId, env = process.env, fetchImpl }) {
     if (problem(provider, env)) return null
     const { status, data } = await call(new URL(`/v1/messages/${encodeURIComponent(messageId)}`, provider.base_url), { key: keyOf(provider, env), fetchImpl })
-    const raw = status === 200 ? String((data?.data ?? data)?.status || '').toLowerCase() : ''
-    return raw ? { raw, status: FINAL[raw] || null, reason: (data?.data ?? data)?.failure_reason || null } : null
+    const raw = status === 200 ? String(data?.data?.status || '').toLowerCase() : ''
+    return raw ? { raw, status: FINAL[raw] || null, reason: failureOf(data.data) } : null
   },
   webhook({ rawBody, headers, provider, env = process.env, now = Date.now() }) {
     const secret = String(env[provider.webhook_secret_name] || '')
-    const stamp = String(headers['x-sendozi-timestamp'] || ''), given = String(headers['x-sendozi-signature'] || '').replace(/^sha256=/i, '').toLowerCase()
+    const stamp = String(headers['x-sendozi-timestamp'] || ''), given = String(headers['x-sendozi-signature'] || '').toLowerCase()
     if (!secret || !/^\d{10,13}$/.test(stamp) || !/^[0-9a-f]{64}$/.test(given)) return { ok: false, events: [] }
     const at = Number(stamp) * (stamp.length > 11 ? 1 : 1000)
     if (Math.abs(now - at) > 5 * 60_000) return { ok: false, events: [] }
@@ -105,10 +115,10 @@ export const sendozi = {
     if (!crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(given))) return { ok: false, events: [] }
     let e
     try { e = JSON.parse(rawBody.toString('utf8')) } catch { return { ok: false, events: [] } }
-    const type = String(e?.type ?? e?.event ?? ''), d = e?.data ?? e, messageId = String(d?.message_id ?? d?.id ?? '')
+    const type = String(e?.event ?? ''), d = e?.data, messageId = String(d?.message_id ?? '')
     const raw = type.replace(/^message\./, '').toLowerCase()
-    if (!messageId || !raw) return { ok: true, events: [] }
-    const when = new Date(d?.occurred_at ?? e?.created_at ?? at)
-    return { ok: true, events: [{ eventId: `${messageId}:${raw}`, messageId, raw, status: FINAL[raw] || null, reason: d?.failure_reason ?? d?.reason ?? null, at: (Number.isNaN(when.getTime()) ? new Date(at) : when).toISOString() }] }
+    if (!messageId || !raw) return { ok: true, events: [] } // batch, wallet, sender ID and test events
+    const when = new Date(d.delivered_at ?? e.created_at ?? at)
+    return { ok: true, events: [{ eventId: `${messageId}:${raw}`, messageId, raw, status: FINAL[raw] || null, reason: failureOf(d), at: (Number.isNaN(when.getTime()) ? new Date(at) : when).toISOString() }] }
   },
 }

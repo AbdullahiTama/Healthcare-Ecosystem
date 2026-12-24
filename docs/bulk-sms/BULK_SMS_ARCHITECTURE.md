@@ -42,7 +42,8 @@ most customers show "No permission recorded". This is intended.
 5. **Reports** arrive by webhook, or by asking.
 
 **No duplicates.** A batch whose worker died *before* beginning is safe to repeat. *After* beginning, it is repeated only on a route
-with provider idempotency. Otherwise its messages become "Being checked" and a person settles them. Money for them stays held.
+with provider idempotency (Sendozi documents it for both; marketing needs `carehub_20270427`). Repeats stop after 23 hours, before
+the provider forgets the key at 24. Otherwise its messages become "Being checked" and a person settles them. Money for them stays held.
 
 **Accepted is not delivered.** They are separate states and are never added together.
 
@@ -53,7 +54,7 @@ with provider idempotency. Otherwise its messages become "Being checked" and a p
 All amounts are whole kobo. `sms_wallets` holds *available* and *held*. `sms_wallet_transactions` is append-only with a unique
 reference, and the balance changes only through `_sms_wallet_post`. Confirming reserves; provider acceptance charges; refusal releases.
 A message accepted and later reported undelivered is refunded only when the provider does not charge for it
-(`charges_undelivered`). Prices are versioned; a confirmed campaign keeps its price.
+(`charges_undelivered`), or lists the reason as not charged (`uncharged_reasons`, from `carehub_20270427`). Prices are versioned; a confirmed campaign keeps its price.
 
 Recharges use the shared payment engine with the purpose `sms_wallet_recharge`. The webhook and the return page both settle by
 reference, once. Nothing touches the business wallet or subscription tables.
@@ -72,7 +73,7 @@ reference, once. Nothing touches the business wallet or subscription tables.
 
 ## Limits
 
-Up to 5,000 recipients in a campaign and 10 parts in a message. Measured on local PostgreSQL 16 with 5,000 customers: list 0.3 s,
+Up to 5,000 recipients in a campaign and 7 parts or 1,000 characters in a message (Sendozi's limit). Measured on local PostgreSQL 16 with 5,000 customers: list 0.3 s,
 quote 0.6 s, confirm 0.9 s. At the configured 240 messages a minute, 5,000 messages take about 21 minutes.
 
 ## Automated reminders (design only, not built, not active)

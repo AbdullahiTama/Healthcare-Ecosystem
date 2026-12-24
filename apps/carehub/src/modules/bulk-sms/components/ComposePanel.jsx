@@ -5,7 +5,7 @@ import { FormError, Section, useResource } from '../../hr/components/common'
 import { hrErrorMessage } from '../../hr/services/hrService'
 import { newUuid } from '../../../lib/uuid'
 import { PURPOSES, formatKobo, purposesFor } from '../services/labels'
-import { PLACEHOLDERS, optOutFooter, placeholdersFor, render, templateProblems } from '../services/compose'
+import { MAX_CHARACTERS, MAX_SEGMENTS, PLACEHOLDERS, isTooLong, optOutFooter, placeholdersFor, render, templateProblems } from '../services/compose'
 import { measure } from '../services/segments'
 import Audience, { personId } from './Audience'
 import SegmentFields, { newSegment, segmentReady } from './SegmentFields'
@@ -118,7 +118,7 @@ function Composer({ options, reloadOptions, businessId, repo, caps, initial, tz,
           ? <Notice>The wording of refill reminders is fixed. A phone can be seen by other people, so the message never names a medicine or a condition.</Notice>
           : (
             <div ref={box}>
-              <Textarea label='Message' required rows={5} value={form.body} maxLength={1500} onChange={(b) => set({ body: b })} helperText='Do not include medicines, conditions or test results.' error={shown ? templateProblems(body, { purpose, segmentType: segment.type })[0] : undefined} />
+              <Textarea label='Message' required rows={5} value={form.body} maxLength={MAX_CHARACTERS} onChange={(b) => set({ body: b })} helperText='Do not include medicines, conditions or test results.' error={shown ? templateProblems(body, { purpose, segmentType: segment.type })[0] : undefined} />
               <div role='group' aria-label='Insert a field' style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '8px 0 14px' }}>
                 {placeholdersFor(segment.type).map((k) => <GhostBtn key={k} onClick={() => insert(k)}>Add {PLACEHOLDERS[k].label.toLowerCase()}</GhostBtn>)}
               </div>
@@ -127,7 +127,7 @@ function Composer({ options, reloadOptions, businessId, repo, caps, initial, tz,
         <h3 style={{ fontSize: 13, margin: '0 0 6px' }}>Preview{sample?.full_name ? ` for ${sample.full_name}` : ''}</h3>
         <MessageText>{preview.full || 'Your message appears here.'}</MessageText>
         <p role='status' style={{ fontSize: 12.5, lineHeight: 1.6 }}>
-          {preview.characters} characters, {preview.segments} SMS part{preview.segments === 1 ? '' : 's'} for this person.
+          {preview.characters} characters, {preview.segments} SMS part{preview.segments === 1 ? '' : 's'} for this person.{isTooLong(preview) ? ` That is too long to send. The most is ${MAX_SEGMENTS} parts or ${MAX_CHARACTERS.toLocaleString()} characters.` : ''}
           {preview.encoding === 'ucs2' && ` ${preview.unicodeCharacters.slice(0, 5).join(' ')} make${preview.unicodeCharacters.length === 1 ? 's' : ''} this a Unicode message, so each part holds fewer characters.`}
           {price && eligible > 0 && preview.segments > 0 ? ` About ${formatKobo(price * eligible * preview.segments)} for ${eligible.toLocaleString()} people. Names change the length, so the exact cost is worked out when you review.` : ''}
           {!price && ' SMS prices have not been set yet.'}
