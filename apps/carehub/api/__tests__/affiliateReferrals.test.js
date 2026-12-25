@@ -177,8 +177,8 @@ describe('POST /api/affiliate-signup', () => {
   beforeEach(async () => {
     vi.stubEnv('AUTH_EMAIL_MIN_RESPONSE_MS', '0')
     s.createUser.mockReset().mockResolvedValue({ data: { user: { id: 'u1' } }, error: null })
-    h.sendAuthEmail.mockReset().mockResolvedValue({ ok: true, sent: true })
-    vi.doMock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: { admin: { createUser: (...a) => s.createUser(...a) } } }) }))
+    h.sendAuthEmail.mockReset().mockResolvedValue({ ok: true, sent: true, status: 'sent' })
+    vi.doMock('@supabase/supabase-js', () => ({ createClient: () => ({ rpc: (...a) => h.rpc(...a), auth: { admin: { createUser: (...a) => s.createUser(...a) } } }) }))
     vi.resetModules()
     signup = (await import('../_handlers/affiliate-signup.js')).default
   })
@@ -191,7 +191,7 @@ describe('POST /api/affiliate-signup', () => {
   it('creates an unconfirmed account with no password and sends the affiliate_setup link', async () => {
     const res = await post({ email: ' Promoter@Example.com ', password: 'hunter2', full_name: '<b>x</b>' })
     expect(res.statusCode).toBe(200)
-    expect(res.body).toEqual({ ok: true })
+    expect(res.body).toEqual({ ok: true, status: 'sent' })
     expect(s.createUser).toHaveBeenCalledWith({ email: 'promoter@example.com', email_confirm: false, user_metadata: { signup_source: 'affiliate' } })
     expect(JSON.stringify(s.createUser.mock.calls)).not.toContain('hunter2')
     const sent = h.sendAuthEmail.mock.calls[0][0]
@@ -200,11 +200,34 @@ describe('POST /api/affiliate-signup', () => {
     expect(sent).not.toHaveProperty('fullName')
   })
 
-  it('answers the same for an existing account and for a failure (no enumeration)', async () => {
+  it('answers the same for a new and an existing account (no enumeration)', async () => {
     s.createUser.mockResolvedValueOnce({ data: null, error: { message: 'A user with this email address has already been registered' } })
-    expect((await post({ email: 'owner@shop.test' })).body).toEqual({ ok: true })
+    const existing = await post({ email: 'owner@shop.test' })
+    expect(existing.body).toEqual((await post({ email: 'new@shop.test' })).body)
+  })
+
+  it('never says "sent" when nothing was sent', async () => {
+    const said = async (result) => { h.sendAuthEmail.mockResolvedValueOnce(result); return (await post({ email: 'x@shop.test' })).body }
+    expect(await said({ ok: true, sent: true, status: 'failed' })).toEqual({ ok: true, status: 'failed' })
+    expect(await said({ ok: true, sent: false, limited: true, status: 'limited' })).toEqual({ ok: true, status: 'limited' })
+    expect(await said({ ok: true, sent: false, status: 'cooldown', retryAfter: 36 })).toEqual({ ok: true, status: 'cooldown', retryAfter: 36 })
+    expect(await said({ ok: true, sent: true, status: 'queued' })).toEqual({ ok: true, status: 'queued' })
     h.sendAuthEmail.mockRejectedValueOnce(new Error('outbox down'))
-    expect((await post({ email: 'x@shop.test' })).body).toEqual({ ok: true })
+    expect((await post({ email: 'x@shop.test' })).body).toEqual({ ok: true, status: 'failed' })
+  })
+
+  it('resends from an old link to its own address, creating no account and never echoing the address', async () => {
+    h.rpc.mockResolvedValueOnce({ data: 'Promoter@x.test', error: null })
+    const token = 'b'.repeat(56)
+    const res = await post({ token_hash: token })
+    expect(h.rpc).toHaveBeenCalledWith('auth_link_recipient', { p_token_hash: token })
+    expect(h.sendAuthEmail.mock.calls[0][0]).toMatchObject({ action: 'affiliate_setup', email: 'promoter@x.test' })
+    expect(s.createUser).not.toHaveBeenCalled()
+    expect(res.body).toEqual({ ok: true, status: 'sent' })
+    h.rpc.mockResolvedValueOnce({ data: null, error: null })
+    expect((await post({ token_hash: 'c'.repeat(56) })).body).toEqual({ ok: true, status: 'unknown_link' })
+    expect(h.sendAuthEmail).toHaveBeenCalledTimes(1)
+    expect((await post({ token_hash: '<x>' })).statusCode).toBe(400)
   })
 
   it('validates the address and rate limits one visitor', async () => {

@@ -142,14 +142,14 @@ export function ownerSetup({ fullName, businessName, setupLink } = {}) {
 }
 
 // Sent from a public endpoint, so it contains no text the requester typed (not even a name).
-export function affiliateSetup({ setupLink } = {}) {
+export function affiliateSetup({ setupLink, requestedAt } = {}) {
   return email({
     title: 'Verify your email to join the CareHub affiliate programme',
     preheader: 'Confirm your email and choose a password.',
     body: [
       paragraph('Someone, hopefully you, asked to join the CareHub affiliate programme with this email address.'),
       paragraph('Confirm the address and choose a password. You can then complete your application; an administrator reviews every application before a referral link is issued.'),
-      smallPrint(IGNORE),
+      smallPrint(`${requestedAt ? `You asked for this link at ${requestedAt} (Nigerian time). ` : ''}It works once and for 60 minutes. If you asked more than once, only the link in the newest email works. ${IGNORE}`),
     ],
     cta: { href: setupLink || siteLink(APP, '/affiliate'), label: 'Verify email and choose a password' },
     showLink: Boolean(setupLink),
@@ -211,7 +211,7 @@ export function passwordReset({ fullName, resetLink } = {}) {
     preheader: 'Use this link to choose a new CareHub password.',
     body: [
       paragraph(html`${hi(fullName)} we received a request to reset the password for your CareHub account. Use the button below to choose a new one.`),
-      smallPrint(`For your security this link can be used once and expires soon. ${IGNORE} Your password will not change.`),
+      smallPrint(`For your security this link can be used once and works for 60 minutes. If you asked more than once, only the newest email works. ${IGNORE} Your password will not change.`),
     ],
     cta: { href: resetLink, label: 'Reset password' },
     showLink: true,

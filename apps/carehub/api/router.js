@@ -13,6 +13,7 @@
 // "Cannot find module '/var/task/apps/carehub/api/_handlers/<x>.js'".
 // Keep these as top-level named imports so nft includes them in the bundle.
 import authEmailHandler from './_handlers/auth-email.js'
+import authLinkHandler from './_handlers/auth-link.js'
 import banksHandler from './_handlers/banks.js'
 import cronHandler from './_handlers/cron-handler.js'
 import ecommerceReviewHandler from './_handlers/ecommerce-review.js'
@@ -106,6 +107,7 @@ const HANDLERS = {
   'initiate-appointment-payment': initiateAppointmentPaymentHandler,
   'ecommerce-review':             ecommerceReviewHandler,
   'auth-email':                   authEmailHandler,
+  'auth-link':                    authLinkHandler,
   'banks':                        banksHandler,
   'email':                        emailHandler,
   'cron':                         cronHandler,

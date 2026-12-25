@@ -11,13 +11,15 @@
 // This is NOT the territory referral-agent programme (/agent), which has its own sign-in and ledger.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Copy, Share2, LogOut, Link2, Users, MousePointerClick, Wallet, LifeBuoy } from 'lucide-react'
 import { authClient } from '../../lib/authClient'
 import { Card, TealBtn, GhostBtn, Logo, Loading, ErrorState, Empty, StatCard, Pill, DataTable, Input, Select, Textarea, Toast, useToast } from '../../components/ui/index'
 import { theme } from '../../styles/theme'
 import { affiliateRepository } from './repositories'
 import Banner from './Banner'
+import { sendOutcome } from '../../lib/emailedLink'
+import { useCountdown } from '../../lib/useCountdown'
 import { AgreementNotice, AgreementOnboarding, AgreementPreview, AgreementSection, RateCard, TermsReader } from './Agreement'
 import {
   AFFILIATE_STATUS, COMMISSION_STATUS, PAYOUT_STATUS, ATTRIBUTION_STATUS, REASON_LABELS, CHANNELS,
@@ -48,14 +50,46 @@ function Shell({ children, onSignOut, email }) {
   )
 }
 
+// After asking for a verification link: what happened to the e-mail, what to do next, and a resend that waits.
+function VerificationSent({ outcome, email, resend, onChangeEmail }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [wait, setWait] = useCountdown()
+  useEffect(() => { setWait(outcome.wait) }, [outcome, setWait])
+  const again = async () => {
+    setBusy(true); setError('')
+    try { await resend(email) } catch (err) {
+      setError(err.status === 429 ? err.message : 'Could not reach CareHub. Check your connection and try again.')
+    }
+    setBusy(false)
+  }
+  return (
+    <>
+      {error ? <Banner tone='danger'>{error}</Banner> : <Banner tone={outcome.tone}>{outcome.text}</Banner>}
+      <p style={{ fontSize: 13, color: gray600, lineHeight: 1.6, margin: '0 0 14px', overflowWrap: 'anywhere' }}>
+        Address: <strong>{email}</strong>. The link verifies your email and lets you choose a password. Then sign in here to apply.
+      </p>
+      <TealBtn onClick={again} disabled={busy || wait > 0} style={{ width: '100%' }}>
+        {busy ? 'Sending…' : wait > 0 ? `Resend in ${wait}s` : 'Resend verification link'}
+      </TealBtn>
+      <GhostBtn onClick={onChangeEmail} style={{ width: '100%', marginTop: 8 }}>Use a different email address</GhostBtn>
+    </>
+  )
+}
+
 // ── Signed out ──────────────────────────────────────────────────────────────────────────────────────────────────────
 function SignedOut() {
-  const [mode, setMode] = useState('join')
+  // ?mode=signin&verified=1: arriving from the emailed link, with a password just chosen (pages/auth/ResetPassword).
+  const [params] = useSearchParams()
+  const verified = params.get('verified') === '1'
+  const [mode, setMode] = useState(verified || params.get('mode') === 'signin' ? 'signin' : 'join')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [sent, setSent] = useState(false)
+  const [outcome, setOutcome] = useState(null) // what happened to the last verification e-mail
+
+  const sendLink = async (address) => setOutcome(sendOutcome(await affiliateRepository.signup(address)))
 
   const submit = async (e) => {
     e.preventDefault()
@@ -65,12 +99,12 @@ function SignedOut() {
     setBusy(true)
     try {
       if (mode === 'join') {
-        await affiliateRepository.signup(address)
-        setSent(true)
+        await sendLink(address)
       } else {
         if (!password) { setError('Enter your password.'); setBusy(false); return }
         const { data, error: signInError } = await authClient.auth.signInWithPassword({ email: address, password })
-        if (signInError || !data?.session) setError('Incorrect email or password, or your email is not verified yet.')
+        if (signInError?.code === 'email_not_confirmed') setError('Your email is not verified yet. Choose Join and we will send you a verification link.')
+        else if (signInError || !data?.session) setError('Incorrect email or password. If you have not chosen a password yet, open the link in your verification email first.')
       }
     } catch (err) {
       setError(err.status === 429 ? err.message : 'Could not reach CareHub. Check your connection and try again.')
@@ -94,18 +128,17 @@ function SignedOut() {
       <Card style={{ padding: 28 }}>
         <div role='tablist' aria-label='Join or sign in' style={{ display: 'flex', gap: 6, marginBottom: 18 }}>
           {[['join', 'Join'], ['signin', 'Sign in']].map(([key, label]) => (
-            <button key={key} role='tab' aria-selected={mode === key} onClick={() => { setMode(key); setError(''); setSent(false) }}
+            <button key={key} role='tab' aria-selected={mode === key} onClick={() => { setMode(key); setError(''); setOutcome(null) }}
               style={{ flex: 1, padding: '10px 12px', borderRadius: 999, border: `1px solid ${mode === key ? tealDeep : theme.gray200}`, background: mode === key ? theme.tealMist : 'white', color: mode === key ? tealDeep : gray600, fontWeight: 700, cursor: 'pointer' }}>
               {label}
             </button>
           ))}
         </div>
-        {sent ? (
-          <Banner tone='success'>
-            If this address can join, we have sent it a link. Open it to verify your email and choose a password, then come back here to sign in and apply. The link can be used once.
-          </Banner>
+        {outcome ? (
+          <VerificationSent outcome={outcome} email={email.trim().toLowerCase()} resend={sendLink} onChangeEmail={() => setOutcome(null)} />
         ) : (
           <form onSubmit={submit} noValidate>
+            {verified && mode === 'signin' && !error && <Banner tone='success'>Your email is verified and your password is saved. Sign in to continue your application.</Banner>}
             {error && <Banner tone='danger'>{error}</Banner>}
             <Input label='Email address' id='aff-email' type='email' value={email} onChange={setEmail} required autoComplete='email' />
             {mode === 'signin' && (
@@ -120,6 +153,12 @@ function SignedOut() {
       </Card>
     </div>
   )
+}
+
+// Signed in, but the address is not verified: the application needs that first.
+function VerifyFirst({ email }) {
+  const [outcome, setOutcome] = useState({ tone: 'warn', text: 'Verify your email address before you apply. Open the newest link we sent you, or ask for a new one.', wait: 0 })
+  return <VerificationSent outcome={outcome} email={email} resend={async (a) => setOutcome(sendOutcome(await affiliateRepository.signup(a)))} onChangeEmail={() => authClient.auth.signOut({ scope: 'local' })} />
 }
 
 // ── Application ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -402,7 +441,7 @@ export default function AffiliatePortal() {
   else if (!state.data) {
     body = confirmed
       ? <ApplicationForm onDone={() => load()} />
-      : <Banner tone='warn'>Verify your email address first: open the link we sent to {email}.</Banner>
+      : <Card style={{ padding: 28, maxWidth: 480 }}><VerifyFirst email={email} /></Card>
   } else {
     const a = state.data.affiliate
     const status = meta(AFFILIATE_STATUS, a.status)

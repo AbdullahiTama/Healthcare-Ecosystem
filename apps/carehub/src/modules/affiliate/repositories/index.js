@@ -23,6 +23,7 @@ async function postJson(fetchImpl, url, body) {
 export function createAffiliateRepository({ request = sbFetch, publicFetch = (...a) => fetch(...a), sessionFetch = fetchWithSession } = {}) {
   return {
     // ── public / applicant ──
+    // resolves to { status, retryAfter? }: see api/_handlers/affiliate-signup.js
     signup: (email) => postJson(publicFetch, '/api/affiliate-signup', { email }),
     trackReferral: (code, path, referrer) => postJson(publicFetch, '/api/affiliate-referrals', { code, path, referrer }),
     myDashboard: () => rpc(request, 'affiliate_my_dashboard'),

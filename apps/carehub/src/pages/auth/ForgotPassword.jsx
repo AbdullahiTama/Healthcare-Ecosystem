@@ -56,7 +56,7 @@ export default function ForgotPassword() {
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}><CheckCircle size={48} color={theme.success} /></div>
             <div style={{ fontFamily: fontDisplay, fontSize: 22, fontWeight: 700, color: navy, marginBottom: 8 }}>Check your email</div>
             <div style={{ fontSize: 13, color: gray600, lineHeight: 1.7, marginBottom: 20 }}>
-              If an account exists for <strong>{email.trim().toLowerCase()}</strong>, a password reset link has been sent. Please check your inbox and spam folder.
+              If an account exists for <strong>{email.trim().toLowerCase()}</strong>, we have sent a password reset link. It works for 60 minutes. Check your inbox and spam folder, and open the newest email: earlier links stop working. If you asked for a link in the last minute, use that one.
             </div>
             <Link to={signInPath} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', padding: 15, borderRadius: theme.radius.full, background: tealDeep, color: 'white', fontWeight: 800, fontSize: 14, textDecoration: 'none', boxSizing: 'border-box' }}>Back to sign in</Link>
             <div style={{ marginTop: 16 }}>
