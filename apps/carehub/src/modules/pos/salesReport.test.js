@@ -239,7 +239,7 @@ describe('toReportRows', () => {
   })
   it('names the methods of a split', () => {
     const [row] = toReportRows([sale({ id: 'r', total: 2, amount_paid: 2, payment_method: 'Split', payment_split: '{"Cash":"1","Transfer":"1","POS":""}' })])
-    expect(row.method).toBe('Split (Cash, Transfer)')
+    expect(row.method).toBe('Split Payment (Cash, Bank Transfer)')
   })
 })
 

@@ -83,7 +83,7 @@ describe('SaleEditForm', () => {
     h.correct.mockResolvedValueOnce(result)
     await mount()
     await type($('#sale-edit-pay-0'), 'Transfer')
-    expect(text()).toContain('Will be corrected: Cash → Transfer')
+    expect(text()).toContain('Will be corrected: Cash → Bank Transfer')
     await type($('#sale-edit-reason-input'), '  paid by transfer  ')
     await save()
     expect(h.correct).toHaveBeenCalledTimes(1)

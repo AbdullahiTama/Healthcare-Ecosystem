@@ -6,7 +6,7 @@ import { Download, CheckCircle, AlertTriangle, Search, X, ChevronRight } from 'l
 // own; it composes theirs. Adding a `reportRepository` here would be an
 // abstraction over nothing, and it would put a fourth copy of these queries in
 // the codebase.
-import { saleRepository } from '../pos/repositories'
+import { saleRepository, paymentRepository } from '../pos/repositories'
 import { expenseRepository } from '../expenses/repositories'
 import { expenseDate, sumByCategory, expensePaid, expenseBalance, expensePaymentStatus } from '../expenses/expenseRules'
 // Paid / still-to-pay totals: the same function the Expenses page uses, so the two pages always agree.
@@ -23,7 +23,9 @@ import { profitRepository } from './repositories'
 import { businessDate, businessDateOf } from '../../lib/businessDay'
 import { addDays, datesBetween } from '../../lib/datePeriods'
 import { createSearchIndex } from '../pos/transactionSearch'
-import { isCompletedSale, saleNet, saleRefunded, paymentStatus } from '../pos/salesReport'
+import { isCompletedSale, saleNet, saleRefunded, saleReceived, paymentStatus, methodLabel } from '../pos/salesReport'
+import { linesBySale, salesMissingLines, saleTenders, tenderBreakdown, TENDERS, CREDIT_LABEL } from './tenderBreakdown'
+import { methodName } from '../../lib/paymentLedger'
 import SaleDetailModal from '../pos/SaleDetailModal'
 import { useAddCustomer } from '../pos/useAddCustomer'
 import { useInvalidateSalesReport } from '../pos/useSalesReportData'
@@ -131,6 +133,25 @@ export default function Reports({ brand, role, perms, embedded = false }) {
       return { recorded: recorded.bySale, recordedAvailable: recorded.available, currentCost, returns: returnsBySale(returned.rows), returnsAvailable: returned.available }
     },
   })
+  // How the period's sales were paid, from the payment ledger: the payments received in the period, and those of sales
+  // paid off after it ended. Without a ledger (or if it cannot be read) each sale's own method and split are used.
+  const tendersQuery = useQuery({
+    queryKey: ['reports-tenders', brand?.id, selectionKey, reportQuery.dataUpdatedAt],
+    enabled: !!brand?.id && !periodError && !!reportQuery.data,
+    staleTime: 60_000,
+    queryFn: async () => {
+      try {
+        const { from, to } = periodRange(selection)
+        const { rows } = await paymentRepository.getRange(brand.id, from || '1970-01-01T00:00:00.000Z', to || '9999-12-31T00:00:00.000Z')
+        const bySale = linesBySale(rows)
+        const missing = salesMissingLines((reportQuery.data?.sales || []).filter(isCompletedSale), bySale)
+        const later = missing.length ? await paymentRepository.getForSales(brand.id, missing) : []
+        for (const id of missing) delete bySale[id]
+        // Grouped payments back to one line per method.
+        return { ...bySale, ...linesBySale(later.flatMap((p) => p.allocations.map((a) => ({ ...p, method: a.method, amount: a.amount })))) }
+      } catch (e) { console.error('[Reports] payment lines failed:', e?.message); throw e }
+    },
+  })
   // Salaries, allowances and bonuses paid in the period (by payment date), from Payroll. The database decides who gets a
   // number; everyone else is told it is left out (personnelCosts.js). Same [from, to) window as the expenses.
   const personnelQuery = useQuery({
@@ -195,8 +216,9 @@ export default function Reports({ brand, role, perms, embedded = false }) {
   const netBasis = expenseView.included ? 'Total profit − expenses (operating and personnel)' : expenseView.excluded ? 'Total profit − operating expenses' : 'Total profit − expenses'
   const creditBalance = openSales.filter(s => s.is_credit && (s.balance || 0) > 0).reduce((s, x) => s + (x.balance || 0), 0)
 
-  const byMethod = {}
-  fSales.forEach(s => { byMethod[s.payment_method] = (byMethod[s.payment_method] || 0) + saleNet(s) })
+  // Revenue by the money that paid for it; what is still owed is its own line (tenderBreakdown.js).
+  const saleLines = tendersQuery.data || {}
+  const byTender = useMemo(() => tenderBreakdown(fSales, tendersQuery.data || {}), [fSales, tendersQuery.data])
 
   const byExpCat = sumByCategory(fExpenses)
 
@@ -252,9 +274,14 @@ export default function Reports({ brand, role, perms, embedded = false }) {
       ['Credit Outstanding', creditBalance],
       ['Unpaid Expenses (any date)', unpaidExpenses.outstanding],
       [],
+      ['REVENUE BY PAYMENT METHOD'],
+      ...byTender.lines.map(l => [l.label, l.value]),
+      ['Total', byTender.total],
+      [],
       ['SALES DETAIL'],
-      ['Date', 'Transaction No', 'Client', 'Total', 'Refunded', 'Net', 'Payment Method', 'Credit?'],
-      ...searched.map(s => [businessDateOf(s.created_at), s.txn_no || '', s.client_name || 'Walk-in', s.total || 0, saleRefunded(s), saleNet(s), s.payment_method || '', s.is_credit ? 'Yes' : 'No']),
+      ['Date', 'Transaction No', 'Client', 'Total', 'Refunded', 'Net', 'Payment Method', 'Credit?', 'Paid', ...TENDERS.map(m => (m === 'Unspecified' ? 'Method Not Recorded' : `Kept: ${methodName(m)}`)), CREDIT_LABEL],
+      ...searched.map(s => [businessDateOf(s.created_at), s.txn_no || '', s.client_name || 'Walk-in', s.total || 0, saleRefunded(s), saleNet(s), methodLabel(s), s.is_credit ? 'Yes' : 'No', saleReceived(s),
+        ...((t) => [...TENDERS.map(m => t[m]), t.credit])(saleTenders(s, saleLines[s.id]))]),
       [],
       ['EXPENSES DETAIL'],
       ['Date', 'Category', 'Description', 'Amount', 'Paid', 'Still To Pay', 'Status', 'Staff'],
@@ -415,13 +442,22 @@ export default function Reports({ brand, role, perms, embedded = false }) {
           )}
 
           {/* Revenue by method */}
-          {Object.keys(byMethod).length > 0 && (
+          {fSales.length > 0 && (
             <SectionCard title='Revenue by payment method' sub={`${fmt(totalRevenue)} after refunds · ${shownPeriod}`} headingLevel={3} style={{ marginBottom: '20px' }}>
-              <BarList label='Revenue by payment method' format={fmt} max={totalRevenue}
-                items={Object.entries(byMethod).sort((a, b) => b[1] - a[1]).map(([method, amt]) => ({
-                  id: method, label: method || 'Not recorded', value: amt,
-                  hint: totalRevenue > 0 ? `${Math.round((amt / totalRevenue) * 100)}% of revenue` : undefined,
-                }))} />
+              {tendersQuery.isLoading ? <Loading text='Adding up the payments…' /> : (
+                <>
+                  <BarList label='Revenue by payment method' format={fmt} max={totalRevenue}
+                    items={byTender.lines.map((l) => ({ ...l, hint: totalRevenue > 0 ? `${Math.round((l.value / totalRevenue) * 100)}% of revenue` : undefined }))} />
+                  <div style={{ fontSize: '12px', color: gray500, marginTop: '10px', lineHeight: 1.5 }}>
+                    Money received, by the method it came in. A split sale counts under each of its methods. {CREDIT_LABEL} is what customers still owe on this period&apos;s sales, not a payment.
+                  </div>
+                  {tendersQuery.isError && (
+                    <div role='alert' style={{ fontSize: '12px', color: warning, marginTop: '6px' }}>
+                      The payment records could not be read, so this uses the method saved on each sale and later repayments may sit under the wrong method. <button type='button' onClick={() => tendersQuery.refetch()} style={{ background: 'none', border: 'none', padding: 0, color: tealDeep, fontWeight: '700', fontSize: '12px', cursor: 'pointer', textDecoration: 'underline' }}>Try again</button>
+                    </div>
+                  )}
+                </>
+              )}
             </SectionCard>
           )}
 
@@ -473,7 +509,7 @@ export default function Reports({ brand, role, perms, embedded = false }) {
                   style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 20px', border: 'none', borderBottom: `1px solid ${gray100}`, background: 'white', cursor: 'pointer', textAlign: 'left' }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: '13px', fontWeight: '700', color: navy }}>{s.client_name || 'Walk-in'}</div>
-                    <div style={{ fontSize: '11px', color: gray400 }}>{s.txn_no} · {businessDateOf(s.created_at)} · {s.payment_method}</div>
+                    <div style={{ fontSize: '11px', color: gray400 }}>{s.txn_no} · {businessDateOf(s.created_at)} · {methodLabel(s)}</div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                     <div style={{ textAlign: 'right' }}>

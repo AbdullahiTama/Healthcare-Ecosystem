@@ -6,7 +6,7 @@
 // A correction says how that amount was paid: one of Cash / Transfer / POS, or a split of the amount across them.
 // Credit is not a payment method (it is money NOT received) and "not recorded" can be corrected but never chosen.
 // Each payment of the sale (paid at the till, a repayment, a refund) is corrected on its own.
-import { PAYMENT_METHODS } from '../../lib/paymentLedger'
+import { PAYMENT_METHODS, methodName } from '../../lib/paymentLedger'
 
 export const CORRECTION_CHOICES = Object.freeze([...PAYMENT_METHODS, 'Split'])
 
@@ -122,11 +122,10 @@ export function paymentMethodsPayload(drafts = []) {
   })
 }
 
-// "Cash", "Cash ₦900 + Transfer ₦600", "Not recorded".
+// "Cash", "Cash ₦900 + Bank Transfer ₦600", "Not recorded".
 export function allocationText(allocations = []) {
-  const name = (m) => (m === 'Unspecified' ? 'Not recorded' : m)
-  if (allocations.length === 1) return name(allocations[0].method)
-  return allocations.map((a) => `${name(a.method)} ${nairaText(a.amount)}`).join(' + ')
+  if (allocations.length === 1) return methodName(allocations[0].method)
+  return allocations.map((a) => `${methodName(a.method)} ${nairaText(a.amount)}`).join(' + ')
 }
 
 // "Cash → Transfer" for a draft that changes, else ''.

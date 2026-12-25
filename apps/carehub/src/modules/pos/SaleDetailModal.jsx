@@ -1,12 +1,14 @@
 import { BUSINESS_TZ } from '../../lib/businessDay'
 import { useEffect, useState } from 'react'
-import { Pencil, Printer, RotateCcw, Trash2, Wallet, Plus, Minus, History } from 'lucide-react'
+import { CreditCard, Pencil, Printer, RotateCcw, Trash2, Wallet, Plus, Minus, History } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Modal, GhostBtn, TealBtn, Inp, Pill, Loading } from '../../components/ui'
 import { fmt } from '../../lib/utils'
 import { paymentRepository, saleRepository } from './repositories'
 import { describeCorrection, editResultMessage } from './saleEdit'
 import SaleEditForm from './SaleEditForm'
+import SalePaymentForm from './SalePaymentForm'
+import { paymentEditMessage } from './paymentEdit'
 import { paymentMethodText, correctionNote } from '../../lib/paymentLedger'
 import { parseItems, parseDbTime, saleReceived, saleOutstanding, saleRefunded, paymentStatus, methodLabel, shiftLabel, METHODS } from './salesReport'
 import { saleToReceipt } from './receiptPrint'
@@ -41,13 +43,14 @@ const KIND_LABEL = { sale: 'Paid at the till', collection: 'Repayment', refund: 
 // Edit/Refund/Delete each need a reason and leave an audit entry; money moves
 // only through database functions that stamp who did it, and the corrections
 // are offered once the payments ledger exists.
+// Edit Payment Method (SalePaymentForm) needs the same "Edit sales" as Edit: seeing the reports is not enough.
 // `onChanged`: after any change. `onStockChanged`: after a change that moved stock in the database (an edit, a delete,
 // or a refund that returned items; repayments and money-only refunds do not), so the caller can refresh the product
 // catalog the Inventory figures use.
 export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, brand, settings, readOnly = false, canCorrect = false, corrections, ledgerAvailable, products = [], clients = [], clientsLoading = false, clientsError = false, onRetryClients, onCreateClient, canEditPrice = false, showToast, onChanged, onStockChanged, receiptActions }) {
   const [payments, setPayments] = useState(null)
   const [history, setHistory] = useState(null)
-  const [action, setAction] = useState(null) // null | 'collect' | 'refund' | 'edit' | 'delete'
+  const [action, setAction] = useState(null) // null | 'collect' | 'refund' | 'edit' | 'payment' | 'delete'
   const [receiptOpen, setReceiptOpen] = useState(null) // the receipt in the preview
   const clientRecord = sale?.client_id ? clients.find((c) => String(c.id) === String(sale.client_id)) : null
   // The customer's current name when the sale is linked to a client (Edit Client), and what the sale was saved as when
@@ -74,6 +77,9 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
   // Bumped after a saved edit: the payments (a corrected method keeps the sale's id) and the audit trail are re-read at
   // once, before the report's refreshed copy of the sale arrives.
   const [savedVersion, setSavedVersion] = useState(0)
+  // Edit Payment Method: which step it is on, and whether there is a form to submit yet.
+  const [paymentStep, setPaymentStep] = useState('form')
+  const [paymentReady, setPaymentReady] = useState(false)
 
   useEffect(() => {
     if (!show || !sale || !ledgerAvailable) { setPayments(null); return }
@@ -156,6 +162,15 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
     if (linesChanged || (result?.line_changes || []).length) onStockChanged?.()
   }
 
+  const startPayment = () => { setPaymentStep('form'); setPaymentReady(false); setAction('payment') }
+  function paymentSaved(result) {
+    showToast(paymentEditMessage(result), { type: result?.unchanged ? 'info' : 'success' })
+    setAction(null)
+    if (result?.unchanged) return
+    setSavedVersion((v) => v + 1)
+    onChanged?.()
+  }
+
   function startRefund() {
     setPicks({}); setConditions({}); setAmount(''); setAmountTouched(false); setReason(''); setMethod('Cash')
     setRequestKey(intentKey('refund')) // one per refund attempt; kept across retries of it
@@ -234,11 +249,13 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
     </div>
   )
 
-  const confirmLabel = { collect: 'Record repayment', refund: 'Record refund', edit: 'Save changes', delete: 'Delete sale' }[action]
+  const confirmLabel = { collect: 'Record repayment', refund: 'Record refund', edit: 'Save changes', payment: paymentStep === 'confirm' ? 'Confirm change' : 'Review change', delete: 'Delete sale' }[action]
   const footer = action ? (
     <>
-      <GhostBtn onClick={() => setAction(null)} disabled={busy} style={{ flex: 1, padding: 12 }}>Back</GhostBtn>
-      {action === 'edit'
+      <GhostBtn onClick={() => (action === 'payment' && paymentStep === 'confirm' ? setPaymentStep('form') : setAction(null))} disabled={busy} style={{ flex: 1, padding: 12 }}>Back</GhostBtn>
+      {action === 'payment'
+        ? (paymentReady && <TealBtn type='submit' form='sale-payment-form' disabled={busy} aria-disabled={busy} style={{ flex: 1, padding: 12 }}>{busy ? 'Saving…' : confirmLabel}</TealBtn>)
+        : action === 'edit'
         ? <TealBtn type='submit' form='sale-edit-form' disabled={busy} aria-disabled={busy} style={{ flex: 1, padding: 12 }}>{busy ? 'Saving…' : confirmLabel}</TealBtn>
         : <TealBtn onClick={submit} disabled={busy} style={{ flex: 1, padding: 12, ...(action === 'delete' ? { background: danger } : {}) }}>{busy ? 'Saving…' : confirmLabel}</TealBtn>}
     </>
@@ -250,6 +267,7 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
       )}
       {anyCorrection && ledgerAvailable && (
         <>
+          {allowed.edit && Number(sale.total) > 0 && <GhostBtn onClick={startPayment} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 12 }}><CreditCard size={14} /> Edit Payment Method</GhostBtn>}
           {allowed.edit && <GhostBtn onClick={startEdit} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 12 }}><Pencil size={14} /> Edit</GhostBtn>}
           {allowed.refund && refundable > 0 && <GhostBtn onClick={startRefund} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 12, color: danger }}><RotateCcw size={14} /> Refund</GhostBtn>}
           {allowed.delete && <GhostBtn onClick={() => { setAction('delete'); setReason('') }} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 12, color: danger }}><Trash2 size={14} /> Delete</GhostBtn>}
@@ -264,6 +282,9 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
         <SaleEditForm sale={sale} payments={ledgerAvailable ? payments : 'unavailable'} products={products} clients={clients} canEditPrice={canEditPrice}
           clientsLoading={clientsLoading} clientsError={clientsError} onRetryClients={onRetryClients} onCreateClient={onCreateClient}
           shiftsById={shiftsById} busy={busy} setBusy={setBusy} onSaved={editSaved} />
+      ) : action === 'payment' ? (
+        <SalePaymentForm sale={sale} payments={payments} businessId={brand.id} customerName={shownName} onReloadPayments={() => setSavedVersion((v) => v + 1)}
+          step={paymentStep} setStep={setPaymentStep} busy={busy} setBusy={setBusy} onReady={setPaymentReady} onSaved={paymentSaved} />
       ) : action === 'delete' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div role='alert' style={{ padding: 12, borderRadius: theme.radius.md, background: theme.dangerBg, fontSize: 13, color: danger, lineHeight: 1.6 }}>

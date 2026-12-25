@@ -40,7 +40,7 @@ describe('payment method corrections: the draft', () => {
     const d = chooseMethod(draftPaymentMethods([cash])[0], 'Transfer')
     expect(draftAllocations(d)).toEqual([{ method: 'Transfer', amount: 1500 }])
     expect(draftChanged(d)).toBe(true)
-    expect(describeMethodChange(d)).toBe('Cash → Transfer')
+    expect(describeMethodChange(d)).toBe('Cash → Bank Transfer')
     expect(paymentMethodsPayload([d])).toEqual([{ payment_id: 'pay1', method: 'Transfer', expected: 'Cash' }])
   })
 
@@ -52,7 +52,7 @@ describe('payment method corrections: the draft', () => {
     expect(splitRemaining(d)).toBe(0)
     expect(draftError(d)).toBeNull()
     expect(paymentMethodsPayload([d])).toEqual([{ payment_id: 'pay1', allocations: [{ method: 'Cash', amount: 1000 }, { method: 'POS', amount: 500 }], expected: 'Cash' }])
-    expect(describeMethodChange(d)).toBe('Cash → Cash ₦1,000 + POS ₦500')
+    expect(describeMethodChange(d)).toBe('Cash → Cash ₦1,000 + POS (Card) ₦500')
   })
 
   it('choosing Split on a payment with no recorded method starts with the whole amount on Cash', () => {

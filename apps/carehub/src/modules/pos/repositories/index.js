@@ -4,7 +4,7 @@ import { pagedQuery } from '../../../lib/pagedQuery'
 import { businessPeriod } from '../../../lib/businessDay'
 import { newUuid } from '../../../lib/uuid'
 import { withoutLineCosts } from '../saleLines'
-import { createLedgerReader, groupPaymentLines } from '../../../lib/paymentLedger'
+import { createLedgerReader, groupPaymentLines, LEDGER_VIEW } from '../../../lib/paymentLedger'
 import { isMissingRecipientColumns, withoutRecipientColumns } from '../recipientDetails'
 
 // The held sale being saved is no longer on hold: it was charged (on this or
@@ -355,6 +355,17 @@ export function createSaleRepository({
       return rpc(request, 'edit_sale', body)
     },
 
+    // How a completed sale was paid at the till, including how much was received (correct_sale_payment,
+    // carehub_20270429): the sale, its payments, the customer's credit and the audit row move in one transaction.
+    // `method`: the stored value (Cash | Transfer | POS | Split | Credit). `allocations`: [{ method, amount }] received at
+    // the till, [] for nothing. `expected`: { method, amount_paid, balance } as the person saw them; a sale changed since
+    // is refused. Returns the stored record: { payment_method, payment_split, amount_paid, balance, is_credit, ... }.
+    async correctPayment(saleId, { method, allocations, reason, expected }) {
+      return rpc(request, 'correct_sale_payment', {
+        p_sale_id: saleId, p_method: method, p_allocations: allocations, p_reason: reason, p_expected: expected || null,
+      })
+    },
+
     async remove(saleId, reason) {
       return rpc(request, 'delete_sale', { p_sale_id: saleId, p_reason: reason })
     },
@@ -483,6 +494,18 @@ export function createPaymentRepository({ request = sbFetch } = {}) {
         return { available: true, rows }
       } catch (e) {
         if (isMissingObject(e)) return { available: false, rows: [] }
+        throw e
+      }
+    },
+
+    // Whether this database can correct the amount received (carehub_20270429): only then does the ledger view name the
+    // amount first recorded. Any other failure is the caller's.
+    async canCorrectAmounts(businessId) {
+      try {
+        await request(`${LEDGER_VIEW}?business_id=eq.${businessId}&select=original_amount&limit=1`)
+        return true
+      } catch (e) {
+        if (isMissingObject(e) || /original_amount/.test(String(e?.message || ''))) return false
         throw e
       }
     },

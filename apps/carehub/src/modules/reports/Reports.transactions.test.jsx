@@ -9,7 +9,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const now = new Date()
 const iso = (d, h = 10) => new Date(now.getFullYear(), now.getMonth(), d, h).toISOString().slice(0, 19)
-const h = vi.hoisted(() => ({ sales: [], remove: vi.fn(), correct: vi.fn(), refund: vi.fn(), returned: [], conditionsSupported: false, getReturned: vi.fn(), reloadCatalog: vi.fn(), createClient: vi.fn() }))
+const h = vi.hoisted(() => ({ sales: [], remove: vi.fn(), correct: vi.fn(), refund: vi.fn(), returned: [], conditionsSupported: false, lines: [], correctPayment: vi.fn(), getReturned: vi.fn(), reloadCatalog: vi.fn(), createClient: vi.fn() }))
 
 vi.mock('../pos/repositories', () => ({
   saleRepository: {
@@ -17,9 +17,13 @@ vi.mock('../pos/repositories', () => ({
     getOpen: vi.fn(async () => []),
     history: vi.fn(async () => [{ id: 'a1', action: 'sale.edited', actor_type: 'owner', created_at: '2026-10-20T08:00:00Z', metadata: { reason: 'typo at till', before: { total: 900 }, after: { total: 800 } } }]),
     correct: h.correct,
+    correctPayment: h.correctPayment,
     remove: h.remove,
   },
   paymentRepository: {
+    getRange: vi.fn(async () => { if (h.lines === 'fail') throw new Error('offline'); return { available: true, rows: h.lines } }),
+    getForSales: vi.fn(async () => []),
+    canCorrectAmounts: vi.fn(async () => true),
     getForSale: vi.fn(async () => [{ id: 'p1', kind: 'sale', method: 'Cash', amount: 1500, received_at: '2026-10-20T08:00:00Z', staff_name: 'Bisi' }]),
     refund: h.refund,
     getReturned: h.getReturned,
@@ -81,10 +85,72 @@ beforeEach(() => {
   ]
   h.remove.mockReset().mockResolvedValue({}); h.correct.mockReset().mockResolvedValue({}); h.refund.mockReset().mockResolvedValue({}); h.reloadCatalog.mockReset()
   h.returned = []
+  h.lines = []
+  h.correctPayment.mockReset()
   h.conditionsSupported = false
   h.getReturned.mockReset().mockImplementation(async () => h.returned)
 })
 afterEach(async () => { await act(async () => root.unmount()); host.remove() })
+
+describe('Revenue by payment method', () => {
+  const bars = () => [...host.querySelectorAll('[aria-label="Revenue by payment method"]')].map((x) => x.textContent).join(' ')
+  // Two reads in a row (the sales, then their payments).
+  const added = () => vi.waitFor(async () => { await act(async () => { await new Promise((r) => setTimeout(r, 10)) }); expect(host.textContent).not.toContain('Adding up the payments') })
+  const split = () => sale({ id: 's9', txn_no: 'TXN-1009', client_name: 'Dayo', total: 35000, amount_paid: 30000, balance: 5000, is_credit: true, payment_method: 'Split', payment_split: JSON.stringify({ Cash: 10000, Transfer: 15000, POS: 5000 }), created_at: iso(2) })
+
+  it('a part-paid split counts under each tender and its balance as credit, adding up to total revenue', async () => {
+    h.sales = [split()]
+    h.lines = [['Cash', 10000], ['Transfer', 15000], ['POS', 5000]].map(([method, amount], i) => ({ id: 'l' + i, sale_id: 's9', kind: 'sale', method, amount }))
+    await mount('Owner'); await added()
+    expect(host.textContent).toContain('₦35,000 after refunds')
+    for (const t of ['Cash₦10,000', 'Bank Transfer₦15,000', 'POS (Card)₦5,000', 'Credit outstanding₦5,000']) expect(bars()).toContain(t)
+    expect(bars()).not.toContain('₦35,000')
+  })
+
+  it('says so when the payment records cannot be read, and uses what the sale recorded', async () => {
+    h.sales = [split()]; h.lines = 'fail'
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await mount('Owner'); await added()
+    expect(host.textContent).toContain('The payment records could not be read')
+    expect(bars()).toContain('Bank Transfer₦15,000')
+  })
+})
+
+describe('Edit Payment Method from Financial Reports', () => {
+  const btn = (name) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === name)
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+  const submit = async (name) => { await act(async () => { document.querySelector('#sale-payment-form').requestSubmit(btn(name)) }); await settle() }
+
+  it('changes Cash to Bank Transfer after a confirmation, then every figure is read again', async () => {
+    h.lines = [{ id: 'p1', sale_id: 's1', kind: 'sale', method: 'Cash', amount: 1500 }]
+    h.correctPayment.mockImplementation(async () => {
+      h.sales = h.sales.map((s) => (s.id === 's1' ? { ...s, payment_method: 'Transfer', edited_at: '2026-12-25T10:00:00Z' } : s))
+      h.lines = [{ id: 'p1', sale_id: 's1', kind: 'sale', method: 'Transfer', amount: 1500 }]
+      return { payment_method: 'Transfer', amount_paid: 1500, balance: 0, unchanged: false }
+    })
+    await mount('Owner')
+    await click(rowFor('TXN-1001')); await settle()
+    await click(btn('Edit Payment Method')); await settle()
+    await click(document.querySelector('input[name="sale-payment-method"][value="Transfer"]'))
+    await type(document.querySelector('#sale-payment-reason'), 'Paid by transfer')
+    await submit('Review change')
+    expect(h.correctPayment).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Change TXN-1001 from Cash to Bank Transfer?')
+    await submit('Confirm change')
+    expect(h.correctPayment).toHaveBeenCalledTimes(1)
+    expect(h.correctPayment).toHaveBeenCalledWith('s1', { method: 'Transfer', allocations: [{ method: 'Transfer', amount: 1500 }], reason: 'Paid by transfer', expected: { method: 'Cash', amount_paid: 1500, balance: 0 } })
+    expect(document.body.textContent).toContain('Payment changed to Bank Transfer: ₦1,500 paid, nothing owed')
+    expect(h.correct).not.toHaveBeenCalled()
+    expect(h.reloadCatalog).not.toHaveBeenCalled() // no stock moved
+  })
+
+  it('is not offered to someone who can only see the report', async () => {
+    await mount('Manager')
+    await click(rowFor('TXN-1001')); await settle()
+    expect(btn('Reprint')).toBeTruthy()
+    expect(btn('Edit Payment Method')).toBeFalsy()
+  })
+})
 
 describe('Financial Reports transactions', () => {
   it('lists completed sales only: held, deleted and resumed rows are not transactions', async () => {
@@ -179,7 +245,7 @@ describe('Financial Reports transactions', () => {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'Transfer')
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    expect(document.body.textContent).toContain('Will be corrected: Cash → Transfer')
+    expect(document.body.textContent).toContain('Will be corrected: Cash → Bank Transfer')
     await type(document.body.querySelector('#sale-edit-reason-input'), 'Customer paid by transfer')
     const readsBefore = paymentRepository.getForSale.mock.calls.length
     paymentRepository.getForSale.mockResolvedValueOnce([{ id: 'p1', kind: 'sale', method: 'Transfer', amount: 1500, allocations: [{ method: 'Transfer', amount: 1500 }],
@@ -192,7 +258,7 @@ describe('Financial Reports transactions', () => {
     expect(h.correct.mock.calls[0][1]).toMatchObject({ paymentMethods: [{ payment_id: 'p1', method: 'Transfer', expected: 'Cash' }], notes: undefined })
     expect(paymentRepository.getForSale.mock.calls.length).toBeGreaterThan(readsBefore)
     expect(document.body.textContent).toContain('corrected from Cash')
-    expect(document.body.textContent).toContain('payment of ₦1,500 corrected from Cash to Transfer')
+    expect(document.body.textContent).toContain('payment of ₦1,500 corrected from Cash to Bank Transfer')
     expect(h.reloadCatalog).not.toHaveBeenCalled()
   })
 

@@ -112,7 +112,7 @@ describe('the complete sale edit form (carehub_20270411)', () => {
       'Discount ₦0 → ₦100',
       'Customer Walk-in → Ada Okafor (linked to a customer record)',
       'Note added: Call before delivery',
-      'Payment of ₦1,500: Cash → Cash ₦900 + Transfer ₦600 (after its shift closed)',
+      'Payment of ₦1,500: Cash → Cash ₦900 + Bank Transfer ₦600 (after its shift closed)',
     ])
     const d = describeCorrection({ action: 'sale.edited', actor_type: 'staff', metadata: m })
     expect(d).toMatchObject({ label: 'Edited', reason: 'customer paid part by transfer', by: 'Bisi' })
@@ -129,7 +129,7 @@ describe('the complete sale edit form (carehub_20270411)', () => {
     expect(editResultMessage({
       total: 1500, balance: 0, overpaid: 0, before: { total: 1500, client_name: 'Walk-in' }, after: { client_name: 'Walk-in' },
       corrections: [{ kind: 'sale', amount: 1500, from_allocations: [{ method: 'Cash', amount: 1500 }], to_allocations: [{ method: 'Transfer', amount: 1500 }] }],
-    })).toBe('Sale updated: payment of ₦1,500 corrected from Cash to Transfer. Reports, cash and the audit trail are in step.')
+    })).toBe('Sale updated: payment of ₦1,500 corrected from Cash to Bank Transfer. Reports, cash and the audit trail are in step.')
     expect(editResultMessage({ total: 500, balance: 0, overpaid: 1000, before: { total: 1500, client_name: 'Walk-in' }, after: { client_name: 'Ada' }, corrections: [] }))
       .toBe('Sale updated: total ₦1,500 → ₦500; customer now Ada; ₦1,000 received above the new total (refund due). Reports, cash and the audit trail are in step.')
   })

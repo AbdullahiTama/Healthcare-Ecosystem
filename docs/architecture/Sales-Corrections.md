@@ -174,6 +174,11 @@ customer, debt, stock or staff activity is refreshed (`useInvalidateSalesReport`
    unchanged). Either order is safe; corrections are possible once both are live.
 3. Correct the reported sales from *Sales & Accounts* ▸ open the sale ▸ Edit ▸ Payment, with a reason.
 
+### Correcting the amount received (carehub_20270429)
+
+This section corrects the *method* only. Changing how much was received (Cash to Credit, a part-paid split, settling a
+credit sale) is **Edit Payment Method**: [FINANCIAL_PAYMENT_CORRECTIONS.md](../development/FINANCIAL_PAYMENT_CORRECTIONS.md).
+
 ### Known limits
 
 * A correction of a payment whose shift has closed does not reopen or rewrite the shift: it is shown as a post-close

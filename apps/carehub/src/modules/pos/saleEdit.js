@@ -6,6 +6,7 @@ import { parseItems, saleReceived, saleOutstanding } from './salesReport'
 import { priceFor } from '../../lib/productPricing'
 import { describeReturned } from './refundReturns'
 import { allocationText, firstDraftError } from './paymentCorrections'
+import { methodName } from '../../lib/paymentLedger'
 
 const num = (v) => {
   const n = Number(v)
@@ -97,7 +98,7 @@ export function toPayload(lines) {
 
 // Human text for one audit_log row of a sale: { label, detail, reason, changes? }. An edit recorded by edit_sale since
 // carehub_20270411 (metadata.changed) also lists each change: products, customer, note and payment methods.
-const ACTIONS = { 'sale.edited': 'Edited', 'sale.refunded': 'Refunded', 'sale.deleted': 'Deleted' }
+const ACTIONS = { 'sale.edited': 'Edited', 'sale.payment_corrected': 'Payment method edited', 'sale.refunded': 'Refunded', 'sale.deleted': 'Deleted' }
 const nairaText = (n) => '₦' + num(n).toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 const KIND_NAME = { sale: 'Payment', collection: 'Repayment', refund: 'Refund' }
 
@@ -139,6 +140,15 @@ export function describeCorrection(row) {
     ].filter(Boolean).join(' · ')
     changes = describeEditChanges(m)
   } else if (row?.action === 'sale.edited') detail = `Total ${m.before?.total ?? '?'} → ${m.after?.total ?? '?'}`
+  else if (row?.action === 'sale.payment_corrected') {
+    const [b, a] = [m.before || {}, m.after || {}]
+    detail = b.payment_method !== a.payment_method ? `${methodName(b.payment_method)} → ${methodName(a.payment_method)}` : methodName(a.payment_method)
+    const till = (x) => (x.received_at_till?.length ? allocationText(x.received_at_till) : methodName('None'))
+    changes = [`Received at the till: ${till(b)} → ${till(a)}`]
+    if (num(b.amount_paid) !== num(a.amount_paid)) changes.push(`Paid ${nairaText(b.amount_paid)} → ${nairaText(a.amount_paid)}`)
+    if (num(b.balance) !== num(a.balance)) changes.push(`Owed by the customer ${nairaText(b.balance)} → ${nairaText(a.balance)}`)
+    if ((m.payment_corrections || []).some((c) => c.after_shift_close)) changes.push('Made after the shift closed: shown beside its figures as an adjustment')
+  }
   else if (row?.action === 'sale.refunded') {
     const back = describeReturned(m.returned)
     detail = `${m.amount ?? '?'} by ${m.method || 'unspecified'}` + (back ? ` · returned to stock: ${back}` : '')

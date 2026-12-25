@@ -299,7 +299,7 @@ export default function SalesReport({ brand, role, perms, staffName, documentAct
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(180px, 1fr))', gap: 10 }}>
               <SearchSelect label='Customer' value={filters.customer} onChange={(v) => setFilter('customer', v)} options={view.options.customers} placeholder='All customers' />
               <SearchSelect label='Product' value={filters.product} onChange={(v) => setFilter('product', v)} options={view.options.products} placeholder='All products' />
-              <Sel label='Payment method' value={filters.method} onChange={(v) => setFilter('method', v)} options={SALE_METHODS} placeholder='All methods' />
+              <Sel label='Payment method' value={filters.method} onChange={(v) => setFilter('method', v)} options={SALE_METHODS.map((m) => ({ value: m, label: methodName(m) }))} placeholder='All methods' />
               <Sel label='Payment status' value={filters.status} onChange={(v) => setFilter('status', v)} options={STATUSES.map((s) => ({ value: s, label: s === 'Refund' ? 'Has a refund' : s }))} placeholder='Any status' />
               {seeAll && <SearchSelect label='Cashier' value={filters.cashier} onChange={(v) => setFilter('cashier', v)} options={[...view.options.cashiers, { value: 'none', label: 'Not recorded' }]} placeholder='All staff' />}
               {data?.shiftsAvailable && <SearchSelect label='Shift' value={filters.shift} onChange={(v) => setFilter('shift', v)} options={[...view.options.shifts, { value: 'none', label: 'No shift' }]} placeholder='All shifts' />}
@@ -345,8 +345,8 @@ export default function SalesReport({ brand, role, perms, staffName, documentAct
               <StatCard icon={<Receipt />} label='Total sales' value={fmt(view.summary.totalSales)} sub={`${view.summary.transactions} transaction${view.summary.transactions === 1 ? '' : 's'}`} />
               <StatCard icon={<Wallet />} label='Payments received' value={fmt(view.summary.received.total)} sub={view.summary.collections ? `incl. ${fmt(view.summary.collections)} repayments` : 'at the till and repayments'} />
               <StatCard icon={<Banknote />} label='Cash' value={fmt(view.summary.received.Cash)} />
-              <StatCard icon={<Repeat />} label='Transfer' value={fmt(view.summary.received.Transfer)} />
-              <StatCard icon={<CreditCard />} label='POS' value={fmt(view.summary.received.POS)} />
+              <StatCard icon={<Repeat />} label='Bank Transfer' value={fmt(view.summary.received.Transfer)} />
+              <StatCard icon={<CreditCard />} label='POS (Card)' value={fmt(view.summary.received.POS)} />
               {view.summary.received.Unspecified > 0 && <StatCard icon={<Hash />} label='Method not recorded' value={fmt(view.summary.received.Unspecified)} sub='older credit deposits' />}
               <StatCard icon={<RotateCcw />} label='Refunds' value={fmt(view.summary.refunds.total)} tone={view.summary.refunds.total > 0 ? 'warning' : undefined} />
               {view.summary.reversals.total > 0 && <StatCard icon={<RotateCcw />} label='Deleted sales reversed' value={fmt(view.summary.reversals.total)} sub='money taken off for sales the owner deleted' />}
