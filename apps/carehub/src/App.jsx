@@ -9,6 +9,7 @@ import { purgeUnsentReports } from './modules/live-activity/outbox/purge'
 import { clearAllConsultationBackups, hasUnsyncedConsultations } from './modules/clinical-care/services/deviceBackup'
 import AuthProvider from './providers/AuthProvider'
 import BuildUpdateWatcher from './components/layout/BuildUpdateWatcher'
+import FestiveTrim from '@care-ecosystem/design-system/components/festive/FestiveTrim'
 import { captureReferralFromUrl } from './modules/affiliate/services/referralCapture'
 
 // Lazy-loaded pages for code splitting
@@ -235,6 +236,7 @@ let loggingOut = false
     <AuthProvider value={{ auth, setAuth, login, logout, isAdmin, agent, loginAgent, logoutAgent, sessionNotice }}>
       <div style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}>
         <BuildUpdateWatcher />
+        <FestiveTrim />
         <Suspense fallback={<LoadingFallback />}>
           <Routes key={location.key}>
             <Route path='/' element={<Landing />} />

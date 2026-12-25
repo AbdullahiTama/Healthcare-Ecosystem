@@ -15,6 +15,7 @@ import { QueryProvider } from './lib/queryClient.jsx'
 import { AuthProvider } from './providers/AuthContext.jsx'
 import { LanguageProvider } from './i18n/LanguageContext.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
+import FestiveTrim from '@care-ecosystem/design-system/components/festive/FestiveTrim'
 
 initSentry()
 
@@ -124,6 +125,9 @@ const RoutesWithKey = () => {
   // Business websites keep their own router (not keyed by location) so moving between a site's pages does not reload it.
   if (location.pathname === '/site' || location.pathname.startsWith('/site/')) return <SuspenseWrapper><SiteRoutes /></SuspenseWrapper>
   return (
+    <>
+    {/* CareFind's own pages only, not the business websites above. No greeting for someone looking for emergency help. */}
+    <FestiveTrim greeting={location.pathname !== '/emergency'} />
     <Routes key={location.key}>
       {/* Public — no login required */}
       <Route path="/" element={<SuspenseWrapper><ForBusiness /></SuspenseWrapper>} />
@@ -205,6 +209,7 @@ const RoutesWithKey = () => {
 
       <Route path="*" element={<SuspenseWrapper><NotFound /></SuspenseWrapper>} />
     </Routes>
+    </>
   )
 }
 
