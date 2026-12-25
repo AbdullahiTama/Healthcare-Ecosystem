@@ -27,6 +27,8 @@ Owner brief, 2026-12-25. Details: [AFFILIATE_VERIFICATION_FLOW.md](AFFILIATE_VER
 - Database tests (PGlite, the real migration files): `correctSalePayment` 92, `salePaymentCorrections` 136,
   `authLinkIssuances` 33, plus `salesPermissions`, `refundConditions`, `salesCorrections`, `refundReturns`,
   `posAccounting`, `salesLedger`: all pass.
-- App suites, lint and the production build: see the commit that adds this file.
+- CareHub: 6,101 passed; the two hospital result files that need CareFind's packages failed to start in that run and passed
+  (20) once those were installed. Tests added afterwards (monitoring) pass. Undefined-name lint and production build pass.
+- CareFind: 6,589 passed, 76 skipped by their own conditions. shared-email: 533 passed.
 - Browser run (Chromium, the Financial Reports page, its calls answered by the real SQL in PGlite): 10 of 10. Cash to a
   part-paid split, the ₦5,000 debt, report totals, a stale screen refused, settling, a viewer without permission, phone width.
