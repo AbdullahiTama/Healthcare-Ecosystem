@@ -5,7 +5,7 @@
 -- Docs:  docs/development/AFFILIATE_VERIFICATION_FLOW.md
 -- Tests: scripts/db-tests/authLinkIssuances.pglite.mjs (PGlite)
 --
--- Status: NOT APPLIED. Safe to apply before or after the app is deployed: the app works without it (no cooldown, and a
+-- Status: APPLIED 2026-12-25 with the owner's approval (version 20261225093250). Safe to apply before or after the app is deployed: the app works without it (no cooldown, and a
 -- dead link gets the general explanation).
 --
 -- WHY

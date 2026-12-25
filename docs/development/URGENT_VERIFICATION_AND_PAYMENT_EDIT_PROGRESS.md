@@ -8,17 +8,18 @@ Owner brief, 2026-12-25. Details: [AFFILIATE_VERIFICATION_FLOW.md](AFFILIATE_VER
 | Why links "expired immediately" | Found, from production auth logs and the code |
 | Links, resend, page states, honest "sent" | Done in code, tested |
 | Reset-email redirect hole (A168) | Closed in code, tested |
-| `carehub_20270428_auth_link_issuances` | Written and tested; **not applied** |
+| `carehub_20270428_auth_link_issuances` | **Applied 2026-12-25** (version 20261225093250) |
 | Real email, inbox to sign-in, in production | **Not done**: needs the deployed app and a mailbox |
 | Edit Payment Method: database, form, audit, credit | Done in code, tested |
-| `carehub_20270411`, then `carehub_20270429` | Written and tested; **not applied** |
+| `carehub_20270411`, then `carehub_20270429` | **Applied 2026-12-25** (versions 20261225093556, 20261225093820) |
 | Financial Reports by real tender | Done in code, tested; works before the migrations |
 
 ## To finish, in order
 
 1. Confirm in Supabase that Email OTP expiration is 3600 seconds.
-2. Apply `20270428`, `20270411`, `20270429` with the owner's go-ahead. Each checks itself and stops on a mismatch. On
-   2026-12-25 production's functions were read and still match what 0411 and 0429 expect to change.
+2. Done 2026-12-25 with the owner's approval: `20270428`, `20270411`, `20270429`. Stored text equals the files as committed;
+   the live functions they replaced differed from the repository in comments only; all 9,614 payments read the same through
+   the new view; `anon` can execute none of the functions. No correction was made on real data.
 3. Live email test (steps at the end of AFFILIATE_VERIFICATION_FLOW.md).
 4. Correct one real sale from Financial Reports and compare the report, the customer's debt and the change history.
 

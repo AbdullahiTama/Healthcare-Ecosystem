@@ -54,7 +54,7 @@ exists to explain a refusal and to apply the cooldown. It never decides whether 
 - It stores the SHA-256 of the token hash, never the token or the link. RLS is on and no API role has any grant; its
   functions are for the service role only.
 - `/api/auth-link` answers only to someone holding a full link and returns a state and a time, never an email address.
-- Without the migration links still work and all other fixes apply. Missing: the 60-second cooldown, the specific
+- Applied to production 2026-12-25. Without the migration links still work and all other fixes apply. Missing: the 60-second cooldown, the specific
   "replaced / used / expired" wording (a general sentence is shown) and resend from a dead link.
 
 ## Security

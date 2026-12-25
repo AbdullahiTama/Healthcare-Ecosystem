@@ -6,7 +6,7 @@
 -- Docs:  docs/architecture/Sales-Corrections.md (the correction model), CAREHUB_SALES_PERMISSION_MODEL.md
 -- Tests: scripts/db-tests/salePaymentCorrections.pglite.mjs (PGlite)
 --
--- Status: NOT APPLIED. Apply after carehub_20270410 with the owner's go-ahead, then run the VERIFY block at the end.
+-- Status: APPLIED 2026-12-25 with the owner's approval (version 20261225093556). Do not re-run after carehub_20270429.
 -- Requires (all applied live): sale_payments + pos_actor + close_pos_shift (carehub_20261210_pos_accounting),
 --   sale_items_array (carehub_20261216), sale_apply_stock_delta (carehub_20261224_sale_stock_ledger), can_edit_prices
 --   (carehub_20270221), can_correct_sales + edit_sale / delete_sale (carehub_20270318), refund conditions

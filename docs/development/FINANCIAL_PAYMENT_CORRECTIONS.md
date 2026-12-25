@@ -1,8 +1,8 @@
 # Editing how a completed sale was paid
 
 Financial Reports (and Sales & Accounts) → open a transaction → **Edit Payment Method**. Database: `correct_sale_payment`,
-migration `carehub_20270429_correct_sale_payment.sql`, which needs `carehub_20270411` first. **Neither is applied to
-production yet**; until both are, the form says the update is needed and changes nothing.
+migration `carehub_20270429_correct_sale_payment.sql`, which needs `carehub_20270411` first. Both were **applied to
+production on 2026-12-25**. On a database without them the form says the update is needed and changes nothing.
 
 ## Methods
 

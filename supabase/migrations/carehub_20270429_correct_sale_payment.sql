@@ -6,7 +6,7 @@
 -- Docs:  docs/development/FINANCIAL_PAYMENT_CORRECTIONS.md, docs/architecture/Sales-Corrections.md
 -- Tests: scripts/db-tests/correctSalePayment.pglite.mjs (PGlite)
 --
--- Status: NOT APPLIED. Needs the owner's go-ahead. Apply carehub_20270411 first (hard requirement, checked below); no
+-- Status: APPLIED 2026-12-25 with the owner's approval (version 20261225093820). Apply carehub_20270411 first (hard requirement, checked below); no
 -- dependency on carehub_20270410 or 20270428. Then read the VERIFY block's result. Do not re-run 20270411 afterwards (it
 -- stops at the view: "cannot drop columns from view").
 -- ─────────────────────────────────────────────────────────────────────────────
