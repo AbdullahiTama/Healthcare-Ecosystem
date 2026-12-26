@@ -3,7 +3,9 @@
 -- routed cases whose delivery is not confirmed. 2026-12-23.
 -- Docs: docs/architecture/ADR-Facility-Company-Routing.md ("Delivery status"). Plan:
 -- docs/superpowers/plans/2026-12-19-purchases-pv-payroll-payments.md (decision 11).
--- Status: NOT APPLIED. Tested on PGlite (apps/carefind/src/test/adr/routeDelivery.db.test.js) on top of the ADR
+-- Status: APPLIED 2026-12-26 with the owner's approval (version 20261226200326). Applied text md5
+-- 1310802930bd55bfb6876b8add90978f (comments outside bodies and blank lines removed; bodies md5-matched; VERIFY passed:
+-- of 14 routes, 12 delivered, each with a sent alert, and 2 not applicable). Tested on PGlite (apps/carefind/src/test/adr/routeDelivery.db.test.js) on top of the ADR
 -- migrations through carehub_20270130. Apply after carehub_20270130_adr_facility_company_routing.
 -- ─────────────────────────────────────────────────────────────────────────────
 --

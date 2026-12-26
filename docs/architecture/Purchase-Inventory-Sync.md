@@ -3,10 +3,12 @@
 **Reported by:** Al-Jazeera Pharmacy and Cosmetics (2026-12): purchases were saved while some products never reached
 Inventory ("Not added to Inventory: … Add their stock from Inventory"), and the Record Purchase form was cleared.
 
-Migration: `supabase/migrations/carehub_20270410_record_purchase_atomic.sql` (**drafted, NOT applied**). Tests:
+Migration: `supabase/migrations/carehub_20270410_record_purchase_atomic.sql` (**applied 2026-12-26**, version 20261226194915). Tests:
 `scripts/db-tests/purchaseInventorySync.pglite.mjs` (96 checks on PGlite) and the Vitest suites listed below.
 Related: [Stock-Ledger.md](Stock-Ledger.md), [Purchases-Import-Export.md](Purchases-Import-Export.md),
 [Purchases-Editing-and-Analytics.md](Purchases-Editing-and-Analytics.md).
+Follow-up: `carehub_20270430_dismissed_lines_count_as_received` (applied 2026-12-26), so that a line marked "Already added
+by hand" is never added twice (§ Lines marked "Already added by hand").
 
 ## Root cause
 
@@ -93,6 +95,81 @@ stock.
 * Who may retry or dismiss: the Owner, a role allowed to edit purchases or stock, or the person who recorded the
   purchase.
 
+### Lines marked "Already added by hand"
+
+Migration: `supabase/migrations/carehub_20270430_dismissed_lines_count_as_received.sql` (applied to production
+2026-12-26, version 20261226205823; CODE_AUDIT A173). Tests: `scripts/db-tests/purchaseDismissedLines.pglite.mjs` (77 checks on PGlite).
+
+**The problem.** Found on 2026-12-26 while working out how a pharmacy should fix a purchase line; no stock was affected,
+because no line had been marked yet. Only the sync banner read the mark. Edit Purchase, bulk edit and delete work from
+what a line has added: `ledger_base` plus its stock-ledger movements, which is 0 for a marked line. So:
+
+* any later save of Edit Purchase added the marked quantity again, even with nothing changed on that line;
+* picking a product on a marked line that matched no product received the quantity into that product;
+* bulk edit skipped the purchase;
+* deleting the purchase took nothing back for the line.
+
+**The rule.** Marking a line says its stock is already in Inventory. So the marked quantity counts as received, on the
+product the line stocked when it was marked:
+
+* `purchase_inventory_sync_dismissals.product_id` records that product (NULL when the line matched none);
+* `purchase_line_received(business, purchase, line, product)` adds the marked quantity to the line's ledger movements on
+  that product, through `purchase_line_hand_added` (not executable by API roles).
+
+Its four readers then treat a marked line like a received one, with the rules they already had:
+
+| Where | A marked line |
+|---|---|
+| Edit Purchase, same product and quantity | moves nothing |
+| Edit Purchase, another quantity | moves only the difference (6 → 8 adds 2) |
+| Edit Purchase, another product | its units leave the old product; the line is received into the new one |
+| Edit Purchase, line removed | its units are taken back |
+| The edit form | shows them as received, so the stock preview and the lowest quantity are right |
+| Bulk edit | no longer skips the purchase because of it |
+| Delete, restore | delete takes them back with the rest; restore puts them back |
+
+A line marked while it matched no product is treated like a pre-ledger line that matches no product, because its stock
+is somewhere nobody can identify:
+
+* Edit Purchase keeps its product and quantity, and will not remove it. Its prices, batch and dates can still change.
+* The form says "Marked as already in Inventory under a name that matches no product, so its product and quantity
+  cannot change here."
+* Delete keeps the purchase, with the reason "a line (…) was marked as already in Inventory under a name that matches
+  no product, so its stock cannot be taken back".
+
+The sync banner is unchanged: a marked line stays `dismissed` and is never offered again.
+
+**Rollout** (done 2026-12-26: steps 1 and 2; step 3 is the app deploy).
+
+1. Read-only pre-checks:
+   * the six live md5s listed in the migration header;
+   * `SELECT count(*) FROM purchase_inventory_sync_dismissals` (0 on 2026-12-26).
+
+   If marks exist by then, the migration fills in their product. It refuses, changing nothing, if a marked line has had
+   stock movements since it was marked, because an edit may already have added that stock twice.
+2. Apply with the owner's approval. Afterwards (all confirmed on production on 2026-12-26):
+   * the five patched functions contain `carehub_20270430`, with SECURITY DEFINER and their grants unchanged;
+   * `purchase_line_hand_added` (md5 `2df22cfbf94270063695d18828ab56a9`) is executable only by postgres and
+     service_role;
+   * md5(prosrc) as on PGlite: edit_purchase `364547d74a76f77653814241065faebb`, get_purchase_for_edit
+     `04cc2b07f59a81fb8cb3c89c85dedc4d`, purchase_line_received `21af69d73594bcbbe8b5b533d7256f25`, delete_purchases
+     `6012921c45ad523b5ee089c06d964bbd`, bulk_edit_purchases `402dbc50ba0e691212923b0d4a420254`,
+     dismiss_purchase_inventory_sync `fdeb4bbca8d770ef0294e396f0e6ead9`.
+   * A probe on a QA test business, inside a transaction that was rolled back:
+     * marking a linked line and a line matching no product recorded the product and NULL;
+     * a cost change moved nothing, and a quantity change 3 → 4 added 1;
+     * picking a product for the unlinked line was refused;
+     * delete kept the purchase (`hand_added`), and bulk edit did not skip it.
+
+     Nothing was left behind.
+3. Deploy the app with the migration or after it.
+   * Before the migration, the app shows the old wording (there is no `dismissed` flag yet).
+   * An older app after the migration behaves correctly, but its wording is off: a locked marked line shows the
+     pre-ledger note, and a kept purchase shows the bare reason `hand_added`.
+
+**Rollback.** See the migration header. It re-creates the six functions from the migrations that defined them, and the
+suite runs exactly that.
+
 ## Security
 
 * **Tenant boundary:** every function checks that the caller belongs to the business (`current_business_ids()`), and a
@@ -110,8 +187,9 @@ stock.
 
 ## Rollout
 
-1. Apply `carehub_20270410_record_purchase_atomic.sql` on a Supabase branch and run its VERIFY queries, then apply it
-   to production as a tracked migration with the owner's go-ahead. Re-read `proacl` for the new functions.
+1. **Done 2026-12-26** with the owner's approval (version 20261226194915; checked read-only before, VERIFY passed after;
+   CODE_AUDIT A162–A166 lists the results). On applying, 9 lines on 3 purchases in 2 businesses within the last 60
+   days were listed as missing stock, and 489 existing purchase batches were linked to their purchase.
 2. Deploy the app. It works against either database: a missing `record_purchase` falls back to the previous path.
 3. Open Purchases. Any purchase still missing stock is listed. For each one, choose Retry, or "Already added by hand"
    with a reason.
@@ -140,6 +218,19 @@ nullable and additive. The app falls back to the previous path.
   live since 2026-12-06). Group E covers the interaction with Edit Purchase instead.
 * **App:** `recordPurchaseAtomic.test.js` (24), `Purchases.atomic.test.jsx` (8), `Purchases.test.jsx`,
   `purchaseImport.test.js`.
+* **DB, lines marked "Already added by hand":** `node scripts/db-tests/purchaseDismissedLines.pglite.mjs`, 77 checks.
+  * Before applying: the functions it patches have the live md5s. Marks that already exist get their product filled in
+    (linked, unlinked, on a deleted purchase). A mark edited since makes the migration refuse, with nothing changed.
+  * After applying: only the anchored lines changed; grants are unchanged.
+  * S1, a marked linked line: an unchanged save, a cost change, 6 → 8 → 5, the lowest quantity, another product and
+    back, removing the line.
+  * S2, a marked line that matched no product: locked; picking a product, changing the quantity and removing it are
+    refused; prices and dates can change; Retry skips it; delete keeps the purchase; bulk edit no longer skips it.
+  * S3 delete and restore. S4 bulk edit.
+  * The ROLLBACK brings back the live md5s, and the migration then applies again.
+  * 14 mutations of the migration were all caught.
+  * App: `EditPurchase.test.jsx` (the locked note on a marked line; no stock change shown for an unchanged marked
+    line) and `purchaseBulkEdit.test.js` (the `hand_added` reason).
 * **Manual, after applying:**
   * Record a purchase with a new product, an existing product and a batch-tracked product, then check that Inventory
     shows all three with the batch and expiry.
@@ -149,7 +240,7 @@ nullable and additive. The app falls back to the previous path.
 
 ## Drafts, receiving and expiry (`carehub_20270419`)
 
-Owner brief 2026-12-19, "Purchase and inventory synchronisation". **Not applied.** Apply after `carehub_20270410`.
+Owner brief 2026-12-19, "Purchase and inventory synchronisation". **Applied 2026-12-26** (version 20261226195219), after `carehub_20270410`.
 It builds on `carehub_20270412` (applied 2026-12-20), which carries the expiry entered on a purchase to Inventory:
 [Purchase-Expiry-and-Payment-Filters.md](Purchase-Expiry-and-Payment-Filters.md). This migration adds no expiry rule
 of its own; it checks that 20270412's trigger is present before changing anything.

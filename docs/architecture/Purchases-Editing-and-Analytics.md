@@ -41,7 +41,10 @@ products are changed in Inventory, not here (the line keeps its selling price fo
    `p_expected_amount_paid`): another edit, or a payment recorded meanwhile, is never overwritten. The
    screen sends the amount paid only when the user changed it.
 3. Works out, per line, what the line has already added to stock: `ledger_base` (units added before the
-   ledger) plus its `purchase` / `purchase_edit` movements for its product.
+   ledger) plus its `purchase` / `purchase_edit` movements for its product. With `carehub_20270430` (applied
+   2026-12-26) it also adds the quantity of a line marked "Already added by hand" while the line stocked that product, and a
+   line marked while it matched no product is locked like a pre-ledger one
+   ([Purchase-Inventory-Sync.md](Purchase-Inventory-Sync.md), § Lines marked "Already added by hand").
 4. Moves stock through `apply_stock_change` by the difference: same product means the delta (into or out
    of the batch the line created); a new product or a changed product means the old product gets back
    what it received and the new one receives the line. Removed lines give back their units. Increases run

@@ -7,7 +7,9 @@
 -- Docs:  docs/architecture/Purchase-Payment-Tracking.md
 -- Tests: scripts/db-tests/purchasePaymentTracking.pglite.mjs (PGlite, on the production purchase chain).
 --
--- Status: NOT APPLIED. Uses hr_today (carehub_20270328, applied), purchase_payments.allocation_id
+-- Status: APPLIED 2026-12-26 with the owner's approval (version 20261226195729). Applied text md5
+--         c3c478c03b95b8fc12b37a10d3939742 (comments outside bodies and blank lines removed; bodies md5-matched; VERIFY
+--         passed; PRE-APPLY found 2 purchases with a sub-kobo balance that moved from partly paid to paid). Uses hr_today (carehub_20270328, applied), purchase_payments.allocation_id
 --         (carehub_20270117, applied) and restore_deleted_purchases (carehub_20270114, applied). Replaces the
 --         get_purchases_page / get_purchase_totals of carehub_20270412 (applied 2026-12-20) with supersets: the same
 --         parameters in the same order, plus p_paid_from / p_paid_to, so every call the app makes today still resolves.

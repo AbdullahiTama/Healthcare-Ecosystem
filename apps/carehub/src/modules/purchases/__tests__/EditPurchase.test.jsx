@@ -165,6 +165,29 @@ describe('Edit purchase', () => {
     expect(document.body.textContent).toContain('Recorded before stock tracking')
   })
 
+  it('a line marked as already in Inventory under a name that matches no product is locked, and says why', async () => {
+    repo.getForEdit.mockResolvedValue({ purchase_id: 'pur1', itemised: true, can_edit: true, items: [
+      { id: 'hand-1', product_id: null, name: 'Menthodex', qty: 3, cost: 900, received: 0, ledger_base: 0, locked: true, dismissed: true, min_qty: null },
+    ] })
+    await mount()
+    expect(field(0, 'name').readOnly).toBe(true)
+    expect(field(0, 'qty').readOnly).toBe(true)
+    expect(field(0, 'cost').readOnly).toBe(false)
+    expect(document.body.textContent).toContain('Marked as already in Inventory under a name that matches no product')
+    expect(document.body.textContent).not.toContain('Recorded before stock tracking')
+  })
+
+  it('a marked line linked to a product shows no stock change until its quantity changes', async () => {
+    repo.getForEdit.mockResolvedValue({ purchase_id: 'pur1', itemised: true, can_edit: true, items: [
+      { id: 'l2', product_id: 'p2', name: 'Panadol', qty: 50, cost: 100, sell: null, batch: null, expiry: null, barcode: null, cat: 'Medicines',
+        received: 50, product_stock: 60, min_qty: 1, locked: false, dismissed: true },
+    ] })
+    await mount()
+    expect(document.body.textContent).toMatch(/In inventory.*Stock 40/)
+    expect(document.body.textContent).not.toMatch(/after saving/)
+    expect(field(0, 'name').readOnly).toBe(false)
+  })
+
   it('without the permission, nothing can be changed', async () => {
     repo.getForEdit.mockResolvedValue({ purchase_id: 'pur1', items: LINES, itemised: true, can_edit: false })
     await mount()

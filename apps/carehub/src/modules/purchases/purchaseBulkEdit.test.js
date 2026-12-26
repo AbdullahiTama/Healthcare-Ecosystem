@@ -40,6 +40,7 @@ describe('purchase bulk edit', () => {
   it('words why a purchase was kept', () => {
     expect(purchaseKeptText(['stock_used'], { product: 'ORS sachet' })).toMatch(/^some units \(ORS sachet\) were sold or moved since/)
     expect(purchaseKeptText(['not_linked'], {})).toMatch(/not linked to a product/)
+    expect(purchaseKeptText(['hand_added'], { product: 'Menthodex' })).toBe('a line (Menthodex) was marked as already in Inventory under a name that matches no product, so its stock cannot be taken back')
   })
 })
 

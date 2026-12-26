@@ -357,7 +357,7 @@ const PurchaseForm = forwardRef(function PurchaseForm({
                 {locked ? (
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', margin: '8px 0 0 32px', fontSize: '12px', color: gray600 }}>
                     <Lock size={13} aria-hidden='true' style={{ marginTop: 2, flexShrink: 0 }} />
-                    <span>Recorded before stock tracking under a name that matches no product, so its product and quantity cannot change here. You can still correct its prices, batch and dates.</span>
+                    <span>{info.dismissed ? 'Marked as already in Inventory' : 'Recorded before stock tracking'} under a name that matches no product, so its product and quantity cannot change here. You can still correct its prices, batch and dates.</span>
                   </div>
                 ) : product ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', margin: '8px 0 0 32px', fontSize: '12px', color: gray600 }}>

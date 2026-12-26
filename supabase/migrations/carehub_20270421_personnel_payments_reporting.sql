@@ -1,6 +1,8 @@
 -- carehub_20270421_personnel_payments_reporting.sql
--- Status: NOT APPLIED. Written 2026-12-19. Needs carehub_20270328 → carehub_20270331 (HR, applied 2026-12-17) and the
---   expenses table. Apply after review, then run the VERIFY queries at the end. Tested on PGlite with the real HR
+-- Status: APPLIED 2026-12-26 with the owner's approval (version 20261226200014). Applied text md5
+--   6fa2456afe640e23df9d6380bceeee85 (comments outside bodies and blank lines removed; bodies md5-matched; VERIFY 1–4
+--   passed, 4 as an active staff member without payroll rights; the backfill found no paid pay run). Written 2026-12-19.
+--   Needs carehub_20270328 → carehub_20270331 (HR, applied 2026-12-17) and the expenses table. Tested on PGlite with the real HR
 --   migrations: apps/carefind/src/test/carehub-platform/personnelPayments.db.test.js.
 -- Docs: docs/architecture/HR-and-Attendance.md (§ Salary payments and personnel costs; § Salary disbursement).
 --

@@ -134,16 +134,18 @@ Applied with the owner's go-ahead. The migration does not depend on `carehub_202
 * **Grants.** `purchase_payment_status` is executable by `anon` through Supabase's default grant on new functions. It
   is a pure function of its arguments and reads no table.
 
-## Later changes (not applied yet)
+## Later changes (applied 2026-12-26)
 
-* `carehub_20270419_purchase_orders_receiving` (CODE_AUDIT A162) receives purchase orders through `record_purchase`;
+* `carehub_20270419_purchase_orders_receiving` (CODE_AUDIT A162, version 20261226195219) receives purchase orders through `record_purchase`;
   the expiry triggers above apply to those receipts unchanged. It adds no expiry rule of its own.
-* `carehub_20270420_purchase_payment_tracking` (CODE_AUDIT A163) replaces `get_purchases_page` and
+* `carehub_20270420_purchase_payment_tracking` (CODE_AUDIT A163, version 20261226195729) replaces `get_purchases_page` and
   `get_purchase_totals` with supersets (the same parameters, plus a payment-date range) that read the payment status
   from the payment transactions, so a reversed or failed payment stops counting. The Payment status select stays as
   it is. See [Purchase-Payment-Tracking.md](Purchase-Payment-Tracking.md).
 
 ## Rollback
 
-See the ROLLBACK block in the migration. Expiry dates already copied to products stay: they are the dates entered on
+Roll back `carehub_20270420` first (its header): it replaced this migration's `get_purchases_page` and
+`get_purchase_totals`, so the DROP statements in this migration's ROLLBACK block find nothing while it is in place.
+Then follow that ROLLBACK block. Expiry dates already copied to products stay: they are the dates entered on
 purchases.
