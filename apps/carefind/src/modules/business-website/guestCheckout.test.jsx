@@ -164,8 +164,11 @@ describe('the guest order page', () => {
     const svc = mount({ path: `/site/mercy/order-success/${REF}?reference=cf_shop_abc123&trxref=cf_shop_abc123`, svc: service({ openOrder: vi.fn(async () => ({ order: { ...ORDER, status: 'paid', payment_status: 'paid', payable: false }, payment: { outcome: 'settled' } })) }) })
     expect(await screen.findByRole('heading', { name: 'Payment confirmed' })).toBeInTheDocument()
     expect(svc.openOrder).toHaveBeenCalledWith({ reference: REF, email: 'ngozi@example.com', action: 'verify', paymentReference: 'cf_shop_abc123' })
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(`/site/mercy/order-success/${REF}`))
-    expect(screen.getByTestId('where').textContent).not.toContain('reference=')
+    // Both in one wait: the address holds this path before it is cleaned too.
+    await waitFor(() => {
+      expect(screen.getByTestId('where')).toHaveTextContent(`/site/mercy/order-success/${REF}`)
+      expect(screen.getByTestId('where').textContent).not.toContain('reference=')
+    })
     expect(screen.getByText('Total paid')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Pay / })).toBeNull()
   })
