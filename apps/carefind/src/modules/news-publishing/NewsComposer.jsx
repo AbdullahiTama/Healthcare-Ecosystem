@@ -3,6 +3,10 @@
 //
 // Every check here is repeated by the database (news_guard_write / update_my_news, carefind_20270303); these are for
 // the writer, so a problem is explained before anything is sent and nothing they wrote is lost.
+//
+// Language: the composer's own text comes from the i18n catalogue (ui.newsCompose.*). Messages from the shared
+// checks (articleBlocks.js, articleContent.js, newsImageUpload.js) and from the server, the block editor and the
+// co-author picker are still English; such a message is marked lang="en". What people write is never translated.
 import { useEffect, useId, useRef, useState } from 'react'
 import { Eye, Image as ImageIcon, Pencil, Phone, X, Heart, MessageCircle, Share2, Repeat2, Bookmark, Gift, AlertTriangle } from 'lucide-react'
 import { theme } from '../../styles/theme'
@@ -15,6 +19,7 @@ import { uploadNewsImage, uploadNewsImageFile, checkPickedNewsImage, NewsImageEr
 import ContributorPicker from './ContributorPicker.jsx'
 import Byline from './Byline.jsx'
 import { contributorIds, pickerItem, safeAvatarUrl, MAX_CONTRIBUTORS } from '../../lib/newsAuthors.js'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
 const draftKey = (userId) => `carefind:news-draft:${userId}`
 
@@ -55,7 +60,6 @@ function savedContributors(list) {
     .map((c) => ({ id: c.id, name: c.name, avatarUrl: safeAvatarUrl(c.avatarUrl), isVerified: !!c.isVerified, label: typeof c.label === 'string' ? c.label : '' }))
 }
 
-const CONTRIBUTOR_HINT = 'Optional. Credit other CareFind members who wrote this story with you. They are named on the story once it is published, and told when it is.'
 
 const label = { fontSize: 12, fontWeight: 700, color: theme.navy, display: 'block', marginBottom: 5 }
 const input = { width: '100%', padding: 12, fontSize: 14, border: `1px solid ${theme.border}`, borderRadius: 10, boxSizing: 'border-box' }
@@ -63,6 +67,8 @@ const input = { width: '100%', padding: 12, fontSize: 14, border: `1px solid ${t
 // Props: user, editingId (null for a new story), authorName, authorAvatar, onClose(), onSaved(), showToast(msg, opts)
 export default function NewsComposer({ user, editingId = null, authorName, authorAvatar, onClose, onSaved, showToast }) {
   const isEdit = !!editingId
+  const t = useT()
+  const text = useText()
   const saved = !isEdit && user?.id ? readDraft(user.id) : null
   const ids = { headline: useId(), subtitle: useId(), phone: useId(), email: useId(), hero: useId(), heroAlt: useId(), heroAltHint: useId() }
 
@@ -80,6 +86,7 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
   const [previewing, setPreviewing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitMsg, setSubmitMsg] = useState('')
+  const [submitMsgEn, setSubmitMsgEn] = useState(false) // the message came from a shared check or the server, in English
   const [submitOk, setSubmitOk] = useState(false)
   const [uploading, setUploading] = useState(0)
   const [restored, setRestored] = useState(!!(saved && hasWriting(saved)))
@@ -107,7 +114,7 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
       setEditorKey((k) => k + 1)
     } catch (err) {
       console.error('[news] could not load the story to edit:', err)
-      setLoadError(err?.message || 'Could not open this story.')
+      setLoadError(err?.message || text('ui.newsCompose.openFailed'))
     } finally {
       setLoading(false)
     }
@@ -160,33 +167,34 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
     return { path, width, height }
   }
 
-  function fail(message, { toast = false } = {}) {
+  function fail(message, { toast = false, en = false } = {}) {
     setSubmitOk(false)
     setSubmitMsg(message)
+    setSubmitMsgEn(en)
     if (toast) showToast?.(message, { type: 'error' })
   }
 
   async function submitNews() {
     if (submitting) return
-    if (!headline.trim()) return fail('Please add a headline.')
-    if (!body.trim()) return fail('Please write the article body.')
-    if (!contactPhone.trim()) return fail('Please add a contact phone number.')
-    if (!contactEmail.trim()) return fail('Please add a contact email.')
-    if (!user?.id) return fail('Please sign in to submit news.', { toast: true })
+    if (!headline.trim()) return fail(text('ui.newsCompose.needHeadline'))
+    if (!body.trim()) return fail(text('ui.newsCompose.needBody'))
+    if (!contactPhone.trim()) return fail(text('ui.newsCompose.needPhone'))
+    if (!contactEmail.trim()) return fail(text('ui.newsCompose.needEmail'))
+    if (!user?.id) return fail(text('ui.newsCompose.signIn'), { toast: true })
     if (uploading > 0) return fail('Wait for the images to finish uploading, then submit.')
     // The database applies the same rule (news_hero_alt_problem); checked here first so nothing is uploaded in vain.
     const altText = heroAlt.replace(/\s+/g, ' ').trim()
-    if (heroPreview && !altText) return fail('Describe the main image for readers who cannot see it.')
-    if (altText.length > LIMITS.alt) return fail(`The main image description is too long (${LIMITS.alt} characters at most).`)
+    if (heroPreview && !altText) return fail(text('ui.newsCompose.needAlt'))
+    if (altText.length > LIMITS.alt) return fail(text('ui.newsCompose.altTooLong', { max: LIMITS.alt }))
 
     // Issue #4: validate and repair the block body before the hero upload and
     // the insert, so a body that would lose a section is refused with a clear
     // message instead of being published short.
     const check = validateArticleForPublish(body)
-    if (!check.ok) return fail(check.error)
+    if (!check.ok) return fail(check.error, { en: true })
     const articleBody = check.content
     const problem = validateArticle({ authorId: user.id, headline, subtitle: subtitle.trim() || null, body: articleBody })
-    if (problem) return fail(problem)
+    if (problem) return fail(problem, { en: true })
 
     setSubmitting(true)
     setSubmitMsg('')
@@ -197,10 +205,10 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
           hero = await uploadNewsImage(heroFile, user.id)
         } catch (err) {
           // A file the writer can replace (wrong type, too large): stop and say why, keeping everything they wrote.
-          if (err instanceof NewsImageError) return fail(err.message)
+          if (err instanceof NewsImageError) return fail(err.message, { en: true })
           // Network or storage refusal: as before, the story goes in without its image and the writer is told.
           console.error('[news] hero image upload failed:', err)
-          showToast?.('Hero image upload failed, submitting without image.', { type: 'warning' })
+          showToast?.(text('ui.newsCompose.heroFailed'), { type: 'warning' })
           hero = isEdit ? heroUrl : null
         }
       }
@@ -236,14 +244,15 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
         }
       } catch (error) {
         console.error('[news] submission failed:', error)
-        return fail((isEdit ? 'Could not save: ' : 'Could not submit: ') + (error?.message || 'please try again.'), { toast: true })
+        return fail(text(isEdit ? 'ui.newsCompose.saveFailed' : 'ui.newsCompose.submitFailed', { error: error?.message || text('ui.compose.pleaseRetry') }), { toast: true })
       }
 
       if (!isEdit) clearDraft(user.id)
       setSubmitOk(true)
+      setSubmitMsgEn(false)
       setSubmitMsg(isEdit
-        ? (draft?.status === 'rejected' ? 'Resubmitted. Your story is back in the review queue.' : 'Saved. Your story is waiting for review.')
-        : 'Submitted! Your news is under review and will publish once approved.')
+        ? (draft?.status === 'rejected' ? text('ui.newsCompose.resubmitted') : text('ui.newsCompose.saved'))
+        : text('ui.newsCompose.submitted'))
       if (!isEdit) {
         setHeadline(''); setSubtitle(''); setBody(''); setHeroFile(null); setHeroPreview(null); setHeroAlt(''); setContributors([])
         setContactPhone(''); setContactEmail(''); setPreviewing(false)
@@ -255,11 +264,11 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
   }
 
   const submitLabel = submitting
-    ? (isEdit ? 'Saving…' : 'Submitting…')
-    : (isEdit ? (draft?.status === 'rejected' ? 'Resubmit for review' : 'Save changes') : 'Submit')
-  const title = previewing ? 'Preview' : (isEdit ? 'Edit your story' : 'Submit News')
+    ? (isEdit ? text('ui.account.saving') : text('ui.newsCompose.submitting'))
+    : (isEdit ? (draft?.status === 'rejected' ? text('ui.newsCompose.resubmit') : text('ui.newsCompose.saveChanges')) : text('ui.newsCompose.submit'))
+  const title = previewing ? text('ui.newsCompose.preview') : (isEdit ? text('ui.newsCompose.editTitle') : text('ui.newsCompose.title'))
   const busy = submitting || uploading > 0
-  const lead = { id: user?.id || null, name: authorName || 'You', avatarUrl: safeAvatarUrl(authorAvatar), role: 'lead' }
+  const lead = { id: user?.id || null, name: authorName || text('ui.newsCompose.you'), avatarUrl: safeAvatarUrl(authorAvatar), role: 'lead' }
   const previewAuthors = [lead, ...contributors.map((c) => ({ ...c, role: 'coauthor', profile: { is_verified: c.isVerified, verification_label: c.label } }))]
 
   return (
@@ -271,11 +280,11 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
             {!loading && !loadError && (
               <button onClick={() => setPreviewing(!previewing)} style={{ padding: '6px 12px', background: previewing ? theme.navy : theme.tealMist, color: previewing ? '#fff' : theme.tealDeep, border: 'none', borderRadius: 16, fontWeight: 800, fontSize: 12 }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  {previewing ? <><Pencil size={13} aria-hidden="true" /> Back to editing</> : <><Eye size={13} aria-hidden="true" /> Preview</>}
+                  {previewing ? <><Pencil size={13} aria-hidden="true" /> {t('ui.newsCompose.backToEditing')}</> : <><Eye size={13} aria-hidden="true" /> {t('ui.newsCompose.preview')}</>}
                 </span>
               </button>
             )}
-            <button onClick={onClose} aria-label="Close" style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', color: theme.gray400, cursor: 'pointer' }}><X size={20} aria-hidden="true" /></button>
+            <button onClick={onClose} aria-label={text('ui.newsCompose.close')} style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', color: theme.gray400, cursor: 'pointer' }}><X size={20} aria-hidden="true" /></button>
           </div>
         </div>
 
@@ -285,33 +294,33 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
         {!loading && !loadError && (
           <>
             {submitMsg && (
-              <p role="status" aria-live="polite" style={{ fontSize: 13, margin: '0 0 12px 0', padding: '10px 12px', borderRadius: 10, background: submitOk ? theme.successBg : theme.dangerBg, color: submitOk ? theme.success : theme.danger, fontWeight: 600 }}>{submitMsg}</p>
+              <p role="status" aria-live="polite" style={{ fontSize: 13, margin: '0 0 12px 0', padding: '10px 12px', borderRadius: 10, background: submitOk ? theme.successBg : theme.dangerBg, color: submitOk ? theme.success : theme.danger, fontWeight: 600 }} lang={submitMsgEn ? 'en' : undefined}>{submitMsg}</p>
             )}
 
             {isEdit && draft?.status === 'rejected' && draft.rejection_reason && (
               <div role="note" style={{ display: 'flex', gap: 8, margin: '0 0 12px', padding: '10px 12px', borderRadius: 10, background: theme.amberBg, color: theme.amberText, fontSize: 13 }}>
                 <AlertTriangle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
                 <div>
-                  <strong>Not approved yet.</strong> The editor said: “{draft.rejection_reason}”
-                  <div style={{ marginTop: 4, fontSize: 12 }}>Make the changes, then resubmit. Your story goes back into the review queue.</div>
+                  <strong>{t('ui.newsCompose.notApproved')}</strong> {t('ui.newsCompose.editorSaid')} “{draft.rejection_reason}”
+                  <div style={{ marginTop: 4, fontSize: 12 }}>{t('ui.newsCompose.makeChanges')}</div>
                 </div>
               </div>
             )}
 
             {restored && !previewing && (
               <div role="note" style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px', padding: '8px 12px', borderRadius: 10, background: theme.tealMist, color: theme.tealDeep, fontSize: 12.5 }}>
-                <span style={{ flex: 1 }}>We kept the story you had not sent yet.</span>
-                <button type="button" onClick={discardDraft} style={{ background: 'none', border: 'none', color: theme.tealDeep, fontWeight: 800, fontSize: 12.5, textDecoration: 'underline', cursor: 'pointer' }}>Start over</button>
+                <span style={{ flex: 1 }}>{t('ui.newsCompose.restored')}</span>
+                <button type="button" onClick={discardDraft} style={{ background: 'none', border: 'none', color: theme.tealDeep, fontWeight: 800, fontSize: 12.5, textDecoration: 'underline', cursor: 'pointer' }}>{t('ui.newsCompose.startOver')}</button>
               </div>
             )}
 
             {previewing ? (
               /* ---------- PREVIEW (public article look) ---------- */
               <div style={{ fontFamily: theme.fontDisplay }}>
-                <p style={{ margin: '0 0 10px 0', fontFamily: theme.fontFamily, fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: theme.tealDeep, textTransform: 'uppercase' }}>Health</p>
-                <h1 style={{ margin: '0 0 12px 0', fontSize: 27, fontWeight: 900, color: theme.navy, lineHeight: 1.13 }}>{headline || 'Your headline appears here'}</h1>
+                <p style={{ margin: '0 0 10px 0', fontFamily: theme.fontFamily, fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: theme.tealDeep, textTransform: 'uppercase' }}>{t('ui.news.health')}</p>
+                <h1 style={{ margin: '0 0 12px 0', fontSize: 27, fontWeight: 900, color: theme.navy, lineHeight: 1.13 }}>{headline || t('ui.newsCompose.headlinePlaceholderPreview')}</h1>
                 {subtitle && <p style={{ margin: '0 0 16px 0', fontSize: 16, color: theme.textMid, lineHeight: 1.45, fontStyle: 'italic' }}>{subtitle}</p>}
-                <Byline authors={previewAuthors} date="Draft preview" linkProfiles={false} />
+                <Byline authors={previewAuthors} date={text('ui.newsCompose.draftPreview')} linkProfiles={false} />
                 {heroPreview && <img src={heroPreview} alt={heroAlt.trim()} style={{ width: '100%', display: 'block', marginBottom: 18, borderRadius: 4 }} />}
                 <div style={{ fontSize: 17, lineHeight: 1.7, color: '#1f2937' }}>
                   <ArticleEditor key={`preview-${editorKey}`} value={body} readOnly />
@@ -319,53 +328,53 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
                 {/* The engagement row readers will see (NewsEngagementBar), same order, disabled until published. */}
                 <div className="cf-eng-row" style={{ padding: '4px 18px', borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}`, margin: '8px 0' }}>
                   <div className="cf-eng-group">
-                    {[[Heart, 'Like this article'], [MessageCircle, 'Comments'], [Share2, 'Share this article'], [Repeat2, 'Repost to the community feed']].map(([Icon, name]) => (
-                      <button key={name} type="button" className="cf-eng-item" disabled title="Publish to enable engagement" aria-label={name} style={{ color: theme.gray500, opacity: 0.6 }}>
+                    {[[Heart, text('ui.eng.likeArticle')], [MessageCircle, text('ui.eng.comments')], [Share2, text('ui.news.share')], [Repeat2, text('ui.eng.repostToFeed')]].map(([Icon, name]) => (
+                      <button key={name} type="button" className="cf-eng-item" disabled title={text('ui.newsCompose.publishToEngage')} aria-label={name} style={{ color: theme.gray500, opacity: 0.6 }}>
                         <Icon size={18} aria-hidden="true" />
                       </button>
                     ))}
                   </div>
                   <div className="cf-eng-group">
                     <span className="cf-eng-meta" style={{ color: theme.gray400, opacity: 0.6 }}><Eye size={15} aria-hidden="true" /> 0</span>
-                    {[[Gift, 'Send a gift to the author'], [Bookmark, 'Save this article']].map(([Icon, name]) => (
-                      <button key={name} type="button" className="cf-eng-item" disabled title="Publish to enable engagement" aria-label={name} style={{ color: theme.gray500, opacity: 0.6 }}>
+                    {[[Gift, text('ui.eng.giftAuthor')], [Bookmark, text('ui.eng.saveArticle')]].map(([Icon, name]) => (
+                      <button key={name} type="button" className="cf-eng-item" disabled title={text('ui.newsCompose.publishToEngage')} aria-label={name} style={{ color: theme.gray500, opacity: 0.6 }}>
                         <Icon size={18} aria-hidden="true" />
                       </button>
                     ))}
                   </div>
                 </div>
                 <button onClick={submitNews} disabled={busy} style={{ width: '100%', marginTop: 16, padding: 13, background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 14, fontFamily: theme.fontFamily, opacity: busy ? 0.7 : 1 }}>
-                  {submitting ? submitLabel : (isEdit ? submitLabel : 'Looks good. Submit for review')}
+                  {submitting ? submitLabel : (isEdit ? submitLabel : t('ui.newsCompose.looksGood'))}
                 </button>
               </div>
             ) : (
               /* ---------- EDIT FORM ---------- */
               <div>
-                <label htmlFor={ids.headline} style={label}>Headline</label>
-                <input id={ids.headline} value={headline} maxLength={LIMITS.headline} onChange={(e) => setHeadline(e.target.value)} placeholder="A clear, strong headline" style={{ ...input, fontSize: 15, fontWeight: 700, marginBottom: 12 }} />
+                <label htmlFor={ids.headline} style={label}>{t('ui.newsCompose.headline')}</label>
+                <input id={ids.headline} value={headline} maxLength={LIMITS.headline} onChange={(e) => setHeadline(e.target.value)} placeholder={text('ui.newsCompose.headlineHint')} style={{ ...input, fontSize: 15, fontWeight: 700, marginBottom: 12 }} />
 
-                <label htmlFor={ids.subtitle} style={label}>Subtitle / summary</label>
-                <input id={ids.subtitle} value={subtitle} maxLength={LIMITS.subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder="One line that summarizes the story" style={{ ...input, marginBottom: 12 }} />
+                <label htmlFor={ids.subtitle} style={label}>{t('ui.newsCompose.subtitle')}</label>
+                <input id={ids.subtitle} value={subtitle} maxLength={LIMITS.subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder={text('ui.newsCompose.subtitleHint')} style={{ ...input, marginBottom: 12 }} />
 
-                <span style={label}>Main image</span>
+                <span style={label}>{t('ui.newsCompose.mainImage')}</span>
                 {heroPreview ? (
                   <div style={{ position: 'relative', marginBottom: 12 }}>
                     <img src={heroPreview} alt="" style={{ width: '100%', borderRadius: 10, maxHeight: 220, objectFit: 'cover' }} />
-                    <button onClick={removeHero} aria-label="Remove main image" style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(15,23,42,0.75)', color: '#fff', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><X size={15} aria-hidden="true" /></button>
-                    <label htmlFor={ids.heroAlt} style={{ ...label, marginTop: 10 }}>Describe the main image *</label>
+                    <button onClick={removeHero} aria-label={text('ui.newsCompose.removeMainImage')} style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(15,23,42,0.75)', color: '#fff', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><X size={15} aria-hidden="true" /></button>
+                    <label htmlFor={ids.heroAlt} style={{ ...label, marginTop: 10 }}>{t('ui.newsCompose.altLabel')} *</label>
                     <p id={ids.heroAltHint} style={{ margin: '0 0 6px 0', fontSize: 11, color: theme.textLight }}>
-                      For readers who cannot see it. Say what the picture shows, for example “A nurse vaccinating a child at a Kano clinic”.
+                      {t('ui.newsCompose.altHint')}
                     </p>
-                    <input id={ids.heroAlt} value={heroAlt} onChange={(e) => setHeroAlt(e.target.value)} maxLength={LIMITS.alt} required aria-required="true" aria-describedby={ids.heroAltHint} placeholder="What the picture shows" style={input} />
+                    <input id={ids.heroAlt} value={heroAlt} onChange={(e) => setHeroAlt(e.target.value)} maxLength={LIMITS.alt} required aria-required="true" aria-describedby={ids.heroAltHint} placeholder={text('ui.newsCompose.altPlaceholder')} style={input} />
                   </div>
                 ) : (
                   <label htmlFor={ids.hero} style={{ display: 'block', padding: 14, border: `1.5px dashed ${theme.border}`, borderRadius: 10, textAlign: 'center', color: theme.tealDeep, fontWeight: 700, fontSize: 13, marginBottom: 12, cursor: 'pointer' }}>
-                    <ImageIcon size={16} aria-hidden="true" style={{ verticalAlign: '-3px', marginRight: 7 }} />Add a main image
+                    <ImageIcon size={16} aria-hidden="true" style={{ verticalAlign: '-3px', marginRight: 7 }} />{t('ui.newsCompose.addMainImage')}
                     <input id={ids.hero} type="file" accept="image/*" onChange={handleHeroSelect} style={{ display: 'none' }} />
                   </label>
                 )}
 
-                <span style={label}>Article body</span>
+                <span style={label}>{t('ui.newsCompose.body')}</span>
                 <div style={{ marginBottom: 16 }}>
                   <ArticleEditor key={`edit-${editorKey}`} value={body} onChange={(val) => setBody(val)} onUploadImage={user?.id ? uploadInline : undefined} onUploadingChange={setUploading} />
                 </div>
@@ -375,33 +384,33 @@ export default function NewsComposer({ user, editingId = null, authorName, autho
                     value={contributors}
                     onChange={setContributors}
                     lead={lead}
-                    leadLabel="(you)"
+                    leadLabel={`(${text('ui.account.you')})`}
                     search={newsRepository.searchContributors}
-                    hint={CONTRIBUTOR_HINT}
+                    hint={text('ui.newsCompose.contributorHint')}
                     disabled={submitting}
                   />
                 </div>
 
                 {/* Contact details (required) */}
                 <div style={{ background: theme.bg, borderRadius: 12, padding: 12, marginBottom: 16 }}>
-                  <p style={{ margin: '0 0 8px 0', display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 800, color: theme.navy }}><Phone size={14} aria-hidden="true" /> Your contact details</p>
-                  <p style={{ margin: '0 0 10px 0', fontSize: 11, color: theme.textLight }}>Required. Our team may contact you to verify the story before publishing. It is not shown publicly.</p>
-                  <label htmlFor={ids.phone} style={label}>Phone number *</label>
-                  <input id={ids.phone} value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} type="tel" autoComplete="tel" maxLength={40} placeholder="e.g. 08012345678" style={{ ...input, marginBottom: 10 }} />
-                  <label htmlFor={ids.email} style={label}>Email address *</label>
+                  <p style={{ margin: '0 0 8px 0', display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 800, color: theme.navy }}><Phone size={14} aria-hidden="true" /> {t('ui.newsCompose.contact')}</p>
+                  <p style={{ margin: '0 0 10px 0', fontSize: 11, color: theme.textLight }}>{t('ui.newsCompose.contactNote')}</p>
+                  <label htmlFor={ids.phone} style={label}>{t('ui.booking.phone')} *</label>
+                  <input id={ids.phone} value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} type="tel" autoComplete="tel" maxLength={40} placeholder={text('ui.booking.phoneExample')} style={{ ...input, marginBottom: 10 }} />
+                  <label htmlFor={ids.email} style={label}>{t('ui.login.emailAddress')} *</label>
                   <input id={ids.email} value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} type="email" autoComplete="email" maxLength={254} placeholder="you@example.com" style={input} />
                 </div>
 
-                {uploading > 0 && <p role="status" style={{ margin: '0 0 8px', fontSize: 12, color: theme.tealDeep }}>Uploading {uploading} image{uploading === 1 ? '' : 's'}…</p>}
+                {uploading > 0 && <p role="status" style={{ margin: '0 0 8px', fontSize: 12, color: theme.tealDeep }}>{t(uploading === 1 ? 'ui.newsCompose.uploadingOne' : 'ui.newsCompose.uploadingMany', { count: uploading })}</p>}
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button onClick={() => setPreviewing(true)} style={{ flex: 1, padding: 13, background: theme.tealMist, color: theme.tealDeep, border: `1px solid ${theme.tealDeep}`, borderRadius: 12, fontWeight: 800, fontSize: 14 }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}><Eye size={15} aria-hidden="true" /> Preview</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}><Eye size={15} aria-hidden="true" /> {t('ui.newsCompose.preview')}</span>
                   </button>
                   <button onClick={submitNews} disabled={busy} style={{ flex: 1, padding: 13, background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 14, opacity: busy ? 0.7 : 1 }}>
                     {submitLabel}
                   </button>
                 </div>
-                <p style={{ margin: '8px 0 0 0', fontSize: 11, color: theme.textLight, textAlign: 'center' }}>Your story will be reviewed by our team before publishing.</p>
+                <p style={{ margin: '8px 0 0 0', fontSize: 11, color: theme.textLight, textAlign: 'center' }}>{t('ui.newsCompose.reviewNote')}</p>
               </div>
             )}
           </>

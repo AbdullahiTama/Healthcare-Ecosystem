@@ -8,12 +8,15 @@ import { Button, Card, Inp } from '../../components/ui'
 import { AlertCircle, ArrowLeft, MailCheck } from 'lucide-react'
 import BrandLogo from '../../components/BrandLogo.jsx'
 import { TRUST_POINTS } from '../marketplace/trustPoints.js'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
+
+// Language: the sign-in and sign-up screens come from the i18n catalogue. A message from the sign-in service itself
+// (a wrong password, an address already in use) arrives in English and is shown as it came, marked lang="en".
 
 // How long the resend control stays disabled after a click, so the
 // rate-limited endpoint is not hammered from the confirmation screen.
 const RESEND_COOLDOWN_MS = 60_000
 
-const PHOTO_ALT = 'A smiling pharmacist in a white coat checking her phone in a pharmacy'
 
 // Shared pill styling for the Email/Phone switch and the primary actions, so
 // the login matches the dashboard's rounded-pill design language.
@@ -36,10 +39,11 @@ function MethodButton({ active, onClick, children }) {
 }
 
 function TrustPoints() {
+  const t = useT()
   return (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 16 }}>
-      {TRUST_POINTS.map(({ Icon, title, text }) => (
-        <li key={title} style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+      {TRUST_POINTS.map(({ id, Icon }) => (
+        <li key={id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
           <span
             aria-hidden="true"
             style={{
@@ -50,8 +54,8 @@ function TrustPoints() {
             <Icon size={19} color={theme.tealDeep} strokeWidth={1.8} />
           </span>
           <span>
-            <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: theme.navy }}>{title}</span>
-            <span style={{ display: 'block', fontSize: 12.5, color: theme.textMid, lineHeight: 1.4 }}>{text}</span>
+            <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: theme.navy }}>{t(`ui.trust.${id}.title`)}</span>
+            <span style={{ display: 'block', fontSize: 12.5, color: theme.textMid, lineHeight: 1.4 }}>{t(`ui.trust.${id}.text`)}</span>
           </span>
         </li>
       ))}
@@ -82,6 +86,9 @@ function Login() {
   const routerLocation = useLocation()
   const navigate = useNavigate()
   const { isMobileOrTablet } = useBreakpoint()
+  const t = useT()
+  const text = useText()
+  const PHOTO_ALT = text('ui.login.photoAlt')
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -145,27 +152,27 @@ function Login() {
     resendTimer.current = setTimeout(() => setResendCooling(false), RESEND_COOLDOWN_MS)
   }
 
-  const title = isSignUp ? 'Create your account' : 'Welcome back'
-  const subtitle = isSignUp ? 'Join the CareFind community' : 'Log in to continue'
+  const title = isSignUp ? t('ui.login.createTitle') : t('ui.login.welcomeBack')
+  const subtitle = isSignUp ? t('ui.login.createSubtitle') : t('ui.login.logInSubtitle')
 
   const authForm = (
     <>
       <div
         role="group"
-        aria-label="Sign in method"
+        aria-label={text('ui.login.method')}
         style={{ display: 'flex', gap: 4, padding: 4, marginBottom: 20, borderRadius: theme.radius.full, background: theme.tealMist }}
       >
-        <MethodButton active={authMethod === 'email'} onClick={() => setAuthMethod('email')}>Email</MethodButton>
-        <MethodButton active={authMethod === 'phone'} onClick={() => setAuthMethod('phone')}>Phone</MethodButton>
+        <MethodButton active={authMethod === 'email'} onClick={() => setAuthMethod('email')}>{t('ui.login.email')}</MethodButton>
+        <MethodButton active={authMethod === 'phone'} onClick={() => setAuthMethod('phone')}>{t('ui.login.phone')}</MethodButton>
       </div>
 
       {authMethod === 'email' ? (
         confirmationSent ? (
           <div style={{ textAlign: 'center', padding: '12px 0' }}>
             <MailCheck size={40} color={theme.tealDeep} strokeWidth={1.6} style={{ marginBottom: 10 }} />
-            <p style={{ margin: '0 0 6px 0', fontSize: 15, fontWeight: 800, color: theme.navy }}>Confirm your email</p>
+            <p style={{ margin: '0 0 6px 0', fontSize: 15, fontWeight: 800, color: theme.navy }}>{t('ui.login.confirmTitle')}</p>
             <p style={{ margin: '0 0 12px 0', fontSize: 13.5, color: theme.textMid, lineHeight: 1.55 }}>
-              We sent a confirmation link to <strong style={{ color: theme.navy }}>{email}</strong>. Click it to activate your account, then log in.
+              {t('ui.login.confirmBefore')} <strong style={{ color: theme.navy }}>{email}</strong>{t('ui.login.confirmAfter')}
             </p>
             <Button
               type="button"
@@ -175,29 +182,29 @@ function Login() {
               onClick={resendVerification}
               disabled={resendCooling}
               loading={resendBusy}
-              loadingText="Sending..."
+              loadingText={text('ui.login.sending')}
               style={{ borderRadius: theme.radius.full }}
             >
-              Resend verification email
+              {t('ui.login.resend')}
             </Button>
             <p
               role="status"
               style={{ margin: resent ? '10px 0 0 0' : 0, minHeight: resent ? undefined : 0, fontSize: 13, color: theme.textMid, lineHeight: 1.5 }}
             >
-              {resent ? 'A new link is on its way. Check your spam folder if it does not arrive.' : ''}
+              {resent ? t('ui.login.resent') : ''}
             </p>
             <button
               type="button"
               onClick={() => { setConfirmationSent(false); setIsSignUp(false); setError(''); setResent(false) }}
               style={{ background: 'none', border: 'none', color: theme.tealDeep, fontWeight: 700, fontSize: 13.5, padding: '10px 4px', minHeight: 44, cursor: 'pointer' }}
             >
-              Back to log in
+              {t('ui.login.backToLogIn')}
             </button>
           </div>
         ) : (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Inp
-            label="Email address"
+            label={text('ui.login.emailAddress')}
             type="email"
             value={email}
             onChange={setEmail}
@@ -205,24 +212,24 @@ function Login() {
             required
           />
           <Inp
-            label="Password"
+            label={text('ui.login.password')}
             type="password"
             value={password}
             onChange={setPassword}
-            placeholder="At least 6 characters"
+            placeholder={text('ui.login.passwordHint')}
             required
             minLength={6}
           />
           {isSignUp && (
             <>
               <Inp
-                label="Your location (city, state or country)"
+                label={text('ui.login.location')}
                 type="text"
                 value={location}
                 onChange={setLocation}
-                placeholder="e.g. Lagos, Nigeria"
+                placeholder={text('ui.login.locationExample')}
               />
-              <p style={{ margin: '-6px 0 0 0', fontSize: 12, color: theme.textMid }}>Anywhere in the world. Buyers near you will find your listings faster.</p>
+              <p style={{ margin: '-6px 0 0 0', fontSize: 12, color: theme.textMid }}>{t('ui.login.locationNote')}</p>
             </>
           )}
 
@@ -236,7 +243,7 @@ function Login() {
               }}
             >
               <AlertCircle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
-              <span>{error}</span>
+              <span lang="en">{error}</span>
             </p>
           )}
 
@@ -245,32 +252,32 @@ function Login() {
             size="lg"
             fullWidth
             loading={loading}
-            loadingText="Please wait..."
+            loadingText={text('ui.login.wait')}
             style={{ borderRadius: theme.radius.full, marginTop: 4 }}
           >
-            {isSignUp ? 'Sign Up' : 'Log In'}
+            {isSignUp ? t('ui.login.signUp') : t('ui.login.logIn')}
           </Button>
           {!isSignUp && (
             <p style={{ margin: 0, textAlign: 'center' }}>
-              <Link to="/reset-password" style={{ display: 'inline-block', padding: '10px 4px', color: theme.tealDeep, fontSize: 13, fontWeight: 700, textDecoration: 'none' }}>Forgot password?</Link>
+              <Link to="/reset-password" style={{ display: 'inline-block', padding: '10px 4px', color: theme.tealDeep, fontSize: 13, fontWeight: 700, textDecoration: 'none' }}>{t('ui.login.forgot')}</Link>
             </p>
           )}
         </form>
         )
       ) : (
         <p style={{ color: theme.textMid, fontSize: 13.5 }}>
-          Phone login is coming soon. Please use email for now.
+          {t('ui.login.phoneSoon')}
         </p>
       )}
 
       <p style={{ marginTop: 16, marginBottom: 0, fontSize: 13, color: theme.textMid, textAlign: 'center' }}>
-        {isSignUp ? 'Already have an account?' : "Don't have an account?"}{' '}
+        {isSignUp ? t('ui.login.haveAccount') : t('ui.login.noAccount')}{' '}
         <button
           type="button"
           onClick={() => { setIsSignUp(!isSignUp); setError('') }}
           style={{ background: 'none', border: 'none', color: theme.tealDeep, fontWeight: 700, padding: '10px 4px', minHeight: 44, cursor: 'pointer', fontFamily: theme.fontFamily }}
         >
-          {isSignUp ? 'Log In' : 'Sign Up'}
+          {isSignUp ? t('ui.login.logIn') : t('ui.login.signUp')}
         </button>
       </p>
     </>
@@ -286,7 +293,7 @@ function Login() {
       <div style={{ fontFamily: theme.fontFamily, maxWidth: 420, margin: '0 auto', minHeight: '100vh', background: theme.bg }}>
         <div style={{ background: theme.tealMist, padding: '20px 20px 56px 20px', borderRadius: '0 0 28px 28px' }}>
           <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, color: theme.tealDeep, textDecoration: 'none', fontSize: 13, fontWeight: 700 }}>
-            <ArrowLeft size={16} aria-hidden="true" /> Back
+            <ArrowLeft size={16} aria-hidden="true" /> {t('ui.login.back')}
           </Link>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginTop: 8 }}>
             <div style={{ minWidth: 0 }}>
@@ -325,12 +332,12 @@ function Login() {
         <BrandLogo height={40} surface="plain" />
 
         <div>
-          <p style={{ margin: '0 0 8px 0', fontSize: 12, fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: theme.tealDeep }}>Healthcare marketplace</p>
+          <p style={{ margin: '0 0 8px 0', fontSize: 12, fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: theme.tealDeep }}>{t('ui.login.eyebrow')}</p>
           <h1 style={{ fontSize: 36, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.15, margin: '0 0 12px 0', color: theme.navy }}>
-            Find trusted health products near you
+            {t('ui.login.heroTitle')}
           </h1>
           <p style={{ fontSize: 15, color: theme.textMid, lineHeight: 1.6, margin: 0, maxWidth: 440 }}>
-            Search for healthcare providers, medicines, laboratory services and healthcare facilities near you.
+            {t('ui.login.heroBody')}
           </p>
         </div>
 
@@ -350,7 +357,7 @@ function Login() {
 
       <div style={{ flex: 1, background: theme.bg, display: 'flex', flexDirection: 'column', padding: '32px 40px', boxSizing: 'border-box' }}>
         <Link to="/" style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, color: theme.tealDeep, textDecoration: 'none', fontSize: 13, fontWeight: 700 }}>
-          <ArrowLeft size={16} aria-hidden="true" /> Back to CareFind
+          <ArrowLeft size={16} aria-hidden="true" /> {t('ui.login.backToCareFind')}
         </Link>
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ width: '100%', maxWidth: 420 }}>

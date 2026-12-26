@@ -579,3 +579,27 @@ links generated from `NAV_LINKS` in `landingContent.js`), machine-assisted and u
   tools.
 - Tests: the booking form in Hausa (fee stays English), the Account page in Igbo (business names untouched), and the
   landing header in Pidgin.
+
+## Sign in, sign up, password reset and the composers in four languages (2026-12-26)
+
+Interface text on these screens is in the catalogue: 139 new `ui.*` messages × 4 languages (133 written here, 6
+trust points generated from `TRUST_POINTS` in `marketplace/trustPoints.js` through an `id`), machine-assisted and
+unreviewed.
+
+- Screens: sign in and sign up (`/login`: headings, the email/phone switch, fields, the confirm-your-email step,
+  the desktop panel and its trust points, the photo's description), password reset (`/reset-password`), the feed's
+  post composer (post types, themes, hints, photo limits, rating, mention list, messages) and the news composer's own
+  text (title, fields, the main-image description, contact details, the preview, the editor's note, messages).
+- Kept as they come, marked `lang="en"`: messages from the sign-in service (for example "Invalid login
+  credentials") and from the server; on the news composer, messages from the shared checks (`articleBlocks.js`,
+  `articleContent.js`, `newsImageUpload.js`).
+- Not translated: what people write; @-mention category names ("Pharmacists"), because they are inserted into the
+  post itself.
+- Accessibility on the way: the post composer's text box has a name, and each rating star says what it is ("3 stars")
+  and whether it is chosen.
+- Still English: the news block editor (`ArticleEditor`) and the co-author picker, the shared article checks, email
+  verification, the payment and wallet pages, and business tools.
+- Noticed, not changed: the post composer refuses an empty plain post but lets an empty question, review or article
+  through. Behaviour is unchanged by this work.
+- Tests: sign in in Yoruba (a sign-in service error stays English), the post composer in Hausa and the news composer
+  in Pidgin (`src/i18n/composers.lang.test.jsx`).

@@ -11,21 +11,26 @@ import { Avatar, TealBtn, GhostBtn, Pill, useToast } from '../../../components/u
 import { extractMentions } from '../mentions.js'
 import { resizeImage } from '../../../utils/imageResize.js'
 import { MAX_POST_IMAGES } from '../mediaLimits.js'
+import { useT, useText } from '../../../i18n/LanguageContext.jsx'
+
+// Language: the composer's own text (post types, themes, hints, buttons, messages) comes from the i18n catalogue
+// (ui.compose.*). What people write is never translated, and @-mention category names ("Pharmacists") stay English
+// because they are inserted into the post itself.
 
 const POST_TYPES = [
-  { key: 'text', icon: Pen, label: 'Post' },
-  { key: 'visual', icon: ImageIcon, label: 'Voice Card' },
-  { key: 'question', icon: HelpCircle, label: 'Question' },
-  { key: 'review', icon: Star, label: 'Review' },
-  { key: 'article', icon: FileText, label: 'Article' },
+  { key: 'text', icon: Pen },
+  { key: 'visual', icon: ImageIcon },
+  { key: 'question', icon: HelpCircle },
+  { key: 'review', icon: Star },
+  { key: 'article', icon: FileText },
 ]
 
 const THEME_LABELS = {
-  'teal-depth': { icon: '🌊', label: 'Ocean' },
-  'navy-clinical': { icon: '✨', label: 'Sky' },
-  'midnight-teal': { icon: '🌙', label: 'Night' },
-  'forest-wellness': { icon: '🌲', label: 'Forest' },
-  'slate-pulse': { icon: '💓', label: 'Pulse' },
+  'teal-depth': { icon: '🌊', id: 'ocean' },
+  'navy-clinical': { icon: '✨', id: 'sky' },
+  'midnight-teal': { icon: '🌙', id: 'night' },
+  'forest-wellness': { icon: '🌲', id: 'forest' },
+  'slate-pulse': { icon: '💓', id: 'pulse' },
 }
 const THEME_KEYS = Object.keys(THEME_LABELS)
 
@@ -74,6 +79,8 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
   const { user } = useAuth()
   const navigate = useNavigate()
   const toast = useToast()
+  const t = useT()
+  const text = useText()
 
   const [content, setContent] = useState('')
   const [postType, setPostType] = useState('text')
@@ -190,22 +197,22 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
     const fileList = Array.from(files || [])
     const images = fileList.filter((f) => f.type?.startsWith('image/'))
     if (images.length !== fileList.length) {
-      toast.show('Please select images', { type: 'warning' })
+      toast.show(text('ui.compose.imagesOnly'), { type: 'warning' })
     }
     const remaining = MAX_POST_IMAGES - imageFiles.length
     if (remaining <= 0) {
-      toast.show(`You can add up to ${MAX_POST_IMAGES} photos (${MAX_POST_IMAGES}/${MAX_POST_IMAGES})`, { type: 'warning' })
+      toast.show(text('ui.feed.photoLimit', { max: MAX_POST_IMAGES }), { type: 'warning' })
       return
     }
     if (images.length > remaining) {
-      toast.show(`You can add up to ${MAX_POST_IMAGES} photos (${MAX_POST_IMAGES}/${MAX_POST_IMAGES})`, { type: 'warning' })
+      toast.show(text('ui.feed.photoLimit', { max: MAX_POST_IMAGES }), { type: 'warning' })
     }
     const toAdd = images.slice(0, remaining)
     if (!toAdd.length) return
     const newPreviews = toAdd.map((f) => URL.createObjectURL(f))
     setImageFiles((prev) => [...prev, ...toAdd])
     setImagePreviews((prev) => [...prev, ...newPreviews])
-  }, [imageFiles.length, toast])
+  }, [imageFiles.length, toast, text])
 
   const handleImageSelect = useCallback((file) => {
     // Back-compat single-file entry: delegate to multi
@@ -239,11 +246,11 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
     if (!user) return
     if (posting) return
     if (!content.trim() && postType === 'text') {
-      toast.show('Write something first', { type: 'warning' })
+      toast.show(text('ui.compose.writeFirst'), { type: 'warning' })
       return
     }
     if (postType === 'visual' && imageFiles.length === 0) {
-      toast.show('Add an image for Voice Card posts', { type: 'warning' })
+      toast.show(text('ui.compose.needImage'), { type: 'warning' })
       return
     }
 
@@ -251,7 +258,7 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
     try {
       const profileOk = await ensureProfile(user)
       if (!profileOk) {
-        toast.show('Could not create post: profile setup incomplete', { type: 'error' })
+        toast.show(text('ui.compose.profileIncomplete'), { type: 'error' })
         return
       }
       const activeIdentity = getActiveIdentity()
@@ -272,7 +279,7 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
           }
         } catch (e) {
           setUploadingImage(false)
-          throw new Error('Could not upload the photo: ' + (e.message || 'please try again'))
+          throw new Error(text('ui.compose.uploadFailed', { error: e.message || text('ui.compose.pleaseRetry') }))
         }
         setUploadingImage(false)
       }
@@ -332,16 +339,16 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
       setVisualTheme('teal-depth')
       setPostRating(5)
       removeImage()
-      toast.show('Post created!', { type: 'success' })
+      toast.show(text('ui.compose.created'), { type: 'success' })
       onPosted?.(data)
       onClose?.()
     } catch (e) {
       console.error('Create post error:', e)
-      toast.show('Could not post: ' + (e.message || 'please try again'), { type: 'error' })
+      toast.show(text('ui.compose.postFailed', { error: e.message || text('ui.compose.pleaseRetry') }), { type: 'error' })
     } finally {
       setPosting(false)
     }
-  }, [user, content, postType, visualTheme, postRating, imageFiles, posting, toast, onClose, onPosted, removeImage])
+  }, [user, content, postType, visualTheme, postRating, imageFiles, posting, toast, onClose, onPosted, removeImage, text])
 
   return (
     <div style={{ background: theme.cardBg, borderRadius: 16, boxShadow: theme.elevation[1], padding: 16 }}>
@@ -368,7 +375,7 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
                 }}
               >
                 <type.icon size={14} />
-                <span>{type.label}</span>
+                <span>{t(`ui.compose.type.${type.key}`)}</span>
               </button>
             ))}
           </div>
@@ -379,8 +386,8 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                   {imagePreviews.map((url, idx) => (
                     <div key={url + idx} style={{ position: 'relative', display: 'inline-block' }}>
-                      <img src={url} alt={`Preview ${idx + 1}`} style={{ width: 100, height: 100, objectFit: 'cover', borderRadius: 12, display: 'block' }} />
-                      <button onClick={() => removeImageAt(idx)} aria-label={`Remove image ${idx + 1}`} style={{ position: 'absolute', top: 6, right: 6, background: 'rgba(0,0,0,0.7)', color: '#fff', border: 'none', borderRadius: '50%', width: 24, height: 24, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <img src={url} alt={text('ui.compose.preview', { n: idx + 1 })} style={{ width: 100, height: 100, objectFit: 'cover', borderRadius: 12, display: 'block' }} />
+                      <button onClick={() => removeImageAt(idx)} aria-label={text('ui.compose.removeImage', { n: idx + 1 })} style={{ position: 'absolute', top: 6, right: 6, background: 'rgba(0,0,0,0.7)', color: '#fff', border: 'none', borderRadius: '50%', width: 24, height: 24, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <X size={14} />
                       </button>
                     </div>
@@ -397,23 +404,26 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
                 <label style={{ display: 'block', border: `2px dashed ${theme.border}`, borderRadius: 12, padding: 24, textAlign: 'center', cursor: imagePreviews.length >= MAX_POST_IMAGES ? 'not-allowed' : 'pointer', color: theme.textLight, opacity: imagePreviews.length >= MAX_POST_IMAGES ? 0.5 : 1 }}>
                   <input type="file" accept="image/*" multiple disabled={imagePreviews.length >= MAX_POST_IMAGES} onChange={e => { handleImagesSelect(e.target.files); e.target.value = '' }} style={{ display: 'none' }} />
                   <Camera size={24} style={{ margin: '0 auto 8px', color: theme.textLight }} />
-                  <div>Click or drag to add images</div>
-                  <div style={{ fontSize: 11, marginTop: 4 }}>{imagePreviews.length}/{MAX_POST_IMAGES} photos</div>
+                  <div>{t('ui.compose.addImages')}</div>
+                  <div style={{ fontSize: 11, marginTop: 4 }}>{t('ui.compose.photoCount', { count: imagePreviews.length, max: MAX_POST_IMAGES })}</div>
                 </label>
               )}
               {imagePreviews.length >= MAX_POST_IMAGES && (
-                <div style={{ fontSize: 11, color: theme.textLight, marginTop: 6 }}>{MAX_POST_IMAGES} of {MAX_POST_IMAGES} photos used. Remove one to add another.</div>
+                <div style={{ fontSize: 11, color: theme.textLight, marginTop: 6 }}>{t('ui.compose.photosFull', { max: MAX_POST_IMAGES })}</div>
               )}
             </div>
           )}
 
           {postType === 'review' && (
             <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ fontSize: 13, color: theme.textMid }}>Rating:</span>
+              <span style={{ fontSize: 13, color: theme.textMid }}>{t('ui.compose.rating')}</span>
               <div style={{ display: 'flex', gap: 4 }}>
                 {[1, 2, 3, 4, 5].map(star => (
                   <button
                     key={star}
+                    type="button"
+                    aria-label={text(star === 1 ? 'ui.compose.starOne' : 'ui.compose.starMany', { count: star })}
+                    aria-pressed={star <= postRating}
                     onClick={() => setPostRating(star)}
                     style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 24, color: star <= postRating ? '#F59E0B' : theme.gray300 }}
                   >
@@ -445,7 +455,7 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
                   }}
                 >
                   <span>{THEME_LABELS[key].icon}</span>
-                  <span>{THEME_LABELS[key].label}</span>
+                  <span>{t(`ui.compose.theme.${THEME_LABELS[key].id}`)}</span>
                 </button>
               ))}
             </div>
@@ -457,7 +467,8 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
               value={content}
               onChange={handleContentChange}
               onKeyDown={handleMentionKeyDown}
-              placeholder={postType === 'visual' ? 'Add a caption...' : postType === 'question' ? 'Ask a question...' : postType === 'article' ? 'Write your article...' : postType === 'review' ? 'Share your experience...' : "What's on your mind? Use @ to mention someone"}
+              placeholder={text(`ui.compose.placeholder.${postType}`)}
+              aria-label={text(`ui.compose.placeholder.${postType}`)}
               style={{
                 width: '100%',
                 minHeight: postType === 'article' ? 200 : 100,
@@ -515,11 +526,11 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
                         {item.type === 'category' ? item.name : (item.full_name || item.display_name)}
                       </div>
                       <div style={{ fontSize: 11, color: theme.textLight }}>
-                        {item.type === 'category' ? 'Tag all professionals' : (item.display_name ? `@${item.display_name}` : '')}
+                        {item.type === 'category' ? t('ui.compose.tagAll') : (item.display_name ? `@${item.display_name}` : '')}
                       </div>
                     </div>
                     {item.type === 'category' && (
-                      <span style={{ fontSize: 10, fontWeight: 700, color: theme.tealDeep, background: theme.tealMist, padding: '3px 8px', borderRadius: 8 }}>Category</span>
+                      <span style={{ fontSize: 10, fontWeight: 700, color: theme.tealDeep, background: theme.tealMist, padding: '3px 8px', borderRadius: 8 }}>{t('ui.compose.category')}</span>
                     )}
                   </button>
                 ))}
@@ -530,9 +541,9 @@ export function PostComposer({ onClose, onPosted, myUsername, myAvatar }) {
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-        <GhostBtn onClick={onClose} disabled={posting}>Cancel</GhostBtn>
+        <GhostBtn onClick={onClose} disabled={posting}>{t('ui.common.cancel')}</GhostBtn>
         <TealBtn onClick={createPost} disabled={posting} style={{ padding: '10px 24px' }}>
-          {posting ? 'Posting...' : 'Post'}
+          {posting ? t('ui.compose.posting') : t('ui.compose.post')}
         </TealBtn>
       </div>
     </div>

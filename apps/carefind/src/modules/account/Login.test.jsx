@@ -18,6 +18,7 @@ vi.mock('react-router-dom', async () => {
 })
 
 import Login from './Login'
+import { LanguageProvider } from '../../i18n/LanguageContext.jsx'
 
 function renderLogin() {
   return render(
@@ -116,5 +117,24 @@ describe('Login', () => {
     fireEvent.click(within(group).getByRole('button', { name: 'Phone' }))
     expect(within(group).getByRole('button', { name: 'Phone' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText(/phone login is coming soon/i)).toBeInTheDocument()
+  })
+
+  // The screen follows the chosen language; a message from the sign-in service stays as it came, marked English.
+  it('in Yoruba, translates the form and keeps a sign-in error in English', async () => {
+    signIn.mockResolvedValue({ error: { message: 'Invalid login credentials' } })
+    render(
+      <LanguageProvider initial="yo">
+        <MemoryRouter><Login /></MemoryRouter>
+      </LanguageProvider>,
+    )
+    expect(screen.getByRole('heading', { level: 1, name: 'Wá àwọn ọjà ìlera tí a lè gbẹ́kẹ̀lé nítòsí rẹ' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /Oníṣègùn oògùn/ })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/^Àdírẹ́sì ímeèlì/), { target: { value: 'a@b.co' } })
+    fireEvent.change(screen.getByLabelText(/^Ọ̀rọ̀ aṣínà/), { target: { value: 'secret1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Wọlé' }))
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText('Invalid login credentials')).toHaveAttribute('lang', 'en')
+    expect(screen.getByRole('link', { name: 'Ṣé o gbàgbé ọ̀rọ̀ aṣínà?' })).toBeInTheDocument()
+    localStorage.clear()
   })
 })
