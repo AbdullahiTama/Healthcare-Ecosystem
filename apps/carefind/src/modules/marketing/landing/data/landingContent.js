@@ -56,12 +56,13 @@ export const ROUTES = {
 // Secondary navigation lives in the menu panel (the header itself carries only
 // Sign in / Get started / Menu). `anchor` links scroll within the landing page;
 // `to` routes through the router. Every `to` exists in main.jsx.
+// `id` names the link's message in the catalogue (ui.site.nav.<id>); `label` is its English.
 export const NAV_LINKS = [
-  { label: 'About CareFind', to: ROUTES.about },
-  { label: 'How CareFind works', anchor: 'how-it-works' },
-  { label: 'Features', anchor: 'what-you-can-do' },
-  { label: 'For healthcare professionals', to: ROUTES.searchProfessionals },
-  { label: 'For healthcare businesses', to: ROUTES.forProviders },
+  { id: 'about', label: 'About CareFind', to: ROUTES.about },
+  { id: 'howItWorks', label: 'How CareFind works', anchor: 'how-it-works' },
+  { id: 'features', label: 'Features', anchor: 'what-you-can-do' },
+  { id: 'professionals', label: 'For healthcare professionals', to: ROUTES.searchProfessionals },
+  { id: 'businesses', label: 'For healthcare businesses', to: ROUTES.forProviders },
 ]
 
 // ── HOME: "How can we help you today?" ─────────────────────────────────────────

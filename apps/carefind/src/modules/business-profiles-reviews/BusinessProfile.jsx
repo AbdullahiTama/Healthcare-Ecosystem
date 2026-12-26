@@ -26,9 +26,10 @@ import { Card, Pill, TealBtn, Inp, Textarea, Empty, StarPicker, Stars, Toast, us
 import VerifiedBadge from '../../components/VerifiedBadge.jsx'
 import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
-// Language: the page's interface (headings, counts, buttons, reviews) comes from the i18n catalogue. Availability,
-// price, insurance and verification statements, and the booking and payment steps, stay in English until a named
-// reviewer has checked a translation (src/i18n/index.js).
+// Language: the page's interface (headings, counts, buttons, reviews, the booking form and the phone lookup) comes
+// from the i18n catalogue. Availability, price, insurance and verification statements, and everything about money in
+// booking (fees, payment choices, payment results, the fixed-price and redirect notes, a found booking's status and
+// payment), stay in English (lang="en") until a named reviewer has checked a translation (src/i18n/index.js).
 import { idFromParam } from '../../lib/seo/slugs.js'
 import { businessPage } from '../../lib/seo/pages.js'
 import { useSeoPage, appSiteUrl } from '../../lib/seo/useSeo.js'
@@ -37,6 +38,8 @@ import { storePath } from '../shop/storePath.js'
 
 function PatientAppointmentLookup({ bizId }) {
   const toast = useToast()
+  const t = useT()
+  const text = useText()
   const [phone, setPhone] = useState('')
   const [loading, setLoading] = useState(false)
   const [appointments, setAppointments] = useState(null)
@@ -56,12 +59,12 @@ function PatientAppointmentLookup({ bizId }) {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(data.error || 'No appointments found')
+        setError(data.error || text('ui.lookup.noneFound'))
       } else {
         setAppointments(data.appointments)
       }
     } catch (err) {
-      setError('Could not look up appointments. Please try again.')
+      setError(text('ui.lookup.failed'))
     }
     setLoading(false)
   }
@@ -76,29 +79,30 @@ function PatientAppointmentLookup({ bizId }) {
   return (
     <Card style={{ padding: 14, marginBottom: 26 }}>
       <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 4px 0' }}>
-        My Appointments
+        {t('ui.lookup.title')}
       </p>
       <p style={{ margin: '0 0 12px 0', fontSize: 12.5, color: theme.textLight }}>
-        Look up your bookings by phone number.
+        {t('ui.lookup.intro')}
       </p>
       <form onSubmit={lookup} style={{ display: 'flex', gap: 8, marginBottom: appointments ? 12 : 0 }}>
         <input
           type="tel"
           value={phone}
           onChange={e => setPhone(e.target.value)}
-          placeholder="Enter your phone number"
+          placeholder={text('ui.lookup.phone')}
+          aria-label={text('ui.lookup.phone')}
           required
           style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, fontSize: 13, color: theme.navy }}
         />
         <button type="submit" disabled={loading} style={{ padding: '10px 16px', borderRadius: 10, border: 'none', background: theme.tealDeep, color: '#fff', fontWeight: 700, fontSize: 12.5, cursor: loading ? 'wait' : 'pointer', opacity: loading ? 0.7 : 1 }}>
-          {loading ? 'Looking...' : 'Find'}
+          {loading ? t('ui.lookup.looking') : t('ui.lookup.find')}
         </button>
       </form>
       {error && <p style={{ margin: '8px 0 0', fontSize: 12.5, color: theme.danger }}>{error}</p>}
       {appointments && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
           {appointments.map((a, i) => (
-            <div key={`${a.date}-${a.time}-${i}`} style={{ padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, background: '#fff' }}>
+            <div key={`${a.date}-${a.time}-${i}`} lang="en" style={{ padding: '10px 12px', borderRadius: 10, border: `1px solid ${theme.border}`, background: '#fff' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                 <span style={{ fontWeight: 700, fontSize: 13, color: theme.navy }}>{a.service || 'Consultation'}</span>
                 <span style={{ fontSize: 11, fontWeight: 700, color: statusColor(a.status), textTransform: 'capitalize' }}>{a.status}</span>
@@ -117,7 +121,7 @@ function PatientAppointmentLookup({ bizId }) {
         </div>
       )}
       {appointments && appointments.length === 0 && (
-        <p style={{ margin: '8px 0 0', fontSize: 12.5, color: theme.textLight }}>No appointments found for this phone number.</p>
+        <p style={{ margin: '8px 0 0', fontSize: 12.5, color: theme.textLight }}>{t('ui.lookup.noneForPhone')}</p>
       )}
     </Card>
   )
@@ -132,6 +136,9 @@ function bookingFeeText(kobo) {
 
 function BookingCard({ biz }) {
   const toast = useToast()
+  // `tt`/`tx`, not `t`/`text`: the time-slot and visit-type loops below use `t` for their item.
+  const tt = useT()
+  const tx = useText()
   const { user } = useAuth()
   const [searchParams] = useSearchParams()
   const [date, setDate] = useState('')
@@ -287,8 +294,8 @@ function BookingCard({ biz }) {
 
   function openReview(e) {
     e.preventDefault()
-    if (!date || !slot || !name.trim() || !phone.trim()) { toast.show('Please fill date, time, name and phone.'); return }
-    if (services.length > 0 && !selectedService) { toast.show('Please select a service.'); return }
+    if (!date || !slot || !name.trim() || !phone.trim()) { toast.show(tx('ui.booking.fillAll')); return }
+    if (services.length > 0 && !selectedService) { toast.show(tx('ui.booking.selectServiceFirst')); return }
     // Show review screen with snapshot of current selections (spec §5 review)
     setReviewData({
       businessName: biz.name,
@@ -303,7 +310,7 @@ function BookingCard({ biz }) {
 
   async function submitBooking() {
     if (!date || !slot || !name.trim() || !phone.trim()) return
-    if (services.length > 0 && !selectedService) { toast.show('Please select a service.'); return }
+    if (services.length > 0 && !selectedService) { toast.show(tx('ui.booking.selectServiceFirst')); return }
     setBooking(true)
     setShowReview(false)
     try {
@@ -329,7 +336,7 @@ function BookingCard({ biz }) {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        const errMsg = data.error || 'Could not send booking request.'
+        const errMsg = data.error || tx('ui.booking.sendFailed')
         toast.show(errMsg)
         // If slot just taken (409), refresh availability
         if (errMsg.toLowerCase().includes('taken') || errMsg.toLowerCase().includes('booked')) {
@@ -365,10 +372,10 @@ function BookingCard({ biz }) {
 
       setBookedAppt({ id: data.id, phone: phone.trim() })
       setDone(true)
-      toast.show('Request sent. The business will confirm your appointment.')
+      toast.show(tx('ui.booking.sent'))
     } catch (err) {
       console.error('Booking error:', err)
-      toast.show('Could not send booking request.')
+      toast.show(tx('ui.booking.sendFailed'))
     }
     setBooking(false)
   }
@@ -377,15 +384,15 @@ function BookingCard({ biz }) {
     return (
       <Card id="booking" style={{ padding: 14, marginBottom: 26, opacity: 0.97 }}>
         <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 4px 0' }}>
-          Book an Appointment
+          {tt('ui.booking.title')}
         </p>
         <p style={{ margin: '0 0 12px 0', fontSize: 12.5, color: theme.textLight }}>
-          This healthcare facility is not accepting appointments at the moment.
+          {tt('ui.search.notAccepting')}
         </p>
-        <button onClick={handleBookingInterest} aria-label="Book Appointment unavailable" style={{ width: '100%', minHeight: 44, padding: '11px 16px', background: '#e2e8f0', color: theme.textLight, border: `1px solid ${theme.border}`, borderRadius: 12, fontWeight: 800, fontSize: 13.5, cursor: 'pointer' }}>
-          Book Appointment
+        <button onClick={handleBookingInterest} aria-label={tx('ui.search.bookUnavailable')} style={{ width: '100%', minHeight: 44, padding: '11px 16px', background: '#e2e8f0', color: theme.textLight, border: `1px solid ${theme.border}`, borderRadius: 12, fontWeight: 800, fontSize: 13.5, cursor: 'pointer' }}>
+          {tt('ui.search.bookAppointment')}
         </button>
-        <p style={{ margin: '8px 0 0 0', fontSize: 11, color: theme.textLight }}>Tap to notify the facility of your interest.</p>
+        <p style={{ margin: '8px 0 0 0', fontSize: 11, color: theme.textLight }}>{tt('ui.booking.notifyInterest')}</p>
       </Card>
     )
   }
@@ -393,24 +400,24 @@ function BookingCard({ biz }) {
   return (
     <Card id="booking" style={{ padding: 14, marginBottom: 26 }}>
       <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 4px 0' }}>
-        Book an Appointment
+        {tt('ui.booking.title')}
       </p>
       <p style={{ margin: '0 0 12px 0', fontSize: 12.5, color: theme.textLight }}>
-        Choose a date and time. The business will confirm your request.
+        {tt('ui.booking.intro')}
       </p>
 
       {done ? (
         <div>
-          <p style={{ margin: '0 0 8px', fontSize: 13.5, fontWeight: 700, color: theme.success }}>Request sent. We will let you know when the business confirms.</p>
+          <p style={{ margin: '0 0 8px', fontSize: 13.5, fontWeight: 700, color: theme.success }}>{tt('ui.booking.sentLong')}</p>
           {user && (
             <p style={{ margin: '0 0 10px', fontSize: 12.5, color: theme.textMid }}>
-              Track it under <Link to="/appointments" style={{ color: theme.tealDeep, fontWeight: 700 }}>Appointments</Link>.
+              {tt('ui.booking.trackBefore')} <Link to="/appointments" style={{ color: theme.tealDeep, fontWeight: 700 }}>{tt('ui.appt.title')}</Link>{tt('ui.booking.trackAfter')}
             </p>
           )}
           {bookedAppt?.id && (
             <button
               onClick={async () => {
-                if (!confirm('Are you sure you want to cancel this appointment?')) return
+                if (!confirm(tx('ui.booking.confirmCancel'))) return
                 setCancelling(true)
                 try {
                   const res = await fetch('/api/cancel-appointment', {
@@ -422,7 +429,7 @@ function BookingCard({ biz }) {
                   if (res.ok) {
                     setDone(false)
                     setBookedAppt(null)
-                    toast.show('Appointment cancelled.', { type: 'success' })
+                    toast.show(tx('ui.booking.cancelled'), { type: 'success' })
                     // Refresh availability
                     if (selectedService && date) {
                       businessProfileRepository.getServiceAvailability(biz.id, selectedService, date).then((data) => {
@@ -430,17 +437,17 @@ function BookingCard({ biz }) {
                       }).catch(() => {})
                     }
                   } else {
-                    toast.show(data.error || 'Could not cancel appointment.', { type: 'error' })
+                    toast.show(data.error || tx('ui.appt.cancelFailed'), { type: 'error' })
                   }
                 } catch (err) {
-                  toast.show('Could not cancel appointment.', { type: 'error' })
+                  toast.show(tx('ui.appt.cancelFailed'), { type: 'error' })
                 }
                 setCancelling(false)
               }}
               disabled={cancelling}
               style={{ padding: '8px 14px', borderRadius: 10, border: `1px solid ${theme.danger}`, background: '#fff', color: theme.danger, fontWeight: 700, fontSize: 12, cursor: cancelling ? 'wait' : 'pointer', opacity: cancelling ? 0.7 : 1 }}
             >
-              {cancelling ? 'Cancelling...' : 'Cancel Appointment'}
+              {cancelling ? tt('ui.appt.cancelling') : tt('ui.appt.cancel')}
             </button>
           )}
         </div>
@@ -448,9 +455,9 @@ function BookingCard({ biz }) {
         <form onSubmit={openReview}>
           {services.length > 0 && (
             <div style={{ marginBottom: 10 }}>
-              <label style={{ fontSize: 11.5, fontWeight: 800, color: theme.textMid, textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block', marginBottom: 6 }}>Service</label>
+              <label style={{ fontSize: 11.5, fontWeight: 800, color: theme.textMid, textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block', marginBottom: 6 }}>{tt('ui.care.service')}</label>
               <select value={selectedService} onChange={e => setSelectedService(e.target.value)} required={services.length > 0} style={{ width: '100%', padding: '10px 12px', borderRadius: 12, border: `1px solid ${theme.border}`, background: '#fff', fontSize: 13, color: theme.navy }}>
-                <option value="">Select a service</option>
+                <option value="">{tx('ui.booking.selectService')}</option>
                 {services.map(s => (
                   <option key={s.id} value={s.id}>{s.name} {bookingFeeText(s.price_kobo ?? (apptType === 'online' ? biz.online_consultation_fee : biz.physical_consultation_fee))} {s.duration_minutes ? `· ${s.duration_minutes} min` : ''}</option>
                 ))}
@@ -460,7 +467,7 @@ function BookingCard({ biz }) {
           <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
             <div style={{ flex: 1 }}>
               <Inp
-                label="Date"
+                label={tx('ui.booking.date')}
                 type="date"
                 value={date}
                 onChange={setDate}
@@ -470,27 +477,27 @@ function BookingCard({ biz }) {
             </div>
             <div style={{ flex: 1 }}>
               <Inp
-                label="Your name"
+                label={tx('ui.booking.yourName')}
                 value={name}
                 onChange={setName}
-                placeholder="Full name"
+                placeholder={tx('ui.booking.fullName')}
                 required
               />
             </div>
           </div>
 
           <Inp
-            label="Phone number"
+            label={tx('ui.booking.phone')}
             type="tel"
             value={phone}
             onChange={setPhone}
-            placeholder="e.g. 08012345678"
+            placeholder={tx('ui.booking.phoneExample')}
             required
             style={{ marginBottom: 10 }}
           />
 
           <Inp
-            label="Email (optional, for booking confirmation)"
+            label={tx('ui.booking.email')}
             type="email"
             value={email}
             onChange={setEmail}
@@ -513,14 +520,14 @@ function BookingCard({ biz }) {
                     fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
                   }}
                 >
-                  {t === 'physical' ? 'Visit in person' : 'Online visit'}
+                  {t === 'physical' ? tt('ui.booking.inPerson') : tt('ui.booking.online')}
                 </button>
               ))}
             </div>
           )}
 
           {feeKobo > 0 && (
-            <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
+            <div lang="en" style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
               {user ? (
                 <>
                   <button type="button" onClick={() => setPayMethod('coins')} style={{ flex: 1, padding: '8px 10px', borderRadius: 10, border: '1px solid', borderColor: payMethod === 'coins' ? theme.tealDeep : theme.border, background: payMethod === 'coins' ? theme.tealMist : '#fff', color: payMethod === 'coins' ? theme.tealDeep : theme.textMid, fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
@@ -537,17 +544,17 @@ function BookingCard({ biz }) {
           )}
 
           <p style={{ margin: '0 0 6px 0', fontSize: 11.5, fontWeight: 800, color: theme.textMid, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Preferred time {availLoading && <span style={{ fontWeight: 400, textTransform: 'none', color: theme.textLight }}>(loading...)</span>}
+            {tt('ui.booking.preferredTime')} {availLoading && <span style={{ fontWeight: 400, textTransform: 'none', color: theme.textLight }}>({tt('ui.booking.loadingShort')})</span>}
           </p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }} role="group" aria-label="Available time slots">
-            {slots.length === 0 && !availLoading && <span style={{ fontSize: 12.5, color: theme.textLight }}>{hasServiceSpecificSlots ? 'No available times for this service on this date. Try another day.' : 'No times left for this date. Pick another day.'}</span>}
-            {availLoading && <span style={{ fontSize: 12.5, color: theme.textLight }}>Loading availability...</span>}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }} role="group" aria-label={tx('ui.booking.slots')}>
+            {slots.length === 0 && !availLoading && <span style={{ fontSize: 12.5, color: theme.textLight }}>{hasServiceSpecificSlots ? tt('ui.booking.noSlotsService') : tt('ui.booking.noSlots')}</span>}
+            {availLoading && <span style={{ fontSize: 12.5, color: theme.textLight }}>{tt('ui.booking.loadingSlots')}</span>}
             {slots.map((t) => (
               <button
                 key={t}
                 type="button"
                 aria-pressed={slot === t}
-                aria-label={`Select time ${t}`}
+                aria-label={tx('ui.booking.selectTime', { time: t })}
                 onClick={() => setSlot(t)}
                 style={{
                   padding: '7px 12px', borderRadius: 10, border: '1px solid',
@@ -563,27 +570,27 @@ function BookingCard({ biz }) {
           </div>
 
           <TealBtn type="submit" disabled={booking || slots.length === 0}>
-            Review Booking
+            {tt('ui.booking.review')}
           </TealBtn>
         </form>
       )}
       {showReview && reviewData && (
-        <div role="dialog" aria-modal="true" aria-label="Review booking details" onClick={() => setShowReview(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
+        <div role="dialog" aria-modal="true" aria-label={tx('ui.booking.reviewDetails')} onClick={() => setShowReview(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
           <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 20, maxWidth: 420, width: '100%', boxShadow: '0 8px 32px rgba(0,0,0,0.18)' }}>
-            <h3 style={{ margin: '0 0 4px 0', fontSize: 16, fontWeight: 800, color: theme.navy }}>Review your booking</h3>
-            <p style={{ margin: '0 0 14px 0', fontSize: 12.5, color: theme.textLight }}>Please confirm details before paying. Price is fixed at booking time and won't change later.</p>
+            <h3 style={{ margin: '0 0 4px 0', fontSize: 16, fontWeight: 800, color: theme.navy }}>{tt('ui.booking.reviewTitle')}</h3>
+            <p lang="en" style={{ margin: '0 0 14px 0', fontSize: 12.5, color: theme.textLight }}>Please confirm details before paying. Price is fixed at booking time and won't change later.</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16, padding: 12, borderRadius: 12, background: theme.bg, border: `1px solid ${theme.border}` }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span style={{ color: theme.textMid, fontWeight: 600 }}>Business</span><span style={{ fontWeight: 700, color: theme.navy }}>{reviewData.businessName}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span style={{ color: theme.textMid, fontWeight: 600 }}>Service</span><span style={{ fontWeight: 700, color: theme.navy }}>{reviewData.serviceName}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span style={{ color: theme.textMid, fontWeight: 600 }}>Date</span><span style={{ fontWeight: 700 }}>{reviewData.date}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span style={{ color: theme.textMid, fontWeight: 600 }}>Time</span><span style={{ fontWeight: 700 }}>{reviewData.time}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, borderTop: `1px solid ${theme.border}`, paddingTop: 8 }}><span style={{ color: theme.textMid, fontWeight: 700 }}>Price</span><span style={{ fontWeight: 800, color: theme.tealDeep }}>{reviewData.priceLabel}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span style={{ color: theme.textMid, fontWeight: 600 }}>{tt('ui.booking.business')}</span><span style={{ fontWeight: 700, color: theme.navy }}>{reviewData.businessName}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span style={{ color: theme.textMid, fontWeight: 600 }}>{tt('ui.care.service')}</span><span style={{ fontWeight: 700, color: theme.navy }}>{reviewData.serviceName}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span style={{ color: theme.textMid, fontWeight: 600 }}>{tt('ui.booking.date')}</span><span style={{ fontWeight: 700 }}>{reviewData.date}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span style={{ color: theme.textMid, fontWeight: 600 }}>{tt('ui.booking.time')}</span><span style={{ fontWeight: 700 }}>{reviewData.time}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, borderTop: `1px solid ${theme.border}`, paddingTop: 8 }}><span style={{ color: theme.textMid, fontWeight: 700 }}>{tt('ui.booking.price')}</span><span lang="en" style={{ fontWeight: 800, color: theme.tealDeep }}>{reviewData.priceLabel}</span></div>
             </div>
             <div style={{ display: 'flex', gap: 10 }}>
-              <button ref={reviewCancelRef} onClick={() => setShowReview(false)} style={{ flex: 1, padding: '10px', borderRadius: 10, border: `1px solid ${theme.border}`, background: '#fff', color: theme.textMid, fontWeight: 700, cursor: 'pointer' }}>Back</button>
-              <button onClick={submitBooking} disabled={booking} style={{ flex: 1, padding: '10px', borderRadius: 10, border: 'none', background: theme.tealDeep, color: '#fff', fontWeight: 800, cursor: booking ? 'wait' : 'pointer', opacity: booking ? 0.7 : 1 }}>{booking ? 'Processing...' : (reviewData.priceKobo > 0 ? 'Pay Now' : 'Confirm Booking')}</button>
+              <button ref={reviewCancelRef} onClick={() => setShowReview(false)} style={{ flex: 1, padding: '10px', borderRadius: 10, border: `1px solid ${theme.border}`, background: '#fff', color: theme.textMid, fontWeight: 700, cursor: 'pointer' }}>{tt('ui.booking.back')}</button>
+              <button onClick={submitBooking} disabled={booking} style={{ flex: 1, padding: '10px', borderRadius: 10, border: 'none', background: theme.tealDeep, color: '#fff', fontWeight: 800, cursor: booking ? 'wait' : 'pointer', opacity: booking ? 0.7 : 1 }}>{booking ? tt('ui.booking.processing') : (reviewData.priceKobo > 0 ? <span lang="en">Pay Now</span> : tt('ui.booking.confirm'))}</button>
             </div>
-            <p style={{ margin: '10px 0 0 0', fontSize: 11, color: theme.textLight, textAlign: 'center' }}>{reviewData.priceKobo > 0 ? 'You will be redirected to secure payment. Your slot is held only after verified payment.' : 'Free booking. No payment is needed.'}</p>
+            <p lang="en" style={{ margin: '10px 0 0 0', fontSize: 11, color: theme.textLight, textAlign: 'center' }}>{reviewData.priceKobo > 0 ? 'You will be redirected to secure payment. Your slot is held only after verified payment.' : 'Free booking. No payment is needed.'}</p>
           </div>
         </div>
       )}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 
 const fetchMock = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ success: true }) }))
@@ -325,6 +325,30 @@ describe('BusinessProfile — facility actions and per-business search', () => {
     expect(screen.getByText('Àwọn iṣẹ́')).toBeInTheDocument()
     expect(screen.getByText('Contact the provider for the price')).toBeInTheDocument()
     expect(screen.getByText('Listed by the provider: call to confirm it is available')).toBeInTheDocument()
+    localStorage.clear()
+  })
+
+  // The booking form's labels and buttons follow the language; the fee and payment choices stay English.
+  it('in Hausa, the booking form is translated and its payment text stays English', async () => {
+    localStorage.clear()
+    mockSupabase.data.tables.businesses = [makeBiz({ id: 'b1', name: 'Booking Clinic', physical_consultation_fee: 500000 })]
+    render(
+      <LanguageProvider initial="ha">
+        <MemoryRouter initialEntries={['/business/b1']}>
+          <Routes><Route path="/business/:id" element={<BusinessProfile />} /></Routes>
+        </MemoryRouter>
+      </LanguageProvider>,
+    )
+    const intro = await screen.findByText('Zaɓi rana da lokaci. Kasuwancin zai tabbatar da buƙatarka.')
+    const card = intro.closest('#booking')
+    expect(within(card).getByText('Yi alƙawari')).toBeInTheDocument()
+    expect(within(card).getByText('Rana')).toBeInTheDocument()
+    expect(within(card).getByLabelText(/^Lambar waya/)).toHaveAttribute('type', 'tel')
+    expect(within(card).getByPlaceholderText('Cikakken suna')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Duba alƙawari' })).toBeInTheDocument()
+    expect(within(card).getByRole('group', { name: 'Lokutan da ake da su' })).toBeInTheDocument()
+    const fee = within(card).getByText(/^Booking fee ₦5,000/)
+    expect(fee.closest('[lang="en"]')).not.toBeNull()
     localStorage.clear()
   })
 
