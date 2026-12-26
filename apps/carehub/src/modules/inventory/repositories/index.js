@@ -256,15 +256,16 @@ export function createProductRepository(request = sbFetch) {
     // authority the old RPC had.
     async receiveStock(businessId, productId, qty, {
       movementType, idempotencyKey, sourceType = null, sourceId = null, sourceLineId = null,
-      reason = null, batchNumber = null, expiryDate = null, dateReceived = null, supplier = null,
+      reason = null, batchNumber = null, expiryDate = null, dateReceived = null, supplier = null, entered = null,
     }) {
       try {
-        const result = await request('rpc/receive_stock', {
+        const result = await request(entered ? 'rpc/receive_stock_in_unit' : 'rpc/receive_stock', {
           method: 'POST',
           body: JSON.stringify({
             p_business_id: businessId,
             p_product_id: productId,
-            p_qty: qty,
+            // Typed in a packaging unit: the database works out the stock units itself and keeps what was typed.
+            ...(entered ? { p_entered: entered } : { p_qty: qty }),
             p_movement_type: movementType,
             p_idempotency_key: idempotencyKey,
             p_source_type: sourceType,

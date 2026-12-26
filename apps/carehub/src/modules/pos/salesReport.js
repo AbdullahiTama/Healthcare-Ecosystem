@@ -16,6 +16,7 @@
 
 import { businessPeriod, parseDbTime, BUSINESS_TZ } from '../../lib/businessDay'
 import { methodName } from '../../lib/paymentLedger'
+import { lineQtyText } from '../../lib/productUnits'
 
 export const METHODS = ['Cash', 'Transfer', 'POS']
 export const SALE_METHODS = ['Cash', 'Transfer', 'POS', 'Split', 'Credit']
@@ -300,7 +301,7 @@ export function toReportRows(sales, { shiftsById = {} } = {}) {
       receipt: s.txn_no || '',
       date: parseDbTime(s.created_at),
       customer: s.client_name || 'Walk-in',
-      products: items.map((it) => `${it.name || 'Item'} ×${num(it.qty) || 1}`).join(', '),
+      products: items.map((it) => `${it.name || 'Item'} ×${lineQtyText({ ...it, qty: num(it.qty) || 1 })}`).join(', '),
       quantity: items.reduce((n, it) => n + (num(it.qty) || 1), 0),
       total: money(s.total),
       discount: money(s.discount),

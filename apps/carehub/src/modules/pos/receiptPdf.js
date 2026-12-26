@@ -39,7 +39,7 @@ export function receiptPdfDefinition(c, { logo = '' } = {}) {
   ]
 
   const items = c.items.map((i) => ({
-    stack: [{ text: i.name }, { columns: [{ text: i.qtyPrice, width: '*' }, { text: i.total, width: 'auto', bold: true, alignment: 'right' }], columnGap: 4 }],
+    stack: [{ text: i.name }, { columns: [{ text: i.qtyPrice, width: '*' }, { text: i.total, width: 'auto', bold: true, alignment: 'right' }], columnGap: 4 }, ...(i.pack ? [{ text: '(' + i.pack + ')' }] : [])],
     margin: [0, 0, 0, 4],
     unbreakable: true,
   }))

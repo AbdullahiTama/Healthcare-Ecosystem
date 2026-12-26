@@ -4,6 +4,7 @@ import { Pencil } from 'lucide-react'
 import { usePurchase, usePurchasePayments, usePurchaseEditHistory } from '../../hooks/queries'
 import { isMissingObject } from '../../lib/dbErrors'
 import { fmt, fmtDate } from '../../lib/utils'
+import { lineUnitText, quantityText } from '../../lib/productUnits'
 import { theme } from '../../styles/theme'
 import { purchaseLines } from './purchaseInvoice'
 import { purchaseStatus, Figure } from './SupplierPayments'
@@ -72,7 +73,9 @@ export default function PurchaseDetailModal({ brand, purchase: row, onClose, onP
                 <div style={{ minWidth: 0 }}>
                   <div style={{ color: navy, fontWeight: 600, overflowWrap: 'anywhere' }}>{l.name}</div>
                   <div style={{ fontSize: 12, color: gray500 }}>
-                    {l.noQty ? 'Quantity not recorded: no stock was added (Edit to add it)' : <>{l.qty || '—'} × {l.cost ? fmt(l.cost) : '—'}{itemised ? '' : ' average'}</>}
+                    {l.noQty ? 'Quantity not recorded: no stock was added (Edit to add it)' : l.unit
+                      ? <>{lineUnitText(l)} × {fmt(l.unit.cost)}{l.unit.factor > 1 ? ` = ${quantityText(l.qty, l.unit.base)}` : ''}</>
+                      : <>{l.qty || '—'} × {l.cost ? fmt(l.cost) : '—'}{itemised ? '' : ' average'}</>}
                   </div>
                   {(l.batch || l.expiry || l.sell || l.wholesale) && (
                     <div style={{ fontSize: 11.5, color: gray500 }}>

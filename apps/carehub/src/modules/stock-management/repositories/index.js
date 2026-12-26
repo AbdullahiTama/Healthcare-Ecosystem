@@ -36,7 +36,8 @@ export function createStockValidationRepository(request = sbFetch) {
         if (copy.adjustment_qty != null) {
           const parsed = parseInt(copy.adjustment_qty, 10)
           const n = Number.isNaN(parsed) ? 0 : parsed
-          copy.adjustment_qty = Math.max(0, Math.min(n, 10000))
+          // 10,000 is the limit of what is typed; a line typed in a larger unit can come to more stock units.
+          copy.adjustment_qty = Math.max(0, copy.entered ? n : Math.min(n, 10000))
         }
         if (copy.new_stock != null) {
           // Ensure int; keep negative value intact so client guard can be tested and DB guard can fire — do not clamp to 0 here

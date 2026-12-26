@@ -7,6 +7,8 @@ import { priceFor } from '../../lib/productPricing'
 import { describeReturned } from './refundReturns'
 import { allocationText, firstDraftError } from './paymentCorrections'
 import { methodName } from '../../lib/paymentLedger'
+import { lineQty, lineUnitPrice, sellingUnits } from '../../lib/productUnits'
+import { newCartLine, withUnit } from './priceTiers'
 
 const num = (v) => {
   const n = Number(v)
@@ -18,15 +20,26 @@ const money = (v) => Math.round(num(v) * 100) / 100
 // is kept untouched so stock and batches still reconcile; qty/price become
 // strings only while being typed, so they are coerced back in toPayload().
 export function draftLines(sale) {
-  return parseItems(sale?.items).map((it) => ({ ...it, qty: num(it.qty) || 1, price: num(it.price) }))
+  // A line sold in a packaging unit is edited as it was sold ("2 Packs"), and turned back into stock units on save.
+  return parseItems(sale?.items).map((it) => (it.unit ? { ...it, qty: lineQty(it), price: lineUnitPrice(it) } : { ...it, qty: num(it.qty) || 1, price: num(it.price) }))
 }
 
-export function addLine(lines, product) {
+export function addLine(lines, product, units = []) {
   const i = lines.findIndex((l) => l.id === product.id)
   if (i >= 0) return lines.map((l, k) => (k === i ? { ...l, qty: num(l.qty) + 1 } : l))
   // At the retail price, or the wholesale price for a product sold only wholesale (lib/productPricing.js).
+  if (sellingUnits(units, product).length) {
+    const l = newCartLine(product, 'retail', units)
+    return [...lines, { id: product.id, name: product.name, price: l.unit.price, price_tier: l.price_tier, qty: 1, unit: l.unit }]
+  }
   const { price, tier } = priceFor(product, 'retail')
   return [...lines, { id: product.id, name: product.name, price, price_tier: tier, qty: 1 }]
+}
+
+// The line sold in another of its product's units, one of it, at that unit's own price.
+export function changeUnit(line, unit, product) {
+  const l = withUnit(line, unit, product)
+  return { ...line, qty: 1, price: l.unit.price, price_tier: l.price_tier, unit: l.unit }
 }
 
 export function lineErrors(line) {
@@ -93,7 +106,12 @@ export function beforeAfter(lines, discount, sale) {
 }
 
 export function toPayload(lines) {
-  return lines.map((l) => ({ ...l, qty: Number(l.qty), price: Number(l.price) }))
+  return lines.map((l) => {
+    const qty = Number(l.qty)
+    const price = Number(l.price)
+    if (!l.unit) return { ...l, qty, price }
+    return { ...l, qty: qty * l.unit.factor, price: price / l.unit.factor, unit: { ...l.unit, qty, price } }
+  })
 }
 
 // Human text for one audit_log row of a sale: { label, detail, reason, changes? }. An edit recorded by edit_sale since

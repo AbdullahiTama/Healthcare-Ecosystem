@@ -5,6 +5,8 @@
 // offline sale must sync), and records a shortfall as "short by N" instead; so the till is where overselling is
 // stopped. See docs/architecture/Debt-Accounts-and-POS-Stock-Limits.md §1.
 
+import { quantityText } from '../../lib/productUnits'
+
 const isService = (p) => (p?.cat || p?.category) === 'Services'
 
 // Units that can be sold now: services are not stocked (no limit); a negative stock (from before the ledger's floor)
@@ -50,4 +52,19 @@ export function cartStockMessage(problems) {
   if (!problems.length) return ''
   const list = problems.map((p) => `${p.name} (${p.qty} in sale, ${p.available} in stock)`).join('; ')
   return `Not enough stock for ${problems.length === 1 ? 'this item' : 'these items'}: ${list}. Reduce the quantity before charging.`
+}
+
+// The same limit for a line sold in a unit: `requested` and `qty` count that unit, `available` stock units. A pack is sold
+// only when a whole one is in stock.
+export function limitLineQty(product, line, requested) {
+  const factor = line?.unit?.factor || 1
+  const r = limitQty(product, (Number(requested) || 0) * factor)
+  return { ...r, qty: Math.floor(r.qty / factor) }
+}
+
+export function lineLimitMessage(name, line, available, qty) {
+  const u = line.unit
+  const left = quantityText(available, u.base)
+  if (qty <= 0) return available <= 0 ? `${name} is out of stock.` : `Only ${left} of ${name} in stock: not enough for 1 ${u.label}.`
+  return `Only ${left} of ${name} in stock: up to ${quantityText(qty, u.label)}.`
 }

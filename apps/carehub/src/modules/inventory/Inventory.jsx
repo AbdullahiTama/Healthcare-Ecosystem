@@ -28,6 +28,10 @@ import { useKeyboardScanner, useDialogKeyboardScanner as useScansInDialog } from
 import { upsertProducts, removeProducts } from './productListState'
 import { CatalogStatusBanner, CatalogSkeleton } from './components/CatalogStatus'
 import BulkEditModal from './components/BulkEditModal'
+import UnitQuantity from './components/UnitQuantity'
+import ProductUnitsModal from './components/ProductUnitsModal'
+import { useProductUnits } from './useProductUnits'
+import { blankEntry, entryBase, entryPayload, entryUnit, baseUnit, enteredText, breakdown, quantityText } from '../../lib/productUnits'
 import InventoryImportModal from './components/InventoryImportModal'
 import SelectionBar from '../../components/SelectionBar'
 import DeleteProductsModal from './components/DeleteProductsModal'
@@ -70,6 +74,9 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
   const [showRestock, setShowRestock] = useState(null)
   // The product whose stock ledger is open (Movement history, CAREHUB_PRODUCT_MOVEMENT_HISTORY.md).
   const [historyItem, setHistoryItem] = useState(null)
+  const [unitsItem, setUnitsItem] = useState(null)
+  const productUnits = useProductUnits(brand?.id)
+  const canSetUnits = productUnits.status === 'ready' && (perms?.canEditStock || perms?.canEditPrice)
   const [showUpload, setShowUpload] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [duplicateWarning, setDuplicateWarning] = useState(null)
@@ -464,7 +471,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
   // fixed for the life of the dialog, so pressing Add Stock again after a
   // failure replays the first request instead of adding twice. Returns true
   // when the dialog should close and false when the user should retry.
-  async function handleRestock(product, amount, { key, batch, expiry }) {
+  async function handleRestock(product, amount, { key, batch, expiry, entered = null, enteredAs = '' }) {
     try {
       const result = await productRepository.receiveStock(brand.id, product.id, amount, {
         movementType: 'adjustment',
@@ -473,9 +480,10 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
         reason: 'Restock from Inventory',
         batchNumber: batch,
         expiryDate: expiry,
+        ...(entered ? { entered } : {}),
       })
       if (result?.stock != null) applySaved({ id: product.id, stock: result.stock })
-      showToast(amount + ' units added to ' + product.name + (result?.stock != null ? ': now ' + result.stock + ' in stock' : ''), { type: 'success' })
+      showToast((enteredAs || amount + ' units') + ' added to ' + product.name + (result?.stock != null ? ': now ' + result.stock + ' in stock' : ''), { type: 'success' })
       return true
     } catch (e) {
       console.error('handleRestock error:', e)
@@ -811,6 +819,9 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
       {(showAdd || editItem) && (
         <ProductModal
           product={editItem}
+          units={editItem ? productUnits.unitsOf(editItem.id) : []}
+          onUnits={canSetUnits && editItem ? () => setUnitsItem(editItem) : null}
+          unitsAvailable={productUnits.status === 'ready'}
           products={products}
           perms={perms}
           showToast={showToast}
@@ -821,10 +832,16 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
         />
       )}
 
+      {unitsItem && (
+        <ProductUnitsModal product={unitsItem} units={productUnits.unitsOf(unitsItem.id)} names={productUnits.names} canEditPrice={!!perms?.canEditPrice} showToast={showToast}
+          onSaved={(saved) => { productUnits.setUnitsOf(unitsItem.id, saved); setUnitsItem(null) }} onClose={() => setUnitsItem(null)} />
+      )}
+
       {/* Restock Modal */}
       {showRestock && (
         <RestockModal
           product={showRestock}
+          units={productUnits.unitsOf(showRestock.id)}
           showToast={showToast}
           onRestock={async (qty, details) => { if (await handleRestock(showRestock, qty, details)) setShowRestock(null) }}
           onClose={() => setShowRestock(null)}
@@ -1025,7 +1042,7 @@ function keeperOf(group) {
   })[0]
 }
 
-function ProductModal({ product, products = [], perms, onSave, onClose, showToast, categories = [], onCreateCategory }) {
+function ProductModal({ product, units = [], onUnits = null, unitsAvailable = false, products = [], perms, onSave, onClose, showToast, categories = [], onCreateCategory }) {
   const [form, setForm] = useState(product ? { ...product, cat: product.cat || product.category, expiry_date: product.expiry_date } : { emoji: '💊', cat: 'Medicines', list_on_carefind: true, show_price: true, sale_type: 'retail', price_unit: 'piece', min_purchase: '', expiry_date: '' })
   const [saving, setSaving] = useState(false)
   const f = (k, v) => setForm(p => ({ ...p, [k]: v }))
@@ -1121,6 +1138,20 @@ function ProductModal({ product, products = [], perms, onSave, onClose, showToas
             <Inp label='Expiry Date' value={form.expiry_date} onChange={v => f('expiry_date', v)} type='date' />
           </div>
         )}
+        {/* Units and packaging (docs/carehub/PRODUCT_UNITS_AND_CONVERSIONS.md): saved on their own, in one step. */}
+        {!isService && unitsAvailable && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', padding: '12px 14px', borderRadius: theme.radius.md, border: `1px solid ${border}` }}>
+            <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+              <div style={{ fontSize: '12px', fontWeight: 700, color: gray600 }}>Units and packaging</div>
+              <div style={{ fontSize: '12px', color: gray500, marginTop: 2, lineHeight: 1.5 }}>
+                {!isEdit ? 'Save the product, then open it with Edit to add cartons, packs or cards.'
+                  : units.length > 1 ? (units.reduce((a, b) => (b.factor > a.factor ? b : a)).pack)
+                    : units.length === 1 ? 'Counted in ' + units[0].label : 'Counted in single units. Add cartons, packs or cards if you buy or sell in them.'}
+              </div>
+            </div>
+            {onUnits && <GhostBtn onClick={onUnits}>{units.length ? 'Change units' : 'Set up units'}</GhostBtn>}
+          </div>
+        )}
         {!isService && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <Sel
@@ -1160,8 +1191,8 @@ function ProductModal({ product, products = [], perms, onSave, onClose, showToas
   )
 }
 
-function RestockModal({ product, onRestock, onClose, showToast }) {
-  const [qty, setQty] = useState('')
+function RestockModal({ product, units: packaging = [], onRestock, onClose, showToast }) {
+  const [entry, setEntry] = useState(() => blankEntry())
   const [batch, setBatch] = useState('')
   const [expiry, setExpiry] = useState('')
   const [saving, setSaving] = useState(false)
@@ -1172,9 +1203,9 @@ function RestockModal({ product, onRestock, onClose, showToast }) {
   const scanArea = useRef(null)
   useScansInDialog(scanArea, {
     ignore: (e) => e.target?.id === 'restock-batch',
-    snapshot: () => ({ qty, expiry }),
+    snapshot: () => ({ entry, expiry }),
     onScan: (code, before) => {
-      setQty(before.qty)
+      setEntry(before.entry)
       setExpiry(before.expiry)
       showToast('Scanned ' + code + ' was not added. Type the number of units to add.', { type: 'warning' })
     },
@@ -1184,8 +1215,10 @@ function RestockModal({ product, onRestock, onClose, showToast }) {
   const tracking = product.tracking_mode || 'none'
   // Whole numbers only: stock is integral, and parseInt used to turn 2.5 into
   // 2 without a word.
-  const units = Number(qty)
-  const valid = qty !== '' && Number.isInteger(units) && units > 0
+  const units = entryBase(packaging, entry)
+  const valid = units > 0
+  const unitName = baseUnit(packaging)?.label
+  const say = (n) => (unitName ? quantityText(n, unitName) : n + ' units')
   const handle = async () => {
     // Every press is a real increment, so a second tap while the first is in
     // flight must not add the stock twice.
@@ -1194,7 +1227,12 @@ function RestockModal({ product, onRestock, onClose, showToast }) {
     if (tracking !== 'none' && !batch.trim()) { showToast('This product is tracked by batch. Enter its batch number.', { type: 'warning' }); return }
     if (tracking === 'batch_expiry' && !expiry) { showToast('This product is tracked by batch and expiry. Enter the expiry date.', { type: 'warning' }); return }
     setSaving(true)
-    await onRestock(units, { key, batch: batch.trim() || null, expiry: expiry || null })
+    const entered = entryPayload(packaging, entry)
+    const u = entryUnit(packaging, entry)
+    await onRestock(units, {
+      key, batch: batch.trim() || null, expiry: expiry || null,
+      ...(entered ? { entered, enteredAs: `${enteredText({ label: u.label, qty: entered.qty, loose: entered.loose, base: u.base_label })} (${say(units)})` } : {}),
+    })
     setSaving(false)
   }
   return (
@@ -1202,10 +1240,10 @@ function RestockModal({ product, onRestock, onClose, showToast }) {
       footer={<><GhostBtn onClick={onClose} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn><TealBtn onClick={handle} disabled={saving} aria-busy={saving} style={{ flex: 1, padding: '12px', opacity: saving ? 0.7 : 1, cursor: saving ? 'wait' : 'pointer' }}>{saving ? 'Saving...' : '+ Add Stock'}</TealBtn></>}>
       <div ref={scanArea} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <div style={{ padding: '12px', borderRadius: '10px', background: bg, display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-          <span style={{ color: gray500 }}>Current stock</span><span style={{ fontWeight: '700' }}>{product.stock} units</span>
+          <span style={{ color: gray500 }}>Current stock</span><span style={{ fontWeight: '700', textAlign: 'right' }}>{say(product.stock)}{packaging.length > 1 && product.stock > 0 && <span style={{ display: 'block', fontSize: '11.5px', fontWeight: 400, color: gray500 }}>{breakdown(product.stock, packaging)}</span>}</span>
         </div>
-        <Inp label='Units to Add' id='restock-units' value={qty} onChange={setQty} type='number' inputMode='numeric' min='1' step='1' placeholder='e.g. 100' required />
-        {valid && <div style={{ fontSize: '12px', color: success, fontWeight: '700' }}>Expected new total: {(product.stock || 0) + units} units</div>}
+        <UnitQuantity label={packaging.length > 1 ? 'Quantity to Add' : 'Units to Add'} id='restock-units' units={packaging} entry={entry} onChange={setEntry} min='1' placeholder='e.g. 100' required />
+        {valid && <div style={{ fontSize: '12px', color: success, fontWeight: '700' }}>Expected new total: {say((product.stock || 0) + units)}</div>}
         {tracking !== 'none' && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px' }}>
             <Inp label='Batch number' id='restock-batch' value={batch} onChange={setBatch} placeholder='e.g. INS-0412' required />

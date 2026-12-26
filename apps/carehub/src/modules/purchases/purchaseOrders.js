@@ -4,6 +4,12 @@
 import { purchaseFigures, recordItemsFromForm } from './recordPurchase'
 import { isAmountOnly } from './purchaseInvoice'
 import { intentKey } from '../../lib/intentKey'
+import { lineQty, unitFactor, purchaseUnitFields } from '../../lib/productUnits'
+
+// A line ordered in a packaging unit is received in it, or loose in stock units when part of one arrives.
+const receivesInUnit = (l, e) => unitFactor(l) > 1 && !e?.loose
+export const outstandingIn = (l, e) => (receivesInUnit(l, e) ? Math.floor((Number(l.outstanding) || 0) / unitFactor(l)) : Number(l.outstanding) || 0)
+export const orderLineCost = (l) => (l.unit ? l.unit.cost : l.cost)
 
 // The person-facing status of an order. Its own words, so it is never mistaken for the payment status of a purchase.
 export const ORDER_STATUS = {
@@ -47,8 +53,8 @@ export function receiveLines(order, entries = {}) {
     const raw = String(e.qty ?? '').trim()
     if (raw === '' || raw === '0') continue
     if (!wholeNumber(raw)) { errors[l.id] = 'Enter a whole number.'; continue }
-    const qty = Number(raw)
-    if (qty > outstanding) { errors[l.id] = `Only ${outstanding} still to receive.`; continue }
+    const qty = Number(raw) * (receivesInUnit(l, e) ? unitFactor(l) : 1)
+    if (qty > outstanding) { errors[l.id] = `Only ${outstandingIn(l, e)} still to receive.`; continue }
     const out = { line_id: l.id, qty }
     const batch = String(e.batch ?? l.batch ?? '').trim()
     const expiry = String(e.expiry ?? l.expiry ?? '').trim()
@@ -63,7 +69,11 @@ export function receiveLines(order, entries = {}) {
 // Entries the receive dialog starts with: everything outstanding, with the order's batch and expiry.
 export const initialReceiveEntries = (order) => Object.fromEntries((order?.lines || [])
   .filter((l) => (Number(l.outstanding) || 0) > 0)
-  .map((l) => [l.id, { qty: String(l.outstanding), batch: l.batch || '', expiry: l.expiry || '' }]))
+  .map((l) => {
+    // Loose when what is left is not whole units (half a carton came earlier).
+    const loose = unitFactor(l) > 1 && Number(l.outstanding) % unitFactor(l) !== 0
+    return [l.id, { qty: String(outstandingIn(l, { loose })), batch: l.batch || '', expiry: l.expiry || '', ...(loose ? { loose } : {}) }]
+  }))
 
 // An order's lines as save_purchase_order takes them after an edit in the order dialog (qty, cost, batch, expiry
 // changed; a line marked removed is dropped). The database refuses a received line removed or set below what came in.
@@ -72,9 +82,9 @@ export function editedOrderItems(order, edits = {}) {
     .filter((l) => !edits[l.id]?.removed)
     .map((l) => {
       const e = edits[l.id] || {}
-      const pick = (k) => (e[k] !== undefined ? e[k] : l[k])
+      const pick = (k) => (e[k] !== undefined ? e[k] : k === 'qty' ? lineQty(l) : k === 'cost' ? orderLineCost(l) : l[k])
       return {
-        id: l.id, product_id: l.product_id || null, name: l.name, qty: Number(pick('qty')), cost: Number(pick('cost')),
+        id: l.id, product_id: l.product_id || null, name: l.name, ...purchaseUnitFields({ unit: l.unit, qty: pick('qty'), cost: pick('cost') }),
         sell: l.sell ?? null, wholesale: l.wholesale ?? null, apply_price: !!l.apply_price,
         batch: String(pick('batch') ?? '').trim() || null, expiry: String(pick('expiry') ?? '').trim() || null,
         barcode: l.barcode ?? null, cat: l.cat || 'Medicines',
@@ -90,10 +100,10 @@ export function orderEditProblems(order, edits = {}) {
     const e = edits[l.id] || {}
     const received = Number(l.received) || 0
     if (e.removed) { if (received > 0) errors[l.id] = `${received} already received: it cannot be removed.`; continue }
-    const qty = String(e.qty ?? l.qty ?? '').trim()
-    const cost = Number(e.cost ?? l.cost)
+    const qty = String(e.qty ?? (l.qty == null ? '' : lineQty(l))).trim()
+    const cost = Number(e.cost ?? orderLineCost(l))
     if (!wholeNumber(qty) || Number(qty) <= 0) errors[l.id] = 'Enter a whole quantity above zero.'
-    else if (Number(qty) < received) errors[l.id] = `Cannot be below the ${received} already received.`
+    else if (Number(qty) * unitFactor(l) < received) errors[l.id] = `Cannot be below the ${received} already received.`
     else if (!(cost > 0)) errors[l.id] = 'Enter the unit cost.'
   }
   return { errors, empty: kept.length === 0 }

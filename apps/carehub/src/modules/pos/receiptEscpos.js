@@ -9,6 +9,7 @@
 // footer from one source of truth.
 import { computeTax, fmtReceiptDate } from './receiptPrint.js'
 import { recipientForReceipt, recipientRows } from './recipientDetails.js'
+import { lineQtyText, lineUnitPrice, lineTotal, linePackText } from '../../lib/productUnits.js'
 
 const WIDTH_COLS = { '58': 32, '80': 48 }
 
@@ -190,7 +191,8 @@ export function buildReceiptEscpos({ receipt = {}, business = {}, settings = {},
     cmd(CMD.BOLD_ON)
     wrapText(label, cols).forEach(line)
     cmd(CMD.BOLD_OFF)
-    twoCol(String(i.qty) + ' x ' + money(i.price) + (i.price_tier === 'wholesale' ? ' (W/S)' : ''), money(i.price * i.qty), cols).forEach(line)
+    twoCol(lineQtyText(i) + ' x ' + money(lineUnitPrice(i)) + (i.price_tier === 'wholesale' ? ' (W/S)' : ''), money(lineTotal(i)), cols).forEach(line)
+    if (linePackText(i)) wrapText('(' + linePackText(i) + ')', cols).forEach(line)
     blank()
   }
   sep()

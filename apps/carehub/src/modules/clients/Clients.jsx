@@ -21,6 +21,7 @@ import { DEFAULT_CLIENT_FILTERS, CLIENT_PAYMENT_STATUSES, CLIENT_ACTIVITY, GENDE
 import ClientImportModal from './components/ClientImportModal'
 import ClientPosition from './components/ClientPosition'
 import ClientAccount from './components/ClientAccount'
+import { lineQtyText } from '../../lib/productUnits'
 
 const { tealDeep, navy, gray600, gray500, gray400, gray100, border, bg, danger, success } = theme
 
@@ -61,7 +62,7 @@ function SaleRow({ s }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: '11px', color: gray400, marginTop: '3px' }}>
           {items.map(i => (
             <span key={i.id || i.name} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              {i.name + ' x' + i.qty}
+              {i.name + ' x' + lineQtyText(i)}
               <SourcePill source={i.source} />
             </span>
           ))}
@@ -227,7 +228,7 @@ export default function Clients({ brand, role, perms }) {
         if (e.kind === 'sale') {
           const items = saleItems(e)
           const srcs = [...new Set(items.map(i => i.source).filter(Boolean))].join('/') || 'walk-in'
-          rows.push([e.created_at?.slice(0, 16).replace('T', ' ') || '', e.txn_no || '', 'Sale', '', srcs, items.map(i => (i.name + ' x' + i.qty) + (i.source ? ' [' + i.source + ']' : '')).join('; '), e.total || 0])
+          rows.push([e.created_at?.slice(0, 16).replace('T', ' ') || '', e.txn_no || '', 'Sale', '', srcs, items.map(i => (i.name + ' x' + lineQtyText(i)) + (i.source ? ' [' + i.source + ']' : '')).join('; '), e.total || 0])
         } else {
           const srcs = [...new Set((e.recommended_products || []).map(p => p.source).filter(Boolean))].join('/') || 'walk-in'
           rows.push([(e.consultation_date || '') + ' ' + (e.created_at?.split('T')[1]?.slice(0, 5) || ''), 'Consultation', e.consultation_type || 'skincare', e.provider_name || '', srcs, (e.recommended_products || []).map(p => p.name).join(', '), ''])
@@ -237,7 +238,7 @@ export default function Clients({ brand, role, perms }) {
       rows = [['Txn No', 'Date', 'Payment', 'Total', 'Balance', 'Items']]
       rowsFor.forEach(s => {
         const items = saleItems(s)
-        rows.push([s.txn_no || '', s.created_at?.slice(0, 16).replace('T', ' ') || '', s.payment_method || '', s.total || 0, s.balance || 0, items.map(i => (i.name + ' x' + i.qty) + (i.source ? ' [' + i.source + ']' : '')).join('; ')])
+        rows.push([s.txn_no || '', s.created_at?.slice(0, 16).replace('T', ' ') || '', s.payment_method || '', s.total || 0, s.balance || 0, items.map(i => (i.name + ' x' + lineQtyText(i)) + (i.source ? ' [' + i.source + ']' : '')).join('; ')])
       })
     } else if (historyTab === 'appointments') {
       rows = [['Service', 'Date', 'Time', 'Staff', 'Status']]

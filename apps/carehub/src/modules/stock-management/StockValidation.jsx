@@ -9,6 +9,8 @@ import { theme } from '../../styles/theme'
 import { Pill, Modal, GhostBtn, TealBtn, Empty, useToast, Toast } from '../../components/ui'
 import { fmt } from '../../lib/utils'
 import { findProductByBarcode } from '../../lib/barcodeScanner'
+import { useProductUnits } from '../inventory/useProductUnits'
+import { quantityText, breakdown } from '../../lib/productUnits'
 import { useKeyboardScanner } from '../../hooks/useKeyboardScanner'
 import { useCarefindStockCheck } from './useCarefindStockCheck'
 import CarefindStockCheckBanner from './CarefindStockCheckBanner'
@@ -36,7 +38,8 @@ export function parseAdjustmentQty(val) {
 // saved, so a sale made meanwhile is kept; this is the preview of that.
 export function previewStock(item) {
   const prev = parseInt(item.currentStock, 10) || 0
-  const qty = parseAdjustmentQty(item.adjustmentQty)
+  // Typed in one of the product's packaging units when one was chosen (`unit`, lib/productUnits.js).
+  const qty = parseAdjustmentQty(item.adjustmentQty) * (item.unit?.factor || 1)
   return { prev, qty, next: item.direction === '-' ? prev - qty : prev + qty }
 }
 
@@ -151,6 +154,7 @@ export function buildValidationItems(worksheet) {
       adjustment_direction: w.direction === '-' ? '-' : '+',
       new_stock: newStock,
       reason: w.reason || null,
+      ...(w.unit && !w.unit.is_base && qty > 0 ? { entered: { unit_id: w.unit.id, qty: parseAdjustmentQty(w.adjustmentQty) } } : {}),
       unit_price: w.product.price,
       ...(newExpiry ? { new_expiry_date: newExpiry } : {}),
       ...(newPrice !== null ? { new_price: newPrice } : {}),
@@ -164,6 +168,7 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
   // Same rules as Inventory ▸ Edit: prices need "Edit prices"; the cost is shown only to roles that may see it.
   const canEditPrice = role === 'Owner' || !!perms?.canEditPrice
   const canSeeCost = role === 'Owner' || !!perms?.canViewCostPrice
+  const { unitsOf } = useProductUnits(brand?.id)
   const newLine = (product) => worksheetLine(product, { withCost: canSeeCost })
   const { msg: toastMsg, type: toastType, show: showToast } = useToast()
   const [worksheet, setWorksheet] = useState([])
@@ -434,6 +439,8 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
               const expired = shownExpiry && shownExpiry < todayInput()
               const { qty: qtyParsed, next: computedNewStock } = previewStock(item)
               const isNegative = removesTooMuch(item)
+              const units = unitsOf(item.product.id)
+              const baseLabel = units.find(u => u.is_base)?.label
               const errorId = `stock-validation-error-${index}`
               const showInlineError = isNegative || (inlineError && hasChange)
               return (
@@ -445,7 +452,7 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
                       {item.product.shelf_label && <div style={{ fontSize: '12px', color: theme.gray500, marginTop: '2px' }}>Shelf: {item.product.shelf_label}</div>}
                       <Pill label={item.product.cat || item.product.category} type="teal" />
                     </div>
-                    <div style={{ fontSize: '14px', fontWeight: '700', color: theme.navy }}>Current Stock: {item.currentStock}</div>
+                    <div style={{ fontSize: '14px', fontWeight: '700', color: theme.navy }}>Current Stock: {item.currentStock}{units.length > 1 && <div style={{ fontSize: '12px', fontWeight: 400, color: theme.gray500 }}>{breakdown(item.currentStock, units)}</div>}</div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px', flexWrap: 'wrap' }}>
                     <button onClick={() => adjustQty(index, -1)} aria-label="Decrease quantity"
@@ -476,6 +483,14 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
                       <option value="+">Add</option>
                       <option value="-">Remove</option>
                     </select>
+                    {units.length > 1 && (
+                      <select value={item.unit?.id || units.find(u => u.is_base)?.id} onChange={e => updateWorksheetItem(index, { unit: units.find(u => u.id === e.target.value) })}
+                        aria-label={`Unit for ${item.product.name}`}
+                        style={{ padding: '8px 12px', borderRadius: theme.radius.md, border: `1px solid ${theme.border}`, fontSize: '13px', fontWeight: '700' }}>
+                        {units.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                      </select>
+                    )}
+                    {item.unit && !item.unit.is_base && <span style={{ fontSize: '12px', color: theme.gray600 }}>{hasChange ? '= ' + quantityText(qtyParsed, baseLabel) + ' · ' : ''}{item.unit.pack}</span>}
                   </div>
                   {canEditExpiry && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px', flexWrap: 'wrap' }}>

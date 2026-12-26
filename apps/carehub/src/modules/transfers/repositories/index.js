@@ -49,7 +49,7 @@ export function createTransferRepository(request = sbFetch) {
     async send(fromId, toId, lines, note = '') {
       return rpc('send_stock_transfer', {
         p_from_branch_id: fromId, p_to_branch_id: toId, p_note: note || null,
-        p_lines: lines.map((l) => ({ master_product_id: l.master_product_id, qty: l.qty })),
+        p_lines: lines.map((l) => ({ master_product_id: l.master_product_id, qty: l.qty, ...(l.entered ? { entered: l.entered } : {}) })),
       })
     },
 

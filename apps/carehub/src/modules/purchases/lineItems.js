@@ -1,4 +1,5 @@
 import { normalize } from '../../lib/productMatches'
+import { formBaseQty } from '../../lib/productUnits'
 
 // Purchase line items — the pure rules behind Purchases.jsx's bulk stock entry,
 // kept out of the component so they can be tested without rendering it.
@@ -55,6 +56,7 @@ export function findProductForEntry(products, text) {
 export function applyProduct(item, product) {
   return {
     ...item,
+    unit: null,
     productId: product.id,
     name: product.name,
     cost: Number(product.cost_price) > 0 ? String(product.cost_price) : '',
@@ -78,7 +80,7 @@ export function applyProduct(item, product) {
 //   barcodeOwner  the catalogue product the line's barcode belongs to, if any;
 //                 a barcode that belongs to another product cannot be saved;
 //   minQty        when editing, the lowest quantity the line can keep (units
-//                 already sold cannot be taken back);
+//                 already sold cannot be taken back), in stock units;
 //   locked        when editing, the line's product and quantity cannot change.
 export function itemProblems(item, product = null, { barcodeOwner = null, minQty = null, locked = false } = {}) {
   if (isBlankItem(item) && !item.noQty) return {}
@@ -95,7 +97,8 @@ export function itemProblems(item, product = null, { barcodeOwner = null, minQty
   const qty = Number(item.qty)
   if (item.qty === '' || item.qty == null) problems.qty = 'Enter the quantity'
   else if (!Number.isInteger(qty) || qty <= 0) problems.qty = 'Whole number above 0'
-  else if (!locked && minQty != null && qty < minQty) problems.qty = 'Lowest is ' + minQty + ': the rest is already sold'
+  else if (!locked && minQty != null && formBaseQty(item) < minQty) problems.qty = 'Lowest is ' + minQty + (item.unit ? ' ' + item.unit.base : '') + ': the rest is already sold'
+  else if (formBaseQty(item) > 2147483647) problems.qty = 'Too many'
   if (!(Number(item.cost) > 0)) problems.cost = 'Enter the unit cost'
   const code = String(item.barcode || '').trim()
   if (code && barcodeOwner && barcodeOwner.id !== item.productId) problems.barcode = 'Belongs to ' + barcodeOwner.name

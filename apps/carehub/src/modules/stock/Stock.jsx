@@ -3,6 +3,9 @@ import { Plus, Search } from 'lucide-react'
 import { stockRepository } from './repositories'
 import { warehouseRepository } from '../warehouses/repositories'
 import { notificationRepository } from '../notifications/repositories'
+import { useProductUnits } from '../inventory/useProductUnits'
+import UnitQuantity from '../inventory/components/UnitQuantity'
+import { blankEntry, entryBase, entryPayload } from '../../lib/productUnits'
 import { theme } from '../../styles/theme'
 import { Card, Inp, TealBtn, GhostBtn, Modal, DataTable, useToast, Toast, ConfirmDialog } from '../../components/ui'
 import { PageHeader } from '@care-ecosystem/design-system/components/layout/PageHeader'
@@ -94,10 +97,12 @@ export default function Stock({ brand, products = [] }) {
 
   const [transferring, setTransferring] = useState(null)
   const [transferTo, setTransferTo] = useState('')
-  const [transferQty, setTransferQty] = useState('')
+  const [transferQty, setTransferQty] = useState(blankEntry)
 
   const [adjusting, setAdjusting] = useState(null)
-  const [adjustQty, setAdjustQty] = useState('')
+  const [adjustQty, setAdjustQty] = useState(blankEntry)
+  // A batch of a product with packaging units can be moved or corrected in one of them (lib/productUnits.js).
+  const { unitsOf } = useProductUnits(brand?.id)
   const [adjustReason, setAdjustReason] = useState('')
 
   const [batchToDelete, setBatchToDelete] = useState(null)
@@ -180,13 +185,16 @@ export default function Stock({ brand, products = [] }) {
 
   async function doTransfer() {
     if (!transferTo) { showToast('Choose a destination warehouse.', { type: 'warning' }); return }
+    const units = unitsOf(transferring.product_id)
+    const qty = entryBase(units, transferQty)
+    if (qty == null) { showToast('Enter a whole quantity.', { type: 'warning' }); return }
     if (transferTo === transferring.location_id) { showToast('That is the same warehouse it is already in.', { type: 'warning' }); return }
     try {
-      await stockRepository.transfer(brand.id, { batch: transferring, toLocationId: transferTo, qty: transferQty, movedBy: meName })
+      await stockRepository.transfer(brand.id, { batch: transferring, toLocationId: transferTo, qty, movedBy: meName, entered: entryPayload(units, transferQty) })
       showToast('Stock transferred', { type: 'success' })
       setTransferring(null)
       setTransferTo('')
-      setTransferQty('')
+      setTransferQty(blankEntry())
       load()
     } catch (e) {
       showToast('Transfer failed: ' + e.message, { type: 'error' })
@@ -194,12 +202,15 @@ export default function Stock({ brand, products = [] }) {
   }
 
   async function doAdjust() {
-    if (adjustQty === '') { showToast('Enter the corrected quantity.', { type: 'warning' }); return }
+    const units = unitsOf(adjusting.product_id)
+    if (adjustQty.qty === '' && adjustQty.loose === '') { showToast('Enter the corrected quantity.', { type: 'warning' }); return }
+    const newQty = entryBase(units, adjustQty)
+    if (newQty == null) { showToast('Enter a whole quantity.', { type: 'warning' }); return }
     try {
-      await stockRepository.adjust(brand.id, { batch: adjusting, newQty: adjustQty, reason: adjustReason, movedBy: meName })
+      await stockRepository.adjust(brand.id, { batch: adjusting, newQty, reason: adjustReason, movedBy: meName, entered: entryPayload(units, adjustQty) })
       showToast('Stock adjusted', { type: 'success' })
       setAdjusting(null)
-      setAdjustQty('')
+      setAdjustQty(blankEntry())
       setAdjustReason('')
       load()
     } catch (e) {
@@ -395,11 +406,11 @@ export default function Stock({ brand, products = [] }) {
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flexShrink: 0 }}>
-                  <button onClick={function () { setTransferring(b); setTransferQty(String(b.quantity)); setTransferTo('') }}
+                  <button onClick={function () { setTransferring(b); setTransferQty(blankEntry(b.quantity)); setTransferTo('') }}
                     style={{ border: `1px solid ${tealDeep}`, background: tealMist, color: tealDeep, borderRadius: theme.radius.sm, padding: '7px 12px', fontSize: '12px', fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap' }}>
                     Transfer
                   </button>
-                  <button onClick={function () { setAdjusting(b); setAdjustQty(String(b.quantity)); setAdjustReason('') }}
+                  <button onClick={function () { setAdjusting(b); setAdjustQty(blankEntry(b.quantity)); setAdjustReason('') }}
                     style={{ border: `1px solid ${border}`, background: 'white', color: navy, borderRadius: theme.radius.sm, padding: '7px 12px', fontSize: '12px', fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap' }}>
                     Adjust
                   </button>
@@ -520,9 +531,7 @@ export default function Stock({ brand, products = [] }) {
                 </div>
 
                 <div>
-                  <div style={{ fontSize: '11px', fontWeight: '700', color: gray600, marginBottom: '6px' }}>How many units? *</div>
-                  <input type='number' value={transferQty} onChange={function (e) { setTransferQty(e.target.value) }}
-                    style={{ width: '100%', minHeight: 44, padding: '9px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: '13px', boxSizing: 'border-box', color: navy, outline: 'none' }} />
+                  <UnitQuantity label={unitsOf(transferring.product_id).length > 1 ? 'How many?' : 'How many units?'} required units={unitsOf(transferring.product_id)} entry={transferQty} onChange={setTransferQty} />
                   <div style={{ fontSize: '11px', color: gray400, marginTop: '4px' }}>
                     Move all {transferring.quantity} to relocate the whole batch, or fewer to split it.
                   </div>
@@ -543,9 +552,7 @@ export default function Stock({ brand, products = [] }) {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div>
-                  <div style={{ fontSize: '11px', fontWeight: '700', color: gray600, marginBottom: '6px' }}>Corrected quantity *</div>
-                  <input type='number' value={adjustQty} onChange={function (e) { setAdjustQty(e.target.value) }}
-                    style={{ width: '100%', minHeight: 44, padding: '9px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: '13px', boxSizing: 'border-box', color: navy, outline: 'none' }} />
+                  <UnitQuantity label='Corrected quantity' required units={unitsOf(adjusting.product_id)} entry={adjustQty} onChange={setAdjustQty} />
                 </div>
 
                 <Inp label='Reason' value={adjustReason} onChange={function (v) { setAdjustReason(v) }} placeholder='e.g. Damaged in transit, recount, breakage' />

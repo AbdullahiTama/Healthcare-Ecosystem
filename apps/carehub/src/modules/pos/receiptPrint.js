@@ -14,6 +14,7 @@ import QRCode from 'qrcode'
 import { parseDbTime } from './salesReport.js'
 import { BUSINESS_TZ } from '../../lib/businessDay.js'
 import { recipientForReceipt, recipientFromSale, recipientRows } from './recipientDetails.js'
+import { lineQtyText, lineUnitPrice, lineTotal, linePackText } from '../../lib/productUnits.js'
 
 // A stored `sales` row → the receipt shape buildReceiptHtml/buildReceiptEscpos
 // read. Used to reprint a past sale (POS Recent tab, Sales & Accounts report).
@@ -152,8 +153,10 @@ export function receiptContent({ receipt = {}, business = {}, settings = {} } = 
     items: items.map((i) => ({
       name: (i.emoji ? i.emoji + ' ' : '') + i.name,
       // A line charged at the wholesale price says so (POS price tiers, priceTiers.js).
-      qtyPrice: String(i.qty) + ' × ' + fmt(i.price) + (i.price_tier === 'wholesale' ? ' (wholesale)' : ''),
-      total: fmt(i.price * i.qty),
+      qtyPrice: lineQtyText(i) + ' × ' + fmt(lineUnitPrice(i)) + (i.price_tier === 'wholesale' ? ' (wholesale)' : ''),
+      total: fmt(lineTotal(i)),
+      // "2 Cards per Pack; 10 Tablets per Card" for a line sold in a packaging unit, as it was when sold.
+      ...(linePackText(i) ? { pack: linePackText(i) } : {}),
     })),
     totals,
     payment,
@@ -195,7 +198,7 @@ export function buildReceiptHtml({ receipt = {}, business = {}, settings = {}, q
   const itemRows = c.items.map((i) => '<div style="margin-bottom:6px">' +
     '<div style="word-break:break-word;overflow-wrap:anywhere">' + esc(i.name) + '</div>' +
     '<div style="display:grid;grid-template-columns:1fr auto;gap:0 6px;margin-top:1px">' +
-      '<div>' + esc(i.qtyPrice) + '</div>' +
+      '<div>' + esc(i.qtyPrice) + (i.pack ? '<br>(' + esc(i.pack) + ')' : '') + '</div>' +
       '<div style="text-align:right;font-weight:bold">' + esc(i.total) + '</div>' +
     '</div></div>').join('')
 

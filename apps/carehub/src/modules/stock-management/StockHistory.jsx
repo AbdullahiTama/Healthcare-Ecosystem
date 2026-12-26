@@ -3,6 +3,7 @@ import { History, ArrowLeft, Loader2 } from 'lucide-react'
 import { stockValidationRepository } from './repositories'
 import { theme } from '../../styles/theme'
 import { DataTable, Pill, Empty } from '../../components/ui'
+import { enteredText } from '../../lib/productUnits'
 import { formatExpiry } from './StockValidation'
 
 export default function StockHistory({ brand }) {
@@ -140,6 +141,7 @@ function SessionDetail({ session, onBack }) {
             render: i => (Number(i.adjustment_qty) || 0) === 0 ? <span style={{ color: theme.gray500 }}>No change</span> : (
               <span style={{ fontWeight: '700', color: i.adjustment_direction === '+' ? theme.success : theme.danger }}>
                 {i.adjustment_direction}{i.adjustment_qty}
+                {i.entered && <span style={{ display: 'block', fontSize: '11px', fontWeight: 400, color: theme.gray500 }}>{enteredText(i.entered)}</span>}
               </span>
             )
           },

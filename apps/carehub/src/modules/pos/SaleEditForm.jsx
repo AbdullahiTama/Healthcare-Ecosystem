@@ -8,12 +8,14 @@ import { isMissingObject, refusalMessage } from '../../lib/dbErrors'
 import { usePaymentMethods } from './usePaymentMethods'
 import { methodName } from '../../lib/paymentLedger'
 import { saleRepository } from './repositories'
-import { draftLines, addLine, beforeAfter, validateSaleEdit, toPayload, NOTE_MAX } from './saleEdit'
+import { draftLines, addLine, changeUnit, beforeAfter, validateSaleEdit, toPayload, NOTE_MAX } from './saleEdit'
 import {
   draftPaymentMethods, withTenders, chooseMethod, setSplitAmount, draftError, splitRemaining, paymentMethodsPayload,
   describeMethodChange, allocationText, correctionChoices,
 } from './paymentCorrections'
 import { parseDbTime, shiftLabel } from './salesReport'
+import { useProductUnits } from '../inventory/useProductUnits'
+import { sellingUnits } from '../../lib/productUnits'
 import CustomerPicker from './CustomerPicker'
 
 const { navy, gray400, gray500, gray600, gray100, border, bg, danger, success, warning, tealDeep } = theme
@@ -23,7 +25,7 @@ const KIND_LABEL = { sale: 'Paid at the till', collection: 'Repayment', refund: 
 const isNetworkError = (e) => e instanceof TypeError && /fetch|network|load failed/i.test(String(e?.message || ''))
 // Products or discount differ from the sale (stock and money move): told to the caller with the answer, because an
 // older edit_sale does not return line_changes.
-const linesSignature = (ls) => JSON.stringify(ls.map((l) => [String(l.id ?? ''), String(l.name || '').trim(), Number(l.qty), Math.round(Number(l.price) * 100)]))
+const linesSignature = (ls) => JSON.stringify(ls.map((l) => [String(l.id ?? ''), String(l.name || '').trim(), Number(l.qty), Math.round(Number(l.price) * 100), l.unit?.id || '']))
 
 // Editing a completed sale (Sales & Accounts and Financial Reports; the till's Recent list never offers it), in five
 // sections: Transaction & customer, Products, Discount & totals, Payment, Reason. Everything is saved by ONE call to
@@ -45,6 +47,13 @@ export default function SaleEditForm({
 }) {
   // The business's own payment methods, switched-off ones included: a payment made with one can still be corrected to it.
   const { methods } = usePaymentMethods(businessId)
+  const { unitsOf } = useProductUnits(businessId)
+  const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products])
+  // The units a line can be switched to; the one it was sold in stays listed even when the packaging has changed since.
+  const unitChoices = (l) => {
+    const now = sellingUnits(unitsOf(l.id), productById.get(l.id))
+    return now.some((u) => u.id === l.unit.id) ? now : [{ id: l.unit.id, label: l.unit.label + ' (as sold)' }, ...now]
+  }
   const tenders = methods.filter((m) => !m.builtin).map((m) => m.name)
   const [lines, setLines] = useState(() => draftLines(sale))
   const [discount, setDiscount] = useState(() => (Number(sale.discount) > 0 ? String(sale.discount) : ''))
@@ -178,6 +187,12 @@ export default function SaleEditForm({
           {lines.map((l, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '10px 12px', borderTop: i ? `1px solid ${gray100}` : 'none' }}>
               <span style={{ flex: '1 1 140px', minWidth: 0, fontSize: 13, fontWeight: 600, color: navy, overflowWrap: 'anywhere' }}>{l.name}</span>
+              {l.unit && (
+                <select value={l.unit.id} aria-label={`Unit for ${l.name}`} style={{ ...input, fontWeight: 700 }}
+                  onChange={(e) => { const u = unitsOf(l.id).find((x) => x.id === e.target.value); if (u) setLine(i, changeUnit(l, u, productById.get(l.id))) }}>
+                  {unitChoices(l).map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
+                </select>
+              )}
               <label style={{ fontSize: 11, color: gray500 }}>Qty
                 <input type='number' min='1' step='1' inputMode='numeric' value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={`Quantity for ${l.name}`}
                   style={{ ...input, width: 64, marginLeft: 6 }} />
@@ -203,7 +218,7 @@ export default function SaleEditForm({
           <Inp id='sale-edit-add-product' label='Add a product' value={productQuery} onChange={setProductQuery} placeholder='Search your products' />
           {productQuery.trim() && matches.length === 0 && <div style={{ fontSize: 12, color: gray500, marginTop: 4 }}>No product matches “{productQuery.trim()}”.</div>}
           {matches.map((p) => (
-            <button type='button' key={p.id} onClick={() => { setLines((ls) => addLine(ls, p)); setProductQuery('') }}
+            <button type='button' key={p.id} onClick={() => { setLines((ls) => addLine(ls, p, unitsOf(p.id))); setProductQuery('') }}
               style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', marginTop: 4, minHeight: 40, background: 'white', border: `1px solid ${border}`, borderRadius: theme.radius.md, cursor: 'pointer', fontSize: 13, color: navy }}>
               <span>{p.name}</span><span style={{ display: 'flex', alignItems: 'center', gap: 4, color: tealDeep, fontWeight: 700 }}><Plus size={13} aria-hidden='true' />{fmt(p.price)}</span>
             </button>

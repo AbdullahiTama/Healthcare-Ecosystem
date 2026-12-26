@@ -3,6 +3,7 @@ import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { History } from 'lucide-react'
 import { Modal, GhostBtn, Loading, Empty, ErrorState } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
+import { enteredText } from '../../../lib/productUnits'
 import { fmt, currentMonth } from '../../../lib/utils'
 import { businessDate, businessDateTime } from '../../../lib/businessDay'
 import { productRepository } from '../repositories'
@@ -169,7 +170,7 @@ export default function ProductMovementHistory({ brand, product, role, perms, on
                         {ledger.costVisible && <td style={{ ...td, textAlign: 'right' }}>{m.unit_cost == null ? '—' : fmt(m.unit_cost)}</td>}
                         <td style={td}>{m.staff || '—'}</td>
                         <td style={td}>{m.branch || '—'}</td>
-                        <td style={{ ...td, maxWidth: 220, overflowWrap: 'anywhere' }}>{m.notes || '—'}</td>
+                        <td style={{ ...td, maxWidth: 220, overflowWrap: 'anywhere' }}>{m.entered ? <strong style={{ color: navy, display: 'block' }}>Entered as {enteredText(m.entered)}</strong> : null}{m.notes || (m.entered ? '' : '—')}</td>
                       </tr>
                     ))}
                   </tbody>

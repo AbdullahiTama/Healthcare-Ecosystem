@@ -1,7 +1,10 @@
 import { refusalMessage } from '../../lib/dbErrors'
+import { entryBase, entryPayload } from '../../lib/productUnits'
 
 // Pure helpers for the Stock Transfers screen: how a transfer reads from one
 // location's point of view, and checks on what the user typed.
+
+const lineBase = (l) => (l.entry ? entryBase(l.units, l.entry) : Number(l.qty))
 
 export const STATUS = {
   in_transit: { label: 'In transit', pill: 'amber' },
@@ -25,12 +28,18 @@ export function totals(transfer) {
 export function checkSendLines(lines) {
   if (!lines.length) return 'Add at least one item.'
   for (const l of lines) {
-    const q = Number(l.qty)
+    const q = lineBase(l)
     if (!Number.isInteger(q) || q <= 0) return `Enter a whole quantity for ${l.name}.`
     if (q > (Number(l.stock) || 0)) return `Only ${l.stock} of ${l.name} in stock here.`
   }
   return null
 }
+
+// The lines as sent: stock units, with the packaging unit typed beside them when there was one.
+export const sendLines = (lines) => lines.map(({ units, entry, ...l }) => {
+  const entered = entryPayload(units, entry)
+  return { ...l, qty: lineBase({ units, entry, ...l }), ...(entered ? { entered } : {}) }
+})
 
 // What arrived, from the receiving form: [{ line_id, qty_received }] for the lines that are short, or an error.
 export function checkReceived(lines, received) {

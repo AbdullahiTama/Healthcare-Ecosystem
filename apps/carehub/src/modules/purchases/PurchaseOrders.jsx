@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { PackageCheck, PackageOpen, Pencil, XCircle } from 'lucide-react'
 import { purchaseRepository } from './repositories'
-import { orderStatus, receiveLines, initialReceiveEntries, newReceiptKey, editedOrderItems, orderEditProblems } from './purchaseOrders'
+import { orderStatus, receiveLines, initialReceiveEntries, newReceiptKey, editedOrderItems, orderEditProblems, outstandingIn, orderLineCost } from './purchaseOrders'
 import { fmt, fmtDate } from '../../lib/utils'
+import { lineQty, lineUnitText } from '../../lib/productUnits'
 import { businessDate } from '../../lib/businessDay'
 import { isMissingObject, refusalMessage } from '../../lib/dbErrors'
 import { theme } from '../../styles/theme'
@@ -119,7 +120,7 @@ function OrderCard({ order: o, canEditPurchases, onReceive, onEdit, onCancel }) 
                 <td style={{ ...td, color: navy, fontWeight: 700 }}>{l.name}{!l.product_id && <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 800, color: gray500, textTransform: 'uppercase' }}>New product</span>}</td>
                 <td style={td}>{l.batch || 'Not set'}</td>
                 <td style={td}>{l.expiry ? fmtDate(l.expiry) : 'Not set'}</td>
-                <td style={td}>{l.ordered}</td>
+                <td style={td}>{l.ordered}{l.unit && <div style={{ fontSize: 11, color: gray500 }}>{lineUnitText(l)}</div>}</td>
                 <td style={td}>{l.received}</td>
                 <td style={{ ...td, fontWeight: 800, color: open && l.outstanding > 0 ? navy : gray500 }}>{open ? l.outstanding : '—'}</td>
               </tr>
@@ -212,10 +213,17 @@ export function ReceiveOrderModal({ order, showToast, onClose, onDone }) {
                 return (
                   <tr key={l.id}>
                     <td style={{ ...td, color: navy, fontWeight: 700 }}>{l.name}</td>
-                    <td style={td}>{l.outstanding}</td>
+                    <td style={td}>{outstandingIn(l, e)}</td>
                     <td style={td}>
                       <input value={e.qty ?? ''} onChange={(ev) => set(l.id, 'qty', ev.target.value)} inputMode='numeric' aria-label={`Quantity of ${l.name} received now`}
                         aria-invalid={!!err} aria-describedby={err ? errId : undefined} style={{ ...cell, borderColor: err ? danger : border, maxWidth: 110 }} />
+                      {l.unit?.factor > 1 && (
+                        <select value={e.loose ? 'base' : 'unit'} aria-label={`Unit of ${l.name} received`} style={{ ...cell, maxWidth: 110, marginTop: 4 }}
+                          onChange={(ev) => setEntries((prev) => ({ ...prev, [l.id]: { ...prev[l.id], loose: ev.target.value === 'base', qty: '' } }))}>
+                          <option value='unit'>{l.unit.label}</option>
+                          <option value='base'>{l.unit.base}</option>
+                        </select>
+                      )}
                       {err && <div id={errId} role='alert' style={{ color: danger, fontSize: 11, marginTop: 4 }}>{err}</div>}
                     </td>
                     <td style={td}><input value={e.batch ?? ''} onChange={(ev) => set(l.id, 'batch', ev.target.value)} maxLength={100} aria-label={`Batch number of ${l.name}`} style={cell} /></td>
@@ -301,12 +309,13 @@ export function EditOrderModal({ brand, order, showToast, onClose, onDone, onCon
                   <tr key={l.id} style={{ opacity: removed ? 0.5 : 1 }}>
                     <td style={{ ...td, color: navy, fontWeight: 700 }}>
                       {l.name}
+                      {l.unit && <div style={{ fontSize: 11, color: gray500, fontWeight: 400 }}>Quantity and cost per {l.unit.label}{l.unit.pack ? ` (${l.unit.pack})` : ''}</div>}
                       {err && <div id={errId} role='alert' style={{ color: danger, fontSize: 11, marginTop: 4, fontWeight: 400 }}>{err}</div>}
                     </td>
                     <td style={td}>{l.received}</td>
-                    <td style={td}><input value={e.qty ?? String(l.qty)} onChange={(ev) => set(l.id, 'qty', ev.target.value)} inputMode='numeric' disabled={removed}
+                    <td style={td}><input value={e.qty ?? String(lineQty(l))} onChange={(ev) => set(l.id, 'qty', ev.target.value)} inputMode='numeric' disabled={removed}
                       aria-label={`Quantity of ${l.name}`} aria-invalid={!!err} aria-describedby={err ? errId : undefined} style={{ ...cell, borderColor: err ? danger : border, maxWidth: 100 }} /></td>
-                    <td style={td}><input value={e.cost ?? String(l.cost)} onChange={(ev) => set(l.id, 'cost', ev.target.value)} inputMode='decimal' disabled={removed}
+                    <td style={td}><input value={e.cost ?? String(orderLineCost(l))} onChange={(ev) => set(l.id, 'cost', ev.target.value)} inputMode='decimal' disabled={removed}
                       aria-label={`Unit cost of ${l.name}`} style={{ ...cell, maxWidth: 120 }} /></td>
                     <td style={td}><input value={e.batch ?? (l.batch || '')} onChange={(ev) => set(l.id, 'batch', ev.target.value)} maxLength={100} disabled={removed}
                       aria-label={`Batch number of ${l.name}`} style={cell} /></td>

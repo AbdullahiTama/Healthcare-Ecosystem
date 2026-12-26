@@ -13,6 +13,7 @@ import { theme } from '../../styles/theme'
 import { Figure } from '../purchases/SupplierPayments'
 import { groupCreditAccounts, searchCreditAccounts, accountTransactions, visitOwed, ACCOUNT_SORTS, CREDIT_EXPORT_COLUMNS, creditExportRows } from './creditAccounts'
 import { paymentMethodText, correctionNote } from '../../lib/paymentLedger'
+import { lineQtyText } from '../../lib/productUnits'
 import { recipientFromSale, recipientSummary } from './recipientDetails'
 
 const { navy, gray400, gray500, gray600, gray100, border, danger, success, tealDeep } = theme
@@ -146,7 +147,7 @@ function AccountCard({ account: a, onOpen }) {
 function itemsSummary(sale) {
   let items = []
   try { items = Array.isArray(sale.items) ? sale.items : JSON.parse(sale.items || '[]') } catch (e) { items = [] }
-  const names = items.map((i) => `${i.name} ×${i.qty}`)
+  const names = items.map((i) => `${i.name} ×${lineQtyText(i)}`)
   return names.length > 3 ? names.slice(0, 3).join(', ') + ` and ${names.length - 3} more` : names.join(', ')
 }
 

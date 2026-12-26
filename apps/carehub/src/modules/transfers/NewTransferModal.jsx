@@ -4,7 +4,10 @@ import { Search, X } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { Modal, Sel, Inp, GhostBtn, TealBtn } from '../../components/ui'
 import { transferRepository } from './repositories'
-import { checkSendLines, locationName } from './transferRules'
+import UnitQuantity from '../inventory/components/UnitQuantity'
+import { useProductUnits } from '../inventory/useProductUnits'
+import { blankEntry } from '../../lib/productUnits'
+import { checkSendLines, sendLines, locationName } from './transferRules'
 
 const { navy, gray500, border, danger, tealDeep, tealMist } = theme
 
@@ -21,6 +24,8 @@ export default function NewTransferModal({ show, fromLocation, locations, sendin
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [scanNotice, setScanNotice] = useState('')
+  const { unitsOf } = useProductUnits(show ? fromLocation?.id : null)
+  const withUnits = (ls) => ls.map((l) => ({ ...l, units: unitsOf(l.product_id) }))
 
   useEffect(() => { if (show) { setToId(''); setSearch(''); setResults([]); setLines([]); setNote(''); setError(''); setScanNotice('') } }, [show])
 
@@ -45,7 +50,7 @@ export default function NewTransferModal({ show, fromLocation, locations, sendin
   const others = locations.filter((l) => l.id !== fromLocation?.id)
   const add = (p) => {
     if (lines.some((l) => l.master_product_id === p.master_product_id)) return
-    setLines((ls) => [...ls, { master_product_id: p.master_product_id, name: p.name, stock: p.stock, qty: '' }])
+    setLines((ls) => [...ls, { master_product_id: p.master_product_id, product_id: p.id, name: p.name, stock: p.stock, entry: blankEntry() }])
   }
   // A USB scanner types into whichever field has focus and presses Enter: a
   // line's Quantity took the code, and a focused Send button was pressed. A
@@ -83,20 +88,20 @@ export default function NewTransferModal({ show, fromLocation, locations, sendin
     if (!p.master_product_id) { setScanNotice(p.name + ' is not linked to the master catalogue, so it cannot be transferred.'); return }
     if (!(Number(p.stock) > 0)) { setScanNotice(p.name + ' has no stock here to send.'); return }
     const already = currentLines.current.some((l) => l.master_product_id === p.master_product_id)
-    if (!already) setLines((ls) => (ls.some((l) => l.master_product_id === p.master_product_id) ? ls : [...ls, { master_product_id: p.master_product_id, name: p.name, stock: p.stock, qty: '' }]))
+    if (!already) setLines((ls) => (ls.some((l) => l.master_product_id === p.master_product_id) ? ls : [...ls, { master_product_id: p.master_product_id, product_id: p.id, name: p.name, stock: p.stock, entry: blankEntry() }]))
     setScanNotice((already ? 'Already in the list: ' : 'Added ') + p.name + '. Enter the quantity.')
     setTimeout(() => document.getElementById('qty-' + p.master_product_id)?.focus(), 0)
   }
 
-  const setQty = (id, qty) => setLines((ls) => ls.map((l) => (l.master_product_id === id ? { ...l, qty } : l)))
+  const setEntry = (id, entry) => setLines((ls) => ls.map((l) => (l.master_product_id === id ? { ...l, entry } : l)))
   const remove = (id) => setLines((ls) => ls.filter((l) => l.master_product_id !== id))
 
   function submit() {
     if (!toId) { setError('Choose where the stock is going.'); return }
-    const problem = checkSendLines(lines)
+    const problem = checkSendLines(withUnits(lines))
     if (problem) { setError(problem); return }
     setError('')
-    onSend(toId, lines.map((l) => ({ ...l, qty: Number(l.qty) })), note)
+    onSend(toId, sendLines(withUnits(lines)), note)
   }
 
   return (
@@ -142,7 +147,9 @@ export default function NewTransferModal({ show, fromLocation, locations, sendin
                 <div style={{ flex: '1 1 180px', fontSize: '13px', fontWeight: 600, color: navy, paddingBottom: 12 }}>
                   {l.name} <span style={{ fontWeight: 400, color: gray500 }}>({l.stock} here)</span>
                 </div>
-                <Inp id={`qty-${l.master_product_id}`} label='Quantity' type='number' min='1' value={l.qty} onChange={(v) => setQty(l.master_product_id, v)} style={{ width: 110 }} />
+                <div style={{ width: unitsOf(l.product_id).length > 1 ? 300 : 110, maxWidth: '100%' }}>
+                  <UnitQuantity id={`qty-${l.master_product_id}`} label='Quantity' min='1' units={unitsOf(l.product_id)} entry={l.entry} onChange={(v) => setEntry(l.master_product_id, v)} />
+                </div>
                 <button type='button' onClick={() => remove(l.master_product_id)} aria-label={`Remove ${l.name}`}
                   style={{ width: 44, height: 44, border: `1px solid ${border}`, borderRadius: theme.radius.md, background: 'white', cursor: 'pointer', color: gray500, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <X size={16} aria-hidden='true' />

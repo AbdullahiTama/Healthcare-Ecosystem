@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useDialogKeyboardScanner } from '../../hooks/useKeyboardScanner'
 import { theme } from '../../styles/theme'
 import { Modal, Pill, Inp, GhostBtn, TealBtn, RedBtn } from '../../components/ui'
+import { enteredText } from '../../lib/productUnits'
 import { STATUS, totals, checkReceived, locationName } from './transferRules'
 
 const { navy, gray500, gray600, border, bg, danger, warning } = theme
@@ -75,7 +76,7 @@ export default function TransferDetailModal({ transfer, locationId, locations, c
               return (
                 <tr key={l.id}>
                   <td style={{ padding: '8px 4px', borderBottom: `1px solid ${border}`, color: navy }}>{l.product_name}</td>
-                  <td style={{ padding: '8px 4px', borderBottom: `1px solid ${border}`, textAlign: 'right' }}>{l.qty_sent}</td>
+                  <td style={{ padding: '8px 4px', borderBottom: `1px solid ${border}`, textAlign: 'right' }}>{l.qty_sent}{l.entered && <div style={{ fontSize: 11, color: gray500 }}>{enteredText(l.entered)}</div>}</td>
                   <td style={{ padding: '4px', borderBottom: `1px solid ${border}`, textAlign: 'right', color: short ? warning : navy }}>
                     {canReceive
                       ? <input type='number' min='0' max={l.qty_sent} value={received[l.id] ?? ''} placeholder={String(l.qty_sent)} aria-label={`Received of ${l.product_name}`}

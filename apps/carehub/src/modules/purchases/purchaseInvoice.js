@@ -4,6 +4,8 @@
 // purchases kept only the product names joined together, the total quantity
 // and the average unit cost, so their invoice is shown as one summary line.
 
+import { purchaseUnitFields, formUnitFields } from '../../lib/productUnits'
+
 const num = (v) => {
   const n = Number(v)
   return Number.isFinite(n) ? n : 0
@@ -32,8 +34,7 @@ export function purchaseItemsFromForm(validItems) {
     id: i.id || null,
     product_id: i.productId || null,
     name: String(i.name || '').trim(),
-    qty: num(i.qty),
-    cost: num(i.cost),
+    ...purchaseUnitFields(i),
     sell: num(i.sell) > 0 ? num(i.sell) : null,
     wholesale: num(i.wholesale) > 0 ? num(i.wholesale) : null,
     batch: i.batch ? String(i.batch).trim() : null,
@@ -63,6 +64,7 @@ export function formFromPurchase(purchase, editItems) {
       name: e.name || '',
       qty: e.no_qty ? '' : str(e.qty),
       cost: e.no_qty ? '' : str(e.cost),
+      ...(e.no_qty ? null : formUnitFields(e)),
       ...(e.no_qty ? { noQty: true, amount: str(e.amount) } : {}),
       sell: Number(e.sell) > 0 ? String(e.sell) : '',
       wholesale: Number(e.wholesale) > 0 ? String(e.wholesale) : '',
@@ -121,8 +123,10 @@ export function editItemsFromForm(items, { repriced = new Set() } = {}) {
     id: i.id,
     product_id: i.productId || null,
     name: String(i.name || '').trim(),
-    qty: Number(i.qty),
-    cost: Number(i.cost),
+    // `unit: null` (the unit was changed in the form) says the line is now in stock units; without it the server keeps
+    // the unit the line was bought in.
+    ...('unit' in i ? { unit: null } : {}),
+    ...purchaseUnitFields(i),
     sell: Number(i.sell) > 0 ? Number(i.sell) : null,
     wholesale: Number(i.wholesale) > 0 ? Number(i.wholesale) : null,
     ...(repriced.has(i.id) ? { apply_price: true } : {}),
@@ -151,7 +155,8 @@ export function purchaseLines(purchase) {
         // An amount-only line has no quantity or unit cost (null), only its amount.
         qty: i.no_qty ? null : num(i.qty),
         cost: i.no_qty ? null : num(i.cost),
-        total: i.no_qty ? Math.round(num(i.amount) * 100) / 100 : Math.round(num(i.qty) * num(i.cost) * 100) / 100,
+        unit: !i.no_qty && i.unit ? i.unit : null,
+        total: i.unit?.line_total != null ? num(i.unit.line_total) : i.no_qty ? Math.round(num(i.amount) * 100) / 100 : Math.round(num(i.qty) * num(i.cost) * 100) / 100,
         noQty: !!i.no_qty,
         sell: i.sell != null && num(i.sell) > 0 ? num(i.sell) : null,
         wholesale: i.wholesale != null && num(i.wholesale) > 0 ? num(i.wholesale) : null,

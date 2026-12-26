@@ -11,8 +11,8 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | 2 Module visibility and provisioning | Done in code; `carehub_20270430` awaiting approval |
 | 3B Sidebar module search | Done in code |
 | 3A POS payment methods | Done in code; `carehub_20270431` awaiting approval |
-| 4 Product units and conversions | In progress |
-| 5 Laboratory | Not started |
+| 4 Product units and conversions | Done in code; `carehub_20270432` awaiting approval |
+| 5 Laboratory | In progress |
 | 6 Imaging | Not started |
 | 7 Cross-module integrity | Not started |
 | 8 Regression and builds | Not started |
@@ -42,8 +42,9 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 |---|---|---|---|
 | `carehub_20270430_clinical_access_other_healthcare` | Limits clinical records at Other Healthcare to clinical roles | PGlite | Not applied |
 | `carehub_20270431_pos_payment_methods` | A business's own payment methods at the till | PGlite: 66 new checks, 230 existing | Not applied |
+| `carehub_20270432_product_units` | Packaging units and one conversion rule | PGlite: 132 new checks | Not applied |
 
-Earlier files not applied when last read: `20270419`, `20270420`, `20270421`, `20270422`.
+Earlier files possibly not applied: `20270420`, `20270421`, `20270422`. `20270419` was found live on 2026-12-26.
 
 ## Test results
 

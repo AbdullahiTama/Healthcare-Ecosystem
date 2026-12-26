@@ -14,6 +14,8 @@ import { supplierKey } from './suppliers'
 import { isValidPhone } from '../business-directory/services/normalize'
 import ProductInsight from './ProductInsight'
 import { isAmountOnly } from './purchaseInvoice'
+import { useProductUnits } from '../inventory/useProductUnits'
+import { formUnit, formBaseQty, purchaseChoices, quantityText } from '../../lib/productUnits'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray100, gray50, border, danger, dangerBg, warning, success, bg } = theme
 
@@ -82,12 +84,21 @@ const PurchaseForm = forwardRef(function PurchaseForm({
   const stopScan = useRef(null)
   const [scanNotice, setScanNotice] = useState('')
   const editing = mode === 'edit'
+  const { unitsOf } = useProductUnits(brandId)
   const today = todayDate()
 
   useImperativeHandle(ref, () => ({ focusLine: (id, field) => setFocusTarget({ id, field }) }), [])
 
   const f = (k, v) => setForm(p => ({ ...p, [k]: v }))
   const setItem = (id, k, v) => setForm(p => ({ ...p, items: p.items.map(it => it.id === id ? { ...it, [k]: v } : it) }))
+  // Bought in another unit: the quantity typed stays, the cost is cleared. A carton's cost is on the supplier's invoice;
+  // it is never worked out from the tablet's.
+  const setUnit = (item, unitId) => {
+    const u = purchaseChoices(unitsOf(item.productId), item).find(x => x.id === unitId)
+    if (!u || (item.unit?.id || null) === (u.is_base ? null : u.id)) return
+    const base = u.is_base && Number(inventory.find(p => p.id === item.productId)?.cost_price)
+    setForm(p => ({ ...p, items: p.items.map(it => it.id === item.id ? { ...it, unit: formUnit(u), cost: base > 0 ? String(base) : '' } : it) }))
+  }
   const lockedLine = (id) => !!editLines?.[id]?.locked
 
   // Lines typed (or restored from a draft) before the catalog arrived are
@@ -148,7 +159,7 @@ const PurchaseForm = forwardRef(function PurchaseForm({
       ...p,
       items: p.items.map(it => {
         if (it.id !== item.id) return it
-        if (!match) return { ...it, name: value, productId: null }
+        if (!match) return { ...it, name: value, productId: null, unit: null }
         // Same product still: keep what was typed unless it was the barcode.
         if (match.id === it.productId) return { ...it, name: normalize(value) === normalize(match.name) ? value : match.name }
         return applyProduct(it, match)
@@ -310,7 +321,10 @@ const PurchaseForm = forwardRef(function PurchaseForm({
             const batchIsBarcode = looksLikeBarcode(item.batch) && (productBarcode ? productBarcode === String(item.batch).trim() : !String(item.barcode || '').trim())
             // What saving does to this product's stock: the whole quantity for
             // a new line; when editing, only the difference from what it added.
-            const stockDelta = !qtyValid ? null : (editing && sameProduct ? qtyNum - (Number(info.received) || 0) : qtyNum)
+            const baseQty = formBaseQty(item)
+            const stockDelta = !qtyValid ? null : (editing && sameProduct ? baseQty - (Number(info.received) || 0) : baseQty)
+            const unitChoices = product && !locked && !isService ? purchaseChoices(unitsOf(product.id), item) : []
+            const unitName = item.unit?.label || unitChoices.find(u => u.is_base)?.label || ''
             const removable = !locked && !(sameProduct && Number(info.received) > Math.max(Number(info.product_stock) || 0, 0))
             const sameAs = !isBlankItem(item) && String(item.name).trim()
               ? form.items.findIndex((o, j) => j < i && (item.productId ? o.productId === item.productId : (!o.productId && normalize(o.name) === normalize(item.name))))
@@ -379,13 +393,21 @@ const PurchaseForm = forwardRef(function PurchaseForm({
                         aria-invalid={!!problems.amount} aria-describedby={[described('amount'), fid('amount') + '-note'].filter(Boolean).join(' ')} style={lineInput(problems.amount)} />
                     </LineField>
                   )}
+                  {unitChoices.length > 1 && (
+                    <LineField id={fid('unit')} label='Unit bought'>
+                      <select id={fid('unit')} value={item.unit?.id || unitChoices.find(u => u.is_base)?.id || ''} onChange={e => setUnit(item, e.target.value)}
+                        aria-describedby={item.unit ? fid('unit') + '-pack' : undefined} style={lineInput(false)}>
+                        {unitChoices.map(u => <option key={u.id} value={u.id}>{u.label}{u.asBought ? ' (as bought)' : ''}</option>)}
+                      </select>
+                    </LineField>
+                  )}
                   <LineField id={fid('qty')} label={amountOnly ? 'Quantity' : 'Quantity *'} error={problems.qty}>
                     <input id={fid('qty')} ref={reg('qty')} value={item.qty} onChange={e => setItem(item.id, 'qty', e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'qty')}
-                      type='number' inputMode='numeric' min={sameProduct ? info.min_qty || 1 : 1} step='1' placeholder='0' readOnly={locked}
+                      type='number' inputMode='numeric' min={sameProduct && !item.unit ? info.min_qty || 1 : 1} step='1' placeholder='0' readOnly={locked}
                       aria-invalid={!!problems.qty} aria-describedby={[described('qty'), sameProduct && info.min_qty > 1 ? fid('qty') + '-min' : null].filter(Boolean).join(' ') || undefined}
                       style={lineInput(problems.qty, locked)} />
                   </LineField>
-                  <LineField id={fid('cost')} label={amountOnly ? 'Unit cost (₦)' : 'Unit cost (₦) *'} error={problems.cost}>
+                  <LineField id={fid('cost')} label={unitName ? `Cost per ${unitName} (₦) *` : amountOnly ? 'Unit cost (₦)' : 'Unit cost (₦) *'} error={problems.cost}>
                     <input id={fid('cost')} ref={reg('cost')} value={item.cost} onChange={e => setItem(item.id, 'cost', e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'cost')}
                       type='number' inputMode='decimal' min='0' placeholder='0'
                       aria-invalid={!!problems.cost} aria-describedby={described('cost')} style={lineInput(problems.cost)} />
@@ -439,6 +461,11 @@ const PurchaseForm = forwardRef(function PurchaseForm({
 
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', marginTop: '8px', marginLeft: '32px' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11.5px', flex: '1 1 220px', minWidth: 0 }}>
+                    {item.unit && (
+                      <span id={fid('unit') + '-pack'} style={{ color: gray600 }}>
+                        {item.unit.pack}{qtyValid && <>: adds <strong style={{ color: navy }}>{quantityText(baseQty, item.unit.base)}</strong>{Number(item.cost) > 0 && <> at {fmt(Number(item.cost) / item.unit.factor)} each</>}</>}. Retail and wholesale prices here are per {item.unit.base}.
+                      </span>
+                    )}
                     {priceLocked && <span id={fid('sell') + '-locked'} style={{ color: gray500 }}>Retail and wholesale prices can only be changed by roles with price permission.</span>}
                     {sameProduct && info.min_qty > 1 && (
                       <span id={fid('qty') + '-min'} style={{ color: gray500 }}>{(Number(info.received) || 0) - Math.max(Number(info.product_stock) || 0, 0)} of the {info.received} from this purchase are already sold: the lowest quantity is {info.min_qty}.</span>
@@ -454,7 +481,7 @@ const PurchaseForm = forwardRef(function PurchaseForm({
                     )}
                     {isPastExpiry(item, today) && <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: warning, fontWeight: '700' }}><AlertTriangle size={12} aria-hidden='true' /> This expiry date has already passed: check the year.</span>}
                     {sameAs >= 0 && <span style={{ color: gray500 }}>Same product as line {sameAs + 1}: stock is combined, each batch is kept separately.</span>}
-                    {product && insights && brandId && <ProductInsight id={fid('insight')} brandId={brandId} product={product} cost={item.cost} insights={insights} />}
+                    {product && insights && brandId && <ProductInsight id={fid('insight')} brandId={brandId} product={product} cost={item.unit ? Number(item.cost) / item.unit.factor : item.cost} insights={insights} />}
                   </div>
                   <span style={{ fontSize: '12px', fontWeight: '700', color: sub > 0 ? tealDeep : gray400, marginLeft: 'auto' }}>{sub > 0 ? 'Subtotal: ' + fmt(sub) : 'Not set'}</span>
                 </div>

@@ -17,6 +17,7 @@ import RecipientDetails from './RecipientDetails'
 import { recipientFromSale, saleHasSignature, withSignature } from './recipientDetails'
 import { returnedByProduct, returnedByCondition, returnableItems, clampQty, suggestedRefund, returnsPayload, describeReturnPlan, splitReturned, RETURN_CONDITIONS } from './refundReturns'
 import { intentKey } from '../../lib/intentKey'
+import { lineQtyText, lineUnitPrice, lineTotal, linePackText } from '../../lib/productUnits'
 
 const { navy, gray400, gray500, gray600, gray100, border, bg, danger, success, warning, tealDeep, tealMist } = theme
 
@@ -340,7 +341,8 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
           <div style={{ border: `1px solid ${gray100}`, borderRadius: theme.radius.md, overflow: 'hidden' }}>
             {items.length === 0 ? <div style={{ padding: 14, fontSize: 13, color: gray400 }}>No line items were recorded on this sale.</div> : items.map((it, i) => (
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 14px', borderTop: i ? `1px solid ${gray100}` : 'none', fontSize: 13 }}>
-                <span style={{ color: navy, minWidth: 0 }}>{it.name || 'Item'} <span style={{ color: gray400 }}>×{Number(it.qty) || 1} @ {fmt(it.price)}</span>
+                <span style={{ color: navy, minWidth: 0 }}>{it.name || 'Item'} <span style={{ color: gray400 }}>×{lineQtyText({ ...it, qty: Number(it.qty) || 1 })} @ {fmt(lineUnitPrice(it))}</span>
+                  {linePackText(it) && <span style={{ display: 'block', fontSize: 11.5, color: gray500 }}>{linePackText(it)}</span>}
                   {/* Returns are per product: shown once, on the product's first line. */}
                   {returnedMap[it.id] > 0 && items.findIndex((x) => x.id === it.id) === i && (
                     <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 700, color: warning, whiteSpace: 'nowrap' }}>· {conditionMap[it.id]
@@ -350,7 +352,7 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
                       : `${returnedMap[it.id]} returned to stock`}</span>
                   )}
                 </span>
-                <span style={{ fontWeight: 700, color: navy, whiteSpace: 'nowrap' }}>{fmt((Number(it.price) || 0) * (Number(it.qty) || 1))}</span>
+                <span style={{ fontWeight: 700, color: navy, whiteSpace: 'nowrap' }}>{fmt(it.unit ? lineTotal(it) : (Number(it.price) || 0) * (Number(it.qty) || 1))}</span>
               </div>
             ))}
           </div>

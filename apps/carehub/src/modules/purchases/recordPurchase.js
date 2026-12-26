@@ -27,6 +27,7 @@ import { priceForMarkup } from '../../lib/pricingMath'
 import { purchaseExpirySummary } from './expirySummary'
 import { isBlankItem, findProductByBarcode, groupLinesByProduct, lineAmount } from './lineItems'
 import { purchaseItemsFromForm, isAmountOnly } from './purchaseInvoice'
+import { formBaseQty } from '../../lib/productUnits'
 import { DEFAULT_REORDER_LEVEL } from '../../lib/reorderLevel'
 import { isMissingObject, refusalMessage } from '../../lib/dbErrors'
 
@@ -54,7 +55,7 @@ export function purchaseFigures(form) {
   const total = lines.reduce((s, i) => s + lineAmount(isAmountOnly(i) ? i : { ...i, noQty: false }), 0)
   const stockedTotal = stocked.reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.cost) || 0), 0)
   const paid = parseFloat(form.amountPaid) || 0
-  return { lines, stocked, total, stockedTotal, paid, balance: Math.max(0, total - paid), qty: stocked.reduce((s, i) => s + Number(i.qty), 0) }
+  return { lines, stocked, total, stockedTotal, paid, balance: Math.max(0, total - paid), qty: stocked.reduce((s, i) => s + formBaseQty(i), 0) }
 }
 
 // A fresh reference for one purchase being recorded. The form keeps it until the purchase is saved, so pressing

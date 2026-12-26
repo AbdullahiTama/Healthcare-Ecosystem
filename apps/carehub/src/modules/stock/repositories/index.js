@@ -71,18 +71,18 @@ export function createStockRepository({ request = sbFetch } = {}) {
     // the contract. They are NOT the authoritative check: the RPC re-validates
     // against the locked row, which is the only quantity that cannot go stale
     // between reading the page and pressing the button.
-    async transfer(businessId, { batch, toLocationId, qty, movedBy }) {
+    async transfer(businessId, { batch, toLocationId, qty, movedBy, entered = null }) {
       const amount = Number(qty)
       if (!amount || amount <= 0) throw new Error('Enter a quantity greater than zero.')
       if (amount > batch.quantity) throw new Error('You only have ' + batch.quantity + ' units in this batch.')
 
-      const result = await request('rpc/transfer_stock_batch', {
+      const result = await request(entered ? 'rpc/transfer_stock_batch_in_unit' : 'rpc/transfer_stock_batch', {
         method: 'POST',
         body: JSON.stringify({
           p_batch_id: batch.id,
           p_business_id: businessId,
           p_to_location_id: toLocationId,
-          p_qty: amount,
+          ...(entered ? { p_entered: entered } : { p_qty: amount }),
           p_moved_by: movedBy || null,
         }),
       })
@@ -99,16 +99,16 @@ export function createStockRepository({ request = sbFetch } = {}) {
     // here. The previous implementation subtracted against whatever quantity
     // the page had loaded, so a batch that changed in the meantime was
     // journalled with a difference that never happened.
-    async adjust(businessId, { batch, newQty, reason, movedBy }) {
+    async adjust(businessId, { batch, newQty, reason, movedBy, entered = null }) {
       const amount = Number(newQty)
       if (isNaN(amount) || amount < 0) throw new Error('Enter a valid quantity.')
 
-      const result = await request('rpc/adjust_stock_batch', {
+      const result = await request(entered ? 'rpc/adjust_stock_batch_in_unit' : 'rpc/adjust_stock_batch', {
         method: 'POST',
         body: JSON.stringify({
           p_batch_id: batch.id,
           p_business_id: businessId,
-          p_qty: amount,
+          ...(entered ? { p_entered: entered } : { p_qty: amount }),
           p_reason: reason || null,
           p_moved_by: movedBy || null,
         }),

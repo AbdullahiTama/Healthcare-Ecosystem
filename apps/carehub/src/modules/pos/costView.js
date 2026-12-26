@@ -4,11 +4,15 @@
 // a sale or what is saved. Pure, so the rules are tested without the screen.
 
 import { markupPct, marginPct } from '../../lib/pricingMath'
+import { lineTotal } from '../../lib/productUnits'
 
 // Markup and margin have one definition each (lib/pricingMath.js, Markup-and-Margin.md); re-exported for the POS.
 export { markupPct, marginPct }
 
 const toKobo = (n) => Math.round((Number(n) || 0) * 100)
+
+// A unit's price per base unit can be a fraction of a kobo, so a line sold in a unit is taken at its own total.
+const lineKobo = (l) => (l.unit ? toKobo(lineTotal(l)) : toKobo(l.price) * (Number(l.qty) || 0))
 
 // A product's unit cost, or null when none is recorded (0 or blank is "not set",
 // never "free": a margin of 100% on a missing cost would mislead).
@@ -31,13 +35,13 @@ export function saleCostSummary(cart, costOf, total) {
   for (const line of cart || []) {
     const c = costOf(line)
     if (c == null) { missing++; continue }
-    costKobo += toKobo(c) * (Number(line.qty) || 0)
-    pricedKobo += toKobo(line.price) * (Number(line.qty) || 0)
+    costKobo += toKobo(c * (Number(line.qty) || 0))
+    pricedKobo += lineKobo(line)
   }
   const lines = (cart || []).length
   if (!lines || missing === lines) return { cost: null, profit: null, markupPct: null, marginPct: null, missing }
   // The discount is spread over the whole cart, so the lines with a cost carry their share of it.
-  const subKobo = (cart || []).reduce((s, l) => s + toKobo(l.price) * (Number(l.qty) || 0), 0)
+  const subKobo = (cart || []).reduce((s, l) => s + lineKobo(l), 0)
   const share = subKobo > 0 ? pricedKobo / subKobo : 0
   const revenueKobo = Math.round(toKobo(total) * share)
   const profitKobo = revenueKobo - costKobo
