@@ -206,8 +206,8 @@ describe('the till: recommended products without the record', () => {
   })
 })
 
-describe('carehub_20270430: Other Healthcare follows the pharmacy rule', () => {
-  const CLINIC_30 = migration('carehub_20270430_clinical_access_other_healthcare.sql')
+describe('carehub_20270433: Other Healthcare follows the pharmacy rule', () => {
+  const CLINIC_30 = migration('carehub_20270433_clinical_access_other_healthcare.sql')
   it('before: a cashier at an Other Healthcare business reads its clinical records; after: refused, clinicians and owner keep access', async () => {
     await db.query(`update businesses set business_type = 'other' where id = $1`, [BIZ])
     try {

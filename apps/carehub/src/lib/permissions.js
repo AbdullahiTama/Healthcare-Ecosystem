@@ -416,7 +416,7 @@ const ENTERPRISE_TYPES = ['manufacturer_importer', 'wholesale']
 const CONSULT_TYPES = ['skincare', 'pharmacy', 'clinic', 'aesthetic', 'spa', 'haircare', 'other']
 
 // Which business types open the `consultation` module as Clinical Care (modules/clinical-care) rather than the shorter
-// Consultations page. The database guards the same types (pharmacy_clinical_access, carehub_20270430).
+// Consultations page. The database guards the same types (pharmacy_clinical_access, carehub_20270433).
 export const CLINICAL_CARE_TYPES = ['pharmacy', 'other']
 
 export const MODULES = {

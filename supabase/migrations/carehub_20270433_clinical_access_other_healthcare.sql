@@ -1,5 +1,5 @@
 -- =============================================================================================
--- carehub_20270430_clinical_access_other_healthcare
+-- carehub_20270433_clinical_access_other_healthcare
 --
 -- WHY: "Other Healthcare" businesses now open Clinical Care (lib/permissions.js, CLINICAL_CARE_TYPES). Until this
 -- migration pharmacy_clinical_access() lets ANY member of a business that is not a pharmacy read and write clinical
@@ -43,4 +43,4 @@ $$;
 revoke all on function public.pharmacy_clinical_access(uuid) from public, anon;
 grant execute on function public.pharmacy_clinical_access(uuid) to authenticated, service_role;
 comment on function public.pharmacy_clinical_access(uuid) is
-  'May the caller read and write clinical records of this business? Pharmacies and Other Healthcare: the owner, or staff whose role menu includes Clinical Care (consultation); other business types: any member (carehub_20270317, carehub_20270430).';
+  'May the caller read and write clinical records of this business? Pharmacies and Other Healthcare: the owner, or staff whose role menu includes Clinical Care (consultation); other business types: any member (carehub_20270317, carehub_20270433).';
