@@ -1,6 +1,6 @@
 # Sales corrections: held sales, Recent sales and Owner-only edit / refund / delete
 
-> **Update 2026-12-19 (drafted, NOT applied):** a completed sale can now be edited completely, including **how each
+> **Update 2026-12-19 (applied 2026-12-25, version 20261225093556):** a completed sale can now be edited completely, including **how each
 > payment was made** (Cash, Transfer, POS or a split), without rewriting any payment. See
 > [Complete sale editing and payment-method corrections](#complete-sale-editing-and-payment-method-corrections-carehub_20270411)
 > below. Migration `carehub_20270411_sale_payment_method_corrections.sql`.
@@ -166,8 +166,9 @@ customer, debt, stock or staff activity is refreshed (`useInvalidateSalesReport`
 
 ### Rollout
 
-1. Apply `carehub_20270410_record_purchase_atomic.sql`, then `carehub_20270411_sale_payment_method_corrections.sql`
-   as tracked migrations; the VERIFY block runs as part of the file. Re-read `proacl` for `edit_sale` (Supabase
+1. Done: `carehub_20270411_sale_payment_method_corrections.sql` was applied 2026-12-25 (version 20261225093556) and
+   `carehub_20270410_record_purchase_atomic.sql` 2026-12-26 (version 20261226194915), as tracked migrations; the
+   VERIFY block runs as part of the file. Re-read `proacl` for `edit_sale` (Supabase
    re-grants `anon` on new functions in some setups) and confirm `anon` has no EXECUTE.
 2. Deploy the app. The new app works against the old database (it reads `sale_payments` and sends the old six
    arguments when nothing new is changed); the old app works against the new database (the first six arguments are

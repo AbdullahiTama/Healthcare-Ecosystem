@@ -6,8 +6,10 @@
 -- Docs:  docs/architecture/Purchase-Inventory-Sync.md
 -- Tests: scripts/db-tests/purchaseInventorySync.pglite.mjs (PGlite)
 --
--- Status: NOT APPLIED. Written and tested on PGlite 2026-12-19; apply to production only with the owner's approval,
--- after running the VERIFY block at the end against a Supabase branch.
+-- Status: APPLIED 2026-12-26 with the owner's approval (version 20261226194915), first of 20270410 → 20270419 → 20270420
+--   → 20270421 → 20270422. Applied text md5 0c75864c3e64bcab762bc36f9c06f7ec. Written and tested on PGlite 2026-12-19.
+--   Applied text = this file with the comments outside function bodies and the blank lines removed (bodies byte for
+--   byte); every body's md5 matched this file after applying, and the VERIFY block below passed.
 -- Requires (all applied live): apply_stock_change / stock ledger (carehub_20261223_receive_stock),
 --   can_edit_purchases (carehub_20261229), can_view_cost_price (carehub_20270202), can_edit_prices (carehub_20270221),
 --   can_edit_stock (carehub_20270303_product_stock_guard), can_add_products (carehub_20270304), pos_actor and

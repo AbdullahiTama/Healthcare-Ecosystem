@@ -152,9 +152,12 @@ Payroll records and calculates. It **does not move money** and **calculates no t
 | Approve | Approval locks the run and publishes payslips. The approver must not be the person who calculated it (the owner level excepted). |
 | Paid | Records the bank's payment reference. Corrections after approval go into the next period. |
 
-### Salary payments and personnel costs (`carehub_20270421`, not applied)
+### Salary payments and personnel costs (`carehub_20270421`, applied 2026-12-26)
 
-Owner brief 2026-12-19, "HRM and expenses integration".
+Owner brief 2026-12-19, "HRM and expenses integration". Applied 2026-12-26 with the owner's approval (version
+20261226200014): no pay run had been marked paid, so the backfill wrote no rows; checked live as a staff member
+without payroll rights (rolled back), personnel costs read `{"allowed": false}`, no salary row is visible, and a
+"Salaries" expense is refused by the database.
 
 * **Where pay is recorded.** Salaries, allowances and bonuses are recorded in HR ▸ Payroll ▸ **Salary payments**,
   never in Expenses. Expenses refuses a personnel category such as Salary, Wages, Payroll, Bonus or Allowance

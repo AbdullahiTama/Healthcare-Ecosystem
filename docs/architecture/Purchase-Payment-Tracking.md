@@ -1,7 +1,7 @@
 # Purchase payments: status, instalments, reversal and payment-date filters
 
 Owner brief 2026-12-19, "Purchase payment status and date filtering". Migration
-`carehub_20270420_purchase_payment_tracking`, **not applied**. Independent of 20270410 and 20270419. Builds on
+`carehub_20270420_purchase_payment_tracking`, **applied 2026-12-26** (version 20261226195729). Independent of 20270410 and 20270419. Builds on
 `carehub_20270412` (applied 2026-12-20; [Purchase-Expiry-and-Payment-Filters.md](Purchase-Expiry-and-Payment-Filters.md)),
 which added the Payment status filter. Tested on PGlite by `scripts/db-tests/purchasePaymentTracking.pglite.mjs`
 (86 checks, with 20270412's list functions loaded underneath from its file).
@@ -68,6 +68,10 @@ stored rows. Nothing new is exposed: payment amounts were already visible to mem
 
 ## Rollout
 
-Run the PRE-APPLY query, apply the migration (its header has the rollback: section 2 of 20270412 again), then deploy
-the app. Without the migration, the app turns off the payment-date period and the reversal action, keeps 20270412's
-status filter, and records payments as before.
+**Applied 2026-12-26** with the owner's approval. The PRE-APPLY query found 2 purchases whose status changed from
+partly paid to paid: each had a balance under one kobo (floating-point remainder) that Supplier accounts already
+treated as settled. After applying, amount paid equals the payment rows for every purchase, and the list and totals
+agree for every business. The rollback is in the migration header (section 2 of 20270412 again). Deploy the app.
+
+Against a database without the migration, the app turns off the payment-date period and the reversal action, keeps
+20270412's status filter, and records payments as before.

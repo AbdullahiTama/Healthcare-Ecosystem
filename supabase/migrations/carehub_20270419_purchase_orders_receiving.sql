@@ -6,7 +6,9 @@
 -- Docs:  docs/architecture/Purchase-Inventory-Sync.md (§ Drafts, receiving and expiry)
 -- Tests: scripts/db-tests/purchaseOrdersReceiving.pglite.mjs (PGlite, on the production purchase chain).
 --
--- Status: NOT APPLIED. Requires carehub_20270410_record_purchase_atomic (also not applied): apply 20270410 first.
+-- Status: APPLIED 2026-12-26 with the owner's approval (version 20261226195219), after carehub_20270410 (version
+--         20261226194915). Applied text md5 29b268a48ca30f850db58f29acb42fc5 (comments outside bodies and blank lines
+--         removed; bodies byte for byte and md5-matched after applying; VERIFY passed).
 --         Uses hr_today (carehub_20270328_hr_employees, applied). The expiry entered on a received line reaches the
 --         product through carehub_20270412_purchase_expiry_and_payment_filters (applied 2026-12-20), whose trigger runs
 --         on every purchase receipt, so receipts from an order need nothing more here.

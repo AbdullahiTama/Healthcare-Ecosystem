@@ -91,9 +91,11 @@ the registered companies are listed, the closest first ▸ pick one ▸ Save pro
 you submit)" ▸ change it to another company and save: one chip, the new company ▸ complete and submit: the chip reads
 "(sent to the company)" ▸ sign in as that company: the case is in PV Tracker with the reporter's details hidden.
 
-## Delivery status and companies entered by hand (`carehub_20270422`, not applied)
+## Delivery status and companies entered by hand (`carehub_20270422`, applied 2026-12-26)
 
-Owner brief 2026-12-19, "Pharmacovigilance ADR company selection and routing". Plan decision 11.
+Owner brief 2026-12-19, "Pharmacovigilance ADR company selection and routing". Plan decision 11. Applied 2026-12-26
+with the owner's approval (version 20261226200326). Of the 14 routes then on record, 12 read *delivered* (each has a
+sent alert in the log) and 2 *not applicable* (company unknown); no routed case was without an alert.
 
 * **Delivered means an alert was written.** `get_adr_route_delivery(report)` returns each route's delivery state from
   `adr_notification_log`. It is answered to people who may open the report and to reviewers, as counts and a time:

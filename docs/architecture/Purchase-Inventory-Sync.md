@@ -3,7 +3,7 @@
 **Reported by:** Al-Jazeera Pharmacy and Cosmetics (2026-12): purchases were saved while some products never reached
 Inventory ("Not added to Inventory: … Add their stock from Inventory"), and the Record Purchase form was cleared.
 
-Migration: `supabase/migrations/carehub_20270410_record_purchase_atomic.sql` (**drafted, NOT applied**). Tests:
+Migration: `supabase/migrations/carehub_20270410_record_purchase_atomic.sql` (**applied 2026-12-26**, version 20261226194915). Tests:
 `scripts/db-tests/purchaseInventorySync.pglite.mjs` (96 checks on PGlite) and the Vitest suites listed below.
 Related: [Stock-Ledger.md](Stock-Ledger.md), [Purchases-Import-Export.md](Purchases-Import-Export.md),
 [Purchases-Editing-and-Analytics.md](Purchases-Editing-and-Analytics.md).
@@ -110,8 +110,9 @@ stock.
 
 ## Rollout
 
-1. Apply `carehub_20270410_record_purchase_atomic.sql` on a Supabase branch and run its VERIFY queries, then apply it
-   to production as a tracked migration with the owner's go-ahead. Re-read `proacl` for the new functions.
+1. **Done 2026-12-26** with the owner's approval (version 20261226194915; checked read-only before, VERIFY passed after;
+   CODE_AUDIT A162–A166 lists the results). On applying, 9 lines on 3 purchases in 2 businesses within the last 60
+   days were listed as missing stock, and 489 existing purchase batches were linked to their purchase.
 2. Deploy the app. It works against either database: a missing `record_purchase` falls back to the previous path.
 3. Open Purchases. Any purchase still missing stock is listed. For each one, choose Retry, or "Already added by hand"
    with a reason.
@@ -149,7 +150,7 @@ nullable and additive. The app falls back to the previous path.
 
 ## Drafts, receiving and expiry (`carehub_20270419`)
 
-Owner brief 2026-12-19, "Purchase and inventory synchronisation". **Not applied.** Apply after `carehub_20270410`.
+Owner brief 2026-12-19, "Purchase and inventory synchronisation". **Applied 2026-12-26** (version 20261226195219), after `carehub_20270410`.
 It builds on `carehub_20270412` (applied 2026-12-20), which carries the expiry entered on a purchase to Inventory:
 [Purchase-Expiry-and-Payment-Filters.md](Purchase-Expiry-and-Payment-Filters.md). This migration adds no expiry rule
 of its own; it checks that 20270412's trigger is present before changing anything.

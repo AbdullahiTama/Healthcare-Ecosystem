@@ -61,7 +61,11 @@ what was built; this plan is kept as written for the record.
     written; "routed, alert failed" otherwise; typed companies "awaiting recipient verification". A contact email for
     a typed company is stored for reviewers only and never used to send the case anywhere.
 
-## Migrations (all new, none applied)
+## Migrations (all new; all applied 2026-12-26)
+
+> Applied with the owner's approval in the order 20270410, 20270419, 20270420, 20270421, 20270422 (versions
+> 20261226194915, …195219, …195729, …200014, …200326). Results: CODE_AUDIT A162–A166. The tables below are the plan as
+> written.
 
 | File | Area |
 |---|---|
