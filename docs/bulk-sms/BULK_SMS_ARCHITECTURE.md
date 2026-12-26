@@ -9,7 +9,7 @@
 | Campaigns, queue, delivery reports, history | `carehub_20270425_sms_campaign_engine.sql` |
 | Platform administration | `carehub_20270426_sms_admin.sql` |
 | Pricing, confirming, recharging, opt-out endpoint | `apps/carehub/api/_handlers/sms.js` (`POST /api/sms`) |
-| Worker | `api/_handlers/cron-sms-worker.js`, `api/_lib/sms/worker.js` (`/cron/sms-worker`) |
+| Worker | `api/_handlers/cron-sms-worker.js`, `api/_lib/sms/worker.js` (`/api/cron/sms-worker`) |
 | Delivery reports | `api/_handlers/webhooks-sms.js` (`POST /api/webhooks/sms/<provider>`) |
 | Provider adapters | `api/_lib/sms/adapters.js`, `sendozi.js` (the contract is described there) |
 | Business screens | `apps/carehub/src/modules/bulk-sms/` (`/dashboard/bulk-sms`) |
