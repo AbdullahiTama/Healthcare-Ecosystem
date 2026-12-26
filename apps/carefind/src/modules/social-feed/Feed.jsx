@@ -105,8 +105,9 @@ const recordFeedView = createViewRecorder(supabase)
 // The header search shares one row with the logo, notifications and profile,
 // so on the narrowest phones its hint is shortened rather than clipped. The
 // field's accessible name (aria-label) is always the full description.
+// Returns a catalogue key: ui.header.searchShort / searchProviders.
 function searchPlaceholder(viewportWidth) {
-  return viewportWidth < 420 ? 'Search' : 'Search providers'
+  return viewportWidth < 420 ? 'ui.header.searchShort' : 'ui.header.searchProviders'
 }
 
 function Feed() {
@@ -1010,12 +1011,12 @@ function Feed() {
     setReportPostId(null)
 
     if (reportError) {
-      toast.show('Could not send the report: ' + (reportError.message || 'unknown error'), { type: 'error' })
+      toast.show(text('ui.feed.reportFailed', { error: reportError.message || text('ui.feed.unknownError') }), { type: 'error' })
       return
     }
 
     engagement.state.setReportedPosts((prev) => [...prev, postId])
-    toast.show('Thanks: our team will review this post.', { type: 'success' })
+    toast.show(text('ui.feed.reportThanks'), { type: 'success' })
 
     // Phase 7 spam signal, tagged with the reader's staged-rollout group.
     if (activeExperiment) {
@@ -1146,8 +1147,8 @@ function Feed() {
               <div style={{ position: 'relative', width: '100%', maxWidth: 280 }}>
                 <SearchIcon size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.45)', pointerEvents: 'none' }} />
                 <input
-                  aria-label="Search providers, pharmacies"
-                  placeholder={searchPlaceholder(viewportWidth)}
+                  aria-label={text('ui.header.searchLabel')}
+                  placeholder={text(searchPlaceholder(viewportWidth))}
                   onKeyDown={(e) => { if (e.key === 'Enter' && e.target.value.trim()) { navigate(`/search?q=${encodeURIComponent(e.target.value.trim())}`) } }}
                   style={{
                     width: '100%', padding: '9px 10px 9px 33px', borderRadius: theme.radius.full, border: 'none',

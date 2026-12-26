@@ -3,6 +3,7 @@ import { render, screen, within, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import ForBusiness from './ForBusiness.jsx'
 import * as content from './landing/data/landingContent.js'
+import { LanguageProvider } from '../../i18n/LanguageContext.jsx'
 
 // The phone layout renders the app's bottom bar, whose cart badge reads the cart.
 vi.mock('../shop/CartProvider', () => ({ useCart: () => ({ count: 0 }) }))
@@ -131,6 +132,23 @@ describe('ForBusiness — the public landing page at /', () => {
       renderLanding()
       fireEvent.click(within(screen.getByRole('navigation', { name: 'Site' })).getByRole('button', { name: 'Sign up' }))
       expect(screen.getByTestId('search-url')).toHaveTextContent('/login?mode=signup')
+    })
+
+    // The header and its menu follow the chosen language.
+    it('in Pidgin, the header buttons and menu links are translated', () => {
+      localStorage.clear()
+      render(
+        <LanguageProvider initial="pcm">
+          <MemoryRouter><Routes><Route path="/" element={<ForBusiness />} /></Routes></MemoryRouter>
+        </LanguageProvider>,
+      )
+      const nav = screen.getByRole('navigation', { name: 'Site' })
+      expect(within(nav).getByRole('button', { name: 'Sign up' })).toBeInTheDocument()
+      fireEvent.click(within(nav).getByRole('button', { name: 'Open menu' }))
+      expect(screen.getByRole('link', { name: 'For health workers' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'How CareFind dey work' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Close menu' })).toBeInTheDocument()
+      localStorage.clear()
     })
 
     it('tells people CareFind is not an emergency service', () => {

@@ -52,6 +52,7 @@ vi.mock('../social-feed/components/StoryViewer.jsx', () => ({ default: () => nul
 vi.mock('../social-feed/Stories.jsx', () => ({ default: () => null }))
 
 import Profile from './Profile.jsx'
+import { LanguageProvider } from '../../i18n/LanguageContext.jsx'
 
 
 const answer = { businesses: { data: [], error: null } }
@@ -112,5 +113,28 @@ describe('Profile: my businesses (A155)', () => {
     answer.businesses = { data: [{ id: 'b1', name: 'Back Pharmacy', business_type: 'pharmacy', visible_on_carefind: true, relation: 'owner' }], error: null }
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Back Pharmacy')).toBeInTheDocument()
+  })
+
+  // The Account page follows the chosen language; business names (what people wrote) stay as written.
+  it('in Igbo, translates the account page and leaves business names as written', async () => {
+    localStorage.clear()
+    answer.businesses = { data: [
+      { id: 'b2', name: 'Ada Hidden Clinic', business_type: 'clinic', cover_url: null, visible_on_carefind: false, status: 'active', relation: 'owner' },
+    ], error: null }
+    render(
+      <LanguageProvider initial="ig">
+        <MemoryRouter>
+          <Profile />
+        </MemoryRouter>
+      </LanguageProvider>
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /Akaụntụ, obere akpa ego na azụmahịa/ }))
+    expect(await screen.findByText('Ada Hidden Clinic')).toBeInTheDocument()
+    expect(screen.getByText('Azụmahịa m na ọkwa m')).toBeInTheDocument()
+    expect(screen.getByText(/Ezoro ezo na CareFind/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dee dịka' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Akụkụ profaịlụ' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Pụọ/ })).toBeInTheDocument()
+    localStorage.clear()
   })
 })

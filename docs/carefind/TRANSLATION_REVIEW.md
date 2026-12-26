@@ -79,6 +79,17 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.task.learn.body` | News and articles, with the author named. | Labarai da maƙaloli, tare da sunan marubuci. |  |
 | `ui.task.community.title` | Ask the community | Tambayi al'umma |  |
 | `ui.task.community.body` | Questions and answers from CareFind members. | Tambayoyi da amsoshi daga mambobin CareFind. |  |
+| `ui.site.nav.about` | About CareFind | Game da CareFind |  |
+| `ui.site.nav.howItWorks` | How CareFind works | Yadda CareFind ke aiki |  |
+| `ui.site.nav.features` | Features | Abubuwan da za ka iya yi |  |
+| `ui.site.nav.professionals` | For healthcare professionals | Ga ƙwararrun ma'aikatan lafiya |  |
+| `ui.site.nav.businesses` | For healthcare businesses | Ga kasuwancin lafiya |  |
+| `ui.trust.verified.title` | Verified sellers | Masu sayarwa da aka tabbatar |  |
+| `ui.trust.verified.text` | Trusted pharmacies & suppliers | Kantunan magani da masu kawo kaya amintattu |  |
+| `ui.trust.fast.title` | Fast & reliable | Sauri da aminci |  |
+| `ui.trust.fast.text` | Get products near you | Sami kaya kusa da kai |  |
+| `ui.trust.compare.title` | Compare prices | Kwatanta farashi |  |
+| `ui.trust.compare.text` | Find the best deals | Nemo mafi kyawun ciniki |  |
 | `ui.nav.home` | Home | Gida |  |
 | `ui.nav.discover` | Discover | Gano |  |
 | `ui.nav.appointments` | Appointments | Alƙawura |  |
@@ -555,6 +566,279 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.report.failed` | The report could not be sent. Please try again. | Ba a iya aika rahoton ba. Da fatan za a sake gwadawa. |  |
 | `ui.report.article` | Report this article | Kai rahoton wannan labari |  |
 | `ui.report.intro` | What is wrong with it? A moderator reviews every report. The writer is not told who reported it. | Me ke damunsa? Mai kula yana duba kowane rahoto. Ba a gaya wa marubuci wanda ya kai rahoto ba. |  |
+| `ui.site.label` | Site | Shafi |  |
+| `ui.site.home` | CareFind home | Shafin farko na CareFind |  |
+| `ui.site.signIn` | Sign in | Shiga |  |
+| `ui.site.signUp` | Sign up | Yi rajista |  |
+| `ui.site.openMenu` | Open menu | Buɗe menu |  |
+| `ui.site.closeMenu` | Close menu | Rufe menu |  |
+| `ui.header.searchShort` | Search | Bincika |  |
+| `ui.header.searchProviders` | Search providers | Bincika masu ba da kulawa |  |
+| `ui.header.searchLabel` | Search providers, pharmacies | Bincika masu ba da kulawa da kantunan magani |  |
+| `ui.header.searchHint` | Search medication, facility, doctor… | Bincika magani, cibiya, likita… |  |
+| `ui.header.accountMenu` | Account menu | Menu na asusu |  |
+| `ui.header.user` | User | Mai amfani |  |
+| `ui.header.profile` | Profile | Bayanan martaba |  |
+| `ui.header.signOut` | Sign out | Fita |  |
+| `ui.lookup.title` | My Appointments | Alƙawuraina |  |
+| `ui.lookup.intro` | Look up your bookings by phone number. | Nemo alƙawuranka da lambar wayarka. |  |
+| `ui.lookup.phone` | Enter your phone number | Shigar da lambar wayarka |  |
+| `ui.lookup.looking` | Looking... | Ana nema... |  |
+| `ui.lookup.find` | Find | Nemo |  |
+| `ui.lookup.noneFound` | No appointments found | Ba a sami alƙawari ba |  |
+| `ui.lookup.failed` | Could not look up appointments. Please try again. | Ba a iya neman alƙawura ba. Da fatan a sake gwadawa. |  |
+| `ui.lookup.noneForPhone` | No appointments found for this phone number. | Ba a sami alƙawari da wannan lambar waya ba. |  |
+| `ui.booking.fillAll` | Please fill date, time, name and phone. | Da fatan a cika rana, lokaci, suna da lambar waya. |  |
+| `ui.booking.selectServiceFirst` | Please select a service. | Da fatan a zaɓi sabis. |  |
+| `ui.booking.sendFailed` | Could not send booking request. | Ba a iya aika buƙatar alƙawari ba. |  |
+| `ui.booking.sent` | Request sent. The business will confirm your appointment. | An aika buƙata. Kasuwancin zai tabbatar da alƙawarinka. |  |
+| `ui.booking.title` | Book an Appointment | Yi alƙawari |  |
+| `ui.booking.notifyInterest` | Tap to notify the facility of your interest. | Taɓa don sanar da cibiyar cewa kana so. |  |
+| `ui.booking.intro` | Choose a date and time. The business will confirm your request. | Zaɓi rana da lokaci. Kasuwancin zai tabbatar da buƙatarka. |  |
+| `ui.booking.sentLong` | Request sent. We will let you know when the business confirms. | An aika buƙata. Za mu sanar da kai idan kasuwancin ya tabbatar. |  |
+| `ui.booking.trackBefore` | Track it under | Bi diddiginsa a |  |
+| `ui.booking.trackAfter` | . | . |  |
+| `ui.booking.confirmCancel` | Are you sure you want to cancel this appointment? | Ka tabbata kana so ka soke wannan alƙawari? |  |
+| `ui.booking.cancelled` | Appointment cancelled. | An soke alƙawari. |  |
+| `ui.booking.selectService` | Select a service | Zaɓi sabis |  |
+| `ui.booking.date` | Date | Rana |  |
+| `ui.booking.yourName` | Your name | Sunanka |  |
+| `ui.booking.fullName` | Full name | Cikakken suna |  |
+| `ui.booking.phone` | Phone number | Lambar waya |  |
+| `ui.booking.phoneExample` | e.g. 08012345678 | misali 08012345678 |  |
+| `ui.booking.email` | Email (optional, for booking confirmation) | Imel (ba dole ba, don tabbatar da alƙawari) |  |
+| `ui.booking.inPerson` | Visit in person | Ziyara da kai |  |
+| `ui.booking.online` | Online visit | Ziyara ta intanet |  |
+| `ui.booking.preferredTime` | Preferred time | Lokacin da kake so |  |
+| `ui.booking.loadingShort` | loading... | ana lodawa... |  |
+| `ui.booking.slots` | Available time slots | Lokutan da ake da su |  |
+| `ui.booking.noSlotsService` | No available times for this service on this date. Try another day. | Babu lokaci don wannan sabis a wannan rana. Gwada wata rana. |  |
+| `ui.booking.noSlots` | No times left for this date. Pick another day. | Babu sauran lokaci a wannan rana. Zaɓi wata rana. |  |
+| `ui.booking.loadingSlots` | Loading availability... | Ana lodo lokutan da ake da su... |  |
+| `ui.booking.selectTime` | Select time {time} | Zaɓi lokaci {time} |  |
+| `ui.booking.review` | Review Booking | Duba alƙawari |  |
+| `ui.booking.reviewDetails` | Review booking details | Duba bayanan alƙawari |  |
+| `ui.booking.reviewTitle` | Review your booking | Duba alƙawarinka |  |
+| `ui.booking.business` | Business | Kasuwanci |  |
+| `ui.booking.time` | Time | Lokaci |  |
+| `ui.booking.price` | Price | Farashi |  |
+| `ui.booking.back` | Back | Koma baya |  |
+| `ui.booking.processing` | Processing... | Ana aiki... |  |
+| `ui.booking.confirm` | Confirm Booking | Tabbatar da alƙawari |  |
+| `ui.feed.reportFailed` | Could not send the report: {error} | Ba a iya aika rahoton ba: {error} |  |
+| `ui.feed.unknownError` | unknown error | kuskure da ba a sani ba |  |
+| `ui.feed.reportThanks` | Thanks: our team will review this post. | Na gode: ƙungiyarmu za ta duba wannan rubutu. |  |
+| `ui.account.loading` | Loading your profile | Ana lodo bayanan martabarka |  |
+| `ui.account.defaultName` | CareFind user | Mai amfani da CareFind |  |
+| `ui.account.rep` | Rep | Wakili |  |
+| `ui.account.postingAs` | Posting as {name} | Kana rubutu a matsayin {name} |  |
+| `ui.account.identityNote` | Your posts, comments & news use this identity | Rubuce-rubucenka, sharhinka da labaranka suna amfani da wannan suna |  |
+| `ui.account.switchBack` | Switch back | Koma |  |
+| `ui.account.uploading` | Uploading… | Ana ɗorawa… |  |
+| `ui.account.cover` | Cover | Hoton bango |  |
+| `ui.account.viewStory` | View your story | Duba labarinka |  |
+| `ui.account.changePhoto` | Change profile photo | Canza hoton martaba |  |
+| `ui.account.tapStory` | Tap to view story | Taɓa don ganin labari |  |
+| `ui.account.username` | Username | Sunan mai amfani |  |
+| `ui.account.location` | Location | Wuri |  |
+| `ui.account.bio` | Bio: tell people who you are | Bayani: gaya wa mutane ko kai wanene |  |
+| `ui.account.bioLabel` | Bio | Bayani |  |
+| `ui.account.website` | Website | Shafin yanar gizo |  |
+| `ui.account.saving` | Saving… | Ana adanawa… |  |
+| `ui.account.save` | Save | Adana |  |
+| `ui.account.edit` | Edit | Gyara |  |
+| `ui.account.addStory` | Add story | Ƙara labari |  |
+| `ui.account.posts` | Posts | Rubuce-rubuce |  |
+| `ui.account.followers` | Followers | Mabiya |  |
+| `ui.account.followersList` | {count} followers: view list | Mabiya {count}: duba jerin |  |
+| `ui.account.followingList` | {count} following: view list | Kana bin {count}: duba jerin |  |
+| `ui.account.reviewOne` | {count} review | Ra'ayi {count} |  |
+| `ui.account.reviewMany` | {count} reviews | Ra'ayoyi {count} |  |
+| `ui.account.balance` | CareCoins Balance | Ma'aunin CareCoins |  |
+| `ui.account.addProduct` | Add a product to MedMarket | Ƙara kaya zuwa MedMarket |  |
+| `ui.account.sellTitle` | Want to sell on MedMarket? | Kana so ka sayar a MedMarket? |  |
+| `ui.account.sellBody` | Verified sellers can list up to 20 products free. You can also sell under a company by getting an approved position there. | Masu sayarwa da aka tabbatar za su iya sanya kaya har 20 kyauta. Kana iya sayarwa a ƙarƙashin kamfani idan ka sami matsayi da aka amince da shi a can. |  |
+| `ui.account.getVerified` | Get verified | Sami tabbaci |  |
+| `ui.account.businesses` | My Businesses & Positions | Kasuwancina da matsayina |  |
+| `ui.account.manage` | Manage | Sarrafa |  |
+| `ui.account.businessesFailed` | We couldn’t load your businesses. | Ba mu iya lodo kasuwancinka ba. |  |
+| `ui.account.businessesLoading` | Loading your businesses… | Ana lodo kasuwancinka… |  |
+| `ui.account.businessesNone` | You don't manage any businesses or positions yet. | Ba ka da wani kasuwanci ko matsayi tukuna. |  |
+| `ui.account.claimBusiness` | Claim a business | Nemi mallakar kasuwanci |  |
+| `ui.account.claimPosition` | Claim your position at a company | Nemi matsayinka a wani kamfani |  |
+| `ui.account.you` | you | kai |  |
+| `ui.account.personal` | Personal account | Asusun kai |  |
+| `ui.account.hidden` | Hidden from CareFind | An ɓoye daga CareFind |  |
+| `ui.account.teamMember` | Team Member | Ɗan ƙungiya |  |
+| `ui.account.sections` | Profile sections | Sassan bayanan martaba |  |
+| `ui.account.tab.posts` | Posts | Rubuce-rubuce |  |
+| `ui.account.tab.reposts` | Reposts | Sake rabawa |  |
+| `ui.account.tab.saved` | Saved | Ajiyayyu |  |
+| `ui.account.tab.playlists` | Playlists | Jerin bidiyo |  |
+| `ui.account.tab.reviews` | Reviews | Ra'ayoyi |  |
+| `ui.account.createPlaylist` | Create a playlist | Ƙirƙiri jerin bidiyo |  |
+| `ui.account.noPlaylistsVerified` | No playlists yet. Create your first series! | Babu jerin bidiyo tukuna. Ƙirƙiri jerinka na farko! |  |
+| `ui.account.noPlaylists` | No playlists yet. | Babu jerin bidiyo tukuna. |  |
+| `ui.account.noReviews` | No one has reviewed you yet. | Babu wanda ya ba ka ra'ayi tukuna. |  |
+| `ui.account.emptySaved` | Nothing saved yet. | Babu abin da aka ajiye tukuna. |  |
+| `ui.account.emptyReposts` | No reposts yet. | Babu sake rabawa tukuna. |  |
+| `ui.account.emptyPosts` | You have not posted yet. | Ba ka yi rubutu ba tukuna. |  |
+| `ui.account.emptyOther` | Nothing here yet. | Babu komai a nan tukuna. |  |
+| `ui.account.savedPosts` | Saved posts | Rubuce-rubucen da aka ajiye |  |
+| `ui.account.savedArticles` | Saved articles | Labaran da aka ajiye |  |
+| `ui.account.savedAddresses` | Saved addresses | Adiresoshin da aka ajiye |  |
+| `ui.account.orders` | My orders | Odar da na yi |  |
+| `ui.account.earn` | Earn on CareFind | Sami kuɗi a CareFind |  |
+| `ui.account.active` | Active | Ana amfani |  |
+| `ui.account.postAs` | Post as | Yi rubutu a matsayin |  |
+| `ui.account.menu` | Account, wallet & businesses | Asusu, walat da kasuwanci |  |
+| `ui.account.coverFailed` | Could not upload cover: {error} | Ba a iya ɗora hoton bango ba: {error} |  |
+| `ui.account.photoFailed` | Could not upload photo: {error} | Ba a iya ɗora hoto ba: {error} |  |
+| `ui.account.live` | LIVE | KAI TSAYE |  |
+| `ui.account.noUpcomingLives` | No upcoming lives | Babu shirin kai tsaye mai zuwa |  |
+| `ui.account.manageLives` | Upcoming live sessions to manage | Shirye-shiryen kai tsaye masu zuwa da za ka sarrafa |  |
+| `ui.account.untitledLive` | Untitled live | Shirin kai tsaye mara suna |  |
+| `ui.account.view` | View | Duba |  |
+| `ui.account.editShow` | Edit {title} | Gyara {title} |  |
+| `ui.account.cancelShow` | Cancel {title} | Soke {title} |  |
+| `ui.account.show` | show | shiri |  |
+| `ui.account.pastLives` | Past / Ended | Waɗanda suka wuce / suka ƙare |  |
+| `ui.account.ended` | Ended | Ya ƙare |  |
+| `ui.account.expired` | Expired | Lokacinsa ya wuce |  |
+| `ui.account.untitled` | Untitled | Mara suna |  |
+| `ui.login.photoAlt` | A smiling pharmacist in a white coat checking her phone in a pharmacy | Wata mai harhaɗa magani cikin farar riga tana murmushi tana duba wayarta a kantin magani |  |
+| `ui.login.createTitle` | Create your account | Ƙirƙiri asusunka |  |
+| `ui.login.welcomeBack` | Welcome back | Barka da dawowa |  |
+| `ui.login.createSubtitle` | Join the CareFind community | Shiga al'ummar CareFind |  |
+| `ui.login.logInSubtitle` | Log in to continue | Shiga don ci gaba |  |
+| `ui.login.method` | Sign in method | Hanyar shiga |  |
+| `ui.login.email` | Email | Imel |  |
+| `ui.login.phone` | Phone | Waya |  |
+| `ui.login.confirmTitle` | Confirm your email | Tabbatar da imel ɗinka |  |
+| `ui.login.confirmBefore` | We sent a confirmation link to | Mun aika hanyar tabbatarwa zuwa |  |
+| `ui.login.confirmAfter` | . Click it to activate your account, then log in. | . Danna ta don kunna asusunka, sannan ka shiga. |  |
+| `ui.login.sending` | Sending... | Ana aikawa... |  |
+| `ui.login.resend` | Resend verification email | Sake aika imel na tabbatarwa |  |
+| `ui.login.resent` | A new link is on its way. Check your spam folder if it does not arrive. | Sabuwar hanya tana zuwa. Duba akwatin spam idan ba ta iso ba. |  |
+| `ui.login.backToLogIn` | Back to log in | Koma wurin shiga |  |
+| `ui.login.emailAddress` | Email address | Adireshin imel |  |
+| `ui.login.password` | Password | Kalmar sirri |  |
+| `ui.login.passwordHint` | At least 6 characters | Aƙalla haruffa 6 |  |
+| `ui.login.location` | Your location (city, state or country) | Wurin da kake (birni, jiha ko ƙasa) |  |
+| `ui.login.locationExample` | e.g. Lagos, Nigeria | misali Kano, Najeriya |  |
+| `ui.login.locationNote` | Anywhere in the world. Buyers near you will find your listings faster. | Ko'ina a duniya. Masu saya kusa da kai za su sami kayanka da sauri. |  |
+| `ui.login.wait` | Please wait... | Da fatan a jira... |  |
+| `ui.login.signUp` | Sign Up | Yi rajista |  |
+| `ui.login.logIn` | Log In | Shiga |  |
+| `ui.login.forgot` | Forgot password? | Ka manta kalmar sirri? |  |
+| `ui.login.phoneSoon` | Phone login is coming soon. Please use email for now. | Shiga da waya yana zuwa nan ba da jimawa ba. Da fatan a yi amfani da imel a yanzu. |  |
+| `ui.login.haveAccount` | Already have an account? | Kana da asusu tuni? |  |
+| `ui.login.noAccount` | Don't have an account? | Ba ka da asusu? |  |
+| `ui.login.back` | Back | Koma baya |  |
+| `ui.login.eyebrow` | Healthcare marketplace | Kasuwar kiwon lafiya |  |
+| `ui.login.heroTitle` | Find trusted health products near you | Nemo kayan lafiya amintattu kusa da kai |  |
+| `ui.login.heroBody` | Search for healthcare providers, medicines, laboratory services and healthcare facilities near you. | Bincika masu ba da kulawa, magunguna, ayyukan dakin gwaje-gwaje da cibiyoyin lafiya kusa da kai. |  |
+| `ui.login.backToCareFind` | Back to CareFind | Koma CareFind |  |
+| `ui.reset.tooShort` | Password must be at least 6 characters. | Kalmar sirri dole ta kai aƙalla haruffa 6. |  |
+| `ui.reset.mismatch` | Passwords do not match. | Kalmomin sirri ba su yi daidai ba. |  |
+| `ui.reset.checkEmail` | Check your email | Duba imel ɗinka |  |
+| `ui.reset.sentBefore` | If an account exists for | Idan akwai asusu na |  |
+| `ui.reset.sentAfter` | , we sent a reset link. Follow it to choose a new password. | , mun aika hanyar sake saitawa. Bi ta don zaɓar sabuwar kalmar sirri. |  |
+| `ui.reset.newPassword` | New password | Sabuwar kalmar sirri |  |
+| `ui.reset.confirmPassword` | Confirm new password | Tabbatar da sabuwar kalmar sirri |  |
+| `ui.reset.repeat` | Repeat the new password | Maimaita sabuwar kalmar sirri |  |
+| `ui.reset.updated` | Password updated. Taking you to the feed… | An sabunta kalmar sirri. Ana kai ka shafin al'umma… |  |
+| `ui.reset.save` | Save new password | Adana sabuwar kalmar sirri |  |
+| `ui.reset.send` | Send reset link | Aika hanyar sake saitawa |  |
+| `ui.reset.setTitle` | Set a new password | Saita sabuwar kalmar sirri |  |
+| `ui.reset.title` | Reset your password | Sake saita kalmar sirrinka |  |
+| `ui.reset.setBody` | Choose a strong password you have not used before. | Zaɓi kalmar sirri mai ƙarfi da ba ka taɓa amfani da ita ba. |  |
+| `ui.reset.body` | We will email you a link to reset it. | Za mu aiko maka da hanya ta imel don sake saita ta. |  |
+| `ui.compose.type.text` | Post | Rubutu |  |
+| `ui.compose.type.visual` | Voice Card | Katin murya |  |
+| `ui.compose.type.question` | Question | Tambaya |  |
+| `ui.compose.type.review` | Review | Ra'ayi |  |
+| `ui.compose.type.article` | Article | Makala |  |
+| `ui.compose.theme.ocean` | Ocean | Teku |  |
+| `ui.compose.theme.sky` | Sky | Sama |  |
+| `ui.compose.theme.night` | Night | Dare |  |
+| `ui.compose.theme.forest` | Forest | Daji |  |
+| `ui.compose.theme.pulse` | Pulse | Bugun zuciya |  |
+| `ui.compose.imagesOnly` | Please select images | Da fatan a zaɓi hotuna |  |
+| `ui.compose.writeFirst` | Write something first | Rubuta wani abu tukuna |  |
+| `ui.compose.needImage` | Add an image for Voice Card posts | Ƙara hoto don rubutun Katin murya |  |
+| `ui.compose.profileIncomplete` | Could not create post: profile setup incomplete | Ba a iya ƙirƙirar rubutu ba: ba a gama saita bayanan martaba ba |  |
+| `ui.compose.uploadFailed` | Could not upload the photo: {error} | Ba a iya ɗora hoton ba: {error} |  |
+| `ui.compose.pleaseRetry` | please try again | da fatan a sake gwadawa |  |
+| `ui.compose.created` | Post created! | An ƙirƙiri rubutu! |  |
+| `ui.compose.postFailed` | Could not post: {error} | Ba a iya wallafawa ba: {error} |  |
+| `ui.compose.preview` | Preview {n} | Samfoti {n} |  |
+| `ui.compose.removeImage` | Remove image {n} | Cire hoto {n} |  |
+| `ui.compose.addImages` | Click or drag to add images | Danna ko ja don ƙara hotuna |  |
+| `ui.compose.photoCount` | {count}/{max} photos | Hotuna {count}/{max} |  |
+| `ui.compose.photosFull` | {max} of {max} photos used. Remove one to add another. | An yi amfani da hotuna {max} cikin {max}. Cire ɗaya don ƙara wani. |  |
+| `ui.compose.rating` | Rating: | Maki: |  |
+| `ui.compose.starOne` | {count} star | Tauraro {count} |  |
+| `ui.compose.starMany` | {count} stars | Taurari {count} |  |
+| `ui.compose.tagAll` | Tag all professionals | Yi wa dukkan ƙwararru alama |  |
+| `ui.compose.category` | Category | Rukuni |  |
+| `ui.compose.posting` | Posting... | Ana wallafawa... |  |
+| `ui.compose.post` | Post | Wallafa |  |
+| `ui.compose.placeholder.text` | What's on your mind? Use @ to mention someone | Me ke zuciyarka? Yi amfani da @ don ambaton wani |  |
+| `ui.compose.placeholder.visual` | Add a caption... | Ƙara taken hoto... |  |
+| `ui.compose.placeholder.question` | Ask a question... | Yi tambaya... |  |
+| `ui.compose.placeholder.article` | Write your article... | Rubuta makalarka... |  |
+| `ui.compose.placeholder.review` | Share your experience... | Faɗi abin da ka gani... |  |
+| `ui.newsCompose.openFailed` | Could not open this story. | Ba a iya buɗe wannan labari ba. |  |
+| `ui.newsCompose.needHeadline` | Please add a headline. | Da fatan a ƙara kanun labari. |  |
+| `ui.newsCompose.needBody` | Please write the article body. | Da fatan a rubuta jikin makala. |  |
+| `ui.newsCompose.needPhone` | Please add a contact phone number. | Da fatan a ƙara lambar waya ta tuntuɓa. |  |
+| `ui.newsCompose.needEmail` | Please add a contact email. | Da fatan a ƙara imel na tuntuɓa. |  |
+| `ui.newsCompose.signIn` | Please sign in to submit news. | Da fatan a shiga don aika labari. |  |
+| `ui.newsCompose.needAlt` | Describe the main image for readers who cannot see it. | Bayyana babban hoton ga masu karatu da ba sa iya gani. |  |
+| `ui.newsCompose.altTooLong` | The main image description is too long ({max} characters at most). | Bayanin babban hoton ya yi tsawo (haruffa {max} a mafi yawa). |  |
+| `ui.newsCompose.heroFailed` | Hero image upload failed, submitting without image. | Ɗora babban hoto ya gaza, ana aikawa ba tare da hoto ba. |  |
+| `ui.newsCompose.saveFailed` | Could not save: {error} | Ba a iya adanawa ba: {error} |  |
+| `ui.newsCompose.submitFailed` | Could not submit: {error} | Ba a iya aikawa ba: {error} |  |
+| `ui.newsCompose.resubmitted` | Resubmitted. Your story is back in the review queue. | An sake aikawa. Labarinka ya koma jerin dubawa. |  |
+| `ui.newsCompose.saved` | Saved. Your story is waiting for review. | An adana. Labarinka yana jiran dubawa. |  |
+| `ui.newsCompose.submitted` | Submitted! Your news is under review and will publish once approved. | An aika! Ana duba labarinka kuma za a wallafa shi idan an amince. |  |
+| `ui.newsCompose.submitting` | Submitting… | Ana aikawa… |  |
+| `ui.newsCompose.resubmit` | Resubmit for review | Sake aikawa don dubawa |  |
+| `ui.newsCompose.saveChanges` | Save changes | Adana canje-canje |  |
+| `ui.newsCompose.submit` | Submit | Aika |  |
+| `ui.newsCompose.preview` | Preview | Samfoti |  |
+| `ui.newsCompose.editTitle` | Edit your story | Gyara labarinka |  |
+| `ui.newsCompose.title` | Submit News | Aika labari |  |
+| `ui.newsCompose.you` | You | Kai |  |
+| `ui.newsCompose.backToEditing` | Back to editing | Koma gyarawa |  |
+| `ui.newsCompose.close` | Close | Rufe |  |
+| `ui.newsCompose.notApproved` | Not approved yet. | Ba a amince ba tukuna. |  |
+| `ui.newsCompose.editorSaid` | The editor said: | Edita ya ce: |  |
+| `ui.newsCompose.makeChanges` | Make the changes, then resubmit. Your story goes back into the review queue. | Yi gyare-gyaren, sannan ka sake aikawa. Labarinka zai koma jerin dubawa. |  |
+| `ui.newsCompose.restored` | We kept the story you had not sent yet. | Mun ajiye labarin da ba ka aika ba tukuna. |  |
+| `ui.newsCompose.startOver` | Start over | Fara sabo |  |
+| `ui.newsCompose.headlinePlaceholderPreview` | Your headline appears here | Kanun labarinka zai bayyana a nan |  |
+| `ui.newsCompose.draftPreview` | Draft preview | Samfotin daftari |  |
+| `ui.newsCompose.publishToEngage` | Publish to enable engagement | Wallafa don ba da damar mu'amala |  |
+| `ui.newsCompose.looksGood` | Looks good. Submit for review | Ya yi kyau. Aika don dubawa |  |
+| `ui.newsCompose.headline` | Headline | Kanun labari |  |
+| `ui.newsCompose.headlineHint` | A clear, strong headline | Kanun labari bayyananne mai ƙarfi |  |
+| `ui.newsCompose.subtitle` | Subtitle / summary | Ƙaramin kanu / taƙaitawa |  |
+| `ui.newsCompose.subtitleHint` | One line that summarizes the story | Layi ɗaya da ya taƙaita labarin |  |
+| `ui.newsCompose.mainImage` | Main image | Babban hoto |  |
+| `ui.newsCompose.removeMainImage` | Remove main image | Cire babban hoto |  |
+| `ui.newsCompose.altLabel` | Describe the main image | Bayyana babban hoton |  |
+| `ui.newsCompose.altHint` | For readers who cannot see it. Say what the picture shows, for example “A nurse vaccinating a child at a Kano clinic”. | Ga masu karatu da ba sa iya gani. Faɗi abin da hoton ke nunawa, misali “Wata ma'aikaciyar jinya tana yi wa yaro allura a wani asibiti a Kano”. |  |
+| `ui.newsCompose.altPlaceholder` | What the picture shows | Abin da hoton ke nunawa |  |
+| `ui.newsCompose.addMainImage` | Add a main image | Ƙara babban hoto |  |
+| `ui.newsCompose.body` | Article body | Jikin makala |  |
+| `ui.newsCompose.contributorHint` | Optional. Credit other CareFind members who wrote this story with you. They are named on the story once it is published, and told when it is. | Ba dole ba. Ambaci sauran membobin CareFind da suka rubuta wannan labari tare da kai. Za a ambaci sunayensu a labarin idan an wallafa shi, kuma za a sanar da su. |  |
+| `ui.newsCompose.contact` | Your contact details | Bayanan tuntuɓarka |  |
+| `ui.newsCompose.contactNote` | Required. Our team may contact you to verify the story before publishing. It is not shown publicly. | Dole ne. Ƙungiyarmu na iya tuntuɓarka don tabbatar da labarin kafin a wallafa. Ba a nuna shi ga jama'a. |  |
+| `ui.newsCompose.uploadingOne` | Uploading {count} image… | Ana ɗora hoto {count}… |  |
+| `ui.newsCompose.uploadingMany` | Uploading {count} images… | Ana ɗora hotuna {count}… |  |
+| `ui.newsCompose.reviewNote` | Your story will be reviewed by our team before publishing. | Ƙungiyarmu za ta duba labarinka kafin a wallafa shi. |  |
 
 ## Yoruba (`yo`)
 
@@ -610,6 +894,17 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.task.learn.body` | News and articles, with the author named. | Ìròyìn àti àpilẹ̀kọ, pẹ̀lú orúkọ òǹkọ̀wé. |  |
 | `ui.task.community.title` | Ask the community | Béèrè lọ́wọ́ àwùjọ |  |
 | `ui.task.community.body` | Questions and answers from CareFind members. | Ìbéèrè àti ìdáhùn láti ọ̀dọ̀ àwọn ọmọ ẹgbẹ́ CareFind. |  |
+| `ui.site.nav.about` | About CareFind | Nípa CareFind |  |
+| `ui.site.nav.howItWorks` | How CareFind works | Bí CareFind ṣe ń ṣiṣẹ́ |  |
+| `ui.site.nav.features` | Features | Ohun tí o lè ṣe |  |
+| `ui.site.nav.professionals` | For healthcare professionals | Fún àwọn òṣìṣẹ́ ìlera |  |
+| `ui.site.nav.businesses` | For healthcare businesses | Fún àwọn iléeṣẹ́ ìlera |  |
+| `ui.trust.verified.title` | Verified sellers | Àwọn olùtà tí a fìdí wọn múlẹ̀ |  |
+| `ui.trust.verified.text` | Trusted pharmacies & suppliers | Àwọn ilé oògùn àti olùpèsè tí a lè gbẹ́kẹ̀lé |  |
+| `ui.trust.fast.title` | Fast & reliable | Kíákíá àti ní ìgbẹ́kẹ̀lé |  |
+| `ui.trust.fast.text` | Get products near you | Rí àwọn ọjà nítòsí rẹ |  |
+| `ui.trust.compare.title` | Compare prices | Fi iye owó wé ara wọn |  |
+| `ui.trust.compare.text` | Find the best deals | Wá ìdúnàádúrà tó dára jù |  |
 | `ui.nav.home` | Home | Ilé |  |
 | `ui.nav.discover` | Discover | Ṣàwárí |  |
 | `ui.nav.appointments` | Appointments | Àkókò ìpàdé |  |
@@ -1086,6 +1381,279 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.report.failed` | The report could not be sent. Please try again. | A kò lè fi ìjábọ̀ náà ránṣẹ́. Jọ̀wọ́ tún gbìyànjú. |  |
 | `ui.report.article` | Report this article | Jábọ̀ ìròyìn yìí |  |
 | `ui.report.intro` | What is wrong with it? A moderator reviews every report. The writer is not told who reported it. | Kí ló burú nínú rẹ̀? Alábòójútó ń ṣàyẹ̀wò gbogbo ìjábọ̀. A kì í sọ fún olùkọ̀wé ẹni tó jábọ̀. |  |
+| `ui.site.label` | Site | Ojú òpó |  |
+| `ui.site.home` | CareFind home | Ojú-ìwé àkọ́kọ́ CareFind |  |
+| `ui.site.signIn` | Sign in | Wọlé |  |
+| `ui.site.signUp` | Sign up | Forúkọsílẹ̀ |  |
+| `ui.site.openMenu` | Open menu | Ṣí àkójọ |  |
+| `ui.site.closeMenu` | Close menu | Pa àkójọ dé |  |
+| `ui.header.searchShort` | Search | Wá |  |
+| `ui.header.searchProviders` | Search providers | Wá àwọn olùpèsè ìtọ́jú |  |
+| `ui.header.searchLabel` | Search providers, pharmacies | Wá àwọn olùpèsè ìtọ́jú àti ilé oògùn |  |
+| `ui.header.searchHint` | Search medication, facility, doctor… | Wá oògùn, ilé ìwòsàn, dókítà… |  |
+| `ui.header.accountMenu` | Account menu | Àkójọ àkáǹtì |  |
+| `ui.header.user` | User | Olùlò |  |
+| `ui.header.profile` | Profile | Profaili |  |
+| `ui.header.signOut` | Sign out | Jáde |  |
+| `ui.lookup.title` | My Appointments | Àwọn ìpàdé mi |  |
+| `ui.lookup.intro` | Look up your bookings by phone number. | Wá àwọn ìpàdé rẹ pẹ̀lú nọ́mbà fóònù rẹ. |  |
+| `ui.lookup.phone` | Enter your phone number | Tẹ nọ́mbà fóònù rẹ |  |
+| `ui.lookup.looking` | Looking... | Ó ń wá... |  |
+| `ui.lookup.find` | Find | Wá |  |
+| `ui.lookup.noneFound` | No appointments found | A kò rí ìpàdé kankan |  |
+| `ui.lookup.failed` | Could not look up appointments. Please try again. | A kò lè wá àwọn ìpàdé. Jọ̀wọ́ tún gbìyànjú. |  |
+| `ui.lookup.noneForPhone` | No appointments found for this phone number. | A kò rí ìpàdé kankan fún nọ́mbà fóònù yìí. |  |
+| `ui.booking.fillAll` | Please fill date, time, name and phone. | Jọ̀wọ́ kún ọjọ́, àkókò, orúkọ àti fóònù. |  |
+| `ui.booking.selectServiceFirst` | Please select a service. | Jọ̀wọ́ yan iṣẹ́ kan. |  |
+| `ui.booking.sendFailed` | Could not send booking request. | A kò lè fi ìbéèrè ìpàdé ránṣẹ́. |  |
+| `ui.booking.sent` | Request sent. The business will confirm your appointment. | A ti fi ìbéèrè ránṣẹ́. Iléeṣẹ́ náà yóò fìdí ìpàdé rẹ múlẹ̀. |  |
+| `ui.booking.title` | Book an Appointment | Ṣe ìpàdé |  |
+| `ui.booking.notifyInterest` | Tap to notify the facility of your interest. | Tẹ̀ ẹ́ láti jẹ́ kí ilé ìwòsàn mọ̀ pé o nífẹ̀ẹ́ sí i. |  |
+| `ui.booking.intro` | Choose a date and time. The business will confirm your request. | Yan ọjọ́ àti àkókò. Iléeṣẹ́ náà yóò fìdí ìbéèrè rẹ múlẹ̀. |  |
+| `ui.booking.sentLong` | Request sent. We will let you know when the business confirms. | A ti fi ìbéèrè ránṣẹ́. A ó jẹ́ kí o mọ̀ nígbà tí iléeṣẹ́ náà bá fìdí rẹ̀ múlẹ̀. |  |
+| `ui.booking.trackBefore` | Track it under | Tẹ̀lé e ní |  |
+| `ui.booking.trackAfter` | . | . |  |
+| `ui.booking.confirmCancel` | Are you sure you want to cancel this appointment? | Ṣé o dájú pé o fẹ́ fagilé ìpàdé yìí? |  |
+| `ui.booking.cancelled` | Appointment cancelled. | A ti fagilé ìpàdé. |  |
+| `ui.booking.selectService` | Select a service | Yan iṣẹ́ kan |  |
+| `ui.booking.date` | Date | Ọjọ́ |  |
+| `ui.booking.yourName` | Your name | Orúkọ rẹ |  |
+| `ui.booking.fullName` | Full name | Orúkọ kíkún |  |
+| `ui.booking.phone` | Phone number | Nọ́mbà fóònù |  |
+| `ui.booking.phoneExample` | e.g. 08012345678 | àpẹẹrẹ 08012345678 |  |
+| `ui.booking.email` | Email (optional, for booking confirmation) | Ímeèlì (kò pọndandan, fún ìfìdímúlẹ̀ ìpàdé) |  |
+| `ui.booking.inPerson` | Visit in person | Lọ fúnra rẹ |  |
+| `ui.booking.online` | Online visit | Ìpàdé lórí ayélujára |  |
+| `ui.booking.preferredTime` | Preferred time | Àkókò tí o fẹ́ |  |
+| `ui.booking.loadingShort` | loading... | ó ń gbé e wá... |  |
+| `ui.booking.slots` | Available time slots | Àwọn àkókò tó wà |  |
+| `ui.booking.noSlotsService` | No available times for this service on this date. Try another day. | Kò sí àkókò fún iṣẹ́ yìí ní ọjọ́ yìí. Gbìyànjú ọjọ́ mìíràn. |  |
+| `ui.booking.noSlots` | No times left for this date. Pick another day. | Kò sí àkókò tó kù ní ọjọ́ yìí. Yan ọjọ́ mìíràn. |  |
+| `ui.booking.loadingSlots` | Loading availability... | Ó ń gbé àwọn àkókò tó wà wá... |  |
+| `ui.booking.selectTime` | Select time {time} | Yan àkókò {time} |  |
+| `ui.booking.review` | Review Booking | Ṣàyẹ̀wò ìpàdé |  |
+| `ui.booking.reviewDetails` | Review booking details | Ṣàyẹ̀wò àlàyé ìpàdé |  |
+| `ui.booking.reviewTitle` | Review your booking | Ṣàyẹ̀wò ìpàdé rẹ |  |
+| `ui.booking.business` | Business | Iléeṣẹ́ |  |
+| `ui.booking.time` | Time | Àkókò |  |
+| `ui.booking.price` | Price | Iye owó |  |
+| `ui.booking.back` | Back | Padà |  |
+| `ui.booking.processing` | Processing... | Ó ń ṣiṣẹ́... |  |
+| `ui.booking.confirm` | Confirm Booking | Fìdí ìpàdé múlẹ̀ |  |
+| `ui.feed.reportFailed` | Could not send the report: {error} | A kò lè fi ìjábọ̀ ránṣẹ́: {error} |  |
+| `ui.feed.unknownError` | unknown error | àṣìṣe tí a kò mọ̀ |  |
+| `ui.feed.reportThanks` | Thanks: our team will review this post. | A dúpẹ́: ẹgbẹ́ wa yóò ṣàyẹ̀wò ọ̀rọ̀ yìí. |  |
+| `ui.account.loading` | Loading your profile | Ó ń gbé profaili rẹ wá |  |
+| `ui.account.defaultName` | CareFind user | Olùlò CareFind |  |
+| `ui.account.rep` | Rep | Aṣojú |  |
+| `ui.account.postingAs` | Posting as {name} | Ò ń kọ̀wé gẹ́gẹ́ bí {name} |  |
+| `ui.account.identityNote` | Your posts, comments & news use this identity | Àwọn ọ̀rọ̀ rẹ, ọ̀rọ̀ ìwòye àti ìròyìn ń lo orúkọ yìí |  |
+| `ui.account.switchBack` | Switch back | Padà |  |
+| `ui.account.uploading` | Uploading… | Ó ń gbé e sókè… |  |
+| `ui.account.cover` | Cover | Àwòrán ẹ̀yìn |  |
+| `ui.account.viewStory` | View your story | Wo ìtàn rẹ |  |
+| `ui.account.changePhoto` | Change profile photo | Yí àwòrán profaili padà |  |
+| `ui.account.tapStory` | Tap to view story | Tẹ̀ ẹ́ láti wo ìtàn |  |
+| `ui.account.username` | Username | Orúkọ olùlò |  |
+| `ui.account.location` | Location | Ibùdó |  |
+| `ui.account.bio` | Bio: tell people who you are | Nípa rẹ: sọ fún àwọn ènìyàn ẹni tí o jẹ́ |  |
+| `ui.account.bioLabel` | Bio | Nípa rẹ |  |
+| `ui.account.website` | Website | Ojú òpó wẹ́ẹ̀bù |  |
+| `ui.account.saving` | Saving… | Ó ń fipamọ́… |  |
+| `ui.account.save` | Save | Fipamọ́ |  |
+| `ui.account.edit` | Edit | Ṣàtúnṣe |  |
+| `ui.account.addStory` | Add story | Fi ìtàn kún |  |
+| `ui.account.posts` | Posts | Àwọn ọ̀rọ̀ |  |
+| `ui.account.followers` | Followers | Àwọn olùtẹ̀lé |  |
+| `ui.account.followersList` | {count} followers: view list | Olùtẹ̀lé {count}: wo àkójọ |  |
+| `ui.account.followingList` | {count} following: view list | Ò ń tẹ̀lé {count}: wo àkójọ |  |
+| `ui.account.reviewOne` | {count} review | Àyẹ̀wò {count} |  |
+| `ui.account.reviewMany` | {count} reviews | Àwọn àyẹ̀wò {count} |  |
+| `ui.account.balance` | CareCoins Balance | Iye CareCoins |  |
+| `ui.account.addProduct` | Add a product to MedMarket | Fi ọjà kún MedMarket |  |
+| `ui.account.sellTitle` | Want to sell on MedMarket? | Ṣé o fẹ́ tà ní MedMarket? |  |
+| `ui.account.sellBody` | Verified sellers can list up to 20 products free. You can also sell under a company by getting an approved position there. | Àwọn olùtà tí a ti fìdí wọn múlẹ̀ lè fi ọjà tó tó 20 síbẹ̀ lọ́fẹ̀ẹ́. O tún lè tà lábẹ́ iléeṣẹ́ kan tí o bá ní ipò tí a fọwọ́ sí níbẹ̀. |  |
+| `ui.account.getVerified` | Get verified | Gba ìfìdímúlẹ̀ |  |
+| `ui.account.businesses` | My Businesses & Positions | Àwọn iléeṣẹ́ àti ipò mi |  |
+| `ui.account.manage` | Manage | Ṣàkóso |  |
+| `ui.account.businessesFailed` | We couldn’t load your businesses. | A kò lè gbé àwọn iléeṣẹ́ rẹ wá. |  |
+| `ui.account.businessesLoading` | Loading your businesses… | Ó ń gbé àwọn iléeṣẹ́ rẹ wá… |  |
+| `ui.account.businessesNone` | You don't manage any businesses or positions yet. | O kò tíì ń ṣàkóso iléeṣẹ́ tàbí ipò kankan. |  |
+| `ui.account.claimBusiness` | Claim a business | Gba iléeṣẹ́ kan |  |
+| `ui.account.claimPosition` | Claim your position at a company | Gba ipò rẹ ní iléeṣẹ́ kan |  |
+| `ui.account.you` | you | ìwọ |  |
+| `ui.account.personal` | Personal account | Àkáǹtì ara ẹni |  |
+| `ui.account.hidden` | Hidden from CareFind | A fi pamọ́ kúrò ní CareFind |  |
+| `ui.account.teamMember` | Team Member | Ọmọ ẹgbẹ́ |  |
+| `ui.account.sections` | Profile sections | Àwọn apá profaili |  |
+| `ui.account.tab.posts` | Posts | Àwọn ọ̀rọ̀ |  |
+| `ui.account.tab.reposts` | Reposts | Àwọn àtúnpín |  |
+| `ui.account.tab.saved` | Saved | Tí a fipamọ́ |  |
+| `ui.account.tab.playlists` | Playlists | Àkójọ fídíò |  |
+| `ui.account.tab.reviews` | Reviews | Àwọn àyẹ̀wò |  |
+| `ui.account.createPlaylist` | Create a playlist | Ṣẹ̀dá àkójọ fídíò |  |
+| `ui.account.noPlaylistsVerified` | No playlists yet. Create your first series! | Kò sí àkójọ fídíò síbẹ̀. Ṣẹ̀dá àkọ́kọ́ rẹ! |  |
+| `ui.account.noPlaylists` | No playlists yet. | Kò sí àkójọ fídíò síbẹ̀. |  |
+| `ui.account.noReviews` | No one has reviewed you yet. | Kò sí ẹni tó tíì ṣàyẹ̀wò rẹ. |  |
+| `ui.account.emptySaved` | Nothing saved yet. | Kò sí ohun tí a fipamọ́ síbẹ̀. |  |
+| `ui.account.emptyReposts` | No reposts yet. | Kò sí àtúnpín síbẹ̀. |  |
+| `ui.account.emptyPosts` | You have not posted yet. | O kò tíì kọ ọ̀rọ̀ kankan. |  |
+| `ui.account.emptyOther` | Nothing here yet. | Kò sí nǹkan kan níbí síbẹ̀. |  |
+| `ui.account.savedPosts` | Saved posts | Àwọn ọ̀rọ̀ tí a fipamọ́ |  |
+| `ui.account.savedArticles` | Saved articles | Àwọn ìròyìn tí a fipamọ́ |  |
+| `ui.account.savedAddresses` | Saved addresses | Àwọn àdírẹ́sì tí a fipamọ́ |  |
+| `ui.account.orders` | My orders | Àwọn ọjà tí mo rà |  |
+| `ui.account.earn` | Earn on CareFind | Rí owó lórí CareFind |  |
+| `ui.account.active` | Active | Ó ń lò |  |
+| `ui.account.postAs` | Post as | Kọ̀wé gẹ́gẹ́ bí |  |
+| `ui.account.menu` | Account, wallet & businesses | Àkáǹtì, àpamọ́wọ́ àti iléeṣẹ́ |  |
+| `ui.account.coverFailed` | Could not upload cover: {error} | A kò lè gbé àwòrán ẹ̀yìn sókè: {error} |  |
+| `ui.account.photoFailed` | Could not upload photo: {error} | A kò lè gbé àwòrán sókè: {error} |  |
+| `ui.account.live` | LIVE | NÍ TÀÀRÀ |  |
+| `ui.account.noUpcomingLives` | No upcoming lives | Kò sí ìgbóhùnsáfẹ́fẹ́ tààrà tó ń bọ̀ |  |
+| `ui.account.manageLives` | Upcoming live sessions to manage | Àwọn ìgbóhùnsáfẹ́fẹ́ tààrà tó ń bọ̀ láti ṣàkóso |  |
+| `ui.account.untitledLive` | Untitled live | Ìgbóhùnsáfẹ́fẹ́ tààrà láìní orúkọ |  |
+| `ui.account.view` | View | Wò ó |  |
+| `ui.account.editShow` | Edit {title} | Ṣàtúnṣe {title} |  |
+| `ui.account.cancelShow` | Cancel {title} | Fagilé {title} |  |
+| `ui.account.show` | show | ètò |  |
+| `ui.account.pastLives` | Past / Ended | Èyí tó ti kọjá / parí |  |
+| `ui.account.ended` | Ended | Ó ti parí |  |
+| `ui.account.expired` | Expired | Àkókò rẹ̀ ti kọjá |  |
+| `ui.account.untitled` | Untitled | Láìní orúkọ |  |
+| `ui.login.photoAlt` | A smiling pharmacist in a white coat checking her phone in a pharmacy | Oníṣègùn oògùn kan tó wọ ẹ̀wù funfun, tó ń rẹ́rìn-ín, tó ń wo fóònù rẹ̀ nínú ilé oògùn |  |
+| `ui.login.createTitle` | Create your account | Ṣẹ̀dá àkáǹtì rẹ |  |
+| `ui.login.welcomeBack` | Welcome back | Ẹ kú àbọ̀ |  |
+| `ui.login.createSubtitle` | Join the CareFind community | Darapọ̀ mọ́ àwùjọ CareFind |  |
+| `ui.login.logInSubtitle` | Log in to continue | Wọlé láti tẹ̀síwájú |  |
+| `ui.login.method` | Sign in method | Ọ̀nà ìwọlé |  |
+| `ui.login.email` | Email | Ímeèlì |  |
+| `ui.login.phone` | Phone | Fóònù |  |
+| `ui.login.confirmTitle` | Confirm your email | Fìdí ímeèlì rẹ múlẹ̀ |  |
+| `ui.login.confirmBefore` | We sent a confirmation link to | A fi ìjápọ̀ ìfìdímúlẹ̀ ránṣẹ́ sí |  |
+| `ui.login.confirmAfter` | . Click it to activate your account, then log in. | . Tẹ̀ ẹ́ láti mú àkáǹtì rẹ ṣiṣẹ́, lẹ́yìn náà wọlé. |  |
+| `ui.login.sending` | Sending... | Ó ń fi ránṣẹ́... |  |
+| `ui.login.resend` | Resend verification email | Tún fi ímeèlì ìfìdímúlẹ̀ ránṣẹ́ |  |
+| `ui.login.resent` | A new link is on its way. Check your spam folder if it does not arrive. | Ìjápọ̀ tuntun ń bọ̀. Wo àpótí spam tí kò bá dé. |  |
+| `ui.login.backToLogIn` | Back to log in | Padà sí ìwọlé |  |
+| `ui.login.emailAddress` | Email address | Àdírẹ́sì ímeèlì |  |
+| `ui.login.password` | Password | Ọ̀rọ̀ aṣínà |  |
+| `ui.login.passwordHint` | At least 6 characters | Ó kéré tán lẹ́tà 6 |  |
+| `ui.login.location` | Your location (city, state or country) | Ibi tí o wà (ìlú, ìpínlẹ̀ tàbí orílẹ̀-èdè) |  |
+| `ui.login.locationExample` | e.g. Lagos, Nigeria | àpẹẹrẹ Ìbàdàn, Nàìjíríà |  |
+| `ui.login.locationNote` | Anywhere in the world. Buyers near you will find your listings faster. | Ibikíbi ní àgbáyé. Àwọn olùrà nítòsí rẹ yóò rí ọjà rẹ kíákíá. |  |
+| `ui.login.wait` | Please wait... | Jọ̀wọ́ dúró... |  |
+| `ui.login.signUp` | Sign Up | Forúkọsílẹ̀ |  |
+| `ui.login.logIn` | Log In | Wọlé |  |
+| `ui.login.forgot` | Forgot password? | Ṣé o gbàgbé ọ̀rọ̀ aṣínà? |  |
+| `ui.login.phoneSoon` | Phone login is coming soon. Please use email for now. | Ìwọlé pẹ̀lú fóònù ń bọ̀ láìpẹ́. Jọ̀wọ́ lo ímeèlì fún báyìí. |  |
+| `ui.login.haveAccount` | Already have an account? | Ṣé o ti ní àkáǹtì? |  |
+| `ui.login.noAccount` | Don't have an account? | O kò ní àkáǹtì? |  |
+| `ui.login.back` | Back | Padà |  |
+| `ui.login.eyebrow` | Healthcare marketplace | Ọjà ìlera |  |
+| `ui.login.heroTitle` | Find trusted health products near you | Wá àwọn ọjà ìlera tí a lè gbẹ́kẹ̀lé nítòsí rẹ |  |
+| `ui.login.heroBody` | Search for healthcare providers, medicines, laboratory services and healthcare facilities near you. | Wá àwọn olùpèsè ìtọ́jú, oògùn, iṣẹ́ ilé àyẹ̀wò àti ilé ìwòsàn nítòsí rẹ. |  |
+| `ui.login.backToCareFind` | Back to CareFind | Padà sí CareFind |  |
+| `ui.reset.tooShort` | Password must be at least 6 characters. | Ọ̀rọ̀ aṣínà gbọ́dọ̀ ní ó kéré tán lẹ́tà 6. |  |
+| `ui.reset.mismatch` | Passwords do not match. | Àwọn ọ̀rọ̀ aṣínà kò bára mu. |  |
+| `ui.reset.checkEmail` | Check your email | Wo ímeèlì rẹ |  |
+| `ui.reset.sentBefore` | If an account exists for | Tí àkáǹtì bá wà fún |  |
+| `ui.reset.sentAfter` | , we sent a reset link. Follow it to choose a new password. | , a ti fi ìjápọ̀ àtúntò ránṣẹ́. Tẹ̀lé e láti yan ọ̀rọ̀ aṣínà tuntun. |  |
+| `ui.reset.newPassword` | New password | Ọ̀rọ̀ aṣínà tuntun |  |
+| `ui.reset.confirmPassword` | Confirm new password | Fìdí ọ̀rọ̀ aṣínà tuntun múlẹ̀ |  |
+| `ui.reset.repeat` | Repeat the new password | Tún ọ̀rọ̀ aṣínà tuntun tẹ̀ |  |
+| `ui.reset.updated` | Password updated. Taking you to the feed… | A ti ṣe àtúnṣe ọ̀rọ̀ aṣínà. A ń mú ọ lọ sí àwùjọ… |  |
+| `ui.reset.save` | Save new password | Fi ọ̀rọ̀ aṣínà tuntun pamọ́ |  |
+| `ui.reset.send` | Send reset link | Fi ìjápọ̀ àtúntò ránṣẹ́ |  |
+| `ui.reset.setTitle` | Set a new password | Ṣètò ọ̀rọ̀ aṣínà tuntun |  |
+| `ui.reset.title` | Reset your password | Tún ọ̀rọ̀ aṣínà rẹ tò |  |
+| `ui.reset.setBody` | Choose a strong password you have not used before. | Yan ọ̀rọ̀ aṣínà tó lágbára tí o kò tíì lò rí. |  |
+| `ui.reset.body` | We will email you a link to reset it. | A ó fi ìjápọ̀ ránṣẹ́ sí ímeèlì rẹ láti tún un tò. |  |
+| `ui.compose.type.text` | Post | Ọ̀rọ̀ |  |
+| `ui.compose.type.visual` | Voice Card | Káàdì ohùn |  |
+| `ui.compose.type.question` | Question | Ìbéèrè |  |
+| `ui.compose.type.review` | Review | Àyẹ̀wò |  |
+| `ui.compose.type.article` | Article | Àròkọ |  |
+| `ui.compose.theme.ocean` | Ocean | Òkun |  |
+| `ui.compose.theme.sky` | Sky | Ojú ọ̀run |  |
+| `ui.compose.theme.night` | Night | Òru |  |
+| `ui.compose.theme.forest` | Forest | Igbó |  |
+| `ui.compose.theme.pulse` | Pulse | Ìlù ọkàn |  |
+| `ui.compose.imagesOnly` | Please select images | Jọ̀wọ́ yan àwọn àwòrán |  |
+| `ui.compose.writeFirst` | Write something first | Kọ nǹkan kan ná |  |
+| `ui.compose.needImage` | Add an image for Voice Card posts | Fi àwòrán kún fún ọ̀rọ̀ Káàdì ohùn |  |
+| `ui.compose.profileIncomplete` | Could not create post: profile setup incomplete | A kò lè ṣẹ̀dá ọ̀rọ̀: o kò tíì parí ìṣètò profaili |  |
+| `ui.compose.uploadFailed` | Could not upload the photo: {error} | A kò lè gbé àwòrán sókè: {error} |  |
+| `ui.compose.pleaseRetry` | please try again | jọ̀wọ́ tún gbìyànjú |  |
+| `ui.compose.created` | Post created! | A ti ṣẹ̀dá ọ̀rọ̀! |  |
+| `ui.compose.postFailed` | Could not post: {error} | A kò lè gbé e jáde: {error} |  |
+| `ui.compose.preview` | Preview {n} | Àwòtẹ́lẹ̀ {n} |  |
+| `ui.compose.removeImage` | Remove image {n} | Yọ àwòrán {n} kúrò |  |
+| `ui.compose.addImages` | Click or drag to add images | Tẹ̀ tàbí fà láti fi àwòrán kún |  |
+| `ui.compose.photoCount` | {count}/{max} photos | Àwòrán {count}/{max} |  |
+| `ui.compose.photosFull` | {max} of {max} photos used. Remove one to add another. | A ti lo àwòrán {max} nínú {max}. Yọ ọ̀kan kúrò láti fi òmíràn kún. |  |
+| `ui.compose.rating` | Rating: | Ìdíwọ̀n: |  |
+| `ui.compose.starOne` | {count} star | Ìràwọ̀ {count} |  |
+| `ui.compose.starMany` | {count} stars | Ìràwọ̀ {count} |  |
+| `ui.compose.tagAll` | Tag all professionals | Fi àmì sí gbogbo òṣìṣẹ́ ìlera |  |
+| `ui.compose.category` | Category | Ẹ̀ka |  |
+| `ui.compose.posting` | Posting... | Ó ń gbé e jáde... |  |
+| `ui.compose.post` | Post | Gbé e jáde |  |
+| `ui.compose.placeholder.text` | What's on your mind? Use @ to mention someone | Kí ló wà lọ́kàn rẹ? Lo @ láti dárúkọ ẹnìkan |  |
+| `ui.compose.placeholder.visual` | Add a caption... | Fi àkọlé kún... |  |
+| `ui.compose.placeholder.question` | Ask a question... | Béèrè ìbéèrè kan... |  |
+| `ui.compose.placeholder.article` | Write your article... | Kọ àròkọ rẹ... |  |
+| `ui.compose.placeholder.review` | Share your experience... | Sọ ìrírí rẹ... |  |
+| `ui.newsCompose.openFailed` | Could not open this story. | A kò lè ṣí ìròyìn yìí. |  |
+| `ui.newsCompose.needHeadline` | Please add a headline. | Jọ̀wọ́ fi àkọlé kún. |  |
+| `ui.newsCompose.needBody` | Please write the article body. | Jọ̀wọ́ kọ ara àròkọ náà. |  |
+| `ui.newsCompose.needPhone` | Please add a contact phone number. | Jọ̀wọ́ fi nọ́mbà fóònù ìbánisọ̀rọ̀ kún. |  |
+| `ui.newsCompose.needEmail` | Please add a contact email. | Jọ̀wọ́ fi ímeèlì ìbánisọ̀rọ̀ kún. |  |
+| `ui.newsCompose.signIn` | Please sign in to submit news. | Jọ̀wọ́ wọlé láti fi ìròyìn ránṣẹ́. |  |
+| `ui.newsCompose.needAlt` | Describe the main image for readers who cannot see it. | Ṣàpèjúwe àwòrán pàtàkì fún àwọn òǹkàwé tí kò lè rí i. |  |
+| `ui.newsCompose.altTooLong` | The main image description is too long ({max} characters at most). | Àpèjúwe àwòrán pàtàkì ti gùn jù (lẹ́tà {max} ní púpọ̀ jù). |  |
+| `ui.newsCompose.heroFailed` | Hero image upload failed, submitting without image. | Gbígbé àwòrán pàtàkì sókè kùnà, a ń fi ránṣẹ́ láìsí àwòrán. |  |
+| `ui.newsCompose.saveFailed` | Could not save: {error} | A kò lè fipamọ́: {error} |  |
+| `ui.newsCompose.submitFailed` | Could not submit: {error} | A kò lè fi ránṣẹ́: {error} |  |
+| `ui.newsCompose.resubmitted` | Resubmitted. Your story is back in the review queue. | A ti tún fi ránṣẹ́. Ìròyìn rẹ ti padà sí ìlà àyẹ̀wò. |  |
+| `ui.newsCompose.saved` | Saved. Your story is waiting for review. | A ti fipamọ́. Ìròyìn rẹ ń dúró de àyẹ̀wò. |  |
+| `ui.newsCompose.submitted` | Submitted! Your news is under review and will publish once approved. | A ti fi ránṣẹ́! A ń ṣàyẹ̀wò ìròyìn rẹ, a ó sì gbé e jáde tí a bá fọwọ́ sí i. |  |
+| `ui.newsCompose.submitting` | Submitting… | Ó ń fi ránṣẹ́… |  |
+| `ui.newsCompose.resubmit` | Resubmit for review | Tún fi ránṣẹ́ fún àyẹ̀wò |  |
+| `ui.newsCompose.saveChanges` | Save changes | Fi àwọn àyípadà pamọ́ |  |
+| `ui.newsCompose.submit` | Submit | Fi ránṣẹ́ |  |
+| `ui.newsCompose.preview` | Preview | Àwòtẹ́lẹ̀ |  |
+| `ui.newsCompose.editTitle` | Edit your story | Ṣàtúnṣe ìròyìn rẹ |  |
+| `ui.newsCompose.title` | Submit News | Fi ìròyìn ránṣẹ́ |  |
+| `ui.newsCompose.you` | You | Ìwọ |  |
+| `ui.newsCompose.backToEditing` | Back to editing | Padà sí àtúnṣe |  |
+| `ui.newsCompose.close` | Close | Pa á dé |  |
+| `ui.newsCompose.notApproved` | Not approved yet. | A kò tíì fọwọ́ sí i. |  |
+| `ui.newsCompose.editorSaid` | The editor said: | Olóòtú sọ pé: |  |
+| `ui.newsCompose.makeChanges` | Make the changes, then resubmit. Your story goes back into the review queue. | Ṣe àwọn àyípadà náà, lẹ́yìn náà tún fi ránṣẹ́. Ìròyìn rẹ yóò padà sí ìlà àyẹ̀wò. |  |
+| `ui.newsCompose.restored` | We kept the story you had not sent yet. | A tọ́jú ìròyìn tí o kò tíì fi ránṣẹ́. |  |
+| `ui.newsCompose.startOver` | Start over | Bẹ̀rẹ̀ lákọ̀tun |  |
+| `ui.newsCompose.headlinePlaceholderPreview` | Your headline appears here | Àkọlé rẹ yóò hàn níbí |  |
+| `ui.newsCompose.draftPreview` | Draft preview | Àwòtẹ́lẹ̀ àkọsílẹ̀ |  |
+| `ui.newsCompose.publishToEngage` | Publish to enable engagement | Gbé e jáde kí àwọn ènìyàn lè fèsì |  |
+| `ui.newsCompose.looksGood` | Looks good. Submit for review | Ó dára. Fi ránṣẹ́ fún àyẹ̀wò |  |
+| `ui.newsCompose.headline` | Headline | Àkọlé |  |
+| `ui.newsCompose.headlineHint` | A clear, strong headline | Àkọlé tó ṣe kedere, tó lágbára |  |
+| `ui.newsCompose.subtitle` | Subtitle / summary | Àkọlé kékeré / àkópọ̀ |  |
+| `ui.newsCompose.subtitleHint` | One line that summarizes the story | Ìlà kan tó ṣàkópọ̀ ìròyìn náà |  |
+| `ui.newsCompose.mainImage` | Main image | Àwòrán pàtàkì |  |
+| `ui.newsCompose.removeMainImage` | Remove main image | Yọ àwòrán pàtàkì kúrò |  |
+| `ui.newsCompose.altLabel` | Describe the main image | Ṣàpèjúwe àwòrán pàtàkì |  |
+| `ui.newsCompose.altHint` | For readers who cannot see it. Say what the picture shows, for example “A nurse vaccinating a child at a Kano clinic”. | Fún àwọn òǹkàwé tí kò lè rí i. Sọ ohun tí àwòrán náà fi hàn, fún àpẹẹrẹ “Nọ́ọ̀sì kan ń fún ọmọdé ní abẹ́rẹ́ àjẹsára ní ilé ìwòsàn kan ní Kano”. |  |
+| `ui.newsCompose.altPlaceholder` | What the picture shows | Ohun tí àwòrán náà fi hàn |  |
+| `ui.newsCompose.addMainImage` | Add a main image | Fi àwòrán pàtàkì kún |  |
+| `ui.newsCompose.body` | Article body | Ara àròkọ |  |
+| `ui.newsCompose.contributorHint` | Optional. Credit other CareFind members who wrote this story with you. They are named on the story once it is published, and told when it is. | Kò pọndandan. Dárúkọ àwọn ọmọ ẹgbẹ́ CareFind mìíràn tí ẹ jọ kọ ìròyìn yìí. A ó dárúkọ wọn lórí ìròyìn náà nígbà tí a bá gbé e jáde, a ó sì sọ fún wọn. |  |
+| `ui.newsCompose.contact` | Your contact details | Àlàyé ìbánisọ̀rọ̀ rẹ |  |
+| `ui.newsCompose.contactNote` | Required. Our team may contact you to verify the story before publishing. It is not shown publicly. | Ó pọndandan. Ẹgbẹ́ wa lè kàn sí ọ láti fìdí ìròyìn múlẹ̀ kí a tó gbé e jáde. A kò ní fi hàn ní gbangba. |  |
+| `ui.newsCompose.uploadingOne` | Uploading {count} image… | Ó ń gbé àwòrán {count} sókè… |  |
+| `ui.newsCompose.uploadingMany` | Uploading {count} images… | Ó ń gbé àwòrán {count} sókè… |  |
+| `ui.newsCompose.reviewNote` | Your story will be reviewed by our team before publishing. | Ẹgbẹ́ wa yóò ṣàyẹ̀wò ìròyìn rẹ kí a tó gbé e jáde. |  |
 
 ## Igbo (`ig`)
 
@@ -1141,6 +1709,17 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.task.learn.body` | News and articles, with the author named. | Akụkọ na edemede, ya na aha onye dere ya. |  |
 | `ui.task.community.title` | Ask the community | Jụọ obodo |  |
 | `ui.task.community.body` | Questions and answers from CareFind members. | Ajụjụ na azịza sitere n'aka ndị otu CareFind. |  |
+| `ui.site.nav.about` | About CareFind | Banyere CareFind |  |
+| `ui.site.nav.howItWorks` | How CareFind works | Otu CareFind si arụ ọrụ |  |
+| `ui.site.nav.features` | Features | Ihe ị nwere ike ime |  |
+| `ui.site.nav.professionals` | For healthcare professionals | Maka ndị ọkachamara ahụike |  |
+| `ui.site.nav.businesses` | For healthcare businesses | Maka azụmahịa ahụike |  |
+| `ui.trust.verified.title` | Verified sellers | Ndị na-ere ahịa ekwenyere |  |
+| `ui.trust.verified.text` | Trusted pharmacies & suppliers | Ụlọ ahịa ọgwụ na ndị na-ebubata a pụrụ ịtụkwasị obi |  |
+| `ui.trust.fast.title` | Fast & reliable | Ngwa ngwa na ntụkwasị obi |  |
+| `ui.trust.fast.text` | Get products near you | Nweta ngwaahịa dị nso n'ebe ị nọ |  |
+| `ui.trust.compare.title` | Compare prices | Tụnyere ọnụahịa |  |
+| `ui.trust.compare.text` | Find the best deals | Chọta azụmahịa kacha mma |  |
 | `ui.nav.home` | Home | Ụlọ |  |
 | `ui.nav.discover` | Discover | Chọpụta |  |
 | `ui.nav.appointments` | Appointments | Oge nzukọ |  |
@@ -1617,6 +2196,279 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.report.failed` | The report could not be sent. Please try again. | Enweghị ike iziga akụkọ gị. Biko nwaa ọzọ. |  |
 | `ui.report.article` | Report this article | Kọọ banyere akụkọ a |  |
 | `ui.report.intro` | What is wrong with it? A moderator reviews every report. The writer is not told who reported it. | Gịnị dị njọ na ya? Onye na-elekọta na-enyocha akụkọ ọ bụla. A naghị agwa onye dere ya onye kọrọ. |  |
+| `ui.site.label` | Site | Saịtị |  |
+| `ui.site.home` | CareFind home | Ibe mbụ CareFind |  |
+| `ui.site.signIn` | Sign in | Banye |  |
+| `ui.site.signUp` | Sign up | Debanye aha |  |
+| `ui.site.openMenu` | Open menu | Mepee menu |  |
+| `ui.site.closeMenu` | Close menu | Mechie menu |  |
+| `ui.header.searchShort` | Search | Chọọ |  |
+| `ui.header.searchProviders` | Search providers | Chọọ ndị na-enye nlekọta |  |
+| `ui.header.searchLabel` | Search providers, pharmacies | Chọọ ndị na-enye nlekọta na ụlọ ahịa ọgwụ |  |
+| `ui.header.searchHint` | Search medication, facility, doctor… | Chọọ ọgwụ, ụlọ ọgwụ, dọkịta… |  |
+| `ui.header.accountMenu` | Account menu | Menu akaụntụ |  |
+| `ui.header.user` | User | Onye ọrụ |  |
+| `ui.header.profile` | Profile | Profaịlụ |  |
+| `ui.header.signOut` | Sign out | Pụọ |  |
+| `ui.lookup.title` | My Appointments | Oge ndebe m |  |
+| `ui.lookup.intro` | Look up your bookings by phone number. | Chọta oge ndebe gị site na nọmba ekwentị gị. |  |
+| `ui.lookup.phone` | Enter your phone number | Tinye nọmba ekwentị gị |  |
+| `ui.lookup.looking` | Looking... | Ọ na-achọ... |  |
+| `ui.lookup.find` | Find | Chọta |  |
+| `ui.lookup.noneFound` | No appointments found | Ahụghị oge ndebe ọ bụla |  |
+| `ui.lookup.failed` | Could not look up appointments. Please try again. | Enweghị ike ịchọ oge ndebe. Biko nwaa ọzọ. |  |
+| `ui.lookup.noneForPhone` | No appointments found for this phone number. | Ahụghị oge ndebe ọ bụla maka nọmba ekwentị a. |  |
+| `ui.booking.fillAll` | Please fill date, time, name and phone. | Biko dejupụta ụbọchị, oge, aha na ekwentị. |  |
+| `ui.booking.selectServiceFirst` | Please select a service. | Biko họrọ ọrụ. |  |
+| `ui.booking.sendFailed` | Could not send booking request. | Enweghị ike iziga arịrịọ ndebe. |  |
+| `ui.booking.sent` | Request sent. The business will confirm your appointment. | E zigala arịrịọ. Azụmahịa ahụ ga-akwado oge ndebe gị. |  |
+| `ui.booking.title` | Book an Appointment | Debe oge |  |
+| `ui.booking.notifyInterest` | Tap to notify the facility of your interest. | Pịa ka ụlọ ọgwụ ahụ mara na ọ masịrị gị. |  |
+| `ui.booking.intro` | Choose a date and time. The business will confirm your request. | Họrọ ụbọchị na oge. Azụmahịa ahụ ga-akwado arịrịọ gị. |  |
+| `ui.booking.sentLong` | Request sent. We will let you know when the business confirms. | E zigala arịrịọ. Anyị ga-agwa gị mgbe azụmahịa ahụ kwadoro ya. |  |
+| `ui.booking.trackBefore` | Track it under | Soro ya na |  |
+| `ui.booking.trackAfter` | . | . |  |
+| `ui.booking.confirmCancel` | Are you sure you want to cancel this appointment? | Ị ji n'aka na ị chọrọ ịkagbu oge ndebe a? |  |
+| `ui.booking.cancelled` | Appointment cancelled. | Akagbuola oge ndebe. |  |
+| `ui.booking.selectService` | Select a service | Họrọ ọrụ |  |
+| `ui.booking.date` | Date | Ụbọchị |  |
+| `ui.booking.yourName` | Your name | Aha gị |  |
+| `ui.booking.fullName` | Full name | Aha zuru ezu |  |
+| `ui.booking.phone` | Phone number | Nọmba ekwentị |  |
+| `ui.booking.phoneExample` | e.g. 08012345678 | dịka 08012345678 |  |
+| `ui.booking.email` | Email (optional, for booking confirmation) | Email (ọ bụghị iwu, maka nkwado ndebe) |  |
+| `ui.booking.inPerson` | Visit in person | Gaa n'onwe gị |  |
+| `ui.booking.online` | Online visit | Nleta n'ịntanetị |  |
+| `ui.booking.preferredTime` | Preferred time | Oge ị chọrọ |  |
+| `ui.booking.loadingShort` | loading... | ọ na-ebuli... |  |
+| `ui.booking.slots` | Available time slots | Oge dịnụ |  |
+| `ui.booking.noSlotsService` | No available times for this service on this date. Try another day. | Enweghị oge maka ọrụ a n'ụbọchị a. Nwaa ụbọchị ọzọ. |  |
+| `ui.booking.noSlots` | No times left for this date. Pick another day. | Oge fọdụrụ agwụla n'ụbọchị a. Họrọ ụbọchị ọzọ. |  |
+| `ui.booking.loadingSlots` | Loading availability... | Ọ na-ebuli oge dịnụ... |  |
+| `ui.booking.selectTime` | Select time {time} | Họrọ oge {time} |  |
+| `ui.booking.review` | Review Booking | Lelee ndebe |  |
+| `ui.booking.reviewDetails` | Review booking details | Lelee nkọwa ndebe |  |
+| `ui.booking.reviewTitle` | Review your booking | Lelee ndebe gị |  |
+| `ui.booking.business` | Business | Azụmahịa |  |
+| `ui.booking.time` | Time | Oge |  |
+| `ui.booking.price` | Price | Ọnụahịa |  |
+| `ui.booking.back` | Back | Laghachi |  |
+| `ui.booking.processing` | Processing... | Ọ na-arụ ọrụ... |  |
+| `ui.booking.confirm` | Confirm Booking | Kwado ndebe |  |
+| `ui.feed.reportFailed` | Could not send the report: {error} | Enweghị ike iziga akụkọ ahụ: {error} |  |
+| `ui.feed.unknownError` | unknown error | njehie amaghị ama |  |
+| `ui.feed.reportThanks` | Thanks: our team will review this post. | Daalụ: otu anyị ga-elele ozi a. |  |
+| `ui.account.loading` | Loading your profile | Ọ na-ebuli profaịlụ gị |  |
+| `ui.account.defaultName` | CareFind user | Onye ọrụ CareFind |  |
+| `ui.account.rep` | Rep | Onye nnọchi anya |  |
+| `ui.account.postingAs` | Posting as {name} | Ị na-ede dịka {name} |  |
+| `ui.account.identityNote` | Your posts, comments & news use this identity | Ozi gị, nkọwa gị na akụkọ gị na-eji aha a |  |
+| `ui.account.switchBack` | Switch back | Laghachi |  |
+| `ui.account.uploading` | Uploading… | Ọ na-ebugo… |  |
+| `ui.account.cover` | Cover | Foto mkpuchi |  |
+| `ui.account.viewStory` | View your story | Lee akụkọ gị |  |
+| `ui.account.changePhoto` | Change profile photo | Gbanwee foto profaịlụ |  |
+| `ui.account.tapStory` | Tap to view story | Pịa ka ị hụ akụkọ |  |
+| `ui.account.username` | Username | Aha onye ọrụ |  |
+| `ui.account.location` | Location | Ebe |  |
+| `ui.account.bio` | Bio: tell people who you are | Banyere gị: gwa ndị mmadụ onye ị bụ |  |
+| `ui.account.bioLabel` | Bio | Banyere gị |  |
+| `ui.account.website` | Website | Weebụsaịtị |  |
+| `ui.account.saving` | Saving… | Ọ na-echekwa… |  |
+| `ui.account.save` | Save | Chekwaa |  |
+| `ui.account.edit` | Edit | Dezie |  |
+| `ui.account.addStory` | Add story | Tinye akụkọ |  |
+| `ui.account.posts` | Posts | Ozi |  |
+| `ui.account.followers` | Followers | Ndị na-eso gị |  |
+| `ui.account.followersList` | {count} followers: view list | Ndị na-eso gị {count}: lee ndepụta |  |
+| `ui.account.followingList` | {count} following: view list | Ị na-eso {count}: lee ndepụta |  |
+| `ui.account.reviewOne` | {count} review | Nlebanya {count} |  |
+| `ui.account.reviewMany` | {count} reviews | Nlebanya {count} |  |
+| `ui.account.balance` | CareCoins Balance | Ego CareCoins fọdụrụ |  |
+| `ui.account.addProduct` | Add a product to MedMarket | Tinye ngwaahịa na MedMarket |  |
+| `ui.account.sellTitle` | Want to sell on MedMarket? | Ị chọrọ ire na MedMarket? |  |
+| `ui.account.sellBody` | Verified sellers can list up to 20 products free. You can also sell under a company by getting an approved position there. | Ndị na-ere ahịa ekwenyere nwere ike itinye ngwaahịa ruru 20 n'efu. Ị nwekwara ike ire n'okpuru ụlọ ọrụ ma ọ bụrụ na i nwetara ọkwa a kwadoro ebe ahụ. |  |
+| `ui.account.getVerified` | Get verified | Nweta nkwenye |  |
+| `ui.account.businesses` | My Businesses & Positions | Azụmahịa m na ọkwa m |  |
+| `ui.account.manage` | Manage | Jikwaa |  |
+| `ui.account.businessesFailed` | We couldn’t load your businesses. | Anyị enweghị ike ibuli azụmahịa gị. |  |
+| `ui.account.businessesLoading` | Loading your businesses… | Ọ na-ebuli azụmahịa gị… |  |
+| `ui.account.businessesNone` | You don't manage any businesses or positions yet. | Ị naghị elekọta azụmahịa ma ọ bụ ọkwa ọ bụla ugbu a. |  |
+| `ui.account.claimBusiness` | Claim a business | Kwuo na azụmahịa bụ nke gị |  |
+| `ui.account.claimPosition` | Claim your position at a company | Kwuo ọkwa gị n'otu ụlọ ọrụ |  |
+| `ui.account.you` | you | gị |  |
+| `ui.account.personal` | Personal account | Akaụntụ nkeonwe |  |
+| `ui.account.hidden` | Hidden from CareFind | Ezoro ezo na CareFind |  |
+| `ui.account.teamMember` | Team Member | Onye otu |  |
+| `ui.account.sections` | Profile sections | Akụkụ profaịlụ |  |
+| `ui.account.tab.posts` | Posts | Ozi |  |
+| `ui.account.tab.reposts` | Reposts | Nkesa ọzọ |  |
+| `ui.account.tab.saved` | Saved | Echekwara |  |
+| `ui.account.tab.playlists` | Playlists | Ndepụta vidiyo |  |
+| `ui.account.tab.reviews` | Reviews | Nlebanya |  |
+| `ui.account.createPlaylist` | Create a playlist | Mepụta ndepụta vidiyo |  |
+| `ui.account.noPlaylistsVerified` | No playlists yet. Create your first series! | Enweghị ndepụta vidiyo ugbu a. Mepụta nke mbụ gị! |  |
+| `ui.account.noPlaylists` | No playlists yet. | Enweghị ndepụta vidiyo ugbu a. |  |
+| `ui.account.noReviews` | No one has reviewed you yet. | Onweghị onye nyerela gị nlebanya ugbu a. |  |
+| `ui.account.emptySaved` | Nothing saved yet. | Ọ nweghị ihe echekwara ugbu a. |  |
+| `ui.account.emptyReposts` | No reposts yet. | Enweghị nkesa ọzọ ugbu a. |  |
+| `ui.account.emptyPosts` | You have not posted yet. | Ị deghị ozi ọ bụla ugbu a. |  |
+| `ui.account.emptyOther` | Nothing here yet. | Ọ nweghị ihe ebe a ugbu a. |  |
+| `ui.account.savedPosts` | Saved posts | Ozi echekwara |  |
+| `ui.account.savedArticles` | Saved articles | Akụkọ echekwara |  |
+| `ui.account.savedAddresses` | Saved addresses | Adreesị echekwara |  |
+| `ui.account.orders` | My orders | Ihe m nyere iwu |  |
+| `ui.account.earn` | Earn on CareFind | Kpata ego na CareFind |  |
+| `ui.account.active` | Active | Na-arụ ọrụ |  |
+| `ui.account.postAs` | Post as | Dee dịka |  |
+| `ui.account.menu` | Account, wallet & businesses | Akaụntụ, obere akpa ego na azụmahịa |  |
+| `ui.account.coverFailed` | Could not upload cover: {error} | Enweghị ike ibugo foto mkpuchi: {error} |  |
+| `ui.account.photoFailed` | Could not upload photo: {error} | Enweghị ike ibugo foto: {error} |  |
+| `ui.account.live` | LIVE | NA NDỤ |  |
+| `ui.account.noUpcomingLives` | No upcoming lives | Enweghị mmemme ndụ na-abịa |  |
+| `ui.account.manageLives` | Upcoming live sessions to manage | Mmemme ndụ na-abịa ị ga-elekọta |  |
+| `ui.account.untitledLive` | Untitled live | Mmemme ndụ enweghị aha |  |
+| `ui.account.view` | View | Lee |  |
+| `ui.account.editShow` | Edit {title} | Dezie {title} |  |
+| `ui.account.cancelShow` | Cancel {title} | Kagbuo {title} |  |
+| `ui.account.show` | show | mmemme |  |
+| `ui.account.pastLives` | Past / Ended | Ndị gafere / kwụsịrị |  |
+| `ui.account.ended` | Ended | Ọ kwụsịrị |  |
+| `ui.account.expired` | Expired | Oge ya agafeela |  |
+| `ui.account.untitled` | Untitled | Enweghị aha |  |
+| `ui.login.photoAlt` | A smiling pharmacist in a white coat checking her phone in a pharmacy | Onye na-ere ọgwụ yi uwe ọcha na-amụmụ ọnụ ọchị ma na-ele ekwentị ya n'ụlọ ahịa ọgwụ |  |
+| `ui.login.createTitle` | Create your account | Mepụta akaụntụ gị |  |
+| `ui.login.welcomeBack` | Welcome back | Nnọọ ọzọ |  |
+| `ui.login.createSubtitle` | Join the CareFind community | Sonye na obodo CareFind |  |
+| `ui.login.logInSubtitle` | Log in to continue | Banye ka ị gaa n'ihu |  |
+| `ui.login.method` | Sign in method | Ụzọ ịbanye |  |
+| `ui.login.email` | Email | Email |  |
+| `ui.login.phone` | Phone | Ekwentị |  |
+| `ui.login.confirmTitle` | Confirm your email | Kwado email gị |  |
+| `ui.login.confirmBefore` | We sent a confirmation link to | Anyị zitere njikọ nkwado na |  |
+| `ui.login.confirmAfter` | . Click it to activate your account, then log in. | . Pịa ya iji mee ka akaụntụ gị rụọ ọrụ, wee banye. |  |
+| `ui.login.sending` | Sending... | Ọ na-eziga... |  |
+| `ui.login.resend` | Resend verification email | Zigharịa email nkwado |  |
+| `ui.login.resent` | A new link is on its way. Check your spam folder if it does not arrive. | Njikọ ọhụrụ na-abịa. Lelee folda spam ma ọ bụrụ na ọ bịaghị. |  |
+| `ui.login.backToLogIn` | Back to log in | Laghachi na ịbanye |  |
+| `ui.login.emailAddress` | Email address | Adreesị email |  |
+| `ui.login.password` | Password | Okwuntughe |  |
+| `ui.login.passwordHint` | At least 6 characters | Ọ dịkarịa ala mkpụrụedemede 6 |  |
+| `ui.login.location` | Your location (city, state or country) | Ebe ị nọ (obodo, steeti ma ọ bụ mba) |  |
+| `ui.login.locationExample` | e.g. Lagos, Nigeria | dịka Enugu, Naịjirịa |  |
+| `ui.login.locationNote` | Anywhere in the world. Buyers near you will find your listings faster. | Ebe ọ bụla n'ụwa. Ndị na-azụ ahịa nọ nso ga-ahụ ngwaahịa gị ngwa ngwa. |  |
+| `ui.login.wait` | Please wait... | Biko chere... |  |
+| `ui.login.signUp` | Sign Up | Debanye aha |  |
+| `ui.login.logIn` | Log In | Banye |  |
+| `ui.login.forgot` | Forgot password? | Ị chefuru okwuntughe? |  |
+| `ui.login.phoneSoon` | Phone login is coming soon. Please use email for now. | Ịbanye site na ekwentị na-abịa n'oge na-adịghị anya. Biko jiri email ugbu a. |  |
+| `ui.login.haveAccount` | Already have an account? | Ị nweelarị akaụntụ? |  |
+| `ui.login.noAccount` | Don't have an account? | Ị nweghị akaụntụ? |  |
+| `ui.login.back` | Back | Laghachi |  |
+| `ui.login.eyebrow` | Healthcare marketplace | Ahịa ahụike |  |
+| `ui.login.heroTitle` | Find trusted health products near you | Chọta ngwaahịa ahụike a pụrụ ịtụkwasị obi nso n'ebe ị nọ |  |
+| `ui.login.heroBody` | Search for healthcare providers, medicines, laboratory services and healthcare facilities near you. | Chọọ ndị na-enye nlekọta, ọgwụ, ọrụ ụlọ nyocha na ụlọ ọgwụ dị nso n'ebe ị nọ. |  |
+| `ui.login.backToCareFind` | Back to CareFind | Laghachi na CareFind |  |
+| `ui.reset.tooShort` | Password must be at least 6 characters. | Okwuntughe ga-enwerịrị opekata mpe mkpụrụedemede 6. |  |
+| `ui.reset.mismatch` | Passwords do not match. | Okwuntughe ndị ahụ adabaghị. |  |
+| `ui.reset.checkEmail` | Check your email | Lelee email gị |  |
+| `ui.reset.sentBefore` | If an account exists for | Ọ bụrụ na akaụntụ dị maka |  |
+| `ui.reset.sentAfter` | , we sent a reset link. Follow it to choose a new password. | , anyị zitere njikọ ntọgharị. Soro ya ka ị họrọ okwuntughe ọhụrụ. |  |
+| `ui.reset.newPassword` | New password | Okwuntughe ọhụrụ |  |
+| `ui.reset.confirmPassword` | Confirm new password | Kwado okwuntughe ọhụrụ |  |
+| `ui.reset.repeat` | Repeat the new password | Degharịa okwuntughe ọhụrụ |  |
+| `ui.reset.updated` | Password updated. Taking you to the feed… | Emelitela okwuntughe. Anyị na-akpọga gị na obodo… |  |
+| `ui.reset.save` | Save new password | Chekwaa okwuntughe ọhụrụ |  |
+| `ui.reset.send` | Send reset link | Ziga njikọ ntọgharị |  |
+| `ui.reset.setTitle` | Set a new password | Tọọ okwuntughe ọhụrụ |  |
+| `ui.reset.title` | Reset your password | Tọgharịa okwuntughe gị |  |
+| `ui.reset.setBody` | Choose a strong password you have not used before. | Họrọ okwuntughe siri ike nke ị jibeghị mbụ. |  |
+| `ui.reset.body` | We will email you a link to reset it. | Anyị ga-ezitere gị njikọ na email iji tọgharịa ya. |  |
+| `ui.compose.type.text` | Post | Ozi |  |
+| `ui.compose.type.visual` | Voice Card | Kaadị olu |  |
+| `ui.compose.type.question` | Question | Ajụjụ |  |
+| `ui.compose.type.review` | Review | Nlebanya |  |
+| `ui.compose.type.article` | Article | Edemede |  |
+| `ui.compose.theme.ocean` | Ocean | Oke osimiri |  |
+| `ui.compose.theme.sky` | Sky | Mbara igwe |  |
+| `ui.compose.theme.night` | Night | Abalị |  |
+| `ui.compose.theme.forest` | Forest | Ọhịa |  |
+| `ui.compose.theme.pulse` | Pulse | Ọkụkụ obi |  |
+| `ui.compose.imagesOnly` | Please select images | Biko họrọ foto |  |
+| `ui.compose.writeFirst` | Write something first | Dee ihe mbụ |  |
+| `ui.compose.needImage` | Add an image for Voice Card posts | Tinye foto maka ozi Kaadị olu |  |
+| `ui.compose.profileIncomplete` | Could not create post: profile setup incomplete | Enweghị ike ịmepụta ozi: edozibeghị profaịlụ |  |
+| `ui.compose.uploadFailed` | Could not upload the photo: {error} | Enweghị ike ibugo foto: {error} |  |
+| `ui.compose.pleaseRetry` | please try again | biko nwaa ọzọ |  |
+| `ui.compose.created` | Post created! | Emepụtala ozi! |  |
+| `ui.compose.postFailed` | Could not post: {error} | Enweghị ike ibipụta: {error} |  |
+| `ui.compose.preview` | Preview {n} | Nlele {n} |  |
+| `ui.compose.removeImage` | Remove image {n} | Wepụ foto {n} |  |
+| `ui.compose.addImages` | Click or drag to add images | Pịa ma ọ bụ dọkpụrụ iji tinye foto |  |
+| `ui.compose.photoCount` | {count}/{max} photos | Foto {count}/{max} |  |
+| `ui.compose.photosFull` | {max} of {max} photos used. Remove one to add another. | Ejirila foto {max} n'ime {max}. Wepụ otu iji tinye ọzọ. |  |
+| `ui.compose.rating` | Rating: | Ọkwa: |  |
+| `ui.compose.starOne` | {count} star | Kpakpando {count} |  |
+| `ui.compose.starMany` | {count} stars | Kpakpando {count} |  |
+| `ui.compose.tagAll` | Tag all professionals | Kọọ ndị ọkachamara niile |  |
+| `ui.compose.category` | Category | Ụdị |  |
+| `ui.compose.posting` | Posting... | Ọ na-ebipụta... |  |
+| `ui.compose.post` | Post | Bipụta |  |
+| `ui.compose.placeholder.text` | What's on your mind? Use @ to mention someone | Gịnị dị gị n'obi? Jiri @ kpọọ mmadụ aha |  |
+| `ui.compose.placeholder.visual` | Add a caption... | Tinye nkọwa... |  |
+| `ui.compose.placeholder.question` | Ask a question... | Jụọ ajụjụ... |  |
+| `ui.compose.placeholder.article` | Write your article... | Dee edemede gị... |  |
+| `ui.compose.placeholder.review` | Share your experience... | Kọọ ahụmịhe gị... |  |
+| `ui.newsCompose.openFailed` | Could not open this story. | Enweghị ike imeghe akụkọ a. |  |
+| `ui.newsCompose.needHeadline` | Please add a headline. | Biko tinye isiokwu. |  |
+| `ui.newsCompose.needBody` | Please write the article body. | Biko dee ahụ edemede. |  |
+| `ui.newsCompose.needPhone` | Please add a contact phone number. | Biko tinye nọmba ekwentị kọntaktị. |  |
+| `ui.newsCompose.needEmail` | Please add a contact email. | Biko tinye email kọntaktị. |  |
+| `ui.newsCompose.signIn` | Please sign in to submit news. | Biko banye iji ziga akụkọ. |  |
+| `ui.newsCompose.needAlt` | Describe the main image for readers who cannot see it. | Kọwaa foto isi maka ndị na-agụ ya na-enweghị ike ịhụ ya. |  |
+| `ui.newsCompose.altTooLong` | The main image description is too long ({max} characters at most). | Nkọwa foto isi ogologo karịa (mkpụrụedemede {max} kachasị). |  |
+| `ui.newsCompose.heroFailed` | Hero image upload failed, submitting without image. | Ibugo foto isi agaghị, a na-eziga ya na-enweghị foto. |  |
+| `ui.newsCompose.saveFailed` | Could not save: {error} | Enweghị ike ichekwa: {error} |  |
+| `ui.newsCompose.submitFailed` | Could not submit: {error} | Enweghị ike iziga: {error} |  |
+| `ui.newsCompose.resubmitted` | Resubmitted. Your story is back in the review queue. | Ezigharịala. Akụkọ gị alaghachila n'ahịrị nyocha. |  |
+| `ui.newsCompose.saved` | Saved. Your story is waiting for review. | Echekwala. Akụkọ gị na-eche nyocha. |  |
+| `ui.newsCompose.submitted` | Submitted! Your news is under review and will publish once approved. | Ezigala! A na-enyocha akụkọ gị, a ga-ebipụta ya ma a kwado ya. |  |
+| `ui.newsCompose.submitting` | Submitting… | Ọ na-eziga… |  |
+| `ui.newsCompose.resubmit` | Resubmit for review | Zigharịa maka nyocha |  |
+| `ui.newsCompose.saveChanges` | Save changes | Chekwaa mgbanwe |  |
+| `ui.newsCompose.submit` | Submit | Ziga |  |
+| `ui.newsCompose.preview` | Preview | Nlele |  |
+| `ui.newsCompose.editTitle` | Edit your story | Dezie akụkọ gị |  |
+| `ui.newsCompose.title` | Submit News | Ziga akụkọ |  |
+| `ui.newsCompose.you` | You | Gị |  |
+| `ui.newsCompose.backToEditing` | Back to editing | Laghachi na ndezi |  |
+| `ui.newsCompose.close` | Close | Mechie |  |
+| `ui.newsCompose.notApproved` | Not approved yet. | A kwadobeghị ya. |  |
+| `ui.newsCompose.editorSaid` | The editor said: | Onye nchịkọta akụkọ kwuru: |  |
+| `ui.newsCompose.makeChanges` | Make the changes, then resubmit. Your story goes back into the review queue. | Mee mgbanwe ndị ahụ, wee zigharịa. Akụkọ gị ga-alaghachi n'ahịrị nyocha. |  |
+| `ui.newsCompose.restored` | We kept the story you had not sent yet. | Anyị chekwara akụkọ ị zibeghị. |  |
+| `ui.newsCompose.startOver` | Start over | Malite ọzọ |  |
+| `ui.newsCompose.headlinePlaceholderPreview` | Your headline appears here | Isiokwu gị ga-apụta ebe a |  |
+| `ui.newsCompose.draftPreview` | Draft preview | Nlele draftị |  |
+| `ui.newsCompose.publishToEngage` | Publish to enable engagement | Bipụta ka ndị mmadụ nwee ike ịzaghachi |  |
+| `ui.newsCompose.looksGood` | Looks good. Submit for review | Ọ dị mma. Ziga maka nyocha |  |
+| `ui.newsCompose.headline` | Headline | Isiokwu |  |
+| `ui.newsCompose.headlineHint` | A clear, strong headline | Isiokwu doro anya, siri ike |  |
+| `ui.newsCompose.subtitle` | Subtitle / summary | Obere isiokwu / nchịkọta |  |
+| `ui.newsCompose.subtitleHint` | One line that summarizes the story | Otu ahịrị na-achịkọta akụkọ ahụ |  |
+| `ui.newsCompose.mainImage` | Main image | Foto isi |  |
+| `ui.newsCompose.removeMainImage` | Remove main image | Wepụ foto isi |  |
+| `ui.newsCompose.altLabel` | Describe the main image | Kọwaa foto isi |  |
+| `ui.newsCompose.altHint` | For readers who cannot see it. Say what the picture shows, for example “A nurse vaccinating a child at a Kano clinic”. | Maka ndị na-agụ ya na-enweghị ike ịhụ ya. Kwuo ihe foto ahụ na-egosi, dịka “Nọọsụ na-agba nwata ọgwụ mgbochi n'ụlọ ọgwụ dị na Kano”. |  |
+| `ui.newsCompose.altPlaceholder` | What the picture shows | Ihe foto ahụ na-egosi |  |
+| `ui.newsCompose.addMainImage` | Add a main image | Tinye foto isi |  |
+| `ui.newsCompose.body` | Article body | Ahụ edemede |  |
+| `ui.newsCompose.contributorHint` | Optional. Credit other CareFind members who wrote this story with you. They are named on the story once it is published, and told when it is. | Ọ bụghị iwu. Kpọọ aha ndị otu CareFind ndị gị na ha dekọrọ akụkọ a. A ga-akpọ aha ha n'akụkọ ahụ mgbe e bipụtara ya, a ga-agwakwa ha. |  |
+| `ui.newsCompose.contact` | Your contact details | Nkọwa kọntaktị gị |  |
+| `ui.newsCompose.contactNote` | Required. Our team may contact you to verify the story before publishing. It is not shown publicly. | Ọ bụ iwu. Otu anyị nwere ike ịkpọtụrụ gị iji kwado akụkọ ahụ tupu e bipụta ya. A naghị egosi ya ọha. |  |
+| `ui.newsCompose.uploadingOne` | Uploading {count} image… | Ọ na-ebugo foto {count}… |  |
+| `ui.newsCompose.uploadingMany` | Uploading {count} images… | Ọ na-ebugo foto {count}… |  |
+| `ui.newsCompose.reviewNote` | Your story will be reviewed by our team before publishing. | Otu anyị ga-enyocha akụkọ gị tupu e bipụta ya. |  |
 
 ## Nigerian Pidgin (`pcm`)
 
@@ -1672,6 +2524,17 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.task.learn.body` | News and articles, with the author named. | News and articles, with the name of who write am. |  |
 | `ui.task.community.title` | Ask the community | Ask the community |  |
 | `ui.task.community.body` | Questions and answers from CareFind members. | Question and answer from CareFind members. |  |
+| `ui.site.nav.about` | About CareFind | About CareFind |  |
+| `ui.site.nav.howItWorks` | How CareFind works | How CareFind dey work |  |
+| `ui.site.nav.features` | Features | Wetin you fit do |  |
+| `ui.site.nav.professionals` | For healthcare professionals | For health workers |  |
+| `ui.site.nav.businesses` | For healthcare businesses | For health businesses |  |
+| `ui.trust.verified.title` | Verified sellers | Sellers wey dem don check |  |
+| `ui.trust.verified.text` | Trusted pharmacies & suppliers | Pharmacy and suppliers wey you fit trust |  |
+| `ui.trust.fast.title` | Fast & reliable | Quick and correct |  |
+| `ui.trust.fast.text` | Get products near you | Get products near you |  |
+| `ui.trust.compare.title` | Compare prices | Compare price |  |
+| `ui.trust.compare.text` | Find the best deals | Find the best deal |  |
 | `ui.nav.home` | Home | Home |  |
 | `ui.nav.discover` | Discover | Discover |  |
 | `ui.nav.appointments` | Appointments | Appointments |  |
@@ -2148,3 +3011,276 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.report.failed` | The report could not be sent. Please try again. | The report no send. Abeg try again. |  |
 | `ui.report.article` | Report this article | Report this article |  |
 | `ui.report.intro` | What is wrong with it? A moderator reviews every report. The writer is not told who reported it. | Wetin wrong with am? Moderator dey check every report. We no dey tell the writer who report am. |  |
+| `ui.site.label` | Site | Site |  |
+| `ui.site.home` | CareFind home | CareFind home |  |
+| `ui.site.signIn` | Sign in | Sign in |  |
+| `ui.site.signUp` | Sign up | Sign up |  |
+| `ui.site.openMenu` | Open menu | Open menu |  |
+| `ui.site.closeMenu` | Close menu | Close menu |  |
+| `ui.header.searchShort` | Search | Search |  |
+| `ui.header.searchProviders` | Search providers | Find people wey dey give care |  |
+| `ui.header.searchLabel` | Search providers, pharmacies | Find people wey dey give care and pharmacy |  |
+| `ui.header.searchHint` | Search medication, facility, doctor… | Find medicine, facility, doctor… |  |
+| `ui.header.accountMenu` | Account menu | Account menu |  |
+| `ui.header.user` | User | User |  |
+| `ui.header.profile` | Profile | Profile |  |
+| `ui.header.signOut` | Sign out | Sign out |  |
+| `ui.lookup.title` | My Appointments | My appointments |  |
+| `ui.lookup.intro` | Look up your bookings by phone number. | Find your booking with your phone number. |  |
+| `ui.lookup.phone` | Enter your phone number | Put your phone number |  |
+| `ui.lookup.looking` | Looking... | E dey find... |  |
+| `ui.lookup.find` | Find | Find |  |
+| `ui.lookup.noneFound` | No appointments found | We no see any appointment |  |
+| `ui.lookup.failed` | Could not look up appointments. Please try again. | We no fit find appointments. Abeg try again. |  |
+| `ui.lookup.noneForPhone` | No appointments found for this phone number. | We no see any appointment for this phone number. |  |
+| `ui.booking.fillAll` | Please fill date, time, name and phone. | Abeg fill date, time, name and phone. |  |
+| `ui.booking.selectServiceFirst` | Please select a service. | Abeg choose one service. |  |
+| `ui.booking.sendFailed` | Could not send booking request. | We no fit send the booking request. |  |
+| `ui.booking.sent` | Request sent. The business will confirm your appointment. | Request don go. The business go confirm your appointment. |  |
+| `ui.booking.title` | Book an Appointment | Book appointment |  |
+| `ui.booking.notifyInterest` | Tap to notify the facility of your interest. | Tap am make the facility know say you want come. |  |
+| `ui.booking.intro` | Choose a date and time. The business will confirm your request. | Choose date and time. The business go confirm your request. |  |
+| `ui.booking.sentLong` | Request sent. We will let you know when the business confirms. | Request don go. We go tell you when the business confirm am. |  |
+| `ui.booking.trackBefore` | Track it under | Follow am for |  |
+| `ui.booking.trackAfter` | . | . |  |
+| `ui.booking.confirmCancel` | Are you sure you want to cancel this appointment? | You sure say you wan cancel this appointment? |  |
+| `ui.booking.cancelled` | Appointment cancelled. | Appointment don cancel. |  |
+| `ui.booking.selectService` | Select a service | Choose service |  |
+| `ui.booking.date` | Date | Date |  |
+| `ui.booking.yourName` | Your name | Your name |  |
+| `ui.booking.fullName` | Full name | Full name |  |
+| `ui.booking.phone` | Phone number | Phone number |  |
+| `ui.booking.phoneExample` | e.g. 08012345678 | like 08012345678 |  |
+| `ui.booking.email` | Email (optional, for booking confirmation) | Email (no be by force, for booking confirmation) |  |
+| `ui.booking.inPerson` | Visit in person | Go there yourself |  |
+| `ui.booking.online` | Online visit | Online visit |  |
+| `ui.booking.preferredTime` | Preferred time | Time wey you want |  |
+| `ui.booking.loadingShort` | loading... | e dey load... |  |
+| `ui.booking.slots` | Available time slots | Time wey dey free |  |
+| `ui.booking.noSlotsService` | No available times for this service on this date. Try another day. | No free time for this service for this date. Try another day. |  |
+| `ui.booking.noSlots` | No times left for this date. Pick another day. | No time remain for this date. Choose another day. |  |
+| `ui.booking.loadingSlots` | Loading availability... | E dey load free time... |  |
+| `ui.booking.selectTime` | Select time {time} | Choose time {time} |  |
+| `ui.booking.review` | Review Booking | Check booking |  |
+| `ui.booking.reviewDetails` | Review booking details | Check booking details |  |
+| `ui.booking.reviewTitle` | Review your booking | Check your booking |  |
+| `ui.booking.business` | Business | Business |  |
+| `ui.booking.time` | Time | Time |  |
+| `ui.booking.price` | Price | Price |  |
+| `ui.booking.back` | Back | Go back |  |
+| `ui.booking.processing` | Processing... | E dey work... |  |
+| `ui.booking.confirm` | Confirm Booking | Confirm booking |  |
+| `ui.feed.reportFailed` | Could not send the report: {error} | We no fit send the report: {error} |  |
+| `ui.feed.unknownError` | unknown error | problem wey we no know |  |
+| `ui.feed.reportThanks` | Thanks: our team will review this post. | Thank you: our team go check this post. |  |
+| `ui.account.loading` | Loading your profile | E dey load your profile |  |
+| `ui.account.defaultName` | CareFind user | CareFind user |  |
+| `ui.account.rep` | Rep | Rep |  |
+| `ui.account.postingAs` | Posting as {name} | You dey post as {name} |  |
+| `ui.account.identityNote` | Your posts, comments & news use this identity | Your posts, comments and news dey use this name |  |
+| `ui.account.switchBack` | Switch back | Switch back |  |
+| `ui.account.uploading` | Uploading… | E dey upload… |  |
+| `ui.account.cover` | Cover | Cover |  |
+| `ui.account.viewStory` | View your story | See your story |  |
+| `ui.account.changePhoto` | Change profile photo | Change profile picture |  |
+| `ui.account.tapStory` | Tap to view story | Tap am to see story |  |
+| `ui.account.username` | Username | Username |  |
+| `ui.account.location` | Location | Location |  |
+| `ui.account.bio` | Bio: tell people who you are | Bio: tell people who you be |  |
+| `ui.account.bioLabel` | Bio | Bio |  |
+| `ui.account.website` | Website | Website |  |
+| `ui.account.saving` | Saving… | E dey save… |  |
+| `ui.account.save` | Save | Save |  |
+| `ui.account.edit` | Edit | Edit |  |
+| `ui.account.addStory` | Add story | Add story |  |
+| `ui.account.posts` | Posts | Posts |  |
+| `ui.account.followers` | Followers | Followers |  |
+| `ui.account.followersList` | {count} followers: view list | {count} followers: see list |  |
+| `ui.account.followingList` | {count} following: view list | {count} wey you dey follow: see list |  |
+| `ui.account.reviewOne` | {count} review | {count} review |  |
+| `ui.account.reviewMany` | {count} reviews | {count} reviews |  |
+| `ui.account.balance` | CareCoins Balance | CareCoins balance |  |
+| `ui.account.addProduct` | Add a product to MedMarket | Add product to MedMarket |  |
+| `ui.account.sellTitle` | Want to sell on MedMarket? | You wan sell for MedMarket? |  |
+| `ui.account.sellBody` | Verified sellers can list up to 20 products free. You can also sell under a company by getting an approved position there. | Sellers wey dem don check fit put up to 20 products free. You fit also sell under company if you get position wey dem approve there. |  |
+| `ui.account.getVerified` | Get verified | Make dem check you |  |
+| `ui.account.businesses` | My Businesses & Positions | My businesses and positions |  |
+| `ui.account.manage` | Manage | Manage |  |
+| `ui.account.businessesFailed` | We couldn’t load your businesses. | We no fit load your businesses. |  |
+| `ui.account.businessesLoading` | Loading your businesses… | E dey load your businesses… |  |
+| `ui.account.businessesNone` | You don't manage any businesses or positions yet. | You never dey manage any business or position. |  |
+| `ui.account.claimBusiness` | Claim a business | Claim business |  |
+| `ui.account.claimPosition` | Claim your position at a company | Claim your position for company |  |
+| `ui.account.you` | you | you |  |
+| `ui.account.personal` | Personal account | Your own account |  |
+| `ui.account.hidden` | Hidden from CareFind | Dem hide am from CareFind |  |
+| `ui.account.teamMember` | Team Member | Team member |  |
+| `ui.account.sections` | Profile sections | Profile sections |  |
+| `ui.account.tab.posts` | Posts | Posts |  |
+| `ui.account.tab.reposts` | Reposts | Reposts |  |
+| `ui.account.tab.saved` | Saved | Saved |  |
+| `ui.account.tab.playlists` | Playlists | Playlists |  |
+| `ui.account.tab.reviews` | Reviews | Reviews |  |
+| `ui.account.createPlaylist` | Create a playlist | Make playlist |  |
+| `ui.account.noPlaylistsVerified` | No playlists yet. Create your first series! | No playlist yet. Make your first one! |  |
+| `ui.account.noPlaylists` | No playlists yet. | No playlist yet. |  |
+| `ui.account.noReviews` | No one has reviewed you yet. | Nobody don review you yet. |  |
+| `ui.account.emptySaved` | Nothing saved yet. | You never save anything. |  |
+| `ui.account.emptyReposts` | No reposts yet. | No repost yet. |  |
+| `ui.account.emptyPosts` | You have not posted yet. | You never post anything. |  |
+| `ui.account.emptyOther` | Nothing here yet. | Nothing dey here yet. |  |
+| `ui.account.savedPosts` | Saved posts | Posts wey you save |  |
+| `ui.account.savedArticles` | Saved articles | Articles wey you save |  |
+| `ui.account.savedAddresses` | Saved addresses | Addresses wey you save |  |
+| `ui.account.orders` | My orders | My orders |  |
+| `ui.account.earn` | Earn on CareFind | Make money for CareFind |  |
+| `ui.account.active` | Active | Na this one |  |
+| `ui.account.postAs` | Post as | Post as |  |
+| `ui.account.menu` | Account, wallet & businesses | Account, wallet and businesses |  |
+| `ui.account.coverFailed` | Could not upload cover: {error} | We no fit upload cover: {error} |  |
+| `ui.account.photoFailed` | Could not upload photo: {error} | We no fit upload picture: {error} |  |
+| `ui.account.live` | LIVE | LIVE |  |
+| `ui.account.noUpcomingLives` | No upcoming lives | No live show dey come |  |
+| `ui.account.manageLives` | Upcoming live sessions to manage | Live shows wey dey come wey you go manage |  |
+| `ui.account.untitledLive` | Untitled live | Live show wey no get name |  |
+| `ui.account.view` | View | See am |  |
+| `ui.account.editShow` | Edit {title} | Edit {title} |  |
+| `ui.account.cancelShow` | Cancel {title} | Cancel {title} |  |
+| `ui.account.show` | show | show |  |
+| `ui.account.pastLives` | Past / Ended | The ones wey don pass / end |  |
+| `ui.account.ended` | Ended | E don end |  |
+| `ui.account.expired` | Expired | Time don pass |  |
+| `ui.account.untitled` | Untitled | No name |  |
+| `ui.login.photoAlt` | A smiling pharmacist in a white coat checking her phone in a pharmacy | One pharmacist wey wear white coat dey smile, dey check her phone for pharmacy |  |
+| `ui.login.createTitle` | Create your account | Open your account |  |
+| `ui.login.welcomeBack` | Welcome back | Welcome back |  |
+| `ui.login.createSubtitle` | Join the CareFind community | Join the CareFind community |  |
+| `ui.login.logInSubtitle` | Log in to continue | Log in make you continue |  |
+| `ui.login.method` | Sign in method | How you wan sign in |  |
+| `ui.login.email` | Email | Email |  |
+| `ui.login.phone` | Phone | Phone |  |
+| `ui.login.confirmTitle` | Confirm your email | Confirm your email |  |
+| `ui.login.confirmBefore` | We sent a confirmation link to | We don send confirmation link go |  |
+| `ui.login.confirmAfter` | . Click it to activate your account, then log in. | . Click am to open your account, then log in. |  |
+| `ui.login.sending` | Sending... | E dey send... |  |
+| `ui.login.resend` | Resend verification email | Send the confirmation email again |  |
+| `ui.login.resent` | A new link is on its way. Check your spam folder if it does not arrive. | New link dey come. Check your spam folder if e no reach. |  |
+| `ui.login.backToLogIn` | Back to log in | Go back to log in |  |
+| `ui.login.emailAddress` | Email address | Email address |  |
+| `ui.login.password` | Password | Password |  |
+| `ui.login.passwordHint` | At least 6 characters | At least 6 letters |  |
+| `ui.login.location` | Your location (city, state or country) | Where you dey (city, state or country) |  |
+| `ui.login.locationExample` | e.g. Lagos, Nigeria | like Lagos, Nigeria |  |
+| `ui.login.locationNote` | Anywhere in the world. Buyers near you will find your listings faster. | Anywhere for the world. Buyers wey dey near you go see your products quick. |  |
+| `ui.login.wait` | Please wait... | Abeg wait... |  |
+| `ui.login.signUp` | Sign Up | Sign up |  |
+| `ui.login.logIn` | Log In | Log in |  |
+| `ui.login.forgot` | Forgot password? | You forget your password? |  |
+| `ui.login.phoneSoon` | Phone login is coming soon. Please use email for now. | Phone login dey come soon. Abeg use email for now. |  |
+| `ui.login.haveAccount` | Already have an account? | You don get account? |  |
+| `ui.login.noAccount` | Don't have an account? | You no get account? |  |
+| `ui.login.back` | Back | Go back |  |
+| `ui.login.eyebrow` | Healthcare marketplace | Health market |  |
+| `ui.login.heroTitle` | Find trusted health products near you | Find health products wey you fit trust near you |  |
+| `ui.login.heroBody` | Search for healthcare providers, medicines, laboratory services and healthcare facilities near you. | Find people wey dey give care, medicine, lab services and health facilities near you. |  |
+| `ui.login.backToCareFind` | Back to CareFind | Go back to CareFind |  |
+| `ui.reset.tooShort` | Password must be at least 6 characters. | Password must get at least 6 letters. |  |
+| `ui.reset.mismatch` | Passwords do not match. | The passwords no match. |  |
+| `ui.reset.checkEmail` | Check your email | Check your email |  |
+| `ui.reset.sentBefore` | If an account exists for | If account dey for |  |
+| `ui.reset.sentAfter` | , we sent a reset link. Follow it to choose a new password. | , we don send reset link. Follow am to choose new password. |  |
+| `ui.reset.newPassword` | New password | New password |  |
+| `ui.reset.confirmPassword` | Confirm new password | Confirm new password |  |
+| `ui.reset.repeat` | Repeat the new password | Type the new password again |  |
+| `ui.reset.updated` | Password updated. Taking you to the feed… | Password don change. We dey carry you go the feed… |  |
+| `ui.reset.save` | Save new password | Save new password |  |
+| `ui.reset.send` | Send reset link | Send reset link |  |
+| `ui.reset.setTitle` | Set a new password | Set new password |  |
+| `ui.reset.title` | Reset your password | Reset your password |  |
+| `ui.reset.setBody` | Choose a strong password you have not used before. | Choose strong password wey you never use before. |  |
+| `ui.reset.body` | We will email you a link to reset it. | We go email you link to reset am. |  |
+| `ui.compose.type.text` | Post | Post |  |
+| `ui.compose.type.visual` | Voice Card | Voice Card |  |
+| `ui.compose.type.question` | Question | Question |  |
+| `ui.compose.type.review` | Review | Review |  |
+| `ui.compose.type.article` | Article | Article |  |
+| `ui.compose.theme.ocean` | Ocean | Ocean |  |
+| `ui.compose.theme.sky` | Sky | Sky |  |
+| `ui.compose.theme.night` | Night | Night |  |
+| `ui.compose.theme.forest` | Forest | Forest |  |
+| `ui.compose.theme.pulse` | Pulse | Pulse |  |
+| `ui.compose.imagesOnly` | Please select images | Abeg choose pictures |  |
+| `ui.compose.writeFirst` | Write something first | Write something first |  |
+| `ui.compose.needImage` | Add an image for Voice Card posts | Add picture for Voice Card post |  |
+| `ui.compose.profileIncomplete` | Could not create post: profile setup incomplete | We no fit make the post: your profile never complete |  |
+| `ui.compose.uploadFailed` | Could not upload the photo: {error} | We no fit upload the picture: {error} |  |
+| `ui.compose.pleaseRetry` | please try again | abeg try again |  |
+| `ui.compose.created` | Post created! | Post don enter! |  |
+| `ui.compose.postFailed` | Could not post: {error} | We no fit post am: {error} |  |
+| `ui.compose.preview` | Preview {n} | Preview {n} |  |
+| `ui.compose.removeImage` | Remove image {n} | Remove picture {n} |  |
+| `ui.compose.addImages` | Click or drag to add images | Click or drag to add pictures |  |
+| `ui.compose.photoCount` | {count}/{max} photos | {count}/{max} pictures |  |
+| `ui.compose.photosFull` | {max} of {max} photos used. Remove one to add another. | You don use {max} out of {max} pictures. Remove one to add another. |  |
+| `ui.compose.rating` | Rating: | Rating: |  |
+| `ui.compose.starOne` | {count} star | {count} star |  |
+| `ui.compose.starMany` | {count} stars | {count} stars |  |
+| `ui.compose.tagAll` | Tag all professionals | Tag all health workers |  |
+| `ui.compose.category` | Category | Category |  |
+| `ui.compose.posting` | Posting... | E dey post... |  |
+| `ui.compose.post` | Post | Post |  |
+| `ui.compose.placeholder.text` | What's on your mind? Use @ to mention someone | Wetin dey your mind? Use @ to mention person |  |
+| `ui.compose.placeholder.visual` | Add a caption... | Add caption... |  |
+| `ui.compose.placeholder.question` | Ask a question... | Ask question... |  |
+| `ui.compose.placeholder.article` | Write your article... | Write your article... |  |
+| `ui.compose.placeholder.review` | Share your experience... | Talk wetin you experience... |  |
+| `ui.newsCompose.openFailed` | Could not open this story. | We no fit open this story. |  |
+| `ui.newsCompose.needHeadline` | Please add a headline. | Abeg add headline. |  |
+| `ui.newsCompose.needBody` | Please write the article body. | Abeg write the article. |  |
+| `ui.newsCompose.needPhone` | Please add a contact phone number. | Abeg add phone number wey we fit call. |  |
+| `ui.newsCompose.needEmail` | Please add a contact email. | Abeg add email wey we fit reach you. |  |
+| `ui.newsCompose.signIn` | Please sign in to submit news. | Abeg sign in to send news. |  |
+| `ui.newsCompose.needAlt` | Describe the main image for readers who cannot see it. | Describe the main picture for people wey no fit see am. |  |
+| `ui.newsCompose.altTooLong` | The main image description is too long ({max} characters at most). | The main picture description too long ({max} letters maximum). |  |
+| `ui.newsCompose.heroFailed` | Hero image upload failed, submitting without image. | Main picture no upload, we dey send am without picture. |  |
+| `ui.newsCompose.saveFailed` | Could not save: {error} | We no fit save am: {error} |  |
+| `ui.newsCompose.submitFailed` | Could not submit: {error} | We no fit send am: {error} |  |
+| `ui.newsCompose.resubmitted` | Resubmitted. Your story is back in the review queue. | We don send am again. Your story don go back to review line. |  |
+| `ui.newsCompose.saved` | Saved. Your story is waiting for review. | E don save. Your story dey wait for review. |  |
+| `ui.newsCompose.submitted` | Submitted! Your news is under review and will publish once approved. | E don go! We dey check your news and e go show once dem approve am. |  |
+| `ui.newsCompose.submitting` | Submitting… | E dey send… |  |
+| `ui.newsCompose.resubmit` | Resubmit for review | Send am again for review |  |
+| `ui.newsCompose.saveChanges` | Save changes | Save changes |  |
+| `ui.newsCompose.submit` | Submit | Send |  |
+| `ui.newsCompose.preview` | Preview | Preview |  |
+| `ui.newsCompose.editTitle` | Edit your story | Edit your story |  |
+| `ui.newsCompose.title` | Submit News | Send news |  |
+| `ui.newsCompose.you` | You | You |  |
+| `ui.newsCompose.backToEditing` | Back to editing | Go back to edit |  |
+| `ui.newsCompose.close` | Close | Close |  |
+| `ui.newsCompose.notApproved` | Not approved yet. | Dem never approve am. |  |
+| `ui.newsCompose.editorSaid` | The editor said: | The editor talk say: |  |
+| `ui.newsCompose.makeChanges` | Make the changes, then resubmit. Your story goes back into the review queue. | Make the changes, then send am again. Your story go go back to the review line. |  |
+| `ui.newsCompose.restored` | We kept the story you had not sent yet. | We keep the story wey you never send. |  |
+| `ui.newsCompose.startOver` | Start over | Start again |  |
+| `ui.newsCompose.headlinePlaceholderPreview` | Your headline appears here | Your headline go show here |  |
+| `ui.newsCompose.draftPreview` | Draft preview | Draft preview |  |
+| `ui.newsCompose.publishToEngage` | Publish to enable engagement | Post am first before people fit react |  |
+| `ui.newsCompose.looksGood` | Looks good. Submit for review | E fine. Send am for review |  |
+| `ui.newsCompose.headline` | Headline | Headline |  |
+| `ui.newsCompose.headlineHint` | A clear, strong headline | Headline wey clear and strong |  |
+| `ui.newsCompose.subtitle` | Subtitle / summary | Subtitle / summary |  |
+| `ui.newsCompose.subtitleHint` | One line that summarizes the story | One line wey summarise the story |  |
+| `ui.newsCompose.mainImage` | Main image | Main picture |  |
+| `ui.newsCompose.removeMainImage` | Remove main image | Remove main picture |  |
+| `ui.newsCompose.altLabel` | Describe the main image | Describe the main picture |  |
+| `ui.newsCompose.altHint` | For readers who cannot see it. Say what the picture shows, for example “A nurse vaccinating a child at a Kano clinic”. | For people wey no fit see am. Talk wetin the picture show, like “Nurse dey give pikin vaccine for one clinic for Kano”. |  |
+| `ui.newsCompose.altPlaceholder` | What the picture shows | Wetin the picture show |  |
+| `ui.newsCompose.addMainImage` | Add a main image | Add main picture |  |
+| `ui.newsCompose.body` | Article body | The article |  |
+| `ui.newsCompose.contributorHint` | Optional. Credit other CareFind members who wrote this story with you. They are named on the story once it is published, and told when it is. | No be by force. Credit other CareFind members wey write this story with you. Dem name go show for the story once e post, and we go tell dem. |  |
+| `ui.newsCompose.contact` | Your contact details | Your contact details |  |
+| `ui.newsCompose.contactNote` | Required. Our team may contact you to verify the story before publishing. It is not shown publicly. | You must fill am. Our team fit call you to check the story before e post. We no dey show am to public. |  |
+| `ui.newsCompose.uploadingOne` | Uploading {count} image… | E dey upload {count} picture… |  |
+| `ui.newsCompose.uploadingMany` | Uploading {count} images… | E dey upload {count} pictures… |  |
+| `ui.newsCompose.reviewNote` | Your story will be reviewed by our team before publishing. | Our team go check your story before e post. |  |

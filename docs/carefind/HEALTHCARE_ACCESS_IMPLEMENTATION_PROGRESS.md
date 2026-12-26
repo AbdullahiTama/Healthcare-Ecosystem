@@ -555,3 +555,51 @@ unreviewed.
   Yoruba (counts translated, story text untouched).
 - Checked in a browser (Vite dev server, Chromium, phone size): the feed in Hausa and Igbo, the news list in Pidgin.
   Appointments needs a signed-in user, so its test covers it.
+
+## Booking, the Account page and the headers in four languages (2026-12-26)
+
+Interface text on these screens is in the catalogue: 145 new `ui.*` messages × 4 languages (140 written here, 5 menu
+links generated from `NAV_LINKS` in `landingContent.js`), machine-assisted and unreviewed.
+
+- Headers: the landing header (Sign in, Sign up, menu button, the menu's links), the desktop header (search hint,
+  notifications, account menu, Profile, Sign out) and the feed's header search box.
+- Facility page booking: the form's labels, choices, time slots, empty and loading states, messages, the review
+  dialog's headings and buttons, and the "find my bookings by phone" box.
+- Account page (`/profile`): the profile header and edit form, counts, story and live-show rows, tabs, empty states,
+  the account menu (wallet heading, MedMarket, businesses and positions, saved links), Sign Out and the delete and
+  report dialogs.
+- Kept in English on purpose (`lang="en"`): everything about money in booking (the fee, the payment choices, "Pay
+  Now", the fixed-price and redirect notes, the price in the review dialog), a found booking's status, fee and payment
+  line, the paid-subscription price block on the Account page, and report reasons.
+- Not translated: names, bios, business names and show titles people wrote. The story composer and live-show editor
+  are writing tools and stay English, like the post and news composers.
+- Fixed on the way: the feed's two report messages ("Thanks: our team will review this post", "Could not send the
+  report") were still English; they now use the catalogue on both the feed and the Account page.
+- Still not translated: the post and news composers, the payment and wallet pages, login and sign-up, and business
+  tools.
+- Tests: the booking form in Hausa (fee stays English), the Account page in Igbo (business names untouched), and the
+  landing header in Pidgin.
+
+## Sign in, sign up, password reset and the composers in four languages (2026-12-26)
+
+Interface text on these screens is in the catalogue: 139 new `ui.*` messages × 4 languages (133 written here, 6
+trust points generated from `TRUST_POINTS` in `marketplace/trustPoints.js` through an `id`), machine-assisted and
+unreviewed.
+
+- Screens: sign in and sign up (`/login`: headings, the email/phone switch, fields, the confirm-your-email step,
+  the desktop panel and its trust points, the photo's description), password reset (`/reset-password`), the feed's
+  post composer (post types, themes, hints, photo limits, rating, mention list, messages) and the news composer's own
+  text (title, fields, the main-image description, contact details, the preview, the editor's note, messages).
+- Kept as they come, marked `lang="en"`: messages from the sign-in service (for example "Invalid login
+  credentials") and from the server; on the news composer, messages from the shared checks (`articleBlocks.js`,
+  `articleContent.js`, `newsImageUpload.js`).
+- Not translated: what people write; @-mention category names ("Pharmacists"), because they are inserted into the
+  post itself.
+- Accessibility on the way: the post composer's text box has a name, and each rating star says what it is ("3 stars")
+  and whether it is chosen.
+- Still English: the news block editor (`ArticleEditor`) and the co-author picker, the shared article checks, email
+  verification, the payment and wallet pages, and business tools.
+- Noticed, not changed: the post composer refuses an empty plain post but lets an empty question, review or article
+  through. Behaviour is unchanged by this work.
+- Tests: sign in in Yoruba (a sign-in service error stays English), the post composer in Hausa and the news composer
+  in Pidgin (`src/i18n/composers.lang.test.jsx`).

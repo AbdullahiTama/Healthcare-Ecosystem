@@ -21,6 +21,9 @@ import { renderMarkdown } from '../social-feed/markdown.jsx'
 import ProductUpload from './ProductUpload.jsx'
 import LanguagePicker from '../../i18n/LanguagePicker.jsx'
 import { useT, useText } from '../../i18n/LanguageContext.jsx'
+// Language: the Account page's interface comes from the i18n catalogue (src/i18n). The paid-subscription price
+// block and report reasons stay in English (lang="en"); the story composer and live-show editor are writing tools and
+// stay in English for now, like the post composer. Names, bios and titles people wrote are never translated.
 import FollowersSheet from '../social-feed/FollowersSheet.jsx'
 import { resizeImage } from '../../utils/imageResize.js'
 import { MAX_PRICE_COINS, coinsToNaira } from '../subscriptions-monetization/subscriptions.js'
@@ -210,12 +213,12 @@ function Profile() {
     } catch (err) {
       setReportingId(null)
       setReportPostId(null)
-      showToast('Could not send the report: ' + (err.message || 'unknown error'), { type: 'error' })
+      showToast(text('ui.feed.reportFailed', { error: err.message || text('ui.feed.unknownError') }), { type: 'error' })
       return
     }
     setReportingId(null)
     setReportPostId(null)
-    showToast('Thanks: our team will review this post.', { type: 'success' })
+    showToast(text('ui.feed.reportThanks'), { type: 'success' })
   }
 
   function timeAgo(dateStr) {
@@ -282,7 +285,7 @@ function Profile() {
       await profileRepository.updateProfile(user.id, { cover_url: urlData.publicUrl })
       qc.invalidateQueries({ queryKey: keys.profile(user.id) })
     } else {
-      showToast('Could not upload cover: ' + upErr.message, { type: 'error' })
+      showToast(text('ui.account.coverFailed', { error: upErr.message }), { type: 'error' })
     }
     setUploadingCover(false)
   }
@@ -318,7 +321,7 @@ function Profile() {
       await profileRepository.updateProfile(user.id, { avatar_url: urlData.publicUrl })
       qc.invalidateQueries({ queryKey: keys.profile(user.id) })
     } else {
-      showToast('Could not upload photo: ' + upErr.message, { type: 'error' })
+      showToast(text('ui.account.photoFailed', { error: upErr.message }), { type: 'error' })
     }
     setUploadingAvatar(false)
   }
@@ -459,7 +462,7 @@ function Profile() {
   if (profileLoading) {
     const loadingContent = (
       <div role="status" aria-live="polite" style={{ maxWidth: isMobile ? 480 : 640, margin: '0 auto', padding: isMobile ? '20px 16px 90px' : 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Loading your profile</span>
+        <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{t('ui.account.loading')}</span>
         <CardSkeleton />
         <CardSkeleton />
       </div>
@@ -472,7 +475,7 @@ function Profile() {
     )
   }
 
-  const displayLabel = profile?.full_name || profile?.display_name || 'CareFind User'
+  const displayLabel = profile?.full_name || profile?.display_name || text('ui.account.defaultName')
   const hasAnyIdentity = ownedBusinesses.length > 0 || approvedClaims.length > 0
   const avgMyRating = myReviews.length
     ? myReviews.reduce((sum, r) => sum + (r.rating || 0), 0) / myReviews.length
@@ -488,12 +491,12 @@ function Profile() {
           {activeStaff ? <Award size={17} aria-hidden="true" /> : <Building2 size={17} aria-hidden="true" />}
           <div style={{ flex: 1 }}>
             <p style={{ margin: 0, fontSize: 12.5, fontWeight: 800 }}>
-              Posting as {activeStaff ? (activeStaff.publicTitle || 'Rep') + ' · ' + activeStaff.businessName : activeBiz.name}
+              {t('ui.account.postingAs', { name: activeStaff ? (activeStaff.publicTitle || text('ui.account.rep')) + ' · ' + activeStaff.businessName : activeBiz.name })}
             </p>
-            <p style={{ margin: 0, fontSize: 10.5, color: 'rgba(255,255,255,0.6)' }}>Your posts, comments & news use this identity</p>
+            <p style={{ margin: 0, fontSize: 10.5, color: 'rgba(255,255,255,0.6)' }}>{t('ui.account.identityNote')}</p>
           </div>
           <button onClick={switchToPersonal} style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: 'none', borderRadius: 16, padding: '6px 12px', fontSize: 11, fontWeight: 800 }}>
-            Switch back
+            {t('ui.account.switchBack')}
           </button>
         </div>
       )}
@@ -502,7 +505,7 @@ function Profile() {
       <div style={{ position: 'relative', marginBottom: 55 }}>
         <div style={{ height: 120, background: profile?.cover_url ? `url(${profile.cover_url})` : theme.navy, backgroundSize: 'cover', backgroundPosition: 'center', position: 'relative' }}>
           <label style={{ position: 'absolute', top: 14, right: 14, background: 'rgba(0,0,0,0.4)', color: '#fff', borderRadius: 16, padding: '6px 12px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
-            {uploadingCover ? 'Uploading…' : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Camera size={13} aria-hidden="true" /> Cover</span>}
+            {uploadingCover ? t('ui.account.uploading') : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Camera size={13} aria-hidden="true" /> {t('ui.account.cover')}</span>}
             <input type="file" accept="image/*" onChange={handleCoverUpload} style={{ display: 'none' }} />
           </label>
         </div>
@@ -512,7 +515,7 @@ function Profile() {
               <button
                 type="button"
                 onClick={() => setViewerIndex(0)}
-                aria-label="View your story"
+                aria-label={text('ui.account.viewStory')}
                 style={{
                   width: 88, height: 88, borderRadius: '50%', padding: 3,
                   background: theme.tealDeep, border: 'none',
@@ -552,13 +555,13 @@ function Profile() {
               fontSize: 13, cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.25)',
             }}>
               {uploadingAvatar ? '…' : <Camera size={14} color="#fff" aria-hidden="true" />}
-              <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Change profile photo</span>
+              <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{t('ui.account.changePhoto')}</span>
               <input type="file" accept="image/*" onChange={handleAvatarUpload} style={{ display: 'none' }} />
             </label>
           </div>
           {myStories.length > 0 && (
             <span style={{ display: 'block', textAlign: 'center', fontSize: 10, fontWeight: 800, color: theme.tealDeep, marginTop: 2 }}>
-              Tap to view story
+              {t('ui.account.tapStory')}
             </span>
           )}
         </div>
@@ -568,21 +571,22 @@ function Profile() {
         {/* Name + edit */}
         {editing ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
-            <input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full name" style={{ padding: 11, fontSize: 14, border: `1px solid ${theme.border}`, borderRadius: 10 }} />
-            <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Username" style={{ padding: 11, fontSize: 14, border: `1px solid ${theme.border}`, borderRadius: 10 }} />
-            <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location" style={{ padding: 11, fontSize: 14, border: `1px solid ${theme.border}`, borderRadius: 10 }} />
+            <input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder={text('ui.booking.fullName')} aria-label={text('ui.booking.fullName')} style={{ padding: 11, fontSize: 14, border: `1px solid ${theme.border}`, borderRadius: 10 }} />
+            <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={text('ui.account.username')} aria-label={text('ui.account.username')} style={{ padding: 11, fontSize: 14, border: `1px solid ${theme.border}`, borderRadius: 10 }} />
+            <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder={text('ui.account.location')} aria-label={text('ui.account.location')} style={{ padding: 11, fontSize: 14, border: `1px solid ${theme.border}`, borderRadius: 10 }} />
             <textarea
               value={bio}
               onChange={(e) => setBio(e.target.value.slice(0, 160))}
-              placeholder="Bio: tell people who you are"
+              placeholder={text('ui.account.bio')}
+              aria-label={text('ui.account.bioLabel')}
               rows={3}
               style={{ padding: 11, fontSize: 14, border: `1px solid ${theme.border}`, borderRadius: 10, fontFamily: 'inherit', resize: 'none' }}
             />
             <p style={{ margin: '-4px 0 0 0', fontSize: 10.5, color: theme.textLight, textAlign: 'right' }}>{bio.length}/160</p>
-            <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="Website" style={{ padding: 11, fontSize: 14, border: `1px solid ${theme.border}`, borderRadius: 10 }} />
+            <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder={text('ui.account.website')} aria-label={text('ui.account.website')} style={{ padding: 11, fontSize: 14, border: `1px solid ${theme.border}`, borderRadius: 10 }} />
             <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={saveProfile} disabled={saving} style={{ flex: 1, padding: 11, background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 10, fontWeight: 800, fontSize: 13 }}>{saving ? 'Saving…' : 'Save'}</button>
-              <button onClick={() => setEditing(false)} style={{ flex: 1, padding: 11, background: theme.bg, color: theme.textMid, border: `1px solid ${theme.border}`, borderRadius: 10, fontWeight: 700, fontSize: 13 }}>Cancel</button>
+              <button onClick={saveProfile} disabled={saving} style={{ flex: 1, padding: 11, background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 10, fontWeight: 800, fontSize: 13 }}>{saving ? t('ui.account.saving') : t('ui.account.save')}</button>
+              <button onClick={() => setEditing(false)} style={{ flex: 1, padding: 11, background: theme.bg, color: theme.textMid, border: `1px solid ${theme.border}`, borderRadius: 10, fontWeight: 700, fontSize: 13 }}>{t('ui.common.cancel')}</button>
             </div>
           </div>
         ) : (
@@ -597,11 +601,11 @@ function Profile() {
                     fontSize: 11, fontWeight: 800, color: theme.tealDeep,
                     background: theme.tealMist, padding: '3px 10px', borderRadius: theme.radius.full,
                   }}>
-                    <BadgeCheck size={13} aria-hidden="true" /> {profile.verification_label || profile.specialty || 'Verified'}
+                    <BadgeCheck size={13} aria-hidden="true" /> {profile.verification_label || profile.specialty || t('ui.common.verified')}
                   </span>
                 )}
               </div>
-              <button onClick={() => setEditing(true)} style={{ border: `1px solid ${theme.border}`, background: '#fff', color: theme.navy, borderRadius: 20, padding: '6px 16px', fontSize: 13, fontWeight: 700 }}>Edit</button>
+              <button onClick={() => setEditing(true)} style={{ border: `1px solid ${theme.border}`, background: '#fff', color: theme.navy, borderRadius: 20, padding: '6px 16px', fontSize: 13, fontWeight: 700 }}>{t('ui.account.edit')}</button>
             </div>
             {profile?.bio && (
               <p style={{ margin: '10px 0 0 0', fontSize: 13.5, color: theme.textMid, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
@@ -628,7 +632,7 @@ function Profile() {
         <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 6, marginBottom: 12 }}>
           <button onClick={() => setStoryComposer(true)} aria-label="Add to story" style={{ flexShrink: 0, width: 62, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, background: 'none', border: 'none', cursor: 'pointer' }}>
             <div style={{ width: 58, height: 58, borderRadius: '50%', background: theme.bg, border: `2px dashed ${theme.tealDeep}`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: theme.tealDeep }}><Plus size={24} aria-hidden="true" /></div>
-            <span style={{ fontSize: 10, fontWeight: 700, color: theme.textMid }}>Add story</span>
+            <span style={{ fontSize: 10, fontWeight: 700, color: theme.textMid }}>{t('ui.account.addStory')}</span>
           </button>
 
           {liveShows.map((s) => (
@@ -636,7 +640,7 @@ function Profile() {
               <div style={{ width: 58, height: 58, borderRadius: '50%', padding: 2, background: '#dc2626' }}>
                 <div style={{ width: '100%', height: '100%', borderRadius: '50%', background: theme.navy, border: '2px solid #fff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}><Radio size={20} aria-hidden="true" /></div>
               </div>
-              <span style={{ fontSize: 10, fontWeight: 800, color: '#dc2626' }}>● LIVE</span>
+              <span style={{ fontSize: 10, fontWeight: 800, color: '#dc2626' }}>● {t('ui.account.live')}</span>
             </Link>
           ))}
 
@@ -652,7 +656,7 @@ function Profile() {
                   <div style={{ width: '100%', height: '100%', borderRadius: '50%', background: theme.tealDeep, border: '2px solid #fff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}><CalendarClock size={20} aria-hidden="true" /></div>
                   <span style={{ position: 'absolute', bottom: -3, left: '50%', transform: 'translateX(-50%)', background: theme.navy, color: '#fff', fontSize: 8, fontWeight: 900, padding: '1px 5px', borderRadius: 8, whiteSpace: 'nowrap' }}>{label}</span>
                 </div>
-                <span style={{ fontSize: 10, fontWeight: 800, color: theme.navy }}>Upcoming</span>
+                <span style={{ fontSize: 10, fontWeight: 800, color: theme.navy }}>{t('ui.appt.upcoming')}</span>
               </Link>
             )
           })}
@@ -671,26 +675,26 @@ function Profile() {
             <button onClick={() => setStoryComposer(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: theme.bg, border: `1px solid ${theme.border}`, borderRadius: 20, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, color: theme.tealDeep, cursor: 'pointer' }}>
               <Plus size={16} aria-hidden="true" /> Add to story
             </button>
-            <span style={{ fontSize: 11, color: theme.textLight }}>No upcoming lives</span>
+            <span style={{ fontSize: 11, color: theme.textLight }}>{t('ui.account.noUpcomingLives')}</span>
           </div>
         )}
 
         {/* Manage upcoming scheduled shows */}
         {upcomingShows.length > 0 && (
           <div style={{ border: `1px solid ${theme.border}`, borderRadius: 12, padding: 12, marginBottom: 12, background: theme.cardBg }}>
-            <p style={{ margin: '0 0 10px 0', fontSize: 11, fontWeight: 800, color: theme.navy, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Upcoming live sessions to manage</p>
+            <p style={{ margin: '0 0 10px 0', fontSize: 11, fontWeight: 800, color: theme.navy, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('ui.account.manageLives')}</p>
             {upcomingShows.map((s) => {
               const target = s.scheduled_at ? new Date(s.scheduled_at) : null
               const when = target ? target.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', weekday: 'short' }) : ''
               return (
                 <div key={s.id} data-testid={`upcoming-manage-${s.id}`} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0', borderBottom: `1px solid ${theme.border}` }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <p style={{ margin: 0, fontSize: 13, fontWeight: 800, color: theme.navy, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.title || 'Untitled live'}</p>
+                    <p style={{ margin: 0, fontSize: 13, fontWeight: 800, color: theme.navy, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.title || t('ui.account.untitledLive')}</p>
                     <p style={{ margin: '2px 0 0 0', fontSize: 11.5, color: theme.textLight }}>{when}</p>
                   </div>
-                  <Link to={`/live-dashboard/${s.id}`} style={{ fontSize: 12, fontWeight: 700, color: theme.tealDeep, textDecoration: 'none' }}>View</Link>
-                  <button onClick={() => openEditShow(s)} aria-label={`Edit ${s.title || 'show'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '6px 10px', border: `1px solid ${theme.border}`, background: '#fff', borderRadius: 20, fontSize: 12, fontWeight: 700, color: theme.navy, cursor: 'pointer' }}><Pencil size={12} aria-hidden="true" /> Edit</button>
-                  <button onClick={() => setCancelConfirmId(s.id)} aria-label={`Cancel ${s.title || 'show'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '6px 10px', background: theme.dangerBg || '#fef2f2', color: theme.alert || '#dc2626', border: `1px solid ${theme.alert || '#dc2626'}`, borderRadius: 20, fontSize: 12, fontWeight: 800, cursor: 'pointer' }}><Trash2 size={12} aria-hidden="true" /> Cancel</button>
+                  <Link to={`/live-dashboard/${s.id}`} style={{ fontSize: 12, fontWeight: 700, color: theme.tealDeep, textDecoration: 'none' }}>{t('ui.account.view')}</Link>
+                  <button onClick={() => openEditShow(s)} aria-label={text('ui.account.editShow', { title: s.title || text('ui.account.show') })} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '6px 10px', border: `1px solid ${theme.border}`, background: '#fff', borderRadius: 20, fontSize: 12, fontWeight: 700, color: theme.navy, cursor: 'pointer' }}><Pencil size={12} aria-hidden="true" /> {t('ui.account.edit')}</button>
+                  <button onClick={() => setCancelConfirmId(s.id)} aria-label={text('ui.account.cancelShow', { title: s.title || text('ui.account.show') })} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '6px 10px', background: theme.dangerBg || '#fef2f2', color: theme.alert || '#dc2626', border: `1px solid ${theme.alert || '#dc2626'}`, borderRadius: 20, fontSize: 12, fontWeight: 800, cursor: 'pointer' }}><Trash2 size={12} aria-hidden="true" /> {t('ui.common.cancel')}</button>
                 </div>
               )
             })}
@@ -700,14 +704,14 @@ function Profile() {
         {/* Past / Ended */}
         {pastShows.length > 0 && (
           <div data-testid="past-shows-section" style={{ border: `1px solid ${theme.border}`, borderRadius: 12, padding: 12, marginBottom: 12, background: theme.bg }}>
-            <p style={{ margin: '0 0 8px 0', fontSize: 11, fontWeight: 800, color: theme.textLight, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Past / Ended</p>
+            <p style={{ margin: '0 0 8px 0', fontSize: 11, fontWeight: 800, color: theme.textLight, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('ui.account.pastLives')}</p>
             {pastShows.map((s) => {
               const when = s.scheduled_at ? new Date(s.scheduled_at).toLocaleDateString() : ''
-              const label = s.status === 'ended' ? 'Ended' : (s.scheduled_at && new Date(s.scheduled_at) <= nowDate ? 'Expired' : s.status)
+              const label = s.status === 'ended' ? text('ui.account.ended') : (s.scheduled_at && new Date(s.scheduled_at) <= nowDate ? text('ui.account.expired') : s.status)
               return (
                 <div key={s.id} data-testid={`past-show-${s.id}`} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: `1px solid ${theme.border}` }}>
                   <span style={{ width: 8, height: 8, borderRadius: '50%', background: theme.gray300 || '#ccc', flexShrink: 0, display: 'inline-block' }} />
-                  <span style={{ flex: 1, fontSize: 12.5, color: theme.textMid, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.title || 'Untitled'} · {when} · {label}</span>
+                  <span style={{ flex: 1, fontSize: 12.5, color: theme.textMid, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.title || text('ui.account.untitled')} · {when} · {label}</span>
                 </div>
               )
             })}
@@ -716,19 +720,19 @@ function Profile() {
 
         {/* Stats */}
         <div style={{ display: 'flex', gap: 20, borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}`, padding: '12px 0', marginBottom: 16 }}>
-          <div><p style={{ margin: 0, fontWeight: 900, fontSize: 16, color: theme.navy }}>{postCount}</p><p style={{ margin: 0, fontSize: 11, color: theme.textLight, fontWeight: 600 }}>Posts</p></div>
-          <button onClick={() => setSheetKind('followers')} aria-label={`${followerCount} followers: view list`} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}>
-            <p style={{ margin: 0, fontWeight: 900, fontSize: 16, color: theme.navy }}>{followerCount}</p><p style={{ margin: 0, fontSize: 11, color: theme.textLight, fontWeight: 600 }}>Followers</p>
+          <div><p style={{ margin: 0, fontWeight: 900, fontSize: 16, color: theme.navy }}>{postCount}</p><p style={{ margin: 0, fontSize: 11, color: theme.textLight, fontWeight: 600 }}>{t('ui.account.posts')}</p></div>
+          <button onClick={() => setSheetKind('followers')} aria-label={text('ui.account.followersList', { count: followerCount })} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}>
+            <p style={{ margin: 0, fontWeight: 900, fontSize: 16, color: theme.navy }}>{followerCount}</p><p style={{ margin: 0, fontSize: 11, color: theme.textLight, fontWeight: 600 }}>{t('ui.account.followers')}</p>
           </button>
-          <button onClick={() => setSheetKind('following')} aria-label={`${followingCount} following: view list`} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}>
-            <p style={{ margin: 0, fontWeight: 900, fontSize: 16, color: theme.navy }}>{followingCount}</p><p style={{ margin: 0, fontSize: 11, color: theme.textLight, fontWeight: 600 }}>Following</p>
+          <button onClick={() => setSheetKind('following')} aria-label={text('ui.account.followingList', { count: followingCount })} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}>
+            <p style={{ margin: 0, fontWeight: 900, fontSize: 16, color: theme.navy }}>{followingCount}</p><p style={{ margin: 0, fontSize: 11, color: theme.textLight, fontWeight: 600 }}>{t('ui.feed.tab.following')}</p>
           </button>
           <button onClick={() => setActiveTab('reviews')} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}>
             <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 4, fontWeight: 900, fontSize: 16, color: theme.navy }}>
               {avgMyRating ? avgMyRating.toFixed(1) : ': '}
               <Star size={13} color={theme.warning} fill={theme.warning} aria-hidden="true" />
             </p>
-            <p style={{ margin: 0, fontSize: 11, color: theme.textLight, fontWeight: 600 }}>{myReviews.length} review{myReviews.length !== 1 ? 's' : ''}</p>
+            <p style={{ margin: 0, fontSize: 11, color: theme.textLight, fontWeight: 600 }}>{t(myReviews.length === 1 ? 'ui.account.reviewOne' : 'ui.account.reviewMany', { count: myReviews.length })}</p>
           </button>
         </div>
 
@@ -756,7 +760,7 @@ function Profile() {
         {/* Account menu toggle */}
         <button onClick={() => setMenuOpen(m => !m)} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', background: theme.bg, border: `1px solid ${theme.border}`, borderRadius: 12, marginBottom: 14, cursor: 'pointer' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 800, color: theme.navy }}>
-            <Menu size={16} aria-hidden="true" /> Account, wallet &amp; businesses
+            <Menu size={16} aria-hidden="true" /> {t('ui.account.menu')}
           </span>
           {menuOpen
             ? <ChevronUp size={16} color={theme.gray400} aria-hidden="true" />
@@ -768,7 +772,7 @@ function Profile() {
         <Link to="/wallet" style={{ textDecoration: 'none' }}>
           <div style={{ background: theme.navy, borderRadius: 16, padding: 16, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <p style={{ margin: '0 0 2px 0', fontSize: 12, color: 'rgba(255,255,255,0.7)', fontWeight: 600 }}>CareCoins Balance</p>
+              <p style={{ margin: '0 0 2px 0', fontSize: 12, color: 'rgba(255,255,255,0.7)', fontWeight: 600 }}>{t('ui.account.balance')}</p>
               <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: 22, fontWeight: 900, color: '#fff' }}>
                 <Coins size={20} aria-hidden="true" /> {walletBalance}
               </p>
@@ -779,7 +783,7 @@ function Profile() {
 
         {/* Paid subscriptions (verified only) */}
         {profile?.is_verified && (
-          <div style={{ border: `1px solid ${theme.border}`, borderRadius: 14, padding: 14, marginBottom: 16 }}>
+          <div lang="en" style={{ border: `1px solid ${theme.border}`, borderRadius: 14, padding: 14, marginBottom: 16 }}>
             <p style={{ margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 800, color: theme.navy }}>
               <Lock size={14} aria-hidden="true" /> Paid subscriptions
             </p>
@@ -820,45 +824,45 @@ function Profile() {
         {(profile?.is_verified || approvedClaims.length > 0 || ownedBusinesses.length > 0) ? (
           <button onClick={() => setProductUpload(true)} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '13px 14px', background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 12, marginBottom: 16, cursor: 'pointer' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 800 }}>
-              <ShoppingCart size={16} aria-hidden="true" /> Add a product to MedMarket
+              <ShoppingCart size={16} aria-hidden="true" /> {t('ui.account.addProduct')}
             </span>
             <ChevronRight size={18} aria-hidden="true" />
           </button>
         ) : (
           <div style={{ border: `1px dashed ${theme.border}`, borderRadius: 12, padding: 14, marginBottom: 16, background: theme.bg }}>
-            <p style={{ margin: '0 0 4px 0', fontSize: 13, fontWeight: 800, color: theme.navy }}>Want to sell on MedMarket?</p>
+            <p style={{ margin: '0 0 4px 0', fontSize: 13, fontWeight: 800, color: theme.navy }}>{t('ui.account.sellTitle')}</p>
             <p style={{ margin: '0 0 8px 0', fontSize: 11.5, color: theme.textLight, lineHeight: 1.5 }}>
-              Verified sellers can list up to 20 products free. You can also sell under a company by getting an approved position there.
+              {t('ui.account.sellBody')}
             </p>
-            <Link to="/verify" style={{ fontSize: 12, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none' }}>Get verified →</Link>
+            <Link to="/verify" style={{ fontSize: 12, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none' }}>{t('ui.account.getVerified')} →</Link>
           </div>
         )}
 
         {/* My Businesses + Post-as switcher */}
         <div style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-            <p style={{ fontSize: 12, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: 0 }}>My Businesses & Positions</p>
-            <Link to="/business-dashboard" style={{ fontSize: 12, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none' }}>Manage →</Link>
+            <p style={{ fontSize: 12, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: 0 }}>{t('ui.account.businesses')}</p>
+            <Link to="/business-dashboard" style={{ fontSize: 12, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none' }}>{t('ui.account.manage')} →</Link>
           </div>
 
           {ownedQuery.isError && (
             <div role="alert" style={{ border: `1px solid ${theme.border}`, borderRadius: 14, padding: 12, marginBottom: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              <p style={{ margin: 0, fontSize: 12.5, color: theme.textMid }}>We couldn’t load your businesses.</p>
+              <p style={{ margin: 0, fontSize: 12.5, color: theme.textMid }}>{t('ui.account.businessesFailed')}</p>
               <button type="button" onClick={() => ownedQuery.refetch()} style={{ minHeight: 36, background: 'none', border: `1px solid ${theme.tealDeep}`, color: theme.tealDeep, borderRadius: 16, padding: '6px 12px', fontSize: 12, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
-                Try again
+                {t('ui.common.tryAgain')}
               </button>
             </div>
           )}
 
           {ownedQuery.isLoading && !hasAnyIdentity && (
-            <p role="status" style={{ margin: '0 0 8px 0', fontSize: 12.5, color: theme.textLight }}>Loading your businesses…</p>
+            <p role="status" style={{ margin: '0 0 8px 0', fontSize: 12.5, color: theme.textLight }}>{t('ui.account.businessesLoading')}</p>
           )}
 
           {!hasAnyIdentity && !ownedQuery.isLoading && !ownedQuery.isError && (
             <div style={{ border: `1px dashed ${theme.border}`, borderRadius: 14, padding: 16, textAlign: 'center' }}>
-              <p style={{ margin: '0 0 8px 0', fontSize: 13, color: theme.textLight }}>You don't manage any businesses or positions yet.</p>
-              <Link to="/claim-business" style={{ fontSize: 12.5, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none', display: 'block', marginBottom: 6 }}>Claim a business →</Link>
-              <Link to="/claim-staff-position" style={{ fontSize: 12.5, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none', display: 'block' }}>Claim your position at a company →</Link>
+              <p style={{ margin: '0 0 8px 0', fontSize: 13, color: theme.textLight }}>{t('ui.account.businessesNone')}</p>
+              <Link to="/claim-business" style={{ fontSize: 12.5, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none', display: 'block', marginBottom: 6 }}>{t('ui.account.claimBusiness')} →</Link>
+              <Link to="/claim-staff-position" style={{ fontSize: 12.5, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none', display: 'block' }}>{t('ui.account.claimPosition')} →</Link>
             </div>
           )}
 
@@ -872,10 +876,10 @@ function Profile() {
                 {displayLabel[0]?.toUpperCase()}
               </div>
               <div style={{ flex: 1 }}>
-                <p style={{ margin: 0, fontSize: 13.5, fontWeight: 800, color: theme.navy }}>{displayLabel} <span style={{ fontSize: 11, color: theme.textLight, fontWeight: 600 }}>(you)</span></p>
-                <p style={{ margin: 0, fontSize: 11, color: theme.textLight }}>Personal account</p>
+                <p style={{ margin: 0, fontSize: 13.5, fontWeight: 800, color: theme.navy }}>{displayLabel} <span style={{ fontSize: 11, color: theme.textLight, fontWeight: 600 }}>({t('ui.account.you')})</span></p>
+                <p style={{ margin: 0, fontSize: 11, color: theme.textLight }}>{t('ui.account.personal')}</p>
               </div>
-              {!activeBiz && !activeStaff && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, color: theme.tealDeep }}><Check size={13} strokeWidth={3} aria-hidden="true" /> Active</span>}
+              {!activeBiz && !activeStaff && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, color: theme.tealDeep }}><Check size={13} strokeWidth={3} aria-hidden="true" /> {t('ui.account.active')}</span>}
             </div>
           )}
 
@@ -891,14 +895,14 @@ function Profile() {
                   <p style={{ margin: 0, fontSize: 13.5, fontWeight: 800, color: theme.navy, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.name}</p>
                   <p style={{ margin: 0, fontSize: 11, color: theme.textLight }}>
                     <span style={{ textTransform: 'capitalize' }}>{b.business_type}</span>
-                    {b.visible_on_carefind === false && <> · Hidden from CareFind</>}
+                    {b.visible_on_carefind === false && <> · {t('ui.account.hidden')}</>}
                   </p>
                 </div>
                 {isActive ? (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, color: theme.tealDeep }}><Check size={13} strokeWidth={3} aria-hidden="true" /> Active</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, color: theme.tealDeep }}><Check size={13} strokeWidth={3} aria-hidden="true" /> {t('ui.account.active')}</span>
                 ) : (
                   <button onClick={() => switchToBusiness(b)} style={{ background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 16, padding: '6px 12px', fontSize: 11, fontWeight: 800 }}>
-                    Post as
+                    {t('ui.account.postAs')}
                   </button>
                 )}
               </div>
@@ -908,7 +912,7 @@ function Profile() {
           {/* Approved staff position options */}
           {approvedClaims.map((c) => {
             const isActive = activeStaff?.staffId === c.staff_id
-            const title = c.staff?.public_title || 'Team Member'
+            const title = c.staff?.public_title || text('ui.account.teamMember')
             return (
               <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, border: `1px solid ${isActive ? theme.tealDeep : theme.border}`, background: isActive ? theme.tealMist : theme.cardBg, marginBottom: 8 }}>
                 <div style={{ width: 40, height: 40, borderRadius: theme.radius.md, background: theme.navy, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', flexShrink: 0 }}>
@@ -919,10 +923,10 @@ function Profile() {
                   <p style={{ margin: 0, fontSize: 11, color: theme.textLight }}>{c.businessName}</p>
                 </div>
                 {isActive ? (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, color: theme.tealDeep }}><Check size={13} strokeWidth={3} aria-hidden="true" /> Active</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, color: theme.tealDeep }}><Check size={13} strokeWidth={3} aria-hidden="true" /> {t('ui.account.active')}</span>
                 ) : (
                   <button onClick={() => switchToStaff(c)} style={{ background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 16, padding: '6px 12px', fontSize: 11, fontWeight: 800 }}>
-                    Post as
+                    {t('ui.account.postAs')}
                   </button>
                 )}
               </div>
@@ -932,14 +936,14 @@ function Profile() {
         </>)}
 
         {/* Content tabs */}
-        <div role="group" aria-label="Profile sections" className="cf-hscroll" style={{ display: 'flex', borderBottom: `1px solid ${theme.gray200}`, marginBottom: 14, WebkitOverflowScrolling: 'touch' }}>
+        <div role="group" aria-label={text('ui.account.sections')} className="cf-hscroll" style={{ display: 'flex', borderBottom: `1px solid ${theme.gray200}`, marginBottom: 14, WebkitOverflowScrolling: 'touch' }}>
           {[
-            ['posts', 'Posts', MessageSquare],
-            ['reposts', 'Reposts', Repeat2],
-            ['saved', 'Saved', Bookmark],
-            ['playlists', 'Playlists', Film],
-            ['reviews', 'Reviews', Star],
-          ].map(([key, label, Icon]) => (
+            ['posts', MessageSquare],
+            ['reposts', Repeat2],
+            ['saved', Bookmark],
+            ['playlists', Film],
+            ['reviews', Star],
+          ].map(([key, Icon]) => (
             <button
               key={key}
               onClick={() => setActiveTab(key)}
@@ -953,7 +957,7 @@ function Profile() {
                 fontWeight: activeTab === key ? 800 : 600, fontSize: 13, cursor: 'pointer',
               }}
             >
-              <Icon size={15} aria-hidden="true" /> {label}
+              <Icon size={15} aria-hidden="true" /> {t(`ui.account.tab.${key}`)}
             </button>
           ))}
         </div>
@@ -963,11 +967,11 @@ function Profile() {
           <div style={{ marginBottom: 16 }}>
             {profile?.is_verified && (
               <Link to="/playlist/create" style={{ display: 'block', textAlign: 'center', padding: 12, background: theme.tealDeep, color: '#fff', borderRadius: 12, fontWeight: 800, fontSize: 13, textDecoration: 'none', marginBottom: 12 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Film size={15} aria-hidden="true" /> Create a playlist</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Film size={15} aria-hidden="true" /> {t('ui.account.createPlaylist')}</span>
               </Link>
             )}
             {myPlaylists.length === 0 ? (
-              <p style={{ textAlign: 'center', fontSize: 13, color: theme.textLight, padding: '20px 0' }}>{profile?.is_verified ? 'No playlists yet. Create your first series!' : 'No playlists yet.'}</p>
+              <p style={{ textAlign: 'center', fontSize: 13, color: theme.textLight, padding: '20px 0' }}>{profile?.is_verified ? t('ui.account.noPlaylistsVerified') : t('ui.account.noPlaylists')}</p>
             ) : (
               myPlaylists.map(pl => (
                 <Link key={pl.id} to={`/playlist/${pl.id}`} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: theme.cardBg, border: `1px solid ${theme.border}`, borderRadius: 12, marginBottom: 8, textDecoration: 'none' }}>
@@ -1017,11 +1021,11 @@ function Profile() {
                 </div>
               )}
 
-              {total === 0 && <p style={{ textAlign: 'center', fontSize: 13, color: theme.textLight, padding: '24px 0' }}>No one has reviewed you yet.</p>}
+              {total === 0 && <p style={{ textAlign: 'center', fontSize: 13, color: theme.textLight, padding: '24px 0' }}>{t('ui.account.noReviews')}</p>}
 
               {myReviews.map((r) => {
                 const who = reviewers[r.user_id]
-                const whoName = who?.full_name || who?.display_name || 'CareFind user'
+                const whoName = who?.full_name || who?.display_name || text('ui.account.defaultName')
                 return (
                   <div key={r.id} style={{ border: `1px solid ${theme.border}`, borderRadius: 14, padding: 13, background: theme.cardBg, marginBottom: 8 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
@@ -1050,10 +1054,10 @@ function Profile() {
 
           if (list.length === 0) {
             const emptyCopy = {
-              saved: 'Nothing saved yet.',
-              reposts: 'No reposts yet.',
-              posts: 'You have not posted yet.',
-            }[activeTab] || 'Nothing here yet.'
+              saved: text('ui.account.emptySaved'),
+              reposts: text('ui.account.emptyReposts'),
+              posts: text('ui.account.emptyPosts'),
+            }[activeTab] || text('ui.account.emptyOther')
             return (
               <Empty
                 icon={activeTab === 'saved'
@@ -1080,39 +1084,39 @@ function Profile() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 16 }}>
           <Link to="/saved" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 4px', textDecoration: 'none', color: theme.navy, borderBottom: `1px solid ${theme.border}` }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600 }}>
-              <Bookmark size={17} color={theme.gray500} aria-hidden="true" /> Saved posts
+              <Bookmark size={17} color={theme.gray500} aria-hidden="true" /> {t('ui.account.savedPosts')}
             </span>
             <ChevronRight size={17} color={theme.gray400} aria-hidden="true" />
           </Link>
           <Link to="/saved?tab=articles" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 4px', textDecoration: 'none', color: theme.navy, borderBottom: `1px solid ${theme.border}` }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600 }}>
-              <Newspaper size={17} color={theme.gray500} aria-hidden="true" /> Saved articles
+              <Newspaper size={17} color={theme.gray500} aria-hidden="true" /> {t('ui.account.savedArticles')}
             </span>
             <ChevronRight size={17} color={theme.gray400} aria-hidden="true" />
           </Link>
           <Link to="/account/addresses" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 4px', textDecoration: 'none', color: theme.navy, borderBottom: `1px solid ${theme.border}` }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600 }}>
-              <MapPin size={17} color={theme.gray500} aria-hidden="true" /> Saved addresses
+              <MapPin size={17} color={theme.gray500} aria-hidden="true" /> {t('ui.account.savedAddresses')}
             </span>
             <ChevronRight size={17} color={theme.gray400} aria-hidden="true" />
           </Link>
           <Link to="/orders" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 4px', textDecoration: 'none', color: theme.navy, borderBottom: `1px solid ${theme.border}` }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600 }}>
-              <Package size={17} color={theme.gray500} aria-hidden="true" /> My orders
+              <Package size={17} color={theme.gray500} aria-hidden="true" /> {t('ui.account.orders')}
             </span>
             <ChevronRight size={17} color={theme.gray400} aria-hidden="true" />
           </Link>
           {!profile?.is_verified && (
             <Link to="/verify" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 4px', textDecoration: 'none', color: theme.navy, borderBottom: `1px solid ${theme.border}` }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600 }}>
-                <Stethoscope size={17} color={theme.gray500} aria-hidden="true" /> Get verified
+                <Stethoscope size={17} color={theme.gray500} aria-hidden="true" /> {t('ui.account.getVerified')}
               </span>
               <ChevronRight size={17} color={theme.gray400} aria-hidden="true" />
             </Link>
           )}
           <Link to="/earn" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 4px', textDecoration: 'none', color: theme.navy, borderBottom: `1px solid ${theme.border}` }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600 }}>
-              <WalletIcon size={17} color={theme.gray500} aria-hidden="true" /> Earn on CareFind
+              <WalletIcon size={17} color={theme.gray500} aria-hidden="true" /> {t('ui.account.earn')}
             </span>
             <ChevronRight size={17} color={theme.gray400} aria-hidden="true" />
           </Link>
@@ -1120,7 +1124,7 @@ function Profile() {
         </>)}
 
         <button onClick={handleSignOut} style={{ width: '100%', padding: 13, background: theme.dangerBg, color: theme.alert, border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 14, marginBottom: 8 }}>
-          Sign Out
+          {t('ui.header.signOut')}
         </button>
       </div>
 
@@ -1147,21 +1151,23 @@ function Profile() {
         show={!!confirmDeleteId}
         onClose={() => setConfirmDeleteId(null)}
         onConfirm={() => { engagement.engagementProps.handleDeletePost(confirmDeleteId); setConfirmDeleteId(null) }}
-        title="Delete this post?"
-        consequence="This cannot be undone. The post, along with its likes and comments, will be permanently removed."
-        confirmLabel="Delete"
+        title={text('ui.feed.deleteTitle')}
+        consequence={text('ui.feed.deleteBody')}
+        confirmLabel={text('ui.comments.delete')}
+        cancelLabel={text('ui.common.cancel')}
       />
 
       {/* Report reasons */}
-      <Modal show={!!reportPostId} onClose={() => setReportPostId(null)} title="Report this post" sheet={isMobile}>
+      <Modal show={!!reportPostId} onClose={() => setReportPostId(null)} title={text('ui.feed.reportPost')} sheet={isMobile}>
         <p style={{ margin: '0 0 14px 0', fontSize: 13, color: theme.gray600, lineHeight: 1.6 }}>
-          Tell us what's wrong with it. Our moderation team reviews every report: the author isn't told who reported them.
+          {t('ui.feed.reportIntro')}
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {REPORT_REASONS.map((reason) => (
             <button
               key={reason}
               type="button"
+              lang="en"
               onClick={() => submitReport(reason)}
               disabled={!!reportingId}
               style={{

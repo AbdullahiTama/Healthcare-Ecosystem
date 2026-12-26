@@ -5,6 +5,7 @@ import { theme } from '../../../../styles/theme'
 import { useBreakpoint } from '../../../../hooks/useBreakpoint'
 import BrandLogo from '../../../../components/BrandLogo.jsx'
 import { NAV_LINKS, ROUTES } from '../data/landingContent.js'
+import { useT, useText } from '../../../../i18n/LanguageContext.jsx'
 
 // The landing header: logo left; Sign in, Sign up and the menu button right.
 // It sits in the page flow on the light home surface (the photographic hero it
@@ -28,10 +29,12 @@ function scrollToAnchor(id) {
 }
 
 function NavLink({ link, onNavigate, style }) {
+  const t = useT()
+  const label = t(`ui.site.nav.${link.id}`)
   if (link.to) {
     return (
       <Link to={link.to} onClick={onNavigate} style={style}>
-        {link.label}
+        {label}
       </Link>
     )
   }
@@ -41,13 +44,15 @@ function NavLink({ link, onNavigate, style }) {
       onClick={(e) => { e.preventDefault(); onNavigate?.(); scrollToAnchor(link.anchor) }}
       style={style}
     >
-      {link.label}
+      {label}
     </a>
   )
 }
 
 export default function SiteNav() {
   const navigate = useNavigate()
+  const t = useT()
+  const text = useText()
   const { isMobile } = useBreakpoint()
   // "Sign in" only joins the header when both buttons still fit beside the
   // logo; below 768px it lives in the menu panel instead of squeezing the bar.
@@ -101,7 +106,7 @@ export default function SiteNav() {
       }}
     >
       <nav
-        aria-label="Site"
+        aria-label={text('ui.site.label')}
         style={{
           maxWidth: 1180,
           margin: '0 auto',
@@ -115,7 +120,7 @@ export default function SiteNav() {
       >
         <Link
           to={ROUTES.home}
-          aria-label="CareFind home"
+          aria-label={text('ui.site.home')}
           style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', minHeight: 44 }}
         >
           <BrandLogo height={32} />
@@ -124,7 +129,7 @@ export default function SiteNav() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {showSignIn && (
             <button type="button" onClick={() => navigate(ROUTES.login)} style={outlineButton}>
-              Sign in
+              {t('ui.site.signIn')}
             </button>
           )}
           <button
@@ -143,7 +148,7 @@ export default function SiteNav() {
               fontFamily: 'inherit',
             }}
           >
-            Sign up
+            {t('ui.site.signUp')}
           </button>
           <button
             type="button"
@@ -151,7 +156,7 @@ export default function SiteNav() {
             onClick={() => setMenuOpen((v) => !v)}
             aria-expanded={menuOpen}
             aria-controls="landing-menu"
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-label={menuOpen ? text('ui.site.closeMenu') : text('ui.site.openMenu')}
             style={{
               ...outlineButton,
               width: 44,
@@ -224,7 +229,7 @@ export default function SiteNav() {
                 fontFamily: 'inherit',
               }}
             >
-              Sign in
+              {t('ui.site.signIn')}
             </button>
           )}
         </div>

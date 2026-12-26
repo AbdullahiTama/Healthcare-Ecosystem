@@ -5,6 +5,7 @@ import { theme } from '../../styles/theme'
 import { Avatar } from '../ui'
 import BrandLogo from '../BrandLogo.jsx'
 import { useAuth } from '../../providers/AuthContext'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
 // Desktop/tablet top bar. Same logo, colors, and destinations as the mobile
 // header (Feed.jsx's own app bar) — just laid out horizontally instead of
@@ -25,6 +26,8 @@ export default function DesktopHeader({ user, myUsername, myAvatar, unreadNotifs
   const menuRef = useRef(null)
   const navigate = useNavigate()
   const { signOut } = useAuth()
+  const t = useT()
+  const text = useText()
 
   useEffect(() => {
     function handleClick(e) {
@@ -55,7 +58,7 @@ export default function DesktopHeader({ user, myUsername, myAvatar, unreadNotifs
       }}>
         {/* 64 px bar on a light surface: the original artwork reads as is,
             so no chip; 44 px tall leaves 10 px above and below. */}
-        <Link to="/" aria-label="CareFind home" style={{ flexShrink: 0, textDecoration: 'none', lineHeight: 0 }}>
+        <Link to="/" aria-label={text('ui.site.home')} style={{ flexShrink: 0, textDecoration: 'none', lineHeight: 0 }}>
           <BrandLogo height={44} surface="plain" />
         </Link>
 
@@ -70,14 +73,14 @@ export default function DesktopHeader({ user, myUsername, myAvatar, unreadNotifs
             }}
           >
             <Search size={16} aria-hidden="true" />
-            Search medication, facility, doctor…
+            {t('ui.header.searchHint')}
           </Link>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Link
             to="/notifications"
-            aria-label="Notifications"
+            aria-label={text('ui.nav.notifications')}
             style={{
               position: 'relative', width: 40, height: 40, borderRadius: theme.radius.md,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -98,7 +101,7 @@ export default function DesktopHeader({ user, myUsername, myAvatar, unreadNotifs
           <div ref={menuRef} style={{ position: 'relative' }}>
             <button
               onClick={() => user && setMenuOpen(p => !p)}
-              aria-label="Account menu"
+              aria-label={text('ui.header.accountMenu')}
               style={{
                 width: 36, height: 36, borderRadius: '50%', padding: 0, border: 'none',
                 cursor: user ? 'pointer' : 'default', overflow: 'hidden',
@@ -120,7 +123,7 @@ export default function DesktopHeader({ user, myUsername, myAvatar, unreadNotifs
                 padding: 6, zIndex: 50,
               }}>
                 <div style={{ padding: '10px 12px', borderBottom: `1px solid ${theme.border}`, marginBottom: 4 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: theme.navy }}>{myUsername || 'User'}</div>
+                  <div style={{ fontWeight: 700, fontSize: 14, color: theme.navy }}>{myUsername || text('ui.header.user')}</div>
                   {user.email && <div style={{ fontSize: 12, color: theme.gray500, marginTop: 2 }}>{user.email}</div>}
                 </div>
                 <Link
@@ -134,7 +137,7 @@ export default function DesktopHeader({ user, myUsername, myAvatar, unreadNotifs
                   onMouseEnter={e => e.currentTarget.style.background = theme.gray50}
                   onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                 >
-                  <User size={15} /> Profile
+                  <User size={15} /> {t('ui.header.profile')}
                 </Link>
                 <button
                   onClick={handleSignOut}
@@ -146,7 +149,7 @@ export default function DesktopHeader({ user, myUsername, myAvatar, unreadNotifs
                   onMouseEnter={e => e.currentTarget.style.background = '#fef2f2'}
                   onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                 >
-                  <LogOut size={15} /> Sign out
+                  <LogOut size={15} /> {t('ui.header.signOut')}
                 </button>
               </div>
             )}
