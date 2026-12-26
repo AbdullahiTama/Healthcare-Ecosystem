@@ -7,7 +7,8 @@
 -- Tests: scripts/db-tests/purchaseDismissedLines.pglite.mjs (PGlite, on the live purchase chain; it checks first that
 --        the functions it patches have the live md5s below)
 --
--- Status: NOT APPLIED. Pre-checks for the day (read-only):
+-- Status: APPLIED to production 2026-12-26 (version 20261226205823), after these read-only pre-checks, all as
+-- expected on the day:
 --   * live md5(prosrc): edit_purchase 842c2d3548ecaf738998987fb06ad080 (carehub_20270223 + the carehub_20270304
 --     patch), get_purchase_for_edit e25066bdcff982372dfad089a670b0a0, purchase_line_received
 --     f0325421fadea1bf0ec071c04c387ed2, delete_purchases a766ee7ecfe187601824bd2e5801146d, bulk_edit_purchases
@@ -16,6 +17,9 @@
 --     once.
 --   * SELECT count(*) FROM purchase_inventory_sync_dismissals;   -- 0 on 2026-12-26. If not 0, the migration fills
 --     the new column for them, and refuses if any dismissed line has stock movements (see step 1).
+--   Afterwards the live md5(prosrc) equalled PGlite's (listed in the docs, § Rollout), purchase_line_hand_added
+--   (2df22cfbf94270063695d18828ab56a9) was executable only by postgres and service_role, and a probe on a QA test
+--   business, rolled back, behaved as the suite says.
 -- ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 --
 -- WHY (found 2026-12-26 while working out how a pharmacy should fix a purchase line; reproduced on PGlite)

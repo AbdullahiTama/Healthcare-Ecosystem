@@ -7,7 +7,7 @@ Migration: `supabase/migrations/carehub_20270410_record_purchase_atomic.sql` (**
 `scripts/db-tests/purchaseInventorySync.pglite.mjs` (96 checks on PGlite) and the Vitest suites listed below.
 Related: [Stock-Ledger.md](Stock-Ledger.md), [Purchases-Import-Export.md](Purchases-Import-Export.md),
 [Purchases-Editing-and-Analytics.md](Purchases-Editing-and-Analytics.md).
-Follow-up: `carehub_20270430_dismissed_lines_count_as_received` (**not applied**), so that a line marked "Already added
+Follow-up: `carehub_20270430_dismissed_lines_count_as_received` (applied 2026-12-26), so that a line marked "Already added
 by hand" is never added twice (§ Lines marked "Already added by hand").
 
 ## Root cause
@@ -97,8 +97,8 @@ stock.
 
 ### Lines marked "Already added by hand"
 
-Migration: `supabase/migrations/carehub_20270430_dismissed_lines_count_as_received.sql` (**not applied**; CODE_AUDIT
-A173). Tests: `scripts/db-tests/purchaseDismissedLines.pglite.mjs` (77 checks on PGlite).
+Migration: `supabase/migrations/carehub_20270430_dismissed_lines_count_as_received.sql` (applied to production
+2026-12-26, version 20261226205823; CODE_AUDIT A173). Tests: `scripts/db-tests/purchaseDismissedLines.pglite.mjs` (77 checks on PGlite).
 
 **The problem.** Found on 2026-12-26 while working out how a pharmacy should fix a purchase line; no stock was affected,
 because no line had been marked yet. Only the sync banner read the mark. Edit Purchase, bulk edit and delete work from
@@ -139,7 +139,7 @@ is somewhere nobody can identify:
 
 The sync banner is unchanged: a marked line stays `dismissed` and is never offered again.
 
-**Rollout.**
+**Rollout** (done 2026-12-26: steps 1 and 2; step 3 is the app deploy).
 
 1. Read-only pre-checks:
    * the six live md5s listed in the migration header;
@@ -147,13 +147,21 @@ The sync banner is unchanged: a marked line stays `dismissed` and is never offer
 
    If marks exist by then, the migration fills in their product. It refuses, changing nothing, if a marked line has had
    stock movements since it was marked, because an edit may already have added that stock twice.
-2. Apply with the owner's approval. Afterwards:
-   * the five patched functions contain `carehub_20270430`;
-   * `purchase_line_hand_added` is executable only by postgres and service_role;
+2. Apply with the owner's approval. Afterwards (all confirmed on production on 2026-12-26):
+   * the five patched functions contain `carehub_20270430`, with SECURITY DEFINER and their grants unchanged;
+   * `purchase_line_hand_added` (md5 `2df22cfbf94270063695d18828ab56a9`) is executable only by postgres and
+     service_role;
    * md5(prosrc) as on PGlite: edit_purchase `364547d74a76f77653814241065faebb`, get_purchase_for_edit
      `04cc2b07f59a81fb8cb3c89c85dedc4d`, purchase_line_received `21af69d73594bcbbe8b5b533d7256f25`, delete_purchases
      `6012921c45ad523b5ee089c06d964bbd`, bulk_edit_purchases `402dbc50ba0e691212923b0d4a420254`,
      dismiss_purchase_inventory_sync `fdeb4bbca8d770ef0294e396f0e6ead9`.
+   * A probe on a QA test business, inside a transaction that was rolled back:
+     * marking a linked line and a line matching no product recorded the product and NULL;
+     * a cost change moved nothing, and a quantity change 3 → 4 added 1;
+     * picking a product for the unlinked line was refused;
+     * delete kept the purchase (`hand_added`), and bulk edit did not skip it.
+
+     Nothing was left behind.
 3. Deploy the app with the migration or after it.
    * Before the migration, the app shows the old wording (there is no `dismissed` flag yet).
    * An older app after the migration behaves correctly, but its wording is off: a locked marked line shows the
