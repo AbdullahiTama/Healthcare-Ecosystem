@@ -63,6 +63,7 @@ export function purchaseKeptText(reasons, kept) {
   return (reasons || []).map((r) => ({
     stock_used: `some units${product} were sold or moved since, so its stock cannot be taken back. Lower the quantity with Edit purchase, or correct the stock first`,
     not_linked: `a line${product} was recorded before stock tracking and is not linked to a product, so its stock cannot be taken back`,
+    hand_added: `a line${product} was marked as already in Inventory under a name that matches no product, so its stock cannot be taken back`,
     no_batch: `a line${product} is tracked by batch but has no batch to take its stock from`,
     batch_gone: `the batch a line${product} filled no longer exists`,
     stock_check: `its stock${product} does not add up in Inventory; reconcile it first`,
