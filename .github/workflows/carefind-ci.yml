@@ -45,10 +45,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: apps/carefind/package-lock.json
+          cache-dependency-path: |
+            apps/carefind/package-lock.json
+            apps/carehub/package-lock.json
 
       - name: Install dependencies
         working-directory: apps/carefind
+        run: npm ci
+
+      # src/test/sms/smsEndToEnd.db.test.js runs CareHub's own API handler (apps/carehub/api/_handlers/sms.js), which imports
+      # its packages from CareHub's node_modules. Without this it cannot load and the test step fails.
+      - name: Install CareHub dependencies (its API handlers, for the SMS end-to-end test)
+        working-directory: apps/carehub
         run: npm ci
 
       - name: Lint
