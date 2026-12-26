@@ -61,7 +61,9 @@ vi.mock('../../../lib/permissions', async (importOriginal) => {
   const StubIcon = () => null
   return {
     landingRoute: real.landingRoute,
-    getNavItems: vi.fn(() => [['dashboard'], ['pos'], ['inventory'], ['expenses'], ['reports']]),
+    businessTypeOf: real.businessTypeOf,
+    CLINICAL_CARE_TYPES: real.CLINICAL_CARE_TYPES,
+    resolveModules: vi.fn(() => [['dashboard'], ['pos'], ['inventory'], ['expenses'], ['reports']]),
     getPerms: vi.fn(() => ({ nav: ['dashboard', 'pos', 'inventory', 'expenses', 'reports'] })),
     getReportTabs: vi.fn(() => ['reports']),
     getNavGroups: vi.fn(() => [{
@@ -75,7 +77,7 @@ vi.mock('../../../lib/permissions', async (importOriginal) => {
 })
 
 import BusinessDashboard from '../BusinessDashboard'
-import { getNavItems, getPerms } from '../../../lib/permissions'
+import { resolveModules, getPerms } from '../../../lib/permissions'
 import { useAuth } from '../../../providers/AuthProvider'
 
 async function mountDashboard(path = '/dashboard') {
@@ -177,31 +179,31 @@ describe('where a field rep lands', () => {
   const REP_NAV = [['activity'], ['orders'], ['messages']]
   afterEach(async () => {
     if (m) { await m.unmount(); m = null }
-    getNavItems.mockReset()
-    getNavItems.mockImplementation(() => [['dashboard'], ['pos'], ['inventory'], ['expenses'], ['reports']])
+    resolveModules.mockReset()
+    resolveModules.mockImplementation(() => [['dashboard'], ['pos'], ['inventory'], ['expenses'], ['reports']])
   })
 
   it('a rep (no dashboard in their menu) opening /dashboard lands on Field, not in a redirect loop', async () => {
-    getNavItems.mockReturnValue(REP_NAV)
+    resolveModules.mockReturnValue(REP_NAV)
     m = await mountDashboard('/dashboard')
     expect(m.host.querySelector('[data-testid="field-page"]')).toBeTruthy()
     expect(m.host.querySelector('[data-testid="dashboard-home"]')).toBeNull()
   })
 
   it('a rep who types the URL of a page they do not have lands on Field', async () => {
-    getNavItems.mockReturnValue(REP_NAV)
+    resolveModules.mockReturnValue(REP_NAV)
     m = await mountDashboard('/dashboard/pos')
     expect(m.host.querySelector('[data-testid="field-page"]')).toBeTruthy()
   })
 
   it('an unknown path sends a rep to Field too', async () => {
-    getNavItems.mockReturnValue(REP_NAV)
+    resolveModules.mockReturnValue(REP_NAV)
     m = await mountDashboard('/dashboard/no-such-page')
     expect(m.host.querySelector('[data-testid="field-page"]')).toBeTruthy()
   })
 
   it('someone with the dashboard still lands on the dashboard', async () => {
-    getNavItems.mockReturnValue([['dashboard'], ['activity']])
+    resolveModules.mockReturnValue([['dashboard'], ['activity']])
     m = await mountDashboard('/dashboard')
     expect(m.host.querySelector('[data-testid="dashboard-home"]')).toBeTruthy()
   })
@@ -212,10 +214,10 @@ describe('the Field team pages', () => {
   const MANAGER_NAV = [['dashboard'], ['activity'], ['field-reports'], ['field-map'], ['field-customers'], ['field-checkins'], ['field-approvals'], ['field-places'], ['field-fields']]
   afterEach(async () => {
     if (m) { await m.unmount(); m = null }
-    getNavItems.mockReset()
-    getNavItems.mockImplementation(() => [['dashboard'], ['pos'], ['inventory'], ['expenses'], ['reports']])
+    resolveModules.mockReset()
+    resolveModules.mockImplementation(() => [['dashboard'], ['pos'], ['inventory'], ['expenses'], ['reports']])
   })
-  const at = async (path) => { getNavItems.mockReturnValue(MANAGER_NAV); m = await mountDashboard(path); return m.host }
+  const at = async (path) => { resolveModules.mockReturnValue(MANAGER_NAV); m = await mountDashboard(path); return m.host }
 
   it('Team reports is the activity feed in team mode', async () => {
     const host = await at('/dashboard/field-team/reports')
@@ -244,7 +246,7 @@ describe('the Field team pages', () => {
     expect(host.querySelector('[data-testid="field-page"]').getAttribute('data-mode')).toBe('rep')
   })
   it('a rep who types a Field team URL is sent to their Field page instead', async () => {
-    getNavItems.mockReturnValue([['activity'], ['orders'], ['messages']])
+    resolveModules.mockReturnValue([['activity'], ['orders'], ['messages']])
     m = await mountDashboard('/dashboard/field-team/reports')
     const page = m.host.querySelector('[data-testid="field-page"]')
     expect(page).toBeTruthy()

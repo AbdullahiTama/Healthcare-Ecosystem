@@ -18,7 +18,7 @@ const BUSINESS_ID = '33333333-3333-4333-8333-333333333333'
 describe('routing constants', () => {
   it('uses the approved public label verbatim', () => {
     expect(PUBLIC_COMPANY_LABEL).toBe(
-      'Company responsible for this medicine/product in your country (if known)'
+      'Company Responsible for Marketing the Product'
     )
   })
 

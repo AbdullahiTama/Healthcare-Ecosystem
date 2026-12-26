@@ -9,7 +9,7 @@ import ClockSkewBanner from '../../components/layout/ClockSkewBanner'
 import RefreshIndicator from '../../components/layout/RefreshIndicator'
 import RefreshProvider, { useRefreshOnResume } from '../../providers/RefreshProvider'
 import { PlanStatusProvider } from '../../hooks/usePlanStatus'
-import { Toast, useToast, DashboardShell, Loading } from '../../components/ui'
+import { Toast, useToast, DashboardShell, Loading, GhostBtn } from '../../components/ui'
 import { useProductCatalog } from '../../modules/inventory/hooks/useProductCatalog'
 // Cross-aggregate read: the permission flags a staff member's role grants are
 // owned by the staff module.
@@ -17,7 +17,7 @@ import { staffRepository } from '../../modules/staff/repositories'
 import { saleRepository } from '../../modules/pos/repositories'
 import { useQueryClient } from '@tanstack/react-query'
 import { invalidateSalesFigures } from '../../hooks/queries'
-import { getNavItems, getPerms, getReportTabs, landingRoute, ROLES } from '../../lib/permissions'
+import { resolveModules, getPerms, getReportTabs, landingRoute, ROLES, businessTypeOf, CLINICAL_CARE_TYPES } from '../../lib/permissions'
 import { businessName } from '../../lib/utils'
 import { theme } from '../../styles/theme'
 import { useOnlineStatus } from '../../hooks/useOnlineStatus'
@@ -27,6 +27,7 @@ import { startRolePrefetching, stopPrefetching } from '../../utils/modulePrefetc
 import OutboxRunner from '../../modules/live-activity/outbox/OutboxRunner'
 import SupportLauncher from '../../modules/support/SupportLauncher'
 import { useOperatingContext } from '../../modules/representatives/useOperatingContext'
+import { useAccountRefresh } from './useAccountRefresh'
 import { useHospitalAccess } from '../../modules/hospital/useHospitalAccess'
 
 // Lazy-loaded modules for code splitting
@@ -75,6 +76,7 @@ const Lab = lazy(() => import('./hospital/Lab'))
 const Imaging = lazy(() => import('./hospital/Imaging'))
 const HospitalSetup = lazy(() => import('../../modules/hospital/HospitalSetup'))
 const PatientRecord = lazy(() => import('../../modules/hospital/PatientRecord'))
+const AppointmentsPanel = lazy(() => import('../../modules/hospital/care/AppointmentsPanel'))
 const CareCoordination = lazy(() => import('../../modules/hospital/care/CareCoordination'))
 const InpatientWorkspace = lazy(() => import('../../modules/hospital/extended/InpatientWorkspace'))
 const ProceduresWorkspace = lazy(() => import('../../modules/hospital/extended/ProceduresWorkspace'))
@@ -114,7 +116,7 @@ export default function BusinessDashboard() {
 }
 
 function BusinessDashboardContent() {
-  const { auth, logout } = useAuth()
+  const { auth, logout, login } = useAuth()
   const brand = auth?.brand
   const staffUser = auth?.staff
   const role = staffUser?.role || 'Owner'
@@ -123,14 +125,16 @@ function BusinessDashboardContent() {
   // Custom business-defined roles (Staff.jsx → roles table): name → permissions
   // jsonb. getPerms/getNavItems override presets with these so custom-role
   // staff see exactly the modules their owner configured.
+  const loadRoles = (businessId) => staffRepository.getRoles(businessId).then(r => {
+    const map = {}
+    ;(r || []).forEach(x => { map[x.name] = x.permissions || {} })
+    setCustomRoles(map)
+  }).catch((e) => { console.warn('[BusinessDashboard] could not read custom roles', e?.message || e) })
   useEffect(() => {
     if (!brand?.id) { setRolesLoaded(true); return }
-    staffRepository.getRoles(brand.id).then(r => {
-      const map = {}
-      ;(r || []).forEach(x => { map[x.name] = x.permissions || {} })
-      setCustomRoles(map)
-    }).catch(() => {}).finally(() => setRolesLoaded(true))
+    loadRoles(brand.id).finally(() => setRolesLoaded(true))
   }, [brand?.id])
+  useAccountRefresh(auth, login, () => loadRoles(brand.id))
   // A role that is neither the owner nor a preset can only be judged once its custom permissions have loaded.
   // Judging it earlier treats it as the fallback menu for a moment, and the guard's redirect remounts the whole
   // tree (App keys <Routes> on location.key), which fetches the roles again: an endless redirect.
@@ -154,8 +158,8 @@ function BusinessDashboardContent() {
   const isPosTill = /^\/dashboard\/pos\/?$/.test(pathname)
   // Same business-type resolution Sidebar.jsx uses — kept identical so the
   // guard below never disagrees with what the sidebar actually shows.
-  const bType = brand?.business_type || brand?.type || 'skincare'
-  const allowedRouteKeys = getNavItems(role, bType, customRoles, navContext).map(item => item[0])
+  const bType = businessTypeOf(brand)
+  const allowedRouteKeys = resolveModules({ brand, role, customRoles, context: navContext }).map(item => item[0])
 
   // Role-based module prefetching: pre-load commonly-used modules during idle time
   useEffect(() => {
@@ -255,6 +259,22 @@ function BusinessDashboardContent() {
     </>
   )
 
+  // An account that is pending or suspended opens no module (resolveModules). Say so rather than redirect to a page
+  // that is refused as well.
+  if (brand?.status && brand.status !== 'active') {
+    return (
+      <main style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div role='alert' style={{ maxWidth: 420, textAlign: 'center' }}>
+          <h1 style={{ fontSize: 18, fontWeight: 900, color: theme.navy, margin: '0 0 8px' }}>{brand.name || 'This account'} is not active</h1>
+          <p style={{ fontSize: 13, color: theme.gray600, margin: '0 0 16px' }}>
+            {brand.status === 'pending' ? 'It is waiting for approval. You will be told once it is approved.' : 'Contact support@carehub.ng to have it reopened. Your records are kept.'}
+          </p>
+          <GhostBtn onClick={logout}>Sign out</GhostBtn>
+        </div>
+      </main>
+    )
+  }
+
   return (
     <PlanStatusProvider brand={brand}>
       <OutboxRunner />
@@ -321,9 +341,11 @@ function BusinessDashboardContent() {
               <Route path='pos/report' element={bareGuard('pos', <SalesReport {...pageProps} />)} />
               <Route path='inventory' element={guard('inventory', modulePage('Stock Management', <StockManagement {...pageProps} />))} />
               <Route path='clients' element={guard('clients', modulePage(brand?.business_type === 'hospital' ? 'Patients' : 'Clients', <Clients {...pageProps} />))} />
-              <Route path='appointments' element={guard('appointments', modulePage('Appointments', <Appointments {...pageProps} />))} />
-              {/* Pharmacies: Clinical Care, with its sections under consultation/<section>. Other verticals keep Consultations. */}
-              {bType === 'pharmacy' ? (
+              <Route path='appointments' element={guard('appointments', modulePage('Appointments', bType === 'hospital'
+                ? <AppointmentsPanel businessId={brand?.id} modules={hospital.access?.modules ?? (perms?.nav || [])} notify={showToast} />
+                : <Appointments {...pageProps} />))} />
+              {/* Pharmacies and Other Healthcare: Clinical Care, with its sections under consultation/<section>. Other verticals keep Consultations. */}
+              {CLINICAL_CARE_TYPES.includes(bType) ? (
                 <>
                   <Route path='consultation' element={guard('consultation', <ClinicalCare {...pageProps} staffId={staffUser?.id || null} />)} />
                   <Route path='consultation/:section' element={guard('consultation', modulePage('Clinical Care', <ClinicalCare {...pageProps} staffId={staffUser?.id || null} />))} />
@@ -341,8 +363,8 @@ function BusinessDashboardContent() {
               <Route path='bulk-sms' element={guard('bulk-sms', modulePage('Bulk SMS', <BulkSms {...pageProps} />))} />
               <Route path='attendance' element={guard('attendance', modulePage('Attendance', <Attendance {...pageProps} />))} />
               <Route path='my-hr' element={guard('my-hr', modulePage('My HR', <MyHR {...pageProps} />))} />
-              <Route path='reports' element={reportHubGuard(<ReportsHub {...pageProps} role={role} customRoles={customRoles} />)} />
-              <Route path='reports/:tab' element={reportHubGuard(<ReportsHub {...pageProps} role={role} customRoles={customRoles} />)} />
+              <Route path='reports' element={reportHubGuard(<ReportsHub {...pageProps} role={role} customRoles={customRoles} navContext={navContext} />)} />
+              <Route path='reports/:tab' element={reportHubGuard(<ReportsHub {...pageProps} role={role} customRoles={customRoles} navContext={navContext} />)} />
               {/* Back-compat: the legacy /dashboard/adr-reports list now lives at
                   the hub's ADR tab; typed/bookmarked URLs redirect there. Detail
                   pages keep their own URL below. */}

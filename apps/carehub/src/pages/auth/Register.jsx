@@ -70,7 +70,7 @@ export default function Register() {
         address: data.address || '',
         state: data.state || '',
         city: data.city || '',
-        business_type: data.businessType || 'skincare',
+        business_type: data.businessType || 'other',
         hours: data.businessHours || '',
         maps_link: data.mapsLink || '',
         // No location is saved as none (null), never as the (0, 0) placeholder CareFind used to measure from.
@@ -93,7 +93,7 @@ export default function Register() {
           body: JSON.stringify({
             businessName: data.businessName,
             ownerName: (data.firstName + ' ' + data.lastName).trim(),
-            businessType: data.businessType || 'skincare',
+            businessType: data.businessType || 'other',
             state: data.state || '',
             email: ownerEmail,
           }),

@@ -73,7 +73,7 @@ describe('CompanySelector', () => {
     const html = render(
       <CompanySelector value={base} onChange={() => {}} searchCompanies={vi.fn()} />
     )
-    expect(html).toContain('Company responsible for this medicine/product in your country')
+    expect(html).toContain('Company Responsible for Marketing the Product')
     expect(html).toContain('I don’t know')
     expect(html).toContain('Company not listed? Enter company manually.')
     expect(MANUAL_COMPANY_LABEL).toBe('Company not listed? Enter company manually.')

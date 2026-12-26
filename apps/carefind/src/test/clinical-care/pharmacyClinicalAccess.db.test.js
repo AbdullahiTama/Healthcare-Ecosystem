@@ -205,3 +205,25 @@ describe('the till: recommended products without the record', () => {
     expect(await fails(null, `select consultation_recommended_product_ids('${ADA}')`)).toMatch(/permission denied/)
   })
 })
+
+describe('carehub_20270430: Other Healthcare follows the pharmacy rule', () => {
+  const CLINIC_30 = migration('carehub_20270430_clinical_access_other_healthcare.sql')
+  it('before: a cashier at an Other Healthcare business reads its clinical records; after: refused, clinicians and owner keep access', async () => {
+    await db.query(`update businesses set business_type = 'other' where id = $1`, [BIZ])
+    try {
+      expect(await access(CASHIER)).toBe(true)
+      await db.exec(CLINIC_30)
+      await db.exec(CLINIC_30)
+      expect(await access(CASHIER)).toBe(false)
+      expect(await access(PHARMACIST)).toBe(true)
+      expect(await access(OWNER)).toBe(true)
+      expect(await access(STRANGER)).toBe(false)
+      expect((await counts(CASHIER)).consultation_forms).toBe(0)
+      await db.query(`update businesses set business_type = 'skincare' where id = $1`, [BIZ])
+      expect(await access(CASHIER)).toBe(true)
+    } finally {
+      await db.query(`update businesses set business_type = 'pharmacy' where id = $1`, [BIZ])
+    }
+    expect(await access(CASHIER)).toBe(false)
+  })
+})

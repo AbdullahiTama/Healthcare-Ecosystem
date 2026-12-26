@@ -405,13 +405,19 @@ export function canSeeAllActivity({ isOwner = false, role, perms } = {}) {
 // clinical set for beauty types, no enterprise set beyond manufacturer/wholesale).
 const ALL_TYPES = ['skincare', 'pharmacy', 'dental', 'optical', 'wellness', 'hospital', 'manufacturer_importer', 'wholesale', 'clinic', 'laboratory', 'aesthetic', 'spa', 'cosmetics', 'haircare', 'other']
 // RETAIL_TYPES is the `appointments` gate — the appointment-driven types.
-const RETAIL_TYPES = ['skincare', 'pharmacy', 'dental', 'optical', 'wellness', 'clinic', 'aesthetic', 'spa', 'haircare']
+// "Other Healthcare" (home care, diagnostics, telehealth…) and laboratories book patients too; hospitals open their own
+// appointment book (carehub_20270219) through the same module.
+const RETAIL_TYPES = ['skincare', 'pharmacy', 'dental', 'optical', 'wellness', 'clinic', 'aesthetic', 'spa', 'haircare', 'other', 'laboratory', 'hospital']
 const HOSPITAL_TYPES = ['hospital']
 const ENTERPRISE_TYPES = ['manufacturer_importer', 'wholesale']
 // CONSULT_TYPES is the `consultation` gate — same appointment-driven four, per
 // the landing spec (businessTypes.js: "Appointment-driven types (clinic, spa,
 // aesthetic, haircare) genuinely get the appointments and consultation modules").
-const CONSULT_TYPES = ['skincare', 'pharmacy', 'clinic', 'aesthetic', 'spa', 'haircare']
+const CONSULT_TYPES = ['skincare', 'pharmacy', 'clinic', 'aesthetic', 'spa', 'haircare', 'other']
+
+// Which business types open the `consultation` module as Clinical Care (modules/clinical-care) rather than the shorter
+// Consultations page. The database guards the same types (pharmacy_clinical_access, carehub_20270430).
+export const CLINICAL_CARE_TYPES = ['pharmacy', 'other']
 
 export const MODULES = {
   dashboard: { label: 'Dashboard', icon: Home, types: ALL_TYPES, section: 'overview' },
@@ -426,7 +432,7 @@ export const MODULES = {
   // At a pharmacy the module is Clinical Care (modules/clinical-care): patient records, consultations that save
   // themselves as drafts until signed, and the clinical sections. The id stays `consultation`, which roles and custom
   // permissions already grant.
-  consultation: { label: 'Consultations', icon: Clipboard, types: CONSULT_TYPES, labelByType: { pharmacy: 'Clinical Care' }, section: 'operations' },
+  consultation: { label: 'Consultations', icon: Clipboard, types: CONSULT_TYPES, labelByType: Object.fromEntries(CLINICAL_CARE_TYPES.map((t) => [t, 'Clinical Care'])), section: 'operations' },
   expenses: { label: 'Expenses', icon: Receipt, types: ALL_TYPES, section: 'finance' },
   debts: { label: 'Debts', icon: Landmark, types: ALL_TYPES, section: 'finance' },
   purchases: { label: 'Purchases', icon: Truck, types: ALL_TYPES, section: 'operations' },
@@ -535,7 +541,7 @@ const NAV_ORDER = {
    default: ['overview', 'dashboard', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'bulk-sms', 'appointments', 'consultation', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'settings'],
     // Clinics lead with the appointment book and consultation notes.
     clinic: ['overview', 'dashboard', 'appointments', 'consultation', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'bulk-sms', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'settings'],
-    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'patient-records', 'care', 'inpatient', 'procedures', 'referrals', 'chronic-care', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'bulk-sms', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'hospital-setup', 'settings'],
+    hospital: ['overview', 'dashboard', 'reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'patient-records', 'appointments', 'care', 'inpatient', 'procedures', 'referrals', 'chronic-care', 'pos', 'inventory', 'mastercatalog', 'transfers', 'clients', 'bulk-sms', 'expenses', 'debts', 'wallet', 'purchases', 'demand', 'carefind', 'locations', 'staff', 'hr', 'attendance', 'my-hr', 'reports', 'adr-reports', 'ecommerce', 'website', 'hospital-setup', 'settings'],
     enterprise: ['overview', 'dashboard', 'activity', 'field-reports', 'field-map', 'field-customers', 'field-checkins', 'field-approvals', 'field-places', 'field-fields', 'discovery', 'orders', 'warehouses', 'stock', 'mastercatalog', 'transfers', 'staff', 'hr', 'attendance', 'my-hr', 'representatives', 'company-account', 'territories', 'messages', 'bulk-sms', 'wallet', 'reports', 'adr-reports', 'pv-tracker', 'carefind', 'ecommerce', 'website', 'settings'],
 }
 
@@ -554,13 +560,32 @@ function labelFor(module, businessType) {
 }
 
 // A business_type no gate knows — a future taxonomy addition, a typo, or an
-// empty string — must not produce an empty app. It resolves to the generic
-// "Other Healthcare" set, the modules every vertical shares.
+// empty string — must not produce an empty app, and must not be given another
+// vertical's modules either. It resolves to UNRECOGNISED: only the modules
+// every vertical shares (types === ALL_TYPES), nothing clinical or specialised.
 const KNOWN_TYPES = new Set(ALL_TYPES)
+const UNRECOGNISED = 'unrecognised'
+
+// Spellings that mean a known type. Explicit on purpose: nothing is guessed.
+export const BUSINESS_TYPE_ALIASES = {
+  pharmacies: 'pharmacy', hospitals: 'hospital', clinics: 'clinic', medical_centre: 'clinic', laboratories: 'laboratory', lab: 'laboratory',
+  dentist: 'dental', optician: 'optical', salon: 'haircare', cosmetic: 'cosmetics', aesthetics: 'aesthetic',
+  manufacturer: 'manufacturer_importer', importer: 'manufacturer_importer', wholesaler: 'wholesale', distributor: 'wholesale',
+}
 
 function normalizeType(businessType) {
-  return KNOWN_TYPES.has(businessType) ? businessType : 'other'
+  if (KNOWN_TYPES.has(businessType)) return businessType
+  const key = String(businessType || '').trim().toLowerCase().replace(/[\s/-]+/g, '_')
+  if (KNOWN_TYPES.has(key)) return key
+  return BUSINESS_TYPE_ALIASES[key] || UNRECOGNISED
 }
+
+// The type of a signed-in business, for every screen that asks. A missing type is never assumed to be a vertical.
+export function businessTypeOf(brand) {
+  return normalizeType(brand?.business_type || brand?.type)
+}
+
+const typeAllows = (module, type) => (type === UNRECOGNISED ? module.types === ALL_TYPES : module.types.includes(type))
 
 // The modules a business type may use, as [id, icon, label] tuples. The
 // registry's `types` array is the gate (MODULES[id].types.includes(businessType)),
@@ -573,8 +598,8 @@ function normalizeType(businessType) {
 export function getModulesForType(businessType) {
   const type = normalizeType(businessType)
   const family = familyOf(type)
-  const ordered = NAV_ORDER[family].filter(id => MODULES[id].types.includes(type))
-  const rest = NAV_ORDER.default.filter(id => !ordered.includes(id) && MODULES[id].types.includes(type))
+  const ordered = NAV_ORDER[family].filter(id => typeAllows(MODULES[id], type))
+  const rest = NAV_ORDER.default.filter(id => !ordered.includes(id) && typeAllows(MODULES[id], type))
   return [...ordered, ...rest].map(id => [id, MODULES[id].icon, labelFor(MODULES[id], type)])
 }
 
@@ -644,10 +669,25 @@ export const REP_ACCOUNT_HIDDEN = ['overview', 'locations', 'mastercatalog', 'ca
 export const HOSPITAL_SCOPED = new Set(['reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging', 'hospital-setup'])
 const CLINICAL_MODULES = ['reception', 'triage', 'doctor', 'rx_inbox', 'lab', 'imaging']
 
-function hospitalAllows(id, hospitalAccess) {
+// The hospital appointment book is worked by these modules (careTabs, services/continuity.js).
+const HOSPITAL_BOOK_MODULES = ['reception', 'triage', 'doctor']
+
+function hospitalAllows(id, hospitalAccess, type) {
+  if (hospitalAccess && type === 'hospital' && id === 'appointments') {
+    return Array.isArray(hospitalAccess.modules) && HOSPITAL_BOOK_MODULES.some((m) => hospitalAccess.modules.includes(m))
+  }
   if (!hospitalAccess || !HOSPITAL_SCOPED.has(id)) return true
   if (id === 'hospital-setup') return !!hospitalAccess.canConfigure
   return Array.isArray(hospitalAccess.modules) && hospitalAccess.modules.includes(id)
+}
+
+// The one answer to "which modules may this person open?": the intersection of the business type, the account's status,
+// the plan, the role (preset or custom) and the database's own answer for clinical screens. The sidebar, its module
+// search, the route guards and the reports hub all read it, so what is listed is exactly what opens.
+// An account that is not active (pending, suspended) opens nothing.
+export function resolveModules({ brand, role, customRoles = {}, context = {} }) {
+  if (brand?.status && brand.status !== 'active') return []
+  return getNavItems(role, businessTypeOf(brand), customRoles, { ...context, plan: brand?.plan })
 }
 
 export function getNavItems(role, businessType, customRoles = {}, context = {}) {
@@ -656,10 +696,14 @@ export function getNavItems(role, businessType, customRoles = {}, context = {}) 
   // (the live "Regional Manager" keeps today's menu). Other business types keep the shared fallback.
   const repFallback = perms === DEFAULT_STAFF_PERMS && familyOf(normalizeType(businessType)) === 'enterprise' && !isManagerRole(role)
   const nav = repFallback ? FIELD_REP_NAV : perms.nav
+  const type = normalizeType(businessType)
   return getModulesForType(businessType).filter(item => {
     const module = MODULES[item[0]]
     if (context.accountKind === 'rep_account' && REP_ACCOUNT_HIDDEN.includes(item[0])) return false
-    if (!hospitalAllows(item[0], context.hospitalAccess)) return false
+    if (!hospitalAllows(item[0], context.hospitalAccess, type)) return false
+    // Subscription: a module may name the plans that include it. None does today: every CareHub plan includes every
+    // module of the business type, and plans differ by limits (lib/planLimits.js).
+    if (module.plans && !module.plans.includes(context.plan)) return false
     return module.access ? accessAllows(module, { role, perms, context }) : nav.includes(item[0])
   })
 }
@@ -777,11 +821,11 @@ export const ROLES_FOR_TYPE = {
   spa: ['Owner', 'Manager', 'Therapist', 'Receptionist', 'Cashier'],
   haircare: ['Owner', 'Manager', 'Therapist', 'Receptionist', 'Cashier'],
   cosmetics: ['Owner', 'Manager', 'Receptionist', 'Cashier'],
-  other: ['Owner', 'Manager', 'Receptionist', 'Cashier'],
+  other: ['Owner', 'Manager', 'Doctor', 'Therapist', 'Receptionist', 'Cashier'],
 }
 
 export function rolesForType(businessType) {
   const type = normalizeType(businessType)
   if (type === 'manufacturer_importer' || type === 'wholesale') return ROLES_FOR_TYPE.enterprise
-  return ROLES_FOR_TYPE[type] || ROLES_FOR_TYPE.retail
+  return type === UNRECOGNISED ? ROLES_FOR_TYPE.cosmetics : ROLES_FOR_TYPE[type] || ROLES_FOR_TYPE.retail
 }

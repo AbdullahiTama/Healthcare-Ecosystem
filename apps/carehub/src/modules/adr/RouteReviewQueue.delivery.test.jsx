@@ -142,4 +142,22 @@ describe('RouteReviewQueue delivery', () => {
     expect(host.querySelector('[role="alert"]')).toBeNull()
     expect(text()).toContain('ADR-2026-000002')
   })
+
+  it('a suggested company is looked up, so the reviewer sees what kind of business it is before confirming', async () => {
+    const reviewRoute = vi.fn(async () => ({ action: 'redirect', notification: { notified: 1 } }))
+    const r = repo({
+      getRouteReviewQueue: vi.fn(async () => [{ ...typedRow, suggestions: [{ business_id: 'b9', name: 'Acme Nigeria', state: 'Lagos' }] }]),
+      searchEligibleCompanies: vi.fn(async () => [{ business_id: 'b9', business_name: 'Acme Nigeria', business_type: 'manufacturer_importer', state: 'Lagos', city: 'Ikeja' }]),
+      reviewRoute,
+    })
+    await mount(r)
+    await act(async () => { button('Review').click() })
+    const redirect = [...host.querySelectorAll('input[type="radio"]')].find((i) => /another|redirect|registered/i.test(i.parentElement.textContent)) || host.querySelectorAll('input[type="radio"]')[0]
+    await act(async () => { redirect.click() })
+    await act(async () => { button('Acme Nigeria · Lagos').click() })
+    expect(r.searchEligibleCompanies).toHaveBeenCalledWith('Acme Nigeria', 10)
+    expect(text()).toContain('Manufacturer / Importer · Ikeja · Lagos')
+    expect(text()).toContain('Route to: Acme Nigeria (Manufacturer / Importer)')
+    expect(reviewRoute).not.toHaveBeenCalled()
+  })
 })

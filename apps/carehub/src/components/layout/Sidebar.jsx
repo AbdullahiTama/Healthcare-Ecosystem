@@ -1,10 +1,12 @@
+import { useId, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../providers/AuthProvider'
-import { getNavGroups, modulePath, isModuleActive } from '../../lib/permissions'
+import { getNavGroups, modulePath, isModuleActive, businessTypeOf } from '../../lib/permissions'
 import { businessName } from '../../lib/utils'
 import { theme } from '../../styles/theme'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import NotificationBell from './NotificationBell'
+import { ModuleSearchButton, ModuleSearchPanel } from './ModuleSearch'
 import { Logo, Avatar } from '../ui'
 import { X, LogOut, LifeBuoy } from 'lucide-react'
 
@@ -25,9 +27,17 @@ export default function Sidebar({ brand, role, customRoles = {}, navContext = {}
   const { auth, logout } = useAuth()
   const { isMobile, isTablet } = useBreakpoint()
   const userName = auth?.staff?.full_name || brand?.owner || 'Owner'
-  const bType = brand?.business_type || brand?.type || 'skincare'
+  const bType = businessTypeOf(brand)
   const navGroups = getNavGroups(role, bType, customRoles, navContext)
   const collapsed = isTablet
+  // Module search: closed, the sidebar is exactly as before; open, the field and its results sit above the menu.
+  const [searching, setSearching] = useState(false)
+  const searchButton = useRef(null)
+  const searchId = useId()
+  const closeSearch = () => { setSearching(false); searchButton.current?.focus() }
+  const searchPanel = searching && (
+    <ModuleSearchPanel id={searchId} groups={navGroups} onClose={closeSearch} onPick={(id) => { setSearching(false); go(id) }} />
+  )
 
   function go(id) {
     // Report modules deep-link to their hub tab (modulePath); everything else
@@ -66,7 +76,23 @@ export default function Sidebar({ brand, role, customRoles = {}, navContext = {}
       <nav style={{ flex: 1, padding: collapsed ? '8px 6px' : '8px' }}>
         {!collapsed && (
           <div style={{ marginBottom: '6px' }}>
-            <NotificationBell brand={brand} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <div style={{ flex: 1, minWidth: 0 }}><NotificationBell brand={brand} /></div>
+              <ModuleSearchButton open={searching} controls={searchId} buttonRef={searchButton} onClick={() => (searching ? closeSearch() : setSearching(true))} />
+            </div>
+            {searchPanel}
+          </div>
+        )}
+        {collapsed && (
+          <div style={{ marginBottom: 6 }}>
+            <ModuleSearchButton compact open={searching} controls={searchId} buttonRef={searchButton} onClick={() => (searching ? closeSearch() : setSearching(true))} />
+            {/* The 64px rail has no room for a field: it opens beside the rail. */}
+            {searching && (
+              <div style={{ position: 'fixed', top: 12, left: 72, width: 280, maxHeight: 'calc(100vh - 24px)', overflowY: 'auto', zIndex: 120, background: 'white',
+                border: `1px solid ${border}`, borderRadius: theme.radius.lg, boxShadow: '0 8px 28px rgba(15,23,42,0.18)', padding: '6px 10px 10px', boxSizing: 'border-box' }}>
+                {searchPanel}
+              </div>
+            )}
           </div>
         )}
 

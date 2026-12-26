@@ -134,7 +134,7 @@ describe('CompanySelector lists registered companies straight away', () => {
   it('explains where the report goes, and the group is labelled for screen readers', async () => {
     await mount({ value: base, searchCompanies: vi.fn(async () => []) })
     const group = host.querySelector('[role="group"]')
-    expect(document.getElementById(group.getAttribute('aria-labelledby')).textContent).toContain('Company responsible')
+    expect(document.getElementById(group.getAttribute('aria-labelledby')).textContent).toContain('Company Responsible')
     expect(document.getElementById(group.getAttribute('aria-describedby')).textContent)
       .toContain('When you submit, the report is sent to the registered manufacturer or importer you select here')
   })

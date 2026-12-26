@@ -8,7 +8,7 @@
 // single space, lowercase.
 
 export const PUBLIC_COMPANY_LABEL =
-  'Company responsible for this medicine/product in your country (if known)'
+  'Company Responsible for Marketing the Product'
 
 export const REPORT_SOURCES = ['public', 'health_facility', 'business_facility', 'unknown']
 

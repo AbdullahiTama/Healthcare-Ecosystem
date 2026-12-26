@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowLeft, Calendar, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { theme } from '../../../styles/theme'
 import { Card, Input, Select, Textarea, TealBtn, GhostBtn, Pill, Loading, Empty, ErrorState } from '../../../components/ui'
+import { hospitalRepository } from '../repositories'
 import { hospitalErrorMessage } from '../services'
 import { instantFromLocal, shortTime } from '../services/radiology'
 import { APPT_STATUS_LABEL, APPT_STATUS_TONE, APPT_ACTION_LABEL, APPT_EVENT_LABEL, VISIT_TYPES, COMM_PURPOSE_LABEL, COMM_STATUS_LABEL, COMM_STATUS_TONE,
@@ -15,7 +16,7 @@ import PatientPicker from './PatientPicker'
 
 const EMPTY_BOOKING = { clientId: '', patientName: '', startsAt: '', durationMinutes: '15', unitId: '', clinicianStaffId: '', visitType: 'outpatient', service: '' }
 
-export default function AppointmentsPanel({ businessId, modules, repository, notify }) {
+export default function AppointmentsPanel({ businessId, modules, repository = hospitalRepository, notify }) {
   const [day, setDay] = useState(dayOf(new Date().toISOString()))
   const [openId, setOpenId] = useState(null)
   const [booking, setBooking] = useState(null)

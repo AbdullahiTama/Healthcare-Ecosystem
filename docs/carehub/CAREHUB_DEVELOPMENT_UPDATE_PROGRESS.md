@@ -1,0 +1,56 @@
+# CareHub development update: progress
+
+Started 2026-12-26 from `15d60c4`. One line per fact; details are in the document of each workstream.
+
+## Phases
+
+| Phase | State |
+|---|---|
+| 0 Baseline | Done |
+| 1 Pharmacovigilance company routing | Done in code |
+| 2 Module visibility and provisioning | Done in code; `carehub_20270430` awaiting approval |
+| 3B Sidebar module search | Done in code |
+| 3A POS payment methods | In progress |
+| 4 Product units and conversions | Not started |
+| 5 Laboratory | Not started |
+| 6 Imaging | Not started |
+| 7 Cross-module integrity | Not started |
+| 8 Regression and builds | Not started |
+| 9 Documents | With each phase |
+
+## Baseline (Phase 0)
+
+**Reused, not rebuilt**
+- Clients (`clients`) as the one identity; Appointments (`appointments`) including the hospital book.
+- Company routing, reviewer queue and PV Tracker.
+- `sale_payments` ledger, `sale_stock_lines()` as the one place a sale becomes stock, `apply_stock_change()` as the one stock writer.
+- Hospital laboratory and radiology: requests, specimens, results, validation, release, amendment, critical alerts, report templates.
+
+**Gaps found**
+- `other` had no Appointments or Clinical Care; a missing type was treated as skincare.
+- Payment methods fixed to Cash, Transfer and POS in constraints and functions.
+- No unit hierarchy: stock is a whole number of one unnamed unit.
+- No priced service list, control-run records, equipment register, consumable usage, imaging files or diagnostic billing.
+
+**Constraints kept**
+- Pushing `main` deploys, and migrations are applied only with the owner's approval. Every screen must work before its migration.
+- `planning/ROADMAP.md`, named in CLAUDE.md, does not exist.
+
+## Migrations
+
+| File | Purpose | Tested | Production |
+|---|---|---|---|
+| `carehub_20270430_clinical_access_other_healthcare` | Limits clinical records at Other Healthcare to clinical roles | PGlite | Not applied |
+
+Earlier files not applied when last read: `20270419`, `20270420`, `20270421`, `20270422`.
+
+## Test results
+
+| When | What | Result |
+|---|---|---|
+| Baseline | CareHub, whole suite | 6112 passed |
+| Baseline | ADR database suites | 108 passed |
+
+## Outstanding
+
+- Owner's approval to apply the migrations above.

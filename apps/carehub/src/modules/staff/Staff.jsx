@@ -167,7 +167,7 @@ function StaffTeam({ brand, role, perms, addRequest = 0, onAddHandled = () => {}
   // Modules the Roles & Permissions editor may offer: only what this business
   // type can actually use, straight from the registry, and never an access-ruled
   // page (the Field team pages follow "Manage field team", not a switch).
-  const typeModules = getModulesForType(bType || 'skincare').filter(m => isRoleGrantable(m[0]))
+  const typeModules = getModulesForType(bType).filter(m => isRoleGrantable(m[0]))
   const typeModuleIds = typeModules.map(m => m[0])
 
   const FLAG_META = [

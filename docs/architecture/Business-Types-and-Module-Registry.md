@@ -1,6 +1,7 @@
 # Business Types and the Module Registry
 
-**Status:** current as of 2026-10-18 (commit that reconciled the signup taxonomy with the registry).
+**Status:** current as of 2026-12-26. The resolver, provisioning and account status are described in
+[docs/carehub/MODULE_ENTITLEMENT_AND_PROVISIONING.md](../carehub/MODULE_ENTITLEMENT_AND_PROVISIONING.md).
 
 ## The single source of truth
 
@@ -20,7 +21,7 @@ CareHub carries two business-type taxonomies at once:
    choose an operating model on the form (see Importer-Operating-Models.md). `wholesale` was restored the same day; it
    gets the enterprise modules but no operating-model choice.
 
-Both must resolve in the registry. `getModulesForType` / `rolesForType` normalise any value the registry doesn't know (a typo, an empty string, `null`, a future addition) to `other`, so an unmapped business type can never produce an empty app.
+Both must resolve in the registry. `getModulesForType` / `rolesForType` map known spellings to their type (`BUSINESS_TYPE_ALIASES`) and resolve any value the registry doesn't know (a typo, an empty string, `null`, a future addition) to the universal set only: never an empty app, and never another vertical's modules.
 
 ## What each signup type gets
 
@@ -30,14 +31,14 @@ Universal set (the `ALL_TYPES` gate, 18 modules):
 | type | adds | clients label | ADR presentation | preset roles offered |
 |---|---|---|---|---|
 | clinic | appointments, consultations | Patients | hospital | Owner, Manager, Receptionist, Doctor, Cashier |
-| laboratory | lab (only clinical module) | Clients | hospital | Owner, Manager, Lab Technician, Cashier |
+| laboratory | lab (only clinical module), appointments | Clients | hospital | Owner, Manager, Lab Technician, Cashier |
 | aesthetic | appointments, consultations | Clients | skincare (Adverse Cosmetic Event) | Owner, Manager, Therapist, Receptionist, Cashier |
 | spa | appointments, consultations | Clients | skincare | Owner, Manager, Therapist, Receptionist, Cashier |
 | haircare | appointments, consultations | Clients | skincare | Owner, Manager, Therapist, Receptionist, Cashier |
 | cosmetics | — | Clients | skincare | Owner, Manager, Receptionist, Cashier |
 | manufacturer_importer | the enterprise set, representatives (owner and ledger roles), my company account (representatives) | Clients | industry (with PV Tracker) | none (custom role names) |
 | wholesale | the enterprise set (no representatives pages) | Clients | industry (with PV Tracker) | none (custom role names) |
-| other | — | Clients | community_pharmacy (fallback) | Owner, Manager, Receptionist, Cashier |
+| other | appointments, Clinical Care | Clients | community_pharmacy (fallback) | Owner, Manager, Doctor, Therapist, Receptionist, Cashier |
 
 These follow the product notes in `src/pages/landing/data/businessTypes.js` (which are written against this registry). Clinical modules (`reception, triage, doctor, rx_inbox, lab, imaging`) stay with `hospital` — plus `lab` for stand-alone laboratories. Enterprise modules (`activity, discovery, orders, warehouses, stock, territories, messages, pv-tracker`) stay with `manufacturer_importer` / `wholesale`.
 

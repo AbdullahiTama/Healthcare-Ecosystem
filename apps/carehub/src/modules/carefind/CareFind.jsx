@@ -1,6 +1,7 @@
 import { Search, XCircle, EyeOff, Clock, MessageCircle, Phone, Check, Package, Clipboard } from 'lucide-react'
 import CarefindStockCheckCard from './CarefindStockCheckCard'
 import { fmt, businessLucideIcon, businessName } from '../../lib/utils'
+import { businessTypeOf } from '../../lib/permissions'
 import { theme } from '../../styles/theme'
 import { Card, StatCard, Pill, Toggle } from '../../components/ui'
 import { updateProduct } from '../../services/supabase'
@@ -10,7 +11,7 @@ const { tealDeep, tealMist, tealBright, navy, gray600, gray500, gray400, gray100
 const productIcon = (p) => ((p.cat || p.category) === 'Services' ? Clipboard : Package)
 
 export default function CareFind({ brand, products, setProducts, loadProducts, canOpenStock = true }) {
-  const bType = brand?.business_type || brand?.type || 'skincare'
+  const bType = businessTypeOf(brand)
   const listed = products.filter(p => p.list_on_carefind !== false && p.stock > 0)
   const unlisted = products.filter(p => p.list_on_carefind === false)
   const outOfStock = products.filter(p => p.list_on_carefind !== false && p.stock <= 0)

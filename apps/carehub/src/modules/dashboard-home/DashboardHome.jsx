@@ -21,7 +21,7 @@ import { theme } from '../../styles/theme'
 import { Avatar, Empty, ErrorState, Loading, StatCard, PageHeader, MetricGrid, SectionCard, ActivityList, QuickAction, Toast, useToast } from '../../components/ui'
 import SaleDetailModal from '../pos/SaleDetailModal'
 import { useOnlineStatus } from '../../hooks/useOnlineStatus'
-import { canSeeAllActivity, isManagerRole } from '../../lib/permissions'
+import { businessTypeOf, canSeeAllActivity, isManagerRole } from '../../lib/permissions'
 import FieldTeamToday from './FieldTeamToday.jsx'
 import OwnerActivity from './OwnerActivity.jsx'
 import SalesPerformance from './SalesPerformance.jsx'
@@ -50,7 +50,7 @@ export default function DashboardHome({ brand, products, catalog, role, perms, s
   const { isMobile } = useBreakpoint()
   const [showAllLow, setShowAllLow] = useState(false)
   const [showAllOut, setShowAllOut] = useState(false)
-  const bType = brand?.business_type || brand?.type || 'skincare'
+  const bType = businessTypeOf(brand)
   const isHospital = bType === 'hospital'
   // Field team today: manufacturers and wholesalers, for whoever manages the field team (owner, a manager
   // role, or "Manage field team"). A staff member whose role is "Owner" (a representative running their own

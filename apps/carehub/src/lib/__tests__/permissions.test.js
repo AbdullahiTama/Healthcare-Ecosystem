@@ -179,10 +179,10 @@ describe('custom roles (the `roles` table)', () => {
 describe('getNavItems by business type', () => {
   it('grants consultation to the consultation-driven types only', () => {
     const nav = (type) => getNavItems('Owner', type).map(([id]) => id)
-    for (const type of ['skincare', 'pharmacy', 'clinic', 'aesthetic', 'spa', 'haircare']) {
+    for (const type of ['skincare', 'pharmacy', 'clinic', 'aesthetic', 'spa', 'haircare', 'other']) {
       expect(nav(type), `${type} should offer consultations`).toContain('consultation')
     }
-    for (const type of ['hospital', 'laboratory', 'cosmetics', 'other', 'dental', 'manufacturer_importer', 'wholesale']) {
+    for (const type of ['hospital', 'laboratory', 'cosmetics', 'dental', 'manufacturer_importer', 'wholesale']) {
       expect(nav(type), `${type} should not offer consultations`).not.toContain('consultation')
     }
   })
@@ -227,8 +227,9 @@ describe('module registry (business type → modules)', () => {
       expect(ids(type)).not.toContain('orders')
       expect(ids(type)).not.toContain('stock')
     }
-    // Hospital never sees retail-only modules (appointments) or enterprise ones.
-    expect(ids('hospital')).not.toContain('appointments')
+    // Hospital never sees the retail consultation module or enterprise ones; Appointments opens its own book.
+    expect(ids('hospital')).not.toContain('consultation')
+    expect(ids('hospital')).toContain('appointments')
     expect(ids('hospital')).not.toContain('warehouses')
     expect(ids('hospital')).not.toContain('orders')
     // Enterprise never sees retail-only or hospital modules — but it does get
@@ -264,9 +265,10 @@ describe('module registry (business type → modules)', () => {
     expect(tuple('laboratory')[2]).toBe('Clients')
   })
 
-  it('presents the consultation module as Clinical Care at pharmacies only, under the same id roles already grant', () => {
+  it('presents the consultation module as Clinical Care at pharmacies and Other Healthcare, under the same id roles already grant', () => {
     const tuple = (type) => getModulesForType(type).find(([id]) => id === 'consultation')
     expect(tuple('pharmacy')[2]).toBe('Clinical Care')
+    expect(tuple('other')[2]).toBe('Clinical Care')
     expect(tuple('skincare')[2]).toBe('Consultations')
     expect(tuple('clinic')[2]).toBe('Consultations')
     // A pharmacist's preset grant still reaches it.
@@ -277,7 +279,7 @@ describe('module registry (business type → modules)', () => {
     // Spot-check that the derived exports still match the pre-registry shapes.
     // Counts reflect wallet + mastercatalog + ecommerce + transfers being ALL_TYPES (added after initial registry) + discovery for enterprise + pv-tracker for enterprise.
     expect(ALL_NAV_DEFAULT.length).toBe(21)
-    expect(ALL_NAV_HOSPITAL.length).toBe(26) // + hospital-setup (Hospital Model Phase 1)
+    expect(ALL_NAV_HOSPITAL.length).toBe(27) // + hospital-setup (Hospital Model Phase 1), + appointments (its own book)
     expect(ALL_NAV_ENTERPRISE.length).toBe(19) // the Business Directory, Business Discovery and Territory Intelligence are platform-admin-only
     expect(ALL_NAV_ENTERPRISE.map(([id]) => id)).toContain('pv-tracker')
     expect(ALL_NAV_DEFAULT[0]).toEqual(['overview', expect.anything(), 'Overview'])
@@ -348,12 +350,12 @@ describe('signup taxonomy (config/constants.js BUSINESS_TYPES)', () => {
   })
 
   it('gives the appointment-driven types appointments and consultations', () => {
-    for (const type of ['clinic', 'aesthetic', 'spa', 'haircare']) {
+    for (const type of ['clinic', 'aesthetic', 'spa', 'haircare', 'other']) {
       expect(ids(type), `${type} should get appointments`).toContain('appointments')
       expect(ids(type), `${type} should get consultations`).toContain('consultation')
     }
-    // cosmetics and other are commerce-first, not appointment-driven.
-    for (const type of ['cosmetics', 'other']) {
+    // cosmetics is commerce-first, not appointment-driven.
+    for (const type of ['cosmetics']) {
       expect(ids(type)).not.toContain('appointments')
       expect(ids(type)).not.toContain('consultation')
       expect(ids(type)).toContain('pos')
@@ -361,19 +363,21 @@ describe('signup taxonomy (config/constants.js BUSINESS_TYPES)', () => {
     }
   })
 
-  it('gives laboratories the lab bench and nothing else clinical', () => {
+  it('gives laboratories the lab bench and appointments, and nothing else clinical', () => {
     expect(ids('laboratory')).toContain('lab')
-    for (const moduleId of ['reception', 'triage', 'doctor', 'rx_inbox', 'imaging', 'appointments', 'consultation']) {
+    expect(ids('laboratory')).toContain('appointments')
+    for (const moduleId of ['reception', 'triage', 'doctor', 'rx_inbox', 'imaging', 'consultation']) {
       expect(ids('laboratory')).not.toContain(moduleId)
     }
     expect(ids('laboratory')).toContain('pos')
     expect(ids('laboratory')).toContain('inventory')
   })
 
-  it('normalizes unknown and empty business types to the Other set', () => {
-    const other = ids('other')
+  it('gives an unknown or empty business type the shared modules only, never another vertical\'s', () => {
+    const shared = ids('cosmetics').filter((id) => BUSINESS_TYPES.every((t) => ids(t.id).includes(id)))
     for (const type of ['mystery_type', '', null, undefined]) {
-      expect(ids(type), `${String(type)} should fall back to Other`).toEqual(other)
+      expect(ids(type).filter((id) => !shared.includes(id)), String(type)).toEqual([])
+      expect(ids(type), String(type)).toEqual(expect.arrayContaining(['dashboard', 'pos', 'inventory', 'clients', 'settings']))
     }
   })
 
@@ -385,7 +389,8 @@ describe('signup taxonomy (config/constants.js BUSINESS_TYPES)', () => {
     expect(rolesForType('aesthetic')).toContain('Therapist')
     expect(rolesForType('aesthetic')).not.toContain('Pharmacist')
     expect(rolesForType('cosmetics')).not.toContain('Therapist')
-    expect(rolesForType('')).toEqual(rolesForType('other'))
+    expect(rolesForType('other')).toEqual(expect.arrayContaining(['Doctor', 'Therapist']))
+    expect(rolesForType('')).not.toContain('Doctor')
   })
 
   it('orders clinic and laboratory navs around their core workflow', () => {

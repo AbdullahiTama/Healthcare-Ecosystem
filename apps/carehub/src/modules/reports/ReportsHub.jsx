@@ -1,5 +1,5 @@
 import { useParams, useNavigate, Navigate } from 'react-router-dom'
-import { MODULES, slugToReportTab, getReportTabs, getReportDefaultTab, modulePath } from '../../lib/permissions'
+import { MODULES, businessTypeOf, slugToReportTab, getReportTabs, getReportDefaultTab, modulePath } from '../../lib/permissions'
 import { theme } from '../../styles/theme'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import Reports from './Reports'
@@ -13,13 +13,13 @@ const { tealDeep, tealMist, navy, gray600, gray500, gray400, border } = theme
 // role's default tab instead of rendering a blank pane, and deep links keep
 // working for bookmarks. Tab labels/subtitles come from the module registry so
 // the hub never drifts from what the sidebar advertises.
-export default function ReportsHub({ brand, role, customRoles = {}, ...pageProps }) {
+export default function ReportsHub({ brand, role, customRoles = {}, navContext, ...pageProps }) {
   const { tab: tabSlug } = useParams()
   const navigate = useNavigate()
   const { isMobile } = useBreakpoint()
-  const bType = brand?.business_type || brand?.type || 'skincare'
-  const tabs = getReportTabs(role, bType, customRoles)
-  const defaultTab = getReportDefaultTab(role, bType, customRoles)
+  const bType = businessTypeOf(brand)
+  const tabs = getReportTabs(role, bType, customRoles, navContext)
+  const defaultTab = getReportDefaultTab(role, bType, customRoles, navContext)
   const activeTab = tabSlug ? slugToReportTab[tabSlug] : defaultTab
 
   if (!defaultTab || !tabs.includes(activeTab)) {

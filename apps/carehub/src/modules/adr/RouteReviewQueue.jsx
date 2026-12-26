@@ -16,6 +16,10 @@ import { Card, Loading, Empty, ErrorState, Button, Input, Textarea, useToast } f
 // Authorisation is enforced by the database (is_platform_admin() inside every
 // RPC); this screen only shapes the request.
 
+// What kind of business a candidate is: read by the reviewer before confirming a match.
+const BUSINESS_TYPE_LABEL = { manufacturer_importer: 'Manufacturer / Importer', wholesale: 'Wholesale / Distributor' }
+const typeLabel = (t) => (t ? BUSINESS_TYPE_LABEL[t] || t : '')
+
 function fmtDateTime(d) {
   if (!d) return 'Not recorded'
   return new Date(d).toLocaleString('en-NG', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -32,11 +36,11 @@ function ReviewForm({ row, repository, onDone }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
-  async function search() {
+  async function search(text = query) {
     setSearching(true)
     setError(null)
     try {
-      setResults((await repository.searchEligibleCompanies(query.trim(), 10)) || [])
+      setResults((await repository.searchEligibleCompanies(text.trim(), 10)) || [])
     } catch {
       setError('Company search is unavailable right now.')
     } finally {
@@ -58,6 +62,7 @@ function ReviewForm({ row, repository, onDone }) {
     }
   }
 
+  const targetType = target?.business_type || results.find((c) => c.business_id === target?.business_id)?.business_type
   const suggestions = Array.isArray(row.suggestions) ? row.suggestions : []
 
   return (
@@ -79,7 +84,7 @@ function ReviewForm({ row, repository, onDone }) {
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {suggestions.map((s) => (
                   <Button key={s.business_id} size="sm" variant={target?.business_id === s.business_id ? 'primary' : 'secondary'}
-                    onClick={() => setTarget({ business_id: s.business_id, business_name: s.name })}>
+                    onClick={() => { setTarget({ business_id: s.business_id, business_name: s.name }); setQuery(s.name || ''); search(s.name || '') }}>
                     {s.name}{s.state ? ` · ${s.state}` : ''}
                   </Button>
                 ))}
@@ -88,23 +93,23 @@ function ReviewForm({ row, repository, onDone }) {
           )}
           <div style={{ display: 'flex', gap: 6 }}>
             <Input aria-label="Search registered companies" value={query} onChange={setQuery} placeholder="Search registered Importer/Manufacturer…" />
-            <Button variant="secondary" size="sm" onClick={search} disabled={searching}>{searching ? 'Searching…' : 'Search'}</Button>
+            <Button variant="secondary" size="sm" onClick={() => search()} disabled={searching}>{searching ? 'Searching…' : 'Search'}</Button>
           </div>
           {results.length > 0 && (
             <ul aria-label="Matching companies" style={{ listStyle: 'none', padding: 0, margin: '6px 0 0', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
               {results.map((c) => (
                 <li key={c.business_id}>
                   <button type="button" aria-pressed={target?.business_id === c.business_id}
-                    onClick={() => setTarget({ business_id: c.business_id, business_name: c.business_name })}
+                    onClick={() => setTarget({ business_id: c.business_id, business_name: c.business_name, business_type: c.business_type })}
                     style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', fontSize: 13, background: target?.business_id === c.business_id ? 'var(--hairline)' : 'transparent', border: 'none', borderBottom: '1px solid var(--border)', cursor: 'pointer', color: 'var(--fg)' }}>
                     {c.business_name}{c.matched_alias ? ` (also known as ${c.matched_alias})` : ''}
-                    {(c.city || c.state) && <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)' }}>{[c.city, c.state].filter(Boolean).join(', ')}</span>}
+                    {(c.business_type || c.city || c.state) && <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)' }}>{[typeLabel(c.business_type), c.city, c.state].filter(Boolean).join(' · ')}</span>}
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          {target && <p role="status" style={{ fontSize: 13, marginTop: 6 }}>Route to: <strong>{target.business_name}</strong></p>}
+          {target && <p role="status" style={{ fontSize: 13, marginTop: 6 }}>Route to: <strong>{target.business_name}</strong>{targetType ? ` (${typeLabel(targetType)})` : ''}</p>}
         </div>
       )}
 

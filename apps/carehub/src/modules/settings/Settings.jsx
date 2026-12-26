@@ -13,6 +13,7 @@ import { NIG_STATES } from '../../config/constants'
 import { useAuth } from '../../providers/AuthProvider'
 import { fetchWithSession, SessionUnavailableError } from '../../lib/sessionFetch'
 import { PLAN_LABELS, PLAN_MONTHLY_NAIRA, PLAN_YEARLY_NAIRA, PLAN_LIMITS, isPlanAllowedForBusinessType } from '../../lib/planLimits'
+import { businessTypeOf } from '../../lib/permissions'
 import { theme } from '../../styles/theme'
 import { sbUpload } from '../../services/supabase'
 import { checkBusinessLocation, savedLocationText } from '../../lib/businessLocation'
@@ -40,7 +41,7 @@ export default function Settings({ brand, role, perms }) {
   const [searchParams] = useSearchParams()
   const { msg, type, actionLabel, onAction, show: showToast } = useToast()
   const isOwner = role === 'Owner'
-  const bType = brand?.business_type || brand?.type || 'skincare'
+  const bType = businessTypeOf(brand)
 
   // Services
   const [services, setServices] = useState([])
