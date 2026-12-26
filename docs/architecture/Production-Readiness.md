@@ -25,6 +25,9 @@ The function `dispatch_email_outbox_cron` is correct: it refuses to run, loudly,
 
 * `email_outbox_cron_carehub_url` and `email_outbox_cron_carefind_url`: the full URL of each app's `/api/cron/process-email-outbox`
 * `email_outbox_cron_secret`: must equal the apps' `CRON_SECRET`
+* Each URL must be the address that answers directly. `carefind.app` redirects to `www.carefind.app`, and the password is dropped when a
+  call is redirected to another host, so CareFind's URL must start with `https://www.carefind.app` (found 2026-12-26: every call got 401).
+* After changing `CRON_SECRET` in Vercel, redeploy both projects: a running deployment keeps the old value.
 
 Consequence today: no queued email is sent by either app (transactional mail, plan/payment notices, and the Phase 11 `finance_alert` mail for critical findings), and the finance steps that ride on the same cron (webhook replay, open-payment sweep, vendor credit release, reconciliation, alerting) never run. Because the Phase 04-14 code is not deployed, the deployed endpoint is the old one: pointing the cron at it now would start draining email but would not run the finance steps. **So the order matters (section 2).** Setting the secrets is an owner action (it needs the production URLs and the secret value); I did not touch Vault. Once the 2026-10-09 wallet workstream deploys, this cron is also the backstop for withdrawal OTP delivery (see the status note): the primary path is the inline flush on each request, so `RESEND_API_KEY`/`RESEND_FROM_EMAIL` become withdrawal availability dependencies, not just notification ones.
 

@@ -5,7 +5,8 @@
 1. Done 2026-12-24: `carehub_20270423`, `20270424`, `20270425`, `20270426` applied in order. Nothing can be sent: sending, recharges and the provider are off.
    Also `carehub_20270427` (Sendozi's hours, safe repeats for marketing, and which failures are refunded).
 2. Deploy CareHub with `SMS_SENDOZI_API_KEY` (a `sk_test_` key), `SMS_SENDOZI_WEBHOOK_SECRET` and `CRON_SECRET`.
-3. In Supabase Vault add `sms_worker_url` (`https://<carehub>/api/cron/sms-worker`) and `sms_worker_secret` (the value of `CRON_SECRET`).
+3. Done 2026-12-26 (one test call answered 200 with nothing to send): in Supabase Vault add `sms_worker_url` (`https://<carehub>/api/cron/sms-worker`) and `sms_worker_secret` (the value of `CRON_SECRET`).
+   If `CRON_SECRET` changes, change `sms_worker_secret` and `email_outbox_cron_secret` too, and redeploy both projects.
 4. Admin ▸ Bulk SMS: provider address and *Test mode*; a price; a shared sender ID; one pilot business; then *Sending on*.
 5. In Sendozi's console (Developers, Webhooks) add `https://<carehub>/api/webhooks/sms/sendozi` for `message.delivered` and `message.failed`. The
    signing secret is shown once. After three failures in a row Sendozi pauses the address and holds events for 72 hours: resume it there.
