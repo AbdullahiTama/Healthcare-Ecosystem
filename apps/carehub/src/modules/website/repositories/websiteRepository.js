@@ -1,4 +1,5 @@
 import { sbFetch, sbUpload } from '../../../services/supabase'
+import { fetchWithSession } from '../../../lib/sessionFetch'
 
 // ── Business website repository (carehub_20270335) ────────────────────────────
 // Reads go through RLS (business members see their own website and history; enquiries only with
@@ -120,4 +121,32 @@ export function createWebsiteRepository({ request = sbFetch, upload = sbUpload }
   }
 
   return { getTemplates, getWebsite, getHistory, saveDraft, publish, unpublish, requestDomain, listEnquiries, updateEnquiry, getPublishedListings, uploadAsset }
+}
+
+// ── Custom domains (carehub_20270416, api/_handlers/website-domain.js) ─────────────────────────────────────────────
+// Through the CareHub API, never PostgREST: attaching a domain needs the hosting provider's token, which only the server
+// holds. The server checks the user's right to manage the website as the user, then records the provider's answer.
+// -> the server's view: { configured, state, domain: { name, status, check, checked_at, verified_at, attached } | null }
+// Throws an Error carrying the server's readable message (and .status, .body).
+export function createDomainClient({ sessionFetch = fetchWithSession } = {}) {
+  async function call(action, businessId, domain) {
+    let res
+    try {
+      res = await sessionFetch('/api/website-domain', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, business_id: businessId, ...(domain !== undefined ? { domain } : {}) }),
+      })
+    } catch (e) {
+      throw Object.assign(new Error(e?.message || 'Network error. Check your connection and try again.'), { status: 0 })
+    }
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw Object.assign(new Error(body?.error || 'Something went wrong. Please try again.'), { status: res.status, body })
+    return body
+  }
+  return {
+    status: (businessId) => call('status', businessId),
+    connect: (businessId, domain) => call('connect', businessId, domain),
+    check: (businessId) => call('check', businessId),
+    disconnect: (businessId) => call('disconnect', businessId),
+  }
 }

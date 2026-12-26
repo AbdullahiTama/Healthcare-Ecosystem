@@ -152,6 +152,52 @@ Payroll records and calculates. It **does not move money** and **calculates no t
 | Approve | Approval locks the run and publishes payslips. The approver must not be the person who calculated it (the owner level excepted). |
 | Paid | Records the bank's payment reference. Corrections after approval go into the next period. |
 
+### Salary payments and personnel costs (`carehub_20270421`, not applied)
+
+Owner brief 2026-12-19, "HRM and expenses integration".
+
+* **Where pay is recorded.** Salaries, allowances and bonuses are recorded in HR ▸ Payroll ▸ **Salary payments**,
+  never in Expenses. Expenses refuses a personnel category such as Salary, Wages, Payroll, Bonus or Allowance
+  (trigger `expenses_refuse_personnel`). Its category list no longer offers Salary. Existing Salary expenses are kept.
+* **Salary payments** (`hr_salary_payments`).
+  * Each row is one payment: employee, optional payslip, kind (salary, allowance, bonus, other), period, amount
+    (kobo), status (pending, paid, failed, reversed), date, method, reference, note and source.
+  * It is written only by `hr_record_salary_payment`, which is idempotent on its request key and refuses more than is
+    still to pay on a payslip, and by `hr_set_salary_payment_status`. A paid payment can be reversed or marked failed
+    with a reason; it is never edited. Every change is audited.
+  * Read only by payroll holders.
+* **Mark as paid.** Mark as paid on a pay run now writes one salary payment per payslip for what is still unpaid on it,
+  so a run and its payments agree. `hr_mark_payroll_paid` takes the payment method.
+* **Personnel cost in reports.**
+  * `get_personnel_expense_summary` returns one total of paid salary payments, by payment date, in the report's
+    period. It also returns the count and pending amount.
+  * It is answered only to the Owner, payroll holders and roles given **See personnel cost totals**
+    (`canViewPersonnelCosts`, Owner-only to give). Anyone else gets `{allowed: false}` and no figure.
+  * Financial Reports adds it to total expenses and net profit as "Personnel expenses — ₦X". Without access, the
+    report shows operating figures labelled "before personnel costs", and the CSV says the same. No individual's pay
+    appears anywhere.
+* **Counting once.** Operating expenses come from Expenses, and personnel from salary payments. Where old Salary
+  expenses fall in a period that also has salary payments, Reports warns that they may be counted twice.
+
+### Salary disbursement: requirements, not implemented
+
+CareHub records salary payments made outside it. **It sends no money.** The Salary payments tab says so. The existing
+Paystack integration takes customer payments and does not support payroll or bulk transfers. Paying salaries from
+CareHub (Capability B) needs:
+
+1. **A payout provider** with a transfer or bulk-transfer API and a contract for payroll use. This is an owner
+   decision; Paystack Transfers is one candidate and needs its own approval.
+2. **Credentials** held server-side only (environment secrets for an edge function). They are never in the browser or
+   the database.
+3. **Verified recipients.** Each employee's bank account is verified with the provider before first use, and changes
+   to it are audited and confirmed by a second person.
+4. **Approval.** A transfer batch is approved by a payroll holder other than the one who prepared it, within limits
+   set by the Owner.
+5. **Idempotency and reconciliation.** One transfer per salary payment request key. The provider's webhooks set each
+   payment to paid or failed. A daily reconciliation against the provider's statement lists anything unmatched.
+6. **Failure handling.** A failed transfer becomes a failed salary payment with the provider's reason. Nothing is
+   shown as paid until the provider confirms it.
+
 ## 6. Performance, training, formal records and self-service
 
 **Performance.**
@@ -269,6 +315,9 @@ Other rules:
 | `apps/carehub/src/modules/attendance/__tests__/attendance.test.jsx` | Workplace time, corrections, timesheets, setup checks, repository, the Attendance page |
 | `apps/carehub/src/modules/my-hr/__tests__/myHr.test.jsx` | Who gets My HR, the unlinked state, clocking, the line-manager tab, profile changes |
 | `apps/carehub/src/modules/hr/__tests__/staffLink.test.jsx` | Staff ↔ HR ↔ Attendance: who may see records, the form filled in from a login, mismatches, creating and linking (a refused link keeps the record), HR's and Attendance's "no employee record" lists, the `?employee=` link and the invite and deactivate links (owner only) |
+| `apps/carefind/src/test/carehub-platform/personnelPayments.db.test.js` | Salary payments (record, replay, payslip cap, status changes, audit), Mark as paid writing payments, the personnel summary for the Owner, payroll and the new switch, `{allowed: false}` for everyone else, Expenses refusing personnel categories |
+| `apps/carehub/src/modules/hr/__tests__/salaryPayments.test.jsx` | The Salary payments tab (filters, empty, unavailable, error, record with one request key, replay, status changes) and the payroll repository |
+| `apps/carehub/src/modules/reports/Reports.personnel.test.jsx` | Personnel expenses in Financial Reports: shown, hidden, error with retry, older database, the double-count warning and the CSV for each |
 | `apps/carehub/src/modules/staff/Staff.hr.test.jsx` | The Staff page's employee-record line, Add to HR, the employee record after an invitation (and with the switch off), `?invite=` and `?deactivate=` (owner only), the Remove and Deactivate wording |
 
 The database tests run on PGlite (PostgreSQL in WebAssembly) with every migration applied in order, after the live roles guard (`carehub_20270322_roles_guard_capture`).

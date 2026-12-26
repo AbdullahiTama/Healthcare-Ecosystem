@@ -38,8 +38,8 @@ export function summaryLines(summary) {
     ['Discounts given', summary.discounts],
     ['Payments received', summary.received.total],
     ['  Cash', summary.received.Cash],
-    ['  Transfer', summary.received.Transfer],
-    ['  POS', summary.received.POS],
+    ['  Bank Transfer', summary.received.Transfer],
+    ['  POS (Card)', summary.received.POS],
   ]
   if (summary.received.Unspecified) lines.push(['  Method not recorded', summary.received.Unspecified])
   lines.push(

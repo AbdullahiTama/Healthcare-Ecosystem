@@ -1,4 +1,5 @@
 import { sbFetch } from '../../../services/supabase'
+import { isUnavailable } from '../services/hrService'
 
 // ── Payroll repository (carehub_20270331_hr_advanced.sql) ────────────────────────────────────────────────────────────
 // Every payroll table is readable only with canManagePayroll (row level security). Pay versions, adjustments,
@@ -41,8 +42,53 @@ export function createPayrollRepository({ request = sbFetch } = {}) {
     cancelAdjustment: (id) => rpc(request, 'hr_cancel_pay_adjustment', { p_adjustment: id }),
     calculate: (periodId) => rpc(request, 'hr_calculate_payroll', { p_period: periodId }),
     approve: async (periodId) => one(await rpc(request, 'hr_approve_payroll', { p_period: periodId })),
-    markPaid: async (periodId, reference) => one(await rpc(request, 'hr_mark_payroll_paid', { p_period: periodId, p_reference: reference })),
+    // carehub_20270421 adds how it was paid and records one salary payment per payslip; before it, the reference only.
+    markPaid: async (periodId, reference, method) => {
+      try {
+        return one(await rpc(request, 'hr_mark_payroll_paid', { p_period: periodId, p_reference: reference, ...(method ? { p_method: method } : {}) }))
+      } catch (e) {
+        if (!method || !isUnavailable(e)) throw e
+        console.warn('[payroll] hr_mark_payroll_paid without the payment method (carehub_20270421 not applied)')
+        return one(await rpc(request, 'hr_mark_payroll_paid', { p_period: periodId, p_reference: reference }))
+      }
+    },
     cancel: (periodId, reason) => rpc(request, 'hr_cancel_payroll', { p_period: periodId, p_reason: reason }),
+
+    // ── Salary payments (carehub_20270421): one row per payment actually made, readable by payroll holders only ──
+    // [from, before): the first day included, the end day not. Totals in the answer cover the whole selection.
+    salaryPayments: async (businessId, { from, before, employeeId, status, limit = 200, offset = 0 } = {}) => {
+      const r = await rpc(request, 'hr_list_salary_payments', {
+        p_business: businessId, p_from: from || null, p_before: before || null, p_employee: employeeId || null,
+        p_status: status || null, p_limit: limit, p_offset: offset,
+      })
+      return { rows: r?.rows || [], total: Number(r?.total) || 0, summary: r?.summary || {} }
+    },
+    // The same request key sent again returns the payment already recorded (replayed: true), never a second one.
+    recordSalaryPayment: async (businessId, f) => rpc(request, 'hr_record_salary_payment', {
+      p_business: businessId, p_employee: f.employee_id, p_amount_kobo: f.amount_kobo, p_payment_date: f.payment_date,
+      p_method: f.method, p_status: f.status || 'paid', p_pay_period: f.pay_period || null, p_kind: f.kind || 'salary',
+      p_reference: f.reference || null, p_note: f.note || null, p_entry: f.entry_id || null, p_request_key: f.request_key,
+    }),
+    setSalaryPaymentStatus: (paymentId, status, { reason, paymentDate, reference } = {}) => rpc(request, 'hr_set_salary_payment_status', {
+      p_payment: paymentId, p_status: status, p_reason: reason || null, p_payment_date: paymentDate || null, p_reference: reference || null,
+    }),
+    // An employee's payslips, to pay one of them: the payment is then counted against it, so marking the run paid
+    // later pays only what is still open.
+    employeeEntries: (businessId, employeeId) => request(`hr_payroll_entries?business_id=eq.${businessId}&employee_id=eq.${employeeId}&select=id,period_id,net_kobo,employee_name`),
+
+    // ── Personnel cost for Financial Reports (carehub_20270421) ──
+    // One total of the paid salary payments dated in [from, before), in naira, and nothing per employee. Members who may
+    // not see it get { allowed: false } and no number. `available: false` until the migration is applied.
+    personnelCosts: async (businessId, { from, before } = {}) => {
+      try {
+        const r = await rpc(request, 'get_personnel_expense_summary', { p_business: businessId, p_from: from || null, p_before: before || null })
+        if (!r?.allowed) return { available: true, allowed: false }
+        return { available: true, allowed: true, paid: Number(r.paid_kobo || 0) / 100, count: Number(r.payment_count) || 0, pending: Number(r.pending_kobo || 0) / 100 }
+      } catch (e) {
+        if (isUnavailable(e)) return { available: false, allowed: false }
+        throw e
+      }
+    },
 
     // ── The signed-in employee ──
     myPayslips: () => rpc(request, 'hr_my_payslips'),

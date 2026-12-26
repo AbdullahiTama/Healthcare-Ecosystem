@@ -12,6 +12,8 @@ import { activePromotions, formatNaira } from '../content.js'
 const SOCIAL_LABELS = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', x: 'X', youtube: 'YouTube' }
 
 export default function CosmeticsTemplate({ content, business, catalogue, reviews, ctx }) {
+  // Inside the shared site chrome (SiteRenderer) the template supplies only its body: no header, footer or <main>.
+  const Main = ctx.embedded ? 'div' : 'main'
   const brand = useBrand(content)
   const promos = activePromotions(content.promotions)
   const slides = content.branding.banners.length ? content.branding.banners : content.branding.coverUrl ? [{ imageUrl: content.branding.coverUrl }] : []
@@ -32,6 +34,7 @@ export default function CosmeticsTemplate({ content, business, catalogue, review
 
   return (
     <div style={{ fontFamily: "var(--site-font, 'Georgia', 'Times New Roman', serif)", color: '#1f2937', background: '#fffaf7' }}>
+      {!ctx.embedded && (
       <header style={{ borderBottom: '1px solid #f1e4dc', background: '#fffaf7' }}>
         <div style={{ ...wrap, display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', minHeight: 76, gap: 12 }}>
           <nav aria-label='Site' style={{ display: 'flex', gap: 16, fontFamily: font, fontSize: 14, overflowX: 'auto' }}>
@@ -46,8 +49,9 @@ export default function CosmeticsTemplate({ content, business, catalogue, review
           <div style={{ justifySelf: 'end' }}><CartButton ctx={ctx} brand={brand} /></div>
         </div>
       </header>
+      )}
 
-      <main id='site-main'>
+      <Main id={ctx.embedded ? undefined : 'site-main'}>
         <section aria-labelledby='hero-title' aria-roledescription={slides.length > 1 ? 'carousel' : undefined}
           onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}
           style={{ position: 'relative', minHeight: 'clamp(380px, 78vh, 720px)', display: 'grid', placeItems: 'center', textAlign: 'center', color: current ? '#fff' : '#1f2937',
@@ -161,8 +165,8 @@ export default function CosmeticsTemplate({ content, business, catalogue, review
             <EnquiryForm template='cosmetics' content={content} ctx={ctx} brand={brand} title='Ask us anything' />
           </div>
         </section>
-      </main>
-      <Footer business={business} content={content} brand={brand} />
+      </Main>
+      {!ctx.embedded && <Footer business={business} content={content} brand={brand} />}
     </div>
   )
 }

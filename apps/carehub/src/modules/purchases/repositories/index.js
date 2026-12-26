@@ -61,9 +61,10 @@ export function createPurchaseRepository(request = sbFetch) {
     // Paginated purchase list — use for table display. `from`/`to` are an
     // inclusive supply-date range and `supplierKey` one supplier
     // (carehub_20261229); `month`/`year` are the older created-date filters.
-    // `paymentStatus` ('paid' | 'partial' | 'unpaid', carehub_20270412) is sent only when set, so a database
-    // without that migration still answers every other call.
-    async getPage(businessId, { search = '', month = '', year = '', from = '', to = '', supplierKey = '', paymentStatus = '', offset = 0, limit = 50 } = {}) {
+    // `paymentStatus` ('paid' | 'partial' | 'unpaid', carehub_20270412) and `paidFrom` / `paidTo` (an inclusive range of
+    // payment dates, carehub_20270420) are sent only when set, so a database without either migration still answers
+    // every other call.
+    async getPage(businessId, { search = '', month = '', year = '', from = '', to = '', supplierKey = '', paymentStatus = '', paidFrom = '', paidTo = '', offset = 0, limit = 50 } = {}) {
       const params = [`p_business_id=${businessId}`, `p_offset=${offset}`, `p_limit=${limit}`]
       if (search) params.push(`p_search=${encodeURIComponent(search)}`)
       if (month) params.push(`p_month=${month}`)
@@ -72,6 +73,8 @@ export function createPurchaseRepository(request = sbFetch) {
       if (to) params.push(`p_to=${to}`)
       if (supplierKey) params.push(`p_supplier_key=${encodeURIComponent(supplierKey)}`)
       if (paymentStatus) params.push(`p_payment_status=${encodeURIComponent(paymentStatus)}`)
+      if (paidFrom) params.push(`p_paid_from=${paidFrom}`)
+      if (paidTo) params.push(`p_paid_to=${paidTo}`)
       return request(`rpc/get_purchases_page?${params.join('&')}`)
     },
 
@@ -134,6 +137,48 @@ export function createPurchaseRepository(request = sbFetch) {
           p_items: items,
         }),
       })
+    },
+
+    // ── Purchases saved before the goods arrive (purchase_orders, carehub_20270419) ──────────────────────────────
+    // Saves a purchase WITHOUT receiving it: nothing reaches stock, spend or the supplier's balance until it is received.
+    // A new one is idempotent on `requestKey`; a change sends `orderId` and the `expectedVersion` it was read at, and is
+    // refused (40001) when someone changed it meanwhile. Returns the order with per-line ordered / received / outstanding.
+    async saveOrder(businessId, { orderId = null, requestKey = null, supplier, expectedDate = null, dueDate = null, notes = '', items, expectedVersion = null }) {
+      return request('rpc/save_purchase_order', {
+        method: 'POST',
+        body: JSON.stringify({
+          p_business_id: businessId,
+          p_order_id: orderId,
+          p_request_key: requestKey,
+          p_supplier_name: supplier,
+          p_expected_date: expectedDate || null,
+          p_due_date: dueDate || null,
+          p_notes: notes || '',
+          p_items: items,
+          p_expected_version: expectedVersion,
+        }),
+      })
+    },
+
+    // Receives an order: everything outstanding (`lines` null) or [{ line_id, qty, batch?, expiry? }], through
+    // record_purchase in one transaction. The same `requestKey` again returns the receipt already recorded.
+    // Returns { order, receipt, replayed }.
+    async receiveOrder(orderId, { requestKey, supplyDate = null, amountPaid = 0, lines = null }) {
+      return request('rpc/receive_purchase_order', {
+        method: 'POST',
+        body: JSON.stringify({ p_order_id: orderId, p_request_key: requestKey, p_supply_date: supplyDate || null, p_amount_paid: amountPaid || 0, p_lines: lines }),
+      })
+    },
+
+    // The rest of an order is no longer expected (reason 3–300 characters). What was received stays.
+    async cancelOrder(orderId, reason) {
+      return request('rpc/cancel_purchase_order', { method: 'POST', body: JSON.stringify({ p_order_id: orderId, p_reason: reason }) })
+    },
+
+    // A business's orders: 'open' (draft or partly received), 'all', or one status. Newest first, up to 200.
+    async getOrders(businessId, status = 'open') {
+      const r = await request('rpc/get_purchase_orders', { method: 'POST', body: JSON.stringify({ p_business_id: businessId, p_status: status }) })
+      return Array.isArray(r) ? r : []
     },
 
     // Per line, whether the purchase's stock is in Inventory (get_purchase_inventory_sync): received, missing,
@@ -205,13 +250,17 @@ export function createPurchaseRepository(request = sbFetch) {
     // The figures above the Purchases list, for exactly the purchases the list shows: the same supply-date range,
     // supplier, search and payment status as getPage (carehub_20270131, 20270412). With no filters, all purchases. Returns
     // [{ purchase_count, total_amount, total_paid, total_owed }].
-    async getTotals(businessId, { from = '', to = '', supplierKey = '', search = '', paymentStatus = '' } = {}) {
+    // With carehub_20270420 also { paid_count, partial_count, unpaid_count, period_paid }, total_paid and total_owed from
+    // the payments themselves, and the same paidFrom / paidTo as getPage.
+    async getTotals(businessId, { from = '', to = '', supplierKey = '', search = '', paymentStatus = '', paidFrom = '', paidTo = '' } = {}) {
       const params = [`p_business_id=${businessId}`]
       if (from) params.push(`p_from=${from}`)
       if (to) params.push(`p_to=${to}`)
       if (supplierKey) params.push(`p_supplier_key=${encodeURIComponent(supplierKey)}`)
       if (search) params.push(`p_search=${encodeURIComponent(search)}`)
       if (paymentStatus) params.push(`p_payment_status=${encodeURIComponent(paymentStatus)}`)
+      if (paidFrom) params.push(`p_paid_from=${paidFrom}`)
+      if (paidTo) params.push(`p_paid_to=${paidTo}`)
       return request(`rpc/get_purchase_totals?${params.join('&')}`)
     },
 
@@ -220,11 +269,45 @@ export function createPurchaseRepository(request = sbFetch) {
     // or future-dated payments, updates amount_paid / balance / status
     // ('partial' | 'paid') and the linked debt, and writes a history row, in
     // one transaction (record_purchase_payment).
-    async recordPayment(purchaseId, { amount, method = 'Transfer', paidOn = null, note = null, staffName = null }) {
-      return request('rpc/record_purchase_payment', {
+    // `reference` (transfer / cheque number) and `requestKey` need carehub_20270420: the same key again returns the
+    // payment already recorded ({ replayed: true }) instead of a second one. A database without them answers "function
+    // not found" for the longer call; the payment is then sent the previous way (without reference or key).
+    async recordPayment(purchaseId, { amount, method = 'Transfer', paidOn = null, note = null, staffName = null, reference = null, requestKey = null }) {
+      const base = { p_purchase_id: purchaseId, p_amount: amount, p_method: method, p_paid_on: paidOn || null, p_note: note, p_staff_name: staffName }
+      const extra = { ...(reference ? { p_reference: reference } : {}), ...(requestKey ? { p_request_key: requestKey } : {}) }
+      try {
+        return await request('rpc/record_purchase_payment', { method: 'POST', body: JSON.stringify({ ...base, ...extra }) })
+      } catch (e) {
+        if (!Object.keys(extra).length || !isMissingObject(e)) throw e
+        console.warn('[purchases] payment reference not deployed yet; recording without it')
+        return request('rpc/record_purchase_payment', { method: 'POST', body: JSON.stringify(base) })
+      }
+    },
+
+    // Marks a payment reversed or failed (a bounced cheque, a transfer that did not arrive) without overwriting it: a
+    // reversal row is added, the purchase and its debt owe the amount again (reverse_purchase_payment,
+    // carehub_20270420; Owner or Edit purchases). A supplier-account payment is reversed as a whole.
+    async reversePayment(paymentId, { reason, outcome = 'reversed', requestKey = null, staffName = null }) {
+      return request('rpc/reverse_purchase_payment', {
         method: 'POST',
-        body: JSON.stringify({ p_purchase_id: purchaseId, p_amount: amount, p_method: method, p_paid_on: paidOn || null, p_note: note, p_staff_name: staffName }),
+        body: JSON.stringify({ p_payment_id: paymentId, p_reason: reason, p_outcome: outcome, p_request_key: requestKey, p_staff_name: staffName }),
       })
+    },
+
+    // Payments by the date the money moved (get_purchase_payment_activity, carehub_20270420): an inclusive range of
+    // business dates, newest first, paged. → { available, rows, total, summary }; available: false before the migration.
+    async getPaymentActivity(businessId, { from = null, to = null, supplierKey = null, method = null, search = null, limit = 50, offset = 0 } = {}) {
+      try {
+        const r = await request('rpc/get_purchase_payment_activity', {
+          method: 'POST',
+          body: JSON.stringify({ p_business_id: businessId, p_from: from || null, p_to: to || null, p_supplier_key: supplierKey || null,
+            p_method: method || null, p_search: search || null, p_limit: limit, p_offset: offset }),
+        })
+        return { available: true, rows: r?.rows || [], total: Number(r?.total) || 0, summary: r?.summary || {} }
+      } catch (e) {
+        if (isMissingObject(e)) return { available: false, rows: [], total: 0, summary: {} }
+        throw e
+      }
     },
 
     // Payment history, newest first: for one purchase, or for every purchase

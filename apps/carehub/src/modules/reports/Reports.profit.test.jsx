@@ -23,6 +23,8 @@ vi.mock('./repositories', () => ({ profitRepository: {
 vi.mock('../expenses/repositories', () => ({ expenseRepository: { getAll: vi.fn(async () => h.expenses), getInPeriod: vi.fn(async () => h.expenses), getUnpaid: vi.fn(async () => h.expenses) } }))
 vi.mock('../purchases/repositories', () => ({ purchaseRepository: { getAll: vi.fn(async () => h.purchases) } }))
 vi.mock('../adr/repositories', () => ({ adrReportRepository: { getReports: vi.fn(async () => []) } }))
+// Personnel cost (carehub_20270421) not applied in these tests: the report reads as before (Reports.personnel.test.jsx).
+vi.mock('../hr/repositories/payrollRepository', () => ({ payrollRepository: { personnelCosts: vi.fn(async () => ({ available: false, allowed: false })) } }))
 vi.mock('../../hooks/queries', () => ({ useSettings: vi.fn(() => ({ data: {} })), useClients: vi.fn(() => ({ data: [] })) , useCreateClient: () => ({ mutateAsync: vi.fn() }) }))
 vi.mock('../inventory/hooks/useProductCatalog', () => ({ useProductCatalog: vi.fn(() => ({ products: [] })) }))
 vi.mock('../../hooks/usePlanGate', () => ({ usePlanGate: () => ({ allow: () => true }) }))

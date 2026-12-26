@@ -62,16 +62,83 @@ export function tokenHashLink(redirect, properties, fallbackPath = '/reset-passw
   return url.toString()
 }
 
-function renderDate(d) {
-  if (!d) return ''
-  return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+// Where a token-hash link may point. These links carry the account's one-time token themselves and never pass through
+// Supabase's /verify, so Supabase's redirect allow-list does not protect them: without this check a public caller could
+// have CareHub mail someone a genuine reset link that hands the token to another site. Only origins this deployment is
+// configured with are allowed (plus localhost outside production); anything else goes to the canonical app instead.
+const CAREHUB_ORIGINS = ['https://carefindhub.com', 'https://www.carefindhub.com']
+export function trustedRedirect(redirect, env = process.env) {
+  const origins = new Set(CAREHUB_ORIGINS)
+  for (const value of [env.CAREHUB_APP_URL, env.APP_URL, env.VERCEL_URL, env.VERCEL_BRANCH_URL]) {
+    if (!value) continue
+    try { origins.add(new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`).origin) } catch { /* not a URL */ }
+  }
+  let canonical = CAREHUB_ORIGINS[0]
+  try { if (env.CAREHUB_APP_URL) canonical = new URL(env.CAREHUB_APP_URL).origin } catch { /* keep the default */ }
+  try {
+    const url = new URL(redirect)
+    const production = env.VERCEL_ENV === 'production' || (!env.VERCEL_ENV && env.NODE_ENV === 'production')
+    if (origins.has(url.origin)) return url.toString()
+    if (!production && url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)) return url.toString()
+    console.warn('[auth-email] redirect to an origin that is not CareHub was replaced')
+  } catch { /* not an absolute URL */ }
+  return `${canonical}/reset-password`
+}
+
+// How long an emailed link works. Must match Supabase → Auth → Email → "Email OTP expiration" (3600 seconds), which is
+// what actually enforces it.
+export const LINK_LIFETIME_MINUTES = 60
+// A repeat request inside this window is not sent: every new link kills the one the person may be about to open.
+export const LINK_COOLDOWN_SECONDS = 60
+
+// The time a link was asked for, in Nigerian time. In the subject it also stops mail apps folding several requests into
+// one conversation, where an older (dead) link is easily opened by mistake.
+const requestedTime = (now = new Date()) =>
+  now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' })
+
+// carehub_20270428. Supabase decides whether a link works; this only records when each was issued. Every call is best
+// effort: if the functions are missing or fail, the e-mail is still sent.
+async function linkLedger(db, name, args) {
+  if (typeof db?.rpc !== 'function') return null
+  try {
+    const { data, error } = await db.rpc(name, args)
+    if (error) { console.warn(`[auth-email] ${name} unavailable:`, error.code || 'error'); return null }
+    return data ?? null
+  } catch (err) {
+    console.warn(`[auth-email] ${name} unavailable:`, err?.message)
+    return null
+  }
+}
+
+// What became of one queued e-mail after the flush: 'sent' (the provider accepted it), 'queued' (a retry is scheduled),
+// 'failed', or 'unknown' when it cannot be read.
+async function deliveryOf(db, id) {
+  if (typeof db?.from !== 'function' || !id) return 'unknown'
+  try {
+    const { data, error } = await db.from('email_outbox').select('status').eq('id', id).maybeSingle()
+    if (error || !data?.status) return 'unknown'
+    if (data.status === 'sent') return 'sent'
+    return ['pending', 'processing', 'retrying'].includes(data.status) ? 'queued' : 'failed'
+  } catch {
+    return 'unknown'
+  }
+}
+
+// An older e-mail still waiting for a retry would arrive after the new one with a link that no longer works.
+async function cancelUndelivered(db, toEmail, templateKey) {
+  if (typeof db?.from !== 'function') return
+  try {
+    await db.from('email_outbox')
+      .update({ status: 'cancelled', last_error: 'superseded_by_newer_link' })
+      .eq('app', 'carehub').eq('to_email', toEmail).eq('template_key', templateKey).in('status', ['pending', 'retrying'])
+  } catch { /* best effort */ }
 }
 
 // Per-recipient ceilings, emails per hour, counted from the outbox itself (no extra table). These actions sit behind
 // unauthenticated endpoints, so without a ceiling anyone can flood an address, and - because minting a recovery link
 // invalidates the previous one - keep a victim's own reset link permanently dead.
 // Keyed by the template_key the outbox stores (staff invitations are stored as staff_welcome).
-export const RATE_LIMIT_PER_HOUR = { password_reset: 3, email_verification: 5, staff_welcome: 5, owner_setup: 5, affiliate_setup: 3, support_setup: 5 }
+export const RATE_LIMIT_PER_HOUR = { password_reset: 3, email_verification: 5, staff_welcome: 5, owner_setup: 5, affiliate_setup: 5, support_setup: 5 }
 const RATE_WINDOW_MS = 60 * 60 * 1000
 const MAX_NAME_LENGTH = 80
 
@@ -107,7 +174,8 @@ async function isRateLimited(db, { toEmail, templateKey }) {
   }
 }
 
-// Send an auth-flow email. Resolves to { ok: true, sent: boolean }.
+// Send an auth-flow email. Resolves to { ok: true, sent: boolean, status, retryAfter? }.
+// status: 'sent' | 'queued' | 'failed' | 'unknown' (delivery could not be read) | 'limited' | 'cooldown' | 'no_account'.
 // `sent` is false when the address has no account — that is a normal outcome,
 // not an error, so it must not throw: callers answer every pre-session
 // request with a generic 200 to avoid leaking which addresses are registered.
@@ -148,23 +216,41 @@ export async function sendAuthEmail({
   const emailService = new EmailService({ supabase })
 
   const toEmail = email.trim().toLowerCase()
-  const baseRedirect = redirectTo || branding.defaultRedirect
+  const baseRedirect = branding.tokenHashLinks
+    ? trustedRedirect(redirectTo || branding.defaultRedirect)
+    : redirectTo || branding.defaultRedirect
+  let db = supabase
+  let issuanceId = null
+  let queued = null
 
   // For reset / verify we must mint a real action link via the admin API;
   // the client-facing app only swaps in the template. Plaintext links are
   // never passed from browser → server.
   if (action === 'password_reset' || action === 'email_verification' || action === 'staff_setup' || action === 'owner_setup' || action === 'affiliate_setup' || action === 'support_setup') {
     const admin = await getAdminClient(supabase)
+    db = admin
     const templateKey = action === 'password_reset' ? 'password_reset' : action === 'staff_setup' ? 'staff_welcome' : action === 'owner_setup' ? 'owner_setup' : action === 'affiliate_setup' ? 'affiliate_setup' : action === 'support_setup' ? 'support_setup' : 'email_verification'
     // Checked before generateLink: every minted link invalidates the previous one.
     if (await isRateLimited(admin, { toEmail, templateKey })) {
-      return { ok: true, sent: false, limited: true }
+      return { ok: true, sent: false, limited: true, status: 'limited' }
     }
     // staff_setup uses the same recovery-type action link Supabase already
     // honors: the account owner (the Auth user being set up) lands on the
     // same /reset-password page and picks their own password there. No
     // custom or separate reset mechanism is introduced.
     const type = action === 'email_verification' ? 'signup' : 'recovery'
+    // Only what a person can trigger repeatedly waits out the cooldown; an owner's, staff member's or administrator's
+    // action is always carried out.
+    if (type === 'recovery') {
+      const cooled = branding.tokenHashLinks && (action === 'affiliate_setup' || action === 'password_reset')
+      const begun = await linkLedger(admin, 'auth_link_begin', {
+        p_email: toEmail, p_purpose: action, p_cooldown_seconds: cooled ? LINK_COOLDOWN_SECONDS : 0,
+      })
+      if (begun?.status === 'cooldown') {
+        return { ok: true, sent: false, status: 'cooldown', retryAfter: begun.retry_after }
+      }
+      if (begun?.status === 'ok') issuanceId = begun.id
+    }
     // generateLink both resolves the account and mints the link, so it is also
     // the existence check — the admin API has no getUserByEmail to call.
     const { data, error } = await admin.auth.admin.generateLink({
@@ -172,7 +258,13 @@ export async function sendAuthEmail({
       email: toEmail,
       options: { redirectTo: baseRedirect },
     })
-    if (error || !data) return { ok: true, sent: false }
+    if (error || !data) {
+      if (issuanceId) await linkLedger(admin, 'auth_link_delivered', { p_id: issuanceId, p_sent: false })
+      return { ok: true, sent: false, status: error && error.status && error.status !== 404 && error.status !== 422 ? 'failed' : 'no_account' }
+    }
+    if (issuanceId && data.properties?.hashed_token) {
+      await linkLedger(admin, 'auth_link_attach', { p_id: issuanceId, p_token_hash: data.properties.hashed_token })
+    }
 
     const actionLink = branding.tokenHashLinks
       ? tokenHashLink(baseRedirect, data?.properties)
@@ -190,7 +282,7 @@ export async function sendAuthEmail({
       : resolved || accountName) || toEmail.split('@')[0]
 
     const payload = action === 'affiliate_setup' || action === 'support_setup'
-      ? { setupLink: actionLink }
+      ? { setupLink: actionLink, ...(action === 'affiliate_setup' ? { requestedAt: requestedTime() } : {}) }
       : action === 'password_reset'
       ? { fullName: displayName, resetLink: actionLink }
       : action === 'staff_setup'
@@ -199,7 +291,8 @@ export async function sendAuthEmail({
           ? { fullName: displayName, businessName: cleanName(businessName), setupLink: actionLink }
           : { fullName: displayName, verifyLink: actionLink }
 
-    await emailService.enqueue({
+    if (branding.tokenHashLinks) await cancelUndelivered(admin, toEmail, templateKey)
+    queued = await emailService.enqueue({
       templateKey,
       toEmail: toEmail,
       fromEmail: branding.fromEmail,
@@ -207,7 +300,7 @@ export async function sendAuthEmail({
       eventKey: templateKey,
       payload,
       subject: action === 'affiliate_setup'
-        ? 'CareHub: verify your email to join the affiliate programme'
+        ? `CareHub: verify your email to join the affiliate programme (${payload.requestedAt})`
         : action === 'support_setup'
         ? 'CareHub: set up your support desk account'
         : action === 'password_reset'
@@ -247,5 +340,8 @@ export async function sendAuthEmail({
     console.error(`[auth-email] outbox flush error (${action}):`, err)
   }
 
-  return { ok: true, sent: true }
+  const status = await deliveryOf(db, queued?.id)
+  // A link nobody received must not hold back the next request.
+  if (issuanceId) await linkLedger(db, 'auth_link_delivered', { p_id: issuanceId, p_sent: status !== 'failed' })
+  return { ok: true, sent: true, status }
 }

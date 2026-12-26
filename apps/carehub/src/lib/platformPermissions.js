@@ -22,6 +22,7 @@ export const PLATFORM_PERMISSIONS = [
   'Compliance',
   'Directory',
   'Affiliates',
+  'Bulk-SMS',
 ]
 
 export const PLATFORM_NAV = [
@@ -41,6 +42,7 @@ export const PLATFORM_NAV = [
   { id: 'compliance', label: 'Compliance', perm: 'Compliance' },
   { id: 'directory', label: 'Directory', perm: 'Directory' },
   { id: 'affiliates', label: 'Affiliates', perm: 'Affiliates' },
+  { id: 'bulk-sms', label: 'Bulk SMS', perm: 'Bulk-SMS' },
 ]
 
 export function normalizePlatformPermissions(raw) {

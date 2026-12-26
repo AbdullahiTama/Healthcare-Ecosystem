@@ -232,10 +232,17 @@ describe('routing', () => {
     expect(idx((r) => r.source === '/sitemap.xml')).toBeLessThan(spa)
     expect(idx((r) => r.source === '/sitemaps/(.*)')).toBeLessThan(spa)
     expect(existsSync(root + 'public/sitemap.xml')).toBe(false)
-    const robots = readFileSync(root + 'public/robots.txt', 'utf8')
-    expect(robots).toContain('Sitemap: https://carefind.app/sitemap.xml')
-    expect(robots).toContain('User-agent: GPTBot')
-    expect(robots).toContain('Disallow: /track/')
+    // robots.txt is served by the router (each host its own), so no static file may shadow the rewrite.
+    expect(idx((r) => r.source === '/robots.txt' && r.destination === '/api/router')).toBeLessThan(spa)
+    expect(existsSync(root + 'public/robots.txt')).toBe(false)
+  })
+  it('CareFind\'s robots.txt is served unchanged on CareFind\'s hosts', async () => {
+    const res = await call('/robots.txt', 'Mozilla/5.0')
+    expect(res.statusCode).toBe(200)
+    expect(res.headers['content-type']).toMatch(/text\/plain/)
+    expect(res.body).toContain('Sitemap: https://carefind.app/sitemap.xml')
+    expect(res.body).toContain('User-agent: GPTBot')
+    expect(res.body).toContain('Disallow: /track/')
   })
 })
 

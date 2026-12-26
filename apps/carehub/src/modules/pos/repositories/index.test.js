@@ -651,6 +651,14 @@ describe('saleRepository: held, deleted and resumed rows are not sales', () => {
     expect(calls[2][0]).toBe(`audit_log?branch_id=eq.${A}&target_type=eq.sale&target_id=eq.s1&order=created_at.desc&select=id,action,actor_type,metadata,created_at`)
   })
 
+  it('correctPayment sends the stored method, what was received and what the person saw (carehub_20270429)', async () => {
+    const calls = []
+    const repo = createSaleRepository({ request: async (path, opts) => { calls.push([path, JSON.parse(opts.body)]); return { balance: 5000 } }, isOnline: () => true })
+    const expected = { method: 'Cash', amount_paid: 35000, balance: 0 }
+    expect(await repo.correctPayment('s1', { method: 'Split', allocations: [{ method: 'Cash', amount: 30000 }], reason: 'x y z', expected })).toEqual({ balance: 5000 })
+    expect(calls).toEqual([['rpc/correct_sale_payment', { p_sale_id: 's1', p_method: 'Split', p_allocations: [{ method: 'Cash', amount: 30000 }], p_reason: 'x y z', p_expected: expected }]])
+  })
+
   it('correct sends payment-method corrections and the note only when given (carehub_20270411)', async () => {
     const calls = []
     const repo = createSaleRepository({ request: async (path, opts) => { calls.push(JSON.parse(opts.body)); return {} }, isOnline: () => true })

@@ -14,6 +14,8 @@
 //
 // Before the migration is applied the view does not exist and no corrections can exist either, so the raw table IS
 // the effective ledger: readers fall back to it (once per reader, remembered) and nothing else changes.
+// carehub_20270429 (correct_sale_payment) can also correct the amount received at the till: `payment_amount` is then the
+// amount in effect and `original_amount` what was first recorded; a payment corrected to nothing has no line.
 // Docs: docs/architecture/Sales-Corrections.md (Payment method corrections).
 import { isMissingObject } from './dbErrors'
 
@@ -75,9 +77,15 @@ export function groupPaymentLines(rows = []) {
 }
 
 const naira = (n) => '₦' + (Number(n) || 0).toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
-export const methodName = (m) => (m === 'Unspecified' ? 'Not recorded' : m || 'Not recorded')
+// What each stored method is called on screen and in exports. The stored values (Transfer, POS, Split) never change:
+// the database, receipts already issued and every report key on them.
+export const METHOD_LABELS = Object.freeze({
+  Cash: 'Cash', Transfer: 'Bank Transfer', POS: 'POS (Card)', Credit: 'Credit', Split: 'Split Payment',
+  Unspecified: 'Not recorded', None: 'Nothing received',
+})
+export const methodName = (m) => METHOD_LABELS[m] || m || 'Not recorded'
 
-// How one payment (grouped) was paid, in words: "Transfer", "Cash ₦900 + Transfer ₦600".
+// How one payment (grouped) was paid, in words: "Bank Transfer", "Cash ₦900 + Bank Transfer ₦600".
 export function paymentMethodText(p) {
   const a = p?.allocations
   if (Array.isArray(a) && a.length > 1) return a.map((x) => `${methodName(x.method)} ${naira(x.amount)}`).join(' + ')

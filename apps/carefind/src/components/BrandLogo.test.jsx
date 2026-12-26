@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { render, screen, fireEvent } from '@testing-library/react'
 import BrandLogo, { BRAND_LOGO_ASPECT, BRAND_MARK_ASPECT, HEADER_LOGO_HEIGHT } from './BrandLogo.jsx'
 
@@ -44,8 +45,9 @@ describe('BrandLogo', () => {
   })
 
   it('takes a CSS length for responsive headers', () => {
-    render(<BrandLogo height={HEADER_LOGO_HEIGHT} />)
-    expect(screen.getByRole('img', { name: 'CareFind' }).style.height).toBe(HEADER_LOGO_HEIGHT)
+    // Read from the markup: jsdom's style object drops clamp(), which browsers support.
+    const img = renderToStaticMarkup(<BrandLogo height={HEADER_LOGO_HEIGHT} />).match(/<img[^>]*>/)[0]
+    expect(img).toContain(`height:${HEADER_LOGO_HEIGHT}`)
   })
 
   it('keeps the name readable, in the wordmark colours, if the image fails to load', () => {

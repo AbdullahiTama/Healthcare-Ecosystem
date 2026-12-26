@@ -93,6 +93,7 @@ export default function ProductMovementHistory({ brand, product, role, perms, on
   return (
     <Modal show onClose={onClose} title={`Movement history: ${product?.name || ''}`} size='lg'
       footer={<GhostBtn onClick={onClose} style={{ flex: 1, padding: 12 }}>Close</GhostBtn>}>
+      <ProductBatches product={product} />
       <div role='group' aria-label='Movement history filters' style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 }}>
         <label style={{ fontSize: 12, color: gray600, display: 'inline-flex', gap: 6, alignItems: 'center' }}>Period
           <select value={period} onChange={(e) => choose(setPeriod)(e.target.value)} style={control}>
@@ -186,6 +187,72 @@ export default function ProductMovementHistory({ brand, product, role, perms, on
         </>
       )}
     </Modal>
+  )
+}
+
+// The product's batches with the purchase each came from (get_product_batches, carehub_20270419): batch number,
+// expiry, quantity on hand, supplier and the purchase that received it. Unit cost comes back only for people who may
+// see cost prices (the database decides), so the column appears only when it has values.
+export function ProductBatches({ product }) {
+  const [open, setOpen] = useState(true)
+  const query = useQuery({
+    queryKey: ['product-batches', product?.id],
+    enabled: !!product?.id,
+    queryFn: () => productRepository.getBatches(product.id),
+  })
+  if (query.isError) console.error('[inventory] product batches failed:', query.error?.message)
+  const box = { padding: '10px 12px', border: `1px solid ${border}`, borderRadius: theme.radius.md, marginBottom: 12, fontSize: 12.5, color: gray600 }
+  if (query.data && query.data.available === false) return null
+  const rows = query.data?.rows || []
+  const withCost = rows.some((b) => b.unit_cost != null)
+  const today = businessDate()
+  return (
+    <section aria-label={`Batches of ${product?.name || 'this product'}`} style={{ marginBottom: 14 }}>
+      <button type='button' onClick={() => setOpen((v) => !v)} aria-expanded={open}
+        style={{ border: 'none', background: 'none', padding: '4px 0', marginBottom: 6, cursor: 'pointer', fontSize: 13, fontWeight: 800, color: navy }}>
+        {open ? '▾' : '▸'} Batches{query.data ? ` (${rows.length})` : ''}
+      </button>
+      {!open ? null : query.isLoading ? <div style={box} role='status'>Loading batches…</div> : query.isError ? (
+        <div style={box} role='alert'>
+          <span style={{ color: danger }}>Batches could not be loaded.</span>{' '}
+          <button type='button' onClick={() => query.refetch()} style={{ border: 'none', background: 'none', color: tealDeep, fontWeight: 700, cursor: 'pointer', padding: 0 }}>Try again</button>
+        </div>
+      ) : rows.length === 0 ? (
+        <div style={box}>No batches recorded for this product. Purchases with a batch number or expiry date create one when received.</div>
+      ) : (
+        <div style={{ overflowX: 'auto', border: `1px solid ${border}`, borderRadius: theme.radius.md }}>
+          <table aria-label={`Batches of ${product?.name || 'this product'}`} style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
+            <thead style={{ background: gray50 }}>
+              <tr>
+                <th scope='col' style={th}>Batch</th>
+                <th scope='col' style={th}>Expiry</th>
+                <th scope='col' style={{ ...th, textAlign: 'right' }}>On hand</th>
+                <th scope='col' style={{ ...th, textAlign: 'right' }}>Received</th>
+                {withCost && <th scope='col' style={{ ...th, textAlign: 'right' }}>Unit cost</th>}
+                <th scope='col' style={th}>Supplier</th>
+                <th scope='col' style={th}>From purchase</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((b) => {
+                const expired = b.expiry_date && b.expiry_date < today
+                return (
+                  <tr key={b.id}>
+                    <td style={{ ...td, fontWeight: 700, color: navy }}>{b.batch_number || 'No batch number'}</td>
+                    <td style={{ ...td, whiteSpace: 'nowrap', color: expired ? danger : gray600 }}>{b.expiry_date ? b.expiry_date + (expired ? ' (expired)' : '') : 'Not recorded'}</td>
+                    <td style={{ ...td, textAlign: 'right', fontWeight: 700, color: navy }}>{num(b.quantity)}</td>
+                    <td style={{ ...td, textAlign: 'right' }}>{Number(b.received_qty) ? num(b.received_qty) : '—'}</td>
+                    {withCost && <td style={{ ...td, textAlign: 'right' }}>{b.unit_cost == null ? '—' : fmt(b.unit_cost)}</td>}
+                    <td style={td}>{b.supplier || b.purchase_supplier || '—'}</td>
+                    <td style={td}>{b.purchase_id ? 'Purchase of ' + (b.purchase_supply_date || b.date_received || 'unknown date') : b.source_type ? 'Other stock entry' : 'Opening or earlier stock'}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }
 

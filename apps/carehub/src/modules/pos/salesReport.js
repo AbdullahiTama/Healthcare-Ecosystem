@@ -15,6 +15,7 @@
 //   * No cost or profit figure is produced here, by design.
 
 import { businessPeriod, parseDbTime, BUSINESS_TZ } from '../../lib/businessDay'
+import { methodName } from '../../lib/paymentLedger'
 
 export const METHODS = ['Cash', 'Transfer', 'POS']
 export const SALE_METHODS = ['Cash', 'Transfer', 'POS', 'Split', 'Credit']
@@ -59,7 +60,8 @@ export function parseItems(items) {
   return Array.isArray(v) ? v : []
 }
 
-function parseSplit(split) {
+// `sales.payment_split`: an object, a JSON string of one (how the till saves it), or null.
+export function parseSplit(split) {
   let v = split
   for (let i = 0; i < 2 && typeof v === 'string'; i++) {
     try { v = JSON.parse(v) } catch (e) { return null }
@@ -81,7 +83,7 @@ export function paymentStatus(s) {
 
 // How the till money of one sale splits across methods — the client mirror of
 // pos_split_payments() in the database, used only when the ledger is missing.
-function tillByMethod(s) {
+export function tillByMethod(s) {
   const out = emptyByMethod()
   let left = saleReceived(s)
   if (left <= 0) return out
@@ -106,9 +108,9 @@ export function methodLabel(s) {
   if (s.payment_method === 'Split') {
     const split = parseSplit(s.payment_split)
     const used = split ? METHODS.filter((m) => num(split[m]) > 0) : []
-    return used.length ? `Split (${used.join(', ')})` : 'Split'
+    return used.length ? `${methodName('Split')} (${used.map(methodName).join(', ')})` : methodName('Split')
   }
-  return s.payment_method || 'Cash'
+  return methodName(s.payment_method || 'Cash')
 }
 
 // ── Keys used by the filters ──────────────────────────────────────────────────

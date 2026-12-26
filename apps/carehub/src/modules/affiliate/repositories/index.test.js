@@ -20,6 +20,13 @@ describe('affiliateRepository', () => {
     for (const [, opts] of request.mock.calls) expect(opts.method).toBe('POST')
   })
 
+  it('signs with the fingerprint of what was shown, never a rate', async () => {
+    const { request, repo } = build()
+    await repo.signAgreement({ fingerprint: 'f1', fullName: 'Ada Eze', signatureType: 'typed', signature: 'Ada Eze' })
+    expect(request.mock.calls[0][0]).toBe('rpc/affiliate_sign_agreement')
+    expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ p_fingerprint: 'f1', p_full_name: 'Ada Eze', p_signature_type: 'typed', p_signature: 'Ada Eze' })
+  })
+
   it('never sends a commission amount or rate with a referral click', async () => {
     const { publicFetch, repo } = build()
     await repo.trackReferral('AFABC12345', '/register', 'https://youtube.com')

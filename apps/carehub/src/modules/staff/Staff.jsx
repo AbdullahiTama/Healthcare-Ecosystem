@@ -209,8 +209,17 @@ function StaffTeam({ brand, role, perms, addRequest = 0, onAddHandled = () => {}
     ['canAdministerHR', 'HR administration', 'Can configure leave types and entitlements, onboarding and offboarding, HR actions (warnings, suspensions) and see HR reports, including sickness absence details.'],
     ['canApproveLeave', 'Approve leave', 'Can approve or decline leave for everyone. Managers can always do this for their own direct reports.'],
     ['canManagePayroll', 'Compensation and payroll', 'Can see and edit salaries, allowances, deductions and payroll runs, and issue payslips. Nobody else sees pay.'],
+    // Read by the database (can_view_personnel_costs, carehub_20270421). Owner-only to change, like payroll.
+    ['canViewPersonnelCosts', 'See personnel cost totals', 'Can see one total of salaries, allowances and bonuses paid in Financial Reports, and net profit after it. Never anyone\'s pay. Payroll holders see it too. Only the Owner can give this.'],
     ['canManagePerformance', 'Performance and training', 'Can run review periods, record appraisals, objectives, training, certifications and recognition.'],
     ['canManageRecruitment', 'Recruitment', 'Can manage vacancies, applicants, interviews and hiring decisions.'],
+    // Bulk SMS (carehub_20270423). Read by the database (sms_can).
+    ['canViewSms', 'View Bulk SMS', 'Can see SMS campaigns, results, the SMS balance and its transactions. Message text and full phone numbers need Send SMS campaigns.'],
+    ['canSendSms', 'Send SMS campaigns', 'Can write, send, schedule, pause and cancel SMS campaigns, which spends the SMS balance, and request sender IDs.'],
+    ['canManageSmsContacts', 'Manage SMS contacts', 'Can import contacts, make groups, record permission and opt outs.'],
+    ['canManageSmsWallet', 'Recharge the SMS wallet', 'Can pay for SMS credit with Paystack. This is separate from the business wallet.'],
+    ['canExportSms', 'Export SMS reports', 'Can download recipients\' names, phone numbers and results.'],
+    ['canSendHealthSms', 'Send refill reminders', 'Can record refill dates and send refill reminders to customers who agreed to health messages. Also needs Send SMS campaigns to send.'],
     ['canUseSelfService', 'Employee self-service', 'Can open My HR: their own employment record, attendance, shifts, leave balances and requests. On for every role unless turned off.'],
   ]
 

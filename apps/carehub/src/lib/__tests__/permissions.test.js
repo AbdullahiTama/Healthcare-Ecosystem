@@ -612,3 +612,14 @@ describe('Online Store switches for roles saved before they existed', () => {
     expect(getPerms('Owner').canAddProducts).toBe(true)
   })
 })
+
+// carehub_20270421: the personnel cost total in Financial Reports is its own switch, off for every preset role but the
+// Owner and for a custom role unless it is switched on (the database reads it in can_view_personnel_costs).
+describe('canViewPersonnelCosts', () => {
+  it('is held by the Owner only among the presets, and off for a custom role unless switched on', () => {
+    expect(getPerms('Owner').canViewPersonnelCosts).toBe(true)
+    for (const role of Object.keys(ROLES).filter((r) => r !== 'Owner')) expect(getPerms(role).canViewPersonnelCosts).toBeFalsy()
+    expect(buildCustomPerms({ nav: ['reports'], canViewReports: true }).canViewPersonnelCosts).toBe(false)
+    expect(buildCustomPerms({ nav: ['reports'], canViewPersonnelCosts: true }).canViewPersonnelCosts).toBe(true)
+  })
+})

@@ -21,6 +21,7 @@ const { mockRepo } = vi.hoisted(() => ({
     deleteReaction: vi.fn(),
     deleteMed: vi.fn(),
     createRoute: vi.fn(),
+    setCandidateContact: vi.fn(),
     submit: vi.fn(),
     uploadAttachment: vi.fn(),
     removeAttachment: vi.fn(),
@@ -140,8 +141,72 @@ describe('ReviewStep', () => {
   })
 })
 
+describe('a company entered by hand is saved with its reviewer-only contact (carehub_20270422)', () => {
+  const resumable = (route) => ({
+    report_id: 'd9', report_number: 'ADR-2026-000009',
+    reporter_name: 'Ada', reporter_qualification: 'consumer', reporter_phone: '0801', reporter_consent_followup: true,
+    patient_identifier: 'AB', patient_gender: 'female', patient_age: 34,
+    products: [{ product_id: 'p1', product_brand_name: 'Ampiclox' }],
+    reactions: [], meds: [], photos: [],
+    routes: route ? [{ route_id: 'rt1', product_id: 'p1', ...route }] : [],
+  })
+  async function toProducts(route) {
+    mockRepo.getMyDrafts.mockResolvedValue([{ report_id: 'd9', created_at: new Date().toISOString() }])
+    mockRepo.getDraftWithDetails.mockResolvedValue(resumable(route))
+    mockRepo.saveProduct.mockResolvedValue({ product_id: 'p1' })
+    mockRepo.createRoute.mockResolvedValue({ route_id: 'rt1', selection_kind: 'unverified_candidate', status: 'pending' })
+    mockRepo.setCandidateContact.mockResolvedValue({ route_id: 'rt1', contact_provided: true })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /continue draft/i }))
+    await screen.findByText('About you (the reporter)')
+    fireEvent.click(screen.getByRole('button', { name: /save & continue/i }))
+    await screen.findByRole('heading', { name: 'About the person affected' })
+    fireEvent.click(screen.getByRole('button', { name: /save & continue/i }))
+    await screen.findByText('Company not listed? Enter company manually.')
+  }
+  const contactBox = () => screen.getByLabelText(/company’s safety or contact e-mail/i)
+
+  it('sends the typed name as a candidate and the contact for the reviewer', async () => {
+    await toProducts({ selection_kind: 'unverified_candidate', candidate_name: 'Acme Pharm', status: 'pending' })
+    expect(screen.getByPlaceholderText(/exactly as printed/i).value).toBe('Acme Pharm')
+    fireEvent.change(contactBox(), { target: { value: ' pv@acme.com ' } })
+    fireEvent.click(screen.getByRole('button', { name: /save & continue/i }))
+    await waitFor(() => expect(mockRepo.setCandidateContact).toHaveBeenCalledWith('rt1', 'pv@acme.com'))
+    expect(mockRepo.createRoute).toHaveBeenCalledWith(expect.objectContaining({ kind: 'unverified_candidate', candidateName: 'Acme Pharm', businessId: null }))
+  })
+
+  it('a resumed draft with the contact field left empty does not erase the contact given before', async () => {
+    await toProducts({ selection_kind: 'unverified_candidate', candidate_name: 'Acme Pharm', status: 'pending' })
+    fireEvent.click(screen.getByRole('button', { name: /save & continue/i }))
+    await waitFor(() => expect(mockRepo.createRoute).toHaveBeenCalled())
+    expect(mockRepo.setCandidateContact).not.toHaveBeenCalled()
+  })
+
+  it('an invalid contact stops the step with a message, and nothing is sent', async () => {
+    await toProducts({ selection_kind: 'unverified_candidate', candidate_name: 'Acme Pharm', status: 'pending' })
+    fireEvent.change(contactBox(), { target: { value: 'pv@acme' } })
+    fireEvent.blur(contactBox())
+    expect(screen.getByText(/Enter the company’s e-mail address/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /save & continue/i }))
+    expect(await screen.findByText(/check any contact e-mail you gave/i)).toBeTruthy()
+    expect(mockRepo.setCandidateContact).not.toHaveBeenCalled()
+  })
+})
+
 describe('CompanyPicker', () => {
   const base = { kind: 'unknown', businessId: '', businessName: '', candidateName: '' }
+
+  it('offers "Company not listed? Enter company manually.", says it awaits verification, and clears the contact on "I don’t know"', () => {
+    const onChange = vi.fn()
+    const value = { ...base, kind: 'unverified_candidate', candidateName: 'Acme Labs', candidateEmail: 'pv@acme.com' }
+    render(<CompanyPicker value={value} onChange={onChange} searchCompanies={mockRepo.searchCompanies} />)
+    expect(screen.getByText('Company not listed? Enter company manually.')).toBeTruthy()
+    expect(screen.getByText(/Awaiting recipient verification: no company receives your report/)).toBeTruthy()
+    expect(screen.getByText('Only CareHub reviewers see it, to confirm the company. Your report is not sent to this address.')).toBeTruthy()
+    expect(screen.queryByText(/can’t find the company/)).toBeNull()
+    fireEvent.click(screen.getByText('I don’t know'))
+    expect(onChange).toHaveBeenCalledWith({ kind: 'unknown', businessId: '', businessName: '', candidateName: '', candidateEmail: '' })
+  })
 
   it('stores manual text as an unverified candidate', () => {
     const onChange = vi.fn()
@@ -149,7 +214,7 @@ describe('CompanyPicker', () => {
     let value = base
     const picker = () => <CompanyPicker value={value} onChange={(v) => { value = v; onChange(v) }} searchCompanies={mockRepo.searchCompanies} />
     const { rerender } = render(picker())
-    fireEvent.click(screen.getByText('I can’t find the company'))
+    fireEvent.click(screen.getByText('Company not listed? Enter company manually.'))
     rerender(picker())
     fireEvent.change(screen.getByPlaceholderText(/exactly as printed/i), { target: { value: 'Acme Labs' } })
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ kind: 'unverified_candidate', candidateName: 'Acme Labs' }))

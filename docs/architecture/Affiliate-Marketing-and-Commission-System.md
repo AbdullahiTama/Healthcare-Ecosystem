@@ -1,7 +1,7 @@
 # Affiliate Marketing and Commission System
 
-Status: implemented in the repository (migrations, API, UI, tests). **The three migrations are not applied to
-production.** See section 10 for the order.
+Status: `carehub_20270401` is live (checked 2026-12-23: its functions are identical in production, rate 30%, 3 affiliates).
+`carehub_20270417` (signed terms, section 11) was applied on 2026-12-23 (version 20261223162445) after the CareHub deploy. `carehub_20270418` (change e-mails, section 12) was applied the same day (version 20261223164408).
 
 Related: [Referral-Attribution-and-Payment-Settlement.md](Referral-Attribution-and-Payment-Settlement.md),
 [Customer-Support-System.md](Customer-Support-System.md),
@@ -72,7 +72,7 @@ Related: [Referral-Attribution-and-Payment-Settlement.md](Referral-Attribution-a
 | Status | Meaning | Who moves it |
 |---|---|---|
 | `pending` | Applied, waiting for review | the applicant (`affiliate_apply`) |
-| `active` | Approved: has a referral code; new clicks and registrations attribute | platform admin (`admin_affiliate_review` approve, or `admin_affiliate_set_status`) |
+| `active` | Approved: has a referral code. New clicks and registrations attribute once the agreement is signed (section 11) | platform admin (`admin_affiliate_review` approve, or `admin_affiliate_set_status`) |
 | `suspended` | Temporarily stopped: links stop attributing; commissions for payments made meanwhile are recorded as `pending` with reason `affiliate_suspended` for an admin decision | platform admin |
 | `deactivated` | Ended: no new attribution, no new commission (recorded as an event `commission_skipped`); history kept | platform admin |
 | `rejected` | Application refused; the applicant may apply again, which reopens it as `pending` | platform admin |
@@ -251,3 +251,72 @@ The CareHub app degrades gracefully before the migrations exist (the new screens
 registration handler logs and continues when the attribution function is missing). After applying, re-read
 `pg_proc.proacl` for the new functions (each migration also asserts its grants) and grant the new `Affiliates`
 platform permission to the admin roles that should see the panel (roles without explicit permissions see everything).
+
+## 11. Terms and Conditions and the signed agreement (`carehub_20270417`)
+
+### Decision
+
+* **The rate is never typed into the terms.** The text holds `{{commission_rate}}`; the database writes in the
+  affiliate's own applicable rate (individual rate, else the programme default) whenever the terms are shown. A rate
+  change in Settings therefore shows at once on the dashboard and in the terms, and applies to later payments.
+* **Terms are versions, agreements are snapshots, both append-only.** `affiliate_terms_versions` holds each published
+  text. `affiliate_agreements` holds one row per signature: the exact text as signed, terms version, commission rate,
+  programme figures (eligible period, referral window, payment cycle, minimum payout), full name, e-mail, signature
+  (typed name or drawn PNG), date and time, and a SHA-256 fingerprint of what was shown.
+* **Only what was on screen can be signed.** The browser returns the fingerprint; if the rate, figures or terms changed
+  meanwhile, nothing is stored and the affiliate is shown the current agreement.
+* **Signing activates participation, and nothing else depends on it.** Commission recording never checks a signature,
+  so money already being earned is not put at risk.
+
+### Behaviour
+
+| Situation | What happens |
+|---|---|
+| Pending applicant | Sees the rate and the terms; cannot sign yet |
+| Approved, never signed | Rate, terms and signature form instead of the dashboard. The code is not shown; visits and registrations with it are not counted |
+| Signed | Dashboard and link open; the signed copy opens for Save PDF, Share or Print, and stays under **Agreement** |
+| Approved before this migration | Link keeps working (`agreement_grandfathered`); a notice asks them to sign |
+| New version, signature required | A notice asks for a new signature; the link keeps working |
+| New version, no signature required | A notice says what changed |
+| Rate changed after signing | A notice gives the old and new rate; signing again at the new rate is offered, not required |
+
+An open dashboard refreshes when the affiliate returns to the page. Rate and terms changes are also e-mailed (section 12).
+
+### Administration
+
+Admin console › Affiliates › **Terms & Conditions**: edit and preview the text, publish a new version with a summary and
+the choice to require a signature, and see how many affiliates still have to sign. An affiliate's page lists their signed
+agreements under "Agreements, codes & history". Publishing is recorded in `admin_audit_log`.
+
+### Functions
+
+`affiliate_sign_agreement`, `affiliate_agreement_document` (signer or platform admin), `admin_affiliate_terms`,
+`admin_affiliate_publish_terms`, `admin_affiliate_agreements`. `affiliate_my_dashboard` gains `agreement`;
+`affiliate_track_click` and `affiliate_attribute_registration` gain the signed-agreement condition.
+
+### Test plan
+
+`apps/carefind/src/test/affiliate/affiliateAgreements.db.test.js` (database), `src/modules/affiliate/services/agreement.test.js`
+and `src/modules/affiliate/__tests__/agreementFlow.test.jsx` (screens).
+
+### Deployment
+
+Deploy CareHub first: without the migration the portal works as before. Then apply `carehub_20270417`. In the other order,
+newly approved affiliates would have no way to sign until the app is deployed.
+
+## 12. E-mails on rate and terms changes (`carehub_20270418`)
+
+| E-mail | Sent when | To | Contents |
+|---|---|---|---|
+| `affiliate_rate_changed` | The default or an individual rate changes | Active affiliates whose own rate changed | Old rate, new rate, date. Never the administrator's reason |
+| `affiliate_terms_updated` | A terms version is published | Every active affiliate | Version, the published summary, and whether they have to sign |
+
+Insert triggers on `affiliate_rate_history` and `affiliate_terms_versions` queue the e-mails in `email_outbox` through
+`enqueue_business_email_event`. One change queues at most one e-mail per affiliate. Pending, rejected, suspended and deactivated
+accounts are not e-mailed. A queueing failure never blocks the change: it is recorded in `affiliate_events` as
+`notification_failed`. To pause either e-mail, set `enabled = false` on its `email_event_catalog` row.
+
+Deploy CareHub (which holds the templates) before applying the migration.
+
+Tests: `apps/carefind/src/test/affiliate/affiliateChangeEmails.db.test.js` and
+`packages/shared-email/src/__tests__/carehubTemplates.test.js`.

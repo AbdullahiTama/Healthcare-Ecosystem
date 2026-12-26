@@ -94,7 +94,7 @@ describe('ForgotPassword', () => {
 
   it('an affiliate or support-desk reset returns to that sign-in page; unknown portals are ignored', async () => {
     for (const [entry, redirect, back] of [
-      ['/forgot-password?portal=affiliate', '/reset-password?portal=affiliate', '/affiliate'],
+      ['/forgot-password?portal=affiliate', '/reset-password?portal=affiliate', '/affiliate?mode=signin'],
       ['/forgot-password?portal=support-desk', '/reset-password?portal=support-desk', '/support-desk'],
       ['/forgot-password?portal=//evil.example', '/reset-password', '/login'],
     ]) {
@@ -128,12 +128,12 @@ describe('ResetPassword — validation', () => {
     host.remove()
   })
 
-  it('shows expired state when no session', async () => {
+  it('asks for the link from the email when there is neither a link nor a session', async () => {
     mockGetSession.mockResolvedValue({ data: { session: null } })
     await act(async () => { root.render(<MemoryRouter><ResetPassword /></MemoryRouter>) })
     await act(async () => new Promise(r => setTimeout(r, 0)))
     const txt = host.textContent
-    expect(txt).toContain('Link expired')
+    expect(txt).toContain('Open the link from your email')
   })
 
   it('validates password length and mismatch', async () => {

@@ -1,5 +1,7 @@
 import { ADR_MODULE_TYPES, REPORT_STATUS } from './types'
 import { adrReportRepository, getModuleTypeFromBusinessType } from './repositories'
+import { validateRouteInput, contactEmailProblem } from './routing'
+import { isMissingObject } from '../../lib/dbErrors'
 
 // Data access lives in ./repositories — these named exports keep the older
 // callers (AdrReportsList, Reports) working without changing their import path.
@@ -63,6 +65,47 @@ export const uploadAdrPhoto = (bucket, path, file, contentType) =>
 export const createAdrEvidencePhoto = (photoData) => {
   const { report_id, ...rest } = photoData || {}
   return adrReportRepository.addEvidencePhoto(report_id, rest)
+}
+
+// Saves a product's company selection: checked, then created (on a draft the server
+// replaces the product's earlier pending selection, carehub_20270130), then, for a
+// company entered by hand, its optional contact for the reviewer (carehub_20270422).
+// A contact is sent only when one is typed: it is never read back, so an empty field
+// keeps the one given before. Returns { ok: false, error } when nothing was saved, or
+// { ok: true, created, message, type } with the toast to show; type 'warning' when the
+// selection was saved but its contact was not.
+export async function saveCompanySelection({ repository = adrReportRepository, reportId, productId, selection }) {
+  const businessId = selection.kind === 'verified' ? selection.businessId || null : null
+  const candidateName = selection.kind === 'unverified_candidate' ? selection.candidateName || null : null
+  const check = validateRouteInput({ reportId, productId, kind: selection.kind, businessId, candidateName })
+  if (!check.ok) return { ok: false, error: check.error || 'Invalid company selection' }
+  const email = selection.kind === 'unverified_candidate' ? String(selection.candidateEmail || '').trim() : ''
+  const contactProblem = contactEmailProblem(email)
+  if (contactProblem) return { ok: false, error: contactProblem }
+
+  let created
+  try {
+    created = await repository.createProductRoute({ reportId, productId, kind: selection.kind, businessId, candidateName })
+  } catch (e) {
+    console.warn('[adr] company selection not saved', e?.message || e)
+    return { ok: false, error: 'Could not save the company selection. Check the values and try again' }
+  }
+
+  let contactNote = ''
+  if (email && created?.route_id) {
+    try {
+      await repository.setCandidateContact(created.route_id, email)
+    } catch (e) {
+      console.warn('[adr] contact not saved', e?.message || e)
+      contactNote = isMissingObject(e) ? ' The contact e-mail is not kept yet on this system.' : ' The contact e-mail could not be saved; try again.'
+    }
+  }
+  const message = selection.kind === 'verified' && created?.status === 'pending'
+    ? `Company saved. The report goes to ${selection.businessName || 'this company'} when you submit it`
+    : selection.kind === 'unverified_candidate'
+      ? `Company saved. A CareHub reviewer confirms the company before anyone receives the report.${contactNote}`
+      : 'Company selection saved'
+  return { ok: true, created, message, type: contactNote ? 'warning' : 'success' }
 }
 
 export const getAdrEvidencePhotos = (reportId) =>

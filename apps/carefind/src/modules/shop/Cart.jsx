@@ -90,7 +90,7 @@ const qtyButton = (size) => ({
 
 function CartContent() {
   const { items, count, total, updateQuantity, removeItem } = useCart()
-  const { paths } = useShopChannel()
+  const { paths, guestCheckout } = useShopChannel()
   const { user } = useAuth()
   const navigate = useNavigate()
   const { isMobile } = useBreakpoint()
@@ -110,7 +110,7 @@ function CartContent() {
   }
 
   const handleCheckout = () => {
-    if (!user) {
+    if (!user && !guestCheckout) {
       navigate('/login', { state: { from: paths.checkout } })
       return
     }

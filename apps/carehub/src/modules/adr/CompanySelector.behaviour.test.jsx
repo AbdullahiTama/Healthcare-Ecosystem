@@ -9,8 +9,10 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 vi.mock('../../components/ui', () => ({
   Button: ({ children, variant: _v, size: _s, ...props }) => <button type="button" {...props}>{children}</button>,
-  Input: ({ label, value, onChange, ...props }) => (
-    <label>{label}<input value={value || ''} onChange={(e) => onChange && onChange(e.target.value)} {...props} /></label>
+  // As the design-system Input: the error replaces the helper text.
+  Input: ({ label, value, onChange, helperText, error, ...props }) => (
+    <label>{label}<input value={value || ''} onChange={(e) => onChange && onChange(e.target.value)} aria-invalid={!!error} {...props} />
+      {error ? <span role="alert">{error}</span> : helperText ? <span>{helperText}</span> : null}</label>
   ),
 }))
 
@@ -85,7 +87,7 @@ describe('CompanySelector lists registered companies straight away', () => {
     await mount({ value: { ...base, kind: 'verified' }, searchCompanies: vi.fn(async () => COMPANIES), onChange })
     await wait()
     await act(async () => { host.querySelectorAll('ul[aria-label="Matching companies"] button')[1].click() })
-    expect(onChange).toHaveBeenCalledWith({ kind: 'verified', businessId: 'b2', businessName: 'Fidson Healthcare', candidateName: '' })
+    expect(onChange).toHaveBeenCalledWith({ kind: 'verified', businessId: 'b2', businessName: 'Fidson Healthcare', candidateName: '', candidateEmail: '' })
   })
 
   it('a slow earlier reply never replaces a newer list', async () => {
@@ -135,5 +137,34 @@ describe('CompanySelector lists registered companies straight away', () => {
     expect(document.getElementById(group.getAttribute('aria-labelledby')).textContent).toContain('Company responsible')
     expect(document.getElementById(group.getAttribute('aria-describedby')).textContent)
       .toContain('When you submit, the report is sent to the registered manufacturer or importer you select here')
+  })
+})
+
+describe('CompanySelector: a company entered by hand', () => {
+  const manual = { kind: 'unverified_candidate', businessId: '', businessName: '', candidateName: 'Acme Pharm', candidateEmail: '' }
+  const contactBox = () => [...host.querySelectorAll('label')].find((l) => l.textContent.startsWith('Company’s safety or contact e-mail'))?.querySelector('input')
+  function typeInto(el, value) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+
+  it('offers "Company not listed? Enter company manually." and keeps the typed name and contact', async () => {
+    const onChange = vi.fn()
+    await mount({ value: base, searchCompanies: vi.fn(async () => []), onChange })
+    const radio = [...host.querySelectorAll('label')].find((l) => l.textContent === 'Company not listed? Enter company manually.').querySelector('input')
+    await act(async () => { radio.click() })
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'unverified_candidate' }))
+
+    await rerender({ value: manual, searchCompanies: vi.fn(), onChange })
+    await act(async () => { typeInto(contactBox(), 'pv@acme.com') })
+    expect(onChange).toHaveBeenLastCalledWith({ ...manual, candidateEmail: 'pv@acme.com' })
+    expect(host.textContent).toContain('Only CareHub reviewers see it, to confirm the company. Your report is not sent to this address.')
+  })
+
+  it('shows a contact error once the field is left, not while typing', async () => {
+    await mount({ value: { ...manual, candidateEmail: 'pv@acme' }, searchCompanies: vi.fn() })
+    expect(host.textContent).not.toMatch(/Enter the company’s e-mail address/)
+    await act(async () => { contactBox().dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
+    expect(host.textContent).toMatch(/Enter the company’s e-mail address/)
   })
 })

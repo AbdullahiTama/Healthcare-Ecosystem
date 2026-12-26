@@ -88,6 +88,15 @@ export function validatePublicReport(draft = {}) {
   return { valid: missing.length === 0, missing, missingFields }
 }
 
+// The optional contact for a company entered by hand: empty, or an e-mail address (the server checks again,
+// carehub_20270422). Only CareHub reviewers read it; the report is never sent to it.
+export function contactEmailProblem(email) {
+  const v = String(email || '').trim()
+  if (!v) return ''
+  if (v.length < 6 || v.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return 'Enter the company’s e-mail address, for example safety@company.com'
+  return ''
+}
+
 // Same normalization the server applies to manual candidate text.
 export function normalizeCompanyName(name) {
   if (name === null || name === undefined) return ''

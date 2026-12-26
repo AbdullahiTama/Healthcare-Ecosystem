@@ -1,0 +1,100 @@
+// Purchases saved before the goods arrive (purchase_orders, carehub_20270419): what the screens send and show.
+// Business rules live in the database (save_purchase_order, receive_purchase_order, cancel_purchase_order); these
+// helpers only shape the request and check, before sending, what the database would refuse anyway.
+import { purchaseFigures, recordItemsFromForm } from './recordPurchase'
+import { isAmountOnly } from './purchaseInvoice'
+import { intentKey } from '../../lib/intentKey'
+
+// The person-facing status of an order. Its own words, so it is never mistaken for the payment status of a purchase.
+export const ORDER_STATUS = {
+  draft: { label: 'Awaiting delivery', type: 'amber' },
+  partially_received: { label: 'Part received', type: 'blue' },
+  received: { label: 'Received', type: 'green' },
+  cancelled: { label: 'Cancelled', type: 'gray' },
+}
+export const orderStatus = (o) => ORDER_STATUS[o?.status] || { label: 'Unknown', type: 'gray' }
+
+// One reference per delivery being received (8–50 characters): sending it again returns the receipt already recorded.
+export const newReceiptKey = () => intentKey('rcv')
+// The order's reference, derived from the Record Purchase draft's own request key, so pressing "Save as draft" twice
+// (or again after a lost answer) keeps one draft.
+export const orderRequestKey = (purchaseRequestKey) => String(purchaseRequestKey || intentKey('pr')) + '-order'
+
+// The Record Purchase form's lines as an order takes them. An amount-only line (no quantity) cannot be received later,
+// so it is refused here with the names, before anything is sent.
+export function orderItemsFromForm(form, inventory = [], canReprice = false) {
+  const { lines } = purchaseFigures(form)
+  if (!lines.length) throw new Error('Enter at least one item with a name, quantity and unit cost.')
+  const amountOnly = lines.filter(isAmountOnly).map((l) => String(l.name || '').trim() || 'a line')
+  if (amountOnly.length) {
+    throw new Error('A purchase saved before delivery needs a quantity and unit cost on every line. Add them for: ' + amountOnly.join(', ') + '.')
+  }
+  return recordItemsFromForm(lines, inventory, canReprice)
+}
+
+const wholeNumber = (v) => /^\d+$/.test(String(v ?? '').trim())
+
+// The receive dialog's entries ({ [lineId]: { qty, batch, expiry } }) as receive_purchase_order takes them, with the
+// problems per line. Only lines still outstanding are offered; a blank or 0 quantity receives nothing on that line;
+// batch and expiry are sent only when they differ from the order's (the delivery's own batch).
+export function receiveLines(order, entries = {}) {
+  const errors = {}
+  const lines = []
+  for (const l of order?.lines || []) {
+    const outstanding = Number(l.outstanding) || 0
+    if (outstanding <= 0) continue
+    const e = entries[l.id] || {}
+    const raw = String(e.qty ?? '').trim()
+    if (raw === '' || raw === '0') continue
+    if (!wholeNumber(raw)) { errors[l.id] = 'Enter a whole number.'; continue }
+    const qty = Number(raw)
+    if (qty > outstanding) { errors[l.id] = `Only ${outstanding} still to receive.`; continue }
+    const out = { line_id: l.id, qty }
+    const batch = String(e.batch ?? l.batch ?? '').trim()
+    const expiry = String(e.expiry ?? l.expiry ?? '').trim()
+    if (batch !== String(l.batch ?? '').trim()) out.batch = batch || null
+    if (expiry !== String(l.expiry ?? '').trim()) out.expiry = expiry || null
+    lines.push(out)
+  }
+  const problem = Object.keys(errors).length ? 'Check the highlighted quantities.' : lines.length === 0 ? 'Enter the quantity delivered for at least one item.' : ''
+  return { lines, errors, problem }
+}
+
+// Entries the receive dialog starts with: everything outstanding, with the order's batch and expiry.
+export const initialReceiveEntries = (order) => Object.fromEntries((order?.lines || [])
+  .filter((l) => (Number(l.outstanding) || 0) > 0)
+  .map((l) => [l.id, { qty: String(l.outstanding), batch: l.batch || '', expiry: l.expiry || '' }]))
+
+// An order's lines as save_purchase_order takes them after an edit in the order dialog (qty, cost, batch, expiry
+// changed; a line marked removed is dropped). The database refuses a received line removed or set below what came in.
+export function editedOrderItems(order, edits = {}) {
+  return (order?.lines || [])
+    .filter((l) => !edits[l.id]?.removed)
+    .map((l) => {
+      const e = edits[l.id] || {}
+      const pick = (k) => (e[k] !== undefined ? e[k] : l[k])
+      return {
+        id: l.id, product_id: l.product_id || null, name: l.name, qty: Number(pick('qty')), cost: Number(pick('cost')),
+        sell: l.sell ?? null, wholesale: l.wholesale ?? null, apply_price: !!l.apply_price,
+        batch: String(pick('batch') ?? '').trim() || null, expiry: String(pick('expiry') ?? '').trim() || null,
+        barcode: l.barcode ?? null, cat: l.cat || 'Medicines',
+      }
+    })
+}
+
+// Problems in the order dialog's lines, per line id, before anything is sent.
+export function orderEditProblems(order, edits = {}) {
+  const errors = {}
+  const kept = (order?.lines || []).filter((l) => !edits[l.id]?.removed)
+  for (const l of order?.lines || []) {
+    const e = edits[l.id] || {}
+    const received = Number(l.received) || 0
+    if (e.removed) { if (received > 0) errors[l.id] = `${received} already received: it cannot be removed.`; continue }
+    const qty = String(e.qty ?? l.qty ?? '').trim()
+    const cost = Number(e.cost ?? l.cost)
+    if (!wholeNumber(qty) || Number(qty) <= 0) errors[l.id] = 'Enter a whole quantity above zero.'
+    else if (Number(qty) < received) errors[l.id] = `Cannot be below the ${received} already received.`
+    else if (!(cost > 0)) errors[l.id] = 'Enter the unit cost.'
+  }
+  return { errors, empty: kept.length === 0 }
+}

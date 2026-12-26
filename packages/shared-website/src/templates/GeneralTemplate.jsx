@@ -8,12 +8,15 @@ import {
 import { activePromotions, formatNaira } from '../content.js'
 
 export default function GeneralTemplate({ content, business, catalogue, reviews, ctx, template = 'general' }) {
+  // Inside the shared site chrome (SiteRenderer) the template supplies only its body: no header, footer or <main>.
+  const Main = ctx.embedded ? 'div' : 'main'
   const brand = useBrand(content)
   const promos = activePromotions(content.promotions)
   // Template gallery choice: a full-colour banner when there is no cover photo.
   const brandHero = content.design.hero === 'brand' && !content.branding.coverUrl
   return (
     <div style={{ fontFamily: font, color: '#111827', background: '#fff' }}>
+      {!ctx.embedded && (
       <header style={{ background: brand.primary, color: brand.onPrimary }}>
         <div style={{ ...wrap, display: 'flex', alignItems: 'center', gap: 12, minHeight: 64 }}>
           <Logo content={content} business={business} size={38} light={brand.onPrimary === '#ffffff'} />
@@ -21,7 +24,8 @@ export default function GeneralTemplate({ content, business, catalogue, reviews,
           <CartButton ctx={ctx} brand={brand} light={brand.onPrimary === '#ffffff'} />
         </div>
       </header>
-      <main id='site-main'>
+      )}
+      <Main id={ctx.embedded ? undefined : 'site-main'}>
         <section aria-labelledby='hero-title' style={{ ...sectionPad, textAlign: 'center', background: content.branding.coverUrl ? `#111827 url("${content.branding.coverUrl}") center / cover` : brandHero ? brand.primary : `${brand.primary}0f`, color: content.branding.coverUrl ? '#fff' : brandHero ? brand.onPrimary : 'inherit', position: 'relative' }}>
           {content.branding.coverUrl && <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.45)' }} />}
           <div style={{ ...wrap, position: 'relative', maxWidth: 820 }}>
@@ -82,8 +86,8 @@ export default function GeneralTemplate({ content, business, catalogue, reviews,
             <EnquiryForm template={template} content={content} ctx={ctx} brand={brand} />
           </div>
         </section>
-      </main>
-      <Footer business={business} content={content} brand={brand} />
+      </Main>
+      {!ctx.embedded && <Footer business={business} content={content} brand={brand} />}
     </div>
   )
 }

@@ -105,6 +105,27 @@ describe('shop orders settle through the engine', () => {
     expect(await order(o.id)).toMatchObject({ status: 'pending_payment' })
   })
 
+  // carehub_20270415: a business website's guest order has no customer, and its intent none either (website-checkout).
+  it('a guest order (no account) settles once: the callback and the webhook cannot pay it twice', async () => {
+    // section 1 of carehub_20270415 (the rest of that migration needs the website tables this schema does not build)
+    await db.exec('alter table shop_orders alter column customer_id drop not null')
+    const o = await shopOrder({ customer: null }); const i = await shopIntent(o)
+    expect(i.customer_id).toBeNull()
+    expect(await settle(i)).toMatchObject({ outcome: 'settled', order_id: o.id, total_kobo: FEE })
+    expect((await settle(i)).outcome).toBe('already_settled') // the webhook after the redirect's verify, or the reverse
+    expect(await order(o.id)).toMatchObject({ status: 'paid', payment_status: 'paid', paystack_reference: i.reference })
+    expect(await all('select 1 from shop_order_status_history where order_id = $1', [o.id])).toHaveLength(1)
+  })
+
+  it('a guest order is not settled by an intent that names a customer, nor for the wrong amount', async () => {
+    await db.exec('alter table shop_orders alter column customer_id drop not null')
+    const o = await shopOrder({ customer: null })
+    expect((await settle(await shopIntent(o, { customer: uid() }))).reason).toBe('customer_mismatch')
+    const i = await shopIntent(o)
+    expect(await settle(i, { amount: FEE - 1 })).toMatchObject({ outcome: 'needs_refund', reason: 'amount_mismatch' })
+    expect(await order(o.id)).toMatchObject({ status: 'pending_payment', payment_status: 'pending' })
+  })
+
   it('an order that was repriced after the intent (delivery quote) is not settled for the old amount', async () => {
     const o = await shopOrder(); const i = await shopIntent(o)
     await db.query('update shop_orders set total_kobo = $2 where id = $1', [o.id, FEE + 50_000])

@@ -61,7 +61,7 @@ describe('sendAuthEmail staff_setup', () => {
       app: 'carehub',
     })
 
-    expect(result).toEqual({ ok: true, sent: true })
+    expect(result).toMatchObject({ ok: true, sent: true })
     expect(generateLink).toHaveBeenCalledWith({
       type: 'recovery',
       email: 'new.staff@carehub.ng',
@@ -95,7 +95,7 @@ describe('sendAuthEmail owner_setup', () => {
       app: 'carehub',
     })
 
-    expect(result).toEqual({ ok: true, sent: true })
+    expect(result).toMatchObject({ ok: true, sent: true })
     expect(generateLink).toHaveBeenCalledWith({
       type: 'recovery',
       email: 'ada@lifeline.test',
@@ -140,7 +140,7 @@ describe('sendAuthEmail affiliate_setup', () => {
       redirectTo: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate',
       app: 'carehub',
     })
-    expect(result).toEqual({ ok: true, sent: true })
+    expect(result).toMatchObject({ ok: true, sent: true })
     expect(generateLink).toHaveBeenCalledWith({
       type: 'recovery',
       email: 'promoter@example.com',
@@ -148,14 +148,15 @@ describe('sendAuthEmail affiliate_setup', () => {
     })
     const row = enqueue.mock.calls[0][0]
     expect(row.templateKey).toBe('affiliate_setup')
-    expect(row.payload).toEqual({ setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate&token_hash=hash-abc&type=recovery' })
+    expect(row.payload).toEqual({ setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate&token_hash=hash-abc&type=recovery', requestedAt: expect.stringMatching(/^\d\d:\d\d$/) })
     expect(JSON.stringify(row)).not.toContain('prize')
-    expect(row.subject).toBe('CareHub: verify your email to join the affiliate programme')
+    // the time keeps a resend out of the older e-mail's conversation, where a dead link is easily opened
+    expect(row.subject).toMatch(/^CareHub: verify your email to join the affiliate programme \(\d\d:\d\d\)$/)
   })
 
   it('is rate limited per address', async () => {
     const { RATE_LIMIT_PER_HOUR } = await import('../authEmail.js')
-    expect(RATE_LIMIT_PER_HOUR.affiliate_setup).toBe(3)
+    expect(RATE_LIMIT_PER_HOUR.affiliate_setup).toBe(5)
   })
 })
 
@@ -166,7 +167,7 @@ describe('sendAuthEmail support_setup', () => {
       action: 'support_setup', email: 'New.Agent@Example.com', fullName: 'Ignored',
       redirectTo: 'https://carefindhub.com/reset-password?welcome=1&portal=support-desk', app: 'carehub',
     })
-    expect(result).toEqual({ ok: true, sent: true })
+    expect(result).toMatchObject({ ok: true, sent: true })
     expect(generateLink).toHaveBeenCalledWith({ type: 'recovery', email: 'new.agent@example.com', options: { redirectTo: 'https://carefindhub.com/reset-password?welcome=1&portal=support-desk' } })
     const row = enqueue.mock.calls[0][0]
     expect(row.templateKey).toBe('support_setup')
@@ -186,7 +187,7 @@ describe('sendAuthEmail password reset', () => {
       app: 'carehub',
     })
 
-    expect(result).toEqual({ ok: true, sent: true })
+    expect(result).toMatchObject({ ok: true, sent: true })
     expect(generateLink).toHaveBeenCalledWith({
       type: 'recovery',
       email: 'someone@example.com',
@@ -213,7 +214,7 @@ describe('sendAuthEmail password reset', () => {
 
     await expect(
       sendAuthEmail({ action: 'password_reset', email: 'nobody@nowhere.invalid', app: 'carehub' })
-    ).resolves.toEqual({ ok: true, sent: false })
+    ).resolves.toMatchObject({ ok: true, sent: false })
     expect(enqueue).not.toHaveBeenCalled()
   })
 
@@ -235,7 +236,7 @@ describe('sendAuthEmail password reset', () => {
 
     await expect(
       sendAuthEmail({ action: 'password_reset', email: 'someone@example.com', app: 'carehub' })
-    ).resolves.toEqual({ ok: true, sent: true })
+    ).resolves.toMatchObject({ ok: true, sent: true })
     expect(enqueue).toHaveBeenCalled()
   })
 
@@ -314,7 +315,7 @@ describe('sendAuthEmail rate limiting', () => {
 
     const result = await sendAuthEmail({ action: 'password_reset', email: 'victim@example.com', app: 'carehub', supabase: client })
 
-    expect(result).toEqual({ ok: true, sent: false, limited: true })
+    expect(result).toMatchObject({ ok: true, sent: false, limited: true })
     // minting a link invalidates the previous one, so a flood must not reach generateLink at all
     expect(generateLink).not.toHaveBeenCalled()
     expect(enqueue).not.toHaveBeenCalled()
@@ -330,7 +331,7 @@ describe('sendAuthEmail rate limiting', () => {
 
     const result = await sendAuthEmail({ action: 'password_reset', email: 'someone@example.com', app: 'carehub', supabase: client })
 
-    expect(result).toEqual({ ok: true, sent: true })
+    expect(result).toMatchObject({ ok: true, sent: true })
     expect(enqueue).toHaveBeenCalledTimes(1)
   })
 
@@ -341,7 +342,7 @@ describe('sendAuthEmail rate limiting', () => {
     const at5 = await sendAuthEmail({ action: 'email_verification', email: 'a@example.com', app: 'carefind', supabase: clientWithRecentCount(5).client })
 
     expect(at4.sent).toBe(true)
-    expect(at5).toEqual({ ok: true, sent: false, limited: true })
+    expect(at5).toMatchObject({ ok: true, sent: false, limited: true })
   })
 
   it('limits staff invitations by the template they are stored under (staff_welcome)', async () => {
@@ -350,7 +351,7 @@ describe('sendAuthEmail rate limiting', () => {
 
     const result = await sendAuthEmail({ action: 'staff_setup', email: 'staff@example.com', app: 'carehub', supabase: client, businessName: 'B', role: 'R' })
 
-    expect(result).toEqual({ ok: true, sent: false, limited: true })
+    expect(result).toMatchObject({ ok: true, sent: false, limited: true })
     expect(query.filters).toContainEqual(['eq', 'template_key', 'staff_welcome'])
     expect(generateLink).not.toHaveBeenCalled()
   })

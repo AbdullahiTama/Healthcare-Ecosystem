@@ -1,6 +1,6 @@
 // Admin console › Affiliates (platform admins with the "Affiliates" permission).
 //
-// Everything here calls an admin_affiliate_* database function (carehub_20270401). Each one checks
+// Everything here calls an admin_affiliate_* database function (carehub_20270401, 20270417). Each one checks
 // is_platform_admin(), validates its input, writes the affiliate event log and admin_audit_log, and is the only
 // place statuses, rates, commissions and payouts change. Amounts are shown exactly as the database stored them.
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -13,6 +13,8 @@ import {
   meta, formatNaira, formatDate, formatRate, readableError, referralLink,
 } from '../services/affiliate'
 import ActionDialog from './ActionDialog'
+import TermsAdmin, { AffiliateAgreements } from './TermsAdmin'
+import { useLoad, run } from './panel'
 
 const { navy, gray500, gray600, border } = theme
 const REVIEW = { clear: { label: 'Clear', tone: 'green' }, flagged: { label: 'Flagged', tone: 'amber' }, rejected: { label: 'Rejected', tone: 'red' } }
@@ -21,27 +23,6 @@ const COMMISSION_OPTIONS = [...Object.entries(COMMISSION_STATUS).map(([value, m]
 const channelLabel = (v) => CHANNELS.find((c) => c.value === v)?.label || v
 const today = () => new Date().toISOString().slice(0, 10)
 const StatusPill = ({ table, value }) => { const m = meta(table, value); return <Pill label={m.label} type={m.tone} /> }
-
-// Runs a loader on mount and when deps change; exposes {data, error, loading, reload}.
-function useLoad(loader, deps) {
-  const [state, setState] = useState({ data: null, error: '', loading: true })
-  const reload = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true, error: '' }))
-    try { setState({ data: await loader(), error: '', loading: false }) } catch (e) {
-      console.warn('[affiliates-admin] load failed', e?.message)
-      setState({ data: null, error: readableError(e), loading: false })
-    }
-  }, deps) // eslint-disable-line react-hooks/exhaustive-deps -- callers pass the loader's inputs as deps
-  useEffect(() => { reload() }, [reload])
-  return { ...state, reload }
-}
-
-// Wraps a repository call so the dialog shows a readable message and the panel reloads afterwards.
-const run = (fn, notify, ok, after) => async (values) => {
-  try { await fn(values) } catch (e) { throw new Error(readableError(e)) }
-  notify(ok, { type: 'success' })
-  after?.()
-}
 
 // ── Affiliate list ────────────────────────────────────────────────────────────────────────────────────────────────
 function AffiliateList({ onOpen }) {
@@ -95,7 +76,7 @@ function AffiliateDetail({ id, onBack, notify }) {
 
   const actions = []
   if (a.status === 'pending') {
-    actions.push(['Approve', () => open({ title: 'Approve application', intro: 'Approving issues a referral code and lets this person start referring businesses.', confirmLabel: 'Approve',
+    actions.push(['Approve', () => open({ title: 'Approve application', intro: 'Approving issues a referral code and asks this person to sign the affiliate agreement. Their referral link works once they have signed.', confirmLabel: 'Approve',
       fields: [{ name: 'note', label: 'Note (optional)', type: 'textarea' }],
       onSubmit: run((v) => affiliateRepository.review(a.id, 'approve', v.note), notify, 'Application approved', reload) })])
     actions.push(['Reject', () => open({ title: 'Reject application', danger: true, confirmLabel: 'Reject',
@@ -111,7 +92,7 @@ function AffiliateDetail({ id, onBack, notify }) {
     if (a.status === 'active') actions.push(to('suspended', 'Suspend', true))
     if (a.status !== 'deactivated') actions.push(to('deactivated', 'Deactivate', true))
     actions.push(['Set rate', () => open({ title: 'Commission rate', confirmLabel: 'Save rate',
-      intro: `Current rate ${formatRate(a.rate_percent)}. Leave the rate empty to use the programme default. Existing commissions keep the rate they were created with.`,
+      intro: `Current rate ${formatRate(a.rate_percent)}. Leave the rate empty to use the programme default. Existing commissions keep the rate they were created with. An active affiliate is emailed the old and new rate, not your reason.`,
       fields: [{ name: 'rate', label: 'Rate (%)', type: 'number', initial: a.commission_rate_override ?? '' }, { name: 'reason', label: 'Reason', type: 'textarea', required: true, minLength: 3 }],
       onSubmit: run((v) => affiliateRepository.setRate(a.id, v.rate === '' ? null : Number(v.rate), v.reason), notify, 'Rate updated', reload) })])
     actions.push(['Regenerate code', () => open({ title: 'Regenerate referral code', danger: true, confirmLabel: 'Regenerate',
@@ -154,7 +135,7 @@ function AffiliateDetail({ id, onBack, notify }) {
     ) },
   ]
   const payoutCols = payoutColumns({ open, notify, reload })
-  const tabs = [['referrals', `Referrals (${(data.referrals || []).length})`], ['commissions', `Commissions (${(data.commissions || []).length})`], ['payouts', `Payouts (${(data.payouts || []).length})`], ['history', 'Codes & history']]
+  const tabs = [['referrals', `Referrals (${(data.referrals || []).length})`], ['commissions', `Commissions (${(data.commissions || []).length})`], ['payouts', `Payouts (${(data.payouts || []).length})`], ['history', 'Agreements, codes & history']]
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
@@ -208,6 +189,7 @@ function AffiliateDetail({ id, onBack, notify }) {
         {tab === 'payouts' && <DataTable rows={data.payouts || []} columns={payoutCols} pageSize={20} empty={<Empty title="No payouts yet" />} />}
         {tab === 'history' && (
           <div style={{ display: 'grid', gap: 16 }}>
+            <AffiliateAgreements affiliateId={a.id} />
             <section><h3 style={{ fontSize: 14, margin: '0 0 6px' }}>Referral codes</h3>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>{(data.codes || []).map((c) => <li key={c.id || c.code}><code>{c.code}</code> · {c.is_active ? 'active' : `retired ${formatDate(c.retired_at)}`} · issued {formatDate(c.created_at)}</li>)}</ul></section>
             <section><h3 style={{ fontSize: 14, margin: '0 0 6px' }}>Rate history</h3>
@@ -334,7 +316,7 @@ function ProgrammeSettings({ notify }) {
   const toggleMethod = (m) => setForm((f) => ({ ...f, eligible_payment_methods: methods.includes(m) ? methods.filter((x) => x !== m) : [...methods, m] }))
   return (
     <Card style={{ padding: 18, maxWidth: 760 }}>
-      <p style={{ marginTop: 0, fontSize: 13, color: gray600 }}>Changes apply to new referrals and new commissions only. Existing commissions keep the rate they were created with.</p>
+      <p style={{ marginTop: 0, fontSize: 13, color: gray600 }}>Changes apply to new referrals and new commissions only. Existing commissions keep the rate they were created with. A new default rate shows at once on the dashboard and in the terms of every affiliate without a custom rate, and active affiliates on that rate are emailed the old and new rate.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
         {SETTING_FIELDS.map(([k, label, type, options]) => type === 'select'
           ? <Select key={k} id={`set-${k}`} label={label} value={form[k]} options={options} onChange={(v) => setForm((f) => ({ ...f, [k]: v }))} />
@@ -399,7 +381,7 @@ export default function AffiliatesAdmin() {
   const [openId, setOpenId] = useState(null)
   const { msg, type, show } = useToast()
   const notify = useCallback((m, o) => show(m, o), [show])
-  const sections = useMemo(() => [['affiliates', 'Affiliates', Users], ['commissions', 'Commissions & payouts', Wallet], ['settings', 'Settings', null], ['reconcile', 'Reconciliation', null]], [])
+  const sections = useMemo(() => [['affiliates', 'Affiliates', Users], ['commissions', 'Commissions & payouts', Wallet], ['terms', 'Terms & Conditions', null], ['settings', 'Settings', null], ['reconcile', 'Reconciliation', null]], [])
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <div>
@@ -414,6 +396,7 @@ export default function AffiliatesAdmin() {
       </nav>
       {section === 'affiliates' && (openId ? <AffiliateDetail id={openId} onBack={() => setOpenId(null)} notify={notify} /> : <AffiliateList onOpen={setOpenId} />)}
       {section === 'commissions' && <CommissionsReport notify={notify} />}
+      {section === 'terms' && <TermsAdmin notify={notify} />}
       {section === 'settings' && <ProgrammeSettings notify={notify} />}
       {section === 'reconcile' && <Reconcile />}
       <Toast msg={msg} type={type} />

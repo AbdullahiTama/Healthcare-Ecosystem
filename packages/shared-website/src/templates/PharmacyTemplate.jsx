@@ -1,13 +1,12 @@
 // Community pharmacy: open-now status and quick contact up front, hours beside the banner, services as a strip, then
 // the shop as a compact product grid with search and categories, health tips, reviews and directions.
 import { HeartPulse, Lightbulb } from 'lucide-react'
-import {
-  Address, AddToCart, Availability, CardList, CartButton, CatalogueControls, CatalogueState, ContactActions, EnquiryForm, Footer,
-  HoursTable, LoadMore, Logo, OpenBadge, ProductImage, ProductName, Promotions, SectionTitle, Testimonials, font, sectionPad, useBrand, wrap, band, radius, radiusSm,
-} from '../sections.jsx'
+import { Address, AddToCart, Availability, CardList, CartButton, CatalogueControls, CatalogueState, ContactActions, EnquiryForm, Footer, HoursTable, LoadMore, Logo, OpenBadge, ProductImage, ProductName, Promotions, SectionTitle, Testimonials, font, sectionPad, useBrand, wrap, band, radius, radiusSm, pageWrap } from '../sections.jsx'
 import { activePromotions, formatNaira } from '../content.js'
 
 export default function PharmacyTemplate({ content, business, catalogue, reviews, ctx }) {
+  // Inside the shared site chrome (SiteRenderer) the template supplies only its body: no header, footer or <main>.
+  const Main = ctx.embedded ? 'div' : 'main'
   const brand = useBrand(content)
   const promos = activePromotions(content.promotions)
   const showShop = content.products.show
@@ -17,6 +16,7 @@ export default function PharmacyTemplate({ content, business, catalogue, reviews
   const lightOnBrand = brand.onPrimary === '#ffffff'
   return (
     <div style={{ fontFamily: font, color: '#111827', background: '#fff' }}>
+      {!ctx.embedded && (
       <header style={{ position: 'sticky', top: 0, zIndex: 5, background: brandHeader ? brand.primary : '#ffffffee', color: brandHeader ? brand.onPrimary : undefined, backdropFilter: 'blur(6px)', borderBottom: '1px solid #e5e7eb' }}>
         <div style={{ ...wrap, display: 'flex', alignItems: 'center', gap: 12, minHeight: 68, flexWrap: 'wrap' }}>
           <Logo content={content} business={business} size={40} light={brandHeader && lightOnBrand} />
@@ -32,10 +32,11 @@ export default function PharmacyTemplate({ content, business, catalogue, reviews
           <CartButton ctx={ctx} brand={brand} light={brandHeader && lightOnBrand} />
         </div>
       </header>
+      )}
 
-      <main id='site-main'>
+      <Main id={ctx.embedded ? undefined : 'site-main'}>
         <section aria-labelledby='hero-title' style={{ background: brandHero ? brand.primary : `linear-gradient(135deg, ${brand.primary}14, #ffffff 60%)`, color: brandHero ? brand.onPrimary : undefined }}>
-          <div style={{ ...wrap, ...sectionPad, display: 'grid', gap: 28, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', alignItems: 'center' }}>
+          <div style={{ ...pageWrap, display: 'grid', gap: 28, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', alignItems: 'center' }}>
             <div>
               <h1 id='hero-title' style={{ margin: 0, fontSize: 'clamp(30px, 5vw, 48px)', lineHeight: 1.1 }}>{content.about.headline || business.name}</h1>
               {content.about.tagline && <p style={{ fontSize: 19, color: brandHero ? 'inherit' : '#374151', margin: '14px 0 0' }}>{content.about.tagline}</p>}
@@ -120,8 +121,8 @@ export default function PharmacyTemplate({ content, business, catalogue, reviews
             <EnquiryForm template='pharmacy' content={content} ctx={ctx} brand={brand} title='Ask a pharmacist' />
           </div>
         </section>
-      </main>
-      <Footer business={business} content={content} brand={brand} />
+      </Main>
+      {!ctx.embedded && <Footer business={business} content={content} brand={brand} />}
     </div>
   )
 }

@@ -46,13 +46,14 @@ describe('the jobs as the scheduler runs them', () => {
   it('the hourly job applies a change on its effective date once; later runs change nothing', async () => {
     const id = (await h.as(HR, `insert into employees (business_id, first_name, last_name, job_title, start_date)
                                 values ('${BIZ}', 'Kemi', 'Test', 'Cashier', '2026-01-05') returning id`))[0].id
-    await h.as(HR, `select hr_change_assignment('${id}', 'role_change', current_date + 1, '{"job_title": "Senior Cashier"}', 'Promoted from tomorrow')`)
+    // "Tomorrow" is the business's tomorrow (hr_today, Lagos): the UTC date is a day behind from 23:00 to 24:00 UTC.
+    await h.as(HR, `select hr_change_assignment('${id}', 'role_change', hr_today('${BIZ}') + 1, '{"job_title": "Senior Cashier"}', 'Promoted from tomorrow')`)
     // not due yet: nothing happens, however often the job runs
     expect((await asScheduler(`select hr_apply_due_assignments() as n`))[0].n).toBe(0)
     expect((await asScheduler(`select job_title from employees where id = '${id}'`))[0].job_title).toBe('Cashier')
     // the day arrives (history rows are immutable, so the test steps around the guard to move the clock)
     await h.db.exec(`alter table employee_assignments disable trigger employee_assignments_guard;
-                     update employee_assignments set effective_date = current_date where employee_id = '${id}' and applied_at is null;
+                     update employee_assignments set effective_date = hr_today('${BIZ}') where employee_id = '${id}' and applied_at is null;
                      alter table employee_assignments enable trigger employee_assignments_guard;`)
     expect((await asScheduler(`select hr_apply_due_assignments() as n`))[0].n).toBe(1)
     expect((await asScheduler(`select job_title from employees where id = '${id}'`))[0].job_title).toBe('Senior Cashier')

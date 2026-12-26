@@ -21,10 +21,13 @@ export const SUBJECTS = {
   agent_approved: 'CareHub: referral agent application approved',
   agent_rejected: 'CareHub: referral agent application update',
   agent_affiliate_invite: 'CareHub: join the CareHub affiliate programme',
+  affiliate_rate_changed: 'CareHub: your affiliate commission rate has changed',
+  affiliate_terms_updated: 'CareHub: the affiliate terms and conditions have been updated',
 }
 
 const email = (options) => layout({ app: APP, ...options })
 const hi = (name) => `Hi ${name || 'there'},`
+const AFFILIATE_REASON = 'You are receiving this email because you are a CareHub affiliate.'
 const IGNORE = 'If you did not ask for this, you can safely ignore this email.'
 
 // ── Registration and review ──────────────────────────────────────────────────────────────────────────────────────────
@@ -139,17 +142,51 @@ export function ownerSetup({ fullName, businessName, setupLink } = {}) {
 }
 
 // Sent from a public endpoint, so it contains no text the requester typed (not even a name).
-export function affiliateSetup({ setupLink } = {}) {
+export function affiliateSetup({ setupLink, requestedAt } = {}) {
   return email({
     title: 'Verify your email to join the CareHub affiliate programme',
     preheader: 'Confirm your email and choose a password.',
     body: [
       paragraph('Someone, hopefully you, asked to join the CareHub affiliate programme with this email address.'),
       paragraph('Confirm the address and choose a password. You can then complete your application; an administrator reviews every application before a referral link is issued.'),
-      smallPrint(IGNORE),
+      smallPrint(`${requestedAt ? `You asked for this link at ${requestedAt} (Nigerian time). ` : ''}It works once and for 60 minutes. If you asked more than once, only the link in the newest email works. ${IGNORE}`),
     ],
     cta: { href: setupLink || siteLink(APP, '/affiliate'), label: 'Verify email and choose a password' },
     showLink: Boolean(setupLink),
+  })
+}
+
+// Sent by the database when an affiliate's own rate changes (carehub_20270418). Keys are as stored in the outbox.
+export function affiliateRateChanged({ name, previous_rate: previousRate, new_rate: newRate, effective_date: effectiveDate } = {}) {
+  return email({
+    title: 'Your affiliate commission rate has changed',
+    preheader: newRate ? `Your commission rate is now ${newRate}.` : 'Your commission rate has changed.',
+    body: [
+      paragraph(html`${hi(name)} CareHub has updated the commission rate on your affiliate account.`),
+      detailsTable([['Previous rate', previousRate], ['New rate', newRate], ['Effective from', effectiveDate]]),
+      paragraph('The new rate applies to eligible payments recorded from now on. Commission already recorded keeps the rate it was earned at.'),
+      smallPrint('Your dashboard and the affiliate terms show your current rate.'),
+    ],
+    cta: { href: siteLink(APP, '/affiliate'), label: 'Open your affiliate dashboard' },
+    reason: AFFILIATE_REASON,
+  })
+}
+
+// action: 'sign' when this affiliate still has to accept, otherwise 'read'.
+export function affiliateTermsUpdated({ name, version, summary, action } = {}) {
+  const sign = action === 'sign'
+  return email({
+    title: 'The affiliate terms have been updated',
+    preheader: sign ? 'Please review and sign the updated terms.' : 'See what changed in the affiliate terms.',
+    body: [
+      paragraph(html`${hi(name)} CareHub has published an updated version of the Affiliate Programme Terms and Conditions.`),
+      detailsTable([['Version', version], ['What changed', summary]]),
+      sign
+        ? notice('info', html`<strong>Your signature is needed.</strong> Sign in to your affiliate dashboard to read the updated terms, then accept and sign them.`)
+        : paragraph('You do not need to sign again. You can read the updated terms on your affiliate dashboard.'),
+    ],
+    cta: { href: siteLink(APP, '/affiliate'), label: sign ? 'Review and sign' : 'Read the updated terms' },
+    reason: AFFILIATE_REASON,
   })
 }
 
@@ -174,7 +211,7 @@ export function passwordReset({ fullName, resetLink } = {}) {
     preheader: 'Use this link to choose a new CareHub password.',
     body: [
       paragraph(html`${hi(fullName)} we received a request to reset the password for your CareHub account. Use the button below to choose a new one.`),
-      smallPrint(`For your security this link can be used once and expires soon. ${IGNORE} Your password will not change.`),
+      smallPrint(`For your security this link can be used once and works for 60 minutes. If you asked more than once, only the newest email works. ${IGNORE} Your password will not change.`),
     ],
     cta: { href: resetLink, label: 'Reset password' },
     showLink: true,

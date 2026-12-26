@@ -19,6 +19,8 @@ export const btnRadius = (px = 999) => `var(--site-btn-radius, ${px}px)`
 export const band = (fallback = '#f9fafb') => `var(--site-band, ${fallback})`
 export const wrap = { maxWidth: 1160, margin: '0 auto', padding: '0 clamp(16px, 4vw, 32px)' }
 export const sectionPad = { padding: 'clamp(40px, 7vw, 72px) 0' }
+// A padded page column: `wrap` and `sectionPad` together (spreading both would drop the side padding).
+export const pageWrap = { ...wrap, padding: 'clamp(40px, 7vw, 72px) clamp(16px, 4vw, 32px)' }
 
 export function useBrand(content) {
   const primary = content.branding.primaryColor
@@ -218,6 +220,12 @@ export function AddToCart({ item, ctx, brand, compact }) {
           background: block ? '#e5e7eb' : brand.primary, color: block ? '#6b7280' : brand.onPrimary, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         <ShoppingCart size={15} aria-hidden /> {added ? 'Added' : 'Add to cart'}
       </button>
+      {!block && ctx.onBuyNow && (
+        <button type='button' onClick={() => ctx.onBuyNow(item, qty)} aria-label={`Buy ${item.name} now`}
+          style={{ minHeight: 40, padding: '0 14px', borderRadius: btnRadius(), border: `2px solid ${brand.primary}`, background: '#fff', color: brand.primary, fontWeight: 700, cursor: 'pointer' }}>
+          Buy now
+        </button>
+      )}
       <span role='status' style={{ fontSize: 12, color: '#6b7280' }}>{added ? `${qty} added to your cart` : block && block !== 'Out of stock.' ? block : ''}</span>
     </div>
   )
@@ -288,7 +296,16 @@ export function LoadMore({ catalogue, ctx }) {
 }
 
 export function ProductName({ item, ctx, style }) {
-  if (ctx.productHref) return <a href={ctx.productHref(item)} style={{ color: 'inherit', textDecoration: 'none', ...style }}>{item.name}</a>
+  if (ctx.productHref) {
+    // inside a site's pages the path is site-relative: ctx.href adds the site's base and ctx.navigate keeps it in-app
+    const to = ctx.productHref(item)
+    const onClick = (e) => {
+      if (!ctx.navigate || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      e.preventDefault()
+      ctx.navigate(to)
+    }
+    return <a href={ctx.href ? ctx.href(to) : to} onClick={onClick} style={{ color: 'inherit', textDecoration: 'none', ...style }}>{item.name}</a>
+  }
   return <span style={style}>{item.name}</span>
 }
 

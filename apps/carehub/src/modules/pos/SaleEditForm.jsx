@@ -5,7 +5,7 @@ import { Inp, Loading } from '../../components/ui'
 import { fmt } from '../../lib/utils'
 import { BUSINESS_TZ } from '../../lib/businessDay'
 import { isMissingObject, refusalMessage } from '../../lib/dbErrors'
-import { PAYMENT_METHODS } from '../../lib/paymentLedger'
+import { PAYMENT_METHODS, methodName } from '../../lib/paymentLedger'
 import { saleRepository } from './repositories'
 import { draftLines, addLine, beforeAfter, validateSaleEdit, toPayload, NOTE_MAX } from './saleEdit'
 import {
@@ -19,7 +19,6 @@ const { navy, gray400, gray500, gray600, gray100, border, bg, danger, success, w
 
 const when = (v) => parseDbTime(v)?.toLocaleString('en-NG', { timeZone: BUSINESS_TZ, dateStyle: 'medium', timeStyle: 'short' }) || ''
 const KIND_LABEL = { sale: 'Paid at the till', collection: 'Repayment', refund: 'Refund' }
-const CHOICE_LABEL = { Cash: 'Cash', Transfer: 'Transfer', POS: 'POS (card)', Split: 'Split across methods' }
 const isNetworkError = (e) => e instanceof TypeError && /fetch|network|load failed/i.test(String(e?.message || ''))
 // Products or discount differ from the sale (stock and money move): told to the caller with the answer, because an
 // older edit_sale does not return line_changes.
@@ -241,7 +240,7 @@ export default function SaleEditForm({
       {/* 4. Payment */}
       <Section id='sale-edit-payment' title='Payment'>
         <div style={{ fontSize: 12.5, color: gray600, lineHeight: 1.5 }}>
-          Correct how each payment was made. The amount never changes and no money is moved: cash in hand, shift cash and the reports follow the corrected method. A shift that has already closed keeps the figures it closed with and shows the correction beside them.
+          Correct how each payment was made. To change how much was received, or to move a sale to or from credit, use Edit Payment Method instead. Here the amount never changes and no money is moved: cash in hand, shift cash and the reports follow the corrected method. A shift that has already closed keeps the figures it closed with and shows the correction beside them.
         </div>
         {payments === 'unavailable' ? (
           <div style={{ fontSize: 12.5, color: gray500 }}>Payment methods can be corrected once the payments record is set up for this business. You can still save the other changes.</div>
@@ -264,7 +263,7 @@ export default function SaleEditForm({
               </div>
               <div style={{ fontSize: 12.5, color: gray600 }}>
                 Recorded as <strong style={{ color: navy }}>{allocationText(d.current)}</strong>
-                {d.corrected ? <> (corrected from {d.originalMethod === 'Unspecified' ? 'not recorded' : d.originalMethod})</> : null}
+                {d.corrected ? <> (corrected from {methodName(d.originalMethod)})</> : null}
                 {payShift?.closed_at ? <span style={{ color: warning }}> · its shift has closed</span> : null}
               </div>
               <label htmlFor={selectId} style={{ fontSize: 11.5, fontWeight: 800, color: navy }}>How it was paid</label>
@@ -272,12 +271,12 @@ export default function SaleEditForm({
                 aria-describedby={problem ? `${selectId}-error` : undefined} aria-invalid={!!problem}
                 style={{ ...input, padding: '9px 10px', minHeight: 40 }}>
                 {!d.choice && <option value=''>Not recorded (leave as it is)</option>}
-                {CORRECTION_CHOICES.map((c) => <option key={c} value={c}>{CHOICE_LABEL[c]}</option>)}
+                {CORRECTION_CHOICES.map((c) => <option key={c} value={c}>{methodName(c)}</option>)}
               </select>
               {d.choice === 'Split' && (
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {PAYMENT_METHODS.map((m) => (
-                    <label key={m} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, color: gray500, flex: '1 1 110px' }}>{m} (₦)
+                    <label key={m} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, color: gray500, flex: '1 1 110px' }}>{methodName(m)} (₦)
                       <input type='number' min='0' step='0.01' inputMode='decimal' value={d.split[m]} onChange={(e) => setDraft(i, setSplitAmount(d, m, e.target.value))}
                         aria-label={`${m} part of the ${KIND_LABEL[d.kind] ? KIND_LABEL[d.kind].toLowerCase() : 'payment'} of ${fmt(d.amount)}`}
                         style={{ ...input, padding: '8px 10px' }} />

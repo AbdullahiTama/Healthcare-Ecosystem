@@ -9,6 +9,7 @@ import { purgeUnsentReports } from './modules/live-activity/outbox/purge'
 import { clearAllConsultationBackups, hasUnsyncedConsultations } from './modules/clinical-care/services/deviceBackup'
 import AuthProvider from './providers/AuthProvider'
 import BuildUpdateWatcher from './components/layout/BuildUpdateWatcher'
+import FestiveTrim from '@care-ecosystem/design-system/components/festive/FestiveTrim'
 import { captureReferralFromUrl } from './modules/affiliate/services/referralCapture'
 
 // Lazy-loaded pages for code splitting
@@ -29,6 +30,7 @@ const AgentDashboard = lazy(() => import('./modules/referral-agent/AgentDashboar
 // The floating support chat bubble (visitor, customer or agent console, by page). Lazy so the landing page's first
 // paint does not wait for it.
 const SupportChatMount = lazy(() => import('./modules/support/SupportChatMount'))
+const SmsOptOutPage = lazy(() => import('./modules/bulk-sms/OptOutPage'))
 const ReceiptPage = lazy(() => import('./pages/ReceiptPage'))
 const AffiliatePortal = lazy(() => import('./modules/affiliate/AffiliatePortal'))
 const SupportDeskPage = lazy(() => import('./pages/support/SupportDeskPage'))
@@ -234,6 +236,7 @@ let loggingOut = false
     <AuthProvider value={{ auth, setAuth, login, logout, isAdmin, agent, loginAgent, logoutAgent, sessionNotice }}>
       <div style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}>
         <BuildUpdateWatcher />
+        <FestiveTrim />
         <Suspense fallback={<LoadingFallback />}>
           <Routes key={location.key}>
             <Route path='/' element={<Landing />} />
@@ -250,6 +253,8 @@ let loggingOut = false
             <Route path='/admin' element={auth?.isAdmin ? <AdminDashboard /> : <Navigate to='/login' />} />
             <Route path='/dashboard/*' element={auth && !auth.isAdmin ? <BusinessDashboard /> : <Navigate to='/login' />} />
             <Route path='/receipt/:id' element={<ReceiptPage />} />
+            {/* The link in a marketing SMS: a customer stopping messages, without signing in. */}
+            <Route path='/o/:token' element={<SmsOptOutPage />} />
             <Route path='/affiliate/*' element={<AffiliatePortal />} />
             <Route path='/support-desk' element={<SupportDeskPage />} />
             <Route path='*' element={<Navigate to='/' />} />

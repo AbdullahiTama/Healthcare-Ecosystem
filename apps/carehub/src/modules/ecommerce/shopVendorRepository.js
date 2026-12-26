@@ -5,7 +5,7 @@ import { isOrderChannel } from './services/orderChannels'
 // Columns of one row of the orders inbox (the drawer reads the whole order with getOrder).
 const INBOX_SELECT = '*,shop_order_items(product_id,product_name,quantity,line_total_kobo)'
 // What the Commerce overview needs to add up sales: amounts, statuses, channel, customer, and the lines for best sellers.
-const PERIOD_SELECT = 'id,order_ref,status,payment_status,source_channel,customer_id,customer_name,subtotal_kobo,commission_kobo,total_kobo,created_at,updated_at,shop_order_items(product_id,product_name,quantity,line_total_kobo)'
+const PERIOD_SELECT = 'id,order_ref,status,payment_status,source_channel,customer_id,customer_name,delivery_email,subtotal_kobo,commission_kobo,total_kobo,created_at,updated_at,shop_order_items(product_id,product_name,quantity,line_total_kobo)'
 const PAYMENT_FILTERS = ['pending', 'paid', 'failed', 'refunded']
 const MAX_PAGE_SIZE = 100
 

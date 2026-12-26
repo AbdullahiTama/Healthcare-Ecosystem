@@ -52,6 +52,7 @@ const StockTransfers = lazy(() => import('../../modules/transfers/StockTransfers
 const Ecommerce = lazy(() => import('../../modules/ecommerce/Ecommerce'))
 const Website = lazy(() => import('../../modules/website/Website'))
 const HR = lazy(() => import('../../modules/hr/HR'))
+const BulkSms = lazy(() => import('../../modules/bulk-sms/BulkSms'))
 const Attendance = lazy(() => import('../../modules/attendance/Attendance'))
 const MyHR = lazy(() => import('../../modules/my-hr/MyHR'))
 const Warehouses = lazy(() => import('../../modules/warehouses/Warehouses'))
@@ -93,7 +94,7 @@ const PAGE_TITLES = {
   dashboard: 'Dashboard', pos: 'POS / Sales', inventory: 'Inventory', mastercatalog: 'Master Catalog', transfers: 'Stock Transfers',
   clients: 'Clients', appointments: 'Appointments', consultation: 'Consultations',
   expenses: 'Expenses', debts: 'Debts', purchases: 'Purchases', demand: 'Demand',
-  staff: 'Staff', hr: 'Human Resources', attendance: 'Attendance', 'my-hr': 'My HR', reports: 'Financial Reports', settings: 'Settings', carefind: 'CareFind Profile',
+  staff: 'Staff', hr: 'Human Resources', attendance: 'Attendance', 'bulk-sms': 'Bulk SMS', 'my-hr': 'My HR', reports: 'Financial Reports', settings: 'Settings', carefind: 'CareFind Profile',
   reception: 'Reception', triage: 'Triage', doctor: 'Doctor Consultation', rx_inbox: 'Prescription Inbox', 'hospital-setup': 'Hospital Setup', 'patient-records': 'Patient Records', care: 'Care Coordination', inpatient: 'Wards & Inpatients', procedures: 'Procedures', referrals: 'Referrals', 'chronic-care': 'Chronic Care',
   overview: 'Overview', 'adr-reports': 'Pharmacovigilance (ADR)', ecommerce: 'Online Store', website: 'Business Website',
   discovery: 'Facility Discovery', activity: 'Live Field Activity', representatives: 'Representatives', 'company-account': 'My company account',
@@ -337,6 +338,7 @@ function BusinessDashboardContent() {
               <Route path='demand' element={guard('demand', modulePage('Demand', <Demand {...pageProps} />))} />
               <Route path='staff' element={guard('staff', modulePage('Staff', <Staff {...pageProps} />))} />
               <Route path='hr' element={guard('hr', modulePage('Human Resources', <HR {...pageProps} />))} />
+              <Route path='bulk-sms' element={guard('bulk-sms', modulePage('Bulk SMS', <BulkSms {...pageProps} />))} />
               <Route path='attendance' element={guard('attendance', modulePage('Attendance', <Attendance {...pageProps} />))} />
               <Route path='my-hr' element={guard('my-hr', modulePage('My HR', <MyHR {...pageProps} />))} />
               <Route path='reports' element={reportHubGuard(<ReportsHub {...pageProps} role={role} customRoles={customRoles} />)} />

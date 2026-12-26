@@ -1,7 +1,8 @@
 // Sign-in pages other than the business /login. A password-reset or setup link carries ?portal=<key> so the person
 // comes back to the page they sign in on. Only these keys are honoured: the value never becomes a free-form path.
 export const AUTH_PORTALS = {
-  affiliate: '/affiliate',
+  // opens on "Sign in": the page otherwise opens on "Join", which would send another link
+  affiliate: '/affiliate?mode=signin',
   'support-desk': '/support-desk',
 }
 

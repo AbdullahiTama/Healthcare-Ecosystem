@@ -47,6 +47,13 @@ describe('what counts as a sale', () => {
 
   it('adds up only real orders: no sales gives zeros and no average', () => {
     expect(salesSummary([])).toMatchObject({ placed: 0, confirmedCount: 0, confirmedKobo: 0, averageKobo: null, customers: 0 })
+    // website guests have no account: one customer per email (any case), never zero
+    expect(salesSummary([
+      { customer_id: null, delivery_email: 'Ngozi@Example.com', payment_status: 'pending' },
+      { customer_id: null, delivery_email: 'ngozi@example.com', payment_status: 'pending' },
+      { customer_id: null, delivery_email: 'tunde@example.com', payment_status: 'pending' },
+      { customer_id: 'u1', delivery_email: 'ngozi@example.com', payment_status: 'pending' },
+    ]).customers).toBe(3)
     const s = salesSummary([
       order({ id: 'a', total_kobo: 10000 }),
       order({ id: 'b', total_kobo: 30000, customer_id: 'c2', status: 'delivered' }),

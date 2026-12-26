@@ -17,16 +17,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Globe, LayoutTemplate, RotateCcw } from 'lucide-react'
 import {
-  TEMPLATE_SECTIONS, applyDesign, categoryLabel, getDesign, normalizeContent, publishProblems, starterContent, suggestTemplate,
+  TEMPLATE_SECTIONS, applyDesign, categoryLabel, getDesign, normalizeContent, pagesProblems, publishProblems, starterContent, suggestTemplate,
 } from '@care-ecosystem/shared-website'
 import { theme } from '../../styles/theme'
 import {
   Button, Card, ConfirmDialog, Empty, ErrorState, GhostBtn, Loading, Pill, SectionHead, Sel, TabPanel, Tabs, TealBtn,
 } from '../../components/ui'
-import { createWebsiteRepository } from './repositories/websiteRepository'
+import { createDomainClient, createWebsiteRepository } from './repositories/websiteRepository'
 import { createEcommerceRepository, mergeInventoryStatus } from '../ecommerce/repositories'
 import {
-  domainProblem, forgetPreviousDesign, previewCatalogue, previousDesign, publicSiteUrl, rememberPreviousDesign, slugFromName, slugProblem,
+  forgetPreviousDesign, previewCatalogue, previousDesign, publicSiteUrl, rememberPreviousDesign, slugFromName, slugProblem,
   subdomainUrl, websiteErrorMessage, websiteStatus,
 } from './services/websiteService'
 import { websiteReadiness } from './services/readiness'
@@ -35,6 +35,7 @@ import TemplateGallery from './components/TemplateGallery'
 import SitePreview from './components/SitePreview'
 import DesignContentPanel from './components/DesignContentPanel'
 import PublishingPanel from './components/PublishingPanel'
+import PagesPanel from './components/PagesPanel'
 import SetupWizard from './components/SetupWizard'
 import WebsiteOverview from './components/WebsiteOverview'
 import WebsiteProductsPanel from './components/WebsiteProductsPanel'
@@ -42,7 +43,7 @@ import { FORM_PANEL, PANEL } from './components/panelStyles'
 
 const { gray600, gray500, danger } = theme
 
-const TABS = [['overview', 'Overview'], ['templates', 'Templates'], ['design', 'Design and content'], ['products', 'Products'], ['preview', 'Preview'], ['enquiries', 'Enquiries'], ['publish', 'Domain and publishing']]
+const TABS = [['overview', 'Overview'], ['templates', 'Templates'], ['design', 'Design and content'], ['pages', 'Pages'], ['products', 'Products'], ['preview', 'Preview'], ['enquiries', 'Enquiries'], ['publish', 'Domain and publishing']]
 // links written before Design and Content were one tab
 const LEGACY_TABS = { content: 'design' }
 
@@ -50,6 +51,7 @@ export default function Website({ brand, role, perms, products = [], showToast }
   const canManage = role === 'Owner' || !!perms?.canManageWebsite
   const repo = useMemo(() => createWebsiteRepository(), [])
   const ecommerce = useMemo(() => createEcommerceRepository(), [])
+  const domainClient = useMemo(() => repo.domains || createDomainClient(), [repo])
   const [params, setParams] = useSearchParams()
   const asked = LEGACY_TABS[params.get('tab')] || params.get('tab')
   const requestedTab = TABS.some(([k]) => k === asked) ? asked : null
@@ -68,6 +70,7 @@ export default function Website({ brand, role, perms, products = [], showToast }
   const [approved, setApproved] = useState(false)
   const [previewQuery, setPreviewQuery] = useState({ search: '', category: '' })
   const [device, setDevice] = useState('desktop')
+  const [previewPath, setPreviewPath] = useState('/')
   const [previous, setPrevious] = useState(null)
   const [confirmRestore, setConfirmRestore] = useState(false)
   // The draft revision this page last loaded or saved. A ref, because Undo runs from a toast created before the
@@ -75,7 +78,6 @@ export default function Website({ brand, role, perms, products = [], showToast }
   const revision = useRef(null)
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
   const [unpublishReason, setUnpublishReason] = useState('')
-  const [domain, setDomain] = useState('')
   // The guided setup: on for a business that had no website when the page opened (unless a link asked for a tab),
   // until it publishes or opens the full editor. Decided once, on the first successful load.
   const [wizard, setWizard] = useState(false)
@@ -101,7 +103,6 @@ export default function Website({ brand, role, perms, products = [], showToast }
       revision.current = site?.draft_revision ?? null
       setPublished(pub)
       setApproved(app?.status === 'Approved')
-      setDomain(site?.custom_domain || '')
       setPrevious(previousDesign(businessId))
       if (site) {
         setForm({ template: site.template, slug: site.slug, content: normalizeContent(site.draft, site.template) })
@@ -188,6 +189,7 @@ export default function Website({ brand, role, perms, products = [], showToast }
     })
     setDirty(true)
   }
+  const replaceContent = (next) => { setForm((f) => ({ ...f, content: next })); setDirty(true) }
   const upload = (kind) => (file) => repo.uploadAsset(businessId, file, kind)
   const onSlugChange = (v) => update({ slug: v.toLowerCase().replace(/\s+/g, '-') })
   const openTab = (k) => { setTab(k); setFocusSection('') }
@@ -217,6 +219,9 @@ export default function Website({ brand, role, perms, products = [], showToast }
 
   async function save() {
     if (slugError) { setActionError(slugError); if (wizard) setStep('publish'); else setTab('publish'); return }
+    // A page without a title would be dropped when the content is cleaned, so it is refused rather than lost.
+    const pageProblem = content.pages?.some((p) => !String(p.title || '').trim()) ? 'Every page needs a title.' : pagesProblems(content.pages)[0]
+    if (pageProblem) { setActionError(pageProblem); if (!wizard) setTab('pages'); return }
     setBusy('save'); setActionError(''); setConflict(false)
     try {
       await persist(form.template, content)
@@ -276,19 +281,9 @@ export default function Website({ brand, role, perms, products = [], showToast }
     } catch (e) { setActionError(websiteErrorMessage(e)) } finally { setBusy('') }
   }
 
-  async function saveDomain() {
-    const problem = domainProblem(domain)
-    if (problem) { setActionError(problem); return }
-    setBusy('domain'); setActionError('')
-    try {
-      await repo.requestDomain(businessId, domain.trim().toLowerCase())
-      showToast?.(domain.trim() ? 'Domain requested. We will verify it before it goes live.' : 'Custom domain removed', { type: 'success' })
-      await load()
-    } catch (e) { setActionError(websiteErrorMessage(e)) } finally { setBusy('') }
-  }
-
   const catalogue = previewCatalogue({ ...published, products, ...previewQuery, vendorApproved: approved })
-  const websiteProductCount = previewCatalogue({ ...published, products, vendorApproved: approved }).total
+  const allPreviewRows = previewCatalogue({ ...published, products, vendorApproved: approved })
+  const websiteProductCount = allPreviewRows.total
   const readiness = websiteReadiness({ website, form, dirty, websiteProductCount, storeApproved: approved })
   const siteUrl = publicSiteUrl(website?.slug || form.slug || 'your-name')
   const subUrl = website?.slug ? subdomainUrl(website.slug) : ''
@@ -327,8 +322,8 @@ export default function Website({ brand, role, perms, products = [], showToast }
   const previewView = (
     <Card style={PANEL}>
       <p style={{ margin: `0 0 ${theme.space[6]}px`, fontSize: theme.type.body.size, color: gray600 }}>Preview of your {dirty ? 'unsaved ' : ''}draft. Ordering and enquiries are turned off here.</p>
-      <SitePreview title='Website preview' template={form.template} content={content} business={previewBusiness} catalogue={catalogue} ctx={previewCtx}
-        device={device} onDeviceChange={setDevice} />
+      <SitePreview title='Website preview' template={form.template} content={content} business={previewBusiness} catalogue={catalogue} rows={allPreviewRows.items} ctx={previewCtx}
+        device={device} onDeviceChange={setDevice} path={previewPath} onPathChange={setPreviewPath} />
     </Card>
   )
   const productsPanel = (
@@ -370,13 +365,18 @@ export default function Website({ brand, role, perms, products = [], showToast }
               <DesignContentPanel form={form} content={content} setContent={setContent} upload={upload} focusSection={focusSection}
                 designLabel={currentDesignLabel} onBrowseTemplates={() => openTab('templates')} />
             )}
+            {tab === 'pages' && (
+              <PagesPanel content={content} onContent={replaceContent} categories={allPreviewRows.categories} upload={upload('page')}
+                onPreview={(path) => { setPreviewPath(path); openTab('preview') }} />
+            )}
             {tab === 'products' && <Card style={FORM_PANEL}>{productsPanel}</Card>}
             {tab === 'preview' && previewView}
             {tab === 'enquiries' && <Card style={PANEL}>{website ? <EnquiriesInbox repo={repo} businessId={businessId} showToast={showToast} /> : <Empty title='No website yet' description='Create and publish your website to receive enquiries.' />}</Card>}
             {tab === 'publish' && (
               <PublishingPanel form={form} website={website} status={status} slugError={slugError} problems={problems} canPublish={canPublish} publishBlock={publishBlock}
-                busy={busy} domain={domain} setDomain={setDomain} history={history} siteUrl={siteUrl} subUrl={subUrl} onSlugChange={onSlugChange}
-                onPublish={publish} onUnpublish={() => setConfirmUnpublish(true)} onSaveDomain={saveDomain} showToast={showToast} />
+                busy={busy} history={history} siteUrl={siteUrl} subUrl={subUrl} onSlugChange={onSlugChange}
+                onPublish={publish} onUnpublish={() => setConfirmUnpublish(true)} showToast={showToast}
+                businessId={businessId} domainClient={domainClient} onDomainChanged={load} />
             )}
           </TabPanel>
         </>

@@ -1,4 +1,4 @@
-// Building blocks shared by the HR, Attendance and My HR pages: loading a resource with its states, an accessible tab
+// Building blocks shared by the HR, Attendance, My HR and Bulk SMS pages: loading a resource with its states, an accessible tab
 // bar kept in the URL, a form dialog, an approve/decline dialog and a few layout pieces. They only shape the screen:
 // every decision is made again by the database (row level security and the HR functions).
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -35,10 +35,10 @@ export function useResource(loader, deps) {
 }
 
 // Renders the loading, error and unavailable states of a resource, and the children once it is ready.
-export function ResourceView({ resource, loadingText = 'Loading…', children }) {
+export function ResourceView({ resource, loadingText = 'Loading…', unavailableText = 'The database update for HR and attendance has not been applied to this environment yet.', children }) {
   if (resource.status === 'loading') return <Loading text={loadingText} />
   if (resource.status === 'unavailable') {
-    return <Card><Empty title='Not switched on yet' description='The database update for HR and attendance has not been applied to this environment yet.' /></Card>
+    return <Card><Empty title='Not switched on yet' description={unavailableText} /></Card>
   }
   if (resource.status === 'error') return <ErrorState message={resource.error} onRetry={resource.reload} />
   return children(resource.data)

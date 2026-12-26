@@ -7,6 +7,7 @@
 //
 // Kept free of React so it can be unit tested and imported by non-UI code.
 import { normalizeDesign, sampleTextLeft } from './designs.js'
+import { normalizeNavigation, normalizePages, normalizeRedirects, pagesProblems } from './pages.js'
 
 export const TEMPLATE_KEYS = ['manufacturer', 'pharmacy', 'hospital', 'cosmetics', 'general']
 
@@ -179,6 +180,10 @@ export function normalizeContent(raw, template = 'general') {
     seo: { description: str(c.seo?.description, 160) },
     // The look chosen in the template gallery (designs.js): only known template ids and token values survive.
     design: normalizeDesign(c.design),
+    // Multi-page websites (pages.js). null: a site from before pages, rendered as one home page with its template layout.
+    pages: normalizePages(c.pages),
+    navigation: normalizeNavigation(c.navigation),
+    redirects: normalizeRedirects(c.redirects),
   }
 }
 
@@ -205,6 +210,7 @@ export function publishProblems(content) {
   if (!c.contact.phone && !c.contact.email && !c.contact.whatsapp) problems.push('Add a phone number, WhatsApp number or email address.')
   const samples = sampleTextLeft(c)
   if (samples.length) problems.push(`Replace the sample text in ${samples.join(', ')} with your own before publishing.`)
+  problems.push(...pagesProblems(c.pages))
   return problems
 }
 

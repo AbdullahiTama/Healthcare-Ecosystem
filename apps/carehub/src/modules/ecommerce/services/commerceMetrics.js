@@ -50,8 +50,15 @@ export function salesSummary(orders = []) {
     refundingKobo: sum(refunding, 'total_kobo'),
     refundedCount: refunded.length,
     refundedKobo: sum(refunded, 'total_kobo'),
-    customers: new Set(orders.map((o) => o?.customer_id).filter(Boolean)).size,
+    // an account is one customer; a website guest (no account, carehub_20270415) is one customer per email
+    customers: new Set(orders.map(customerKey).filter(Boolean)).size,
   }
+}
+
+function customerKey(o) {
+  if (o?.customer_id) return o.customer_id
+  const email = String(o?.delivery_email || '').trim().toLowerCase()
+  return email ? `guest:${email}` : null
 }
 
 const nextMonth = (ym) => {

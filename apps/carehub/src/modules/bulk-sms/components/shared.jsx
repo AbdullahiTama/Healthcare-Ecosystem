@@ -1,0 +1,44 @@
+// Small pieces the Bulk SMS panels share.
+import { theme } from '../../../styles/theme'
+import { Button, GhostBtn } from '../../../components/ui'
+import { ResourceView } from '../../hr/components/common'
+import { reasonText } from '../services/labels'
+
+const TONES = { info: [theme.infoBg, theme.navy], warning: [theme.warningBg, theme.amberText], success: [theme.successBg, theme.navy], danger: [theme.dangerBg, theme.danger] }
+
+export function Notice({ tone = 'info', children, action, onAction }) {
+  const [background, color] = TONES[tone]
+  return (
+    <div role={tone === 'danger' ? 'alert' : 'status'} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', background, color, borderRadius: theme.radius.md, padding: '10px 14px', fontSize: 13, lineHeight: 1.5, marginBottom: theme.layout.stackGap }}>
+      <span style={{ minWidth: 0, flex: '1 1 240px' }}>{children}</span>
+      {action && <GhostBtn onClick={onAction}>{action}</GhostBtn>}
+    </div>
+  )
+}
+
+export const View = (props) => <ResourceView unavailableText='The database update for Bulk SMS has not been applied to this environment yet.' {...props} />
+
+// Why this business cannot send now, and whether sending is only a test. Shown wherever a campaign can be started.
+export function SendingNotice({ options }) {
+  if (!options) return null
+  return (
+    <>
+      {options.problem && <Notice tone='warning'>{reasonText(options.problem)}</Notice>}
+      {options.test_mode && !options.problem && <Notice tone='warning'>Test mode: campaigns run from start to finish but no message reaches a phone.</Notice>}
+    </>
+  )
+}
+
+export function Pages({ offset, limit, total, onChange, label }) {
+  if (total <= limit) return null
+  return (
+    <nav aria-label={label} style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'flex-end', marginTop: 12, fontSize: 12.5, color: theme.gray600 }}>
+      <span>{offset + 1} to {Math.min(offset + limit, total)} of {total.toLocaleString()}</span>
+      <Button variant='ghost' size='sm' disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>Previous</Button>
+      <Button variant='ghost' size='sm' disabled={offset + limit >= total} onClick={() => onChange(offset + limit)}>Next</Button>
+    </nav>
+  )
+}
+
+export const Row = ({ children, style }) => <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', ...style }}>{children}</div>
+export const MessageText = ({ children }) => <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: theme.gray50, border: `1px solid ${theme.border}`, borderRadius: theme.radius.md, padding: 12, fontSize: 13.5, lineHeight: 1.5, color: theme.navy }}>{children}</div>

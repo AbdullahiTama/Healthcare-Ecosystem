@@ -4,18 +4,23 @@
 //   * signed out: sign in, or join (POST /api/affiliate-signup e-mails a verify-and-choose-a-password link);
 //   * signed in without an affiliate record: the application form (affiliate_apply needs a confirmed e-mail);
 //   * pending / not approved / suspended / deactivated: an honest status, with what happens next;
-//   * active: the referral link and code, performance, referrals, commissions, payouts, payout details and support.
+//   * active, agreement not signed yet (carehub_20270417): the commission rate, the terms and the signature form;
+//   * active: the commission rate, the referral link and code, performance, referrals, commissions, payouts, payout details, the signed agreement and support.
 // Every figure comes from affiliate_my_dashboard(); nothing is calculated here.
 //
 // This is NOT the territory referral-agent programme (/agent), which has its own sign-in and ledger.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Copy, Share2, LogOut, Link2, Users, MousePointerClick, Wallet, CheckCircle2, AlertTriangle, Info, LifeBuoy } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Copy, Share2, LogOut, Link2, Users, MousePointerClick, Wallet, LifeBuoy } from 'lucide-react'
 import { authClient } from '../../lib/authClient'
 import { Card, TealBtn, GhostBtn, Logo, Loading, ErrorState, Empty, StatCard, Pill, DataTable, Input, Select, Textarea, Toast, useToast } from '../../components/ui/index'
 import { theme } from '../../styles/theme'
 import { affiliateRepository } from './repositories'
+import Banner from './Banner'
+import { sendOutcome } from '../../lib/emailedLink'
+import { useCountdown } from '../../lib/useCountdown'
+import { AgreementNotice, AgreementOnboarding, AgreementPreview, AgreementSection, RateCard, TermsReader } from './Agreement'
 import {
   AFFILIATE_STATUS, COMMISSION_STATUS, PAYOUT_STATUS, ATTRIBUTION_STATUS, REASON_LABELS, CHANNELS,
   meta, formatNaira, formatDate, formatRate, referralLink, readableError, validateApplication, validatePayoutDetails,
@@ -45,26 +50,46 @@ function Shell({ children, onSignOut, email }) {
   )
 }
 
-function Banner({ tone = 'info', children }) {
-  const colours = {
-    info: [theme.infoBg, theme.info], warn: [theme.warningBg, theme.warning], danger: [theme.dangerBg, theme.danger], success: [theme.successBg, theme.success],
-  }[tone]
-  const Icon = tone === 'success' ? CheckCircle2 : tone === 'info' ? Info : AlertTriangle
+// After asking for a verification link: what happened to the e-mail, what to do next, and a resend that waits.
+function VerificationSent({ outcome, email, resend, onChangeEmail }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [wait, setWait] = useCountdown()
+  useEffect(() => { setWait(outcome.wait) }, [outcome, setWait])
+  const again = async () => {
+    setBusy(true); setError('')
+    try { await resend(email) } catch (err) {
+      setError(err.status === 429 ? err.message : 'Could not reach CareHub. Check your connection and try again.')
+    }
+    setBusy(false)
+  }
   return (
-    <div role={tone === 'danger' ? 'alert' : 'status'} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 10, background: colours[0], color: colours[1], fontSize: 13, lineHeight: 1.5, marginBottom: 16 }}>
-      <Icon size={16} style={{ flexShrink: 0, marginTop: 1 }} aria-hidden='true' /> <div>{children}</div>
-    </div>
+    <>
+      {error ? <Banner tone='danger'>{error}</Banner> : <Banner tone={outcome.tone}>{outcome.text}</Banner>}
+      <p style={{ fontSize: 13, color: gray600, lineHeight: 1.6, margin: '0 0 14px', overflowWrap: 'anywhere' }}>
+        Address: <strong>{email}</strong>. The link verifies your email and lets you choose a password. Then sign in here to apply.
+      </p>
+      <TealBtn onClick={again} disabled={busy || wait > 0} style={{ width: '100%' }}>
+        {busy ? 'Sending…' : wait > 0 ? `Resend in ${wait}s` : 'Resend verification link'}
+      </TealBtn>
+      <GhostBtn onClick={onChangeEmail} style={{ width: '100%', marginTop: 8 }}>Use a different email address</GhostBtn>
+    </>
   )
 }
 
 // ── Signed out ──────────────────────────────────────────────────────────────────────────────────────────────────────
 function SignedOut() {
-  const [mode, setMode] = useState('join')
+  // ?mode=signin&verified=1: arriving from the emailed link, with a password just chosen (pages/auth/ResetPassword).
+  const [params] = useSearchParams()
+  const verified = params.get('verified') === '1'
+  const [mode, setMode] = useState(verified || params.get('mode') === 'signin' ? 'signin' : 'join')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [sent, setSent] = useState(false)
+  const [outcome, setOutcome] = useState(null) // what happened to the last verification e-mail
+
+  const sendLink = async (address) => setOutcome(sendOutcome(await affiliateRepository.signup(address)))
 
   const submit = async (e) => {
     e.preventDefault()
@@ -74,12 +99,12 @@ function SignedOut() {
     setBusy(true)
     try {
       if (mode === 'join') {
-        await affiliateRepository.signup(address)
-        setSent(true)
+        await sendLink(address)
       } else {
         if (!password) { setError('Enter your password.'); setBusy(false); return }
         const { data, error: signInError } = await authClient.auth.signInWithPassword({ email: address, password })
-        if (signInError || !data?.session) setError('Incorrect email or password, or your email is not verified yet.')
+        if (signInError?.code === 'email_not_confirmed') setError('Your email is not verified yet. Choose Join and we will send you a verification link.')
+        else if (signInError || !data?.session) setError('Incorrect email or password. If you have not chosen a password yet, open the link in your verification email first.')
       }
     } catch (err) {
       setError(err.status === 429 ? err.message : 'Could not reach CareHub. Check your connection and try again.')
@@ -103,18 +128,17 @@ function SignedOut() {
       <Card style={{ padding: 28 }}>
         <div role='tablist' aria-label='Join or sign in' style={{ display: 'flex', gap: 6, marginBottom: 18 }}>
           {[['join', 'Join'], ['signin', 'Sign in']].map(([key, label]) => (
-            <button key={key} role='tab' aria-selected={mode === key} onClick={() => { setMode(key); setError(''); setSent(false) }}
+            <button key={key} role='tab' aria-selected={mode === key} onClick={() => { setMode(key); setError(''); setOutcome(null) }}
               style={{ flex: 1, padding: '10px 12px', borderRadius: 999, border: `1px solid ${mode === key ? tealDeep : theme.gray200}`, background: mode === key ? theme.tealMist : 'white', color: mode === key ? tealDeep : gray600, fontWeight: 700, cursor: 'pointer' }}>
               {label}
             </button>
           ))}
         </div>
-        {sent ? (
-          <Banner tone='success'>
-            If this address can join, we have sent it a link. Open it to verify your email and choose a password, then come back here to sign in and apply. The link can be used once.
-          </Banner>
+        {outcome ? (
+          <VerificationSent outcome={outcome} email={email.trim().toLowerCase()} resend={sendLink} onChangeEmail={() => setOutcome(null)} />
         ) : (
           <form onSubmit={submit} noValidate>
+            {verified && mode === 'signin' && !error && <Banner tone='success'>Your email is verified and your password is saved. Sign in to continue your application.</Banner>}
             {error && <Banner tone='danger'>{error}</Banner>}
             <Input label='Email address' id='aff-email' type='email' value={email} onChange={setEmail} required autoComplete='email' />
             {mode === 'signin' && (
@@ -129,6 +153,12 @@ function SignedOut() {
       </Card>
     </div>
   )
+}
+
+// Signed in, but the address is not verified: the application needs that first.
+function VerifyFirst({ email }) {
+  const [outcome, setOutcome] = useState({ tone: 'warn', text: 'Verify your email address before you apply. Open the newest link we sent you, or ask for a new one.', wait: 0 })
+  return <VerificationSent outcome={outcome} email={email} resend={async (a) => setOutcome(sendOutcome(await affiliateRepository.signup(a)))} onChangeEmail={() => authClient.auth.signOut({ scope: 'local' })} />
 }
 
 // ── Application ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -266,12 +296,14 @@ function PayoutDetailsForm({ affiliate, onSaved }) {
   )
 }
 
-const TABS = [['referrals', 'Referrals'], ['commissions', 'Commissions'], ['payouts', 'Payouts'], ['payout', 'Payout details'], ['support', 'Help & support']]
+const TABS = [['referrals', 'Referrals'], ['commissions', 'Commissions'], ['payouts', 'Payouts'], ['payout', 'Payout details'], ['agreement', 'Agreement'], ['support', 'Help & support']]
 
-function Dashboard({ data, reload, notify }) {
+function Dashboard({ data, reload, notify, onSigned, onOpenAgreement }) {
   const [tab, setTab] = useState('referrals')
   const a = data.affiliate
   const s = data.stats
+  // Absent until carehub_20270417 is applied: the dashboard then works as before, without the agreement.
+  const tabs = data.agreement ? TABS : TABS.filter(([key]) => key !== 'agreement')
   const commissionColumns = useMemo(() => [
     { key: 'created_at', label: 'Date', render: (r) => formatDate(r.created_at) },
     { key: 'business_name', label: 'Business' },
@@ -302,12 +334,14 @@ function Dashboard({ data, reload, notify }) {
     <>
       {a.status === 'suspended' && <Banner tone='danger'>Your affiliate account is suspended{a.status_reason ? `: ${a.status_reason}` : ''}. Your link is paused and new commissions are held for review. Contact support if you have questions.</Banner>}
       {a.status === 'deactivated' && <Banner tone='warn'>Your affiliate account is closed{a.status_reason ? `: ${a.status_reason}` : ''}. Your history stays available here.</Banner>}
+      {a.status === 'active' && <AgreementNotice data={data} onReview={() => setTab('agreement')} />}
+      <RateCard data={data} />
       {a.status === 'active' && <ReferralLinkCard code={data.code} onCopied={notify} />}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, marginBottom: 16 }}>
         <StatCard icon={<MousePointerClick size={18} />} label='Link visits' value={s.clicks} />
         <StatCard icon={<Users size={18} />} label='Registrations' value={s.registrations} sub={`${s.conversions} became paying`} />
         <StatCard icon={<Link2 size={18} />} label='Eligible payments' value={s.eligible_payments} sub={formatNaira(s.eligible_payment_value)} />
-        <StatCard icon={<Wallet size={18} />} label='Total earned' value={formatNaira(s.earned)} sub={`Your rate: ${formatRate(data.rate_percent)}`} />
+        <StatCard icon={<Wallet size={18} />} label='Total earned' value={formatNaira(s.earned)} />
         <StatCard label='Pending' value={formatNaira(s.pending)} sub='Awaiting review' />
         <StatCard label='Approved' value={formatNaira(s.approved)} sub='Due in a payout' />
         <StatCard label='Paid' value={formatNaira(s.paid)} />
@@ -319,7 +353,7 @@ function Dashboard({ data, reload, notify }) {
         Minimum payout {formatNaira(data.programme.min_payout_amount)}, paid {data.programme.payout_schedule}.
       </p>
       <div role='tablist' aria-label='Affiliate sections' style={{ display: 'flex', gap: 6, overflowX: 'auto', margin: '18px 0 12px' }}>
-        {TABS.map(([key, label]) => (
+        {tabs.map(([key, label]) => (
           <button key={key} role='tab' aria-selected={tab === key} onClick={() => setTab(key)}
             style={{ padding: '8px 14px', borderRadius: 999, whiteSpace: 'nowrap', border: `1px solid ${tab === key ? tealDeep : theme.gray200}`, background: tab === key ? theme.tealMist : 'white', color: tab === key ? tealDeep : gray600, fontWeight: 700, cursor: 'pointer' }}>
             {label}
@@ -334,6 +368,7 @@ function Dashboard({ data, reload, notify }) {
         {tab === 'payouts' && <DataTable rows={data.payouts} columns={payoutColumns} pageSize={25}
           empty={<Empty title='No payouts yet' description='Approved commissions are paid out on the programme schedule.' />} />}
         {tab === 'payout' && <PayoutDetailsForm affiliate={a} onSaved={() => { notify('Payout details saved'); reload() }} />}
+        {tab === 'agreement' && data.agreement && <AgreementSection data={data} onSigned={onSigned} onStale={reload} onOpen={onOpenAgreement} />}
         {tab === 'support' && <CustomerSupport businessId={null} embedded />}
       </div>
     </>
@@ -353,18 +388,42 @@ export default function AffiliatePortal() {
     return () => { alive = false; subscription.unsubscribe() }
   }, [])
 
-  const load = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true, error: null }))
+  // The signed agreement open in the preview (view, save as PDF, share, print).
+  const [agreement, setAgreement] = useState(null)
+
+  // quiet: a background refresh keeps what is on screen if it fails.
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setState((s) => ({ ...s, loading: true, error: null }))
     try {
       const data = await affiliateRepository.myDashboard()
       setState({ loading: false, error: null, data: data && typeof data === 'object' && !Array.isArray(data) ? data : null })
     } catch (err) {
       console.error('[affiliate] dashboard load failed', err?.message)
-      setState({ loading: false, error: readableError(err), data: null })
+      if (!quiet) setState({ loading: false, error: readableError(err), data: null })
     }
   }, [])
 
   useEffect(() => { if (session) load() }, [session, load])
+
+  // A rate or terms change made by CareHub shows when the affiliate comes back to the page, without a reload.
+  useEffect(() => {
+    if (!session) return undefined
+    const refresh = () => { if (document.visibilityState === 'visible') load({ quiet: true }) }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [session, load])
+
+  const signed = (doc) => {
+    toast.show('Agreement signed', { type: 'success' })
+    setAgreement(doc)
+    load({ quiet: true })
+  }
+  const openAgreement = async (id) => {
+    try { setAgreement(await affiliateRepository.agreement(id)) } catch (err) {
+      console.error('[affiliate] agreement load failed', err?.message)
+      toast.show(readableError(err), { type: 'error' })
+    }
+  }
 
   const signOut = async () => {
     try { await authClient.auth.signOut({ scope: 'local' }) } catch { /* the listener below still resets the page */ }
@@ -378,32 +437,39 @@ export default function AffiliatePortal() {
   const confirmed = !!session.user?.email_confirmed_at
   let body
   if (state.loading && !state.data) body = <Loading text='Loading your affiliate account…' />
-  else if (state.error) body = <ErrorState message={state.error} onRetry={load} />
+  else if (state.error) body = <ErrorState message={state.error} onRetry={() => load()} />
   else if (!state.data) {
     body = confirmed
-      ? <ApplicationForm onDone={load} />
-      : <Banner tone='warn'>Verify your email address first: open the link we sent to {email}.</Banner>
+      ? <ApplicationForm onDone={() => load()} />
+      : <Card style={{ padding: 28, maxWidth: 480 }}><VerifyFirst email={email} /></Card>
   } else {
     const a = state.data.affiliate
     const status = meta(AFFILIATE_STATUS, a.status)
+    // Approved but never signed: signing is the last step before the link and dashboard open.
+    const onboarding = a.status === 'active' && state.data.agreement?.may_refer === false
     body = (
       <>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 16 }}>
           <h1 style={{ fontFamily: fontDisplay, fontSize: 'clamp(22px, 3vw, 28px)', color: navy, margin: 0 }}>Hello, {a.full_name}</h1>
           <Pill label={status.label} type={status.tone} />
         </div>
-        {a.status === 'pending' && (
+        {a.status === 'pending' && (<>
           <Card style={{ padding: 22 }}>
-            <Banner tone='info'>Your application was received on {formatDate(a.applied_at)} and is waiting for review. We will issue your referral link once it is approved.</Banner>
+            <Banner tone='info'>Your application was received on {formatDate(a.applied_at)} and is waiting for review. Once it is approved, you sign the affiliate agreement here and your referral link is activated.</Banner>
             <div style={{ fontSize: 14, color: gray600 }}>Need to ask something? <LifeBuoy size={14} aria-hidden='true' /> Use Help & support below.</div>
             <div style={{ marginTop: 16 }}><CustomerSupport businessId={null} embedded /></div>
           </Card>
-        )}
+          <RateCard data={state.data} style={{ marginTop: 16 }} />
+          {state.data.agreement && <TermsReader offer={state.data.agreement.offer} />}
+        </>)}
         {a.status === 'rejected' && (<>
           <Banner tone='danger'>Your application was not approved{a.status_reason ? `: ${a.status_reason}` : '.'} You can update it and apply again.</Banner>
-          <ApplicationForm initial={a} onDone={load} reapply />
+          <ApplicationForm initial={a} onDone={() => load()} reapply />
         </>)}
-        {['active', 'suspended', 'deactivated'].includes(a.status) && <Dashboard data={state.data} reload={load} notify={(m) => toast.show(m, { type: 'success' })} />}
+        {onboarding && <AgreementOnboarding data={state.data} onSigned={signed} onStale={() => load({ quiet: true })} />}
+        {!onboarding && ['active', 'suspended', 'deactivated'].includes(a.status) && (
+          <Dashboard data={state.data} reload={() => load({ quiet: true })} notify={(m) => toast.show(m, { type: 'success' })} onSigned={signed} onOpenAgreement={openAgreement} />
+        )}
       </>
     )
   }
@@ -413,6 +479,7 @@ export default function AffiliatePortal() {
       {body}
       {/* Affiliates also have the full Help & Support tab; the floating chat is the quick way in from any view. */}
       <SupportLauncher businessId={null} />
+      <AgreementPreview agreement={agreement} onClose={() => setAgreement(null)} />
       <Toast msg={toast.msg} type={toast.type} />
     </Shell>
   )

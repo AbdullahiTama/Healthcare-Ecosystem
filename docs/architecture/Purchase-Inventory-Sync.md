@@ -146,3 +146,61 @@ nullable and additive. The app falls back to the previous path.
   * Repeat with the batch left out: the whole purchase is refused, naming the line, and the form keeps the entries.
   * Switch the network off while saving, then save again: there is one purchase.
   * As a Sales Rep, record a purchase of a new product: it is refused for *Add products*, and nothing is saved.
+
+## Drafts, receiving and expiry (`carehub_20270419`)
+
+Owner brief 2026-12-19, "Purchase and inventory synchronisation". **Not applied.** Apply after `carehub_20270410`.
+It builds on `carehub_20270412` (applied 2026-12-20), which carries the expiry entered on a purchase to Inventory:
+[Purchase-Expiry-and-Payment-Filters.md](Purchase-Expiry-and-Payment-Filters.md). This migration adds no expiry rule
+of its own; it checks that 20270412's trigger is present before changing anything.
+
+### What changed
+
+| Before | Now |
+|---|---|
+| Recording a purchase was the only way to enter one, and it put every line into stock at once. | **Save as draft (not received)** keeps a purchase order with no stock, spend or debt. Stock moves only when it is received. |
+| A partial delivery could not be recorded. | **Receive** takes all outstanding quantities, or the quantity, batch and expiry per line for this delivery. Each receipt goes through `record_purchase`: one transaction for products, batches, ledger, debt and audit. |
+| (Expiry to Inventory: done by `carehub_20270412`, applied.) | A receipt from an order is a `record_purchase` call, so 20270412's trigger sets the product's expiry from it exactly as from a purchase recorded directly. Each delivery keeps the batch and expiry entered on it; a line without an expiry changes nothing: no date is invented. |
+| Nothing linked a product's batches to their purchases. | Inventory ▸ product ▸ movement history lists its batches with quantity, expiry, supplier, date received and the purchase. The unit cost shows only to people allowed to see cost prices. |
+
+### Rules
+
+* **Relationships.** `purchase_orders` (lines shaped as `record_purchase` takes them) → `purchases.order_id` (each
+  receipt) → purchase lines → product → `stock_batches` (with expiry and supplier) → `stock_movements`. What has been
+  received of an order line is read from the receipts themselves. Editing, deleting or restoring a receipt changes the
+  order's status at once (draft, partially received, received); a cancelled order stays cancelled.
+* **Idempotency.** Saving an order is idempotent on its request key. A receipt's key comes from the order and the
+  caller's key, so a retry returns the receipt already recorded. It never receives twice.
+* **Limits.** A receipt cannot exceed what is outstanding. A line can never go below what has been received. Raising
+  a line is the authorised way to receive more than was ordered (Owner or *Edit purchases* once partly received).
+  A change made meanwhile by someone else is refused, not overwritten.
+* **Edits after receipt.** These stay on `edit_purchase`. It moves stock by the difference only and records the old
+  and new values in the audit (group E above).
+* **Distinct batches.** Two receipts with different batch numbers or expiries create separate batches. They are never
+  merged.
+* **Expiry corrections.** 20270412's rule: when a batch's expiry is corrected and the product shows the old date, the
+  product takes the new one, even if another batch on hand expires sooner. The batches keep their own dates and are
+  listed soonest first. An earlier version of this migration moved the product to the earliest date on hand instead;
+  it was dropped in favour of the live rule (CODE_AUDIT A162 limits).
+
+### Security
+
+No permission is widened. Receiving goes through `record_purchase`: creating a product needs *Add products*, prices
+need *Edit prices*, and plan rules apply. Every member may save an order, as recording a purchase is. Changing or
+cancelling one needs its author, the Owner or *Edit purchases*. `purchase_orders` is readable by members, with no
+client writes. The cost on order lines is visible to members, exactly as purchase lines already are (CODE_AUDIT A25
+follow-up).
+
+### Tests
+
+* `node scripts/db-tests/purchaseOrdersReceiving.pglite.mjs`: 109 checks on the production purchase chain with
+  20270412's expiry triggers loaded from its file.
+  * Drafts move no stock.
+  * Full and partial receipts; retries.
+  * More than outstanding is refused.
+  * Separate batches and expiries; the product's expiry from each receipt (20270412's trigger, no second trigger).
+  * Order status follows receipt edits, deletes and restores.
+  * Permissions and other businesses.
+  * Batch reads with and without cost access.
+* Vitest: `purchaseOrders.test.js` (receive maths, edit checks, keys), `__tests__/Purchases.orders.test.jsx`
+  (Save as draft, Awaiting delivery, Receive, Edit, Cancel) and `ProductMovementHistory.test.jsx` (batches panel).

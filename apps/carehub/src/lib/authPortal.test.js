@@ -4,7 +4,7 @@ import { portalKey, signInPathFor } from './authPortal'
 const q = (s) => new URLSearchParams(s)
 describe('authPortal', () => {
   it('maps known portals to their sign-in page', () => {
-    expect(signInPathFor(q('portal=affiliate'))).toBe('/affiliate')
+    expect(signInPathFor(q('portal=affiliate'))).toBe('/affiliate?mode=signin')
     expect(signInPathFor(q('welcome=1&portal=support-desk'))).toBe('/support-desk')
   })
   it('falls back to the business sign-in for anything else', () => {

@@ -59,7 +59,8 @@ describe('ResultsMap (business discovery)', () => {
   it('the business card offers an external directions handoff from the saved coordinates', async () => {
     await render(<ResultsMap businesses={BUSINESSES} open={engine.open} />)
     await act(async () => { engine.state.markers[0].onClick() })
-    expect(host.querySelector('a[href="https://www.google.com/maps/dir/?api=1&destination=6.6%2C3.35"]')).not.toBeNull()
+    // Compared as text: jsdom's selector engine does not match this address in a[href="..."].
+    expect([...host.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain('https://www.google.com/maps/dir/?api=1&destination=6.6%2C3.35')
   })
 
   it('says so when no result has a saved location', async () => {

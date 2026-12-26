@@ -1,6 +1,6 @@
 // The public business website served by CareFind: which host serves which site, the public RPCs it calls, the site shell
 // (loading, not found, error, per-site cart), the home page (catalogue, add to cart, enquiries) and the website cart page.
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 
 vi.mock('../../components/layout/AppShell.jsx', () => ({ default: ({ children }) => <div data-testid="app-shell">{children}</div> }))
@@ -12,7 +12,8 @@ vi.mock('../../config/supabaseClient', () => ({ supabase: { rpc: vi.fn() } }))
 import { resolveSiteHost } from './siteHost'
 import { createSiteRepository, siteErrorMessage } from './siteRepository'
 import SiteShell from './SiteShell'
-import SiteHome from './SiteHome'
+import SitePage, { sitePathOf } from './SitePage'
+import { applyCatalogueQuery, startPages } from '@care-ecosystem/shared-website'
 import Cart from '../shop/Cart'
 import { websiteCartKey } from '../shop/cartRepository'
 import { safeReturnPath } from '../account/Login'
@@ -36,6 +37,9 @@ function repo(overrides = {}) {
     getSite: vi.fn(async () => SITE),
     resolveHost: vi.fn(async () => 'mercy'),
     getCatalogue: vi.fn(async () => ({ total: 2, categories: ['Minerals', 'Vitamins'], items: ITEMS })),
+    // the server query, emulated with the same rules the database applies (carehub_20270414 is tested on PGlite)
+    queryCatalogue: vi.fn(async (slug, query, size) => applyCatalogueQuery(ITEMS, { page: 1, sort: 'featured', ...query }, size)),
+    getProduct: vi.fn(async (slug, id) => ITEMS.find((i) => i.listing_id === id) || null),
     getReviews: vi.fn(async () => ({ count: 0, average: null, items: [] })),
     checkCart: vi.fn(async () => []),
     sendEnquiry: vi.fn(async () => 'enq1'),
@@ -52,9 +56,11 @@ function mountSite(repository, path = '/site/mercy') {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/site/:slug" element={<SiteShell repository={repository} />}>
-          <Route index element={<SiteHome />} />
+          <Route index element={<SitePage />} />
           <Route path="cart" element={<Cart />} />
-          <Route path="*" element={<Where />} />
+          <Route path="checkout" element={<Where />} />
+          <Route path="orders/*" element={<Where />} />
+          <Route path="*" element={<SitePage />} />
         </Route>
         <Route path="*" element={<Where />} />
       </Routes>
@@ -109,6 +115,27 @@ describe('siteRepository', () => {
     ])
   })
 
+  it('asks the server for the shop listing with every filter, in kobo', async () => {
+    const rpc = vi.fn(async () => ({ data: { total: 0, items: [], facets: null }, error: null }))
+    await createSiteRepository({ rpc }).queryCatalogue('mercy', { q: 'vit', category: 'Vitamins', sub: 'Supplements', min: '500', max: '1000', availability: 'in_stock', sort: 'price_asc', page: 2 })
+    expect(rpc).toHaveBeenCalledWith('website_public_catalogue_query', {
+      p_slug: 'mercy', p_search: 'vit', p_category: 'Vitamins', p_subcategory: 'Supplements', p_min_kobo: 50000, p_max_kobo: 100000,
+      p_availability: 'in_stock', p_sort: 'price_asc', p_limit: 24, p_offset: 24,
+    })
+  })
+
+  it('before the catalogue-query migration, filters the older catalogue read in the browser', async () => {
+    const rpc = vi.fn(async (name) => (name === 'website_public_catalogue_query'
+      ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }
+      : { data: { total: 2, categories: [], items: ITEMS }, error: null }))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const r = await createSiteRepository({ rpc }).queryCatalogue('mercy', { availability: 'out_of_stock' })
+    expect(r.total).toBe(1)
+    expect(r.items.map((i) => i.name)).toEqual(['Zinc 50mg'])
+    expect(rpc).toHaveBeenLastCalledWith('website_public_catalogue', expect.objectContaining({ p_limit: 200 }))
+    warn.mockRestore()
+  })
+
   it('throws the database error', async () => {
     const r = createSiteRepository({ rpc: async () => ({ data: null, error: { message: 'boom' } }) })
     await expect(r.getSite('mercy')).rejects.toEqual({ message: 'boom' })
@@ -156,7 +183,7 @@ describe('Business website (public)', () => {
       <MemoryRouter initialEntries={['/']}>
         <Routes>
           <Route path="/" element={<SiteShell repository={r} host="www.mercypharmacy.ng" basePath="" />}>
-            <Route index element={<SiteHome />} />
+            <Route index element={<SitePage />} />
           </Route>
         </Routes>
       </MemoryRouter>,
@@ -220,20 +247,118 @@ describe('Business website (public)', () => {
     expect(screen.getByRole('link', { name: /continue shopping/i }).getAttribute('href')).toBe('/site/mercy')
   })
 
-  it('sends a signed-out customer to sign in and back to the website checkout', async () => {
+  // carehub_20270415: a website sells to guests, so a signed-out customer goes straight to the (guest) checkout. The CareFind
+  // Shop cart still sends them to sign in (Cart.test.jsx).
+  it('takes a signed-out customer straight to the website checkout, without signing in', async () => {
     localStorage.setItem(websiteCartKey('mercy'), JSON.stringify([{ ecommerce_product_id: 'l1', product_name: 'Vitamin C 1000mg', unit_price_kobo: 120000, quantity: 1 }]))
     render(
       <MemoryRouter initialEntries={['/site/mercy/cart']}>
         <Routes>
           <Route path="/site/:slug" element={<SiteShell repository={repo()} />}>
             <Route path="cart" element={<Cart />} />
+            <Route path="checkout" element={<Where />} />
           </Route>
           <Route path="/login" element={<LoginProbe />} />
         </Routes>
       </MemoryRouter>,
     )
     fireEvent.click(await screen.findByRole('button', { name: /checkout/i }))
-    expect(await screen.findByTestId('from')).toHaveProperty('textContent', '/site/mercy/checkout')
+    expect(await screen.findByTestId('where')).toHaveProperty('textContent', '/site/mercy/checkout')
+    expect(screen.queryByTestId('from')).toBeNull()
+  })
+})
+
+// Multi-page sites (carehub_20270413): pages, the shop with filters in the address, products, redirects, not found.
+describe('Business website pages (public)', () => {
+  beforeEach(() => { localStorage.clear(); auth.user = null; document.title = 'CareFind' })
+  const L1 = '11111111-1111-4111-8111-111111111111'
+  const PAGED_ITEMS = [{ ...ITEMS[0], listing_id: L1 }, ITEMS[1]]
+  function pagedSite() {
+    const pages = startPages()
+    pages[1] = { ...pages[1], seo: { title: 'Our story', description: 'Family-run since 1990' } }
+    return { ...SITE, content: { ...SITE.content, pages, redirects: [{ from: 'about-us', to: 'about' }] } }
+  }
+  const pagedRepo = (over = {}) => repo({
+    getSite: vi.fn(async () => pagedSite()),
+    queryCatalogue: vi.fn(async (slug, query, size) => applyCatalogueQuery(PAGED_ITEMS, { page: 1, sort: 'featured', ...query }, size)),
+    getProduct: vi.fn(async (slug, id) => PAGED_ITEMS.find((i) => i.listing_id === id) || null),
+    ...over,
+  })
+
+  it('finds the path inside the site on CareFind and on the site’s own host', () => {
+    expect(sitePathOf('/site/mercy', '/site/mercy')).toBe('/')
+    expect(sitePathOf('/site/mercy/about/', '/site/mercy')).toBe('/about')
+    expect(sitePathOf('/shop', '')).toBe('/shop')
+  })
+
+  it('shows the header navigation with real links and opens a page with its own title and description', async () => {
+    mountSite(pagedRepo())
+    const nav = await screen.findByRole('navigation', { name: 'Site' })
+    expect(within(nav).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')]))
+      .toEqual([['Home', '/site/mercy'], ['Shop', '/site/mercy/shop'], ['About us', '/site/mercy/about'], ['Contact us', '/site/mercy/contact']])
+    fireEvent.click(within(nav).getByRole('link', { name: 'About us' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'About us' })).toBeTruthy()
+    await waitFor(() => expect(document.title).toBe('Our story | Mercy Pharmacy'))
+    expect(document.querySelector('meta[name="description"]').getAttribute('content')).toBe('Family-run since 1990')
+  })
+
+  it('redirects a renamed page’s old address, and shows the site’s own not-found page for an unknown one', async () => {
+    mountSite(pagedRepo(), '/site/mercy/about-us')
+    expect(await screen.findByRole('heading', { level: 1, name: 'About us' })).toBeTruthy()
+  })
+
+  it('a page names its canonical address (CareFind’s /site address, or the verified custom domain) and its preview tags', async () => {
+    mountSite(pagedRepo(), '/site/mercy/about?utm=x')
+    expect(await screen.findByRole('heading', { level: 1, name: 'About us' })).toBeTruthy()
+    await waitFor(() => expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://carefind.app/site/mercy/about'))
+    expect(document.querySelector('meta[property="og:url"]').getAttribute('content')).toBe('https://carefind.app/site/mercy/about')
+    expect(document.querySelector('meta[property="og:title"]').getAttribute('content')).toBe('Our story | Mercy Pharmacy')
+    cleanup()
+    mountSite(pagedRepo({ getSite: vi.fn(async () => ({ ...pagedSite(), custom_domain: 'www.mercy.ng' })) }), '/site/mercy/about')
+    await waitFor(() => expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://www.mercy.ng/about'))
+  })
+
+  it('a product page carries product tags; an unknown page has no canonical', async () => {
+    const item = PAGED_ITEMS[0]
+    mountSite(pagedRepo(), `/site/mercy/products/x--${item.listing_id}`)
+    await waitFor(() => expect(document.querySelector('meta[property="og:type"]')?.getAttribute('content')).toBe('product'))
+    expect(document.querySelector('link[rel="canonical"]').getAttribute('href')).toMatch(new RegExp(`/site/mercy/products/.+--${item.listing_id}$`))
+    expect(document.querySelector('meta[property="product:price:currency"]').getAttribute('content')).toBe('NGN')
+    cleanup()
+    mountSite(pagedRepo(), '/site/mercy/nothing-here')
+    await waitFor(() => expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex'))
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull()
+  })
+
+  it('an unknown page is not found, marked noindex', async () => {
+    mountSite(pagedRepo(), '/site/mercy/nothing-here')
+    expect(await screen.findByText(/page could not be found|page not found/i)).toBeTruthy()
+    await waitFor(() => expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex'))
+  })
+
+  it('the shop keeps its filters in the address and asks the server for them', async () => {
+    const r = pagedRepo()
+    mountSite(r, '/site/mercy/shop?category=Vitamins&sort=price_desc')
+    expect(await screen.findByText('1 product')).toBeTruthy()
+    expect(r.queryCatalogue).toHaveBeenLastCalledWith('mercy', expect.objectContaining({ category: 'Vitamins', sort: 'price_desc', page: 1 }))
+    fireEvent.click(screen.getAllByRole('button', { name: /clear all/i })[0])
+    expect(await screen.findByText('2 products')).toBeTruthy()
+  })
+
+  it('a category address resolves the category by its slug', async () => {
+    const r = pagedRepo()
+    mountSite(r, '/site/mercy/categories/vitamins')
+    expect(await screen.findByText('1 product')).toBeTruthy()
+    expect(r.queryCatalogue).toHaveBeenLastCalledWith('mercy', expect.objectContaining({ category: 'Vitamins' }))
+  })
+
+  it('opens a product page from its address, and Buy now adds it and goes to checkout', async () => {
+    mountSite(pagedRepo(), `/site/mercy/products/vitamin-c-1000mg--${L1}`)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Vitamin C 1000mg' })).toBeTruthy()
+    await waitFor(() => expect(document.title).toBe('Vitamin C 1000mg | Mercy Pharmacy'))
+    fireEvent.click(screen.getByRole('button', { name: /buy vitamin c 1000mg now/i }))
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/site/mercy/checkout'))
+    expect(JSON.parse(localStorage.getItem(websiteCartKey('mercy')))).toHaveLength(1)
   })
 })
 

@@ -53,6 +53,7 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/router" },
     { "source": "/sitemap.xml", "destination": "/api/router" },
+    { "source": "/robots.txt", "destination": "/api/router" },
     { "source": "/sitemaps/(.*)", "destination": "/api/router" },
     {
       "source": "/(.*)",

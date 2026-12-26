@@ -2,7 +2,7 @@
 // At most 50,000 URLs per file (the protocol limit); larger kinds are split into numbered pages.
 import { absolute } from './site.js'
 
-export const SITEMAP_KINDS = ['pages', 'businesses', 'medicines', 'professionals', 'articles']
+export const SITEMAP_KINDS = ['pages', 'businesses', 'medicines', 'professionals', 'articles', 'websites']
 export const MAX_URLS = 45000
 
 const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')

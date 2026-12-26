@@ -147,6 +147,14 @@ describe('paymentRepository', () => {
       expect(both.map((x) => [x.id, x.method, x.amount])).toEqual([['pay1', 'Split', 1500], ['pay2', 'POS', 400]])
     })
 
+    it('knows whether this database can correct amounts (carehub_20270429)', async () => {
+      const answering = (message) => createPaymentRepository({ request: async () => { if (message) throw new Error(message); return [] } }).canCorrectAmounts(A)
+      expect(await answering('')).toBe(true)
+      expect(await answering(missingView)).toBe(false)
+      expect(await answering('Supabase error (400): column sale_payment_lines.original_amount does not exist')).toBe(false)
+      await expect(answering('Failed to fetch')).rejects.toThrow('Failed to fetch')
+    })
+
     it('asks the view for lines in payment order, then by allocation', async () => {
       const { request, calls } = rpcStub()
       await createPaymentRepository({ request }).getForSale(A, S1)

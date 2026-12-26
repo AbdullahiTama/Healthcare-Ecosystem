@@ -37,5 +37,7 @@ export {
   supportResolved,
   supportTeamAlert,
   affiliateSetup,
+  affiliateRateChanged,
+  affiliateTermsUpdated,
   supportSetup,
 } from '../CareHub/index.js'

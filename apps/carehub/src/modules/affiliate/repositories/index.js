@@ -1,4 +1,4 @@
-// Data access for the affiliate programme (carehub_20270401) and manual plan payments (carehub_20270402).
+// Data access for the affiliate programme (carehub_20270401), its signed terms (carehub_20270417) and manual plan payments (carehub_20270402).
 //
 // Every call is a database function or a CareHub API endpoint: the browser never writes an affiliate table, computes a
 // commission or decides an attribution. Amounts shown here are what the database recorded.
@@ -23,12 +23,17 @@ async function postJson(fetchImpl, url, body) {
 export function createAffiliateRepository({ request = sbFetch, publicFetch = (...a) => fetch(...a), sessionFetch = fetchWithSession } = {}) {
   return {
     // ── public / applicant ──
+    // resolves to { status, retryAfter? }: see api/_handlers/affiliate-signup.js
     signup: (email) => postJson(publicFetch, '/api/affiliate-signup', { email }),
     trackReferral: (code, path, referrer) => postJson(publicFetch, '/api/affiliate-referrals', { code, path, referrer }),
     myDashboard: () => rpc(request, 'affiliate_my_dashboard'),
     apply: (application) => rpc(request, 'affiliate_apply', { p_application: application }),
     updateProfile: (profile) => rpc(request, 'affiliate_update_profile', { p_profile: profile }),
     setPayoutDetails: (method, details) => rpc(request, 'affiliate_set_payout_details', { p_method: method, p_details: details }),
+    signAgreement: ({ fingerprint, fullName, signatureType, signature }) =>
+      rpc(request, 'affiliate_sign_agreement', { p_fingerprint: fingerprint, p_full_name: fullName, p_signature_type: signatureType, p_signature: signature }),
+    // The signer's own agreement, or any agreement for a platform administrator.
+    agreement: (id) => rpc(request, 'affiliate_agreement_document', { p_agreement_id: id }),
 
     // ── platform admin ──
     list: ({ status = null, search = null } = {}) => rpc(request, 'admin_affiliate_list', { p_status: status || null, p_search: search || null }),
@@ -50,6 +55,11 @@ export function createAffiliateRepository({ request = sbFetch, publicFetch = (..
     commissions: ({ status, affiliateId, from, to, search, limit = 500 } = {}) => rpc(request, 'admin_affiliate_commissions', {
       p_status: status || null, p_affiliate_id: affiliateId || null, p_from: from || null, p_to: to || null, p_search: search || null, p_limit: limit,
     }),
+    terms: () => rpc(request, 'admin_affiliate_terms'),
+    publishTerms: ({ basedOn, title, body, requiresAcceptance, changeSummary }) => rpc(request, 'admin_affiliate_publish_terms', {
+      p_based_on: basedOn, p_title: title, p_body: body, p_requires_acceptance: requiresAcceptance, p_change_summary: changeSummary,
+    }),
+    agreementsOf: (affiliateId) => rpc(request, 'admin_affiliate_agreements', { p_affiliate_id: affiliateId }),
     reconcile: () => rpc(request, 'reconcile_affiliate_commissions'),
 
     // ── manual bank-transfer payments ──

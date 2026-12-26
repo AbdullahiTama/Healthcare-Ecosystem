@@ -179,6 +179,7 @@ export default function SupplierAccounts({ brand, role, perms, staffName, showTo
       {selected && (
         <SupplierAccountModal brand={brand} account={selected} available={available} staffName={staffName} showToast={showToast}
           onPaid={onPaid} onAddSupply={() => setAddingFor(selected.name)} onClose={() => setSelectedKey(null)}
+          canReverse={role === 'Owner' || !!perms?.canEditPurchases}
           onEditDetails={listAvailable ? () => { setEditing({ record: selected.record, name: selected.name, reopenKey: selected.key }); setSelectedKey(null) } : null} />
       )}
       {addingFor != null && (
@@ -206,7 +207,7 @@ const asDebt = (s) => ({ id: s.id, party_name: s.party_name, direction: 'we_owe'
 
 // One supplier's account: figures, one payment on the account, every supply (purchases and supply records, each
 // payable on its own) and every payment.
-function SupplierAccountModal({ brand, account, available, staffName, showToast, onPaid, onAddSupply, onEditDetails, onClose }) {
+function SupplierAccountModal({ brand, account, available, staffName, showToast, onPaid, onAddSupply, onEditDetails, onClose, canReverse = false }) {
   const activity = useSupplierActivity(brand?.id, account.key)
   const recordPayment = useRecordSupplierPayment(brand?.id)
   const [view, setView] = useState('supplies')
@@ -257,7 +258,8 @@ function SupplierAccountModal({ brand, account, available, staffName, showToast,
     )
   }
   if (paying?.kind === 'purchase') {
-    return <PurchasePaymentModal brand={brand} purchase={asPurchase(paying.item)} staffName={staffName} showToast={showToast} onPaid={onPaid} onClose={() => setPaying(null)} />
+    return <PurchasePaymentModal brand={brand} purchase={asPurchase(paying.item)} staffName={staffName} showToast={showToast} onPaid={onPaid} onClose={() => setPaying(null)}
+      canReverse={canReverse} />
   }
   if (paying?.kind === 'supply') {
     return <DebtPaymentModal brand={brand} debt={asDebt(paying.item)} staffName={staffName} showToast={showToast} onPaid={onPaid} onClose={() => setPaying(null)} />

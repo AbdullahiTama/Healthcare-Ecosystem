@@ -69,7 +69,7 @@ function fakeRepo(over = {}) {
     getPublishedListings: vi.fn().mockResolvedValue({ listings: [], images: [] }),
     saveDraft: vi.fn().mockResolvedValue({ id: 'w1', slug: 'kemi-pharmacy', template: 'pharmacy', status: 'draft', draft_revision: 1, published_revision: null }),
     publish: vi.fn().mockResolvedValue({ status: 'published' }),
-    unpublish: vi.fn(), requestDomain: vi.fn(), listEnquiries: vi.fn().mockResolvedValue([{ id: 'e1' }, { id: 'e2' }]), updateEnquiry: vi.fn(), uploadAsset: vi.fn(),
+    unpublish: vi.fn(), requestDomain: vi.fn(), domains: { status: vi.fn().mockResolvedValue({ configured: false }), connect: vi.fn(), check: vi.fn(), disconnect: vi.fn() }, listEnquiries: vi.fn().mockResolvedValue([{ id: 'e1' }, { id: 'e2' }]), updateEnquiry: vi.fn(), uploadAsset: vi.fn(),
     ...over,
   }
 }

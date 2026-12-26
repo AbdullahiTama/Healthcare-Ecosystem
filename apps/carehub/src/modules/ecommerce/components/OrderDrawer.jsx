@@ -101,7 +101,7 @@ export default function OrderDrawer({ order, detail, ordersRepo, paymentsRepo, s
           <section aria-label='Order summary' style={{ fontSize: 12, color: gray600, display: 'grid', gap: 2 }}>
             <div><b>Ordered on:</b> {orderChannelLabel(o)}{orderChannel(o) === 'business_website' ? ' (checkout on CareFind)' : ''}</div>
             <div><b>Placed:</b> {new Date(o.created_at).toLocaleString()}</div>
-            <div><b>Customer:</b> {o.customer_name || 'Customer'}{o.delivery_phone ? ` · ${o.delivery_phone}` : ''}{o.delivery_email ? ` · ${o.delivery_email}` : ''}</div>
+            <div><b>Customer:</b> {o.customer_name || 'Customer'}{o.delivery_phone ? ` · ${o.delivery_phone}` : ''}{o.delivery_email ? ` · ${o.delivery_email}` : ''}{o.customer_id == null && orderChannel(o) === 'business_website' ? ' · Guest (no CareFind account): contact them by phone or email' : ''}</div>
             <div><b>{o.delivery_preference === 'pickup' ? 'Pickup' : 'Delivery to'}:</b> {[o.delivery_address, o.delivery_city, o.delivery_state].filter(Boolean).join(', ')}{o.distance_km != null ? ` · ${o.distance_km} km` : ''}</div>
             {o.delivery_instructions && <div><b>Instructions:</b> {o.delivery_instructions}</div>}
           </section>

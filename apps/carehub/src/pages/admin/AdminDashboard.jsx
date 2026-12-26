@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense, lazy } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
-  RefreshCw, Bell, Building2, Hourglass, CheckCircle, Users, Check, X, Pause, Play, Search, Download, Store, Shield, UserCog, FileText, Wallet, Landmark, MapPin, AlertTriangle, Trash2, Eye, ExternalLink, ArrowRight, Filter, LayoutDashboard, Command as CommandIcon, ChevronLeft, ChevronRight, Sparkles, TrendingUp, Menu, PanelLeftClose, PanelLeftOpen, ShieldAlert, Activity, ScrollText, Inbox, CalendarClock, ClipboardList, Handshake, Banknote
+  RefreshCw, Bell, Building2, Hourglass, CheckCircle, Users, Check, X, Pause, Play, Search, Download, Store, Shield, UserCog, FileText, Wallet, Landmark, MapPin, AlertTriangle, Trash2, Eye, ExternalLink, ArrowRight, Filter, LayoutDashboard, Command as CommandIcon, ChevronLeft, ChevronRight, Sparkles, TrendingUp, Menu, PanelLeftClose, PanelLeftOpen, ShieldAlert, Activity, ScrollText, Inbox, CalendarClock, ClipboardList, Handshake, Banknote, Send,
 } from 'lucide-react'
 import { useAuth } from '../../providers/AuthProvider'
 import {
@@ -41,6 +41,7 @@ const MoneyPanel = lazy(() => import('./money/MoneyPanel'))
 const TrustPanel = lazy(() => import('./trust/TrustPanel'))
 const GrowthPanel = lazy(() => import('./growth/GrowthPanel'))
 const SupportDesk = lazy(() => import('../../modules/support/SupportDesk'))
+const SmsAdmin = lazy(() => import('../../modules/bulk-sms/admin/SmsAdmin'))
 const AffiliatesAdmin = lazy(() => import('../../modules/affiliate/admin/AffiliatesAdmin'))
 const ManualPaymentsAdmin = lazy(() => import('../../modules/affiliate/admin/ManualPaymentsAdmin'))
 const Compliance = lazy(() => import('./compliance/Compliance'))
@@ -1284,6 +1285,7 @@ function SidebarRail({ collapsed: collapsedPref, setCollapsed, active, setActive
     { id: 'subscriptions', label: 'Subscriptions', icon: CalendarClock, perm: 'Money', count: null },
     { id: 'manual-payments', label: 'Manual payments', icon: Banknote, perm: 'Money', count: null },
     { id: 'affiliates', label: 'Affiliates', icon: Handshake, perm: 'Affiliates', count: null },
+    { id: 'bulk-sms', label: 'Bulk SMS', icon: Send, perm: 'Bulk-SMS', count: null },
     { id: 'trust', label: 'Trust', icon: Shield, perm: 'Trust', count: null },
     { id: 'growth', label: 'Growth', icon: TrendingUp, perm: 'Growth', count: null },
     { id: 'ops', label: 'Ops', icon: Inbox, perm: 'Ops', count: null },
@@ -1724,6 +1726,7 @@ export default function AdminDashboard() {
               {tab==='health' && (isPermitted('Health') ? <Suspense fallback={<PanelLoading />}><HealthPanel /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Health" />)}
               {tab==='money' && (isPermitted('Money') ? <Suspense fallback={<PanelLoading />}><MoneyPanel /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Money" />)}
               {tab==='manual-payments' && (isPermitted('Money') ? <Suspense fallback={<PanelLoading />}><ManualPaymentsAdmin /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Manual payments" />)}
+              {tab==='bulk-sms' && (isPermitted('Bulk-SMS') ? <Suspense fallback={<PanelLoading />}><SmsAdmin /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Bulk SMS" />)}
               {tab==='affiliates' && (isPermitted('Affiliates') ? <Suspense fallback={<PanelLoading />}><AffiliatesAdmin /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Affiliates" />)}
               {tab==='subscriptions' && (isPermitted('Money') ? <Suspense fallback={<PanelLoading />}><MoneyPanel key="subscriptions" initialSub="subs" /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Subscriptions" />)}
               {tab==='trust' && (isPermitted('Trust') ? <Suspense fallback={<PanelLoading />}><TrustPanel /></Suspense> : <Empty icon={<Shield size={28} />} message="No access to Trust" />)}

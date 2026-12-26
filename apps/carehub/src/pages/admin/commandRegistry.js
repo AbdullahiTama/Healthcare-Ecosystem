@@ -19,6 +19,7 @@ export const BASE_COMMANDS = [
   { id: 'go-coverage', label: 'Go to Coverage', keywords: ['coverage','territory','map'], section: 'Navigation', perm: 'Coverage', shortcut: 'G C', action: 'navigate', target: 'coverage' },
   { id: 'go-subscriptions', label: 'Go to Subscriptions', keywords: ['subscriptions','plans','billing','trial','complimentary','extend','renewal'], section: 'Navigation', perm: 'Money', shortcut: '', action: 'navigate', target: 'subscriptions' },
   { id: 'go-affiliates', label: 'Go to Affiliates', keywords: ['affiliates','affiliate','commission','promoter','referral link'], section: 'Navigation', perm: 'Affiliates', shortcut: '', action: 'navigate', target: 'affiliates' },
+  { id: 'go-bulk-sms', label: 'Go to Bulk SMS', keywords: ['sms','bulk sms','messages','sender id','campaign'], section: 'Navigation', perm: 'Bulk-SMS', shortcut: '', action: 'navigate', target: 'bulk-sms' },
   { id: 'go-manual-payments', label: 'Go to Manual payments', keywords: ['bank transfer','manual payment','confirm payment','reverse','refund'], section: 'Navigation', perm: 'Money', shortcut: '', action: 'navigate', target: 'manual-payments' },
   { id: 'go-adr-reports', label: 'Go to ADR Reports', keywords: ['adr','adverse','drug reaction','pharmacovigilance','safety reports'], section: 'Navigation', perm: 'Compliance', shortcut: '', action: 'navigate', target: 'adr-reports' },
 

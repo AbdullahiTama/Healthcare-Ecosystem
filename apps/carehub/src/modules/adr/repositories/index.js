@@ -1,6 +1,7 @@
 import { sbFetch, sbUpload } from '../../../services/supabase'
 import { ADR_MODULE_TYPES } from '../types'
 import { buildIdempotencyKey } from '../routing'
+import { isMissingObject } from '../../../lib/dbErrors'
 
 // ── ADR report repository ────────────────────────────────────────────────────
 // Owns the adr_reports aggregate: the report row plus its four child tables
@@ -390,6 +391,56 @@ export function createAdrReportRepository({ request = sbFetch, upload = sbUpload
         body: JSON.stringify({ p_route_id: routeId }),
       })
       return Array.isArray(rows) ? rows[0] : rows
+    },
+
+    // ── Delivery status (carehub_20270422) ───────────────────────────────
+    // Each route's delivery read from the alert log, answered only to people who
+    // may open the report: { available, byRoute: { routeId: { delivery, sent,
+    // failed, attempts, last_attempt_at, contact_provided } } }. `available:
+    // false` until the migration is applied; the screen then claims only what the
+    // route status proves.
+    async getRouteDelivery(reportId) {
+      try {
+        const rows = await request('rpc/get_adr_route_delivery', { method: 'POST', body: JSON.stringify({ p_report_id: reportId }) })
+        return { available: true, byRoute: Object.fromEntries((rows || []).map((r) => [r.route_id, r])) }
+      } catch (e) {
+        if (isMissingObject(e)) return { available: false, byRoute: {} }
+        throw e
+      }
+    },
+
+    // The optional contact for a company entered by hand (empty removes it).
+    // Read by platform reviewers only; CareHub sends nothing to it.
+    async setCandidateContact(routeId, email) {
+      const rows = await request('rpc/set_adr_route_candidate_contact', {
+        method: 'POST',
+        body: JSON.stringify({ p_route_id: routeId, p_email: email || null }),
+      })
+      return Array.isArray(rows) ? rows[0] : rows
+    },
+
+    // Reviewers: routed cases with no alert written (failed or never attempted).
+    // `available: false` before carehub_20270422: the screen falls back to the
+    // failed-alert list.
+    async getDeliveryIssues() {
+      try {
+        const rows = await request('rpc/list_adr_route_delivery_issues', { method: 'POST', body: '{}' })
+        return { available: true, rows: rows || [] }
+      } catch (e) {
+        if (isMissingObject(e)) return { available: false, rows: [] }
+        throw e
+      }
+    },
+
+    // Reviewers: contacts given for companies entered by hand, by route.
+    async getCandidateContacts() {
+      try {
+        const rows = await request('rpc/list_adr_candidate_contacts', { method: 'POST', body: '{}' })
+        return Object.fromEntries((rows || []).map((r) => [r.route_id, r.contact_email]))
+      } catch (e) {
+        if (isMissingObject(e)) return {}
+        throw e
+      }
     },
 
     // Admin-owned versioned deadline intervals (Phase 8). Reads are

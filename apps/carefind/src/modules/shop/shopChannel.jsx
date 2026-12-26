@@ -20,6 +20,8 @@ export const CAREFIND_SHOP = Object.freeze({
   // customer cannot read directly (website-only products)
   checkStock: null,
   allowPromoCodes: true,
+  // CareFind Shop orders belong to a CareFind account
+  guestCheckout: false,
 })
 
 // A business website at basePath ('/site/<slug>' on CareFind, '' on its own domain).
@@ -38,6 +40,8 @@ export function websiteShop({ slug, basePath, checkStock }) {
     checkStock,
     // CareFind platform promo codes are CareFind Shop campaigns; a business's own offers are website content.
     allowPromoCodes: false,
+    // anyone may buy from a business website without an account (carehub_20270415); signed-in customers keep theirs
+    guestCheckout: true,
   })
 }
 

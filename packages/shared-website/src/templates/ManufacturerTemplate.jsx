@@ -10,6 +10,8 @@ import {
 import { activePromotions, formatNaira } from '../content.js'
 
 export default function ManufacturerTemplate({ content, business, catalogue, reviews, ctx }) {
+  // Inside the shared site chrome (SiteRenderer) the template supplies only its body: no header, footer or <main>.
+  const Main = ctx.embedded ? 'div' : 'main'
   const brand = useBrand(content)
   const promos = activePromotions(content.promotions)
   const cover = content.branding.coverUrl
@@ -19,6 +21,7 @@ export default function ManufacturerTemplate({ content, business, catalogue, rev
   ].filter((a) => a[2])
   return (
     <div style={{ fontFamily: font, color: '#0f172a', background: '#fff' }}>
+      {!ctx.embedded && (
       <header style={{ background: brand.primary, color: brand.onPrimary }}>
         <div style={{ ...wrap, display: 'flex', alignItems: 'center', gap: 16, minHeight: 72, flexWrap: 'wrap' }}>
           <Logo content={content} business={business} size={42} light={brand.onPrimary === '#ffffff'} />
@@ -29,8 +32,9 @@ export default function ManufacturerTemplate({ content, business, catalogue, rev
           <CartButton ctx={ctx} brand={brand} light={brand.onPrimary === '#ffffff'} />
         </div>
       </header>
+      )}
 
-      <main id='site-main'>
+      <Main id={ctx.embedded ? undefined : 'site-main'}>
         <section aria-labelledby='hero-title' style={{ position: 'relative', minHeight: 'clamp(320px, 55vh, 560px)', display: 'grid', alignItems: 'end', color: '#fff',
           background: cover ? `#0f172a url("${cover}") center / cover no-repeat` : `linear-gradient(120deg, ${brand.primary}, #0f172a)` }}>
           <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(0deg, rgba(15,23,42,.85), rgba(15,23,42,.2))' }} />
@@ -117,7 +121,7 @@ export default function ManufacturerTemplate({ content, business, catalogue, rev
               <CatalogueControls catalogue={catalogue} ctx={ctx} brand={brand} />
               <CatalogueState catalogue={catalogue} ctx={ctx} />
               {!catalogue.loading && !catalogue.error && catalogue.items?.length > 0 && (
-                <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: 10, background: '#fff' }}>
+                <div style={{ position: 'relative', overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: 10, background: '#fff' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
                     <caption style={{ textAlign: 'left', padding: '10px 14px', color: '#475569', fontSize: 13 }}>{catalogue.total} product{catalogue.total === 1 ? '' : 's'}</caption>
                     <thead>
@@ -169,8 +173,8 @@ export default function ManufacturerTemplate({ content, business, catalogue, rev
             <div style={{ color: '#111827' }}><EnquiryForm template='manufacturer' content={content} ctx={ctx} brand={brand} defaultKind='quote' title='Send a trade enquiry' /></div>
           </div>
         </section>
-      </main>
-      <Footer business={business} content={content} brand={brand} dark />
+      </Main>
+      {!ctx.embedded && <Footer business={business} content={content} brand={brand} dark />}
     </div>
   )
 }

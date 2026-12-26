@@ -5,8 +5,39 @@ import { authClient } from '../../lib/authClient'
 import { Card, TealBtn, Logo } from '../../components/ui/index'
 import { theme } from '../../styles/theme'
 import { signInPathFor, portalKey } from '../../lib/authPortal'
+import { readEmailedLink, keepEmailedLinkInFragment, checkEmailedLink, resendAffiliateLink, linkProblem, sendOutcome } from '../../lib/emailedLink'
+import { useCountdown } from '../../lib/useCountdown'
+import Banner from '../../modules/affiliate/Banner'
 
 const { tealDeep, fontDisplay, bg, navy, gray600, gray400, border } = theme
+
+// An affiliate link that cannot be used: send a new one to the address it was sent to, without asking for it again.
+function ResendAffiliateLink({ link }) {
+  const [busy, setBusy] = useState(false)
+  const [outcome, setOutcome] = useState(null)
+  const [wait, setWait] = useCountdown()
+  const resend = async () => {
+    setBusy(true); setOutcome(null)
+    let result
+    try { result = sendOutcome(await resendAffiliateLink(link)) } catch {
+      result = { tone: 'danger', text: 'Could not reach CareHub. Check your connection and try again.', wait: 0 }
+    }
+    setOutcome(result); setWait(result.wait); setBusy(false)
+  }
+  return (
+    <div style={{ textAlign: 'left' }}>
+      {outcome && <Banner tone={outcome.tone}>{outcome.text}</Banner>}
+      {link ? (
+        <TealBtn onClick={resend} disabled={busy || wait > 0} style={{ width: '100%', padding: 15, borderRadius: theme.radius.full, fontWeight: 800, ...(busy || wait > 0 ? {} : { background: tealDeep }) }}>
+          {busy ? 'Sending…' : wait > 0 ? `Send again in ${wait}s` : 'Send me a new link'}
+        </TealBtn>
+      ) : null}
+      <div style={{ marginTop: 12, textAlign: 'center' }}>
+        <Link to="/affiliate" style={{ fontSize: 13, color: tealDeep, fontWeight: 700, textDecoration: 'none' }}>{link ? 'Use a different email address' : 'Get a new link'}</Link>
+      </div>
+    </div>
+  )
+}
 
 export default function ResetPassword() {
   const navigate = useNavigate()
@@ -24,7 +55,8 @@ export default function ResetPassword() {
   const [err, setErr] = useState('')
   const [success, setSuccess] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [sessionReady, setSessionReady] = useState(null) // null loading, true ready, false expired
+  const [sessionReady, setSessionReady] = useState(null) // null loading, true ready, false the link cannot be used
+  const [problem, setProblem] = useState({ status: 'unknown' }) // why, when sessionReady is false
   const [checking, setChecking] = useState(true)
   // Welcome variant only: whether the link really confirmed the address. A session alone does not prove it, and
   // telling an owner "Email verified" when it is not leaves them unable to sign in with no idea why.
@@ -32,28 +64,26 @@ export default function ResetPassword() {
   const [unconfirmed, setUnconfirmed] = useState(false)
   // CareHub's emailed links carry ?token_hash=&type= (shared-email tokenHashLink). The token is single-use, so it is
   // verified only when the person submits a new password: a mail scanner that opens the link cannot use it up.
-  // Read once, then removed from the address bar so it does not linger in history or referrers.
-  const [otp] = useState(() => {
-    if (typeof window === 'undefined') return null
-    const url = new URL(window.location.href)
-    const tokenHash = url.searchParams.get('token_hash')
-    const type = url.searchParams.get('type')
-    return tokenHash && type ? { tokenHash, type } : null
-  })
+  // It is kept in the URL fragment until then, so a reload does not lose it (lib/emailedLink).
+  const [otp] = useState(() => (typeof window === 'undefined' ? null : readEmailedLink()))
   const verified = useRef(false)
-  useEffect(() => {
-    if (!otp) return
-    const url = new URL(window.location.href)
-    url.searchParams.delete('token_hash'); url.searchParams.delete('type')
-    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
-  }, [otp])
+  useEffect(() => { if (otp) keepEmailedLinkInFragment(otp) }, [otp])
 
   useEffect(() => {
     let cancelled = false
     async function init() {
       setChecking(true)
       if (otp) {
-        // Verified on submit (handleSubmit); the confirmed-email check for the welcome variant happens there too.
+        // Asked first so nobody chooses a password for a link that cannot work. If the answer is not available the form
+        // is shown anyway: Supabase decides on submit (handleSubmit), where the confirmed-email check happens too.
+        const link = await checkEmailedLink(otp)
+        if (cancelled) return
+        if (link && ['expired', 'superseded', 'used'].includes(link.status)) {
+          setProblem(link)
+          setSessionReady(false)
+          setChecking(false)
+          return
+        }
         setSessionReady(true)
         setConfirmChecked(true)
         setChecking(false)
@@ -89,9 +119,10 @@ export default function ResetPassword() {
       try {
         const { data } = await authClient.auth.getSession()
         if (cancelled) return
+        if (!data?.session) setProblem({ status: 'missing' })
         setSessionReady(!!data?.session)
       } catch (e) {
-        if (!cancelled) setSessionReady(false)
+        if (!cancelled) { setProblem({ status: 'missing' }); setSessionReady(false) }
       }
       setChecking(false)
     }
@@ -133,12 +164,22 @@ export default function ResetPassword() {
       if (otp && !verified.current) {
         const { data, error } = await authClient.auth.verifyOtp({ token_hash: otp.tokenHash, type: otp.type })
         if (error || !data?.session) {
-          console.warn('[reset] verifyOtp failed', error?.message)
+          console.warn('[reset] verifyOtp failed', error?.code || error?.message)
+          // Not an answer about the link (offline, timeout, Supabase down, too many tries): keep the form and the link.
+          if (error && (error.name === 'AuthRetryableFetchError' || error.status === 0 || error.status === 429 || error.status >= 500)) {
+            setErr(error.status === 429 ? 'Too many attempts. Wait a minute and try again.' : 'Could not reach CareHub. Your link has not been used. Check your connection and try again.')
+            setLoading(false)
+            return
+          }
+          const link = await checkEmailedLink(otp)
+          if (link?.status === 'valid') console.error('[reset] Supabase refused a link issued under 60 minutes ago: check the Auth e-mail OTP expiry')
+          setProblem(link && link.status !== 'valid' ? link : { status: 'unknown' })
           setSessionReady(false)
           setLoading(false)
           return
         }
         verified.current = true
+        keepEmailedLinkInFragment(null) // spent; the session it opened carries on from here
         if (welcome && !data.user?.email_confirmed_at) {
           setUnconfirmed(true)
           setLoading(false)
@@ -156,7 +197,7 @@ export default function ResetPassword() {
       // Sign out globally so the recovery session (and any stolen/old tokens)
       // die immediately; the user signs in fresh with the new password.
       try { await authClient.auth.signOut({ scope: 'global' }) } catch (e) { console.warn('[reset] global sign-out failed', e?.message) }
-      setTimeout(() => navigate(signInPath, { replace: true }), 1500)
+      setTimeout(() => navigate(welcome && portal === 'affiliate' ? `${signInPath}&verified=1` : signInPath, { replace: true }), 1500)
     } catch (e2) {
       setErr('Connection error. Please try again.')
     }
@@ -172,21 +213,26 @@ export default function ResetPassword() {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: bg, padding: 20 }}>
         <Card style={{ padding: 32, borderRadius: theme.radius.xl, textAlign: 'center' }}>
-          <div style={{ fontSize: 14, color: gray600 }}>Verifying your reset link…</div>
+          <div style={{ fontSize: 14, color: gray600 }}>Checking your link…</div>
         </Card>
       </div>
     )
   }
 
   if (sessionReady === false) {
+    const [problemTitle, problemText] = linkProblem(problem.status, problem)
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: bg, padding: 20 }}>
         <div style={{ width: '100%', maxWidth: 440 }}>
           <Card style={{ padding: 32, borderRadius: theme.radius.xl, border: 'none', boxShadow: theme.elevation[3], textAlign: 'center' }}>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}><AlertTriangle size={48} color={theme.danger} /></div>
-            <div style={{ fontFamily: fontDisplay, fontSize: 22, fontWeight: 700, color: navy, marginBottom: 8 }}>Link expired</div>
-            <div style={{ fontSize: 13, color: gray600, lineHeight: 1.7, marginBottom: 20 }}>This reset link is invalid or has expired. Please request a new one.</div>
-            <Link to={portal ? `/forgot-password?portal=${portal}` : '/forgot-password'} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', padding: 15, borderRadius: theme.radius.full, background: tealDeep, color: 'white', fontWeight: 800, fontSize: 14, textDecoration: 'none' }}>Request new link</Link>
+            <h1 style={{ fontFamily: fontDisplay, fontSize: 22, fontWeight: 700, color: navy, margin: '0 0 8px' }}>{problemTitle}</h1>
+            <p role="alert" style={{ fontSize: 13, color: gray600, lineHeight: 1.7, margin: '0 0 20px' }}>{problemText}</p>
+            {welcome && portal === 'affiliate' ? (
+              <ResendAffiliateLink link={otp} />
+            ) : (
+              <Link to={portal ? `/forgot-password?portal=${portal}` : '/forgot-password'} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', padding: 15, borderRadius: theme.radius.full, background: tealDeep, color: 'white', fontWeight: 800, fontSize: 14, textDecoration: 'none', boxSizing: 'border-box' }}>Request new link</Link>
+            )}
             <div style={{ marginTop: 12 }}><Link to={signInPath} style={{ fontSize: 13, color: gray600, textDecoration: 'none' }}>Back to sign in</Link></div>
           </Card>
         </div>

@@ -67,10 +67,14 @@ not affected.
 - `ResetPassword.jsx` shows the form at once. It calls `verifyOtp({ token_hash, type })` only when the person submits a
   new password, so a mail scanner that opens the link cannot use up the single-use token. A used or expired token shows
   the expired state at that point.
-- `token_hash` is removed from the address bar on load.
+- `token_hash` was removed from the address bar on load. **Changed 2026-12-25:** that made every reload look like an expired
+  link. It now moves to the URL fragment and stays until the link is spent, and the page asks `/api/auth-link` why a link
+  no longer works (replaced, used, expired). See `docs/development/AFFILIATE_VERIFICATION_FLOW.md`.
 - Links sent before the fix (session in the hash) are adopted with `setSession` and the tokens are cleared from the URL.
   A hash carrying `error_code` shows the expired state.
 - The link no longer goes through Supabase's `/verify` redirect, so the redirect allow-list does not apply to it.
+  **Closed 2026-12-25:** the public endpoint therefore had to check `redirectTo` itself and did not; `trustedRedirect()` now
+  accepts only the app's own origin.
 
 Tests: `pages/auth/__tests__/ResetPassword.tokenHash.test.jsx`; `packages/shared-email/src/__tests__/authEmail.test.js`
 ("auth links per app").

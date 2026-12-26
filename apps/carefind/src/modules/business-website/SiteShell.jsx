@@ -1,7 +1,7 @@
 // A business website on CareFind: loads the published site (by /site/<slug>, a subdomain or a verified custom domain),
 // then serves its pages with the site's own cart and order links. Ordering, payment and the customer's account are
 // CareFind's (one account, one checkout, one payment engine); the site only brands them.
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Link, Outlet, useLocation, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { readableOn, safeUrl } from '@care-ecosystem/shared-website'
@@ -43,8 +43,9 @@ export default function SiteShell({ slug: slugProp, host, basePath: baseProp, re
   const cart = useMemo(() => (slug ? createCartRepository(websiteCartKey(slug)) : null), [slug])
   const channel = useMemo(() => (slug ? websiteShop({ slug, basePath, checkStock: (ids) => repository.checkCart(slug, ids) }) : null), [slug, basePath, repository])
 
-  // The page title and description are the business's, not CareFind's.
-  useEffect(() => {
+  // The page title and description are the business's, not CareFind's. A layout effect, so a page's own title
+  // (SitePage, an ordinary effect) is applied after it and wins.
+  useLayoutEffect(() => {
     if (!site) return undefined
     const previous = document.title
     document.title = site.business.name
@@ -73,13 +74,16 @@ export default function SiteShell({ slug: slugProp, host, basePath: baseProp, re
     )
   }
 
-  const home = location.pathname.replace(/\/+$/, '') === basePath.replace(/\/+$/, '')
+  // Cart, checkout and orders are CareFind's own pages framed by the business; every other address is a site page
+  // with the site's own header and footer.
+  const inner = location.pathname.slice(basePath.replace(/\/+$/, '').length).split('/').filter(Boolean)[0] || ''
+  const framed = ['cart', 'checkout', 'orders', 'order-success'].includes(inner)
   return (
     <ShopChannelProvider value={channel}>
       <CartProvider repository={cart}>
-        {!home && <SiteBar site={site} home={channel.paths.shop} />}
+        {framed && <SiteBar site={site} home={channel.paths.shop} />}
         <Suspense fallback={<div role="status" style={page}>Loading…</div>}>
-          <Outlet context={{ site, repository, channel }} />
+          <Outlet context={{ site, repository, channel, basePath }} />
         </Suspense>
       </CartProvider>
     </ShopChannelProvider>

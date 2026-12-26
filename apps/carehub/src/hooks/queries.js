@@ -34,6 +34,8 @@ export const keys = {
   supplierActivity: (brandId, supplierKey) => ['purchases', 'activity', brandId, supplierKey],
   suppliers: (brandId) => ['purchases', 'directory', brandId],
   purchasePayments: (brandId, scope) => ['purchases', 'payments', brandId, scope],
+  // Supplier payments by the date they were made (carehub_20270420); under 'purchases', so a payment refreshes it.
+  purchasePaymentActivity: (brandId, filters) => ['purchases', 'payment-activity', brandId, filters],
   purchase: (brandId, purchaseId) => ['purchases', 'one', brandId, purchaseId],
   purchaseForEdit: (brandId, purchaseId) => ['purchases', 'edit', brandId, purchaseId],
   purchaseEditHistory: (brandId, purchaseId) => ['purchases', 'edits', brandId, purchaseId],
@@ -567,6 +569,18 @@ export function usePurchase(brandId, purchaseId, placeholder) {
 }
 
 // Payment history for one purchase ({ purchaseId }) or one supplier ({ supplierKey }).
+// Supplier payments dated in a period, newest first, with a summary (get_purchase_payment_activity). → { available,
+// rows, total, summary }; available is false until carehub_20270420 is applied.
+export function usePurchasePaymentActivity(brandId, filters) {
+  return useQuery({
+    queryKey: keys.purchasePaymentActivity(brandId, filters),
+    queryFn: () => purchaseRepository.getPaymentActivity(brandId, filters),
+    enabled: !!brandId,
+    staleTime: 30_000,
+    placeholderData: (prev) => prev,
+  })
+}
+
 export function usePurchasePayments(brandId, scope) {
   const id = scope?.purchaseId ? 'p:' + scope.purchaseId : scope?.supplierKey ? 's:' + scope.supplierKey : null
   return useQuery({
@@ -585,6 +599,19 @@ export function useRecordPurchasePayment(brandId) {
     mutationFn: ({ purchaseId, ...payment }) => purchaseRepository.recordPayment(purchaseId, payment),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['purchases'] })
+    },
+  })
+}
+
+// Marks a supplier payment reversed or failed (reverse_purchase_payment, carehub_20270420). The purchase owes the
+// amount again and its "we owe" debt reopens, so supplier figures, payment activity and Debts are refreshed.
+export function useReversePurchasePayment() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ paymentId, ...change }) => purchaseRepository.reversePayment(paymentId, change),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['purchases'] })
+      qc.invalidateQueries({ queryKey: ['debts'] })
     },
   })
 }

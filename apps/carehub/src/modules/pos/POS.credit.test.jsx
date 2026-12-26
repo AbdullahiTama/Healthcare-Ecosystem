@@ -139,7 +139,7 @@ describe('POS recent sales', () => {
     expect(dialog.textContent).toContain('Receipt TXN-900')
     expect(dialog.textContent).toContain('Amoxil 500mg')
     expect(dialog.textContent).toContain('×2 @ ₦1,200')
-    expect(dialog.textContent).toContain('Paid at the till · Transfer')
+    expect(dialog.textContent).toContain('Paid at the till · Bank Transfer')
     expect(dialog.textContent).toContain('Reprint')
     h.recent = []
   })

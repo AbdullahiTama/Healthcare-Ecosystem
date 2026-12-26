@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../providers/AuthContext'
 import { safetyReportRepository as repository } from './repository'
-import { validatePublicReport, buildRouteKey } from './validation.js'
+import { validatePublicReport, buildRouteKey, contactEmailProblem } from './validation.js'
 import { STEPS, STEP_ORDER, STEP_LABELS, WELCOME_HEADING, COMPANY_KINDS } from './constants.js'
 import { useSafetyDraft, blankProduct, blankReaction } from './useSafetyDraft.js'
 import { s, ProgressDots } from './ui.jsx'
@@ -37,7 +37,8 @@ function companyIssues(products) {
     (p) =>
       p.brandName.trim().length > 0 &&
       ((p.company.kind === COMPANY_KINDS.VERIFIED && !p.company.businessId) ||
-        (p.company.kind === COMPANY_KINDS.UNVERIFIED_CANDIDATE && p.company.candidateName.trim().length === 0))
+        (p.company.kind === COMPANY_KINDS.UNVERIFIED_CANDIDATE &&
+          (p.company.candidateName.trim().length === 0 || !!contactEmailProblem(p.company.candidateEmail))))
   ).length
 }
 
@@ -92,7 +93,7 @@ export default function SafetyReportPage() {
       seen.push(saved.product_id)
       const company = p.company?.kind ? p.company : { kind: 'unknown' }
       if (p.brandName.trim()) {
-        await repository.createRoute({
+        const route = await repository.createRoute({
           reportId,
           productId: saved.product_id,
           kind: company.kind || 'unknown',
@@ -103,6 +104,12 @@ export default function SafetyReportPage() {
             businessId: company.businessId || '', candidateName: company.candidateName || '',
           }),
         })
+        // A company entered by hand: its optional contact, for CareHub reviewers only. Sent only when one is typed:
+        // it is never read back, so an empty field on a resumed draft must not erase the one given before.
+        const email = (company.candidateEmail || '').trim()
+        if (company.kind === 'unverified_candidate' && route?.route_id && email && !contactEmailProblem(email)) {
+          await repository.setCandidateContact(route.route_id, email)
+        }
       }
       setDraft((prev) => ({
         ...prev,
@@ -163,7 +170,7 @@ export default function SafetyReportPage() {
     if (step === STEPS.PRODUCTS) {
       const issues = companyIssues(draft.products)
       if (issues > 0) {
-        setStepError('Choose a company option for each named product (select a company, “I don’t know”, or enter the name as printed).')
+        setStepError('Choose a company option for each named product (select a company, “I don’t know”, or enter the name as printed), and check any contact e-mail you gave.')
         return
       }
     }

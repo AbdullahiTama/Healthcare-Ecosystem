@@ -79,8 +79,8 @@ transfer could not be put right: `sale_payments` is append-only, so Cash in hand
 by-method figure stayed wrong. The only workaround (a fake refund plus a new payment) inflates refunds and moves money
 between days and shifts that never moved.
 
-Migration: `supabase/migrations/carehub_20270411_sale_payment_method_corrections.sql` (**drafted, NOT applied**; apply
-after `carehub_20270410`). Tests: `scripts/db-tests/salePaymentCorrections.pglite.mjs` (136 checks; the fixture applies the live `carehub_20270408_sale_recipient_details` first, in production order) and the Vitest suites
+Migration: `supabase/migrations/carehub_20270411_sale_payment_method_corrections.sql` (**applied
+2026-12-25**; do not re-run after `carehub_20270429`). Tests: `scripts/db-tests/salePaymentCorrections.pglite.mjs` (136 checks; the fixture applies the live `carehub_20270408_sale_recipient_details` first, in production order) and the Vitest suites
 in the test plan below.
 
 ### Where
@@ -173,6 +173,11 @@ customer, debt, stock or staff activity is refreshed (`useInvalidateSalesReport`
    arguments when nothing new is changed); the old app works against the new database (the first six arguments are
    unchanged). Either order is safe; corrections are possible once both are live.
 3. Correct the reported sales from *Sales & Accounts* ▸ open the sale ▸ Edit ▸ Payment, with a reason.
+
+### Correcting the amount received (carehub_20270429)
+
+This section corrects the *method* only. Changing how much was received (Cash to Credit, a part-paid split, settling a
+credit sale) is **Edit Payment Method**: [FINANCIAL_PAYMENT_CORRECTIONS.md](../development/FINANCIAL_PAYMENT_CORRECTIONS.md).
 
 ### Known limits
 

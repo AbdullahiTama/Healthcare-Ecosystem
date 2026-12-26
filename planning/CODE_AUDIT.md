@@ -60,7 +60,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A45 | Low | Notifications (sales velocity, expiry) | Sales velocity opened the general Reports page (no breakdown; no slow-moving group); expiry alerts opened the whole Inventory list and did nothing when it was already open | **Closed 2026-11-19**: app only; Stock Management Sales velocity (fast / steady / slow / not moving) and Expiry tabs, one shared rule, kind-based links; tested (fail on the old wiring). See Stock-Alert-Breakdowns.md |
 | A46 | High | CareFind SEO / AI search | A static canonical and title in index.html made every page a duplicate of the homepage; crawlers that do not run JavaScript (all AI crawlers) got an empty page; the sitemap listed 5 URLs; no structured data; bare-UUID URLs; no change times or indexing pings | **Closed 2026-11-22**: crawler pages (dynamic rendering, same page models as the app), JSON-LD, slug URLs (old links still work), live sitemaps, robots.txt / llms.txt, daily IndexNow; `carefind_20270201_seo_updated_at` (change times) applied with owner approval, verified and probed live. Owner: verify carefind.app in Search Console / Bing Webmaster Tools. See SEO-and-AI-Search-Visibility.md |
 | A47 | High | Data exposure (cost price, cross-business) | Any signed-in user of any business (or none: CareFind sign-up is open) could read `products.cost_price` of every product listed on CareFind through the policy "public can view listed products" (11,122 costs, 14 businesses, verified 2026-11-22) | **Closed 2026-11-30**: part 2 (carehub_20270203, version 20261130203332) applied and probed; anon and other businesses are refused the column; the public listing reads through carefind_products. See Cost-Price-Access.md |
-| A48 | High | Deployment (CareFind) | CareFind production has not been deployed since 2026-10-21 (`6248c0f`): every push to `main` since builds only a Preview of the Vercel project `healthcare-ecosystem`, while `carehub` deploys to Production. 61 commits touching CareFind or shared packages are not live (fee recording, SEO pages, carefind.app canonical, among others). Verified 2026-11-23 from GitHub deployment records and the live job slots (the steps that run are exactly those of `6248c0f`) | Open: owner, Vercel project settings (see §A48). **Update 2026-12-04:** GitHub shows one further Production deployment, `7fc4ffb` on 2026-11-26; pushes since then are still Preview-only **Update 2026-12-09 (still open, corrected):** CareFind production moves only now and then, apparently by a manual promotion in Vercel: `Production – healthcare-ecosystem` exists for `6991a3a` (2026-12-08) and `a08d4b5` (2026-12-09), each 4 to 11 minutes after its Preview, and for no other push (`878ef8b`, `dc65f1c`, `5ad2f13`, `976c225` are Preview only; `976c225` had no Production 21 minutes after its Preview). CareHub deploys every push. Until production is automatic, each CareFind change needs someone to promote the latest `main` Preview in Vercel (Deployments, the commit, Promote to Production) |
+| A48 | High | Deployment (CareFind) | CareFind production has not been deployed since 2026-10-21 (`6248c0f`): every push to `main` since builds only a Preview of the Vercel project `healthcare-ecosystem`, while `carehub` deploys to Production. 61 commits touching CareFind or shared packages are not live (fee recording, SEO pages, carefind.app canonical, among others). Verified 2026-11-23 from GitHub deployment records and the live job slots (the steps that run are exactly those of `6248c0f`) | **Fixed 2026-12-22** (owner, Vercel project `healthcare-ecosystem`): production branch set to `main`, custom production domains auto-assigned, domains checked. `96d860d` deployed to production 2026-12-22 11:15 UTC and verified live on www.carefind.app. Earlier history: Open: owner, Vercel project settings (see §A48). **Update 2026-12-04:** GitHub shows one further Production deployment, `7fc4ffb` on 2026-11-26; pushes since then are still Preview-only **Update 2026-12-09 (still open, corrected):** CareFind production moves only now and then, apparently by a manual promotion in Vercel: `Production – healthcare-ecosystem` exists for `6991a3a` (2026-12-08) and `a08d4b5` (2026-12-09), each 4 to 11 minutes after its Preview, and for no other push (`878ef8b`, `dc65f1c`, `5ad2f13`, `976c225` are Preview only; `976c225` had no Production 21 minutes after its Preview). CareHub deploys every push. Until production is automatic, each CareFind change needs someone to promote the latest `main` Preview in Vercel (Deployments, the commit, Promote to Production) |
 | A49 | High | Scheduling | The every-minute database scheduler (`email-outbox-carehub`, `email-outbox-carefind`) has failed every run since it was created (2026-09-28; 81,475 failures each) because its Vault secrets were never set. Email, payment reconciliation, refunds, withdrawals, vendor release and order expiry run only once a day (Vercel Hobby cron) | Open: owner, Supabase Vault (see §A49) **Update 2026-12-09:** still open. In the 24 hours to 07:11 UTC both jobs failed all 1,440 runs, every one `job startup timeout`; `vault.secrets` is still empty. Both owner steps in §A49 are needed (Vault secrets, and `cron.use_background_workers`). Listed as a launch item in [docs/launch/2026-12-10-launch-checklist.md](../docs/launch/2026-12-10-launch-checklist.md) |
 | A50 | Medium | Pricing (wholesale / retail) | Pharmacy feedback 2026-11-25: optional wholesale and retail prices in Inventory, Purchases, templates and POS; the POS price guard must accept the wholesale price. Also: bulk delete hard to find, no pagination on phones, page reset after a delete, requisition cost required | Open: migration `carehub_20270205` **applied 2026-11-25** (version 20261125154202) and probed, then app deployed; owner decision on wholesale-price visibility; follow-ups listed (see §A50) |
 | A51 | High | CareFind (guests, search, sharing) | Feedback 2026-11-25: MED Market refused visitors who are not signed in (`ecommerce_products` read fails for anon through products → business_claims → `is_platform_admin`); medicine search fetched the 100 newest matches before any distance sort; shared posts sent WhatsApp the media file instead of a link | Open: app done and tested; migrations `carefind_20270206_guest_shop_read` and `carefind_20270207_nearby_product_search` **applied 2026-11-26** with owner approval and probed; app reaches users only after A48. See §A51 |
@@ -171,6 +171,18 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A157 | High | Purchases → Inventory expiry; purchase payment filter; debt payment dates (business reminder 2026-12-20) | (1) A purchase line's expiry reached only its `stock_batches` row, never `products.expiry_date`, which Inventory, the expiry alerts and reports read (live 2026-12-20: 130 of 343 products with a purchase-batch expiry have none on the product). (2) Purchases had no Paid / Unpaid / Partially paid filter. (3) The Debts period filter read `debts.created_at` (when the goods were received) instead of when payment was made | **Fixed 2026-12-20; migration applied to production the same day** (version `20261220095022`, owner's go-ahead; 128 product expiries backfilled, owner probes passed): `carehub_20270412_purchase_expiry_and_payment_filters` (receipt trigger + batch-correction trigger + backfill of empty expiries; `p_payment_status` on `get_purchases_page` / `get_purchase_totals`; `get_debt_payment_dates` over the three payment ledgers). App: Payment status select on Purchases; Debts "Filter dates by" (Date paid by default, latest payment; or Date recorded) and a Last paid column; each falls back visibly before the migration. PGlite 13 checks. The 2 products the rule did not cover (batches not from a purchase receipt) were set by hand from their only batch on the owner's request; VERIFY count 0. See §A157 and [Purchase-Expiry-and-Payment-Filters.md](../docs/architecture/Purchase-Expiry-and-Payment-Filters.md) |
 | A158 | High | CareFind healthcare access (patient-first care discovery; docs/carefind/HEALTHCARE_ACCESS_IMPLEMENTATION_PROGRESS.md) | No service-level availability, price shape, insurance listing or specific verification record exists (the verification ladder of CAREFIND_PRODUCT_TRANSFORMATION.md §12 has no data model); no link to the Federal Health Facility Registry; directions only open Google Maps | In progress 2026-12-20: phases 0–12 built (find a service at `/care`, `/emergency`, `/for-providers`, prices and checks on the facility page, CareHub service editor, saved facilities, NAFDAC lookup link, language structure, connection metrics). Migration `carefind_20270413_healthcare_access_foundation.sql` PGlite-tested (47 tests) and **applied to production 2026-12-20** (version 20261220151040, verified). Follow-up built: comparison, referrals, language picker, news/post content governance (Google Places and Advanced Markers not adopted in CareFind, A159); its migration `carefind_20270414` is tested and **applied to production 2026-12-20** (version 20261220232614, verified). HFR adapter built, not operational: needs `HFR_API_KEY` and the documented API format (docs/carefind/HFR_INTEGRATION.md) |
 | A159 | High | CareFind geospatial services must be free and open-source (owner direction 2026-12-20; docs/architecture/CareFind-Geospatial-Services.md) | Essential patient workflows depended on paid Google APIs: map display on `VITE_GOOGLE_MAPS_BROWSER_KEY`, in-app routes on `GOOGLE_MAPS_ROUTES_API_KEY` (A158); location started by itself when the permission was already held; the seller form asked on open and saved the uploader's position on every product, business products included; place search and import geocoding on public Nominatim without throttling or a bulk guard; links built from unvalidated coordinates | Fixed 2026-12-20 (code; not deployed): Leaflet with a configurable tile provider and OSM attribution; Nominatim adapter (submit only, ≥1.1 s, cached, no bulk on the public service); `/api/maps/route` on OSRM or Valhalla via server `ROUTING_*` (off until configured, demo servers refused in production, real figures or "unavailable"), route drawn on the facility map; location only on the patient's action, with Choose a place; personal listings only get a map point, on a button; one validated Google Maps handoff link builder; both Google keys removed. Needs the owner: host OSRM/Valhalla (and later tiles and Nominatim) |
+| A160 | High | Business website builder: responsive templates, multi-page sites, guest checkout, custom domains (docs/website-builder/WEBSITE_BUILDER_IMPLEMENTATION.md) | Websites were one page per template; the shop filtered in the browser over the first products only; buying needed a CareFind account; custom domains were saved by hand with no hosting check; no canonical URL, per-site robots or sitemap | Built 2026-12-21; **live 2026-12-22** (CareHub and CareFind production on `96d860d`, smoke-tested): pages, sections, navigation and redirects with a database guard; server-side shop filters; guest checkout with one-time Paystack payment settled once on the server; Vercel custom domains (server-side token, verified only on the provider's answer); canonical URLs, crawler pages, robots and sitemaps per host. Migrations `carehub_20270413`–`20270416` PGlite-tested and **applied to production 2026-12-21** (versions 20261221221126, 20261221221303, 20261221221614, 20261221221835; checks passed, bodies verified). Not verified live: a Paystack test payment, a real domain, SSL |
+| A161 | Medium | Affiliate programme (terms and signed agreement) | Affiliates joined with no terms and no record of the rate they agreed to | **Closed 2026-12-23**: app deployed, then `carehub_20270417_affiliate_terms_and_agreements` applied with owner approval (version 20261223162445) and probed (trial signature rolled back). E-mails on rate and terms changes: `carehub_20270418_affiliate_change_emails`, applied 2026-12-23 with owner approval after the CareHub deploy (version 20261223164408) and probed (trial changes rolled back). [Affiliate-Marketing-and-Commission-System.md](../docs/architecture/Affiliate-Marketing-and-Commission-System.md) §11 |
+| A162 | Medium | Purchases (receiving, batches) | A purchase could only be recorded as already received (all stock at once): no draft, no partial delivery, nothing showed a product's batches with the purchase each came from. (The expiry reaching Inventory is A157's, applied.) | **Fixed in code 2026-12-23, migration not applied**: `carehub_20270419_purchase_orders_receiving` (draft orders; receive in full or in parts through `record_purchase`, retry-safe; each delivery its own batch and expiry, the product's expiry by A157's live trigger, none invented; `get_product_batches`). PGlite `purchaseOrdersReceiving.pglite.mjs` 109 checks, on A157's triggers. See Purchase-Inventory-Sync.md § Drafts, receiving and expiry and § A162–A166 below |
+| A163 | Medium | Purchases (payments) | A purchase payment could not be undone (a bounced cheque stayed paid or was hidden by editing the amount paid); no reference or request key (double taps recorded twice); UTC payment date; A157's Payment status filter reads the stored figures, and there was no payment-date filter | **Fixed in code 2026-12-23, migration not applied**: `carehub_20270420_purchase_payment_tracking` (each instalment a transaction with reference and request key; reversal rows instead of overwrites; the same Payment status filter, from the payments; Payment date period; Payment activity). Replaces A157's `get_purchases_page` / `get_purchase_totals` with supersets (no overload); a PRE-APPLY query counts purchases whose status would change. PGlite `purchasePaymentTracking.pglite.mjs` 86 checks, on A157's functions. See Purchase-Payment-Tracking.md |
+| A164 | Medium | HR / Expenses (personnel costs) | Salaries were recorded as Expenses (category Salary), so individual pay was visible to anyone who could open Expenses and was outside payroll's confidentiality; Financial Reports had no personnel figure; payroll's "Paid" left no payment record | **Fixed in code 2026-12-23, migration not applied**: `carehub_20270421_personnel_payments_reporting` (`hr_salary_payments`, payroll-only; Mark as paid writes payments; Expenses refuses personnel categories; `get_personnel_expense_summary` returns one total only to the Owner, payroll and the Owner-given switch *See personnel cost totals*). Reports show operating-only figures, labelled so, to others. No money is sent; disbursement requirements in HR-and-Attendance.md. Tests `personnelPayments.db.test.js`, `salaryPayments.test.jsx`, `Reports.personnel.test.jsx`. **Owner step**: review existing Salary expenses (Reports warns where they overlap salary payments) |
+| A165 | Medium | ADR (delivery status) | The reporter's screen said "sent to the company" whenever a route was routed, even when every company alert had failed; a typed company had no way to help the reviewer and no "awaiting verification" status; reviewers could not see routed cases never alerted, and a retry left no history | **Fixed in code 2026-12-23, migration not applied**: `carehub_20270422_adr_route_delivery` (`get_adr_route_delivery` from the alert log; "Company not listed? Enter company manually." with a reviewer-only contact e-mail on CareHub and CareFind; `list_adr_route_delivery_issues` with Retry; retries in the case history). PGlite `routeDelivery.db.test.js` 9 cases (B1–B8). See ADR-Facility-Company-Routing.md § Delivery status |
+| A166 | Low | Tests (time of day) | `hrScheduledJobs.db.test.js` used the UTC date + 1 as "tomorrow"; from 23:00 to 24:00 UTC that is today in Lagos, so the change applied at once and the test failed | **Fixed 2026-12-23**: the test uses `hr_today(business)`. Reproduced at 23:41 UTC before the fix, passes after |
+| A168 | High | Auth (emailed links) | The public `/api/auth-email` accepted any `redirectTo`; CareHub links carry the token themselves, outside Supabase's redirect allow-list, so a genuine reset email could deliver a person's token to another site (account takeover) | **Fixed in code 2026-12-25**: `trustedRedirect()` accepts only the app's own origin. Past use not established |
+| A169 | High | Affiliates (email verification) | Links "expired immediately": each request replaced the last with no cooldown, the token was dropped from the page on load so a reload broke a valid link, and every failure was called "expired" or "sent" | **Fixed in code 2026-12-25; `carehub_20270428_auth_link_issuances` applied 2026-12-25; live email test outstanding.** See docs/development/AFFILIATE_VERIFICATION_FLOW.md |
+| A170 | Medium | Sales (payment corrections) | How much was received on a completed sale could not be corrected (Cash to Credit, part-paid split); the method correction of `carehub_20270411` had not been applied | **Fixed in code 2026-12-25; `carehub_20270411` then `carehub_20270429_correct_sale_payment` applied 2026-12-25.** PGlite `correctSalePayment.pglite.mjs`. See docs/development/FINANCIAL_PAYMENT_CORRECTIONS.md |
+| A171 | Medium | Financial Reports | Revenue by payment method put a sale's whole total under one method: splits were "Split" and unpaid credit counted as if received | **Fixed in code 2026-12-25**: real tenders from the ledger, credit outstanding on its own line, total unchanged |
+| A172 | Low | Monitoring | Sentry could record page addresses holding one-time or session tokens | **Fixed in code 2026-12-25**: `lib/scrubSecrets.js`; no replay of a page opened with a one-time link |
 
 ## 2. Items
 
@@ -405,6 +417,11 @@ purposes are `wallet_topup`, `business_wallet_topup`, `plan_renewal`, `shop_orde
 in up to 25 fees; then compare `provider_net_kobo` with the Paystack settlement export.
 
 ### A48. CareFind production frozen at 2026-10-21 (High, owner)
+
+**Fixed 2026-12-22.** The owner set the Production Branch to `main`, turned on auto-assignment of custom production
+domains and checked the domains in the Vercel project. `96d860d` reached production (GitHub: `Production –
+healthcare-ecosystem` 2026-12-22 11:15 UTC) and www.carefind.app serves it (checked: `/api/website-checkout`, the
+`websites` sitemap, crawler pages). Pushes to `main` should now deploy CareFind without a manual promotion.
 
 **Evidence (2026-11-23):** GitHub deployment records: `Production – carehub` on every push to `main`;
 `healthcare-ecosystem` (CareFind, `healthcare-ecosystem-*.vercel.app`) has had only `Preview` deployments since its last
@@ -1783,6 +1800,47 @@ Already done by the transformation programme, and not repeated here: the patient
 Appointments, stock freshness (A147), facility search with distance (A148) and the removal of unsupported "Verified"
 labels (J6).
 
+### A162–A166. Owner brief 2026-12-19, "Additional development updates" — fixed in code 2026-12-23, migrations not applied
+
+Plan: `docs/superpowers/plans/2026-12-19-purchases-pv-payroll-payments.md`. Design, security and tests are in the
+documents named in each summary row.
+
+**Owner steps.**
+
+1. Apply as tracked migrations, in this order. Each ends with VERIFY queries: re-read `proacl` for the new functions.
+   * `carehub_20270410` (A143, already waiting)
+   * `carehub_20270411` (A144, already waiting)
+   * `carehub_20270419` (needs 20270410 and A157's `carehub_20270412`, applied; it checks both before changing anything)
+   * `carehub_20270420` (run its PRE-APPLY query first: purchases whose payment status would change; expect none)
+   * `carehub_20270421`
+   * `carehub_20270422`
+
+   20270420 does not depend on 20270410 or 20270419. 20270420 replaces A157's `get_purchases_page` and
+   `get_purchase_totals` with versions that take the same parameters and more, so the app deployed for A157 keeps
+   working before and after it.
+2. Deploy the app. Every new screen reads "not available yet" or falls back to the previous behaviour against a
+   database without its migration, and never claims success it cannot see.
+3. Give *See personnel cost totals* only to the roles that should see one total of salaries, allowances and bonuses.
+   Payroll holders and the Owner see it already.
+4. Review old Salary expenses. Financial Reports warns when they overlap salary payments in a period.
+
+**Limits recorded, not fixed here.**
+
+* **Salary payments**
+  * They have no attachment (payment proof).
+  * The tab lists the newest 200 payments for a filter; the totals cover all of them, and the screen says so.
+  * No money is sent. Paying salaries from CareHub needs a payout provider, credentials, approval and reconciliation,
+    listed in HR-and-Attendance.md § Salary disbursement.
+* **Purchases and inventory**
+  * Products have no description, unit or packaging columns, so a purchase line carries name, quantity, cost, prices,
+    batch, expiry and barcode only.
+  * Order-line costs are visible to members, as purchase lines already are (A25 follow-up).
+  * A supplier-account payment that also paid debts is reversed from the supplier account, not from the purchase.
+  * A corrected batch expiry follows A157's live rule: the product takes the corrected date when it showed the old one,
+    even if another batch on hand expires sooner (the batches themselves keep their own dates and are listed soonest
+    first). Moving the product to the earliest date on hand instead is a change to A157's rule for the owner to decide.
+* **Time zone.** Browser date presets use Lagos dates; the database uses each business's time zone.
+* **ADR.** The candidate contact is never used to send the case. A reviewer still has to confirm a registered company.
 
 ## 3. Open items recorded in other audits
 
@@ -1894,3 +1952,55 @@ reachable from the development environment).
 3. Remove `VITE_GOOGLE_MAPS_BROWSER_KEY` and `GOOGLE_MAPS_ROUTES_API_KEY` from CareFind's Vercel project if they were
    set; CareFind no longer reads them. (CareHub's own optional display key is unaffected.)
 4. Deploy CareFind (A48).
+
+
+### A160: Business website builder (2026-12-21)
+
+**Found.** A business website was one page laid out by its template. The shop read the first products and filtered them
+in the browser. Buying from a website needed a CareFind account. A custom domain was typed in and stayed pending until
+someone verified it by hand, with nothing checking the hosting project. There was no canonical address, so the same
+site could be indexed at several URLs.
+
+**Built (code, on main; not deployed).** See docs/website-builder/WEBSITE_BUILDER_IMPLEMENTATION.md for the full report.
+- Pages, sections, navigation and redirects in the website document. A trigger refuses broken or unsafe structures.
+- `website_public_catalogue_query`: search, category, subcategory, price, availability, sorts and pages on the server.
+- Guest checkout through the existing shop-order payment and settlement: server pricing, idempotent orders, settlement
+  once, stock reserved once, guest order page by reference and email.
+- Custom domains through the Vercel REST API with a server-side token. Permission is checked as the user; the site is
+  served only once Vercel reports the domain attached, verified and correctly configured.
+- Canonical URLs, crawler pages with JSON-LD, robots.txt and sitemaps per host (CareFind's robots output unchanged).
+
+**Tests.** CareFind 6464 passed, CareHub 5845 passed, shared-payments 663, shared-email 508; responsive audit 1485
+checks, 0 failures; both builds succeed (2026-12-21).
+
+**Needs the owner.**
+1. Done 2026-12-21: `carehub_20270413` → `20270416` applied with the owner's go-ahead after the pre-apply checks.
+2. A Paystack test-key payment on a preview deployment before live use.
+3. `VERCEL_TOKEN`, `VERCEL_PROJECT_ID` (and `VERCEL_TEAM_ID`) on CareHub and `VITE_WEBSITE_CUSTOM_DOMAINS=on` on CareFind,
+   then one real domain connected to confirm verification and SSL. Confirm the plan's custom-domain limit.
+4. Done 2026-12-22: both apps deployed (CareFind after A48 was fixed) and smoke-tested on www.carefind.app.
+
+
+### A167: Bulk SMS (2026-12-24)
+
+**Found.** CareHub had no SMS. No reliable marketing consent, customer groups or refill dates existed. The hosting plan's cron runs once a
+day, so it cannot drive a queue.
+
+**Built (code on main; migrations `carehub_20270423` to `20270426` applied 2026-12-24 with everything switched off; development only).** See docs/bulk-sms/.
+- A separate prepaid SMS wallet with an append-only ledger. The business wallet and subscription payments are untouched.
+- Recipients with recorded consent per purpose, opt-outs, groups, imports; a composer; the server prices and re-checks every campaign.
+- A database queue run each minute by pg_cron. An unanswered message is held for a person, never sent twice.
+- Signed delivery reports, a Sendozi adapter (from its published API; never run against its sandbox), sender IDs, history, exports, Super Admin.
+- Six role switches, all off for every role but Owner, and a `Bulk-SMS` platform permission.
+
+**Security.** Keys only on the server. Two locks before a real message: provider live in the database, and `SMS_LIVE_SENDING=on`. A
+person with Manage staff can give a role the switches that spend the SMS balance.
+
+**Tests.** Listed with results in docs/bulk-sms/BULK_SMS_IMPLEMENTATION_PROGRESS.md.
+
+**Corrected once Sendozi's API documentation could be opened (same day).** Refusals such as an empty provider balance or an unapproved
+sender ID are told apart by code; failure reasons are read from where Sendozi puts them; a message longer than Sendozi takes (7 parts or
+1,000 characters) is stopped in the composer and at review, where 10 parts were allowed before; the retry key is sent for marketing too.
+`carehub_20270427_sms_provider_facts` (applied 2026-12-24) records the hours, safe repeats and uncharged failures in the database.
+
+**Needs the owner.** Provider choice, prices, legal review, then the steps in docs/bulk-sms/BULK_SMS_PRODUCTION_CHECKLIST.md.
