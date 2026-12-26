@@ -444,7 +444,7 @@ emails wait up to a day.
 **Close by (Supabase SQL editor, as the owner; the secret value never goes in the repository or a chat):**
 ```sql
 select vault.create_secret('https://<carehub production domain>/api/cron/process-email-outbox', 'email_outbox_cron_carehub_url');
-select vault.create_secret('https://carefind.app/api/cron/process-email-outbox', 'email_outbox_cron_carefind_url');
+select vault.create_secret('https://www.carefind.app/api/cron/process-email-outbox', 'email_outbox_cron_carefind_url');
 select vault.create_secret('<the CRON_SECRET set in both Vercel projects>', 'email_outbox_cron_secret');
 ```
 Both Vercel projects must have the same `CRON_SECRET`. Verify after two minutes:
