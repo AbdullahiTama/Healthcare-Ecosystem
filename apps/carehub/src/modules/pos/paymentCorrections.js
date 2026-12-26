@@ -9,6 +9,9 @@
 import { PAYMENT_METHODS, methodName } from '../../lib/paymentLedger'
 
 export const CORRECTION_CHOICES = Object.freeze([...PAYMENT_METHODS, 'Split'])
+// What a draft can be corrected to: the built-in methods, the business's own (`tenders`), and any it is already recorded by.
+const tendersOf = (draft) => draft.tenders || PAYMENT_METHODS
+export const correctionChoices = (draft) => [...tendersOf(draft), 'Split']
 
 const kobo = (v) => Math.round((Number(v) || 0) * 100)
 const naira = (k) => k / 100
@@ -27,11 +30,12 @@ export const methodSummary = (allocations) => (allocations.length === 1 ? alloca
 export const paymentLabel = (p) => `${KIND[p.kind] || 'payment'} of ${nairaText(p.amount)}`
 
 // One editable draft per payment (grouped rows from paymentRepository.getForSale).
-export function draftPaymentMethods(payments = []) {
+export function draftPaymentMethods(payments = [], own = PAYMENT_METHODS) {
   return (payments || []).map((p) => {
     const current = currentOf(p)
     const summary = methodSummary(current)
-    const choice = CORRECTION_CHOICES.includes(summary) ? summary : '' // 'Unspecified': nothing chosen yet
+    const tenders = [...new Set([...PAYMENT_METHODS, ...own, ...current.map((a) => a.method).filter((m) => m !== 'Unspecified')])]
+    const choice = correctionChoices({ tenders }).includes(summary) ? summary : '' // 'Unspecified': nothing chosen yet
     return {
       paymentId: p.id,
       kind: p.kind,
@@ -44,22 +48,29 @@ export function draftPaymentMethods(payments = []) {
       current,
       expected: summary,
       choice,
-      split: splitFrom(current),
+      tenders,
+      split: splitFrom(current, tenders),
     }
   })
 }
 
-const splitFrom = (allocations) => Object.fromEntries(PAYMENT_METHODS.map((m) => {
+const splitFrom = (allocations, tenders) => Object.fromEntries(tenders.map((m) => {
   const a = allocations.find((x) => x.method === m)
   return [m, a ? String(a.amount) : '']
 }))
+
+// Adds the business's own methods to a draft's choices, keeping what the person already entered.
+export function withTenders(draft, own) {
+  const tenders = [...new Set([...tendersOf(draft), ...own])]
+  return tenders.length === tendersOf(draft).length ? draft : { ...draft, tenders, split: { ...Object.fromEntries(tenders.map((m) => [m, ''])), ...draft.split } }
+}
 
 // Choosing a method. Choosing Split starts from the current allocation (or the whole amount on the current method),
 // so the person only moves part of it.
 export function chooseMethod(draft, choice) {
   if (choice !== 'Split') return { ...draft, choice }
-  const known = draft.current.filter((a) => PAYMENT_METHODS.includes(a.method))
-  const split = known.length ? splitFrom(known) : splitFrom([{ method: 'Cash', amount: draft.amount }])
+  const known = draft.current.filter((a) => tendersOf(draft).includes(a.method))
+  const split = splitFrom(known.length ? known : [{ method: 'Cash', amount: draft.amount }], tendersOf(draft))
   return { ...draft, choice, split }
 }
 
@@ -69,12 +80,12 @@ export const setSplitAmount = (draft, method, value) => ({ ...draft, split: { ..
 export function draftAllocations(draft) {
   if (!draft.choice) return null
   if (draft.choice !== 'Split') return [{ method: draft.choice, amount: draft.amount }]
-  return PAYMENT_METHODS
+  return tendersOf(draft)
     .filter((m) => String(draft.split[m] ?? '').trim() !== '' && Number(draft.split[m]) !== 0)
     .map((m) => ({ method: m, amount: Number(draft.split[m]) }))
 }
 
-const sameAllocations = (a, b) => a.length === b.length && a.every((x, i) => x.method === b[i].method && kobo(x.amount) === kobo(b[i].amount))
+const sameAllocations = (a, b) => a.length === b.length && a.every((x) => b.some((y) => x.method === y.method && kobo(x.amount) === kobo(y.amount)))
 
 export function draftChanged(draft) {
   const next = draftAllocations(draft)
@@ -83,7 +94,7 @@ export function draftChanged(draft) {
 
 // What is left to place in a split (positive: still to place; negative: placed too much).
 export function splitRemaining(draft) {
-  const placed = PAYMENT_METHODS.reduce((k, m) => k + kobo(draft.split[m]), 0)
+  const placed = tendersOf(draft).reduce((k, m) => k + kobo(draft.split[m]), 0)
   return naira(kobo(draft.amount) - placed)
 }
 
@@ -91,7 +102,7 @@ export function splitRemaining(draft) {
 export function draftError(draft) {
   if (!draft.choice) return null // left as it is (a payment with no recorded method may stay so)
   if (draft.choice !== 'Split') return null
-  for (const m of PAYMENT_METHODS) {
+  for (const m of tendersOf(draft)) {
     const raw = String(draft.split[m] ?? '').trim()
     if (raw === '') continue
     const n = Number(raw)

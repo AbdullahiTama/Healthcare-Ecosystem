@@ -56,8 +56,8 @@ export function customerRef(c) {
   return { id: c.id, full_name: c.full_name || '' }
 }
 
-const PAYMENT_METHODS = ['Cash', 'Transfer', 'POS', 'Split', 'Credit']
-const DEPOSIT_METHODS = ['Cash', 'Transfer', 'POS']
+// A method is kept by name, the business's own ones included; the till refuses one it no longer offers (paymentPlan.js).
+const methodText = (v, fallback) => (typeof v === 'string' && v.trim() && v.length <= 40 ? v : fallback)
 const str = (v, fallback = '') => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : fallback)
 
 // A cart line is usable only with a product id, a whole quantity of at least
@@ -83,13 +83,13 @@ export function normalizePosDraft(value) {
     cart: Array.isArray(value.cart) ? value.cart.map(cleanLine).filter(Boolean) : [],
     client: str(value.client, blank.client),
     pickedClient: customerRef(value.pickedClient),
-    method: PAYMENT_METHODS.includes(value.method) ? value.method : blank.method,
+    method: methodText(value.method, blank.method),
     cash: str(value.cash),
     disc: str(value.disc),
     discPct: value.discPct === true,
-    splitAmounts: { Cash: str(split.Cash), Transfer: str(split.Transfer), POS: str(split.POS) },
+    splitAmounts: { ...Object.fromEntries(Object.entries(split).map(([m, v]) => [m, str(v)])), Cash: str(split.Cash), Transfer: str(split.Transfer), POS: str(split.POS) },
     creditAmountPaid: str(value.creditAmountPaid),
-    creditMethod: DEPOSIT_METHODS.includes(value.creditMethod) ? value.creditMethod : blank.creditMethod,
+    creditMethod: methodText(value.creditMethod, blank.creditMethod),
     holdNote: str(value.holdNote),
     resumedSale: heldSaleRef(value.resumedSale),
     recipient: normalizeRecipient(value.recipient),

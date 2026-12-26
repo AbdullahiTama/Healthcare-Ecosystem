@@ -32,7 +32,17 @@ const num = (v) => {
 }
 // Kobo-safe rounding for sums of naira amounts.
 const money = (v) => Math.round(num(v) * 100) / 100
+// The business's own methods that a list of sales was made by, for the filter.
+export const ownSaleMethods = (sales = []) => [...new Set(sales.map((s) => s.payment_method).filter((m) => m && !SALE_METHODS.includes(m) && !NOT_TENDERS.has(m)))].sort()
+
+// Money by method. The four keys are always there; a business's own method adds its own key, by the name it had when the
+// money was received, and is never counted under another one.
 const emptyByMethod = () => ({ total: 0, Cash: 0, Transfer: 0, POS: 0, Unspecified: 0 })
+const NOT_TENDERS = new Set(['', 'total', 'Split', 'Credit', 'On Hold', 'None'])
+const tenderKey = (m) => (m == null || NOT_TENDERS.has(m) ? 'Unspecified' : String(m))
+const addTo = (o, m, v) => { o[m] = (Object.hasOwn(o, m) ? o[m] : 0) + v }
+// The business's own methods in a by-method object, largest first.
+export const ownMethods = (o = {}) => Object.keys(o).filter((k) => k !== 'total' && k !== 'Unspecified' && !METHODS.includes(k) && o[k] > 0).sort((a, b) => o[b] - o[a])
 
 // ── Time ──────────────────────────────────────────────────────────────────────
 
@@ -90,16 +100,17 @@ export function tillByMethod(s) {
   const split = s.payment_method === 'Split' || s.payment_method === 'Credit' ? parseSplit(s.payment_split) : null
   let any = false
   if (split) {
-    for (const m of ['Transfer', 'POS', 'Cash']) {
+    const own = Object.keys(split).filter((m) => !METHODS.includes(m) && tenderKey(m) === m).sort()
+    for (const m of ['Transfer', 'POS', ...own, 'Cash']) {
       const amt = num(split[m])
       if (amt > 0 && left > 0) {
         const take = Math.min(amt, left)
-        out[m] += take; left -= take; any = true
+        addTo(out, m, take); left -= take; any = true
       }
     }
     if (any && left > 0) { out.Unspecified += left; left = 0 }
   }
-  if (!any) out[METHODS.includes(s.payment_method) ? s.payment_method : 'Unspecified'] += left
+  if (!any) addTo(out, tenderKey(s.payment_method), left)
   out.total = saleReceived(s)
   return out
 }
@@ -107,7 +118,7 @@ export function tillByMethod(s) {
 export function methodLabel(s) {
   if (s.payment_method === 'Split') {
     const split = parseSplit(s.payment_split)
-    const used = split ? METHODS.filter((m) => num(split[m]) > 0) : []
+    const used = split ? [...METHODS, ...Object.keys(split).filter((m) => !METHODS.includes(m)).sort()].filter((m) => num(split[m]) > 0) : []
     return used.length ? `${methodName('Split')} (${used.map(methodName).join(', ')})` : methodName('Split')
   }
   return methodName(s.payment_method || 'Cash')
@@ -179,17 +190,17 @@ export function summarise({ sales = [], payments = [], ledgerAvailable = true })
   if (ledgerAvailable) {
     for (const p of payments) {
       const amt = num(p.amount)
-      const m = p.method in received ? p.method : 'Unspecified'
-      if (isDeletionReversal(p)) { reversals[m] += amt; reversals.total += amt; continue }
-      if (p.kind === 'refund') { refunds[m] += amt; refunds.total += amt; continue }
-      received[m] += amt; received.total += amt
+      const m = tenderKey(p.method)
+      if (isDeletionReversal(p)) { addTo(reversals, m, amt); reversals.total += amt; continue }
+      if (p.kind === 'refund') { addTo(refunds, m, amt); refunds.total += amt; continue }
+      addTo(received, m, amt); received.total += amt
       if (p.kind === 'collection') collections += amt
       else tillPaid[p.sale_id] = (tillPaid[p.sale_id] || 0) + amt
     }
   } else {
     for (const s of sales) {
       const t = tillByMethod(s)
-      for (const k of Object.keys(received)) received[k] += t[k]
+      for (const k of Object.keys(t)) addTo(received, k, t[k])
       const r = saleRefunded(s)
       refunds.Unspecified += r; refunds.total += r
       tillPaid[s.id] = saleReceived(s)

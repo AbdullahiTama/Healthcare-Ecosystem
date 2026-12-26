@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { BarChart2, Receipt, ShoppingBag, Wallet, ArrowRight } from 'lucide-react'
 import { theme } from '../../styles/theme'
 import { fmt } from '../../lib/utils'
+import { ownMethods } from '../pos/salesReport'
 import { useSalesReportData } from '../pos/useSalesReportData'
 import { TREND_RANGES, trendWindows, salesTrend } from './salesTrend'
 import { ChartCard, TrendChart, BarList, MetricGrid, StatCard, ChangeIndicator } from '../../components/ui'
@@ -33,7 +34,7 @@ export default function SalesPerformance({ businessId, today, onOpenReport, isMo
   const change = (key) => (loading || isError || !k ? null : <ChangeIndicator change={k[key].change} comparedTo={compared} noneText={`No sales in the ${compared}`} />)
 
   const methods = trend
-    ? METHOD_ROWS.map(([key, label]) => ({ id: key, label, value: trend.received[key] || 0 }))
+    ? [...METHOD_ROWS.slice(0, 3), ...ownMethods(trend.received).map((m) => [m, m]), METHOD_ROWS[3]].map(([key, label]) => ({ id: key, label, value: trend.received[key] || 0 }))
       .filter((r) => r.id !== 'Unspecified' || r.value > 0)
     : []
   const receivedTotal = trend?.received.total || 0

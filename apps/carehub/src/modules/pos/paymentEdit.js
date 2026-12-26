@@ -10,6 +10,10 @@ import { saleReceived, saleOutstanding } from './salesReport'
 import { methodName } from '../../lib/paymentLedger'
 
 export const PAYMENT_CHOICES = Object.freeze(METHODS.map((value) => ({ value, label: methodName(value) })))
+// With the business's own methods: Cash, Transfer, POS, its own, then Split and Credit.
+export const paymentChoices = (tenders = RECEIVE_METHODS) => [...tenders, 'Split', 'Credit'].map((value) => ({ value, label: methodName(value) }))
+// Every method this sale can be edited with: those offered now, and any it is already recorded by.
+export const tendersFor = (now, tenders = RECEIVE_METHODS) => [...new Set([...RECEIVE_METHODS, ...tenders, ...Object.keys(now.till).filter((m) => m !== 'Unspecified')])]
 
 const kobo = (v) => Math.round((Number(v) || 0) * 100)
 const money = (v) => kobo(v) / 100
@@ -25,7 +29,10 @@ export function currentPayment(sale, payments = []) {
   for (const p of payments || []) {
     if (p.kind === 'collection') collected += kobo(p.amount)
     else if (p.kind === 'refund') refunded += kobo(p.amount)
-    else for (const a of p.allocations || [{ method: p.method, amount: p.amount }]) till[a.method in till ? a.method : 'Unspecified'] += kobo(a.amount)
+    else for (const a of p.allocations || [{ method: p.method, amount: p.amount }]) {
+      const m = a.method || 'Unspecified'
+      till[m] = (Object.hasOwn(till, m) ? till[m] : 0) + kobo(a.amount)
+    }
   }
   const tillTotal = Object.values(till).reduce((n, k) => n + k, 0)
   return {
@@ -44,15 +51,17 @@ export function currentPayment(sale, payments = []) {
 // may hold more than that already (a refund is due); its method can still be corrected at the amount it holds.
 export const dueAtTill = (now) => Math.max(money(now.total - now.collected), now.tillTotal, 0)
 
-export function draftPayment(sale, payments) {
+export function draftPayment(sale, payments, own = RECEIVE_METHODS) {
   const now = currentPayment(sale, payments)
-  const used = RECEIVE_METHODS.filter((m) => now.till[m] > 0)
+  const tenders = tendersFor(now, own)
+  const used = tenders.filter((m) => now.till[m] > 0)
   // A credit sale with more than one deposit method is edited as the split it is.
-  const method = now.method === 'Credit' && used.length > 1 ? 'Split' : METHODS.includes(now.method) ? now.method : ''
+  const method = now.method === 'Credit' && used.length > 1 ? 'Split' : [...METHODS, ...tenders].includes(now.method) ? now.method : ''
   return {
     method,
     received: text(now.tillTotal) || text(dueAtTill(now)),
-    split: Object.fromEntries(RECEIVE_METHODS.map((m) => [m, text(now.till[m])])),
+    tenders,
+    split: Object.fromEntries(tenders.map((m) => [m, text(now.till[m])])),
     deposit: now.method === 'Credit' ? text(now.tillTotal) : '',
     depositMethod: used[0] || 'Cash',
   }
@@ -61,8 +70,9 @@ export function draftPayment(sale, payments) {
 // Choosing a method starts from sensible amounts, keeping whatever was typed for that method before.
 export function choosePaymentMethod(draft, method, now) {
   const next = { ...draft, method }
-  if (RECEIVE_METHODS.includes(method) && isBlank(next.received)) next.received = text(dueAtTill(now))
-  if (method === 'Split' && RECEIVE_METHODS.every((m) => isBlank(next.split[m])) && RECEIVE_METHODS.includes(draft.method)) {
+  const tenders = draft.tenders || RECEIVE_METHODS
+  if (tenders.includes(method) && isBlank(next.received)) next.received = text(dueAtTill(now))
+  if (method === 'Split' && tenders.every((m) => isBlank(next.split[m])) && tenders.includes(draft.method)) {
     next.split = { ...next.split, [draft.method]: draft.received }
   }
   return next
@@ -78,15 +88,16 @@ const badAmount = (v) => {
 // The draft as it would be stored: { method, allocations, tenders, till, paid, balance, credit, changed, problems }.
 export function planPaymentEdit(draft, now, { hasCustomer = false } = {}) {
   const due = dueAtTill(now)
+  const tenders = draft.tenders || RECEIVE_METHODS
   const problems = []
-  const typed = draft.method === 'Split' ? RECEIVE_METHODS.map((m) => draft.split[m]) : draft.method === 'Credit' ? [draft.deposit] : [draft.received]
+  const typed = draft.method === 'Split' ? tenders.map((m) => draft.split[m]) : draft.method === 'Credit' ? [draft.deposit] : [draft.received]
   const bad = typed.map(badAmount).find(Boolean)
-  const plan = planPayment({ method: draft.method, total: due, received: draft.received, splitAmounts: draft.split, creditPaid: draft.deposit, creditMethod: draft.depositMethod })
+  const plan = planPayment({ method: draft.method, total: due, received: draft.received, splitAmounts: draft.split, creditPaid: draft.deposit, creditMethod: draft.depositMethod, tenders })
 
   let allocations = []
   if (draft.method === 'Split' || draft.method === 'Credit') {
-    allocations = RECEIVE_METHODS.filter((m) => plan.paymentSplit?.[m] > 0).map((m) => ({ method: m, amount: plan.paymentSplit[m] }))
-  } else if (RECEIVE_METHODS.includes(draft.method) && Number(draft.received) > 0) {
+    allocations = tenders.filter((m) => plan.paymentSplit?.[m] > 0).map((m) => ({ method: m, amount: plan.paymentSplit[m] }))
+  } else if (tenders.includes(draft.method) && Number(draft.received) > 0) {
     // As typed, never capped: planPayment reads more than the total as cash tendered (change) or cuts it to the total.
     allocations = [{ method: draft.method, amount: money(draft.received) }]
   }
@@ -99,7 +110,7 @@ export function planPaymentEdit(draft, now, { hasCustomer = false } = {}) {
   if (!draft.method) problems.push('Choose how this sale was paid.')
   else if (bad) problems.push(bad)
   else if (over) problems.push(`The amount received is ${naira(till - due)} more than ${now.collected > 0 ? 'was still due' : 'the sale total'}.${collectedNote}`)
-  else if (RECEIVE_METHODS.includes(draft.method) && till === 0) problems.push(`Enter the amount received${due > 0 ? '' : ' at the till'}, or choose Credit if nothing was paid.`)
+  else if (tenders.includes(draft.method) && till === 0) problems.push(`Enter the amount received${due > 0 ? '' : ' at the till'}, or choose Credit if nothing was paid.`)
   else if (draft.method === 'Split' && (allocations.length === 0 || (allocations.length === 1 && balance === 0))) {
     problems.push(allocations.length ? `One method paid all of it: choose ${methodName(allocations[0].method)} instead of Split Payment.` : 'Enter how much was paid by each method.')
   } else if (draft.method === 'Credit' && kobo(till) >= kobo(now.total)) problems.push('That pays the whole amount: choose how it was paid instead of Credit.')
@@ -108,9 +119,9 @@ export function planPaymentEdit(draft, now, { hasCustomer = false } = {}) {
     problems.push(`${CREDIT_NEEDS_CUSTOMER} Use Edit to add the customer to this sale, then correct the payment.`)
   }
 
-  const tenders = Object.fromEntries(RECEIVE_METHODS.map((m) => [m, allocations.find((a) => a.method === m)?.amount || 0]))
-  const changed = draft.method !== now.method || now.till.Unspecified > 0 || RECEIVE_METHODS.some((m) => kobo(tenders[m]) !== kobo(now.till[m]))
-  return { method: draft.method, allocations, tenders, till, paid, balance, credit: creditEffect(now.balance, balance), changed, problems }
+  const byTender = Object.fromEntries(tenders.map((m) => [m, allocations.find((a) => a.method === m)?.amount || 0]))
+  const changed = draft.method !== now.method || now.till.Unspecified > 0 || tenders.some((m) => kobo(byTender[m]) !== kobo(now.till[m]))
+  return { method: draft.method, allocations, tenders: byTender, till, paid, balance, credit: creditEffect(now.balance, balance), changed, problems }
 }
 
 // What the correction does to the customer's credit: { kind, before, after } with kind

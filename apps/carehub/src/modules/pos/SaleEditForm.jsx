@@ -5,12 +5,13 @@ import { Inp, Loading } from '../../components/ui'
 import { fmt } from '../../lib/utils'
 import { BUSINESS_TZ } from '../../lib/businessDay'
 import { isMissingObject, refusalMessage } from '../../lib/dbErrors'
-import { PAYMENT_METHODS, methodName } from '../../lib/paymentLedger'
+import { usePaymentMethods } from './usePaymentMethods'
+import { methodName } from '../../lib/paymentLedger'
 import { saleRepository } from './repositories'
 import { draftLines, addLine, beforeAfter, validateSaleEdit, toPayload, NOTE_MAX } from './saleEdit'
 import {
-  draftPaymentMethods, chooseMethod, setSplitAmount, draftError, splitRemaining, paymentMethodsPayload,
-  describeMethodChange, allocationText, CORRECTION_CHOICES,
+  draftPaymentMethods, withTenders, chooseMethod, setSplitAmount, draftError, splitRemaining, paymentMethodsPayload,
+  describeMethodChange, allocationText, correctionChoices,
 } from './paymentCorrections'
 import { parseDbTime, shiftLabel } from './salesReport'
 import CustomerPicker from './CustomerPicker'
@@ -40,14 +41,17 @@ const linesSignature = (ls) => JSON.stringify(ls.map((l) => [String(l.id ?? ''),
 // half-saved.
 export default function SaleEditForm({
   sale, payments, products = [], clients = [], clientsLoading = false, clientsError = false, onRetryClients, onCreateClient, canEditPrice = false,
-  shiftsById = {}, busy, setBusy, onSaved, formId = 'sale-edit-form',
+  shiftsById = {}, busy, setBusy, onSaved, formId = 'sale-edit-form', businessId = sale.business_id,
 }) {
+  // The business's own payment methods, switched-off ones included: a payment made with one can still be corrected to it.
+  const { methods } = usePaymentMethods(businessId)
+  const tenders = methods.filter((m) => !m.builtin).map((m) => m.name)
   const [lines, setLines] = useState(() => draftLines(sale))
   const [discount, setDiscount] = useState(() => (Number(sale.discount) > 0 ? String(sale.discount) : ''))
   const [clientId, setClientId] = useState(sale.client_id || null)
   const [customerName, setCustomerName] = useState(sale.client_name || 'Walk-in')
   const [notes, setNotes] = useState(sale.notes || '')
-  const [drafts, setDrafts] = useState(() => (Array.isArray(payments) ? draftPaymentMethods(payments) : []))
+  const [drafts, setDrafts] = useState(() => (Array.isArray(payments) ? draftPaymentMethods(payments, tenders) : []))
   const [reason, setReason] = useState('')
   const [productQuery, setProductQuery] = useState('')
   const [error, setError] = useState('')
@@ -55,8 +59,10 @@ export default function SaleEditForm({
 
   // The payments usually arrive after the form opens: draft them once, never over the person's choices.
   useEffect(() => {
-    if (Array.isArray(payments)) setDrafts((cur) => (cur.length ? cur : draftPaymentMethods(payments)))
-  }, [payments])
+    if (Array.isArray(payments)) setDrafts((cur) => (cur.length ? cur : draftPaymentMethods(payments, tenders)))
+  }, [payments]) // eslint-disable-line react-hooks/exhaustive-deps -- drafted once
+  // The methods can arrive after the payments: they only add choices.
+  useEffect(() => { setDrafts((cur) => cur.map((d) => withTenders(d, tenders))) }, [tenders.join('\n')]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const totals = beforeAfter(lines, discount, sale)
   const discountError = totals.after.discount < 0 || totals.after.discount > totals.after.subtotal
@@ -271,11 +277,11 @@ export default function SaleEditForm({
                 aria-describedby={problem ? `${selectId}-error` : undefined} aria-invalid={!!problem}
                 style={{ ...input, padding: '9px 10px', minHeight: 40 }}>
                 {!d.choice && <option value=''>Not recorded (leave as it is)</option>}
-                {CORRECTION_CHOICES.map((c) => <option key={c} value={c}>{methodName(c)}</option>)}
+                {correctionChoices(d).map((c) => <option key={c} value={c}>{methodName(c)}</option>)}
               </select>
               {d.choice === 'Split' && (
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {PAYMENT_METHODS.map((m) => (
+                  {d.tenders.map((m) => (
                     <label key={m} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, color: gray500, flex: '1 1 110px' }}>{methodName(m)} (₦)
                       <input type='number' min='0' step='0.01' inputMode='decimal' value={d.split[m]} onChange={(e) => setDraft(i, setSplitAmount(d, m, e.target.value))}
                         aria-label={`${m} part of the ${KIND_LABEL[d.kind] ? KIND_LABEL[d.kind].toLowerCase() : 'payment'} of ${fmt(d.amount)}`}

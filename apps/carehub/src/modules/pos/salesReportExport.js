@@ -6,6 +6,7 @@
 // The report document (lib/documents/model.js) is shown in full first, then
 // printed, saved as a PDF or shared (Part D, docs/architecture/Document-Handling.md).
 
+import { ownMethods } from './salesReport'
 import { neutraliseFormula, downloadBlob } from '../business-directory/services/exportService'
 import { pdfFileName } from '../../lib/documents/model'
 import { BUSINESS_TZ } from '../../lib/businessDay'
@@ -41,6 +42,7 @@ export function summaryLines(summary) {
     ['  Bank Transfer', summary.received.Transfer],
     ['  POS (Card)', summary.received.POS],
   ]
+  for (const m of ownMethods(summary.received)) lines.push(['  ' + m, summary.received[m]])
   if (summary.received.Unspecified) lines.push(['  Method not recorded', summary.received.Unspecified])
   lines.push(
     ['  of which credit repayments', summary.collections],

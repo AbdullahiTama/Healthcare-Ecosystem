@@ -13,7 +13,7 @@ import { clientsById, withCurrentClientNames } from '../../lib/clientNames'
 import { fmt, todayDate } from '../../lib/utils'
 import { auditRepository } from '../audit/repositories'
 import {
-  PERIODS, SALE_METHODS, STATUSES, EMPTY_FILTERS, periodRange, reportView, isDeletionReversal,
+  PERIODS, SALE_METHODS, ownMethods, ownSaleMethods, STATUSES, EMPTY_FILTERS, periodRange, reportView, isDeletionReversal,
   toReportRows, filterOptions, parseDbTime, cashierKey, shiftCashPosition,
 } from './salesReport'
 import { useBusinessToday } from '../../hooks/useBusinessToday'
@@ -299,7 +299,7 @@ export default function SalesReport({ brand, role, perms, staffName, documentAct
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(180px, 1fr))', gap: 10 }}>
               <SearchSelect label='Customer' value={filters.customer} onChange={(v) => setFilter('customer', v)} options={view.options.customers} placeholder='All customers' />
               <SearchSelect label='Product' value={filters.product} onChange={(v) => setFilter('product', v)} options={view.options.products} placeholder='All products' />
-              <Sel label='Payment method' value={filters.method} onChange={(v) => setFilter('method', v)} options={SALE_METHODS.map((m) => ({ value: m, label: methodName(m) }))} placeholder='All methods' />
+              <Sel label='Payment method' value={filters.method} onChange={(v) => setFilter('method', v)} options={[...SALE_METHODS, ...ownSaleMethods(data?.sales)].map((m) => ({ value: m, label: methodName(m) }))} placeholder='All methods' />
               <Sel label='Payment status' value={filters.status} onChange={(v) => setFilter('status', v)} options={STATUSES.map((s) => ({ value: s, label: s === 'Refund' ? 'Has a refund' : s }))} placeholder='Any status' />
               {seeAll && <SearchSelect label='Cashier' value={filters.cashier} onChange={(v) => setFilter('cashier', v)} options={[...view.options.cashiers, { value: 'none', label: 'Not recorded' }]} placeholder='All staff' />}
               {data?.shiftsAvailable && <SearchSelect label='Shift' value={filters.shift} onChange={(v) => setFilter('shift', v)} options={[...view.options.shifts, { value: 'none', label: 'No shift' }]} placeholder='All shifts' />}
@@ -347,6 +347,7 @@ export default function SalesReport({ brand, role, perms, staffName, documentAct
               <StatCard icon={<Banknote />} label='Cash' value={fmt(view.summary.received.Cash)} />
               <StatCard icon={<Repeat />} label='Bank Transfer' value={fmt(view.summary.received.Transfer)} />
               <StatCard icon={<CreditCard />} label='POS (Card)' value={fmt(view.summary.received.POS)} />
+              {ownMethods(view.summary.received).map((m) => <StatCard key={m} icon={<Wallet />} label={m} value={fmt(view.summary.received[m])} />)}
               {view.summary.received.Unspecified > 0 && <StatCard icon={<Hash />} label='Method not recorded' value={fmt(view.summary.received.Unspecified)} sub='older credit deposits' />}
               <StatCard icon={<RotateCcw />} label='Refunds' value={fmt(view.summary.refunds.total)} tone={view.summary.refunds.total > 0 ? 'warning' : undefined} />
               {view.summary.reversals.total > 0 && <StatCard icon={<RotateCcw />} label='Deleted sales reversed' value={fmt(view.summary.reversals.total)} sub='money taken off for sales the owner deleted' />}

@@ -1,0 +1,35 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { paymentMethodRepository } from './repositories/paymentMethods'
+import { methodsFromRows, tillMethods } from './paymentMethods'
+
+const CHANGED = 'carehub:payment-methods'
+// Tells every open screen that the methods were saved (the saved copy on this device is already the new one).
+export const announcePaymentMethods = (businessId) => globalThis.dispatchEvent?.(new CustomEvent(CHANGED, { detail: businessId }))
+
+// The business's payment methods, for the till, for editing a sale and for Settings: { methods, main, more, tenders, status,
+// error, reload }. status: 'loading' | 'ready' | 'not-set-up' (database update missing) | 'error'. It never blocks a sale:
+// until the methods load, and when they cannot, the copy kept on this device is used, else the five built-in methods.
+export function usePaymentMethods(businessId, repository = paymentMethodRepository) {
+  const [state, setState] = useState({ businessId: null, rows: null, status: 'loading', error: null })
+  const load = useCallback(async () => {
+    if (!businessId) return
+    try {
+      const { ready, rows } = await repository.list(businessId)
+      setState({ businessId, rows, status: ready ? 'ready' : 'not-set-up', error: null })
+    } catch (error) {
+      console.warn('[pos] payment methods not loaded, using the copy on this device', error?.message)
+      setState((s) => ({ ...s, businessId, rows: s.businessId === businessId ? s.rows : null, status: 'error', error }))
+    }
+  }, [businessId, repository])
+  useEffect(() => {
+    load()
+    const onChanged = (e) => { if (e.detail === businessId) load() }
+    globalThis.addEventListener?.(CHANGED, onChanged)
+    return () => globalThis.removeEventListener?.(CHANGED, onChanged)
+  }, [load, businessId])
+  const current = state.businessId === businessId
+  const rows = current && state.rows ? state.rows : null
+  const methods = useMemo(() => methodsFromRows(rows || (businessId ? repository.saved(businessId) : null)), [rows, businessId, repository])
+  const till = useMemo(() => tillMethods(methods), [methods])
+  return { methods, ...till, status: current ? state.status : 'loading', error: current ? state.error : null, reload: load }
+}

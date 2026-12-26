@@ -1,0 +1,53 @@
+# POS payment methods
+
+**Migration:** `supabase/migrations/carehub_20270431_pos_payment_methods.sql` (not applied to production yet).
+Until it is applied the till works as before with its five methods, and Settings says the update is needed.
+
+## What a business can do
+Settings → POS Settings → Payment methods (Owner). Nothing has to be set up before selling.
+
+- The default till is Cash, Transfer, POS, Split, Credit, in that order, with no rows stored.
+- Add any number of methods (USSD, mobile money, HMO...), each with a name and one of a fixed list of icons.
+- Choose per method: main screen, under More (+), or switched off. Reorder with the arrows. Restore default puts the five
+  built-in methods back on the main screen and the business's own under More.
+- Built-in methods can move under More but are never switched off or renamed.
+
+## Data
+| Table | Holds |
+|---|---|
+| `pos_payment_methods` | One row per method per business: name, icon key, active, main, more, order. No rows means the default till. |
+| `pos_payment_method_names` | Every name a method has ever had. A name belongs to one method for good. |
+| `sale_payments.method_id` | The ledger row's link to the method (set by the database from the name). |
+
+Indexes and foreign keys are in the migration. A method that appears in the ledger cannot be deleted (foreign key).
+
+## History never changes
+A sale stores the method's **name on the day** (`sales.payment_method`, `payment_split`, `sale_payments.method`). Renaming,
+moving or switching off a method touches none of these. A renamed method therefore appears in reports under each name it had
+at the time; both names lead to one `method_id`.
+
+## Rules the database enforces
+- `save_pos_payment_methods(business, methods)` saves the whole arrangement in one transaction. Owner or manager only.
+  A screen that is out of date (it would drop a method) is refused.
+- Names are unique per business, ignoring case, and cannot be one CareHub uses (Cash, Credit, Total...).
+- A new sale naming an unknown or switched-off method is refused. A sale made offline **before** the method was switched off
+  still syncs.
+- A split must add up to what was collected. What is unpaid is customer credit, never a tender.
+- The two tables are read-only for signed-in users (row level security by business; writes only through the function).
+
+## Money and reports
+Every tender is its own ledger line, so Sales & Accounts, Financial Reports, the dashboard, exports and receipts list a
+custom method by name. It is never counted as Cash: cash in hand and a shift's expected cash read Cash lines only.
+
+## Screens and code
+`modules/pos/paymentMethods.js` (rules, icons), `usePaymentMethods.js` (with a copy kept on the device for offline tills),
+`PaymentMethodPicker.jsx` (chips, More, split), `modules/settings/PosSettings.jsx`.
+
+## Tests
+- `scripts/db-tests/posPaymentMethods.pglite.mjs`, and `correctSalePayment.pglite.mjs`, which now runs with this migration.
+- `modules/pos/paymentMethods.test.js`, `POS.customPayment.test.jsx`, `settings/__tests__/PosSettings.test.jsx`.
+
+## Limits
+- Later credit repayments, refunds, expenses and supplier payments still use Cash, Transfer or POS only.
+- Settings is an Owner page in the app, so managers cannot open it although the database allows them.
+- Each location (branch) has its own arrangement.

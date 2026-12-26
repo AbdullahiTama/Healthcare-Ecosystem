@@ -6,11 +6,11 @@ import { fmt } from '../../lib/utils'
 import { BUSINESS_TZ } from '../../lib/businessDay'
 import { isMissingObject, refusalMessage } from '../../lib/dbErrors'
 import { methodName } from '../../lib/paymentLedger'
-import { RECEIVE_METHODS } from './paymentPlan'
+import { usePaymentMethods } from './usePaymentMethods'
 import { paymentRepository, saleRepository } from './repositories'
 import { parseDbTime } from './salesReport'
 import {
-  PAYMENT_CHOICES, currentPayment, draftPayment, choosePaymentMethod, planPaymentEdit, creditSentence, paymentEditPayload, reasonProblem,
+  paymentChoices, currentPayment, draftPayment, choosePaymentMethod, planPaymentEdit, tendersFor, creditSentence, paymentEditPayload, reasonProblem,
 } from './paymentEdit'
 
 const { navy, gray500, gray600, gray100, border, bg, danger, success, warning, tealDeep, tealMist } = theme
@@ -29,7 +29,10 @@ const UPDATE_NEEDED = 'Editing how a sale was paid needs the latest database upd
 export default function SalePaymentForm({ sale, payments, businessId, customerName, onReloadPayments, step, setStep, busy, setBusy, onReady, onSaved, formId = 'sale-payment-form' }) {
   const loaded = Array.isArray(payments)
   const now = currentPayment(sale, loaded ? payments : [])
-  const [draft, setDraft] = useState(() => (loaded ? draftPayment(sale, payments) : null))
+  // Every method the business has, switched-off ones included: a sale made with one can still be corrected to it.
+  const { methods } = usePaymentMethods(businessId)
+  const own = methods.filter((m) => !m.builtin).map((m) => m.name)
+  const [draft, setDraft] = useState(() => (loaded ? draftPayment(sale, payments, own) : null))
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
   const [supported, setSupported] = useState(null) // null while asking; false: the update is not applied
@@ -38,7 +41,7 @@ export default function SalePaymentForm({ sale, payments, businessId, customerNa
   const confirmRef = useRef(null)
 
   // Drafted once, when the payments arrive; never over what the person typed.
-  useEffect(() => { if (Array.isArray(payments)) setDraft((d) => d || draftPayment(sale, payments)) }, [payments]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (Array.isArray(payments)) setDraft((d) => d || draftPayment(sale, payments, own)) }, [payments]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let live = true
     paymentRepository.canCorrectAmounts(businessId)
@@ -47,6 +50,8 @@ export default function SalePaymentForm({ sale, payments, businessId, customerNa
       .catch((e) => { console.warn('[payment edit] could not check the database version:', e?.message); if (live) setSupported(true) })
     return () => { live = false }
   }, [businessId])
+  // The methods can arrive after the draft.
+  useEffect(() => { setDraft((d) => (d ? { ...d, tenders: tendersFor(now, own), split: { ...Object.fromEntries(own.map((m) => [m, ''])), ...d.split } } : d)) }, [own.join('\n'), loaded]) // eslint-disable-line react-hooks/exhaustive-deps
   const usable = !!draft && supported === true
   useEffect(() => { onReady?.(usable) }, [usable]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (error) alertRef.current?.focus() }, [error])
@@ -131,7 +136,7 @@ export default function SalePaymentForm({ sale, payments, businessId, customerNa
           <div role='radiogroup' aria-labelledby='sale-payment-method' style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div id='sale-payment-method' style={{ fontSize: 12, fontWeight: 800, color: navy }}>How was it paid?</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8 }}>
-              {PAYMENT_CHOICES.map(({ value, label }) => {
+              {paymentChoices(draft.tenders).map(({ value, label }) => {
                 const on = draft.method === value
                 return (
                   <label key={value} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', minHeight: 40, borderRadius: theme.radius.md, cursor: 'pointer', fontSize: 13, fontWeight: 700,
@@ -145,13 +150,13 @@ export default function SalePaymentForm({ sale, payments, businessId, customerNa
             </div>
           </div>
 
-          {RECEIVE_METHODS.includes(draft.method) && (
+          {draft.tenders.includes(draft.method) && (
             <Inp id='sale-payment-received' label={`Amount received by ${methodName(draft.method)} (₦)`} type='number' min='0' step='0.01' inputMode='decimal' value={draft.received}
               onChange={(v) => change({ received: v })} required helperText='Enter less than the total for a part payment: the rest becomes customer credit.' />
           )}
           {draft.method === 'Split' && (
             <div role='group' aria-label='Amount received by each method' style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
-              {RECEIVE_METHODS.map((m) => (
+              {draft.tenders.map((m) => (
                 <Inp key={m} id={`sale-payment-split-${m}`} label={`${methodName(m)} (₦)`} type='number' min='0' step='0.01' inputMode='decimal' value={draft.split[m]}
                   onChange={(v) => change({ split: { ...draft.split, [m]: v } })} />
               ))}
@@ -166,7 +171,7 @@ export default function SalePaymentForm({ sale, payments, businessId, customerNa
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11.5, fontWeight: 800, color: navy }}>Deposit paid by
                   <select value={draft.depositMethod} onChange={(e) => change({ depositMethod: e.target.value })}
                     style={{ padding: '9px 10px', minHeight: 40, borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 13, color: navy, background: 'white' }}>
-                    {RECEIVE_METHODS.map((m) => <option key={m} value={m}>{methodName(m)}</option>)}
+                    {draft.tenders.map((m) => <option key={m} value={m}>{methodName(m)}</option>)}
                   </select>
                 </label>
               )}
@@ -188,7 +193,7 @@ export default function SalePaymentForm({ sale, payments, businessId, customerNa
 // Before and after, always adding up: received by method + collected later = paid; paid + outstanding = total.
 function Reconciliation({ now, plan }) {
   const rows = [
-    ...RECEIVE_METHODS.map((m) => [methodName(m), now.till[m], plan.tenders[m]]),
+    ...Object.keys(plan.tenders).map((m) => [methodName(m), now.till[m] || 0, plan.tenders[m]]),
     ['Method not recorded', now.till.Unspecified, 0],
     ['Collected later', now.collected, now.collected],
   ].filter(([, b, a]) => b > 0 || a > 0)

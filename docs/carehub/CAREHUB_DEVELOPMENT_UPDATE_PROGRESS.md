@@ -10,8 +10,8 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | 1 Pharmacovigilance company routing | Done in code |
 | 2 Module visibility and provisioning | Done in code; `carehub_20270430` awaiting approval |
 | 3B Sidebar module search | Done in code |
-| 3A POS payment methods | In progress |
-| 4 Product units and conversions | Not started |
+| 3A POS payment methods | Done in code; `carehub_20270431` awaiting approval |
+| 4 Product units and conversions | In progress |
 | 5 Laboratory | Not started |
 | 6 Imaging | Not started |
 | 7 Cross-module integrity | Not started |
@@ -41,6 +41,7 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | File | Purpose | Tested | Production |
 |---|---|---|---|
 | `carehub_20270430_clinical_access_other_healthcare` | Limits clinical records at Other Healthcare to clinical roles | PGlite | Not applied |
+| `carehub_20270431_pos_payment_methods` | A business's own payment methods at the till | PGlite: 66 new checks, 230 existing | Not applied |
 
 Earlier files not applied when last read: `20270419`, `20270420`, `20270421`, `20270422`.
 
@@ -50,6 +51,8 @@ Earlier files not applied when last read: `20270419`, `20270420`, `20270421`, `2
 |---|---|---|
 | Baseline | CareHub, whole suite | 6112 passed |
 | Baseline | ADR database suites | 108 passed |
+| 3A | CareHub `pos` and `settings` | 672 passed |
+| 3A | Payment database suites (new, correction, sale editing) | 296 passed |
 
 ## Outstanding
 

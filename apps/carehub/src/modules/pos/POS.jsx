@@ -4,9 +4,9 @@ import { buildProductIndex, searchProducts, findByBarcode as findBarcodeIn, isSe
 import { registerSwitchBlocker } from '../../lib/locationSwitch'
 import { useNavigate } from 'react-router-dom'
 import {
-  Pause, Clock, CreditCard, Camera, ShoppingCart,
+  Pause, Camera, ShoppingCart,
   Minus, Plus, Printer, Trash2, Play, CheckCircle,
-  DollarSign, Repeat, Divide, Search, Package, PackageX, Clipboard, ReceiptText, ChevronRight, UserPlus, UserCheck, CloudOff, Eye, EyeOff, SlidersHorizontal,
+  Search, Package, PackageX, Clipboard, ReceiptText, ChevronRight, UserPlus, UserCheck, CloudOff, Eye, EyeOff, SlidersHorizontal,
 } from 'lucide-react'
 import { saleRepository, HeldSaleClosedError } from './repositories'
 import { usePersistentDraft } from '../../hooks/usePersistentDraft'
@@ -32,6 +32,8 @@ import CreditCollections from './CreditCollections'
 import { limitQty, cartStockProblems, stockLimitMessage, cartStockMessage } from './stockLimit'
 import CustomerPicker from './CustomerPicker'
 import { planPayment, CREDIT_NEEDS_CUSTOMER } from './paymentPlan'
+import { usePaymentMethods } from './usePaymentMethods'
+import { PaymentMethodPicker, SplitAmounts } from './PaymentMethodPicker'
 import NewCustomerForm from './NewCustomerForm'
 import SaleDetailModal from './SaleDetailModal'
 import RecipientDetailsModal from './RecipientDetailsModal'
@@ -68,10 +70,6 @@ export const CART_LIST_MIN_HEIGHT = 'clamp(150px, 34%, 280px)'
 // Said when a scanned or searched product cannot be sold for lack of stock. The
 // selling price is included so the cashier can still answer "how much is it?".
 export const outOfStockMessage = (p) => p.name + ' is out of stock. Selling price: ' + priceSummary(p) + '.'
-
-const PAYMENT_METHODS = [
-  ['Cash', DollarSign], ['Transfer', Repeat], ['POS', CreditCard], ['Split', Divide], ['Credit', Clock],
-]
 
 // Catches any crash inside the POS page and shows the real error message on
 // screen (in red) instead of a blank white page — added because there's no
@@ -294,6 +292,9 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
   const { msg: toastMsg, type: toastType, actionLabel: toastActionLabel, onAction: toastOnAction, show: showToast } = useToast()
   const { isMobile } = useBreakpoint()
   const navigate = useNavigate()
+  // The till's payment methods: the five built-in ones until the business arranges its own (Settings → POS Settings).
+  const methodChips = usePaymentMethods(brand?.id)
+  const { tenders } = methodChips
   // Cost price at a glance (POS-Cost-Visibility.md): the Owner, or a role granted "See cost prices at the POS".
   // Shown by default; hiding it (a screen the customer can see) is remembered per business and staff member on this
   // device. Display only.
@@ -604,7 +605,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
   // What the payment entered means for the sale (paymentPlan.js): amount received, balance owed, change, and whether
   // it is a credit sale (anything left owing, or Credit chosen). `cash` holds the amount received for Cash, Transfer
   // and POS (the draft field kept its name).
-  const payPlan = planPayment({ method, total, received: cash, splitAmounts, creditPaid: creditAmountPaid, creditMethod })
+  const payPlan = planPayment({ method, total, received: cash, splitAmounts, creditPaid: creditAmountPaid, creditMethod, tenders })
 
   // When the typed client name matches a saved client, the sale and any debt
   // it creates get linked to that client's record (customer database).
@@ -1515,20 +1516,11 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
           </div>
 
           {/* Payment method chips */}
-          <div role='group' aria-label='Payment method' style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
-            {PAYMENT_METHODS.map(([m, Icon]) => {
-              const on = method === m
-              return (
-                <button key={m} type='button' onClick={() => setMethod(m)} aria-pressed={on} className={`pos-pay-chip${on ? ' is-active' : ''}`}
-                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, padding: '7px 2px', borderRadius: theme.radius.md, cursor: 'pointer', fontWeight: 700, minWidth: 0 }}>
-                  <Icon size={15} aria-hidden='true' /><span style={{ fontSize: 10 }}>{m}</span>
-                </button>
-              )
-            })}
-          </div>
+          <PaymentMethodPicker main={methodChips.main} more={methodChips.more} value={method} onChange={setMethod}
+            onManage={role === 'Owner' ? () => navigate('/dashboard/settings#pos-settings') : undefined} />
 
           {/* Method-specific inputs */}
-          {(method === 'Cash' || method === 'Transfer' || method === 'POS') && (
+          {tenders.includes(method) && (
             <div>
               <label htmlFor='pos-amount-received' style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: gray600, marginBottom: 4 }}>Amount received</label>
               <input id='pos-amount-received' type='number' inputMode='decimal' min='0' value={cash} onChange={e => setCash(e.target.value)}
@@ -1545,13 +1537,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
           )}
           {method === 'Split' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {['Cash', 'Transfer', 'POS'].map(m => (
-                <div key={m} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 600, width: 58, color: gray600 }}>{m}</span>
-                  <input type='number' value={splitAmounts[m]} onChange={e => setSplitAmounts(prev => ({ ...prev, [m]: e.target.value }))} aria-label={m + ' amount'}
-                    placeholder='0' style={{ flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12.5, outline: 'none', background: bg, color: navy }} />
-                </div>
-              ))}
+              <SplitAmounts tenders={tenders} amounts={splitAmounts} onChange={setSplitAmounts} />
               <div aria-live='polite' style={{ fontSize: 11.5, fontWeight: 700, color: payPlan.problems.length || payPlan.balance > 0 ? danger : theme.success, textAlign: 'right' }}>
                 {payPlan.problems.length ? payPlan.problems[0] : payPlan.balance > 0 ? 'Balance outstanding: ' + fmt(payPlan.balance) : 'Balanced'}
               </div>
@@ -1563,10 +1549,10 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
                 style={{ width: '100%', padding: '9px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 12.5, outline: 'none', boxSizing: 'border-box', background: bg, color: navy }} />
               {creditAmountPaid !== '' && <div aria-live='polite' style={{ fontSize: 11.5, fontWeight: 700, color: danger }}>{payPlan.problems.length ? <span role='alert'>{payPlan.problems[0]}</span> : 'Balance owed: ' + fmt(payPlan.balance)}</div>}
               {parseFloat(creditAmountPaid) > 0 && (
-                <div role='radiogroup' aria-label='Deposit paid by' style={{ display: 'flex', gap: 6, marginTop: 2 }}>
-                  {['Cash', 'Transfer', 'POS'].map(m => (
+                <div role='radiogroup' aria-label='Deposit paid by' style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                  {tenders.map(m => (
                     <button key={m} type='button' role='radio' aria-checked={creditMethod === m} onClick={() => setCreditMethod(m)}
-                      style={{ flex: 1, padding: '7px 0', borderRadius: theme.radius.md, fontSize: 11.5, fontWeight: 700, cursor: 'pointer', border: `1px solid ${creditMethod === m ? tealDeep : border}`, background: creditMethod === m ? tealMist : 'white', color: creditMethod === m ? tealDeep : gray600 }}>
+                      style={{ flex: '1 1 70px', minWidth: 0, padding: '7px 4px', overflowWrap: 'anywhere', borderRadius: theme.radius.md, fontSize: 11.5, fontWeight: 700, cursor: 'pointer', border: `1px solid ${creditMethod === m ? tealDeep : border}`, background: creditMethod === m ? tealMist : 'white', color: creditMethod === m ? tealDeep : gray600 }}>
                       {m}
                     </button>
                   ))}

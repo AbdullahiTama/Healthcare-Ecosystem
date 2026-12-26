@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router-dom'
 import { settingsRepository } from './repositories'
 import BillingHistory from './BillingHistory'
 import BankTransferNotice from './BankTransferNotice'
+import PosSettings from './PosSettings'
 import OperatingModelSettings from '../representatives/OperatingModelSettings'
 import { confirmPlanPayment } from './services/billing'
 import { businessLucideIcon, businessName } from '../../lib/utils'
@@ -13,7 +14,7 @@ import { NIG_STATES } from '../../config/constants'
 import { useAuth } from '../../providers/AuthProvider'
 import { fetchWithSession, SessionUnavailableError } from '../../lib/sessionFetch'
 import { PLAN_LABELS, PLAN_MONTHLY_NAIRA, PLAN_YEARLY_NAIRA, PLAN_LIMITS, isPlanAllowedForBusinessType } from '../../lib/planLimits'
-import { businessTypeOf } from '../../lib/permissions'
+import { businessTypeOf, resolveModules } from '../../lib/permissions'
 import { theme } from '../../styles/theme'
 import { sbUpload } from '../../services/supabase'
 import { checkBusinessLocation, savedLocationText } from '../../lib/businessLocation'
@@ -488,6 +489,9 @@ export default function Settings({ brand, role, perms }) {
           <TealBtn onClick={saveBizDetails} style={{ alignSelf: 'flex-start', padding: '12px 24px' }}>{savingBiz ? 'Saving...' : 'Save Business Details'}</TealBtn>
         </div>
       </Card>
+
+      {/* POS Settings: only for a business that has a till */}
+      {resolveModules({ brand, role: 'Owner' }).some(([key]) => key === 'pos') && <PosSettings businessId={brand?.id} showToast={showToast} />}
 
       {/* Booking */}
       <Card style={{ padding: '24px', marginBottom: '20px' }}>

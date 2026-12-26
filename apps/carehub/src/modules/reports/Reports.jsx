@@ -23,7 +23,7 @@ import { profitRepository } from './repositories'
 import { businessDate, businessDateOf } from '../../lib/businessDay'
 import { addDays, datesBetween } from '../../lib/datePeriods'
 import { createSearchIndex } from '../pos/transactionSearch'
-import { isCompletedSale, saleNet, saleRefunded, saleReceived, paymentStatus, methodLabel } from '../pos/salesReport'
+import { ownMethods, isCompletedSale, saleNet, saleRefunded, saleReceived, paymentStatus, methodLabel } from '../pos/salesReport'
 import { linesBySale, salesMissingLines, saleTenders, tenderBreakdown, TENDERS, CREDIT_LABEL } from './tenderBreakdown'
 import { methodName } from '../../lib/paymentLedger'
 import SaleDetailModal from '../pos/SaleDetailModal'
@@ -220,6 +220,9 @@ export default function Reports({ brand, role, perms, embedded = false }) {
   const saleLines = tendersQuery.data || {}
   const byTender = useMemo(() => tenderBreakdown(fSales, tendersQuery.data || {}), [fSales, tendersQuery.data])
 
+  // A column per method money came in by, the business's own included.
+  const tenderKeys = useMemo(() => [...TENDERS, ...ownMethods(Object.fromEntries(byTender.lines.filter(l => l.id !== 'credit').map(l => [l.id, l.value])))], [byTender])
+
   const byExpCat = sumByCategory(fExpenses)
 
   // Revenue after refunds per business day of the period (days with no sale count as zero), or per month when the
@@ -279,9 +282,9 @@ export default function Reports({ brand, role, perms, embedded = false }) {
       ['Total', byTender.total],
       [],
       ['SALES DETAIL'],
-      ['Date', 'Transaction No', 'Client', 'Total', 'Refunded', 'Net', 'Payment Method', 'Credit?', 'Paid', ...TENDERS.map(m => (m === 'Unspecified' ? 'Method Not Recorded' : `Kept: ${methodName(m)}`)), CREDIT_LABEL],
+      ['Date', 'Transaction No', 'Client', 'Total', 'Refunded', 'Net', 'Payment Method', 'Credit?', 'Paid', ...tenderKeys.map(m => (m === 'Unspecified' ? 'Method Not Recorded' : `Kept: ${methodName(m)}`)), CREDIT_LABEL],
       ...searched.map(s => [businessDateOf(s.created_at), s.txn_no || '', s.client_name || 'Walk-in', s.total || 0, saleRefunded(s), saleNet(s), methodLabel(s), s.is_credit ? 'Yes' : 'No', saleReceived(s),
-        ...((t) => [...TENDERS.map(m => t[m]), t.credit])(saleTenders(s, saleLines[s.id]))]),
+        ...((t) => [...tenderKeys.map(m => t[m] || 0), t.credit])(saleTenders(s, saleLines[s.id]))]),
       [],
       ['EXPENSES DETAIL'],
       ['Date', 'Category', 'Description', 'Amount', 'Paid', 'Still To Pay', 'Status', 'Staff'],

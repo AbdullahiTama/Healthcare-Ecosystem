@@ -37,7 +37,7 @@ describe('posDraft', () => {
         { id: 'p5', qty: '3', price: '250' }, // numbers kept as strings by an older version
         null,
       ],
-      method: 'Bitcoin', creditMethod: 'Cheque', discPct: 'yes', client: 42, splitAmounts: 'x', resumedSale: { txn_no: 'no id' },
+      method: 7, creditMethod: '', discPct: 'yes', client: 42, splitAmounts: 'x', resumedSale: { txn_no: 'no id' },
     })
     expect(d.cart).toEqual([{ id: 'p1', qty: 2, price: 100 }, { id: 'p5', qty: 3, price: 250 }])
     expect(d).toMatchObject({ method: 'Cash', creditMethod: 'Cash', discPct: false, client: '42', splitAmounts: { Cash: '', Transfer: '', POS: '' }, resumedSale: null })
