@@ -323,6 +323,238 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.map.facilityLink` | Map link provided by the facility | Hanyar taswira da cibiyar ta bayar |  |
 | `ui.map.opensOutside` | (opens outside CareFind) | (yana buɗewa a wajen CareFind) |  |
 | `ui.map.savedBy` | Location saved by the facility on CareHub. | Cibiyar ce ta adana wannan wuri a CareHub. |  |
+| `ui.appt.title` | Appointments | Alƙawura |  |
+| `ui.appt.intro` | Your bookings and where each one stands. | Alƙawuranka da matsayin kowanne. |  |
+| `ui.appt.updating` | Updating… | Ana sabuntawa… |  |
+| `ui.appt.facility` | Healthcare facility | Cibiyar lafiya |  |
+| `ui.appt.when` | When | Yaushe |  |
+| `ui.appt.where` | Where | A ina |  |
+| `ui.appt.payment` | Payment | Biyan kuɗi |  |
+| `ui.appt.join` | Join consultation | Shiga ganawar |  |
+| `ui.appt.callFacility` | Call {name} | Kira {name} |  |
+| `ui.appt.cancel` | Cancel appointment | Soke alƙawari |  |
+| `ui.appt.keep` | Keep appointment | Riƙe alƙawari |  |
+| `ui.appt.bookAgain` | Book again | Sake yin alƙawari |  |
+| `ui.appt.upcoming` | Upcoming | Masu zuwa |  |
+| `ui.appt.past` | Past | Na baya |  |
+| `ui.appt.cancelled` | Appointment cancelled. The facility has been told. | An soke alƙawari. An sanar da cibiyar. |  |
+| `ui.appt.cancelFailed` | Could not cancel this appointment. | Ba a iya soke wannan alƙawari ba. |  |
+| `ui.appt.loading` | Loading your appointments | Ana loda alƙawuranka |  |
+| `ui.appt.loadError` | We could not load your appointments. | Ba mu iya loda alƙawuranka ba. |  |
+| `ui.appt.emptyTitle` | No appointments yet | Babu alƙawari tukuna |  |
+| `ui.appt.emptyBody` | Bookings you make while signed in appear here, with their status. | Alƙawuran da ka yi yayin da ka shiga za su bayyana a nan, tare da matsayinsu. |  |
+| `ui.appt.emptyAction` | Find a facility that takes bookings | Nemi cibiyar da ke karɓar alƙawari |  |
+| `ui.appt.latest100` | Showing your latest 100 appointments. | Ana nuna alƙawuranka 100 na baya-bayan nan. |  |
+| `ui.appt.lookupHint` | Booked without signing in, or before this screen existed? Open the facility's page and use its phone lookup. | Ka yi alƙawari ba tare da shiga ba, ko kafin wannan shafin ya kasance? Buɗe shafin cibiyar ka yi amfani da binciken waya. |  |
+| `ui.appt.bookNew` | Book a new appointment | Yi sabon alƙawari |  |
+| `ui.appt.confirmTitle` | Cancel this appointment? | A soke wannan alƙawari? |  |
+| `ui.appt.cancelling` | Cancelling… | Ana sokewa… |  |
+| `ui.common.cancel` | Cancel | Soke |  |
+| `ui.common.retry` | Retry | Sake gwadawa |  |
+| `ui.news.updated` | Updated | An sabunta |  |
+| `ui.news.nameRemoved` | Your name was removed from this story. | An cire sunanka daga wannan labari. |  |
+| `ui.news.nameRemoveFailed` | Could not remove your name. Try again. | Ba a iya cire sunanka ba. Sake gwadawa. |  |
+| `ui.news.openFailed` | Couldn't open this article | Ba a iya buɗe wannan labari ba |  |
+| `ui.news.openFailedBody` | Something went wrong while loading it. Please try again. | Wani abu ya faru yayin lodawa. Da fatan za a sake gwadawa. |  |
+| `ui.news.notAvailable` | Article not available | Labarin ba ya samuwa |  |
+| `ui.news.notAvailableBody` | This story may have been removed or is still under review. | Wataƙila an cire wannan labari ko kuma har yanzu ana duba shi. |  |
+| `ui.news.back` | Back to News | Koma Labarai |  |
+| `ui.news.more` | More from CareFind News | Ƙarin labarai daga CareFind |  |
+| `ui.news.news` | News | Labarai |  |
+| `ui.news.share` | Share this article | Raba wannan labari |  |
+| `ui.news.health` | Health | Lafiya |  |
+| `ui.news.coauthor` | You are credited as a co-author of this story. | An ambace ka a matsayin abokin rubuta wannan labari. |  |
+| `ui.news.removeName` | Remove my name | Cire sunana |  |
+| `ui.news.removeNameTitle` | Remove your name from this story? | A cire sunanka daga wannan labari? |  |
+| `ui.news.removeNameBody` | Your name and photo are taken off this story's byline for everyone, and the lead writer is told. Only a CareFind editor can credit you again. | Za a cire sunanka da hotonka daga jerin marubutan wannan labari ga kowa, kuma za a sanar da babban marubuci. Editan CareFind ne kaɗai zai iya sake sanya ka. |  |
+| `ui.news.removing` | Removing… | Ana cirewa… |  |
+| `ui.news.noContent` | No article content is available yet. | Babu abin da ke cikin labarin tukuna. |  |
+| `ui.comments.overLimit` | {count} characters over the limit | Haruffa {count} sun wuce iyaka |  |
+| `ui.comments.left` | {count} characters left | Saura haruffa {count} |  |
+| `ui.comments.posting` | Posting… | Ana wallafawa… |  |
+| `ui.comments.post` | Post | Wallafa |  |
+| `ui.comments.moreOne` | {count} more comment loaded. | An loda ƙarin sharhi {count}. |  |
+| `ui.comments.moreMany` | {count} more comments loaded. | An loda ƙarin sharhi {count}. |  |
+| `ui.comments.noMore` | No more comments. | Babu ƙarin sharhi. |  |
+| `ui.comments.postFailed` | Could not post your comment. Please try again. | Ba a iya wallafa sharhinka ba. Da fatan za a sake gwadawa. |  |
+| `ui.comments.replyFailed` | Could not post your reply. Please try again. | Ba a iya wallafa amsarka ba. Da fatan za a sake gwadawa. |  |
+| `ui.comments.deleted` | Comment deleted | An goge sharhi |  |
+| `ui.comments.deleteFailed` | Could not delete your comment. Please try again. | Ba a iya goge sharhinka ba. Da fatan za a sake gwadawa. |  |
+| `ui.comments.member` | CareFind member | Memban CareFind |  |
+| `ui.comments.removed` | This comment was removed. | An cire wannan sharhi. |  |
+| `ui.comments.replyTo` | Reply to {name} | Amsa wa {name} |  |
+| `ui.comments.reply` | Reply | Amsa |  |
+| `ui.comments.deleteYours` | Delete your comment | Goge sharhinka |  |
+| `ui.comments.delete` | Delete | Goge |  |
+| `ui.comments.repliesTo` | Replies to {name} | Amsoshi ga {name} |  |
+| `ui.comments.aRemoved` | a removed comment | sharhin da aka cire |  |
+| `ui.comments.add` | Add a comment | Ƙara sharhi |  |
+| `ui.comments.logIn` | Log in to comment | Shiga don yin sharhi |  |
+| `ui.comments.loading` | Loading comments… | Ana loda sharhi… |  |
+| `ui.comments.loadError` | Comments could not be loaded. | Ba a iya loda sharhi ba. |  |
+| `ui.comments.first` | Be the first to comment. | Ka zama na farko da zai yi sharhi. |  |
+| `ui.comments.showMore` | Show more comments | Nuna ƙarin sharhi |  |
+| `ui.comments.moreError` | More comments could not be loaded. Try again. | Ba a iya loda ƙarin sharhi ba. Sake gwadawa. |  |
+| `ui.comments.deleteTitle` | Delete your comment? | A goge sharhinka? |  |
+| `ui.comments.deleteBody` | It is removed for everyone. If people replied, their replies stay and your comment shows as removed. | Za a cire shi ga kowa. Idan mutane sun amsa, amsoshinsu za su ci gaba da kasancewa kuma sharhinka zai nuna an cire shi. |  |
+| `ui.comments.deleting` | Deleting… | Ana gogewa… |  |
+| `ui.eng.savedArticle` | Saved to your articles | An adana a cikin labaranka |  |
+| `ui.eng.unsavedArticle` | Removed from your saved articles | An cire daga labaran da ka adana |  |
+| `ui.eng.reposted` | Reposted to the community feed | An sake wallafawa a shafin al'umma |  |
+| `ui.eng.repostRemoved` | Repost removed | An cire sake wallafawar |  |
+| `ui.eng.copied` | Link copied. Paste it anywhere to share. | An kwafi hanyar. Liƙa ta ko'ina don rabawa. |  |
+| `ui.eng.shareFailed` | This browser won't let us share or copy from here. | Wannan burauzar ba ta ba mu damar rabawa ko kwafi daga nan ba. |  |
+| `ui.eng.comments` | Comments | Sharhi |  |
+| `ui.eng.giftAuthor` | Send a gift to the author | Aika kyauta ga marubuci |  |
+| `ui.eng.likeArticle` | Like this article | So wannan labari |  |
+| `ui.eng.unlikeArticle` | Unlike this article | Daina son wannan labari |  |
+| `ui.eng.undoRepost` | Undo repost | Janye sake wallafawa |  |
+| `ui.eng.repostToFeed` | Repost to the community feed | Sake wallafawa a shafin al'umma |  |
+| `ui.eng.saveArticle` | Save this article | Adana wannan labari |  |
+| `ui.eng.removeSavedArticle` | Remove from saved articles | Cire daga labaran da aka adana |  |
+| `ui.eng.commentOne` | {count} comment | Sharhi {count} |  |
+| `ui.eng.commentMany` | {count} comments | Sharhi {count} |  |
+| `ui.eng.giftOne` | {count} gift | Kyauta {count} |  |
+| `ui.eng.giftMany` | {count} gifts | Kyaututtuka {count} |  |
+| `ui.eng.likeOne` | {count} like | So {count} |  |
+| `ui.eng.likeMany` | {count} likes | So {count} |  |
+| `ui.eng.shareOne` | {count} share | Rabawa {count} |  |
+| `ui.eng.shareMany` | {count} shares | Rabawa {count} |  |
+| `ui.eng.repostOne` | {count} repost | Sake wallafawa {count} |  |
+| `ui.eng.repostMany` | {count} reposts | Sake wallafawa {count} |  |
+| `ui.eng.viewOne` | {count} view | Kallo {count} |  |
+| `ui.eng.viewMany` | {count} views | Kallo {count} |  |
+| `ui.feed.business` | Business | Kasuwanci |  |
+| `ui.feed.tab.foryou` | For you | Naka |  |
+| `ui.feed.tab.following` | Following | Waɗanda kake bi |  |
+| `ui.feed.tab.nearby` | Nearby | Na kusa |  |
+| `ui.feed.tab.medical` | Medical | Na lafiya |  |
+| `ui.feed.tab.question` | Questions | Tambayoyi |  |
+| `ui.feed.tab.article` | Articles | Maƙaloli |  |
+| `ui.feed.tab.visual` | Voice | Murya |  |
+| `ui.feed.tab.review` | Reviews | Sharhi |  |
+| `ui.feed.tab.series` | Series | Jerin shirye-shirye |  |
+| `ui.feed.tab.video` | Videos | Bidiyo |  |
+| `ui.feed.create.text` | Post | Rubutu |  |
+| `ui.feed.create.question` | Question | Tambaya |  |
+| `ui.feed.create.review` | Review | Sharhi |  |
+| `ui.feed.create.video` | Video | Bidiyo |  |
+| `ui.feed.create.visual` | Voice card | Katin murya |  |
+| `ui.feed.create.article` | Article | Maƙala |  |
+| `ui.feed.create.safety` | Safety Report | Rahoton tsaro |  |
+| `ui.feed.create.story` | Story | Labari |  |
+| `ui.feed.create.series` | Series | Jerin shirye-shirye |  |
+| `ui.feed.create.product` | Sell a product | Sayar da kaya |  |
+| `ui.feed.create.live` | Go live | Fara kai tsaye |  |
+| `ui.feed.watch` | Watch | Kalla |  |
+| `ui.feed.searchPosts` | Search posts | Nemi rubuce-rubuce |  |
+| `ui.feed.clearSearch` | Clear search | Share bincike |  |
+| `ui.feed.searching` | Searching… | Ana bincike… |  |
+| `ui.feed.resultsOne` | {count} result for “{term}” | Sakamako {count} na “{term}” |  |
+| `ui.feed.resultsMany` | {count} results for “{term}” | Sakamako {count} na “{term}” |  |
+| `ui.feed.latestNews` | Latest news | Sabbin labarai |  |
+| `ui.feed.seeAll` | See all | Duba duka |  |
+| `ui.feed.completeProfile` | Complete your profile | Kammala bayananka |  |
+| `ui.feed.completeProfileBody` | Add your name, username and phone to get the most out of CareFind | Ƙara sunanka, sunan mai amfani da lambar waya don samun cikakken amfanin CareFind |  |
+| `ui.feed.dismiss` | Dismiss | Rufe |  |
+| `ui.feed.liveNow` | Live now | Kai tsaye yanzu |  |
+| `ui.feed.live` | LIVE | KAI TSAYE |  |
+| `ui.feed.logInToPost` | to post and join the conversation. | don wallafawa da shiga tattaunawa. |  |
+| `ui.feed.loadError` | The feed couldn't load. Check your connection and try again. | Shafin bai loda ba. Duba hanyar sadarwarka ka sake gwadawa. |  |
+| `ui.feed.empty.following` | Nothing from people you follow | Babu komai daga waɗanda kake bi |  |
+| `ui.feed.empty.video` | No videos yet | Babu bidiyo tukuna |  |
+| `ui.feed.empty.medical` | No medical posts yet | Babu rubutun lafiya tukuna |  |
+| `ui.feed.empty.nearby` | No posts near you yet | Babu rubutu kusa da kai tukuna |  |
+| `ui.feed.empty.other` | Nothing here yet | Babu komai a nan tukuna |  |
+| `ui.feed.hint.foryou` | Be the first to share something with the community | Ka zama na farko da zai raba wani abu da al'umma |  |
+| `ui.feed.hint.following` | Follow a few people and their posts land here | Bi wasu mutane kuma rubuce-rubucensu za su bayyana a nan |  |
+| `ui.feed.hint.video` | Voice cards with a clip show up here | Katunan murya masu bidiyo suna bayyana a nan |  |
+| `ui.feed.hint.medical` | Posts from verified professionals and approved facilities appear here | Rubuce-rubuce daga ƙwararrun da aka tabbatar da cibiyoyin da aka amince da su suna bayyana a nan |  |
+| `ui.feed.hint.nearby` | New posts from your area will appear here | Sabbin rubuce-rubuce daga yankinka za su bayyana a nan |  |
+| `ui.feed.hint.nearbyNoRegion` | Set your location on your profile to see posts near you | Saita wurinka a bayananka don ganin rubuce-rubuce kusa da kai |  |
+| `ui.feed.hint.other` | Tap + to make the first one | Taɓa + don yin na farko |  |
+| `ui.feed.noMatch` | No posts match “{term}” | Babu rubutun da ya dace da “{term}” |  |
+| `ui.feed.noMatchHint` | Try a different word, or clear the search to see the full feed. | Gwada wata kalma, ko share binciken don ganin dukkan shafin. |  |
+| `ui.feed.noSeries` | No series yet. | Babu jerin shirye-shirye tukuna. |  |
+| `ui.feed.newOne` | {count} new post | Sabon rubutu {count} |  |
+| `ui.feed.newMany` | {count} new posts | Sabbin rubuce-rubuce {count} |  |
+| `ui.feed.refreshing` | Refreshing… | Ana sabuntawa… |  |
+| `ui.feed.release` | Release to refresh | Saki don sabuntawa |  |
+| `ui.feed.pull` | Pull to refresh | Ja don sabuntawa |  |
+| `ui.feed.fullScreen` | Full screen video feed | Shafin bidiyo a cikakken allo |  |
+| `ui.feed.leaveFullScreen` | Leave full screen video and return to For you | Fita daga cikakken allon bidiyo ka koma Naka |  |
+| `ui.feed.videosError` | Videos couldn't load | Bidiyo ba su loda ba |  |
+| `ui.feed.checkConnection` | Check your connection and try again. | Duba hanyar sadarwarka ka sake gwadawa. |  |
+| `ui.feed.loadingVideos` | Loading videos | Ana loda bidiyo |  |
+| `ui.feed.verifiedOnly` | {name}, verified accounts only | {name}, asusun da aka tabbatar kawai |  |
+| `ui.feed.photoLimit` | You can add up to {max} photos ({max}/{max}) | Za ka iya ƙara hotuna har {max} ({max}/{max}) |  |
+| `ui.feed.deleteTitle` | Delete this post? | A goge wannan rubutu? |  |
+| `ui.feed.deleteBody` | This cannot be undone. The post, along with its likes and comments, will be permanently removed. | Ba za a iya mayar da wannan ba. Za a cire rubutun, tare da so da sharhinsa, gaba ɗaya. |  |
+| `ui.feed.reportPost` | Report this post | Kai rahoton wannan rubutu |  |
+| `ui.feed.reportIntro` | Tell us what's wrong with it. Our moderation team reviews every report: the author isn't told who reported them. | Faɗa mana abin da ke damunsa. Ƙungiyar masu kula tana duba kowane rahoto: ba a gaya wa marubuci wanda ya kai rahoto ba. |  |
+| `ui.feed.filter` | Filter the feed | Tace shafin |  |
+| `ui.time.justNow` | just now | yanzu yanzu |  |
+| `ui.time.minutesAgo` | {count}m ago | minti {count} da suka wuce |  |
+| `ui.time.hoursAgo` | {count}h ago | awa {count} da suka wuce |  |
+| `ui.time.daysAgo` | {count}d ago | kwana {count} da suka wuce |  |
+| `ui.news.feed` | Feed | Shafin al'umma |  |
+| `ui.news.submit` | Submit a news story | Aika labari |  |
+| `ui.news.yourSubmissions` | Your submissions | Abubuwan da ka aika |  |
+| `ui.news.queuePosition` | Position #{position} | Matsayi na #{position} |  |
+| `ui.news.estimatedReview` | Est. review: | Lokacin dubawa (kimanin): |  |
+| `ui.news.notApproved` | Not approved | Ba a amince ba |  |
+| `ui.news.underReview` | Under review | Ana dubawa |  |
+| `ui.news.editResubmitLong` | Edit and resubmit | Gyara ka sake aikawa |  |
+| `ui.news.editResubmit` | Edit & resubmit | Gyara ka sake aikawa |  |
+| `ui.news.edit` | Edit | Gyara |  |
+| `ui.news.editorsNote` | Editor’s note: | Bayanin edita: |  |
+| `ui.news.inQueueOne` | {count} submission in queue | Aiki {count} a layi |  |
+| `ui.news.inQueueMany` | {count} submissions in queue | Ayyuka {count} a layi |  |
+| `ui.news.loadError` | Could not load the newsroom. | Ba a iya loda labarai ba. |  |
+| `ui.news.emptyTitle` | No news yet | Babu labarai tukuna |  |
+| `ui.news.emptyBody` | Approved stories will appear here. | Labaran da aka amince da su za su bayyana a nan. |  |
+| `ui.news.lead` | Lead Story | Babban labari |  |
+| `ui.news.by` | By | Daga |  |
+| `ui.feed.kind.question` | Question | Tambaya |  |
+| `ui.feed.kind.article` | Article | Maƙala |  |
+| `ui.feed.kind.visual` | Voice | Murya |  |
+| `ui.feed.kind.review` | Review | Sharhi |  |
+| `ui.feed.kind.video` | Video | Bidiyo |  |
+| `ui.post.profileOf` | {name}'s profile | Bayanan {name} |  |
+| `ui.post.follow` | Follow {name} | Bi {name} |  |
+| `ui.post.unfollow` | Unfollow {name} | Daina bin {name} |  |
+| `ui.post.options` | Options for {name}'s post | Zaɓuɓɓuka don rubutun {name} |  |
+| `ui.post.edit` | Edit post | Gyara rubutu |  |
+| `ui.post.delete` | Delete post | Goge rubutu |  |
+| `ui.post.save` | Save post | Adana rubutu |  |
+| `ui.post.unsave` | Remove from saved | Cire daga abubuwan da aka adana |  |
+| `ui.post.reported` | Reported | An kai rahoto |  |
+| `ui.post.report` | Report post | Kai rahoton rubutu |  |
+| `ui.post.downloadVoice` | Download with voice · share to status | Sauke tare da murya · raba zuwa status |  |
+| `ui.post.downloadCard` | Download card · share to status | Sauke kati · raba zuwa status |  |
+| `ui.post.expand` | Expand the full post by {name} | Buɗe cikakken rubutun {name} |  |
+| `ui.post.collapse` | Collapse post by {name} | Rufe rubutun {name} |  |
+| `ui.post.images` | Post with {count} images | Rubutu mai hotuna {count} |  |
+| `ui.post.like` | Like this post | So wannan rubutu |  |
+| `ui.post.unlike` | Unlike this post | Daina son wannan rubutu |  |
+| `ui.post.commentsOn` | Comments on {name}'s post | Sharhi kan rubutun {name} |  |
+| `ui.post.comment` | Comment | Sharhi |  |
+| `ui.post.share` | Share this post | Raba wannan rubutu |  |
+| `ui.post.shareShort` | Share | Raba |  |
+| `ui.post.repost` | Repost this post | Sake wallafa wannan rubutu |  |
+| `ui.post.gift` | Send a gift to {name} | Aika kyauta ga {name} |  |
+| `ui.post.saveThis` | Save this post | Adana wannan rubutu |  |
+| `ui.post.undoRepostTitle` | Undo repost? | A janye sake wallafawa? |  |
+| `ui.post.undoRepostBody` | This will remove the repost from your profile and your followers' feeds. | Wannan zai cire sake wallafawar daga bayananka da shafukan mabiyanka. |  |
+| `ui.post.seeMore` | See more | Duba ƙari |  |
+| `ui.post.showLess` | Show less | Nuna ƙasa |  |
+| `ui.report.sent` | Thanks. A moderator will review this article. | Mun gode. Mai kula zai duba wannan labari. |  |
+| `ui.report.already` | You have already reported this article. A moderator will review it. | Ka riga ka kai rahoton wannan labari. Mai kula zai duba shi. |  |
+| `ui.report.unavailable` | Reporting articles is not available yet. Please try again later. | Kai rahoton labarai ba ya samuwa tukuna. Da fatan za a sake gwadawa daga baya. |  |
+| `ui.report.signIn` | Sign in to report this article | Shiga don kai rahoton wannan labari |  |
+| `ui.report.failed` | The report could not be sent. Please try again. | Ba a iya aika rahoton ba. Da fatan za a sake gwadawa. |  |
+| `ui.report.article` | Report this article | Kai rahoton wannan labari |  |
+| `ui.report.intro` | What is wrong with it? A moderator reviews every report. The writer is not told who reported it. | Me ke damunsa? Mai kula yana duba kowane rahoto. Ba a gaya wa marubuci wanda ya kai rahoto ba. |  |
 
 ## Yoruba (`yo`)
 
@@ -622,6 +854,238 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.map.facilityLink` | Map link provided by the facility | Ìjápọ̀ máàpù tí ilé ìwòsàn pèsè |  |
 | `ui.map.opensOutside` | (opens outside CareFind) | (ó ń ṣí sí ìta CareFind) |  |
 | `ui.map.savedBy` | Location saved by the facility on CareHub. | Ilé ìwòsàn náà ló fi ibi yìí pamọ́ sí CareHub. |  |
+| `ui.appt.title` | Appointments | Àwọn ìpàdé |  |
+| `ui.appt.intro` | Your bookings and where each one stands. | Àwọn ìpàdé rẹ àti ipò ọ̀kọ̀ọ̀kan. |  |
+| `ui.appt.updating` | Updating… | Ó ń ṣe àtúnṣe… |  |
+| `ui.appt.facility` | Healthcare facility | Ilé ìwòsàn |  |
+| `ui.appt.when` | When | Ìgbà wo |  |
+| `ui.appt.where` | Where | Níbo |  |
+| `ui.appt.payment` | Payment | Ìsanwó |  |
+| `ui.appt.join` | Join consultation | Darapọ̀ mọ́ ìpàdé dókítà |  |
+| `ui.appt.callFacility` | Call {name} | Pe {name} |  |
+| `ui.appt.cancel` | Cancel appointment | Fagilé ìpàdé |  |
+| `ui.appt.keep` | Keep appointment | Má fagilé |  |
+| `ui.appt.bookAgain` | Book again | Tún ṣe ìpàdé |  |
+| `ui.appt.upcoming` | Upcoming | Tó ń bọ̀ |  |
+| `ui.appt.past` | Past | Tó ti kọjá |  |
+| `ui.appt.cancelled` | Appointment cancelled. The facility has been told. | A ti fagilé ìpàdé náà. A ti sọ fún ilé ìwòsàn. |  |
+| `ui.appt.cancelFailed` | Could not cancel this appointment. | A kò lè fagilé ìpàdé yìí. |  |
+| `ui.appt.loading` | Loading your appointments | Ó ń gbé àwọn ìpàdé rẹ wá |  |
+| `ui.appt.loadError` | We could not load your appointments. | A kò lè gbé àwọn ìpàdé rẹ wá. |  |
+| `ui.appt.emptyTitle` | No appointments yet | Kò sí ìpàdé síbẹ̀ |  |
+| `ui.appt.emptyBody` | Bookings you make while signed in appear here, with their status. | Àwọn ìpàdé tí o ṣe nígbà tí o wọlé yóò hàn níbí, pẹ̀lú ipò wọn. |  |
+| `ui.appt.emptyAction` | Find a facility that takes bookings | Wá ilé ìwòsàn tó ń gba ìpàdé |  |
+| `ui.appt.latest100` | Showing your latest 100 appointments. | À ń fi àwọn ìpàdé rẹ 100 tó kẹ́yìn hàn. |  |
+| `ui.appt.lookupHint` | Booked without signing in, or before this screen existed? Open the facility's page and use its phone lookup. | Ṣé o ṣe ìpàdé láì wọlé, tàbí kí ojú-ìwé yìí tó wà? Ṣí ojú-ìwé ilé ìwòsàn náà kí o sì lo ìwádìí fóònù rẹ̀. |  |
+| `ui.appt.bookNew` | Book a new appointment | Ṣe ìpàdé tuntun |  |
+| `ui.appt.confirmTitle` | Cancel this appointment? | Ṣé kí a fagilé ìpàdé yìí? |  |
+| `ui.appt.cancelling` | Cancelling… | Ó ń fagilé… |  |
+| `ui.common.cancel` | Cancel | Fagilé |  |
+| `ui.common.retry` | Retry | Tún gbìyànjú |  |
+| `ui.news.updated` | Updated | A ṣe àtúnṣe |  |
+| `ui.news.nameRemoved` | Your name was removed from this story. | A ti yọ orúkọ rẹ kúrò nínú ìtàn yìí. |  |
+| `ui.news.nameRemoveFailed` | Could not remove your name. Try again. | A kò lè yọ orúkọ rẹ kúrò. Tún gbìyànjú. |  |
+| `ui.news.openFailed` | Couldn't open this article | A kò lè ṣí ìròyìn yìí |  |
+| `ui.news.openFailedBody` | Something went wrong while loading it. Please try again. | Nǹkan kan ṣẹlẹ̀ nígbà tí a ń gbé e wá. Jọ̀wọ́ tún gbìyànjú. |  |
+| `ui.news.notAvailable` | Article not available | Ìròyìn náà kò sí |  |
+| `ui.news.notAvailableBody` | This story may have been removed or is still under review. | Ó ṣeé ṣe kí a ti yọ ìtàn yìí kúrò tàbí kí a ṣì máa ṣàyẹ̀wò rẹ̀. |  |
+| `ui.news.back` | Back to News | Padà sí Ìròyìn |  |
+| `ui.news.more` | More from CareFind News | Ìròyìn mìíràn láti CareFind |  |
+| `ui.news.news` | News | Ìròyìn |  |
+| `ui.news.share` | Share this article | Pín ìròyìn yìí |  |
+| `ui.news.health` | Health | Ìlera |  |
+| `ui.news.coauthor` | You are credited as a co-author of this story. | A kà ọ́ sí ọ̀kan lára àwọn tó kọ ìtàn yìí. |  |
+| `ui.news.removeName` | Remove my name | Yọ orúkọ mi kúrò |  |
+| `ui.news.removeNameTitle` | Remove your name from this story? | Ṣé kí a yọ orúkọ rẹ kúrò nínú ìtàn yìí? |  |
+| `ui.news.removeNameBody` | Your name and photo are taken off this story's byline for everyone, and the lead writer is told. Only a CareFind editor can credit you again. | A ó yọ orúkọ àti fọ́tò rẹ kúrò nínú àwọn tó kọ ìtàn yìí fún gbogbo ènìyàn, a ó sì sọ fún olùkọ̀wé àgbà. Olóòtú CareFind nìkan ló lè tún fi orúkọ rẹ sí i. |  |
+| `ui.news.removing` | Removing… | Ó ń yọ ọ́ kúrò… |  |
+| `ui.news.noContent` | No article content is available yet. | Kò sí àkóónú ìròyìn síbẹ̀. |  |
+| `ui.comments.overLimit` | {count} characters over the limit | Lẹ́tà {count} ti kọjá ààlà |  |
+| `ui.comments.left` | {count} characters left | Lẹ́tà {count} ló kù |  |
+| `ui.comments.posting` | Posting… | Ó ń fi ránṣẹ́… |  |
+| `ui.comments.post` | Post | Fi ránṣẹ́ |  |
+| `ui.comments.moreOne` | {count} more comment loaded. | A gbé ọ̀rọ̀ ìwòye {count} mìíràn wá. |  |
+| `ui.comments.moreMany` | {count} more comments loaded. | A gbé ọ̀rọ̀ ìwòye {count} mìíràn wá. |  |
+| `ui.comments.noMore` | No more comments. | Kò sí ọ̀rọ̀ ìwòye mìíràn. |  |
+| `ui.comments.postFailed` | Could not post your comment. Please try again. | A kò lè fi ọ̀rọ̀ ìwòye rẹ ránṣẹ́. Jọ̀wọ́ tún gbìyànjú. |  |
+| `ui.comments.replyFailed` | Could not post your reply. Please try again. | A kò lè fi èsì rẹ ránṣẹ́. Jọ̀wọ́ tún gbìyànjú. |  |
+| `ui.comments.deleted` | Comment deleted | A ti pa ọ̀rọ̀ ìwòye rẹ́ |  |
+| `ui.comments.deleteFailed` | Could not delete your comment. Please try again. | A kò lè pa ọ̀rọ̀ ìwòye rẹ rẹ́. Jọ̀wọ́ tún gbìyànjú. |  |
+| `ui.comments.member` | CareFind member | Ọmọ ẹgbẹ́ CareFind |  |
+| `ui.comments.removed` | This comment was removed. | A ti yọ ọ̀rọ̀ ìwòye yìí kúrò. |  |
+| `ui.comments.replyTo` | Reply to {name} | Fèsì sí {name} |  |
+| `ui.comments.reply` | Reply | Fèsì |  |
+| `ui.comments.deleteYours` | Delete your comment | Pa ọ̀rọ̀ ìwòye rẹ rẹ́ |  |
+| `ui.comments.delete` | Delete | Pa á rẹ́ |  |
+| `ui.comments.repliesTo` | Replies to {name} | Àwọn èsì sí {name} |  |
+| `ui.comments.aRemoved` | a removed comment | ọ̀rọ̀ ìwòye tí a yọ kúrò |  |
+| `ui.comments.add` | Add a comment | Fi ọ̀rọ̀ ìwòye kún un |  |
+| `ui.comments.logIn` | Log in to comment | Wọlé láti sọ ọ̀rọ̀ ìwòye |  |
+| `ui.comments.loading` | Loading comments… | Ó ń gbé àwọn ọ̀rọ̀ ìwòye wá… |  |
+| `ui.comments.loadError` | Comments could not be loaded. | A kò lè gbé àwọn ọ̀rọ̀ ìwòye wá. |  |
+| `ui.comments.first` | Be the first to comment. | Jẹ́ ẹni àkọ́kọ́ tí yóò sọ ọ̀rọ̀ ìwòye. |  |
+| `ui.comments.showMore` | Show more comments | Fi ọ̀rọ̀ ìwòye mìíràn hàn |  |
+| `ui.comments.moreError` | More comments could not be loaded. Try again. | A kò lè gbé ọ̀rọ̀ ìwòye mìíràn wá. Tún gbìyànjú. |  |
+| `ui.comments.deleteTitle` | Delete your comment? | Ṣé kí a pa ọ̀rọ̀ ìwòye rẹ rẹ́? |  |
+| `ui.comments.deleteBody` | It is removed for everyone. If people replied, their replies stay and your comment shows as removed. | A ó yọ ọ́ kúrò fún gbogbo ènìyàn. Bí àwọn ènìyàn bá ti fèsì, èsì wọn yóò wà, ọ̀rọ̀ ìwòye rẹ yóò sì fihàn pé a ti yọ ọ́ kúrò. |  |
+| `ui.comments.deleting` | Deleting… | Ó ń pa á rẹ́… |  |
+| `ui.eng.savedArticle` | Saved to your articles | A ti pa á mọ́ sínú àwọn ìròyìn rẹ |  |
+| `ui.eng.unsavedArticle` | Removed from your saved articles | A ti yọ ọ́ kúrò nínú àwọn ìròyìn tí o pa mọ́ |  |
+| `ui.eng.reposted` | Reposted to the community feed | A ti tún un gbé jáde sí ojú-ìwé àwùjọ |  |
+| `ui.eng.repostRemoved` | Repost removed | A ti yọ àtúngbéjáde kúrò |  |
+| `ui.eng.copied` | Link copied. Paste it anywhere to share. | A ti da ìjápọ̀ kọ. Lẹ̀ ẹ́ síbikíbi láti pín in. |  |
+| `ui.eng.shareFailed` | This browser won't let us share or copy from here. | Bráwúsà yìí kò jẹ́ kí a pín tàbí da nǹkan kọ láti ibí. |  |
+| `ui.eng.comments` | Comments | Àwọn ọ̀rọ̀ ìwòye |  |
+| `ui.eng.giftAuthor` | Send a gift to the author | Fi ẹ̀bùn ránṣẹ́ sí olùkọ̀wé |  |
+| `ui.eng.likeArticle` | Like this article | Fẹ́ràn ìròyìn yìí |  |
+| `ui.eng.unlikeArticle` | Unlike this article | Yọ ìfẹ́ràn kúrò lórí ìròyìn yìí |  |
+| `ui.eng.undoRepost` | Undo repost | Yọ àtúngbéjáde kúrò |  |
+| `ui.eng.repostToFeed` | Repost to the community feed | Tún un gbé jáde sí ojú-ìwé àwùjọ |  |
+| `ui.eng.saveArticle` | Save this article | Pa ìròyìn yìí mọ́ |  |
+| `ui.eng.removeSavedArticle` | Remove from saved articles | Yọ kúrò nínú àwọn ìròyìn tí o pa mọ́ |  |
+| `ui.eng.commentOne` | {count} comment | Ọ̀rọ̀ ìwòye {count} |  |
+| `ui.eng.commentMany` | {count} comments | Ọ̀rọ̀ ìwòye {count} |  |
+| `ui.eng.giftOne` | {count} gift | Ẹ̀bùn {count} |  |
+| `ui.eng.giftMany` | {count} gifts | Ẹ̀bùn {count} |  |
+| `ui.eng.likeOne` | {count} like | Ìfẹ́ràn {count} |  |
+| `ui.eng.likeMany` | {count} likes | Ìfẹ́ràn {count} |  |
+| `ui.eng.shareOne` | {count} share | Ìpín {count} |  |
+| `ui.eng.shareMany` | {count} shares | Ìpín {count} |  |
+| `ui.eng.repostOne` | {count} repost | Àtúngbéjáde {count} |  |
+| `ui.eng.repostMany` | {count} reposts | Àtúngbéjáde {count} |  |
+| `ui.eng.viewOne` | {count} view | Ìwò {count} |  |
+| `ui.eng.viewMany` | {count} views | Ìwò {count} |  |
+| `ui.feed.business` | Business | Iṣẹ́ òwò |  |
+| `ui.feed.tab.foryou` | For you | Fún ọ |  |
+| `ui.feed.tab.following` | Following | Àwọn tí o ń tẹ̀lé |  |
+| `ui.feed.tab.nearby` | Nearby | Nítòsí |  |
+| `ui.feed.tab.medical` | Medical | Ìlera |  |
+| `ui.feed.tab.question` | Questions | Àwọn ìbéèrè |  |
+| `ui.feed.tab.article` | Articles | Àwọn àròkọ |  |
+| `ui.feed.tab.visual` | Voice | Ohùn |  |
+| `ui.feed.tab.review` | Reviews | Àwọn àgbéyẹ̀wò |  |
+| `ui.feed.tab.series` | Series | Àwọn àtẹ̀lé |  |
+| `ui.feed.tab.video` | Videos | Àwọn fídíò |  |
+| `ui.feed.create.text` | Post | Ọ̀rọ̀ |  |
+| `ui.feed.create.question` | Question | Ìbéèrè |  |
+| `ui.feed.create.review` | Review | Àgbéyẹ̀wò |  |
+| `ui.feed.create.video` | Video | Fídíò |  |
+| `ui.feed.create.visual` | Voice card | Káàdì ohùn |  |
+| `ui.feed.create.article` | Article | Àròkọ |  |
+| `ui.feed.create.safety` | Safety Report | Ìjábọ̀ ààbò |  |
+| `ui.feed.create.story` | Story | Ìtàn |  |
+| `ui.feed.create.series` | Series | Àtẹ̀lé |  |
+| `ui.feed.create.product` | Sell a product | Ta ọjà |  |
+| `ui.feed.create.live` | Go live | Lọ sí orí afẹ́fẹ́ |  |
+| `ui.feed.watch` | Watch | Wò ó |  |
+| `ui.feed.searchPosts` | Search posts | Wá àwọn ọ̀rọ̀ |  |
+| `ui.feed.clearSearch` | Clear search | Pa ìwádìí rẹ́ |  |
+| `ui.feed.searching` | Searching… | Ó ń wá… |  |
+| `ui.feed.resultsOne` | {count} result for “{term}” | Àbájáde {count} fún “{term}” |  |
+| `ui.feed.resultsMany` | {count} results for “{term}” | Àbájáde {count} fún “{term}” |  |
+| `ui.feed.latestNews` | Latest news | Ìròyìn tuntun |  |
+| `ui.feed.seeAll` | See all | Wo gbogbo rẹ̀ |  |
+| `ui.feed.completeProfile` | Complete your profile | Parí àlàyé rẹ |  |
+| `ui.feed.completeProfileBody` | Add your name, username and phone to get the most out of CareFind | Fi orúkọ rẹ, orúkọ olùlò àti fóònù kún un láti jèrè jùlọ nínú CareFind |  |
+| `ui.feed.dismiss` | Dismiss | Pa á tì |  |
+| `ui.feed.liveNow` | Live now | Lórí afẹ́fẹ́ báyìí |  |
+| `ui.feed.live` | LIVE | LÓRÍ AFẸ́FẸ́ |  |
+| `ui.feed.logInToPost` | to post and join the conversation. | láti fi ọ̀rọ̀ ránṣẹ́ kí o sì darapọ̀ mọ́ ìjíròrò. |  |
+| `ui.feed.loadError` | The feed couldn't load. Check your connection and try again. | Ojú-ìwé náà kò gbé jáde. Ṣàyẹ̀wò ìsopọ̀ rẹ kí o sì tún gbìyànjú. |  |
+| `ui.feed.empty.following` | Nothing from people you follow | Kò sí nǹkan láti ọ̀dọ̀ àwọn tí o ń tẹ̀lé |  |
+| `ui.feed.empty.video` | No videos yet | Kò sí fídíò síbẹ̀ |  |
+| `ui.feed.empty.medical` | No medical posts yet | Kò sí ọ̀rọ̀ ìlera síbẹ̀ |  |
+| `ui.feed.empty.nearby` | No posts near you yet | Kò sí ọ̀rọ̀ nítòsí rẹ síbẹ̀ |  |
+| `ui.feed.empty.other` | Nothing here yet | Kò sí nǹkan níbí síbẹ̀ |  |
+| `ui.feed.hint.foryou` | Be the first to share something with the community | Jẹ́ ẹni àkọ́kọ́ tí yóò pín nǹkan pẹ̀lú àwùjọ |  |
+| `ui.feed.hint.following` | Follow a few people and their posts land here | Tẹ̀lé àwọn ènìyàn díẹ̀, ọ̀rọ̀ wọn yóò sì máa hàn níbí |  |
+| `ui.feed.hint.video` | Voice cards with a clip show up here | Àwọn káàdì ohùn tó ní fídíò ń hàn níbí |  |
+| `ui.feed.hint.medical` | Posts from verified professionals and approved facilities appear here | Ọ̀rọ̀ láti ọ̀dọ̀ àwọn akọ́ṣẹ́mọṣẹ́ tí a fìdí wọn múlẹ̀ àti àwọn ilé ìwòsàn tí a fọwọ́ sí ń hàn níbí |  |
+| `ui.feed.hint.nearby` | New posts from your area will appear here | Ọ̀rọ̀ tuntun láti agbègbè rẹ yóò hàn níbí |  |
+| `ui.feed.hint.nearbyNoRegion` | Set your location on your profile to see posts near you | Ṣètò ibi tí o wà nínú àlàyé rẹ láti rí ọ̀rọ̀ nítòsí rẹ |  |
+| `ui.feed.hint.other` | Tap + to make the first one | Tẹ + láti ṣe èyí àkọ́kọ́ |  |
+| `ui.feed.noMatch` | No posts match “{term}” | Kò sí ọ̀rọ̀ tó bá “{term}” mu |  |
+| `ui.feed.noMatchHint` | Try a different word, or clear the search to see the full feed. | Gbìyànjú ọ̀rọ̀ mìíràn, tàbí pa ìwádìí rẹ́ láti rí gbogbo ojú-ìwé. |  |
+| `ui.feed.noSeries` | No series yet. | Kò sí àtẹ̀lé síbẹ̀. |  |
+| `ui.feed.newOne` | {count} new post | Ọ̀rọ̀ tuntun {count} |  |
+| `ui.feed.newMany` | {count} new posts | Ọ̀rọ̀ tuntun {count} |  |
+| `ui.feed.refreshing` | Refreshing… | Ó ń sọ di tuntun… |  |
+| `ui.feed.release` | Release to refresh | Fi sílẹ̀ láti sọ di tuntun |  |
+| `ui.feed.pull` | Pull to refresh | Fà á láti sọ di tuntun |  |
+| `ui.feed.fullScreen` | Full screen video feed | Fídíò ní ojú-ìwé kíkún |  |
+| `ui.feed.leaveFullScreen` | Leave full screen video and return to For you | Kúrò nínú fídíò ojú-ìwé kíkún kí o padà sí Fún ọ |  |
+| `ui.feed.videosError` | Videos couldn't load | Àwọn fídíò kò gbé jáde |  |
+| `ui.feed.checkConnection` | Check your connection and try again. | Ṣàyẹ̀wò ìsopọ̀ rẹ kí o sì tún gbìyànjú. |  |
+| `ui.feed.loadingVideos` | Loading videos | Ó ń gbé àwọn fídíò wá |  |
+| `ui.feed.verifiedOnly` | {name}, verified accounts only | {name}, fún àwọn àkọọ́lẹ̀ tí a fìdí wọn múlẹ̀ nìkan |  |
+| `ui.feed.photoLimit` | You can add up to {max} photos ({max}/{max}) | O lè fi fọ́tò tó tó {max} kún un ({max}/{max}) |  |
+| `ui.feed.deleteTitle` | Delete this post? | Ṣé kí a pa ọ̀rọ̀ yìí rẹ́? |  |
+| `ui.feed.deleteBody` | This cannot be undone. The post, along with its likes and comments, will be permanently removed. | A kò lè dá èyí padà. A ó yọ ọ̀rọ̀ náà kúrò pátápátá, pẹ̀lú àwọn ìfẹ́ràn àti ọ̀rọ̀ ìwòye rẹ̀. |  |
+| `ui.feed.reportPost` | Report this post | Jábọ̀ ọ̀rọ̀ yìí |  |
+| `ui.feed.reportIntro` | Tell us what's wrong with it. Our moderation team reviews every report: the author isn't told who reported them. | Sọ ohun tó burú nínú rẹ̀ fún wa. Ẹgbẹ́ alábòójútó wa ń ṣàyẹ̀wò gbogbo ìjábọ̀: a kì í sọ fún olùkọ̀wé ẹni tó jábọ̀. |  |
+| `ui.feed.filter` | Filter the feed | Ṣàlẹ̀mọ́ ojú-ìwé |  |
+| `ui.time.justNow` | just now | ní báyìí |  |
+| `ui.time.minutesAgo` | {count}m ago | ìṣẹ́jú {count} sẹ́yìn |  |
+| `ui.time.hoursAgo` | {count}h ago | wákàtí {count} sẹ́yìn |  |
+| `ui.time.daysAgo` | {count}d ago | ọjọ́ {count} sẹ́yìn |  |
+| `ui.news.feed` | Feed | Ojú-ìwé àwùjọ |  |
+| `ui.news.submit` | Submit a news story | Fi ìtàn ìròyìn ránṣẹ́ |  |
+| `ui.news.yourSubmissions` | Your submissions | Àwọn tí o fi ránṣẹ́ |  |
+| `ui.news.queuePosition` | Position #{position} | Ipò #{position} |  |
+| `ui.news.estimatedReview` | Est. review: | Àkókò àyẹ̀wò (àfojúdá): |  |
+| `ui.news.notApproved` | Not approved | A kò fọwọ́ sí i |  |
+| `ui.news.underReview` | Under review | À ń ṣàyẹ̀wò rẹ̀ |  |
+| `ui.news.editResubmitLong` | Edit and resubmit | Ṣàtúnṣe kí o sì tún fi ránṣẹ́ |  |
+| `ui.news.editResubmit` | Edit & resubmit | Ṣàtúnṣe kí o tún fi ránṣẹ́ |  |
+| `ui.news.edit` | Edit | Ṣàtúnṣe |  |
+| `ui.news.editorsNote` | Editor’s note: | Àkíyèsí olóòtú: |  |
+| `ui.news.inQueueOne` | {count} submission in queue | Ìfiránṣẹ́ {count} ló wà nínú ìlà |  |
+| `ui.news.inQueueMany` | {count} submissions in queue | Ìfiránṣẹ́ {count} ló wà nínú ìlà |  |
+| `ui.news.loadError` | Could not load the newsroom. | A kò lè gbé àwọn ìròyìn wá. |  |
+| `ui.news.emptyTitle` | No news yet | Kò sí ìròyìn síbẹ̀ |  |
+| `ui.news.emptyBody` | Approved stories will appear here. | Àwọn ìtàn tí a fọwọ́ sí yóò hàn níbí. |  |
+| `ui.news.lead` | Lead Story | Ìtàn pàtàkì |  |
+| `ui.news.by` | By | Láti ọwọ́ |  |
+| `ui.feed.kind.question` | Question | Ìbéèrè |  |
+| `ui.feed.kind.article` | Article | Àròkọ |  |
+| `ui.feed.kind.visual` | Voice | Ohùn |  |
+| `ui.feed.kind.review` | Review | Àgbéyẹ̀wò |  |
+| `ui.feed.kind.video` | Video | Fídíò |  |
+| `ui.post.profileOf` | {name}'s profile | Àlàyé {name} |  |
+| `ui.post.follow` | Follow {name} | Tẹ̀lé {name} |  |
+| `ui.post.unfollow` | Unfollow {name} | Dẹ́kun títẹ̀lé {name} |  |
+| `ui.post.options` | Options for {name}'s post | Àwọn àṣàyàn fún ọ̀rọ̀ {name} |  |
+| `ui.post.edit` | Edit post | Ṣàtúnṣe ọ̀rọ̀ |  |
+| `ui.post.delete` | Delete post | Pa ọ̀rọ̀ rẹ́ |  |
+| `ui.post.save` | Save post | Pa ọ̀rọ̀ mọ́ |  |
+| `ui.post.unsave` | Remove from saved | Yọ kúrò nínú ohun tí o pa mọ́ |  |
+| `ui.post.reported` | Reported | A ti jábọ̀ rẹ̀ |  |
+| `ui.post.report` | Report post | Jábọ̀ ọ̀rọ̀ |  |
+| `ui.post.downloadVoice` | Download with voice · share to status | Gbà á sílẹ̀ pẹ̀lú ohùn · pín sí status |  |
+| `ui.post.downloadCard` | Download card · share to status | Gba káàdì sílẹ̀ · pín sí status |  |
+| `ui.post.expand` | Expand the full post by {name} | Ṣí gbogbo ọ̀rọ̀ {name} |  |
+| `ui.post.collapse` | Collapse post by {name} | Pa ọ̀rọ̀ {name} dé |  |
+| `ui.post.images` | Post with {count} images | Ọ̀rọ̀ pẹ̀lú àwòrán {count} |  |
+| `ui.post.like` | Like this post | Fẹ́ràn ọ̀rọ̀ yìí |  |
+| `ui.post.unlike` | Unlike this post | Yọ ìfẹ́ràn kúrò lórí ọ̀rọ̀ yìí |  |
+| `ui.post.commentsOn` | Comments on {name}'s post | Ọ̀rọ̀ ìwòye lórí ọ̀rọ̀ {name} |  |
+| `ui.post.comment` | Comment | Ọ̀rọ̀ ìwòye |  |
+| `ui.post.share` | Share this post | Pín ọ̀rọ̀ yìí |  |
+| `ui.post.shareShort` | Share | Pín in |  |
+| `ui.post.repost` | Repost this post | Tún ọ̀rọ̀ yìí gbé jáde |  |
+| `ui.post.gift` | Send a gift to {name} | Fi ẹ̀bùn ránṣẹ́ sí {name} |  |
+| `ui.post.saveThis` | Save this post | Pa ọ̀rọ̀ yìí mọ́ |  |
+| `ui.post.undoRepostTitle` | Undo repost? | Ṣé kí a yọ àtúngbéjáde kúrò? |  |
+| `ui.post.undoRepostBody` | This will remove the repost from your profile and your followers' feeds. | Èyí yóò yọ àtúngbéjáde náà kúrò nínú àlàyé rẹ àti ojú-ìwé àwọn tó ń tẹ̀lé ọ. |  |
+| `ui.post.seeMore` | See more | Wo púpọ̀ sí i |  |
+| `ui.post.showLess` | Show less | Fi díẹ̀ hàn |  |
+| `ui.report.sent` | Thanks. A moderator will review this article. | A dúpẹ́. Alábòójútó kan yóò ṣàyẹ̀wò ìròyìn yìí. |  |
+| `ui.report.already` | You have already reported this article. A moderator will review it. | O ti jábọ̀ ìròyìn yìí tẹ́lẹ̀. Alábòójútó kan yóò ṣàyẹ̀wò rẹ̀. |  |
+| `ui.report.unavailable` | Reporting articles is not available yet. Please try again later. | Jíjábọ̀ ìròyìn kò tíì ṣeé ṣe. Jọ̀wọ́ tún gbìyànjú nígbà mìíràn. |  |
+| `ui.report.signIn` | Sign in to report this article | Wọlé láti jábọ̀ ìròyìn yìí |  |
+| `ui.report.failed` | The report could not be sent. Please try again. | A kò lè fi ìjábọ̀ náà ránṣẹ́. Jọ̀wọ́ tún gbìyànjú. |  |
+| `ui.report.article` | Report this article | Jábọ̀ ìròyìn yìí |  |
+| `ui.report.intro` | What is wrong with it? A moderator reviews every report. The writer is not told who reported it. | Kí ló burú nínú rẹ̀? Alábòójútó ń ṣàyẹ̀wò gbogbo ìjábọ̀. A kì í sọ fún olùkọ̀wé ẹni tó jábọ̀. |  |
 
 ## Igbo (`ig`)
 
@@ -921,6 +1385,238 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.map.facilityLink` | Map link provided by the facility | Njikọ maapụ nke ụlọ ọgwụ nyere |  |
 | `ui.map.opensOutside` | (opens outside CareFind) | (ọ na-emepe na mpụga CareFind) |  |
 | `ui.map.savedBy` | Location saved by the facility on CareHub. | Ụlọ ọgwụ ahụ chekwara ebe a na CareHub. |  |
+| `ui.appt.title` | Appointments | Oge ndebe |  |
+| `ui.appt.intro` | Your bookings and where each one stands. | Oge ndebe gị na ọnọdụ nke ọ bụla. |  |
+| `ui.appt.updating` | Updating… | Ọ na-emelite… |  |
+| `ui.appt.facility` | Healthcare facility | Ụlọ ọgwụ |  |
+| `ui.appt.when` | When | Mgbe |  |
+| `ui.appt.where` | Where | Ebe |  |
+| `ui.appt.payment` | Payment | Ịkwụ ụgwọ |  |
+| `ui.appt.join` | Join consultation | Banye na nzukọ dọkịta |  |
+| `ui.appt.callFacility` | Call {name} | Kpọọ {name} |  |
+| `ui.appt.cancel` | Cancel appointment | Kagbuo oge ndebe |  |
+| `ui.appt.keep` | Keep appointment | Debe oge ndebe |  |
+| `ui.appt.bookAgain` | Book again | Debe oge ọzọ |  |
+| `ui.appt.upcoming` | Upcoming | Na-abịa |  |
+| `ui.appt.past` | Past | Gara aga |  |
+| `ui.appt.cancelled` | Appointment cancelled. The facility has been told. | Akagbuola oge ndebe. Agwala ụlọ ọgwụ. |  |
+| `ui.appt.cancelFailed` | Could not cancel this appointment. | Enweghị ike ịkagbu oge ndebe a. |  |
+| `ui.appt.loading` | Loading your appointments | Ọ na-ebuli oge ndebe gị |  |
+| `ui.appt.loadError` | We could not load your appointments. | Anyị enweghị ike ibuli oge ndebe gị. |  |
+| `ui.appt.emptyTitle` | No appointments yet | Enweghị oge ndebe ugbu a |  |
+| `ui.appt.emptyBody` | Bookings you make while signed in appear here, with their status. | Oge ndebe ị debere mgbe ị banyere ga-apụta ebe a, ya na ọnọdụ ha. |  |
+| `ui.appt.emptyAction` | Find a facility that takes bookings | Chọta ụlọ ọgwụ na-anabata ndebe oge |  |
+| `ui.appt.latest100` | Showing your latest 100 appointments. | Ọ na-egosi oge ndebe gị 100 kacha ọhụrụ. |  |
+| `ui.appt.lookupHint` | Booked without signing in, or before this screen existed? Open the facility's page and use its phone lookup. | Ị debere oge n'abanyeghị, ma ọ bụ tupu ibe a adị? Mepee ibe ụlọ ọgwụ ahụ wee jiri nchọ ekwentị ya. |  |
+| `ui.appt.bookNew` | Book a new appointment | Debe oge ọhụrụ |  |
+| `ui.appt.confirmTitle` | Cancel this appointment? | Kagbuo oge ndebe a? |  |
+| `ui.appt.cancelling` | Cancelling… | Ọ na-akagbu… |  |
+| `ui.common.cancel` | Cancel | Kagbuo |  |
+| `ui.common.retry` | Retry | Nwaa ọzọ |  |
+| `ui.news.updated` | Updated | Emelitere |  |
+| `ui.news.nameRemoved` | Your name was removed from this story. | Ewepụla aha gị n'akụkọ a. |  |
+| `ui.news.nameRemoveFailed` | Could not remove your name. Try again. | Enweghị ike iwepụ aha gị. Nwaa ọzọ. |  |
+| `ui.news.openFailed` | Couldn't open this article | Enweghị ike imepe akụkọ a |  |
+| `ui.news.openFailedBody` | Something went wrong while loading it. Please try again. | Ihe mere mgbe a na-ebuli ya. Biko nwaa ọzọ. |  |
+| `ui.news.notAvailable` | Article not available | Akụkọ adịghị |  |
+| `ui.news.notAvailableBody` | This story may have been removed or is still under review. | O nwere ike ịbụ na ewepụla akụkọ a ma ọ bụ a ka na-enyocha ya. |  |
+| `ui.news.back` | Back to News | Laghachi na Akụkọ |  |
+| `ui.news.more` | More from CareFind News | Akụkọ ndị ọzọ sitere na CareFind |  |
+| `ui.news.news` | News | Akụkọ |  |
+| `ui.news.share` | Share this article | Kesaa akụkọ a |  |
+| `ui.news.health` | Health | Ahụike |  |
+| `ui.news.coauthor` | You are credited as a co-author of this story. | A gụrụ gị dịka otu n'ime ndị dere akụkọ a. |  |
+| `ui.news.removeName` | Remove my name | Wepụ aha m |  |
+| `ui.news.removeNameTitle` | Remove your name from this story? | Wepụ aha gị n'akụkọ a? |  |
+| `ui.news.removeNameBody` | Your name and photo are taken off this story's byline for everyone, and the lead writer is told. Only a CareFind editor can credit you again. | A ga-ewepụ aha gị na foto gị n'aha ndị dere akụkọ a maka onye ọ bụla, a ga-agwakwa onye isi dere ya. Naanị onye nchịkọta akụkọ CareFind nwere ike itinye gị ọzọ. |  |
+| `ui.news.removing` | Removing… | Ọ na-ewepụ… |  |
+| `ui.news.noContent` | No article content is available yet. | Enweghị ihe dị n'akụkọ a ugbu a. |  |
+| `ui.comments.overLimit` | {count} characters over the limit | Mkpụrụedemede {count} gafere oke |  |
+| `ui.comments.left` | {count} characters left | Mkpụrụedemede {count} fọdụrụ |  |
+| `ui.comments.posting` | Posting… | Ọ na-eziga… |  |
+| `ui.comments.post` | Post | Ziga |  |
+| `ui.comments.moreOne` | {count} more comment loaded. | Ebulitela nkwupụta {count} ọzọ. |  |
+| `ui.comments.moreMany` | {count} more comments loaded. | Ebulitela nkwupụta {count} ọzọ. |  |
+| `ui.comments.noMore` | No more comments. | Enweghị nkwupụta ọzọ. |  |
+| `ui.comments.postFailed` | Could not post your comment. Please try again. | Enweghị ike iziga nkwupụta gị. Biko nwaa ọzọ. |  |
+| `ui.comments.replyFailed` | Could not post your reply. Please try again. | Enweghị ike iziga azịza gị. Biko nwaa ọzọ. |  |
+| `ui.comments.deleted` | Comment deleted | Ehichapụla nkwupụta |  |
+| `ui.comments.deleteFailed` | Could not delete your comment. Please try again. | Enweghị ike ihichapụ nkwupụta gị. Biko nwaa ọzọ. |  |
+| `ui.comments.member` | CareFind member | Onye otu CareFind |  |
+| `ui.comments.removed` | This comment was removed. | Ewepụla nkwupụta a. |  |
+| `ui.comments.replyTo` | Reply to {name} | Zaa {name} |  |
+| `ui.comments.reply` | Reply | Zaa |  |
+| `ui.comments.deleteYours` | Delete your comment | Hichapụ nkwupụta gị |  |
+| `ui.comments.delete` | Delete | Hichapụ |  |
+| `ui.comments.repliesTo` | Replies to {name} | Azịza nye {name} |  |
+| `ui.comments.aRemoved` | a removed comment | nkwupụta ewepụrụ |  |
+| `ui.comments.add` | Add a comment | Tinye nkwupụta |  |
+| `ui.comments.logIn` | Log in to comment | Banye ka ị kwuo okwu |  |
+| `ui.comments.loading` | Loading comments… | Ọ na-ebuli nkwupụta… |  |
+| `ui.comments.loadError` | Comments could not be loaded. | Enweghị ike ibuli nkwupụta. |  |
+| `ui.comments.first` | Be the first to comment. | Bụrụ onye mbụ ga-ekwu okwu. |  |
+| `ui.comments.showMore` | Show more comments | Gosi nkwupụta ndị ọzọ |  |
+| `ui.comments.moreError` | More comments could not be loaded. Try again. | Enweghị ike ibuli nkwupụta ndị ọzọ. Nwaa ọzọ. |  |
+| `ui.comments.deleteTitle` | Delete your comment? | Hichapụ nkwupụta gị? |  |
+| `ui.comments.deleteBody` | It is removed for everyone. If people replied, their replies stay and your comment shows as removed. | A ga-ewepụ ya maka onye ọ bụla. Ọ bụrụ na ndị mmadụ zara, azịza ha ga-anọgide, nkwupụta gị ga-egosi na ewepụla ya. |  |
+| `ui.comments.deleting` | Deleting… | Ọ na-ehichapụ… |  |
+| `ui.eng.savedArticle` | Saved to your articles | Echekwala ya n'akụkọ gị |  |
+| `ui.eng.unsavedArticle` | Removed from your saved articles | Ewepụla ya n'akụkọ ị chekwara |  |
+| `ui.eng.reposted` | Reposted to the community feed | Ebugharịla ya na ibe obodo |  |
+| `ui.eng.repostRemoved` | Repost removed | Ewepụla mbugharị |  |
+| `ui.eng.copied` | Link copied. Paste it anywhere to share. | Edepụtala njikọ. Mado ya ebe ọ bụla ka ịkesa ya. |  |
+| `ui.eng.shareFailed` | This browser won't let us share or copy from here. | Ihe nchọgharị a anaghị ekwe anyị kesaa ma ọ bụ depụta site ebe a. |  |
+| `ui.eng.comments` | Comments | Nkwupụta |  |
+| `ui.eng.giftAuthor` | Send a gift to the author | Zitere onye dere ya onyinye |  |
+| `ui.eng.likeArticle` | Like this article | Hụ akụkọ a n'anya |  |
+| `ui.eng.unlikeArticle` | Unlike this article | Wepụ ịhụnanya n'akụkọ a |  |
+| `ui.eng.undoRepost` | Undo repost | Wepụ mbugharị |  |
+| `ui.eng.repostToFeed` | Repost to the community feed | Bugharịa ya na ibe obodo |  |
+| `ui.eng.saveArticle` | Save this article | Chekwaa akụkọ a |  |
+| `ui.eng.removeSavedArticle` | Remove from saved articles | Wepụ n'akụkọ echekwara |  |
+| `ui.eng.commentOne` | {count} comment | Nkwupụta {count} |  |
+| `ui.eng.commentMany` | {count} comments | Nkwupụta {count} |  |
+| `ui.eng.giftOne` | {count} gift | Onyinye {count} |  |
+| `ui.eng.giftMany` | {count} gifts | Onyinye {count} |  |
+| `ui.eng.likeOne` | {count} like | Ịhụnanya {count} |  |
+| `ui.eng.likeMany` | {count} likes | Ịhụnanya {count} |  |
+| `ui.eng.shareOne` | {count} share | Nkesa {count} |  |
+| `ui.eng.shareMany` | {count} shares | Nkesa {count} |  |
+| `ui.eng.repostOne` | {count} repost | Mbugharị {count} |  |
+| `ui.eng.repostMany` | {count} reposts | Mbugharị {count} |  |
+| `ui.eng.viewOne` | {count} view | Nlele {count} |  |
+| `ui.eng.viewMany` | {count} views | Nlele {count} |  |
+| `ui.feed.business` | Business | Azụmahịa |  |
+| `ui.feed.tab.foryou` | For you | Maka gị |  |
+| `ui.feed.tab.following` | Following | Ndị ị na-eso |  |
+| `ui.feed.tab.nearby` | Nearby | Nso |  |
+| `ui.feed.tab.medical` | Medical | Ahụike |  |
+| `ui.feed.tab.question` | Questions | Ajụjụ |  |
+| `ui.feed.tab.article` | Articles | Edemede |  |
+| `ui.feed.tab.visual` | Voice | Olu |  |
+| `ui.feed.tab.review` | Reviews | Nyocha |  |
+| `ui.feed.tab.series` | Series | Usoro |  |
+| `ui.feed.tab.video` | Videos | Vidiyo |  |
+| `ui.feed.create.text` | Post | Ozi |  |
+| `ui.feed.create.question` | Question | Ajụjụ |  |
+| `ui.feed.create.review` | Review | Nyocha |  |
+| `ui.feed.create.video` | Video | Vidiyo |  |
+| `ui.feed.create.visual` | Voice card | Kaadị olu |  |
+| `ui.feed.create.article` | Article | Edemede |  |
+| `ui.feed.create.safety` | Safety Report | Akụkọ nchekwa |  |
+| `ui.feed.create.story` | Story | Akụkọ |  |
+| `ui.feed.create.series` | Series | Usoro |  |
+| `ui.feed.create.product` | Sell a product | Ree ngwaahịa |  |
+| `ui.feed.create.live` | Go live | Gaa ndụ |  |
+| `ui.feed.watch` | Watch | Lelee |  |
+| `ui.feed.searchPosts` | Search posts | Chọọ ozi |  |
+| `ui.feed.clearSearch` | Clear search | Hichapụ nchọ |  |
+| `ui.feed.searching` | Searching… | Ọ na-achọ… |  |
+| `ui.feed.resultsOne` | {count} result for “{term}” | Nsonaazụ {count} maka “{term}” |  |
+| `ui.feed.resultsMany` | {count} results for “{term}” | Nsonaazụ {count} maka “{term}” |  |
+| `ui.feed.latestNews` | Latest news | Akụkọ ọhụrụ |  |
+| `ui.feed.seeAll` | See all | Lee ha niile |  |
+| `ui.feed.completeProfile` | Complete your profile | Mezue nkọwa gị |  |
+| `ui.feed.completeProfileBody` | Add your name, username and phone to get the most out of CareFind | Tinye aha gị, aha njirimara na ekwentị ka ị nweta uru zuru oke na CareFind |  |
+| `ui.feed.dismiss` | Dismiss | Mechie |  |
+| `ui.feed.liveNow` | Live now | Na ndụ ugbu a |  |
+| `ui.feed.live` | LIVE | NA NDỤ |  |
+| `ui.feed.logInToPost` | to post and join the conversation. | ka ị zipu ozi ma sonye na mkparịta ụka. |  |
+| `ui.feed.loadError` | The feed couldn't load. Check your connection and try again. | Ibe ahụ ebughị. Lelee njikọ gị wee nwaa ọzọ. |  |
+| `ui.feed.empty.following` | Nothing from people you follow | Ọ dịghị ihe sitere n'aka ndị ị na-eso |  |
+| `ui.feed.empty.video` | No videos yet | Enweghị vidiyo ugbu a |  |
+| `ui.feed.empty.medical` | No medical posts yet | Enweghị ozi ahụike ugbu a |  |
+| `ui.feed.empty.nearby` | No posts near you yet | Enweghị ozi dị gị nso ugbu a |  |
+| `ui.feed.empty.other` | Nothing here yet | Ọ dịghị ihe ebe a ugbu a |  |
+| `ui.feed.hint.foryou` | Be the first to share something with the community | Bụrụ onye mbụ ga-ekesa ihe na obodo |  |
+| `ui.feed.hint.following` | Follow a few people and their posts land here | Soro mmadụ ole na ole, ozi ha ga-apụta ebe a |  |
+| `ui.feed.hint.video` | Voice cards with a clip show up here | Kaadị olu nwere vidiyo na-apụta ebe a |  |
+| `ui.feed.hint.medical` | Posts from verified professionals and approved facilities appear here | Ozi sitere n'aka ọkachamara ekwenyere na ụlọ ọgwụ akwadoro na-apụta ebe a |  |
+| `ui.feed.hint.nearby` | New posts from your area will appear here | Ozi ọhụrụ sitere na mpaghara gị ga-apụta ebe a |  |
+| `ui.feed.hint.nearbyNoRegion` | Set your location on your profile to see posts near you | Tọọ ebe ị nọ na nkọwa gị ka ịhụ ozi dị gị nso |  |
+| `ui.feed.hint.other` | Tap + to make the first one | Pịa + ka ị mee nke mbụ |  |
+| `ui.feed.noMatch` | No posts match “{term}” | Enweghị ozi dabara na “{term}” |  |
+| `ui.feed.noMatchHint` | Try a different word, or clear the search to see the full feed. | Nwaa okwu ọzọ, ma ọ bụ hichapụ nchọ ka ịhụ ibe ahụ niile. |  |
+| `ui.feed.noSeries` | No series yet. | Enweghị usoro ugbu a. |  |
+| `ui.feed.newOne` | {count} new post | Ozi ọhụrụ {count} |  |
+| `ui.feed.newMany` | {count} new posts | Ozi ọhụrụ {count} |  |
+| `ui.feed.refreshing` | Refreshing… | Ọ na-emelite… |  |
+| `ui.feed.release` | Release to refresh | Hapụ ka ọ melite |  |
+| `ui.feed.pull` | Pull to refresh | Dọọ ka ọ melite |  |
+| `ui.feed.fullScreen` | Full screen video feed | Vidiyo na ihuenyo zuru oke |  |
+| `ui.feed.leaveFullScreen` | Leave full screen video and return to For you | Pụọ na vidiyo ihuenyo zuru oke wee laghachi na Maka gị |  |
+| `ui.feed.videosError` | Videos couldn't load | Vidiyo ebughị |  |
+| `ui.feed.checkConnection` | Check your connection and try again. | Lelee njikọ gị wee nwaa ọzọ. |  |
+| `ui.feed.loadingVideos` | Loading videos | Ọ na-ebuli vidiyo |  |
+| `ui.feed.verifiedOnly` | {name}, verified accounts only | {name}, naanị akaụntụ ekwenyere |  |
+| `ui.feed.photoLimit` | You can add up to {max} photos ({max}/{max}) | Ị nwere ike itinye foto ruo {max} ({max}/{max}) |  |
+| `ui.feed.deleteTitle` | Delete this post? | Hichapụ ozi a? |  |
+| `ui.feed.deleteBody` | This cannot be undone. The post, along with its likes and comments, will be permanently removed. | Enweghị ike ịgbanwe nke a. A ga-ewepụ ozi ahụ kpamkpam, ya na ịhụnanya na nkwupụta ya. |  |
+| `ui.feed.reportPost` | Report this post | Kọọ banyere ozi a |  |
+| `ui.feed.reportIntro` | Tell us what's wrong with it. Our moderation team reviews every report: the author isn't told who reported them. | Gwa anyị ihe dị njọ na ya. Ndị na-elekọta anyị na-enyocha akụkọ ọ bụla: a naghị agwa onye dere ya onye kọrọ. |  |
+| `ui.feed.filter` | Filter the feed | Zachaa ibe |  |
+| `ui.time.justNow` | just now | ugbu a |  |
+| `ui.time.minutesAgo` | {count}m ago | nkeji {count} gara aga |  |
+| `ui.time.hoursAgo` | {count}h ago | awa {count} gara aga |  |
+| `ui.time.daysAgo` | {count}d ago | ụbọchị {count} gara aga |  |
+| `ui.news.feed` | Feed | Ibe obodo |  |
+| `ui.news.submit` | Submit a news story | Ziga akụkọ |  |
+| `ui.news.yourSubmissions` | Your submissions | Ihe ị zitere |  |
+| `ui.news.queuePosition` | Position #{position} | Ọnọdụ #{position} |  |
+| `ui.news.estimatedReview` | Est. review: | Oge nyocha (atụmatụ): |  |
+| `ui.news.notApproved` | Not approved | Akwadoghị ya |  |
+| `ui.news.underReview` | Under review | A na-enyocha ya |  |
+| `ui.news.editResubmitLong` | Edit and resubmit | Dezie wee ziga ọzọ |  |
+| `ui.news.editResubmit` | Edit & resubmit | Dezie ma ziga ọzọ |  |
+| `ui.news.edit` | Edit | Dezie |  |
+| `ui.news.editorsNote` | Editor’s note: | Ndetu onye nchịkọta: |  |
+| `ui.news.inQueueOne` | {count} submission in queue | Ihe {count} zitere nọ n'ahịrị |  |
+| `ui.news.inQueueMany` | {count} submissions in queue | Ihe {count} zitere nọ n'ahịrị |  |
+| `ui.news.loadError` | Could not load the newsroom. | Enweghị ike ibuli akụkọ. |  |
+| `ui.news.emptyTitle` | No news yet | Enweghị akụkọ ugbu a |  |
+| `ui.news.emptyBody` | Approved stories will appear here. | Akụkọ akwadoro ga-apụta ebe a. |  |
+| `ui.news.lead` | Lead Story | Akụkọ isi |  |
+| `ui.news.by` | By | Site n'aka |  |
+| `ui.feed.kind.question` | Question | Ajụjụ |  |
+| `ui.feed.kind.article` | Article | Edemede |  |
+| `ui.feed.kind.visual` | Voice | Olu |  |
+| `ui.feed.kind.review` | Review | Nyocha |  |
+| `ui.feed.kind.video` | Video | Vidiyo |  |
+| `ui.post.profileOf` | {name}'s profile | Nkọwa {name} |  |
+| `ui.post.follow` | Follow {name} | Soro {name} |  |
+| `ui.post.unfollow` | Unfollow {name} | Kwụsị iso {name} |  |
+| `ui.post.options` | Options for {name}'s post | Nhọrọ maka ozi {name} |  |
+| `ui.post.edit` | Edit post | Dezie ozi |  |
+| `ui.post.delete` | Delete post | Hichapụ ozi |  |
+| `ui.post.save` | Save post | Chekwaa ozi |  |
+| `ui.post.unsave` | Remove from saved | Wepụ n'ihe echekwara |  |
+| `ui.post.reported` | Reported | Akọọla |  |
+| `ui.post.report` | Report post | Kọọ banyere ozi |  |
+| `ui.post.downloadVoice` | Download with voice · share to status | Budata ya na olu · kesaa na status |  |
+| `ui.post.downloadCard` | Download card · share to status | Budata kaadị · kesaa na status |  |
+| `ui.post.expand` | Expand the full post by {name} | Mepee ozi {name} niile |  |
+| `ui.post.collapse` | Collapse post by {name} | Mechie ozi {name} |  |
+| `ui.post.images` | Post with {count} images | Ozi nwere foto {count} |  |
+| `ui.post.like` | Like this post | Hụ ozi a n'anya |  |
+| `ui.post.unlike` | Unlike this post | Wepụ ịhụnanya n'ozi a |  |
+| `ui.post.commentsOn` | Comments on {name}'s post | Nkwupụta n'ozi {name} |  |
+| `ui.post.comment` | Comment | Nkwupụta |  |
+| `ui.post.share` | Share this post | Kesaa ozi a |  |
+| `ui.post.shareShort` | Share | Kesaa |  |
+| `ui.post.repost` | Repost this post | Bugharịa ozi a |  |
+| `ui.post.gift` | Send a gift to {name} | Zitere {name} onyinye |  |
+| `ui.post.saveThis` | Save this post | Chekwaa ozi a |  |
+| `ui.post.undoRepostTitle` | Undo repost? | Wepụ mbugharị? |  |
+| `ui.post.undoRepostBody` | This will remove the repost from your profile and your followers' feeds. | Nke a ga-ewepụ mbugharị ahụ na nkọwa gị na ibe ndị na-eso gị. |  |
+| `ui.post.seeMore` | See more | Lee ndị ọzọ |  |
+| `ui.post.showLess` | Show less | Gosi ole na ole |  |
+| `ui.report.sent` | Thanks. A moderator will review this article. | Daalụ. Onye na-elekọta ga-enyocha akụkọ a. |  |
+| `ui.report.already` | You have already reported this article. A moderator will review it. | Ị kọọla banyere akụkọ a. Onye na-elekọta ga-enyocha ya. |  |
+| `ui.report.unavailable` | Reporting articles is not available yet. Please try again later. | Ịkọ banyere akụkọ adịbeghị. Biko nwaa ọzọ ma emechaa. |  |
+| `ui.report.signIn` | Sign in to report this article | Banye ka ị kọọ banyere akụkọ a |  |
+| `ui.report.failed` | The report could not be sent. Please try again. | Enweghị ike iziga akụkọ gị. Biko nwaa ọzọ. |  |
+| `ui.report.article` | Report this article | Kọọ banyere akụkọ a |  |
+| `ui.report.intro` | What is wrong with it? A moderator reviews every report. The writer is not told who reported it. | Gịnị dị njọ na ya? Onye na-elekọta na-enyocha akụkọ ọ bụla. A naghị agwa onye dere ya onye kọrọ. |  |
 
 ## Nigerian Pidgin (`pcm`)
 
@@ -1220,3 +1916,235 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.map.facilityLink` | Map link provided by the facility | Map link wey the facility give |  |
 | `ui.map.opensOutside` | (opens outside CareFind) | (e dey open outside CareFind) |  |
 | `ui.map.savedBy` | Location saved by the facility on CareHub. | Na the facility save this location for CareHub. |  |
+| `ui.appt.title` | Appointments | Appointments |  |
+| `ui.appt.intro` | Your bookings and where each one stands. | Your bookings and where each one reach. |  |
+| `ui.appt.updating` | Updating… | E dey update… |  |
+| `ui.appt.facility` | Healthcare facility | Health facility |  |
+| `ui.appt.when` | When | When |  |
+| `ui.appt.where` | Where | Where |  |
+| `ui.appt.payment` | Payment | Payment |  |
+| `ui.appt.join` | Join consultation | Join the consultation |  |
+| `ui.appt.callFacility` | Call {name} | Call {name} |  |
+| `ui.appt.cancel` | Cancel appointment | Cancel appointment |  |
+| `ui.appt.keep` | Keep appointment | Keep the appointment |  |
+| `ui.appt.bookAgain` | Book again | Book again |  |
+| `ui.appt.upcoming` | Upcoming | Wetin dey come |  |
+| `ui.appt.past` | Past | Wetin don pass |  |
+| `ui.appt.cancelled` | Appointment cancelled. The facility has been told. | Appointment don cancel. We don tell the facility. |  |
+| `ui.appt.cancelFailed` | Could not cancel this appointment. | We no fit cancel this appointment. |  |
+| `ui.appt.loading` | Loading your appointments | E dey load your appointments |  |
+| `ui.appt.loadError` | We could not load your appointments. | We no fit load your appointments. |  |
+| `ui.appt.emptyTitle` | No appointments yet | No appointment yet |  |
+| `ui.appt.emptyBody` | Bookings you make while signed in appear here, with their status. | Bookings wey you make when you log in go show here, with how dem dey. |  |
+| `ui.appt.emptyAction` | Find a facility that takes bookings | Find facility wey dey take booking |  |
+| `ui.appt.latest100` | Showing your latest 100 appointments. | Na your last 100 appointments we dey show. |  |
+| `ui.appt.lookupHint` | Booked without signing in, or before this screen existed? Open the facility's page and use its phone lookup. | You book without log in, or before this page start? Open the facility page and use the phone lookup. |  |
+| `ui.appt.bookNew` | Book a new appointment | Book new appointment |  |
+| `ui.appt.confirmTitle` | Cancel this appointment? | Cancel this appointment? |  |
+| `ui.appt.cancelling` | Cancelling… | E dey cancel… |  |
+| `ui.common.cancel` | Cancel | Cancel |  |
+| `ui.common.retry` | Retry | Try again |  |
+| `ui.news.updated` | Updated | Dem update am |  |
+| `ui.news.nameRemoved` | Your name was removed from this story. | Your name don comot from this story. |  |
+| `ui.news.nameRemoveFailed` | Could not remove your name. Try again. | We no fit remove your name. Try again. |  |
+| `ui.news.openFailed` | Couldn't open this article | We no fit open this article |  |
+| `ui.news.openFailedBody` | Something went wrong while loading it. Please try again. | Something happen as e dey load. Abeg try again. |  |
+| `ui.news.notAvailable` | Article not available | Article no dey |  |
+| `ui.news.notAvailableBody` | This story may have been removed or is still under review. | Maybe dem don remove this story or dem still dey check am. |  |
+| `ui.news.back` | Back to News | Go back to News |  |
+| `ui.news.more` | More from CareFind News | More news from CareFind |  |
+| `ui.news.news` | News | News |  |
+| `ui.news.share` | Share this article | Share this article |  |
+| `ui.news.health` | Health | Health |  |
+| `ui.news.coauthor` | You are credited as a co-author of this story. | Dem put your name as one of the people wey write this story. |  |
+| `ui.news.removeName` | Remove my name | Remove my name |  |
+| `ui.news.removeNameTitle` | Remove your name from this story? | Remove your name from this story? |  |
+| `ui.news.removeNameBody` | Your name and photo are taken off this story's byline for everyone, and the lead writer is told. Only a CareFind editor can credit you again. | Your name and photo go comot from the people wey write this story for everybody, and we go tell the main writer. Na only CareFind editor fit put you back. |  |
+| `ui.news.removing` | Removing… | E dey remove… |  |
+| `ui.news.noContent` | No article content is available yet. | Nothing dey inside this article yet. |  |
+| `ui.comments.overLimit` | {count} characters over the limit | {count} letters don pass the limit |  |
+| `ui.comments.left` | {count} characters left | {count} letters remain |  |
+| `ui.comments.posting` | Posting… | E dey post… |  |
+| `ui.comments.post` | Post | Post |  |
+| `ui.comments.moreOne` | {count} more comment loaded. | {count} more comment don load. |  |
+| `ui.comments.moreMany` | {count} more comments loaded. | {count} more comments don load. |  |
+| `ui.comments.noMore` | No more comments. | No more comment. |  |
+| `ui.comments.postFailed` | Could not post your comment. Please try again. | We no fit post your comment. Abeg try again. |  |
+| `ui.comments.replyFailed` | Could not post your reply. Please try again. | We no fit post your reply. Abeg try again. |  |
+| `ui.comments.deleted` | Comment deleted | Comment don delete |  |
+| `ui.comments.deleteFailed` | Could not delete your comment. Please try again. | We no fit delete your comment. Abeg try again. |  |
+| `ui.comments.member` | CareFind member | CareFind member |  |
+| `ui.comments.removed` | This comment was removed. | Dem don remove this comment. |  |
+| `ui.comments.replyTo` | Reply to {name} | Reply {name} |  |
+| `ui.comments.reply` | Reply | Reply |  |
+| `ui.comments.deleteYours` | Delete your comment | Delete your comment |  |
+| `ui.comments.delete` | Delete | Delete |  |
+| `ui.comments.repliesTo` | Replies to {name} | Replies to {name} |  |
+| `ui.comments.aRemoved` | a removed comment | one comment wey dem remove |  |
+| `ui.comments.add` | Add a comment | Add comment |  |
+| `ui.comments.logIn` | Log in to comment | Log in to comment |  |
+| `ui.comments.loading` | Loading comments… | E dey load comments… |  |
+| `ui.comments.loadError` | Comments could not be loaded. | We no fit load the comments. |  |
+| `ui.comments.first` | Be the first to comment. | Be the first to comment. |  |
+| `ui.comments.showMore` | Show more comments | Show more comments |  |
+| `ui.comments.moreError` | More comments could not be loaded. Try again. | We no fit load more comments. Try again. |  |
+| `ui.comments.deleteTitle` | Delete your comment? | Delete your comment? |  |
+| `ui.comments.deleteBody` | It is removed for everyone. If people replied, their replies stay and your comment shows as removed. | E go comot for everybody. If people don reply, their replies go still dey and your comment go show say dem remove am. |  |
+| `ui.comments.deleting` | Deleting… | E dey delete… |  |
+| `ui.eng.savedArticle` | Saved to your articles | E don save for your articles |  |
+| `ui.eng.unsavedArticle` | Removed from your saved articles | E don comot from your saved articles |  |
+| `ui.eng.reposted` | Reposted to the community feed | You don repost am for the community feed |  |
+| `ui.eng.repostRemoved` | Repost removed | Repost don comot |  |
+| `ui.eng.copied` | Link copied. Paste it anywhere to share. | Link don copy. Paste am anywhere to share. |  |
+| `ui.eng.shareFailed` | This browser won't let us share or copy from here. | This browser no gree make we share or copy from here. |  |
+| `ui.eng.comments` | Comments | Comments |  |
+| `ui.eng.giftAuthor` | Send a gift to the author | Send gift to the writer |  |
+| `ui.eng.likeArticle` | Like this article | Like this article |  |
+| `ui.eng.unlikeArticle` | Unlike this article | Unlike this article |  |
+| `ui.eng.undoRepost` | Undo repost | Undo repost |  |
+| `ui.eng.repostToFeed` | Repost to the community feed | Repost for the community feed |  |
+| `ui.eng.saveArticle` | Save this article | Save this article |  |
+| `ui.eng.removeSavedArticle` | Remove from saved articles | Remove from saved articles |  |
+| `ui.eng.commentOne` | {count} comment | {count} comment |  |
+| `ui.eng.commentMany` | {count} comments | {count} comments |  |
+| `ui.eng.giftOne` | {count} gift | {count} gift |  |
+| `ui.eng.giftMany` | {count} gifts | {count} gifts |  |
+| `ui.eng.likeOne` | {count} like | {count} like |  |
+| `ui.eng.likeMany` | {count} likes | {count} likes |  |
+| `ui.eng.shareOne` | {count} share | {count} share |  |
+| `ui.eng.shareMany` | {count} shares | {count} shares |  |
+| `ui.eng.repostOne` | {count} repost | {count} repost |  |
+| `ui.eng.repostMany` | {count} reposts | {count} reposts |  |
+| `ui.eng.viewOne` | {count} view | {count} view |  |
+| `ui.eng.viewMany` | {count} views | {count} views |  |
+| `ui.feed.business` | Business | Business |  |
+| `ui.feed.tab.foryou` | For you | For you |  |
+| `ui.feed.tab.following` | Following | People wey you follow |  |
+| `ui.feed.tab.nearby` | Nearby | Near you |  |
+| `ui.feed.tab.medical` | Medical | Health |  |
+| `ui.feed.tab.question` | Questions | Questions |  |
+| `ui.feed.tab.article` | Articles | Articles |  |
+| `ui.feed.tab.visual` | Voice | Voice |  |
+| `ui.feed.tab.review` | Reviews | Reviews |  |
+| `ui.feed.tab.series` | Series | Series |  |
+| `ui.feed.tab.video` | Videos | Videos |  |
+| `ui.feed.create.text` | Post | Post |  |
+| `ui.feed.create.question` | Question | Question |  |
+| `ui.feed.create.review` | Review | Review |  |
+| `ui.feed.create.video` | Video | Video |  |
+| `ui.feed.create.visual` | Voice card | Voice card |  |
+| `ui.feed.create.article` | Article | Article |  |
+| `ui.feed.create.safety` | Safety Report | Safety report |  |
+| `ui.feed.create.story` | Story | Story |  |
+| `ui.feed.create.series` | Series | Series |  |
+| `ui.feed.create.product` | Sell a product | Sell product |  |
+| `ui.feed.create.live` | Go live | Go live |  |
+| `ui.feed.watch` | Watch | Watch |  |
+| `ui.feed.searchPosts` | Search posts | Search posts |  |
+| `ui.feed.clearSearch` | Clear search | Clear search |  |
+| `ui.feed.searching` | Searching… | E dey search… |  |
+| `ui.feed.resultsOne` | {count} result for “{term}” | {count} result for “{term}” |  |
+| `ui.feed.resultsMany` | {count} results for “{term}” | {count} results for “{term}” |  |
+| `ui.feed.latestNews` | Latest news | Latest news |  |
+| `ui.feed.seeAll` | See all | See everything |  |
+| `ui.feed.completeProfile` | Complete your profile | Finish your profile |  |
+| `ui.feed.completeProfileBody` | Add your name, username and phone to get the most out of CareFind | Add your name, username and phone make you enjoy CareFind well well |  |
+| `ui.feed.dismiss` | Dismiss | Close am |  |
+| `ui.feed.liveNow` | Live now | Live now |  |
+| `ui.feed.live` | LIVE | LIVE |  |
+| `ui.feed.logInToPost` | to post and join the conversation. | to post and join the gist. |  |
+| `ui.feed.loadError` | The feed couldn't load. Check your connection and try again. | The feed no load. Check your network make you try again. |  |
+| `ui.feed.empty.following` | Nothing from people you follow | Nothing from people wey you follow |  |
+| `ui.feed.empty.video` | No videos yet | No video yet |  |
+| `ui.feed.empty.medical` | No medical posts yet | No health post yet |  |
+| `ui.feed.empty.nearby` | No posts near you yet | No post near you yet |  |
+| `ui.feed.empty.other` | Nothing here yet | Nothing dey here yet |  |
+| `ui.feed.hint.foryou` | Be the first to share something with the community | Be the first to share something with the community |  |
+| `ui.feed.hint.following` | Follow a few people and their posts land here | Follow some people and their posts go land here |  |
+| `ui.feed.hint.video` | Voice cards with a clip show up here | Voice cards wey get clip dey show here |  |
+| `ui.feed.hint.medical` | Posts from verified professionals and approved facilities appear here | Posts from professionals wey dem don check and facilities wey dem approve dey show here |  |
+| `ui.feed.hint.nearby` | New posts from your area will appear here | New posts from your area go show here |  |
+| `ui.feed.hint.nearbyNoRegion` | Set your location on your profile to see posts near you | Set where you dey for your profile make you see posts near you |  |
+| `ui.feed.hint.other` | Tap + to make the first one | Tap + make you do the first one |  |
+| `ui.feed.noMatch` | No posts match “{term}” | No post match “{term}” |  |
+| `ui.feed.noMatchHint` | Try a different word, or clear the search to see the full feed. | Try another word, or clear the search make you see the whole feed. |  |
+| `ui.feed.noSeries` | No series yet. | No series yet. |  |
+| `ui.feed.newOne` | {count} new post | {count} new post |  |
+| `ui.feed.newMany` | {count} new posts | {count} new posts |  |
+| `ui.feed.refreshing` | Refreshing… | E dey refresh… |  |
+| `ui.feed.release` | Release to refresh | Leave am make e refresh |  |
+| `ui.feed.pull` | Pull to refresh | Pull am make e refresh |  |
+| `ui.feed.fullScreen` | Full screen video feed | Full screen video feed |  |
+| `ui.feed.leaveFullScreen` | Leave full screen video and return to For you | Comot from full screen video go back to For you |  |
+| `ui.feed.videosError` | Videos couldn't load | Videos no load |  |
+| `ui.feed.checkConnection` | Check your connection and try again. | Check your network make you try again. |  |
+| `ui.feed.loadingVideos` | Loading videos | E dey load videos |  |
+| `ui.feed.verifiedOnly` | {name}, verified accounts only | {name}, na only verified accounts |  |
+| `ui.feed.photoLimit` | You can add up to {max} photos ({max}/{max}) | You fit add reach {max} photos ({max}/{max}) |  |
+| `ui.feed.deleteTitle` | Delete this post? | Delete this post? |  |
+| `ui.feed.deleteBody` | This cannot be undone. The post, along with its likes and comments, will be permanently removed. | You no fit undo am. The post, with the likes and comments, go comot finish. |  |
+| `ui.feed.reportPost` | Report this post | Report this post |  |
+| `ui.feed.reportIntro` | Tell us what's wrong with it. Our moderation team reviews every report: the author isn't told who reported them. | Tell us wetin wrong with am. Our moderation team dey check every report: we no dey tell the person wey post am who report am. |  |
+| `ui.feed.filter` | Filter the feed | Filter the feed |  |
+| `ui.time.justNow` | just now | just now |  |
+| `ui.time.minutesAgo` | {count}m ago | {count} minutes ago |  |
+| `ui.time.hoursAgo` | {count}h ago | {count} hours ago |  |
+| `ui.time.daysAgo` | {count}d ago | {count} days ago |  |
+| `ui.news.feed` | Feed | Feed |  |
+| `ui.news.submit` | Submit a news story | Send news story |  |
+| `ui.news.yourSubmissions` | Your submissions | Wetin you don send |  |
+| `ui.news.queuePosition` | Position #{position} | Number #{position} |  |
+| `ui.news.estimatedReview` | Est. review: | Time to check am (estimate): |  |
+| `ui.news.notApproved` | Not approved | Dem no approve am |  |
+| `ui.news.underReview` | Under review | Dem dey check am |  |
+| `ui.news.editResubmitLong` | Edit and resubmit | Edit am and send am again |  |
+| `ui.news.editResubmit` | Edit & resubmit | Edit & send again |  |
+| `ui.news.edit` | Edit | Edit |  |
+| `ui.news.editorsNote` | Editor’s note: | Editor note: |  |
+| `ui.news.inQueueOne` | {count} submission in queue | {count} story dey line |  |
+| `ui.news.inQueueMany` | {count} submissions in queue | {count} stories dey line |  |
+| `ui.news.loadError` | Could not load the newsroom. | We no fit load the news. |  |
+| `ui.news.emptyTitle` | No news yet | No news yet |  |
+| `ui.news.emptyBody` | Approved stories will appear here. | Stories wey dem approve go show here. |  |
+| `ui.news.lead` | Lead Story | Main story |  |
+| `ui.news.by` | By | By |  |
+| `ui.feed.kind.question` | Question | Question |  |
+| `ui.feed.kind.article` | Article | Article |  |
+| `ui.feed.kind.visual` | Voice | Voice |  |
+| `ui.feed.kind.review` | Review | Review |  |
+| `ui.feed.kind.video` | Video | Video |  |
+| `ui.post.profileOf` | {name}'s profile | {name} profile |  |
+| `ui.post.follow` | Follow {name} | Follow {name} |  |
+| `ui.post.unfollow` | Unfollow {name} | Stop to follow {name} |  |
+| `ui.post.options` | Options for {name}'s post | Options for {name} post |  |
+| `ui.post.edit` | Edit post | Edit post |  |
+| `ui.post.delete` | Delete post | Delete post |  |
+| `ui.post.save` | Save post | Save post |  |
+| `ui.post.unsave` | Remove from saved | Remove from saved |  |
+| `ui.post.reported` | Reported | You don report am |  |
+| `ui.post.report` | Report post | Report post |  |
+| `ui.post.downloadVoice` | Download with voice · share to status | Download with voice · share for status |  |
+| `ui.post.downloadCard` | Download card · share to status | Download card · share for status |  |
+| `ui.post.expand` | Expand the full post by {name} | Open the full post from {name} |  |
+| `ui.post.collapse` | Collapse post by {name} | Close the post from {name} |  |
+| `ui.post.images` | Post with {count} images | Post with {count} pictures |  |
+| `ui.post.like` | Like this post | Like this post |  |
+| `ui.post.unlike` | Unlike this post | Unlike this post |  |
+| `ui.post.commentsOn` | Comments on {name}'s post | Comments for {name} post |  |
+| `ui.post.comment` | Comment | Comment |  |
+| `ui.post.share` | Share this post | Share this post |  |
+| `ui.post.shareShort` | Share | Share |  |
+| `ui.post.repost` | Repost this post | Repost this post |  |
+| `ui.post.gift` | Send a gift to {name} | Send gift to {name} |  |
+| `ui.post.saveThis` | Save this post | Save this post |  |
+| `ui.post.undoRepostTitle` | Undo repost? | Undo repost? |  |
+| `ui.post.undoRepostBody` | This will remove the repost from your profile and your followers' feeds. | This go remove the repost from your profile and your followers feed. |  |
+| `ui.post.seeMore` | See more | See more |  |
+| `ui.post.showLess` | Show less | Show small |  |
+| `ui.report.sent` | Thanks. A moderator will review this article. | Thank you. Moderator go check this article. |  |
+| `ui.report.already` | You have already reported this article. A moderator will review it. | You don already report this article. Moderator go check am. |  |
+| `ui.report.unavailable` | Reporting articles is not available yet. Please try again later. | Report for articles never ready. Abeg try again later. |  |
+| `ui.report.signIn` | Sign in to report this article | Log in make you report this article |  |
+| `ui.report.failed` | The report could not be sent. Please try again. | The report no send. Abeg try again. |  |
+| `ui.report.article` | Report this article | Report this article |  |
+| `ui.report.intro` | What is wrong with it? A moderator reviews every report. The writer is not told who reported it. | Wetin wrong with am? Moderator dey check every report. We no dey tell the writer who report am. |  |

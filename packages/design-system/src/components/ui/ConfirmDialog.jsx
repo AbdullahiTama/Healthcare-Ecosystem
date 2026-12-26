@@ -17,7 +17,7 @@ import { Button } from './Button'
 // Leave it out for actions that can be undone (a delete with Undo): typing there is friction without protection.
 // `busy`: the action is running; both buttons are disabled and the confirm button shows `busyLabel`.
 export function ConfirmDialog({ show, onClose, onConfirm, title, consequence, confirmLabel = 'Delete', danger = true,
-  confirmWord, busy = false, busyLabel = 'Working…' }) {
+  confirmWord, busy = false, busyLabel = 'Working…', cancelLabel = 'Cancel' }) {
   const [typed, setTyped] = useState('')
   const inputId = useId()
   const hintId = useId()
@@ -33,7 +33,7 @@ export function ConfirmDialog({ show, onClose, onConfirm, title, consequence, co
   return (
     <Modal show={show} onClose={onClose} title={title} preventBackdropClose hideCloseButton footer={
       <>
-        <Button variant="ghost" size="sm" onClick={onClose} disabled={busy} style={{ flex: 1 }}>Cancel</Button>
+        <Button variant="ghost" size="sm" onClick={onClose} disabled={busy} style={{ flex: 1 }}>{cancelLabel}</Button>
         <Button variant={danger ? 'danger' : 'primary'} size="md" onClick={confirm} disabled={!canConfirm}
           loading={busy} loadingText={busyLabel} aria-describedby={needsWord && !matched ? hintId : undefined}
           style={{ flex: 1 }}>{confirmLabel}</Button>

@@ -43,7 +43,10 @@ describe('safety-report feed separation', () => {
 
   it('is reachable from the Create selector and the router', () => {
     const feed = readFileSync(path.join(srcRoot, 'modules', 'social-feed', 'Feed.jsx'), 'utf8')
-    expect(feed).toContain('Safety Report')
+    // The label lives in the message catalogue (ui.feed.create.safety); Feed uses the key.
+    expect(feed).toContain("text('ui.feed.create.safety')")
+    const en = readFileSync(path.join(srcRoot, 'i18n', 'messages', 'en.js'), 'utf8')
+    expect(en).toMatch(/'ui\.feed\.create\.safety': "Safety Report"/)
     expect(feed).toContain('/report-side-effect')
     const main = readFileSync(path.join(srcRoot, 'main.jsx'), 'utf8')
     expect(main).toContain('report-side-effect')

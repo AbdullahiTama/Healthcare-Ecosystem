@@ -3,6 +3,7 @@ import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithQueryClient as render } from '../../test/renderWithQueryClient.jsx'
 import { MemoryRouter } from 'react-router-dom'
 import News from './News.jsx'
+import { LanguageProvider } from '../../i18n/LanguageContext.jsx'
 import { newsRepository } from './repositories'
 import { NewsImageError } from './newsImageUpload.js'
 import { accessibleText } from '../../test/accessibleText.js'
@@ -203,6 +204,20 @@ describe('News list engagement (Phase 4)', () => {
     expect(screen.getByText('1.5k views')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Send a gift to the author, 1 gift' })).toHaveAttribute('href', '/news/story-n2-n2?gift=1')
     expect(newsRepository.getMyEngagement).not.toHaveBeenCalled()
+  })
+
+  // Interface text follows the chosen language; headlines and bylines stay as their writers wrote them.
+  it('in Yoruba, translates the page and the counts but not the stories', async () => {
+    localStorage.clear()
+    auth.user = null
+    h.ctrl.push({ data: list, error: null })
+    render(<LanguageProvider initial="yo"><MemoryRouter><News /></MemoryRouter></LanguageProvider>)
+    expect(await screen.findByText('Story n1')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Ìròyìn ìlera' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Fẹ́ràn ìròyìn yìí, Ìfẹ́ràn 4' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Àwọn ọ̀rọ̀ ìwòye, Ọ̀rọ̀ ìwòye 2' })).toBeInTheDocument()
+    expect(screen.getAllByText(/Dr Ada/).length).toBeGreaterThan(0)
+    localStorage.clear()
   })
 
   it('keeps the agreed order: Likes, Comments, Shares, Reposts, Views, Gifts, Bookmarks', async () => {

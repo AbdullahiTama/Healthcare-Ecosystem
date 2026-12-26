@@ -16,6 +16,7 @@ vi.mock('../../components/BottomNav.jsx', () => ({ default: () => null }))
 vi.mock('../../components/layout/AppShell.jsx', () => ({ default: ({ children }) => children }))
 
 import MyAppointments from './MyAppointments.jsx'
+import { LanguageProvider } from '../../i18n/LanguageContext.jsx'
 
 const day = (n) => new Date(Date.now() + n * 86400e3).toLocaleDateString('en-CA')
 const BIZ = { id: '11111111-2222-4333-8444-555555555555', name: 'Kano Clinic', city: 'Kano', state: 'Kano', phone: '0803 000 0000' }
@@ -111,5 +112,27 @@ describe('MyAppointments', () => {
     const joins = await screen.findAllByRole('link', { name: /Join consultation/ })
     expect(joins).toHaveLength(1)
     expect(joins[0].getAttribute('href')).toBe('https://meet.example.com/x')
+  })
+})
+
+// Interface text follows the chosen language; status, payment and refund statements stay English until reviewed.
+describe('MyAppointments in Hausa', () => {
+  it('translates headings and buttons but keeps status and refund statements in English', async () => {
+    localStorage.clear()
+    fetchMock.mockImplementation(() => reply(200, { appointments: [appt({ fee_amount: 250000, payment_status: 'paid', payment_channel: 'carecoins' })] }))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <LanguageProvider initial="ha">
+        <QueryClientProvider client={client}><MemoryRouter><MyAppointments /></MemoryRouter></QueryClientProvider>
+      </LanguageProvider>,
+    )
+    expect(screen.getByRole('heading', { level: 1, name: 'Alƙawura' })).toBeTruthy()
+    const upcoming = await screen.findByRole('region', { name: /Masu zuwa/ })
+    expect(within(upcoming).getByText('Awaiting confirmation').closest('[lang]').getAttribute('lang')).toBe('en')
+    fireEvent.click(within(upcoming).getByRole('button', { name: 'Soke alƙawari' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/returned in full to your CareCoins/).closest('[lang]').getAttribute('lang')).toBe('en')
+    expect(within(dialog).getByRole('button', { name: 'Riƙe alƙawari' })).toBeTruthy()
+    localStorage.clear()
   })
 })

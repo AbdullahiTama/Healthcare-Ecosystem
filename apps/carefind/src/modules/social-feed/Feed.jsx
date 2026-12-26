@@ -53,6 +53,7 @@ import NewsRepostCard from '../news-publishing/NewsRepostCard.jsx'
 import { isNewsRepost, newsRepostIds } from '../news-publishing/newsReposts.js'
 import { newsPath } from '../../lib/seo/slugs.js'
 import { isMissingColumn } from '../../lib/dbErrors.js'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
 // #7 Feed search. Prefers the tsvector index; if the migration hasn't been
 // applied yet (search_vector missing), it falls back to a substring scan so
@@ -115,6 +116,10 @@ function Feed() {
   const [isPromotion, setIsPromotion] = useState(false)
   const [cardAudio, setCardAudio] = useState(null)
   const navigate = useNavigate()
+  // Interface text of the reading side comes from the catalogue (ui.feed.*). Posts are people's own words; the post
+  // composer and the report reasons (health harms) are still English.
+  const t = useT()
+  const text = useText()
   // The feed's own location — carried as `state.background` when a card
   // opens /post/:id, so BackgroundRoutes keeps this page mounted underneath
   // the overlay instead of unmounting it for the modal route. See
@@ -269,23 +274,13 @@ function Feed() {
   // One place that answers "whose post is this": the header, the follow
   // button's label and the overflow menu's label all have to agree.
   function authorName(post) {
-    if (post.posted_as_type) return post.posted_as_name || 'Business'
+    if (post.posted_as_type) return post.posted_as_name || text('ui.feed.business')
     const p = engagement.state.profiles[post.user_id]
-    return p?.full_name || p?.display_name || 'CareFind user'
+    return p?.full_name || p?.display_name || text('ui.biz.anonymousUser')
   }
 
-  const FEED_TABS = [
-    ['foryou', 'For you'],
-    ['following', 'Following'],
-    ['nearby', 'Nearby'],
-    ['medical', 'Medical'],
-    ['question', 'Questions'],
-    ['article', 'Articles'],
-    ['visual', 'Voice'],
-    ['review', 'Reviews'],
-    ['series', 'Series'],
-    ['video', 'Videos'],
-  ]
+  const FEED_TABS = ['foryou', 'following', 'nearby', 'medical', 'question', 'article', 'visual', 'review', 'series', 'video']
+    .map((key) => [key, text(`ui.feed.tab.${key}`)])
 
   const themeLabels = {
     'teal-depth': 'Ocean',
@@ -752,12 +747,12 @@ function Feed() {
     }
     const remaining = MAX_POST_IMAGES - imageFiles.length
     if (remaining <= 0) {
-      toast.show(`You can add up to ${MAX_POST_IMAGES} photos (${MAX_POST_IMAGES}/${MAX_POST_IMAGES})`, { type: 'warning' })
+      toast.show(text('ui.feed.photoLimit', { max: MAX_POST_IMAGES }), { type: 'warning' })
       if (e.target) e.target.value = ''
       return
     }
     if (images.length > remaining) {
-      toast.show(`You can add up to ${MAX_POST_IMAGES} photos (${MAX_POST_IMAGES}/${MAX_POST_IMAGES})`, { type: 'warning' })
+      toast.show(text('ui.feed.photoLimit', { max: MAX_POST_IMAGES }), { type: 'warning' })
     }
     const toAdd = images.slice(0, remaining)
     if (!toAdd.length) { if (e.target) e.target.value = ''; return }
@@ -965,17 +960,17 @@ function Feed() {
   }
 
   const CREATE_OPTIONS = [
-    { key: 'text',     Icon: MessageSquare, label: 'Post',          run: () => startPost('text') },
-    { key: 'question', Icon: HelpCircle,    label: 'Question',      run: () => startPost('question') },
-    { key: 'review',   Icon: Star,          label: 'Review',        run: () => startPost('review') },
-    { key: 'video',    Icon: Clapperboard,  label: 'Video',         run: () => startPost('video') },
-    { key: 'visual',   Icon: Mic,           label: 'Voice card',    run: () => startPost('visual') },
-    { key: 'article',  Icon: FileText,      label: 'Article',       run: () => startPost('article') },
-    { key: 'safety',   Icon: ShieldAlert,   label: 'Safety Report', run: () => navigate('/report-side-effect') },
-    { key: 'story',    Icon: BookOpen,      label: 'Story',         run: () => storiesRef.current?.openComposer() },
-    { key: 'series',   Icon: Film,          label: 'Series',        run: () => navigate('/playlist/create'), pro: true },
-    { key: 'product',  Icon: ShoppingCart,  label: 'Sell a product', run: () => navigate('/profile'), pro: true },
-    { key: 'live',     Icon: Radio,         label: 'Go live',       run: () => setShowGoLive(true), pro: true, danger: true },
+    { key: 'text',     Icon: MessageSquare, label: text('ui.feed.create.text'), run: () => startPost('text') },
+    { key: 'question', Icon: HelpCircle,    label: text('ui.feed.create.question'), run: () => startPost('question') },
+    { key: 'review',   Icon: Star,          label: text('ui.feed.create.review'), run: () => startPost('review') },
+    { key: 'video',    Icon: Clapperboard,  label: text('ui.feed.create.video'), run: () => startPost('video') },
+    { key: 'visual',   Icon: Mic,           label: text('ui.feed.create.visual'), run: () => startPost('visual') },
+    { key: 'article',  Icon: FileText,      label: text('ui.feed.create.article'), run: () => startPost('article') },
+    { key: 'safety',   Icon: ShieldAlert,   label: text('ui.feed.create.safety'), run: () => navigate('/report-side-effect') },
+    { key: 'story',    Icon: BookOpen,      label: text('ui.feed.create.story'), run: () => storiesRef.current?.openComposer() },
+    { key: 'series',   Icon: Film,          label: text('ui.feed.create.series'), run: () => navigate('/playlist/create'), pro: true },
+    { key: 'product',  Icon: ShoppingCart,  label: text('ui.feed.create.product'), run: () => navigate('/profile'), pro: true },
+    { key: 'live',     Icon: Radio,         label: text('ui.feed.create.live'), run: () => setShowGoLive(true), pro: true, danger: true },
   ]
 
   // The tabs answer "what do you want to read?": they slice the same feed.
@@ -1185,7 +1180,7 @@ function Feed() {
 
           {/* What do you want to read? — pill tabs, like the feed headers in
               modern social apps: active tab lifts onto a white capsule. */}
-          <div role="group" aria-label="Filter the feed" className="cf-hscroll" style={{ display: 'flex', gap: 6, padding: '2px 2px 12px', WebkitOverflowScrolling: 'touch' }}>
+          <div role="group" aria-label={text('ui.feed.filter')} className="cf-hscroll" style={{ display: 'flex', gap: 6, padding: '2px 2px 12px', WebkitOverflowScrolling: 'touch' }}>
             {FEED_TABS.map(([key, label]) => (
               <button
                 key={key}
@@ -1211,7 +1206,7 @@ function Feed() {
       {/* Desktop/tablet: same tabs, plain top-of-content bar instead of the
           mobile gradient hero (which is replaced by DesktopHeader/AppShell). */}
       {!isMobile && (
-        <div role="group" aria-label="Filter the feed" className="cf-hscroll" style={{ display: 'flex', gap: 24, borderBottom: `1px solid ${theme.gray200}`, marginBottom: 20 }}>
+        <div role="group" aria-label={text('ui.feed.filter')} className="cf-hscroll" style={{ display: 'flex', gap: 24, borderBottom: `1px solid ${theme.gray200}`, marginBottom: 20 }}>
           {FEED_TABS.map(([key, label]) => (
             <button
               key={key}
@@ -1254,7 +1249,7 @@ function Feed() {
           <span style={{
             background: '#fff', color: theme.danger, fontSize: 11, fontWeight: 900,
             padding: '7px 13px', borderRadius: theme.radius.md, flexShrink: 0,
-          }}>Watch</span>
+          }}>{t('ui.feed.watch')}</span>
         </Link>
       )}
 
@@ -1267,15 +1262,15 @@ function Feed() {
             type="search"
             value={feedQuery}
             onChange={(e) => setFeedQuery(e.target.value)}
-            placeholder="Search posts…"
-            aria-label="Search posts"
+            placeholder={`${text('ui.feed.searchPosts')}…`}
+            aria-label={text('ui.feed.searchPosts')}
             style={{ width: '100%', padding: '10px 36px 10px 36px', borderRadius: theme.radius.full, border: `1px solid ${theme.border}`, fontSize: 13, outline: 'none', boxSizing: 'border-box', background: '#fff', WebkitTapHighlightColor: 'transparent', transition: `border-color ${theme.motion.fast} ${theme.motion.easeOut}, box-shadow ${theme.motion.fast} ${theme.motion.easeOut}` }}
           />
           {feedQuery && (
             <button
               type="button"
               onClick={() => { setFeedQuery(''); setFeedResults(null); loadFeed() }}
-              aria-label="Clear search"
+              aria-label={text('ui.feed.clearSearch')}
               style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: theme.gray400, cursor: 'pointer', display: 'flex', alignItems: 'center', padding: 4 }}
             >
               <X size={16} aria-hidden="true" />
@@ -1284,7 +1279,7 @@ function Feed() {
         </div>
         {isSearching && (
           <p style={{ margin: '8px 2px 0', fontSize: 11.5, color: theme.textLight }}>
-            {feedSearching ? 'Searching…' : `${displayPosts.length} result${displayPosts.length === 1 ? '' : 's'} for “${feedQuery.trim()}”`}
+            {feedSearching ? t('ui.feed.searching') : text(displayPosts.length === 1 ? 'ui.feed.resultsOne' : 'ui.feed.resultsMany', { count: displayPosts.length, term: feedQuery.trim() })}
           </p>
         )}
       </div>
@@ -1297,8 +1292,8 @@ function Feed() {
       {isMobile && latestNews.length > 0 && (
         <div style={{ marginTop: 14, marginBottom: 4 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, padding: '0 2px' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 900, color: theme.navy, letterSpacing: '0.02em' }}><Newspaper size={14} aria-hidden="true" /> Latest news</span>
-            <Link to="/news" style={{ fontSize: 11.5, fontWeight: 700, color: theme.tealDeep, textDecoration: 'none' }}>See all →</Link>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 900, color: theme.navy, letterSpacing: '0.02em' }}><Newspaper size={14} aria-hidden="true" /> {t('ui.feed.latestNews')}</span>
+            <Link to="/news" style={{ fontSize: 11.5, fontWeight: 700, color: theme.tealDeep, textDecoration: 'none' }}>{t('ui.feed.seeAll')} →</Link>
           </div>
           <div className="cf-hscroll" style={{ display: 'flex', gap: 10, paddingBottom: 4, WebkitOverflowScrolling: 'touch' }}>
             {latestNews.map((n) => (
@@ -1309,7 +1304,7 @@ function Feed() {
                     backgroundSize: 'cover', backgroundPosition: 'center',
                     display: 'flex', alignItems: 'flex-start', padding: 8,
                   }}>
-                    <span style={{ fontSize: 8.5, fontWeight: 900, letterSpacing: '0.08em', color: '#fff', background: theme.tealDeep, padding: '2px 7px', borderRadius: 20, textTransform: 'uppercase' }}>News</span>
+                    <span style={{ fontSize: 8.5, fontWeight: 900, letterSpacing: '0.08em', color: '#fff', background: theme.tealDeep, padding: '2px 7px', borderRadius: 20, textTransform: 'uppercase' }}>{t('ui.news.news')}</span>
                   </div>
                   <div style={{ padding: '9px 10px 11px' }}>
                     <p style={{ margin: 0, fontSize: 12.5, fontWeight: 800, color: theme.navy, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
@@ -1332,13 +1327,13 @@ function Feed() {
           }}>
             <Hand size={20} color={theme.tealDeep} aria-hidden="true" />
             <div style={{ flex: 1 }}>
-              <p style={{ margin: '0 0 1px 0', fontSize: 13, fontWeight: 800, color: theme.tealDeep }}>Complete your profile</p>
-              <p style={{ margin: 0, fontSize: 11.5, color: theme.textMid }}>Add your name, username and phone to get the most out of CareFind</p>
+              <p style={{ margin: '0 0 1px 0', fontSize: 13, fontWeight: 800, color: theme.tealDeep }}>{t('ui.feed.completeProfile')}</p>
+              <p style={{ margin: 0, fontSize: 11.5, color: theme.textMid }}>{t('ui.feed.completeProfileBody')}</p>
             </div>
             <span style={{ color: theme.tealDeep, fontSize: 18, fontWeight: 800 }}>›</span>
             <button
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBannerDismissed(true) }}
-              aria-label="Dismiss"
+              aria-label={text('ui.feed.dismiss')}
               style={{ background: 'none', border: 'none', color: theme.gray400, padding: '0 2px', display: 'flex', alignItems: 'center', cursor: 'pointer' }}
             >
               <X size={16} aria-hidden="true" />
@@ -1350,14 +1345,14 @@ function Feed() {
       {/* Live-now strip: mobile only; RightSidebar covers this on desktop. */}
       {isMobile && liveSessions.length > 0 && (
         <div style={{ padding: '10px 16px 0' }}>
-          <p style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 800, color: theme.danger, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 8px 0' }}><Radio size={12} aria-hidden="true" /> Live now</p>
+          <p style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 800, color: theme.danger, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 8px 0' }}><Radio size={12} aria-hidden="true" /> {t('ui.feed.liveNow')}</p>
           <div className="cf-hscroll" style={{ display: 'flex', gap: 10, paddingBottom: 4 }}>
             {liveSessions.map(s => (
               <a key={s.id} href={`/live/${s.id}`} style={{ textDecoration: 'none', flexShrink: 0, width: 140 }}>
                 <div style={{ border: `2px solid ${theme.danger}`, borderRadius: 14, padding: 10, background: '#fff' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
                     <div style={{ width: 6, height: 6, borderRadius: '50%', background: theme.danger }} />
-                    <span style={{ fontSize: 9, fontWeight: 800, color: theme.danger }}>LIVE</span>
+                    <span style={{ fontSize: 9, fontWeight: 800, color: theme.danger }}>{t('ui.feed.live')}</span>
                   </div>
                   <p style={{ margin: '0 0 3px', fontSize: 12, fontWeight: 700, color: theme.slate, lineHeight: 1.3 }}>{s.topic?.slice(0, 40)}</p>
                   <p style={{ margin: 0, fontSize: 10, color: theme.slateMuted }}>{s.profiles?.full_name || s.profiles?.display_name}</p>
@@ -1794,7 +1789,7 @@ function Feed() {
         </form>
       ) : (
         <p style={{ color: theme.textLight, fontSize: 14, marginBottom: 20 }}>
-          <Link to="/login" style={{ color: theme.tealDeep, fontWeight: 600 }}>Log in</Link> to post and join the conversation.
+          <Link to="/login" style={{ color: theme.tealDeep, fontWeight: 600 }}>{t('ui.nav.logIn')}</Link> {t('ui.feed.logInToPost')}
         </p>
       )}
 
@@ -1806,7 +1801,7 @@ function Feed() {
         </div>
       )}
       {!loading && feedError && !isSearching && feedTab !== 'video' && (
-        <ErrorState message="The feed couldn't load. Check your connection and try again." onRetry={() => loadFeed()} />
+        <ErrorState message={text('ui.feed.loadError')} onRetry={() => loadFeed()} />
       )}
       {!loading && !feedError && feedTab !== 'series' && feedTab !== 'video' && !isSearching && visiblePosts.length === 0 && (
         <Empty
@@ -1818,19 +1813,19 @@ function Feed() {
           message={
             <>
               <div style={{ fontSize: 15, fontWeight: 800, color: theme.navy, marginBottom: 4 }}>
-                {feedTab === 'following' ? 'Nothing from people you follow'
-                  : feedTab === 'video' ? 'No videos yet'
-                  : feedTab === 'medical' ? 'No medical posts yet'
-                  : feedTab === 'nearby' ? 'No posts near you yet'
-                  : 'Nothing here yet'}
+                {feedTab === 'following' ? t('ui.feed.empty.following')
+                  : feedTab === 'video' ? t('ui.feed.empty.video')
+                  : feedTab === 'medical' ? t('ui.feed.empty.medical')
+                  : feedTab === 'nearby' ? t('ui.feed.empty.nearby')
+                  : t('ui.feed.empty.other')}
               </div>
               <div style={{ fontSize: 13, color: theme.textLight }}>
-                {feedTab === 'foryou' ? 'Be the first to share something with the community'
-                  : feedTab === 'following' ? 'Follow a few people and their posts land here'
-                  : feedTab === 'video' ? 'Voice cards with a clip show up here'
-                  : feedTab === 'medical' ? 'Posts from verified professionals and approved facilities appear here'
-                  : feedTab === 'nearby' ? (myRegion.length ? 'New posts from your area will appear here' : 'Set your location on your profile to see posts near you')
-                  : 'Tap + to make the first one'}
+                {feedTab === 'foryou' ? t('ui.feed.hint.foryou')
+                  : feedTab === 'following' ? t('ui.feed.hint.following')
+                  : feedTab === 'video' ? t('ui.feed.hint.video')
+                  : feedTab === 'medical' ? t('ui.feed.hint.medical')
+                  : feedTab === 'nearby' ? (myRegion.length ? t('ui.feed.hint.nearby') : t('ui.feed.hint.nearbyNoRegion'))
+                  : t('ui.feed.hint.other')}
               </div>
             </>
           }
@@ -1843,10 +1838,10 @@ function Feed() {
           message={
             <>
               <div style={{ fontSize: 15, fontWeight: 800, color: theme.navy, marginBottom: 4 }}>
-                No posts match “{feedQuery.trim()}”
+                {t('ui.feed.noMatch', { term: feedQuery.trim() })}
               </div>
               <div style={{ fontSize: 13, color: theme.textLight }}>
-                Try a different word, or clear the search to see the full feed.
+                {t('ui.feed.noMatchHint')}
               </div>
             </>
           }
@@ -1857,7 +1852,7 @@ function Feed() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {seriesList.length === 0 && (
             <p style={{ textAlign: 'center', fontSize: 13, color: theme.textLight, padding: '28px 0' }}>
-              No series yet.
+              {t('ui.feed.noSeries')}
             </p>
           )}
           {seriesList.map((pl) => (
@@ -1897,7 +1892,7 @@ function Feed() {
             }}
           >
             <ChevronRight size={15} style={{ transform: 'rotate(-90deg)' }} aria-hidden="true" />
-            {newPostsCount} new {newPostsCount === 1 ? 'post' : 'posts'}
+            {t(newPostsCount === 1 ? 'ui.feed.newOne' : 'ui.feed.newMany', { count: newPostsCount })}
           </button>
         </div>
       )}
@@ -1906,10 +1901,10 @@ function Feed() {
           distance, then a spinner state while refreshing. */}
       <div style={{ position: 'sticky', top: 0, height: 0, zIndex: 4, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
         {pullRefreshing ? (
-          <span style={{ transform: 'translateY(6px)', background: theme.navy, color: '#fff', fontSize: 11, fontWeight: 800, padding: '6px 12px', borderRadius: theme.radius.full, boxShadow: theme.elevation[2] }}>Refreshing…</span>
+          <span style={{ transform: 'translateY(6px)', background: theme.navy, color: '#fff', fontSize: 11, fontWeight: 800, padding: '6px 12px', borderRadius: theme.radius.full, boxShadow: theme.elevation[2] }}>{t('ui.feed.refreshing')}</span>
         ) : pullDistance > 4 ? (
           <span style={{ transform: `translateY(${pullDistance - 34}px)`, background: theme.navy, color: '#fff', fontSize: 11, fontWeight: 800, padding: '6px 12px', borderRadius: theme.radius.full, opacity: pullDistance / 90, whiteSpace: 'nowrap' }}>
-            {pullDistance > PULL_THRESHOLD ? 'Release to refresh' : 'Pull to refresh'}
+            {pullDistance > PULL_THRESHOLD ? t('ui.feed.release') : t('ui.feed.pull')}
           </span>
         ) : null}
       </div>
@@ -1927,7 +1922,7 @@ function Feed() {
           }}
           role="dialog"
           aria-modal="true"
-          aria-label="Full screen video feed"
+          aria-label={text('ui.feed.fullScreen')}
         >
           <div
             style={{
@@ -1948,7 +1943,7 @@ function Feed() {
             <button
               type="button"
               onClick={() => setFeedTab('foryou')}
-              aria-label="Leave full screen video and return to For you"
+              aria-label={text('ui.feed.leaveFullScreen')}
               style={{
                 pointerEvents: 'auto',
                 width: 36,
@@ -1965,7 +1960,7 @@ function Feed() {
             >
               <X size={18} aria-hidden="true" />
             </button>
-            <span style={{ color: '#fff', fontWeight: 800, fontSize: 14, letterSpacing: '0.02em', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>Videos</span>
+            <span style={{ color: '#fff', fontWeight: 800, fontSize: 14, letterSpacing: '0.02em', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{t('ui.feed.tab.video')}</span>
           </div>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'center', overflow: 'hidden', background: '#000' }}>
             <div style={{ width: '100%', maxWidth: isMobile ? '100%' : 380, height: '100%', background: '#000', position: 'relative' }}>
@@ -1984,8 +1979,8 @@ function Feed() {
               ) : feedError ? (
                 <div role="alert" style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, color: '#fff', padding: 24, textAlign: 'center' }}>
                   <VideoOff size={32} aria-hidden="true" />
-                  <span style={{ fontSize: 15, fontWeight: 800 }}>Videos couldn't load</span>
-                  <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>Check your connection and try again.</span>
+                  <span style={{ fontSize: 15, fontWeight: 800 }}>{t('ui.feed.videosError')}</span>
+                  <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>{t('ui.feed.checkConnection')}</span>
                   <button type="button" onClick={() => loadFeed()} style={{ minHeight: 44, padding: '0 20px', borderRadius: 999, border: 'none', background: '#fff', color: '#000', fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
                     Try again
                   </button>
@@ -1993,7 +1988,7 @@ function Feed() {
               ) : (
                 <div role="status" aria-live="polite" style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, color: '#fff' }}>
                   <Loader2 size={30} aria-hidden="true" style={{ animation: 'cf-spin 0.7s linear infinite' }} />
-                  <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)' }}>Loading videos</span>
+                  <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)' }}>{t('ui.feed.loadingVideos')}</span>
                 </div>
               )}
             </div>
@@ -2034,7 +2029,7 @@ style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
           ) : null}
         </div>
       )}
-      <Modal show={createOpen} onClose={() => setCreateOpen(false)} title="Create" sheet>
+      <Modal show={createOpen} onClose={() => setCreateOpen(false)} title={text('ui.nav.create')} sheet>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 9 }}>
           {CREATE_OPTIONS.map((opt) => {
             const locked = opt.pro && !canGoLive
@@ -2043,7 +2038,7 @@ style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
               <button
                 key={opt.key}
                 type="button"
-                aria-label={locked ? `${opt.label}, verified accounts only` : opt.label}
+                aria-label={locked ? text('ui.feed.verifiedOnly', { name: opt.label }) : opt.label}
                 onClick={() => {
                   setCreateOpen(false)
                   if (locked) { navigate('/verify'); return }
@@ -2097,7 +2092,7 @@ style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
             // No effect watches imageFiles to auto-publish.
             if (blob) {
               if (imageFiles.length >= MAX_POST_IMAGES) {
-                toast.show(`You can add up to ${MAX_POST_IMAGES} photos (${MAX_POST_IMAGES}/${MAX_POST_IMAGES})`, { type: 'warning' })
+                toast.show(text('ui.feed.photoLimit', { max: MAX_POST_IMAGES }), { type: 'warning' })
               } else {
                 const file = new File([blob], `drawing-${Date.now()}.png`, { type: 'image/png' })
                 setImageFiles((prev) => [...prev, file])
@@ -2116,7 +2111,7 @@ style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
       {isMobile && !(feedTab === 'video' && !isSearching) && (
         <button
           type="button"
-          aria-label="Create post"
+          aria-label={text('ui.nav.createPost')}
           onClick={() => {
             logCreateTap({ source: 'feed-fab', route: 'in-place', path: location.pathname })
             setCreateOpen(true)
@@ -2128,7 +2123,7 @@ style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
             fontWeight: 800, fontSize: 14, boxShadow: '0 6px 18px rgba(0,0,0,0.18)', cursor: 'pointer',
           }}
         >
-          <Plus size={18} strokeWidth={2.6} aria-hidden="true" /> Create
+          <Plus size={18} strokeWidth={2.6} aria-hidden="true" /> {t('ui.nav.create')}
         </button>
       )}
       {isMobile && <BottomNav autoHide={feedTab === 'video' && !isSearching} />}
@@ -2156,20 +2151,22 @@ style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
         show={!!confirmDeleteId}
         onClose={() => setConfirmDeleteId(null)}
         onConfirm={() => { engagement.engagementProps.handleDeletePost(confirmDeleteId); setConfirmDeleteId(null) }}
-        title="Delete this post?"
-        consequence="This cannot be undone. The post, along with its likes and comments, will be permanently removed."
-        confirmLabel="Delete"
+        title={text('ui.feed.deleteTitle')}
+        consequence={text('ui.feed.deleteBody')}
+        confirmLabel={text('ui.comments.delete')}
+        cancelLabel={text('ui.common.cancel')}
       />
 
       {/* Report reasons: a closed set, one tap each. */}
-      <Modal show={!!reportPostId} onClose={() => setReportPostId(null)} title="Report this post" sheet={isMobile}>
+      <Modal show={!!reportPostId} onClose={() => setReportPostId(null)} title={text('ui.feed.reportPost')} sheet={isMobile}>
         <p style={{ margin: '0 0 14px 0', fontSize: 13, color: theme.gray600, lineHeight: 1.6 }}>
-          Tell us what's wrong with it. Our moderation team reviews every report: the author isn't told who reported them.
+          {t('ui.feed.reportIntro')}
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {REPORT_REASONS.map((reason) => (
             <button
               key={reason}
+              lang="en"
               type="button"
               onClick={() => submitReport(reason)}
               disabled={!!reportingId}

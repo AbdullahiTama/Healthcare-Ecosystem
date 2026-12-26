@@ -8,15 +8,19 @@ import { theme } from '../../styles/theme'
 import { Modal } from '../../components/ui'
 import { REPORT_OPTIONS } from '../../lib/healthContent.js'
 import { newsRepository } from './repositories'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
+// Catalogue keys (ui.report.*). The reasons themselves describe health harms and stay English until reviewed.
 const MESSAGES = {
-  sent: ['Thanks. A moderator will review this article.', 'success'],
-  already: ['You have already reported this article. A moderator will review it.', 'success'],
-  unavailable: ['Reporting articles is not available yet. Please try again later.', 'error'],
+  sent: ['ui.report.sent', 'success'],
+  already: ['ui.report.already', 'success'],
+  unavailable: ['ui.report.unavailable', 'error'],
 }
 
 export default function ReportArticle({ article, user, isMobile, onDone }) {
   const location = useLocation()
+  const t = useT()
+  const text = useText()
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState(false)
 
@@ -25,7 +29,7 @@ export default function ReportArticle({ article, user, isMobile, onDone }) {
   if (!user) {
     return (
       <Link to="/login" state={{ from: location.pathname }} style={linkStyle}>
-        <Flag size={14} aria-hidden="true" /> Sign in to report this article
+        <Flag size={14} aria-hidden="true" /> {t('ui.report.signIn')}
       </Link>
     )
   }
@@ -34,12 +38,12 @@ export default function ReportArticle({ article, user, isMobile, onDone }) {
     setSending(true)
     try {
       const result = await newsRepository.reportArticle(article.id, user.id, reason)
-      const [msg, type] = MESSAGES[result] || MESSAGES.sent
-      onDone?.(msg, type)
+      const [key, type] = MESSAGES[result] || MESSAGES.sent
+      onDone?.(text(key), type)
       setOpen(false)
     } catch (e) {
       console.error('[news] report failed:', e?.message)
-      onDone?.('The report could not be sent. Please try again.', 'error')
+      onDone?.(text('ui.report.failed'), 'error')
     } finally {
       setSending(false)
     }
@@ -48,17 +52,18 @@ export default function ReportArticle({ article, user, isMobile, onDone }) {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" style={linkStyle}>
-        <Flag size={14} aria-hidden="true" /> Report this article
+        <Flag size={14} aria-hidden="true" /> {t('ui.report.article')}
       </button>
-      <Modal show={open} onClose={() => !sending && setOpen(false)} title="Report this article" sheet={isMobile}>
+      <Modal show={open} onClose={() => !sending && setOpen(false)} title={text('ui.report.article')} sheet={isMobile}>
         <p style={{ margin: '0 0 14px 0', fontSize: 13, color: theme.gray600, lineHeight: 1.6 }}>
-          What is wrong with it? A moderator reviews every report. The writer is not told who reported it.
-          If someone is in danger now, call 112.
+          {t('ui.report.intro')}{' '}
+          <span lang="en">If someone is in danger now, call 112.</span>
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {REPORT_OPTIONS.map((o) => (
             <button
               key={o.category}
+              lang="en"
               type="button"
               onClick={() => send(o.reason)}
               disabled={sending}

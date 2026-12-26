@@ -7,14 +7,16 @@ import { newsShareUrl } from '../../utils/share.js'
 import { toShareText } from '../../utils/formatShare.js'
 import { newsPath } from '../../lib/seo/slugs.js'
 import { useNewsEngagement } from './useNewsEngagement.js'
-import { countLabel, formatCount, shareChannel } from './newsEngagement.js'
+import { formatCount, shareChannel } from './newsEngagement.js'
+import { useText } from '../../i18n/LanguageContext.jsx'
 
 const srOnly = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }
 
+// Catalogue keys (ui.eng.*) for what the reader just did.
 const DONE = {
   like: { true: null, false: null },
-  bookmark: { true: 'Saved to your articles', false: 'Removed from your saved articles' },
-  repost: { true: 'Reposted to the community feed', false: 'Repost removed' },
+  bookmark: { true: 'ui.eng.savedArticle', false: 'ui.eng.unsavedArticle' },
+  repost: { true: 'ui.eng.reposted', false: 'ui.eng.repostRemoved' },
 }
 
 // The engagement row of a News story, on the list and on the article page alike, in one fixed order:
@@ -28,6 +30,7 @@ const DONE = {
 // `onShareOpenChange`; every share then goes through this row and is counted the same way.
 function NewsEngagementBar({ article, user, mine, compact = false, commentsOpen, onComments, onGift, onChange, shareOpen: shareOpenProp, onShareOpenChange }) {
   const navigate = useNavigate()
+  const text = useText()
   const { state, pending, toggle, recordShare } = useNewsEngagement({ article, user, mine, onChange })
   const [shareOpenOwn, setShareOpenOwn] = useState(false)
   const controlled = typeof shareOpenProp === 'boolean'
@@ -54,13 +57,13 @@ function NewsEngagementBar({ article, user, mine, compact = false, commentsOpen,
     const result = await toggle(action)
     if (result.needsSignIn) navigate('/login')
     else if (result.error) say(result.error, true)
-    else if (result.ok && DONE[action][result.on]) say(DONE[action][result.on])
+    else if (result.ok && DONE[action][result.on]) say(text(DONE[action][result.on]))
   }
 
   function onShared(result, target) {
     const channel = shareChannel(result, target)
-    if (result === 'copied') say('Link copied. Paste it anywhere to share.')
-    if (result === 'failed') say("This browser won't let us share or copy from here.", true)
+    if (result === 'copied') say(text('ui.eng.copied'))
+    if (result === 'failed') say(text('ui.eng.shareFailed'), true)
     if (channel) recordShare(channel)
   }
 
@@ -69,10 +72,12 @@ function NewsEngagementBar({ article, user, mine, compact = false, commentsOpen,
   const itemStyle = { minHeight: compact ? 36 : 40, padding: compact ? '4px 7px' : '8px 10px', textDecoration: 'none' }
   const muted = theme.gray500
   const num = (n) => (n > 0 ? <span aria-hidden="true">{formatCount(n)}</span> : null)
-  const withCount = (label, n, one, many) => (n > 0 ? `${label}, ${countLabel(n, one, many)}` : label)
+  // "3 comments", in the reader's language: ui.eng.<kind>One / <kind>Many.
+  const counted = (kind, n) => text(`ui.eng.${kind}${n === 1 ? 'One' : 'Many'}`, { count: formatCount(n) })
+  const withCount = (labelKey, n, kind) => (n > 0 ? `${text(labelKey)}, ${counted(kind, n)}` : text(labelKey))
 
-  const commentsLabel = withCount('Comments', state.comment_count, 'comment', 'comments')
-  const giftLabel = withCount('Send a gift to the author', state.gift_count, 'gift', 'gifts')
+  const commentsLabel = withCount('ui.eng.comments', state.comment_count, 'comment')
+  const giftLabel = withCount('ui.eng.giftAuthor', state.gift_count, 'gift')
 
   return (
     <div className="cf-eng-row" style={{ padding: compact ? '2px 0' : '4px 0', marginTop: compact ? 4 : 8 }}>
@@ -83,7 +88,7 @@ function NewsEngagementBar({ article, user, mine, compact = false, commentsOpen,
           onClick={() => onToggle('like')}
           aria-pressed={state.liked}
           aria-busy={!!pending.like}
-          aria-label={withCount(state.liked ? 'Unlike this article' : 'Like this article', state.like_count, 'like', 'likes')}
+          aria-label={withCount(state.liked ? 'ui.eng.unlikeArticle' : 'ui.eng.likeArticle', state.like_count, 'like')}
           style={{ ...itemStyle, color: state.liked ? theme.danger : muted }}
         >
           <Heart size={iconSize} aria-hidden="true" fill={state.liked ? theme.danger : 'none'} />
@@ -114,7 +119,7 @@ function NewsEngagementBar({ article, user, mine, compact = false, commentsOpen,
           className="cf-eng-item"
           onClick={() => setShareOpen(true)}
           aria-haspopup="dialog"
-          aria-label={withCount('Share this article', state.share_count, 'share', 'shares')}
+          aria-label={withCount('ui.news.share', state.share_count, 'share')}
           style={{ ...itemStyle, color: muted }}
         >
           <Share2 size={iconSize} aria-hidden="true" />
@@ -127,7 +132,7 @@ function NewsEngagementBar({ article, user, mine, compact = false, commentsOpen,
           onClick={() => onToggle('repost')}
           aria-pressed={state.reposted}
           aria-busy={!!pending.repost}
-          aria-label={withCount(state.reposted ? 'Undo repost' : 'Repost to the community feed', state.repost_count, 'repost', 'reposts')}
+          aria-label={withCount(state.reposted ? 'ui.eng.undoRepost' : 'ui.eng.repostToFeed', state.repost_count, 'repost')}
           style={{ ...itemStyle, color: state.reposted ? theme.tealDeep : muted }}
         >
           <Repeat2 size={iconSize} aria-hidden="true" />
@@ -139,7 +144,7 @@ function NewsEngagementBar({ article, user, mine, compact = false, commentsOpen,
         <span className="cf-eng-meta" style={{ color: theme.gray400, minHeight: itemStyle.minHeight }}>
           <Eye size={compact ? 14 : 15} aria-hidden="true" />
           <span aria-hidden="true">{formatCount(state.view_count)}</span>
-          <span style={srOnly}>{countLabel(state.view_count, 'view', 'views')}</span>
+          <span style={srOnly}>{counted('view', state.view_count)}</span>
         </span>
 
         {onGift ? (
@@ -160,7 +165,7 @@ function NewsEngagementBar({ article, user, mine, compact = false, commentsOpen,
           onClick={() => onToggle('bookmark')}
           aria-pressed={state.bookmarked}
           aria-busy={!!pending.bookmark}
-          aria-label={state.bookmarked ? 'Remove from saved articles' : 'Save this article'}
+          aria-label={state.bookmarked ? text('ui.eng.removeSavedArticle') : text('ui.eng.saveArticle')}
           style={{ ...itemStyle, color: state.bookmarked ? theme.tealDeep : muted }}
         >
           <Bookmark size={iconSize} aria-hidden="true" fill={state.bookmarked ? theme.tealDeep : 'none'} />

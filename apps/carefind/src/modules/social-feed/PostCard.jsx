@@ -18,16 +18,18 @@ import ProfileHeader from '../../components/ProfileHeader.jsx'
 import { CommentThread } from './components/CommentThread.jsx'
 import { Card, Pill, TealBtn, GhostBtn, ConfirmDialog } from '../../components/ui'
 import StoryAvatar from '../../components/StoryAvatar.jsx'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
 // One pill per post, never two. `text` posts deliberately have no pill:
 // labelling the default kind adds noise without adding information. Kept here
 // (moved out of Feed) because it is pure card presentation.
+// Labels come from the catalogue: ui.feed.kind.<kind>.
 const POST_KIND = {
-  question: 'Question',
-  article: 'Article',
-  visual: 'Voice',
-  review: 'Review',
-  video: 'Video',
+  question: true,
+  article: true,
+  visual: true,
+  review: true,
+  video: true,
 }
 
 const POST_KIND_TONE = {
@@ -108,6 +110,8 @@ export default function PostCard({
   viewedIds,
   onStoryClick,
 }) {
+  const t = useT()
+  const text = useText()
   // Every hook is declared BEFORE the repost early return below. React
   // requires an unchanging hook order per component instance, and an instance
   // can be reused across a repost/non-repost post swap (PostDetailModal
@@ -213,9 +217,10 @@ export default function PostCard({
             setPendingRepost(null)
             if (target) toggleRepost(target)
           }}
-          title="Undo repost?"
-          consequence="This will remove the repost from your profile and your followers' feeds."
-          confirmLabel="Undo repost"
+          title={text('ui.post.undoRepostTitle')}
+          consequence={text('ui.post.undoRepostBody')}
+          confirmLabel={text('ui.eng.undoRepost')}
+          cancelLabel={text('ui.common.cancel')}
         />
       </div>
     )
@@ -252,7 +257,7 @@ export default function PostCard({
         <div style={{ position: 'relative', flexShrink: 0, display: 'block' }}>
           <Link
             to={`/u/${post.user_id}`}
-            aria-label={`${authorName(post)}'s profile`}
+            aria-label={text('ui.post.profileOf', { name: authorName(post) })}
             style={{ textDecoration: 'none', display: 'block' }}
           >
             {post.posted_as_type ? (
@@ -283,7 +288,7 @@ export default function PostCard({
           {user && post.user_id !== user.id && (
             <button
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleFollow(post.user_id) }}
-              aria-label={isFollowing(post.user_id) ? `Unfollow ${authorName(post)}` : `Follow ${authorName(post)}`}
+              aria-label={text(isFollowing(post.user_id) ? 'ui.post.unfollow' : 'ui.post.follow', { name: authorName(post) })}
               style={{
                 position: 'absolute', bottom: -6, left: '50%', transform: 'translateX(-50%)',
                 width: 21, height: 21, borderRadius: '50%', padding: 0, lineHeight: 1,
@@ -309,7 +314,7 @@ export default function PostCard({
           />
           {post.posted_as_type && (
             <div style={{ fontSize: 11.5, color: theme.tealDeep, fontWeight: 700, marginTop: 3 }}>
-              {post.posted_as_type === 'staff' && post.posted_as_title ? post.posted_as_title : 'Business'}
+              {post.posted_as_type === 'staff' && post.posted_as_title ? post.posted_as_title : t('ui.feed.business')}
               {' · posted by '}
               {profiles[post.user_id]?.full_name || profiles[post.user_id]?.display_name || 'team member'}
             </div>
@@ -325,17 +330,17 @@ export default function PostCard({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-          {POST_KIND[post.post_type] && <Pill label={POST_KIND[post.post_type]} type={POST_KIND_TONE[post.post_type]} />}
+          {POST_KIND[post.post_type] && <Pill label={text(`ui.feed.kind.${post.post_type}`)} type={POST_KIND_TONE[post.post_type]} />}
           <PostMenu
-            label={`Options for ${authorName(post)}'s post`}
+            label={text('ui.post.options', { name: authorName(post) })}
             items={user && post.user_id === user.id
               ? [
-                  { key: 'edit', label: 'Edit post', Icon: Pencil, onSelect: () => setEditingPost({ id: post.id, content: post.content }) },
-                  { key: 'delete', label: 'Delete post', Icon: Trash2, danger: true, onSelect: () => setConfirmDeleteId(post.id) },
+                  { key: 'edit', label: text('ui.post.edit'), Icon: Pencil, onSelect: () => setEditingPost({ id: post.id, content: post.content }) },
+                  { key: 'delete', label: text('ui.post.delete'), Icon: Trash2, danger: true, onSelect: () => setConfirmDeleteId(post.id) },
                 ]
               : [
-                  { key: 'save', label: isSaved(post.id) ? 'Remove from saved' : 'Save post', Icon: Bookmark, onSelect: () => (user ? toggleSave(post.id) : navigate('/login')) },
-                  { key: 'report', label: reportedPosts.includes(post.id) ? 'Reported' : 'Report post', Icon: Flag, danger: true, onSelect: () => openReport(post.id) },
+                  { key: 'save', label: isSaved(post.id) ? text('ui.post.unsave') : text('ui.post.save'), Icon: Bookmark, onSelect: () => (user ? toggleSave(post.id) : navigate('/login')) },
+                  { key: 'report', label: reportedPosts.includes(post.id) ? text('ui.post.reported') : text('ui.post.report'), Icon: Flag, danger: true, onSelect: () => openReport(post.id) },
                 ]}
           />
         </div>
@@ -362,13 +367,13 @@ export default function PostCard({
               value={editingPost.content}
               onChange={(e) => setEditingPost({ ...editingPost, content: e.target.value })}
               rows={3}
-              aria-label="Edit post"
+              aria-label={text('ui.post.edit')}
               style={{ width: '100%', padding: 10, fontSize: 14, border: `1px solid ${theme.tealDeep}`, borderRadius: theme.radius.md, fontFamily: 'inherit' }}
             />
           )}
           <div style={{ display: 'flex', gap: 6 }}>
-            <TealBtn onClick={() => handleEditPost(post.id, editingPost.content, post.post_type)} style={{ flex: 1 }}>Save</TealBtn>
-            <GhostBtn onClick={() => setEditingPost(null)} style={{ flex: 1 }}>Cancel</GhostBtn>
+            <TealBtn onClick={() => handleEditPost(post.id, editingPost.content, post.post_type)} style={{ flex: 1 }}>{t('ui.save.save')}</TealBtn>
+            <GhostBtn onClick={() => setEditingPost(null)} style={{ flex: 1 }}>{t('ui.common.cancel')}</GhostBtn>
           </div>
         </div>
       )}
@@ -481,8 +486,8 @@ export default function PostCard({
             {sharingId === post.id
               ? 'Preparing…'
               : post.audio_url && canExportVideo()
-                ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><Download size={15} aria-hidden="true" /> Download with voice · share to status</span>
-                : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><Download size={15} aria-hidden="true" /> Download card · share to status</span>}
+                ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><Download size={15} aria-hidden="true" /> {t('ui.post.downloadVoice')}</span>
+                : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><Download size={15} aria-hidden="true" /> {t('ui.post.downloadCard')}</span>}
           </button>
         </div>
       ) : (
@@ -520,28 +525,28 @@ export default function PostCard({
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              aria-label={`Expand the full post by ${authorName(post)}`}
+              aria-label={text('ui.post.expand', { name: authorName(post) })}
               style={{
                 background: 'none', border: 'none', padding: 0, margin: '0 0 10px 0',
                 color: theme.tealDeep, fontWeight: 800, fontSize: 13, cursor: 'pointer',
                 display: 'inline-flex', alignItems: 'center', gap: 4, fontFamily: theme.fontFamily,
               }}
             >
-              See more <ChevronRight size={14} style={{ transform: 'rotate(90deg)' }} aria-hidden="true" />
+              {t('ui.post.seeMore')} <ChevronRight size={14} style={{ transform: 'rotate(90deg)' }} aria-hidden="true" />
             </button>
           )}
           {preview && expanded && (
             <button
               type="button"
               onClick={() => setExpanded(false)}
-              aria-label={`Collapse post by ${authorName(post)}`}
+              aria-label={text('ui.post.collapse', { name: authorName(post) })}
               style={{
                 background: 'none', border: 'none', padding: 0, margin: '0 0 10px 0',
                 color: theme.tealDeep, fontWeight: 800, fontSize: 13, cursor: 'pointer',
                 display: 'inline-flex', alignItems: 'center', gap: 4, fontFamily: theme.fontFamily,
               }}
             >
-              Show less <ChevronRight size={14} style={{ transform: 'rotate(-90deg)' }} aria-hidden="true" />
+              {t('ui.post.showLess')} <ChevronRight size={14} style={{ transform: 'rotate(-90deg)' }} aria-hidden="true" />
             </button>
           )}
 
@@ -553,7 +558,7 @@ export default function PostCard({
               return <img src={gallery[0]} alt="post image 1 of 1" loading="lazy" style={{ width: '100%', borderRadius: theme.radius.md, marginBottom: 8 }} />
             }
             return (
-              <div role="region" aria-roledescription="carousel" aria-label={`Post with ${gallery.length} images`} style={{ marginBottom: 8 }}>
+              <div role="region" aria-roledescription="carousel" aria-label={text('ui.post.images', { count: gallery.length })} style={{ marginBottom: 8 }}>
                 <div style={{ display: 'flex', overflowX: 'auto', scrollSnapType: 'x mandatory', gap: 4, scrollBehavior: 'smooth', WebkitOverflowScrolling: 'touch' }}>
                   {gallery.slice(0, MAX_POST_IMAGES).map((url, idx) => (
                     <img key={url + idx} src={url} alt={`post image ${idx + 1} of ${gallery.length}`} loading="lazy" style={{ minWidth: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: theme.radius.sm, scrollSnapAlign: 'start', flexShrink: 0 }} />
@@ -588,7 +593,7 @@ export default function PostCard({
             className="cf-eng-item"
             onClick={() => (user ? toggleLike(post.id) : navigate('/login'))}
             aria-pressed={userHasLiked(post.id)}
-            aria-label={userHasLiked(post.id) ? 'Unlike this post' : 'Like this post'}
+            aria-label={userHasLiked(post.id) ? text('ui.post.unlike') : text('ui.post.like')}
             style={{ color: userHasLiked(post.id) ? theme.danger : theme.gray500 }}
           >
             <Heart size={18} aria-hidden="true" fill={userHasLiked(post.id) ? theme.danger : 'none'} />
@@ -602,17 +607,17 @@ export default function PostCard({
             className="cf-eng-item"
             onClick={() => toggleComments(post.id)}
             aria-expanded={!!openComments[post.id]}
-            aria-label={`Comments on ${authorName(post)}'s post`}
+            aria-label={text('ui.post.commentsOn', { name: authorName(post) })}
             style={{ color: theme.gray500 }}
           >
             <MessageCircle size={18} aria-hidden="true" />
-            <span>{commentTotal(post.id) > 0 ? formatCount(commentTotal(post.id)) : 'Comment'}</span>
+            <span>{commentTotal(post.id) > 0 ? formatCount(commentTotal(post.id)) : t('ui.post.comment')}</span>
           </button>
 
           {/* Share */}
-          <button className="cf-eng-item" onClick={() => sharePost(post)} aria-label="Share this post" style={{ color: theme.gray500 }}>
+          <button className="cf-eng-item" onClick={() => sharePost(post)} aria-label={text('ui.post.share')} style={{ color: theme.gray500 }}>
             <Share2 size={18} aria-hidden="true" />
-            <span>{shareCount(post.id) > 0 ? formatCount(shareCount(post.id)) : 'Share'}</span>
+            <span>{shareCount(post.id) > 0 ? formatCount(shareCount(post.id)) : t('ui.post.shareShort')}</span>
           </button>
 
           {/* Repost: hidden on reposts themselves — a repost of a
@@ -622,7 +627,7 @@ export default function PostCard({
               className="cf-eng-item"
               onClick={() => requestRepostToggle(post)}
               aria-pressed={userHasReposted(post.id)}
-              aria-label={userHasReposted(post.id) ? 'Undo repost' : 'Repost this post'}
+              aria-label={userHasReposted(post.id) ? text('ui.eng.undoRepost') : text('ui.post.repost')}
               style={{ color: userHasReposted(post.id) ? theme.tealDeep : theme.gray500 }}
             >
               <Repeat2 size={18} aria-hidden="true" />
@@ -643,7 +648,7 @@ export default function PostCard({
           {/* Gift */}
           <button
             className="cf-eng-item"
-            aria-label={`Send a gift to ${authorName(post)}`}
+            aria-label={text('ui.post.gift', { name: authorName(post) })}
             onClick={() => (user ? onGift(post) : navigate('/login'))}
             style={{ color: theme.tealDeep }}
           >
@@ -658,7 +663,7 @@ export default function PostCard({
             className="cf-eng-item"
             onClick={() => (user ? toggleSave(post.id) : navigate('/login'))}
             aria-pressed={isSaved(post.id)}
-            aria-label={isSaved(post.id) ? 'Remove from saved' : 'Save this post'}
+            aria-label={isSaved(post.id) ? text('ui.post.unsave') : text('ui.post.saveThis')}
             style={{ color: isSaved(post.id) ? theme.tealDeep : theme.gray500 }}
           >
             <Bookmark size={18} aria-hidden="true" fill={isSaved(post.id) ? theme.tealDeep : 'none'} />
@@ -698,9 +703,10 @@ export default function PostCard({
           setPendingRepost(null)
           if (target) toggleRepost(target)
         }}
-        title="Undo repost?"
-        consequence="This will remove the repost from your profile and your followers' feeds."
-        confirmLabel="Undo repost"
+        title={text('ui.post.undoRepostTitle')}
+        consequence={text('ui.post.undoRepostBody')}
+        confirmLabel={text('ui.eng.undoRepost')}
+        cancelLabel={text('ui.common.cancel')}
       />
     </>
   )

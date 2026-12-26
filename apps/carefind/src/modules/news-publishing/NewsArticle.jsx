@@ -20,6 +20,7 @@ import { countsOf, flagsOf } from './newsEngagement.js'
 import { idFromParam, newsPath } from '../../lib/seo/slugs.js'
 import { articleAuthors } from '../../lib/newsAuthors.js'
 import Byline from './Byline.jsx'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 import ContentLabel from './ContentLabel.jsx'
 import ReportArticle from './ReportArticle.jsx'
 import { newsPage } from '../../lib/seo/pages.js'
@@ -36,6 +37,9 @@ function NewsArticle() {
   const { isMobile } = useBreakpoint()
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
   const toast = useToast()
+  // Interface text from the catalogue (ui.news.*). The story, its byline and its content label stay as written.
+  const t = useT()
+  const text = useText()
   const [article, setArticle] = useState(null)
   const [loading, setLoading] = useState(true)
   const seoPage = useMemo(() => (article ? newsPage(appSiteUrl(), article) : null), [article])
@@ -137,7 +141,7 @@ function NewsArticle() {
     return (
       <>
         <time dateTime={new Date(published).toISOString()}>{formatDate(published)}</time>
-        {changed && <> · Updated <time dateTime={new Date(a.updated_at).toISOString()}>{formatDate(a.updated_at)}</time></>}
+        {changed && <> · {t('ui.news.updated')} <time dateTime={new Date(a.updated_at).toISOString()}>{formatDate(a.updated_at)}</time></>}
       </>
     )
   }
@@ -151,10 +155,10 @@ function NewsArticle() {
       const remaining = new Set((result?.contributors || []).map((c) => c.user_id))
       setArticle((a) => ({ ...a, news_contributors: (a.news_contributors || []).filter((c) => remaining.has(c.user_id)) }))
       setLeaveOpen(false)
-      toast.show('Your name was removed from this story.', { type: 'success' })
+      toast.show(text('ui.news.nameRemoved'), { type: 'success' })
     } catch (err) {
       console.error('[news] could not remove the co-author credit:', err)
-      toast.show(err?.message || 'Could not remove your name. Try again.', { type: 'error' })
+      toast.show(err?.message || text('ui.news.nameRemoveFailed'), { type: 'error' })
     } finally {
       setLeaving(false)
     }
@@ -165,9 +169,9 @@ function NewsArticle() {
   if (error) {
     const errContent = (
       <div style={{ fontFamily: theme.fontFamily, maxWidth: 480, margin: '0 auto', padding: '60px 20px', textAlign: 'center' }}>
-        <h3 style={{ fontSize: 15, fontWeight: 800, color: theme.navy, margin: '0 0 6px 0' }}>Couldn't open this article</h3>
-        <p style={{ fontSize: 13, color: theme.textLight, margin: '0 0 16px 0' }}>Something went wrong while loading it. Please try again.</p>
-        <button onClick={() => setRetryKey(k => k + 1)} style={{ padding: '10px 20px', background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 14, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>Retry</button>
+        <h3 style={{ fontSize: 15, fontWeight: 800, color: theme.navy, margin: '0 0 6px 0' }}>{t('ui.news.openFailed')}</h3>
+        <p style={{ fontSize: 13, color: theme.textLight, margin: '0 0 16px 0' }}>{t('ui.news.openFailedBody')}</p>
+        <button onClick={() => setRetryKey(k => k + 1)} style={{ padding: '10px 20px', background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 14, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>{t('ui.common.retry')}</button>
       </div>
     )
     if (isMobile) return errContent
@@ -187,9 +191,9 @@ function NewsArticle() {
       <div style={isMobile ? { fontFamily: theme.fontFamily, maxWidth: 480, margin: '0 auto', paddingBottom: 'calc(90px + env(safe-area-inset-bottom))' } : { fontFamily: theme.fontFamily }}>
         <div style={{ padding: '40px 20px', textAlign: 'center' }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}><Newspaper size={40} color={theme.gray300} strokeWidth={1.5} aria-hidden="true" /></div>
-          <h3 style={{ fontSize: 15, fontWeight: 800, color: theme.navy, margin: '0 0 6px 0' }}>Article not available</h3>
-          <p style={{ fontSize: 13, color: theme.textLight }}>This story may have been removed or is still under review.</p>
-          <Link to="/news" style={{ display: 'inline-block', marginTop: 16, padding: '10px 20px', background: theme.tealDeep, color: '#fff', borderRadius: 14, textDecoration: 'none', fontWeight: 700, fontSize: 13 }}>Back to News</Link>
+          <h3 style={{ fontSize: 15, fontWeight: 800, color: theme.navy, margin: '0 0 6px 0' }}>{t('ui.news.notAvailable')}</h3>
+          <p style={{ fontSize: 13, color: theme.textLight }}>{t('ui.news.notAvailableBody')}</p>
+          <Link to="/news" style={{ display: 'inline-block', marginTop: 16, padding: '10px 20px', background: theme.tealDeep, color: '#fff', borderRadius: 14, textDecoration: 'none', fontWeight: 700, fontSize: 13 }}>{t('ui.news.back')}</Link>
         </div>
         {isMobile && <BottomNav />}
       </div>
@@ -206,7 +210,7 @@ function NewsArticle() {
 
   const sidebarContent = more.length > 0 && (
     <StickySidebar>
-      <SidebarSection title="More from CareFind News">
+      <SidebarSection title={text('ui.news.more')}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {more.map((m) => (
             <Link key={m.id} to={newsPath(m)} style={{ display: 'flex', gap: 10, textDecoration: 'none', alignItems: 'center' }}>
@@ -234,7 +238,7 @@ function NewsArticle() {
         {isMobile
           ? (
             <Link to="/news" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 700, color: theme.textMid, textDecoration: 'none' }}>
-              <ArrowLeft size={15} aria-hidden="true" /> News
+              <ArrowLeft size={15} aria-hidden="true" /> {t('ui.news.news')}
             </Link>
           )
           : <span />}
@@ -244,7 +248,7 @@ function NewsArticle() {
           type="button"
           onClick={() => setShareOpen(true)}
           aria-haspopup="dialog"
-          aria-label="Share this article"
+          aria-label={text('ui.news.share')}
           style={{ width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', color: theme.gray500, cursor: 'pointer' }}
         >
           <Share2 size={17} aria-hidden="true" />
@@ -255,7 +259,7 @@ function NewsArticle() {
       <article aria-labelledby="news-article-headline">
       <header style={{ padding: '20px 18px 0' }}>
         {/* Kicker */}
-        <p style={{ margin: '0 0 10px 0', fontFamily: theme.fontFamily, fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: theme.tealDeep, textTransform: 'uppercase' }}>Health</p>
+        <p style={{ margin: '0 0 10px 0', fontFamily: theme.fontFamily, fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: theme.tealDeep, textTransform: 'uppercase' }}>{t('ui.news.health')}</p>
 
         {/* Headline */}
         <h1 id="news-article-headline" style={{ margin: '0 0 12px 0', fontSize: 29, fontWeight: 900, color: theme.navy, lineHeight: 1.12, letterSpacing: '-0.02em' }}>
@@ -272,7 +276,7 @@ function NewsArticle() {
         {/* Status badge for author viewing own pending/rejected article */}
         {isAuthor && article.status !== 'approved' && (
           <p style={{ margin: '0 0 16px 0', padding: '6px 12px', borderRadius: 20, fontSize: 11, fontWeight: 800, display: 'inline-block', background: article.status === 'rejected' ? theme.dangerBg : theme.amberBg, color: article.status === 'rejected' ? theme.danger : theme.amberText }}>
-            {article.status === 'rejected' ? 'Not approved' : 'Under review'}
+            {article.status === 'rejected' ? t('ui.news.notApproved') : t('ui.news.underReview')}
           </p>
         )}
 
@@ -284,9 +288,9 @@ function NewsArticle() {
 
         {isCoauthor && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '-8px 0 18px', padding: '8px 12px', borderRadius: 10, background: theme.tealMist, fontFamily: theme.fontFamily, fontSize: 12.5, color: theme.tealDeep }}>
-            <span style={{ flex: 1, minWidth: 180 }}>You are credited as a co-author of this story.</span>
+            <span style={{ flex: 1, minWidth: 180 }}>{t('ui.news.coauthor')}</span>
             <button type="button" onClick={() => setLeaveOpen(true)} style={{ minHeight: 36, padding: '0 12px', borderRadius: 8, border: `1px solid ${theme.tealDeep}`, background: '#fff', color: theme.tealDeep, fontSize: 12, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
-              Remove my name
+              {t('ui.news.removeName')}
             </button>
           </div>
         )}
@@ -306,7 +310,7 @@ function NewsArticle() {
           {article.body ? (
             <ArticleBody value={article.body} textSize={17} />
           ) : (
-            <p style={{ color: theme.textLight, fontStyle: 'italic' }}>No article content is available yet.</p>
+            <p style={{ color: theme.textLight, fontStyle: 'italic' }}>{t('ui.news.noContent')}</p>
           )}
         </div>
       </div>
@@ -365,9 +369,10 @@ function NewsArticle() {
         show={leaveOpen}
         onClose={() => !leaving && setLeaveOpen(false)}
         onConfirm={leaveByline}
-        title="Remove your name from this story?"
-        consequence="Your name and photo are taken off this story's byline for everyone, and the lead writer is told. Only a CareFind editor can credit you again."
-        confirmLabel={leaving ? 'Removing…' : 'Remove my name'}
+        title={text('ui.news.removeNameTitle')}
+        consequence={text('ui.news.removeNameBody')}
+        confirmLabel={leaving ? text('ui.news.removing') : text('ui.news.removeName')}
+        cancelLabel={text('ui.common.cancel')}
       />
 
       {article.author_id && article.status === 'approved' && <SupportPrompt onGift={openGift} creatorName="this article" />}
@@ -375,7 +380,7 @@ function NewsArticle() {
       {/* More news (mobile inline; desktop shows this in the sidebar instead) */}
       {isMobile && more.length > 0 && (
         <div style={{ borderTop: `8px solid ${theme.bg}`, marginTop: 12, padding: '16px 18px' }}>
-          <h2 style={{ margin: '0 0 12px 0', fontFamily: theme.fontFamily, fontSize: 12, fontWeight: 800, letterSpacing: '0.08em', color: theme.tealDeep, textTransform: 'uppercase' }}>More from CareFind News</h2>
+          <h2 style={{ margin: '0 0 12px 0', fontFamily: theme.fontFamily, fontSize: 12, fontWeight: 800, letterSpacing: '0.08em', color: theme.tealDeep, textTransform: 'uppercase' }}>{t('ui.news.more')}</h2>
           {more.map((m) => (
             <Link key={m.id} to={newsPath(m)} style={{ textDecoration: 'none', color: 'inherit', display: 'flex', gap: 12, padding: '10px 0', borderBottom: `1px solid ${theme.border}` }}>
               <div style={{ flex: 1 }}>

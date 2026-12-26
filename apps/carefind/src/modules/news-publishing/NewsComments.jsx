@@ -8,6 +8,7 @@ import VerifiedBadge from '../../components/VerifiedBadge.jsx'
 import { ConfirmDialog } from '../../components/ui'
 import { memberName, safeAvatarUrl } from '../../lib/newsAuthors.js'
 import { engagementErrorMessage, threadComments } from './newsEngagement.js'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
 // The database's limit (news_comment_guard); checked here only to tell the writer before they post.
 export const COMMENT_MAX = 2000
@@ -32,6 +33,8 @@ function Face({ profile, size }) {
 }
 
 function Composer({ value, onChange, onSubmit, posting, label, placeholder, autoFocus, onCancel }) {
+  const t = useT()
+  const text = useText()
   const ref = useRef(null)
   useEffect(() => { if (autoFocus) ref.current?.focus() }, [autoFocus])
   const length = value.trim().length
@@ -55,12 +58,12 @@ function Composer({ value, onChange, onSubmit, posting, label, placeholder, auto
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end' }}>
         {value.length > COMMENT_MAX - 200 && (
           <span style={{ marginRight: 'auto', fontSize: 11.5, color: tooLong ? theme.danger : theme.textLight }}>
-            {tooLong ? `${(value.length - COMMENT_MAX).toLocaleString()} characters over the limit` : `${(COMMENT_MAX - value.length).toLocaleString()} characters left`}
+            {tooLong ? text('ui.comments.overLimit', { count: (value.length - COMMENT_MAX).toLocaleString() }) : text('ui.comments.left', { count: (COMMENT_MAX - value.length).toLocaleString() })}
           </span>
         )}
         {onCancel && (
           <button type="button" onClick={onCancel} style={{ minHeight: 36, padding: '0 12px', background: 'none', border: `1px solid ${theme.border}`, borderRadius: 18, fontWeight: 700, fontSize: 12.5, color: theme.textMid, cursor: 'pointer' }}>
-            Cancel
+            {t('ui.common.cancel')}
           </button>
         )}
         <button
@@ -69,7 +72,7 @@ function Composer({ value, onChange, onSubmit, posting, label, placeholder, auto
           aria-busy={posting}
           style={{ minHeight: 36, padding: '0 16px', background: disabled ? theme.gray300 : theme.tealDeep, color: '#fff', border: 'none', borderRadius: 18, fontWeight: 800, fontSize: 13, cursor: disabled ? 'not-allowed' : 'pointer' }}
         >
-          {posting ? 'Posting…' : 'Post'}
+          {posting ? t('ui.comments.posting') : t('ui.comments.post')}
         </button>
       </div>
     </form>
@@ -80,6 +83,8 @@ function Composer({ value, onChange, onSubmit, posting, label, placeholder, auto
 // length, the throttles, that a reply to a reply belongs to the top comment, notifications); this shows its answers.
 // `onCountChange(update)` gets a function of the current count, or the database's own count after a delete.
 function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false }) {
+  const t = useT()
+  const text = useText()
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -136,7 +141,7 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
       setHasMore(!!page?.hasMore)
       const shown = new Set(rows.map((c) => c.id))
       const added = incoming.filter((c) => !c.parent_id && !shown.has(c.id)).length
-      setMoreStatus(added ? `${added} more ${added === 1 ? 'comment' : 'comments'} loaded.` : 'No more comments.')
+      setMoreStatus(added ? text(added === 1 ? 'ui.comments.moreOne' : 'ui.comments.moreMany', { count: added }) : text('ui.comments.noMore'))
     } catch (err) {
       console.error('[news] more comments failed to load:', err)
       setMoreError(true)
@@ -162,7 +167,7 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
       setDraft('')
     } catch (err) {
       console.error('[news] comment failed:', err)
-      toast.show(engagementErrorMessage(err, 'Could not post your comment. Please try again.'), { type: 'error' })
+      toast.show(engagementErrorMessage(err, text('ui.comments.postFailed')), { type: 'error' })
     } finally {
       setPosting(false)
     }
@@ -177,7 +182,7 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
       setReplyTo(null)
     } catch (err) {
       console.error('[news] reply failed:', err)
-      toast.show(engagementErrorMessage(err, 'Could not post your reply. Please try again.'), { type: 'error' })
+      toast.show(engagementErrorMessage(err, text('ui.comments.replyFailed')), { type: 'error' })
     } finally {
       setReplying(false)
     }
@@ -194,10 +199,10 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
         : r.filter((c) => c.id !== target.id)))
       if (typeof result?.comment_count === 'number') onCountChange?.(() => result.comment_count)
       setConfirmDelete(null)
-      toast.show('Comment deleted', { type: 'info' })
+      toast.show(text('ui.comments.deleted'), { type: 'info' })
     } catch (err) {
       console.error('[news] comment delete failed:', err)
-      toast.show(engagementErrorMessage(err, 'Could not delete your comment. Please try again.'), { type: 'error' })
+      toast.show(engagementErrorMessage(err, text('ui.comments.deleteFailed')), { type: 'error' })
     } finally {
       setDeleting(false)
     }
@@ -211,13 +216,13 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
 
   function renderComment(c, isReply) {
     const removed = !!c.deleted_at
-    const name = memberName(c.profiles) || 'CareFind member'
+    const name = memberName(c.profiles) || text('ui.comments.member')
     return (
       <li key={c.id} style={{ display: 'flex', gap: 10, marginBottom: 12, listStyle: 'none' }}>
         {removed ? <div aria-hidden="true" style={{ width: isReply ? 28 : 34, height: isReply ? 28 : 34, borderRadius: '50%', background: theme.gray100, flexShrink: 0 }} /> : <Face profile={c.profiles} size={isReply ? 28 : 34} />}
         <div style={{ flex: 1, minWidth: 0 }}>
           {removed ? (
-            <p style={{ margin: 0, fontSize: 13, color: theme.textLight, fontStyle: 'italic' }}>This comment was removed.</p>
+            <p style={{ margin: 0, fontSize: 13, color: theme.textLight, fontStyle: 'italic' }}>{t('ui.comments.removed')}</p>
           ) : (
             <>
               <p style={{ margin: '0 0 2px 0', fontSize: 12.5 }}>
@@ -228,20 +233,20 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
               <div style={{ margin: 0, fontSize: 13.5, color: theme.textMid, lineHeight: 1.4, overflowWrap: 'anywhere' }}>{renderMarkdown(c.content)}</div>
               <div style={{ display: 'flex', gap: 4, marginTop: 2 }}>
                 {user && (
-                  <button type="button" onClick={() => startReply(c)} aria-label={`Reply to ${name}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 32, padding: '0 8px', background: 'none', border: 'none', color: theme.gray500, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                    <CornerDownRight size={13} aria-hidden="true" /> Reply
+                  <button type="button" onClick={() => startReply(c)} aria-label={text('ui.comments.replyTo', { name })} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 32, padding: '0 8px', background: 'none', border: 'none', color: theme.gray500, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                    <CornerDownRight size={13} aria-hidden="true" /> {t('ui.comments.reply')}
                   </button>
                 )}
                 {user && c.user_id === user.id && (
-                  <button type="button" onClick={() => setConfirmDelete(c)} aria-label="Delete your comment" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 32, padding: '0 8px', background: 'none', border: 'none', color: theme.gray500, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                    <Trash2 size={13} aria-hidden="true" /> Delete
+                  <button type="button" onClick={() => setConfirmDelete(c)} aria-label={text('ui.comments.deleteYours')} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 32, padding: '0 8px', background: 'none', border: 'none', color: theme.gray500, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                    <Trash2 size={13} aria-hidden="true" /> {t('ui.comments.delete')}
                   </button>
                 )}
               </div>
             </>
           )}
           {!isReply && c.replies?.length > 0 && (
-            <ul aria-label={`Replies to ${removed ? 'a removed comment' : name}`} style={{ margin: '10px 0 0', padding: 0 }}>
+            <ul aria-label={text('ui.comments.repliesTo', { name: removed ? text('ui.comments.aRemoved') : name })} style={{ margin: '10px 0 0', padding: 0 }}>
               {c.replies.map((r) => renderComment(r, true))}
             </ul>
           )}
@@ -252,8 +257,8 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
                 onChange={setReplyDraft}
                 onSubmit={postReply}
                 posting={replying}
-                label={`Reply to ${replyTo.name}`}
-                placeholder={`Reply to ${replyTo.name}…`}
+                label={text('ui.comments.replyTo', { name: replyTo.name })}
+                placeholder={`${text('ui.comments.replyTo', { name: replyTo.name })}…`}
                 autoFocus
                 onCancel={() => { setReplyTo(null); setReplyDraft('') }}
               />
@@ -266,24 +271,24 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
 
   return (
     <section aria-labelledby="news-comments-heading" style={{ padding: '4px 18px 8px', fontFamily: theme.fontFamily }}>
-      <h2 id="news-comments-heading" style={{ margin: '0 0 12px 0', fontSize: 13, fontWeight: 800, color: theme.navy }}>Comments</h2>
+      <h2 id="news-comments-heading" style={{ margin: '0 0 12px 0', fontSize: 13, fontWeight: 800, color: theme.navy }}>{t('ui.eng.comments')}</h2>
 
       {user ? (
-        <Composer value={draft} onChange={setDraft} onSubmit={postTop} posting={posting} label="Add a comment" placeholder="Add a comment…" autoFocus={autoFocus} />
+        <Composer value={draft} onChange={setDraft} onSubmit={postTop} posting={posting} label={text('ui.comments.add')} placeholder={`${text('ui.comments.add')}…`} autoFocus={autoFocus} />
       ) : (
-        <Link to="/login" style={{ display: 'block', marginBottom: 14, padding: 10, fontSize: 13, border: `1px solid ${theme.border}`, borderRadius: 20, textAlign: 'center', background: theme.bg, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none' }}>Log in to comment</Link>
+        <Link to="/login" style={{ display: 'block', marginBottom: 14, padding: 10, fontSize: 13, border: `1px solid ${theme.border}`, borderRadius: 20, textAlign: 'center', background: theme.bg, color: theme.tealDeep, fontWeight: 700, textDecoration: 'none' }}>{t('ui.comments.logIn')}</Link>
       )}
 
-      {loading && <p role="status" style={{ fontSize: 12.5, color: theme.textLight }}>Loading comments…</p>}
+      {loading && <p role="status" style={{ fontSize: 12.5, color: theme.textLight }}>{t('ui.comments.loading')}</p>}
       {!loading && loadError && (
         <div role="alert" style={{ fontSize: 12.5, color: theme.textMid }}>
-          Comments could not be loaded.{' '}
-          <button type="button" onClick={() => setReloadKey((k) => k + 1)} style={{ minHeight: 32, background: 'none', border: 'none', color: theme.tealDeep, fontWeight: 800, cursor: 'pointer', padding: '0 4px' }}>Try again</button>
+          {t('ui.comments.loadError')}{' '}
+          <button type="button" onClick={() => setReloadKey((k) => k + 1)} style={{ minHeight: 32, background: 'none', border: 'none', color: theme.tealDeep, fontWeight: 800, cursor: 'pointer', padding: '0 4px' }}>{t('ui.common.tryAgain')}</button>
         </div>
       )}
-      {!loading && !loadError && threads.length === 0 && <p style={{ fontSize: 12.5, color: theme.textLight }}>Be the first to comment.</p>}
+      {!loading && !loadError && threads.length === 0 && <p style={{ fontSize: 12.5, color: theme.textLight }}>{t('ui.comments.first')}</p>}
       {!loading && !loadError && threads.length > 0 && (
-        <ul aria-label="Comments" style={{ margin: 0, padding: 0 }}>
+        <ul aria-label={text('ui.eng.comments')} style={{ margin: 0, padding: 0 }}>
           {threads.map((c) => renderComment(c, false))}
         </ul>
       )}
@@ -296,10 +301,10 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
             aria-busy={loadingMore || undefined}
             style={{ minHeight: 40, width: '100%', background: theme.bg, border: `1px solid ${theme.border}`, borderRadius: 20, color: theme.tealDeep, fontWeight: 800, fontSize: 13, cursor: loadingMore ? 'wait' : 'pointer' }}
           >
-            {loadingMore ? 'Loading comments…' : 'Show more comments'}
+            {loadingMore ? t('ui.comments.loading') : t('ui.comments.showMore')}
           </button>
           {moreError && (
-            <p role="alert" style={{ margin: '6px 0 0', fontSize: 12.5, color: theme.textMid }}>More comments could not be loaded. Try again.</p>
+            <p role="alert" style={{ margin: '6px 0 0', fontSize: 12.5, color: theme.textMid }}>{t('ui.comments.moreError')}</p>
           )}
         </div>
       )}
@@ -309,9 +314,10 @@ function NewsComments({ newsId, user, toast, onCountChange, autoFocus = false })
         show={!!confirmDelete}
         onClose={() => !deleting && setConfirmDelete(null)}
         onConfirm={remove}
-        title="Delete your comment?"
-        consequence="It is removed for everyone. If people replied, their replies stay and your comment shows as removed."
-        confirmLabel={deleting ? 'Deleting…' : 'Delete'}
+        title={text('ui.comments.deleteTitle')}
+        consequence={text('ui.comments.deleteBody')}
+        confirmLabel={deleting ? text('ui.comments.deleting') : text('ui.comments.delete')}
+        cancelLabel={text('ui.common.cancel')}
       />
     </section>
   )

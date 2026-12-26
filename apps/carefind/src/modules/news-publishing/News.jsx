@@ -8,6 +8,7 @@ import { useHeaderIdentity } from '../../hooks/useHeaderIdentity'
 import AppShell from '../../components/layout/AppShell.jsx'
 import BottomNav from '../../components/BottomNav.jsx'
 import NewsEngagementBar from './NewsEngagementBar.jsx'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 import NewsComposer from './NewsComposer.jsx'
 import { ErrorState, CardSkeleton, Toast, useToast } from '../../components/ui'
 import { useNewsArticles, useMyNewsEngagement, useMyPendingNews, useNewsQueueInfo, keys } from '../../hooks/queries'
@@ -21,6 +22,9 @@ function News() {
   const { isMobile } = useBreakpoint()
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
   const qc = useQueryClient()
+  // Interface text from the catalogue (ui.news.*); headlines, bylines and stories stay as their writers wrote them.
+  const t = useT()
+  const text = useText()
 
   const { data: articles = [], isLoading, error: loadError, refetch } = useNewsArticles()
   const { data: myPending = [] } = useMyPendingNews(user?.id)
@@ -52,10 +56,10 @@ function News() {
   function timeAgo(dateStr) {
     if (!dateStr) return ''
     const diff = Math.floor((Date.now() - new Date(dateStr)) / 1000)
-    if (diff < 60) return 'just now'
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-    return `${Math.floor(diff / 86400)}d ago`
+    if (diff < 60) return text('ui.time.justNow')
+    if (diff < 3600) return text('ui.time.minutesAgo', { count: Math.floor(diff / 60) })
+    if (diff < 86400) return text('ui.time.hoursAgo', { count: Math.floor(diff / 3600) })
+    return text('ui.time.daysAgo', { count: Math.floor(diff / 86400) })
   }
 
   // "Joseph", "Joseph and Daniel", "Joseph, Daniel and Mary", "Joseph, Daniel, Mary and 2 others" (lib/newsAuthors.js).
@@ -75,9 +79,9 @@ function News() {
       <div style={{ borderBottom: `2px solid ${theme.navy}`, padding: '18px 16px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <div>
           <p style={{ margin: 0, fontFamily: theme.fontFamily, fontSize: 10, fontWeight: 700, letterSpacing: '0.15em', color: theme.tealDeep, textTransform: 'uppercase' }}>CareFind</p>
-          <h1 style={{ margin: '2px 0 0 0', fontSize: 30, fontWeight: 900, color: theme.navy, letterSpacing: '-0.02em' }}>Health News</h1>
+          <h1 style={{ margin: '2px 0 0 0', fontSize: 30, fontWeight: 900, color: theme.navy, letterSpacing: '-0.02em' }}>{t('ui.nav.healthNews')}</h1>
         </div>
-        {isMobile && <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: theme.fontFamily, fontSize: 12, fontWeight: 700, color: theme.gray500, textDecoration: 'none' }}><ArrowLeft size={14} aria-hidden="true" /> Feed</Link>}
+        {isMobile && <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: theme.fontFamily, fontSize: 12, fontWeight: 700, color: theme.gray500, textDecoration: 'none' }}><ArrowLeft size={14} aria-hidden="true" /> {t('ui.news.feed')}</Link>}
       </div>
 
       {/* Submit button */}
@@ -87,7 +91,7 @@ function News() {
             onClick={() => setComposer({ editingId: null })}
             style={{ width: '100%', padding: 11, background: theme.tealDeep, color: '#fff', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 13, fontFamily: theme.fontFamily }}
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Pencil size={15} aria-hidden="true" /> Submit a news story</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Pencil size={15} aria-hidden="true" /> {t('ui.news.submit')}</span>
           </button>
         </div>
       )}
@@ -95,7 +99,7 @@ function News() {
       {/* My pending submissions */}
       {myPending.length > 0 && (
         <div style={{ padding: '12px 16px 0', fontFamily: theme.fontFamily }}>
-          <p style={{ margin: '0 0 6px 0', fontSize: 11, fontWeight: 800, color: theme.textLight, textTransform: 'uppercase' }}>Your submissions</p>
+          <p style={{ margin: '0 0 6px 0', fontSize: 11, fontWeight: 800, color: theme.textLight, textTransform: 'uppercase' }}>{t('ui.news.yourSubmissions')}</p>
           {myPending.map(m => {
             const submissionQueue = queueInfo.userSubmissions.find(s => s.id === m.id)
             const rejected = m.status === 'rejected'
@@ -107,25 +111,25 @@ function News() {
                     {submissionQueue && m.status === 'pending' && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 4, fontSize: 10, color: theme.tealDeep }}>
                         <Clock size={10} aria-hidden="true" />
-                        <span>Position #{submissionQueue.position} · Est. review: {submissionQueue.estimatedText}</span>
+                        <span>{t('ui.news.queuePosition', { position: submissionQueue.position })} · {t('ui.news.estimatedReview')} <span lang="en">{submissionQueue.estimatedText}</span></span>
                       </div>
                     )}
                   </div>
                   <span style={{ fontSize: 10, fontWeight: 800, padding: '3px 8px', borderRadius: 12, background: rejected ? theme.dangerBg : theme.amberBg, color: rejected ? theme.alert : theme.amberText }}>
-                    {rejected ? 'Not approved' : 'Under review'}
+                    {rejected ? t('ui.news.notApproved') : t('ui.news.underReview')}
                   </span>
                   <button
                     type="button"
                     onClick={() => setComposer({ editingId: m.id })}
-                    aria-label={`${rejected ? 'Edit and resubmit' : 'Edit'} “${m.headline}”`}
+                    aria-label={`${rejected ? text('ui.news.editResubmitLong') : text('ui.news.edit')} “${m.headline}”`}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 32, padding: '0 10px', borderRadius: 8, border: `1px solid ${theme.tealDeep}`, background: '#fff', color: theme.tealDeep, fontSize: 11, fontWeight: 800 }}
                   >
-                    <Pencil size={12} aria-hidden="true" /> {rejected ? 'Edit & resubmit' : 'Edit'}
+                    <Pencil size={12} aria-hidden="true" /> {rejected ? t('ui.news.editResubmit') : t('ui.news.edit')}
                   </button>
                 </div>
                 {rejected && m.rejection_reason && (
                   <p style={{ margin: '6px 0 0', fontSize: 11.5, color: theme.textMid }}>
-                    <strong>Editor’s note:</strong> {m.rejection_reason}
+                    <strong>{t('ui.news.editorsNote')}</strong> {m.rejection_reason}
                   </p>
                 )}
               </div>
@@ -134,7 +138,7 @@ function News() {
           {queueInfo.totalPending > 0 && (
             <div style={{ marginTop: 8, padding: '8px 10px', background: theme.tealMist, borderRadius: 10, fontSize: 11, color: theme.tealDeep }}>
               <Clock size={11} style={{ verticalAlign: '-2px', marginRight: 4 }} />
-              {queueInfo.totalPending} submission{queueInfo.totalPending !== 1 ? 's' : ''} in queue
+              {t(queueInfo.totalPending === 1 ? 'ui.news.inQueueOne' : 'ui.news.inQueueMany', { count: queueInfo.totalPending })}
             </div>
           )}
         </div>
@@ -147,12 +151,12 @@ function News() {
           <CardSkeleton />
         </div>
       )}
-      {!isLoading && loadError && <ErrorState message={loadError.message || 'Could not load the newsroom.'} onRetry={refetch} />}
+      {!isLoading && loadError && <ErrorState message={loadError.message || text('ui.news.loadError')} onRetry={refetch} />}
       {!isLoading && !loadError && articles.length === 0 && (
         <div style={{ textAlign: 'center', padding: '50px 20px', fontFamily: theme.fontFamily }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}><Newspaper size={40} color={theme.gray300} strokeWidth={1.5} aria-hidden="true" /></div>
-          <h3 style={{ fontSize: 15, fontWeight: 800, color: theme.navy, margin: '0 0 4px 0' }}>No news yet</h3>
-          <p style={{ fontSize: 13, color: theme.textLight, margin: 0 }}>Approved stories will appear here.</p>
+          <h3 style={{ fontSize: 15, fontWeight: 800, color: theme.navy, margin: '0 0 4px 0' }}>{t('ui.news.emptyTitle')}</h3>
+          <p style={{ fontSize: 13, color: theme.textLight, margin: 0 }}>{t('ui.news.emptyBody')}</p>
         </div>
       )}
 
@@ -164,11 +168,11 @@ function News() {
             {lead.hero_image_url && (
               <div style={{ width: '100%', height: 200, borderRadius: 6, background: `url(${lead.hero_image_url})`, backgroundSize: 'cover', backgroundPosition: 'center', marginBottom: 12 }} />
             )}
-            <p style={{ margin: '0 0 6px 0', fontFamily: theme.fontFamily, fontSize: 10.5, fontWeight: 800, letterSpacing: '0.1em', color: theme.tealDeep, textTransform: 'uppercase' }}>Lead Story</p>
+            <p style={{ margin: '0 0 6px 0', fontFamily: theme.fontFamily, fontSize: 10.5, fontWeight: 800, letterSpacing: '0.1em', color: theme.tealDeep, textTransform: 'uppercase' }}>{t('ui.news.lead')}</p>
             <h2 style={{ margin: '0 0 8px 0', fontSize: 25, fontWeight: 900, color: theme.navy, lineHeight: 1.15, letterSpacing: '-0.01em' }}>{lead.headline}</h2>
             {lead.subtitle && <p style={{ margin: '0 0 10px 0', fontSize: 15.5, color: theme.textMid, lineHeight: 1.4, fontStyle: 'italic' }}>{lead.subtitle}</p>}
             <p style={{ margin: 0, fontFamily: theme.fontFamily, fontSize: 12, color: theme.textLight }}>
-              By <strong style={{ color: theme.navy }}>{byline(lead)}</strong> · {timeAgo(lead.published_at || lead.created_at)}
+              {t('ui.news.by')} <strong style={{ color: theme.navy }}>{byline(lead)}</strong> · {timeAgo(lead.published_at || lead.created_at)}
             </p>
           </Link>
           <NewsEngagementBar article={lead} user={user} mine={mine[lead.id]} onChange={(answer) => engagementChanged(lead.id, answer)} />
@@ -188,7 +192,7 @@ function News() {
                 <h3 style={{ margin: '0 0 5px 0', fontSize: 16.5, fontWeight: 800, color: theme.navy, lineHeight: 1.25 }}>{a.headline}</h3>
                 {a.subtitle && <p style={{ margin: '0 0 6px 0', fontSize: 13, color: theme.textMid, lineHeight: 1.4 }}>{a.subtitle.slice(0, 90)}{a.subtitle.length > 90 ? '…' : ''}</p>}
                 <p style={{ margin: 0, fontFamily: theme.fontFamily, fontSize: 11, color: theme.textLight }}>
-                  By {byline(a)} · {timeAgo(a.published_at || a.created_at)}
+                  {t('ui.news.by')} {byline(a)} · {timeAgo(a.published_at || a.created_at)}
                 </p>
               </div>
               {a.hero_image_url && (

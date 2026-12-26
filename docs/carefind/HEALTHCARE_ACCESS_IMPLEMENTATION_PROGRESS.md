@@ -521,11 +521,37 @@ unreviewed, as the owner allowed for interface text.
   - "Call before you go: availability can change." and every emergency line (112, emergency departments);
   - booking and payment on the facility page (booking card, appointment lookup, payment messages);
   - route summaries, stock statements, sale-type and minimum-quantity labels, and the WhatsApp prefilled message.
-- Still not translated: booking, feed, news, appointments, account settings, the landing header and the desktop
-  header's search box.
+- Still not translated (when this section was written): booking, feed, news, appointments, account settings, the
+  landing header and the desktop header's search box.
 - Tests: the i18n test requires every `ui.*` key in all four catalogues with the same placeholders; new tests render
   `/care` in Hausa and the facility page in Yoruba and check that availability, price and the emergency line stay
   English.
 - Checked in a browser (Vite dev server, Chromium, phone size): `/care`, `/care/compare` and `/search` in Hausa and
   `/search` in Yoruba. The facility page could not be checked there (no database behind the dev server); the test
   covers it.
+
+## Appointments, Health News and the feed in four languages (2026-12-26)
+
+Interface text on the next screens is in the catalogue: 232 new `ui.*` messages × 4 languages, machine-assisted and
+unreviewed.
+
+- Screens: Appointments (`/appointments`: heading, sections, buttons, empty, loading and error states, the cancel
+  dialog's title and buttons), Health News (`/news`: masthead, submissions, queue, empty and error states, "By" and
+  "2h ago"), the article page's own text (back links, errors, co-author note, report link and dialog), the news
+  engagement row and comments, and the feed's reading side (tabs, search, empty and error states, new-posts pill,
+  pull to refresh, create menu, delete and report dialogs) with the post card's actions.
+- Counts are whole messages per language (`ui.eng.likeOne` / `likeMany`, "4 likes"), not English words glued on.
+- The shared `ConfirmDialog` gained an optional `cancelLabel` (default "Cancel", unchanged for every other caller), so
+  a translated dialog has no English button. Cancelling an appointment now offers "Keep appointment" beside
+  "Cancel appointment".
+- Kept in English on purpose (marked `lang="en"`): an appointment's status, date and type line, payment and refund
+  statements, the cancellation deadline, and the cancel dialog's description (what will happen and what is refunded);
+  the report reasons (they name health harms) and "If someone is in danger now, call 112"; content labels on stories.
+- Not translated because they are not interface text: headlines, stories, posts, comments and bylines stay as their
+  writers wrote them. Dates on stories stay in English format; the comment's short "5m" time stays as is.
+- Still not translated: the post and news composers (writing tools), booking and payment on the facility page,
+  account settings, the landing header and the shared header's search box.
+- Tests: Appointments in Hausa (status and refund stay English; dialog buttons translated) and the news list in
+  Yoruba (counts translated, story text untouched).
+- Checked in a browser (Vite dev server, Chromium, phone size): the feed in Hausa and Igbo, the news list in Pidgin.
+  Appointments needs a signed-in user, so its test covers it.
