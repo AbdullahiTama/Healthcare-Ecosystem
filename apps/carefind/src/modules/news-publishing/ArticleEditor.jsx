@@ -6,9 +6,11 @@ import { blockId, LIMITS, parseArticleBlocks } from './articleBlocks.js'
 import ArticleBody from './ArticleBody.jsx'
 import DrawingBlock from './DrawingBlock.jsx'
 import ImageBlock from './ImageBlock.jsx'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
 // The highlight palette, as literal hex. See the toolbar for why these are
 // not theme tokens.
+// `label` names the colour's message in the i18n catalogue (ui.editor.colour.<label>).
 const HIGHLIGHT_COLORS = [
   { hex: '#fde68a', label: 'yellow' },
   { hex: '#a7f3d0', label: 'green' },
@@ -22,6 +24,8 @@ const HIGHLIGHT_COLORS = [
 //  Text Block (WYSIWYG via contentEditable)
 // ─────────────────────────────────────────────
 function TextBlock({ block, onChange, onDelete, readOnly, registerRef }) {
+  const tr = useT()
+  const tx = useText()
   // Issue #4: delete button is visible, labelled, and two-tap on content.
   const hasText = !!(block.content || '').trim()
   const [armed, setArmed] = useState(false)
@@ -111,8 +115,8 @@ function TextBlock({ block, onChange, onDelete, readOnly, registerRef }) {
     <div style={{ position: 'relative', marginBottom: 4 }}>
       <button
         type="button"
-        aria-label={armed ? 'Confirm delete this section' : 'Delete this section'}
-        title={armed ? 'Tap again to delete' : 'Delete this section'}
+        aria-label={armed ? tx('ui.editor.confirmDeleteSection') : tx('ui.editor.deleteSection')}
+        title={armed ? tx('ui.editor.tapToDelete') : tx('ui.editor.deleteSection')}
         onClick={() => {
           if (hasText && !armed) { setArmed(true); return }
           onDelete()
@@ -128,7 +132,7 @@ function TextBlock({ block, onChange, onDelete, readOnly, registerRef }) {
         }}
       >
         <Trash2 size={13} aria-hidden="true" />
-        {armed && 'Tap again'}
+        {armed && tr('ui.editor.tapAgain')}
       </button>
       <div
         ref={(el) => { localRef.current = el; if (registerRef) registerRef(el) }}
@@ -138,7 +142,7 @@ function TextBlock({ block, onChange, onDelete, readOnly, registerRef }) {
         onBlur={handleBlur}
         onPaste={handlePaste}
         role="textbox"
-        aria-label="Article text"
+        aria-label={tx('ui.editor.articleText')}
         aria-multiline="true"
         data-testid="article-editor"
         style={{
@@ -189,6 +193,8 @@ const toolButton = {
 //                                 message for the writer. Feed article posts do not pass it, so they have no images.
 //   onUploadingChange(n)          number of image uploads in progress (the composer waits for them before submitting)
 export default function ArticleEditor({ value, onChange, readOnly = false, onUploadImage, onUploadingChange }) {
+  const tr = useT()
+  const tx = useText()
   const parse = (val) => {
     const parsed = parseArticleBlocks(val, { repairText: stripMalformedHighlights })
     return parsed.length ? parsed : [{ id: blockId(), type: 'text', content: '' }]
@@ -325,7 +331,7 @@ export default function ArticleEditor({ value, onChange, readOnly = false, onUpl
       setImageError('')
     } catch (err) {
       console.error('[article] image upload failed:', err)
-      setImageError(err?.message || 'The image could not be uploaded. Check your connection and try again.')
+      setImageError(err?.message || tx('ui.editor.uploadFailed'))
       setBlocks((prev) => {
         const current = prev.find((b) => b.id === id)
         if (current?.previewUrl) URL.revokeObjectURL?.(current.previewUrl)
@@ -345,7 +351,7 @@ export default function ArticleEditor({ value, onChange, readOnly = false, onUpl
   function addImage(file) {
     if (!file) return
     if (imageCount >= LIMITS.images) {
-      setImageError(`An article can have ${LIMITS.images} images at most.`)
+      setImageError(tx('ui.editor.tooManyImages', { max: LIMITS.images }))
       return
     }
     const id = blockId()
@@ -382,8 +388,8 @@ export default function ArticleEditor({ value, onChange, readOnly = false, onUpl
   function applyLink(e) {
     e.preventDefault()
     const url = normaliseLinkUrl(linkUrl)
-    if (!url) { setLinkError('Enter a web address (https://…) or an email link (mailto:…).'); return }
-    if (!restoreSelection()) { setLinkError('Select the words to link in the article first.'); return }
+    if (!url) { setLinkError(tx('ui.editor.linkInvalid')); return }
+    if (!restoreSelection()) { setLinkError(tx('ui.editor.linkSelect')); return }
     const sel = window.getSelection()
     if (sel && sel.toString()) {
       applyFormat('createLink', url)
@@ -404,23 +410,23 @@ export default function ArticleEditor({ value, onChange, readOnly = false, onUpl
   return (
     <div>
       {/* Toolbar */}
-      <div role="toolbar" aria-label="Formatting" style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" onMouseDown={keepFocus} onClick={() => applyFormat('bold')} aria-label="Bold" title="Bold" style={toolButton}><Bold size={15} aria-hidden="true" /></button>
-        <button type="button" onMouseDown={keepFocus} onClick={() => applyFormat('italic')} aria-label="Italic" title="Italic" style={toolButton}><Italic size={15} aria-hidden="true" /></button>
-        <button type="button" onMouseDown={keepFocus} onClick={() => toggleHeading('h2')} aria-label="Heading" title="Heading" style={toolButton}><Heading2 size={16} aria-hidden="true" /></button>
-        <button type="button" onMouseDown={keepFocus} onClick={() => toggleHeading('h3')} aria-label="Subheading" title="Subheading" style={toolButton}><Heading3 size={16} aria-hidden="true" /></button>
-        <button type="button" onMouseDown={keepFocus} onClick={() => applyFormat('insertUnorderedList')} aria-label="Bulleted list" title="Bulleted list" style={toolButton}><List size={16} aria-hidden="true" /></button>
-        <button type="button" onMouseDown={keepFocus} onClick={() => applyFormat('insertOrderedList')} aria-label="Numbered list" title="Numbered list" style={toolButton}><ListOrdered size={16} aria-hidden="true" /></button>
-        <button type="button" onMouseDown={(e) => { keepFocus(e); rememberSelection() }} onClick={openLink} aria-label="Link" aria-expanded={linkOpen} title="Link" style={toolButton}><Link2 size={16} aria-hidden="true" /></button>
+      <div role="toolbar" aria-label={tx('ui.editor.formatting')} style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button type="button" onMouseDown={keepFocus} onClick={() => applyFormat('bold')} aria-label={tx('ui.editor.bold')} title={tx('ui.editor.bold')} style={toolButton}><Bold size={15} aria-hidden="true" /></button>
+        <button type="button" onMouseDown={keepFocus} onClick={() => applyFormat('italic')} aria-label={tx('ui.editor.italic')} title={tx('ui.editor.italic')} style={toolButton}><Italic size={15} aria-hidden="true" /></button>
+        <button type="button" onMouseDown={keepFocus} onClick={() => toggleHeading('h2')} aria-label={tx('ui.editor.heading')} title={tx('ui.editor.heading')} style={toolButton}><Heading2 size={16} aria-hidden="true" /></button>
+        <button type="button" onMouseDown={keepFocus} onClick={() => toggleHeading('h3')} aria-label={tx('ui.editor.subheading')} title={tx('ui.editor.subheading')} style={toolButton}><Heading3 size={16} aria-hidden="true" /></button>
+        <button type="button" onMouseDown={keepFocus} onClick={() => applyFormat('insertUnorderedList')} aria-label={tx('ui.editor.bulletList')} title={tx('ui.editor.bulletList')} style={toolButton}><List size={16} aria-hidden="true" /></button>
+        <button type="button" onMouseDown={keepFocus} onClick={() => applyFormat('insertOrderedList')} aria-label={tx('ui.editor.numberedList')} title={tx('ui.editor.numberedList')} style={toolButton}><ListOrdered size={16} aria-hidden="true" /></button>
+        <button type="button" onMouseDown={(e) => { keepFocus(e); rememberSelection() }} onClick={openLink} aria-label={tx('ui.editor.link')} aria-expanded={linkOpen} title={tx('ui.editor.link')} style={toolButton}><Link2 size={16} aria-hidden="true" /></button>
         {/* Highlight colours are literal hex, not theme tokens: they are
             persisted into the article markup (==#RRGGBB|…==) and must stay
             stable for already-published articles even if the palette moves. */}
-        <div role="group" aria-label="Highlight colour" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+        <div role="group" aria-label={tx('ui.editor.highlight')} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           {HIGHLIGHT_COLORS.map(({ hex, label }) => (
             <button
               type="button"
               key={hex}
-              aria-label={`Highlight in ${label}`}
+              aria-label={tx('ui.editor.highlightIn', { colour: tx(`ui.editor.colour.${label}`) })}
               aria-pressed={highlightColor === hex}
               onMouseDown={keepFocus}
               onClick={() => { setHighlightColor(hex); applyFormat('hiliteColor', hex) }}
@@ -438,13 +444,13 @@ export default function ArticleEditor({ value, onChange, readOnly = false, onUpl
                 disabled={imageCount >= LIMITS.images}
                 style={{ ...toolButton, border: `1px solid ${theme.tealDeep}`, background: theme.tealMist, color: theme.tealDeep }}
               >
-                <ImagePlus size={15} aria-hidden="true" /> Image
+                <ImagePlus size={15} aria-hidden="true" /> {tr('ui.editor.image')}
               </button>
               <input
                 ref={fileRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/*"
-                aria-label="Choose an image to insert"
+                aria-label={tx('ui.editor.chooseImage')}
                 style={{ display: 'none' }}
                 onChange={(e) => {
                   const file = e.target.files?.[0]
@@ -460,14 +466,14 @@ export default function ArticleEditor({ value, onChange, readOnly = false, onUpl
             onClick={insertDrawing}
             style={{ ...toolButton, border: `1px solid ${theme.tealDeep}`, background: theme.tealMist, color: theme.tealDeep }}
           >
-            <PenLine size={15} aria-hidden="true" /> Drawing
+            <PenLine size={15} aria-hidden="true" /> {tr('ui.editor.drawing')}
           </button>
         </div>
       </div>
 
       {linkOpen && (
         <form onSubmit={applyLink} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
-          <label htmlFor={linkInputId} style={{ fontSize: 12, fontWeight: 700, color: theme.navy }}>Link address</label>
+          <label htmlFor={linkInputId} style={{ fontSize: 12, fontWeight: 700, color: theme.navy }}>{tr('ui.editor.linkAddress')}</label>
           <input
             id={linkInputId}
             type="text"
@@ -480,8 +486,8 @@ export default function ArticleEditor({ value, onChange, readOnly = false, onUpl
             aria-invalid={!!linkError}
             style={{ flex: 1, minWidth: 180, padding: '7px 10px', fontSize: 13, border: `1px solid ${theme.border}`, borderRadius: 8 }}
           />
-          <button type="submit" style={{ ...toolButton, background: theme.tealDeep, color: '#fff', border: 'none' }}>Add link</button>
-          <button type="button" onClick={() => setLinkOpen(false)} style={toolButton}>Cancel</button>
+          <button type="submit" style={{ ...toolButton, background: theme.tealDeep, color: '#fff', border: 'none' }}>{tr('ui.editor.addLink')}</button>
+          <button type="button" onClick={() => setLinkOpen(false)} style={toolButton}>{tr('ui.common.cancel')}</button>
           {linkError && <p role="alert" style={{ width: '100%', margin: 0, fontSize: 12, color: theme.danger }}>{linkError}</p>}
         </form>
       )}
@@ -525,8 +531,8 @@ export default function ArticleEditor({ value, onChange, readOnly = false, onUpl
               {block.type === 'drawing' && (
                 <>
                   <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', margin: '4px 0' }}>
-                    <button type="button" onClick={() => moveBlock(block.id, -1)} disabled={idx === 0} aria-label="Move drawing up" style={{ ...toolButton, height: 30, opacity: idx === 0 ? 0.45 : 1 }}><ArrowUp size={14} aria-hidden="true" /></button>
-                    <button type="button" onClick={() => moveBlock(block.id, 1)} disabled={idx === blocks.length - 1} aria-label="Move drawing down" style={{ ...toolButton, height: 30, opacity: idx === blocks.length - 1 ? 0.45 : 1 }}><ArrowDown size={14} aria-hidden="true" /></button>
+                    <button type="button" onClick={() => moveBlock(block.id, -1)} disabled={idx === 0} aria-label={tx('ui.editor.moveDrawingUp')} style={{ ...toolButton, height: 30, opacity: idx === 0 ? 0.45 : 1 }}><ArrowUp size={14} aria-hidden="true" /></button>
+                    <button type="button" onClick={() => moveBlock(block.id, 1)} disabled={idx === blocks.length - 1} aria-label={tx('ui.editor.moveDrawingDown')} style={{ ...toolButton, height: 30, opacity: idx === blocks.length - 1 ? 0.45 : 1 }}><ArrowDown size={14} aria-hidden="true" /></button>
                   </div>
                   <DrawingBlock
                     block={block}
@@ -549,8 +555,8 @@ export default function ArticleEditor({ value, onChange, readOnly = false, onUpl
 
       <p style={{ fontSize: 11, color: theme.textLight, marginTop: 6 }}>
         {onUploadImage
-          ? <>Put the cursor where it belongs and tap <strong>Image</strong> or <strong>Drawing</strong> to insert it there. {textCount > 1 ? 'Use Up and Down to move an image.' : ''}</>
-          : <>Tap <strong>Drawing</strong> to insert a sketch anywhere in your article</>}
+          ? <>{tr('ui.editor.hintWithImages')} {textCount > 1 ? tr('ui.editor.hintMove') : ''}</>
+          : tr('ui.editor.hintDrawing')}
       </p>
     </div>
   )

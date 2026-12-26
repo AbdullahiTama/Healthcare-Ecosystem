@@ -603,3 +603,33 @@ unreviewed.
   through. Behaviour is unchanged by this work.
 - Tests: sign in in Yoruba (a sign-in service error stays English), the post composer in Hausa and the news composer
   in Pidgin (`src/i18n/composers.lang.test.jsx`).
+
+## News block editor, co-author picker, email verification and the wallet in four languages (2026-12-26)
+
+Interface text on these screens is in the catalogue: 105 new `ui.*` messages × 4 languages, machine-assisted and
+unreviewed.
+
+- News block editor (`ArticleEditor`, `ImageBlock`, `DrawingBlock`): the formatting toolbar and highlight colours,
+  the Image and Drawing buttons, the link form and its messages, the image card (position, alt text, caption, move,
+  replace, remove), the drawing tools, and the hints under the editor.
+- Co-author picker (`ContributorPicker`): headings, lead writer and co-author tags, the search box and every search
+  message (searching, none found, how many found, limit reached, search failed).
+- Email verification (`/verify-email`): the heading, all three results (verified, expired link, missing link) and the
+  buttons.
+- Wallet (`/wallet`): the heading, balance label, the three tabs, "Choose a package", the history list's loading and
+  empty states, and the sign-in prompt.
+- Kept in English on purpose (`lang="en"`): everything about money in the wallet. That covers the coin value, the
+  packages and their prices, the processing-fee note, each transaction line, the whole withdrawal section (amounts,
+  bank details, PIN, one-time code, limits) and payment and withdrawal messages. Messages from the server or the
+  image upload are also shown as they come.
+- Not translated: drawing labels and captions people write, and member names in the co-author picker.
+- Accessibility on the way: the drawing tool's icon-only buttons (undo, redo, delete drawing, edit and delete label,
+  cancel) and its text boxes now have names. The wallet's tabs are a named group, and the chosen tab says it is
+  pressed.
+- Wording kept: "Back to login" on the email-verification and password-reset pages now has its own message,
+  `ui.common.backToLogin`, so the English text the existing tests check did not change.
+- Still English: the payout account, bank picker, withdrawal PIN and one-time-code panels (money flows), and
+  business tools.
+- Tests: the editor in Hausa, the co-author picker in Pidgin, the wallet in Yoruba (the frame is translated, a
+  package and the coin value stay English) in `src/i18n/editorWallet.lang.test.jsx`, and an expired verification
+  link in Igbo in `VerifyEmail.test.jsx`.

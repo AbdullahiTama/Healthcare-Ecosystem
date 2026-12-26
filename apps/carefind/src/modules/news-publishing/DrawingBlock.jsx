@@ -1,10 +1,13 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { theme } from '../../styles/theme'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
 // ─────────────────────────────────────────────
 //  Drawing Canvas Block
 // ─────────────────────────────────────────────
 export default function DrawingBlock({ block, onChange, onDelete, readOnly }) {
+  const t = useT()
+  const text = useText()
   const canvasRef = useRef(null)
   const containerRef = useRef(null)
   const [tool, setTool] = useState('pen')
@@ -209,9 +212,9 @@ export default function DrawingBlock({ block, onChange, onDelete, readOnly }) {
         <div style={{ background: '#f8fafc', borderBottom: `1px solid ${theme.border}`, padding: '8px 10px' }}>
           {/* Tool row */}
           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
-            <button onClick={() => setTool('pen')} style={{ padding: '4px 9px', borderRadius: 8, border: 'none', fontSize: 11, fontWeight: 700, background: tool === 'pen' ? theme.tealDeep : theme.bg, color: tool === 'pen' ? '#fff' : theme.textMid }}>✏️ Pen</button>
-            <button onClick={() => setTool('eraser')} style={{ padding: '4px 9px', borderRadius: 8, border: 'none', fontSize: 11, fontWeight: 700, background: tool === 'eraser' ? theme.dangerBg : theme.bg, color: tool === 'eraser' ? theme.alert : theme.textMid }}>⬜ Erase</button>
-            <button onClick={() => { setTool('text'); setAddingText(true) }} style={{ padding: '4px 9px', borderRadius: 8, border: 'none', fontSize: 11, fontWeight: 700, background: tool === 'text' ? theme.amberBg : theme.bg, color: tool === 'text' ? theme.amberText : theme.textMid }}>🏷️ Label</button>
+            <button onClick={() => setTool('pen')} style={{ padding: '4px 9px', borderRadius: 8, border: 'none', fontSize: 11, fontWeight: 700, background: tool === 'pen' ? theme.tealDeep : theme.bg, color: tool === 'pen' ? '#fff' : theme.textMid }}>✏️ {t('ui.editor.pen')}</button>
+            <button onClick={() => setTool('eraser')} style={{ padding: '4px 9px', borderRadius: 8, border: 'none', fontSize: 11, fontWeight: 700, background: tool === 'eraser' ? theme.dangerBg : theme.bg, color: tool === 'eraser' ? theme.alert : theme.textMid }}>⬜ {t('ui.editor.erase')}</button>
+            <button onClick={() => { setTool('text'); setAddingText(true) }} style={{ padding: '4px 9px', borderRadius: 8, border: 'none', fontSize: 11, fontWeight: 700, background: tool === 'text' ? theme.amberBg : theme.bg, color: tool === 'text' ? theme.amberText : theme.textMid }}>🏷️ {t('ui.editor.label')}</button>
             <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
               {SIZES.map(s => <button key={s} onClick={() => setPenSize(s)} style={{ width: s + 12, height: s + 12, borderRadius: '50%', background: penSize === s ? theme.tealDeep : '#e2e8f0', border: 'none' }} />)}
             </div>
@@ -219,10 +222,10 @@ export default function DrawingBlock({ block, onChange, onDelete, readOnly }) {
               {COLORS.map(c => <button key={c} onClick={() => { setPenColor(c); if (tool === 'text') {} }} style={{ width: 16, height: 16, borderRadius: '50%', background: c, border: penColor === c ? '2px solid #0f172a' : '1px solid #ccc' }} />)}
             </div>
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 3 }}>
-              <button onClick={undo} disabled={historyIdx <= 0} style={{ padding: '3px 7px', borderRadius: 7, border: `1px solid ${theme.border}`, background: theme.bg, fontSize: 12, opacity: historyIdx <= 0 ? 0.4 : 1 }}>↩</button>
-              <button onClick={redo} disabled={historyIdx >= history.length - 1} style={{ padding: '3px 7px', borderRadius: 7, border: `1px solid ${theme.border}`, background: theme.bg, fontSize: 12, opacity: historyIdx >= history.length - 1 ? 0.4 : 1 }}>↪</button>
-              <button onClick={clearCanvas} style={{ padding: '3px 7px', borderRadius: 7, border: `1px solid ${theme.border}`, background: theme.bg, fontSize: 11, color: theme.textLight }}>Clear</button>
-              <button onClick={onDelete} style={{ padding: '3px 7px', borderRadius: 7, border: 'none', background: theme.dangerBg, fontSize: 12, color: theme.alert }}>🗑️</button>
+              <button onClick={undo} aria-label={text('ui.editor.undo')} title={text('ui.editor.undo')} disabled={historyIdx <= 0} style={{ padding: '3px 7px', borderRadius: 7, border: `1px solid ${theme.border}`, background: theme.bg, fontSize: 12, opacity: historyIdx <= 0 ? 0.4 : 1 }}>↩</button>
+              <button onClick={redo} aria-label={text('ui.editor.redo')} title={text('ui.editor.redo')} disabled={historyIdx >= history.length - 1} style={{ padding: '3px 7px', borderRadius: 7, border: `1px solid ${theme.border}`, background: theme.bg, fontSize: 12, opacity: historyIdx >= history.length - 1 ? 0.4 : 1 }}>↪</button>
+              <button onClick={clearCanvas} style={{ padding: '3px 7px', borderRadius: 7, border: `1px solid ${theme.border}`, background: theme.bg, fontSize: 11, color: theme.textLight }}>{t('ui.editor.clear')}</button>
+              <button onClick={onDelete} aria-label={text('ui.editor.deleteDrawing')} title={text('ui.editor.deleteDrawing')} style={{ padding: '3px 7px', borderRadius: 7, border: 'none', background: theme.dangerBg, fontSize: 12, color: theme.alert }}>🗑️</button>
             </div>
           </div>
           {/* Add label input */}
@@ -233,11 +236,12 @@ export default function DrawingBlock({ block, onChange, onDelete, readOnly }) {
                 value={newLabelText}
                 onChange={e => setNewLabelText(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addLabel() } if (e.key === 'Escape') { setAddingText(false); setTool('pen') } }}
-                placeholder="Type label text, press Enter..."
+                placeholder={text('ui.editor.labelPlaceholder')}
+                aria-label={text('ui.editor.labelPlaceholder')}
                 style={{ flex: 1, padding: '5px 8px', fontSize: 12, border: `1px solid ${theme.tealDeep}`, borderRadius: 8 }}
               />
-              <button onClick={addLabel} style={{ padding: '5px 10px', background: theme.tealGradient, color: '#fff', border: 'none', borderRadius: 8, fontSize: 12, fontWeight: 700 }}>Add</button>
-              <button onClick={() => { setAddingText(false); setTool('pen') }} style={{ padding: '5px 8px', background: theme.bg, border: `1px solid ${theme.border}`, borderRadius: 8, fontSize: 12 }}>✕</button>
+              <button onClick={addLabel} style={{ padding: '5px 10px', background: theme.tealGradient, color: '#fff', border: 'none', borderRadius: 8, fontSize: 12, fontWeight: 700 }}>{t('ui.editor.add')}</button>
+              <button aria-label={text('ui.common.cancel')} onClick={() => { setAddingText(false); setTool('pen') }} style={{ padding: '5px 8px', background: theme.bg, border: `1px solid ${theme.border}`, borderRadius: 8, fontSize: 12 }}>✕</button>
             </div>
           )}
         </div>
@@ -288,8 +292,8 @@ export default function DrawingBlock({ block, onChange, onDelete, readOnly }) {
                   <span style={{ fontSize: label.size || 13, fontWeight: 800, color: label.color || '#0f172a', whiteSpace: 'nowrap' }}>{label.text}</span>
                   {!readOnly && (
                     <div style={{ display: 'flex', gap: 2 }}>
-                      <button onMouseDown={e => { e.stopPropagation(); setEditingLabel(label.id) }} style={{ background: 'none', border: 'none', fontSize: 9, cursor: 'pointer', color: '#94a3b8', padding: '0 1px' }}>✏️</button>
-                      <button onMouseDown={e => { e.stopPropagation(); deleteLabel(label.id) }} style={{ background: 'none', border: 'none', fontSize: 9, cursor: 'pointer', color: theme.alert, padding: '0 1px' }}>✕</button>
+                      <button aria-label={text('ui.editor.editLabel')} onMouseDown={e => { e.stopPropagation(); setEditingLabel(label.id) }} style={{ background: 'none', border: 'none', fontSize: 9, cursor: 'pointer', color: '#94a3b8', padding: '0 1px' }}>✏️</button>
+                      <button aria-label={text('ui.editor.deleteLabel')} onMouseDown={e => { e.stopPropagation(); deleteLabel(label.id) }} style={{ background: 'none', border: 'none', fontSize: 9, cursor: 'pointer', color: theme.alert, padding: '0 1px' }}>✕</button>
                     </div>
                   )}
                 </div>
@@ -300,7 +304,7 @@ export default function DrawingBlock({ block, onChange, onDelete, readOnly }) {
 
         {(!block.strokes || block.strokes.length === 0) && labels.length === 0 && !readOnly && (
           <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
-            <p style={{ color: '#cbd5e1', fontSize: 13, fontWeight: 600 }}>✏️ Draw · 🏷️ Add labels · drag labels anywhere</p>
+            <p style={{ color: '#cbd5e1', fontSize: 13, fontWeight: 600 }}>{t('ui.editor.drawHint')}</p>
           </div>
         )}
       </div>
@@ -312,7 +316,8 @@ export default function DrawingBlock({ block, onChange, onDelete, readOnly }) {
           value={block.caption || ''}
           onChange={e => onChange({ ...block, caption: e.target.value })}
           readOnly={readOnly}
-          placeholder="Add a caption for this drawing..."
+          placeholder={text('ui.editor.drawingCaption')}
+          aria-label={text('ui.editor.drawingCaption')}
           style={{ width: '100%', padding: '5px 8px', fontSize: 12, border: `1px solid ${theme.border}`, borderRadius: 8, background: readOnly ? 'transparent' : '#fff', color: theme.textMid, fontFamily: 'inherit', boxSizing: 'border-box' }}
         />
       </div>

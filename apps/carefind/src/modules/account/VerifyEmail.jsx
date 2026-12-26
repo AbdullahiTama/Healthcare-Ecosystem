@@ -9,6 +9,7 @@ import { theme } from '../../styles/theme'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { Card, TealBtn, Loading } from '../../components/ui'
 import BrandLogo from '../../components/BrandLogo.jsx'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
 
 export const SETTLE_TIMEOUT_MS = 10000
 
@@ -76,6 +77,8 @@ export function stripConsumedTokenFromUrl(snapshotHref) {
 }
 
 function VerifyEmail() {
+  const t = useT()
+  const text = useText()
   const navigate = useNavigate()
   const { isMobileOrTablet } = useBreakpoint()
   const [status, setStatus] = useState('loading')
@@ -253,7 +256,7 @@ function VerifyEmail() {
   const cardContent = status === 'loading' ? (
     // Loading already renders an accessible status region (role="status",
     // aria-live="polite"), so no extra live-region wrapper is needed.
-    <Loading text="Verifying your email..." />
+    <Loading text={text('ui.verify.verifying')} />
   ) : status === 'verified' ? (
     <div style={{ textAlign: 'center', padding: '12px 0' }}>
       <MailCheck size={40} color={theme.tealDeep} strokeWidth={1.6} style={{ marginBottom: 10 }} />
@@ -261,11 +264,11 @@ function VerifyEmail() {
         ref={verdictHeadingRef}
         tabIndex={-1}
         style={{ margin: '0 0 6px 0', fontSize: 17, fontWeight: 900, color: theme.navy, outlineStyle: 'solid', outlineWidth: 2, outlineColor: theme.teal, outlineOffset: 2 }}
-      >Email verified</h2>
+      >{t('ui.verify.verified')}</h2>
       <p style={{ margin: '0 0 18px 0', fontSize: 13.5, color: theme.textLight, lineHeight: 1.55 }}>
-        Your email has been confirmed. You can now continue to your account.
+        {t('ui.verify.verifiedBody')}
       </p>
-      <TealBtn onClick={() => navigate('/onboarding')}>Continue to onboarding</TealBtn>
+      <TealBtn onClick={() => navigate('/onboarding')}>{t('ui.verify.continue')}</TealBtn>
     </div>
   ) : status === 'expired' ? (
     // `expired` is the only verdict that carries a live region. `role="alert"`
@@ -275,12 +278,12 @@ function VerifyEmail() {
     <div style={{ textAlign: 'center', padding: '12px 0' }}>
       <div role="alert" style={{ textAlign: 'center' }}>
         <MailX size={40} color={theme.alert} strokeWidth={1.6} style={{ marginBottom: 10 }} />
-        <h2 style={{ margin: '0 0 6px 0', fontSize: 17, fontWeight: 900, color: theme.navy }}>Verification link expired</h2>
+        <h2 style={{ margin: '0 0 6px 0', fontSize: 17, fontWeight: 900, color: theme.navy }}>{t('ui.verify.expired')}</h2>
         <p style={{ margin: '0 0 18px 0', fontSize: 13.5, color: theme.textLight, lineHeight: 1.55 }}>
-          This link has expired or was already used. Please log in, or contact support if you believe this is an error.
+          {t('ui.verify.expiredBody')}
         </p>
       </div>
-      <TealBtn variant="ghost" onClick={() => navigate('/login')}>Back to login</TealBtn>
+      <TealBtn variant="ghost" onClick={() => navigate('/login')}>{t('ui.common.backToLogin')}</TealBtn>
     </div>
   ) : (
     <div style={{ textAlign: 'center', padding: '12px 0' }}>
@@ -289,28 +292,28 @@ function VerifyEmail() {
         ref={verdictHeadingRef}
         tabIndex={-1}
         style={{ margin: '0 0 6px 0', fontSize: 17, fontWeight: 900, color: theme.navy, outlineStyle: 'solid', outlineWidth: 2, outlineColor: theme.teal, outlineOffset: 2 }}
-      >Missing verification link</h2>
+      >{t('ui.verify.missing')}</h2>
       <p style={{ margin: '0 0 18px 0', fontSize: 13.5, color: theme.textLight, lineHeight: 1.55 }}>
-        This page verifies your email using the link in your email. Open the verification link you received to continue.
+        {t('ui.verify.missingBody')}
       </p>
-      <TealBtn variant="ghost" onClick={() => navigate('/login')}>Back to login</TealBtn>
+      <TealBtn variant="ghost" onClick={() => navigate('/login')}>{t('ui.common.backToLogin')}</TealBtn>
     </div>
   )
 
   const heading = (
     <>
       <h1 style={{ fontSize: isMobileOrTablet ? 21 : 26, fontWeight: 900, color: theme.navy, margin: '0 0 4px 0', letterSpacing: '-0.02em' }}>
-        Verify your email
+        {t('ui.verify.title')}
       </h1>
       <p style={{ fontSize: 13, color: theme.textLight, margin: '0 0 20px 0' }}>
-        Confirming your CareFind account.
+        {t('ui.verify.subtitle')}
       </p>
     </>
   )
 
   const footerLink = status !== 'verified' && (
     <p style={{ textAlign: 'center', marginTop: 18 }}>
-      <Link to="/login" style={{ color: 'var(--teal-deep)', fontWeight: 700, fontSize: 13, textDecoration: 'none', padding: '10px 4px' }}>Back to login</Link>
+      <Link to="/login" style={{ color: 'var(--teal-deep)', fontWeight: 700, fontSize: 13, textDecoration: 'none', padding: '10px 4px' }}>{t('ui.common.backToLogin')}</Link>
     </p>
   )
 

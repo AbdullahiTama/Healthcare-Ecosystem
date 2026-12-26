@@ -721,6 +721,7 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.login.resend` | Resend verification email | Sake aika imel na tabbatarwa |  |
 | `ui.login.resent` | A new link is on its way. Check your spam folder if it does not arrive. | Sabuwar hanya tana zuwa. Duba akwatin spam idan ba ta iso ba. |  |
 | `ui.login.backToLogIn` | Back to log in | Koma wurin shiga |  |
+| `ui.common.backToLogin` | Back to login | Koma wurin shiga |  |
 | `ui.login.emailAddress` | Email address | Adireshin imel |  |
 | `ui.login.password` | Password | Kalmar sirri |  |
 | `ui.login.passwordHint` | At least 6 characters | Aƙalla haruffa 6 |  |
@@ -839,6 +840,110 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.newsCompose.uploadingOne` | Uploading {count} image… | Ana ɗora hoto {count}… |  |
 | `ui.newsCompose.uploadingMany` | Uploading {count} images… | Ana ɗora hotuna {count}… |  |
 | `ui.newsCompose.reviewNote` | Your story will be reviewed by our team before publishing. | Ƙungiyarmu za ta duba labarinka kafin a wallafa shi. |  |
+| `ui.editor.imageOf` | Image {position} of {total} | Hoto {position} cikin {total} |  |
+| `ui.editor.imageUnavailable` | Image unavailable | Babu hoton |  |
+| `ui.editor.uploadingImage` | Uploading image… | Ana ɗora hoto… |  |
+| `ui.editor.altLabel` | Image description (alt text) | Bayanin hoto (alt text) |  |
+| `ui.editor.altPlaceholder` | What the image shows, e.g. A nurse measuring a child's arm | Abin da hoton ke nunawa, misali Wata ma'aikaciyar jinya tana auna hannun yaro |  |
+| `ui.editor.altRequired` | Required: readers using a screen reader hear this instead of seeing the image. | Dole ne: masu karatu da ke amfani da mai karanta allo suna jin wannan maimakon ganin hoton. |  |
+| `ui.editor.altHint` | Read aloud to readers who cannot see the image. | Ana karanta shi da babbar murya ga masu karatu da ba sa iya ganin hoton. |  |
+| `ui.editor.caption` | Caption (optional) | Taken hoto (ba dole ba) |  |
+| `ui.editor.captionPlaceholder` | Shown under the image, e.g. MUAC screening in Kano | Ana nuna shi ƙarƙashin hoton, misali Gwajin MUAC a Kano |  |
+| `ui.editor.moveImageUp` | Move image up | Matsar da hoto sama |  |
+| `ui.editor.moveImageDown` | Move image down | Matsar da hoto ƙasa |  |
+| `ui.editor.up` | Up | Sama |  |
+| `ui.editor.down` | Down | Ƙasa |  |
+| `ui.editor.replace` | Replace | Musanya |  |
+| `ui.editor.chooseReplacement` | Choose a replacement image | Zaɓi hoton musanya |  |
+| `ui.editor.confirmRemoveImage` | Confirm removing this image | Tabbatar da cire wannan hoto |  |
+| `ui.editor.removeImage` | Remove image | Cire hoto |  |
+| `ui.editor.tapToRemove` | Tap again to remove | Sake taɓawa don cirewa |  |
+| `ui.editor.remove` | Remove | Cire |  |
+| `ui.editor.pen` | Pen | Alƙalami |  |
+| `ui.editor.erase` | Erase | Goge |  |
+| `ui.editor.label` | Label | Lakabi |  |
+| `ui.editor.undo` | Undo | Soke abin da aka yi |  |
+| `ui.editor.redo` | Redo | Maido abin da aka soke |  |
+| `ui.editor.clear` | Clear | Share |  |
+| `ui.editor.deleteDrawing` | Delete drawing | Goge zane |  |
+| `ui.editor.labelPlaceholder` | Type label text, press Enter... | Rubuta lakabi, danna Enter... |  |
+| `ui.editor.add` | Add | Ƙara |  |
+| `ui.editor.editLabel` | Edit label | Gyara lakabi |  |
+| `ui.editor.deleteLabel` | Delete label | Goge lakabi |  |
+| `ui.editor.drawHint` | ✏️ Draw · 🏷️ Add labels · drag labels anywhere | ✏️ Zana · 🏷️ Ƙara lakabi · ja lakabi ko'ina |  |
+| `ui.editor.drawingCaption` | Add a caption for this drawing... | Ƙara taken wannan zane... |  |
+| `ui.editor.confirmDeleteSection` | Confirm delete this section | Tabbatar da goge wannan sashe |  |
+| `ui.editor.deleteSection` | Delete this section | Goge wannan sashe |  |
+| `ui.editor.tapToDelete` | Tap again to delete | Sake taɓawa don gogewa |  |
+| `ui.editor.tapAgain` | Tap again | Sake taɓawa |  |
+| `ui.editor.articleText` | Article text | Rubutun makala |  |
+| `ui.editor.uploadFailed` | The image could not be uploaded. Check your connection and try again. | Ba a iya ɗora hoton ba. Duba haɗin intanet ɗinka ka sake gwadawa. |  |
+| `ui.editor.tooManyImages` | An article can have {max} images at most. | Makala na iya samun hotuna {max} a mafi yawa. |  |
+| `ui.editor.linkInvalid` | Enter a web address (https://…) or an email link (mailto:…). | Shigar da adireshin yanar gizo (https://…) ko hanyar imel (mailto:…). |  |
+| `ui.editor.linkSelect` | Select the words to link in the article first. | Zaɓi kalmomin da za a haɗa a cikin makalar tukuna. |  |
+| `ui.editor.formatting` | Formatting | Tsarin rubutu |  |
+| `ui.editor.bold` | Bold | Mai kauri |  |
+| `ui.editor.italic` | Italic | Mai karkata |  |
+| `ui.editor.heading` | Heading | Kanu |  |
+| `ui.editor.subheading` | Subheading | Ƙaramin kanu |  |
+| `ui.editor.bulletList` | Bulleted list | Jeri mai digo |  |
+| `ui.editor.numberedList` | Numbered list | Jeri mai lamba |  |
+| `ui.editor.link` | Link | Hanya |  |
+| `ui.editor.highlight` | Highlight colour | Launin haskakawa |  |
+| `ui.editor.highlightIn` | Highlight in {colour} | Haskaka da {colour} |  |
+| `ui.editor.colour.yellow` | yellow | rawaya |  |
+| `ui.editor.colour.green` | green | kore |  |
+| `ui.editor.colour.blue` | blue | shuɗi |  |
+| `ui.editor.colour.pink` | pink | ruwan hoda |  |
+| `ui.editor.colour.red` | red | ja |  |
+| `ui.editor.colour.purple` | purple | shunayya |  |
+| `ui.editor.image` | Image | Hoto |  |
+| `ui.editor.chooseImage` | Choose an image to insert | Zaɓi hoton da za a saka |  |
+| `ui.editor.drawing` | Drawing | Zane |  |
+| `ui.editor.linkAddress` | Link address | Adireshin hanya |  |
+| `ui.editor.addLink` | Add link | Ƙara hanya |  |
+| `ui.editor.moveDrawingUp` | Move drawing up | Matsar da zane sama |  |
+| `ui.editor.moveDrawingDown` | Move drawing down | Matsar da zane ƙasa |  |
+| `ui.editor.hintWithImages` | Put the cursor where it belongs and tap Image or Drawing to insert it there. | Sanya alamar rubutu inda ya dace ka taɓa Hoto ko Zane don saka shi a wurin. |  |
+| `ui.editor.hintMove` | Use Up and Down to move an image. | Yi amfani da Sama da Ƙasa don matsar da hoto. |  |
+| `ui.editor.hintDrawing` | Tap Drawing to insert a sketch anywhere in your article | Taɓa Zane don saka zane ko'ina a cikin makalarka |  |
+| `ui.authors.full` | You can credit up to {max} co-authors. Remove one to add another. | Kana iya ambaton abokan rubutu har {max}. Cire ɗaya don ƙara wani. |  |
+| `ui.authors.searching` | Searching… | Ana nema… |  |
+| `ui.authors.allCredited` | Everyone found is already credited. | Duk waɗanda aka samu an riga an ambace su. |  |
+| `ui.authors.noMatch` | No CareFind members match “{term}”. | Babu membobin CareFind da suka dace da “{term}”. |  |
+| `ui.authors.foundOne` | {count} member found. Use the arrow keys to choose. | An sami memba {count}. Yi amfani da maɓallan kibiya don zaɓa. |  |
+| `ui.authors.foundMany` | {count} members found. Use the arrow keys to choose. | An sami membobi {count}. Yi amfani da maɓallan kibiya don zaɓa. |  |
+| `ui.authors.typeMore` | Type at least {min} letters. | Rubuta aƙalla haruffa {min}. |  |
+| `ui.authors.title` | Authors | Marubuta |  |
+| `ui.authors.credited` | Credited on this story | Waɗanda aka ambata a wannan labari |  |
+| `ui.authors.lead` | Lead writer | Babban marubuci |  |
+| `ui.authors.coAuthor` | Co-author | Abokin rubutu |  |
+| `ui.authors.remove` | Remove {name} | Cire {name} |  |
+| `ui.authors.add` | Add a co-author | Ƙara abokin rubutu |  |
+| `ui.authors.limit` | Co-author limit reached | An kai iyakar abokan rubutu |  |
+| `ui.authors.searchHint` | Search CareFind members by name | Bincika membobin CareFind da suna |  |
+| `ui.authors.members` | Members | Membobi |  |
+| `ui.authors.searchFailed` | Could not search members right now. | Ba a iya neman membobi a yanzu ba. |  |
+| `ui.verify.verifying` | Verifying your email... | Ana tabbatar da imel ɗinka... |  |
+| `ui.verify.verified` | Email verified | An tabbatar da imel |  |
+| `ui.verify.verifiedBody` | Your email has been confirmed. You can now continue to your account. | An tabbatar da imel ɗinka. Yanzu kana iya ci gaba zuwa asusunka. |  |
+| `ui.verify.continue` | Continue to onboarding | Ci gaba zuwa farawa |  |
+| `ui.verify.expired` | Verification link expired | Hanyar tabbatarwa ta ƙare |  |
+| `ui.verify.expiredBody` | This link has expired or was already used. Please log in, or contact support if you believe this is an error. | Wannan hanya ta ƙare ko an riga an yi amfani da ita. Da fatan a shiga, ko a tuntuɓi tallafi idan kana ganin kuskure ne. |  |
+| `ui.verify.missing` | Missing verification link | Babu hanyar tabbatarwa |  |
+| `ui.verify.missingBody` | This page verifies your email using the link in your email. Open the verification link you received to continue. | Wannan shafi yana tabbatar da imel ɗinka ta hanyar da ke cikin imel ɗinka. Buɗe hanyar tabbatarwa da ka karɓa don ci gaba. |  |
+| `ui.verify.title` | Verify your email | Tabbatar da imel ɗinka |  |
+| `ui.verify.subtitle` | Confirming your CareFind account. | Ana tabbatar da asusunka na CareFind. |  |
+| `ui.wallet.signIn` | Log in to access your wallet. | Shiga don buɗe walat ɗinka. |  |
+| `ui.wallet.title` | My wallet | Walat ɗina |  |
+| `ui.wallet.balance` | Balance | Ma'auni |  |
+| `ui.wallet.sections` | Wallet sections | Sassan walat |  |
+| `ui.wallet.tab.wallet` | Top Up | Ƙara kuɗi |  |
+| `ui.wallet.tab.history` | History | Tarihi |  |
+| `ui.wallet.tab.withdraw` | Withdraw | Cire kuɗi |  |
+| `ui.wallet.choosePackage` | Choose a package | Zaɓi kunshi |  |
+| `ui.wallet.loadingHistory` | Loading transactions… | Ana lodo mu'amaloli… |  |
+| `ui.wallet.noHistory` | No transactions yet | Babu mu'amala tukuna |  |
 
 ## Yoruba (`yo`)
 
@@ -1536,6 +1641,7 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.login.resend` | Resend verification email | Tún fi ímeèlì ìfìdímúlẹ̀ ránṣẹ́ |  |
 | `ui.login.resent` | A new link is on its way. Check your spam folder if it does not arrive. | Ìjápọ̀ tuntun ń bọ̀. Wo àpótí spam tí kò bá dé. |  |
 | `ui.login.backToLogIn` | Back to log in | Padà sí ìwọlé |  |
+| `ui.common.backToLogin` | Back to login | Padà sí ìwọlé |  |
 | `ui.login.emailAddress` | Email address | Àdírẹ́sì ímeèlì |  |
 | `ui.login.password` | Password | Ọ̀rọ̀ aṣínà |  |
 | `ui.login.passwordHint` | At least 6 characters | Ó kéré tán lẹ́tà 6 |  |
@@ -1654,6 +1760,110 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.newsCompose.uploadingOne` | Uploading {count} image… | Ó ń gbé àwòrán {count} sókè… |  |
 | `ui.newsCompose.uploadingMany` | Uploading {count} images… | Ó ń gbé àwòrán {count} sókè… |  |
 | `ui.newsCompose.reviewNote` | Your story will be reviewed by our team before publishing. | Ẹgbẹ́ wa yóò ṣàyẹ̀wò ìròyìn rẹ kí a tó gbé e jáde. |  |
+| `ui.editor.imageOf` | Image {position} of {total} | Àwòrán {position} nínú {total} |  |
+| `ui.editor.imageUnavailable` | Image unavailable | Àwòrán kò sí |  |
+| `ui.editor.uploadingImage` | Uploading image… | Ó ń gbé àwòrán sókè… |  |
+| `ui.editor.altLabel` | Image description (alt text) | Àpèjúwe àwòrán (alt text) |  |
+| `ui.editor.altPlaceholder` | What the image shows, e.g. A nurse measuring a child's arm | Ohun tí àwòrán fi hàn, fún àpẹẹrẹ Nọ́ọ̀sì kan ń wọn apá ọmọdé |  |
+| `ui.editor.altRequired` | Required: readers using a screen reader hear this instead of seeing the image. | Ó pọndandan: àwọn òǹkàwé tó ń lo ẹ̀rọ ìkàwé ojú-ìwé ń gbọ́ èyí dípò kí wọ́n rí àwòrán. |  |
+| `ui.editor.altHint` | Read aloud to readers who cannot see the image. | A ó kà á sókè fún àwọn òǹkàwé tí kò lè rí àwòrán. |  |
+| `ui.editor.caption` | Caption (optional) | Àkọlé àwòrán (kò pọndandan) |  |
+| `ui.editor.captionPlaceholder` | Shown under the image, e.g. MUAC screening in Kano | Ó ń hàn lábẹ́ àwòrán, fún àpẹẹrẹ Àyẹ̀wò MUAC ní Kano |  |
+| `ui.editor.moveImageUp` | Move image up | Gbé àwòrán sókè |  |
+| `ui.editor.moveImageDown` | Move image down | Gbé àwòrán sísàlẹ̀ |  |
+| `ui.editor.up` | Up | Sókè |  |
+| `ui.editor.down` | Down | Sísàlẹ̀ |  |
+| `ui.editor.replace` | Replace | Rọ́pò |  |
+| `ui.editor.chooseReplacement` | Choose a replacement image | Yan àwòrán ìrọ́pò |  |
+| `ui.editor.confirmRemoveImage` | Confirm removing this image | Fìdí yíyọ àwòrán yìí múlẹ̀ |  |
+| `ui.editor.removeImage` | Remove image | Yọ àwòrán kúrò |  |
+| `ui.editor.tapToRemove` | Tap again to remove | Tún tẹ̀ láti yọ ọ́ |  |
+| `ui.editor.remove` | Remove | Yọ ọ́ |  |
+| `ui.editor.pen` | Pen | Kálámù |  |
+| `ui.editor.erase` | Erase | Pa á rẹ́ |  |
+| `ui.editor.label` | Label | Àmì orúkọ |  |
+| `ui.editor.undo` | Undo | Padà sẹ́yìn |  |
+| `ui.editor.redo` | Redo | Tún ṣe |  |
+| `ui.editor.clear` | Clear | Pa gbogbo rẹ̀ rẹ́ |  |
+| `ui.editor.deleteDrawing` | Delete drawing | Pa àwòrán ọwọ́ rẹ́ |  |
+| `ui.editor.labelPlaceholder` | Type label text, press Enter... | Tẹ ọ̀rọ̀ àmì, tẹ Enter... |  |
+| `ui.editor.add` | Add | Fi kún |  |
+| `ui.editor.editLabel` | Edit label | Ṣàtúnṣe àmì |  |
+| `ui.editor.deleteLabel` | Delete label | Pa àmì rẹ́ |  |
+| `ui.editor.drawHint` | ✏️ Draw · 🏷️ Add labels · drag labels anywhere | ✏️ Ya àwòrán · 🏷️ Fi àmì kún · fa àmì síbikíbi |  |
+| `ui.editor.drawingCaption` | Add a caption for this drawing... | Fi àkọlé kún àwòrán ọwọ́ yìí... |  |
+| `ui.editor.confirmDeleteSection` | Confirm delete this section | Fìdí píparẹ́ apá yìí múlẹ̀ |  |
+| `ui.editor.deleteSection` | Delete this section | Pa apá yìí rẹ́ |  |
+| `ui.editor.tapToDelete` | Tap again to delete | Tún tẹ̀ láti pa á rẹ́ |  |
+| `ui.editor.tapAgain` | Tap again | Tún tẹ̀ |  |
+| `ui.editor.articleText` | Article text | Ọ̀rọ̀ àròkọ |  |
+| `ui.editor.uploadFailed` | The image could not be uploaded. Check your connection and try again. | A kò lè gbé àwòrán sókè. Ṣàyẹ̀wò ìsopọ̀ rẹ kí o tún gbìyànjú. |  |
+| `ui.editor.tooManyImages` | An article can have {max} images at most. | Àròkọ kan lè ní àwòrán {max} ní púpọ̀ jù. |  |
+| `ui.editor.linkInvalid` | Enter a web address (https://…) or an email link (mailto:…). | Tẹ àdírẹ́sì wẹ́ẹ̀bù (https://…) tàbí ìjápọ̀ ímeèlì (mailto:…). |  |
+| `ui.editor.linkSelect` | Select the words to link in the article first. | Kọ́kọ́ yan àwọn ọ̀rọ̀ tí o fẹ́ so pọ̀ nínú àròkọ. |  |
+| `ui.editor.formatting` | Formatting | Ìṣètò ọ̀rọ̀ |  |
+| `ui.editor.bold` | Bold | Kíki |  |
+| `ui.editor.italic` | Italic | Títẹ̀ |  |
+| `ui.editor.heading` | Heading | Àkọlé |  |
+| `ui.editor.subheading` | Subheading | Àkọlé kékeré |  |
+| `ui.editor.bulletList` | Bulleted list | Àkójọ oníàmì |  |
+| `ui.editor.numberedList` | Numbered list | Àkójọ oníkà |  |
+| `ui.editor.link` | Link | Ìjápọ̀ |  |
+| `ui.editor.highlight` | Highlight colour | Àwọ̀ ìtẹnumọ́ |  |
+| `ui.editor.highlightIn` | Highlight in {colour} | Tẹnumọ́ pẹ̀lú {colour} |  |
+| `ui.editor.colour.yellow` | yellow | ìyeyè |  |
+| `ui.editor.colour.green` | green | ewé |  |
+| `ui.editor.colour.blue` | blue | búlúù |  |
+| `ui.editor.colour.pink` | pink | píǹkì |  |
+| `ui.editor.colour.red` | red | pupa |  |
+| `ui.editor.colour.purple` | purple | elésè àlùkò |  |
+| `ui.editor.image` | Image | Àwòrán |  |
+| `ui.editor.chooseImage` | Choose an image to insert | Yan àwòrán láti fi sí i |  |
+| `ui.editor.drawing` | Drawing | Àwòrán ọwọ́ |  |
+| `ui.editor.linkAddress` | Link address | Àdírẹ́sì ìjápọ̀ |  |
+| `ui.editor.addLink` | Add link | Fi ìjápọ̀ kún |  |
+| `ui.editor.moveDrawingUp` | Move drawing up | Gbé àwòrán ọwọ́ sókè |  |
+| `ui.editor.moveDrawingDown` | Move drawing down | Gbé àwòrán ọwọ́ sísàlẹ̀ |  |
+| `ui.editor.hintWithImages` | Put the cursor where it belongs and tap Image or Drawing to insert it there. | Fi kọ́sọ̀ sí ibi tó yẹ kí o tẹ Àwòrán tàbí Àwòrán ọwọ́ láti fi sí ibẹ̀. |  |
+| `ui.editor.hintMove` | Use Up and Down to move an image. | Lo Sókè àti Sísàlẹ̀ láti gbé àwòrán. |  |
+| `ui.editor.hintDrawing` | Tap Drawing to insert a sketch anywhere in your article | Tẹ Àwòrán ọwọ́ láti fi àwòrán ọwọ́ síbikíbi nínú àròkọ rẹ |  |
+| `ui.authors.full` | You can credit up to {max} co-authors. Remove one to add another. | O lè dárúkọ àwọn alájọkọ tó tó {max}. Yọ ọ̀kan kúrò láti fi òmíràn kún. |  |
+| `ui.authors.searching` | Searching… | Ó ń wá… |  |
+| `ui.authors.allCredited` | Everyone found is already credited. | A ti dárúkọ gbogbo àwọn tí a rí. |  |
+| `ui.authors.noMatch` | No CareFind members match “{term}”. | Kò sí ọmọ ẹgbẹ́ CareFind tó bá “{term}” mu. |  |
+| `ui.authors.foundOne` | {count} member found. Use the arrow keys to choose. | A rí ọmọ ẹgbẹ́ {count}. Lo àwọn bọ́tìnnì ọfà láti yan. |  |
+| `ui.authors.foundMany` | {count} members found. Use the arrow keys to choose. | A rí àwọn ọmọ ẹgbẹ́ {count}. Lo àwọn bọ́tìnnì ọfà láti yan. |  |
+| `ui.authors.typeMore` | Type at least {min} letters. | Tẹ ó kéré tán lẹ́tà {min}. |  |
+| `ui.authors.title` | Authors | Àwọn òǹkọ̀wé |  |
+| `ui.authors.credited` | Credited on this story | Àwọn tí a dárúkọ lórí ìròyìn yìí |  |
+| `ui.authors.lead` | Lead writer | Òǹkọ̀wé àgbà |  |
+| `ui.authors.coAuthor` | Co-author | Alájọkọ |  |
+| `ui.authors.remove` | Remove {name} | Yọ {name} kúrò |  |
+| `ui.authors.add` | Add a co-author | Fi alájọkọ kún |  |
+| `ui.authors.limit` | Co-author limit reached | O ti dé òpin àwọn alájọkọ |  |
+| `ui.authors.searchHint` | Search CareFind members by name | Wá àwọn ọmọ ẹgbẹ́ CareFind pẹ̀lú orúkọ |  |
+| `ui.authors.members` | Members | Àwọn ọmọ ẹgbẹ́ |  |
+| `ui.authors.searchFailed` | Could not search members right now. | A kò lè wá àwọn ọmọ ẹgbẹ́ báyìí. |  |
+| `ui.verify.verifying` | Verifying your email... | Ó ń fìdí ímeèlì rẹ múlẹ̀... |  |
+| `ui.verify.verified` | Email verified | A ti fìdí ímeèlì múlẹ̀ |  |
+| `ui.verify.verifiedBody` | Your email has been confirmed. You can now continue to your account. | A ti fìdí ímeèlì rẹ múlẹ̀. O lè tẹ̀síwájú sí àkáǹtì rẹ báyìí. |  |
+| `ui.verify.continue` | Continue to onboarding | Tẹ̀síwájú sí ìbẹ̀rẹ̀ |  |
+| `ui.verify.expired` | Verification link expired | Ìjápọ̀ ìfìdímúlẹ̀ ti parí |  |
+| `ui.verify.expiredBody` | This link has expired or was already used. Please log in, or contact support if you believe this is an error. | Ìjápọ̀ yìí ti parí tàbí a ti lò ó tẹ́lẹ̀. Jọ̀wọ́ wọlé, tàbí kàn sí ìrànlọ́wọ́ tí o bá rò pé àṣìṣe ni. |  |
+| `ui.verify.missing` | Missing verification link | Ìjápọ̀ ìfìdímúlẹ̀ kò sí |  |
+| `ui.verify.missingBody` | This page verifies your email using the link in your email. Open the verification link you received to continue. | Ojú-ìwé yìí ń fìdí ímeèlì rẹ múlẹ̀ pẹ̀lú ìjápọ̀ inú ímeèlì rẹ. Ṣí ìjápọ̀ ìfìdímúlẹ̀ tí o gbà láti tẹ̀síwájú. |  |
+| `ui.verify.title` | Verify your email | Fìdí ímeèlì rẹ múlẹ̀ |  |
+| `ui.verify.subtitle` | Confirming your CareFind account. | Ó ń fìdí àkáǹtì CareFind rẹ múlẹ̀. |  |
+| `ui.wallet.signIn` | Log in to access your wallet. | Wọlé láti ṣí àpamọ́wọ́ rẹ. |  |
+| `ui.wallet.title` | My wallet | Àpamọ́wọ́ mi |  |
+| `ui.wallet.balance` | Balance | Iye tó kù |  |
+| `ui.wallet.sections` | Wallet sections | Àwọn apá àpamọ́wọ́ |  |
+| `ui.wallet.tab.wallet` | Top Up | Fi owó kún |  |
+| `ui.wallet.tab.history` | History | Ìtàn |  |
+| `ui.wallet.tab.withdraw` | Withdraw | Gba owó jáde |  |
+| `ui.wallet.choosePackage` | Choose a package | Yan àpò kan |  |
+| `ui.wallet.loadingHistory` | Loading transactions… | Ó ń gbé àwọn ìdúnàádúrà wá… |  |
+| `ui.wallet.noHistory` | No transactions yet | Kò sí ìdúnàádúrà síbẹ̀ |  |
 
 ## Igbo (`ig`)
 
@@ -2351,6 +2561,7 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.login.resend` | Resend verification email | Zigharịa email nkwado |  |
 | `ui.login.resent` | A new link is on its way. Check your spam folder if it does not arrive. | Njikọ ọhụrụ na-abịa. Lelee folda spam ma ọ bụrụ na ọ bịaghị. |  |
 | `ui.login.backToLogIn` | Back to log in | Laghachi na ịbanye |  |
+| `ui.common.backToLogin` | Back to login | Laghachi na ịbanye |  |
 | `ui.login.emailAddress` | Email address | Adreesị email |  |
 | `ui.login.password` | Password | Okwuntughe |  |
 | `ui.login.passwordHint` | At least 6 characters | Ọ dịkarịa ala mkpụrụedemede 6 |  |
@@ -2469,6 +2680,110 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.newsCompose.uploadingOne` | Uploading {count} image… | Ọ na-ebugo foto {count}… |  |
 | `ui.newsCompose.uploadingMany` | Uploading {count} images… | Ọ na-ebugo foto {count}… |  |
 | `ui.newsCompose.reviewNote` | Your story will be reviewed by our team before publishing. | Otu anyị ga-enyocha akụkọ gị tupu e bipụta ya. |  |
+| `ui.editor.imageOf` | Image {position} of {total} | Foto {position} n'ime {total} |  |
+| `ui.editor.imageUnavailable` | Image unavailable | Foto adịghị |  |
+| `ui.editor.uploadingImage` | Uploading image… | Ọ na-ebugo foto… |  |
+| `ui.editor.altLabel` | Image description (alt text) | Nkọwa foto (alt text) |  |
+| `ui.editor.altPlaceholder` | What the image shows, e.g. A nurse measuring a child's arm | Ihe foto na-egosi, dịka Nọọsụ na-atụ ogwe aka nwata |  |
+| `ui.editor.altRequired` | Required: readers using a screen reader hear this instead of seeing the image. | Ọ bụ iwu: ndị na-agụ ihe na-eji ihe na-agụ ihuenyo na-anụ nke a kama ịhụ foto ahụ. |  |
+| `ui.editor.altHint` | Read aloud to readers who cannot see the image. | A na-agụpụta ya maka ndị na-enweghị ike ịhụ foto ahụ. |  |
+| `ui.editor.caption` | Caption (optional) | Nkọwa n'okpuru foto (ọ bụghị iwu) |  |
+| `ui.editor.captionPlaceholder` | Shown under the image, e.g. MUAC screening in Kano | Ọ na-apụta n'okpuru foto, dịka Nlele MUAC na Kano |  |
+| `ui.editor.moveImageUp` | Move image up | Bulie foto elu |  |
+| `ui.editor.moveImageDown` | Move image down | Wedata foto ala |  |
+| `ui.editor.up` | Up | Elu |  |
+| `ui.editor.down` | Down | Ala |  |
+| `ui.editor.replace` | Replace | Dochie |  |
+| `ui.editor.chooseReplacement` | Choose a replacement image | Họrọ foto nnọchi |  |
+| `ui.editor.confirmRemoveImage` | Confirm removing this image | Kwado iwepụ foto a |  |
+| `ui.editor.removeImage` | Remove image | Wepụ foto |  |
+| `ui.editor.tapToRemove` | Tap again to remove | Pịa ọzọ iji wepụ |  |
+| `ui.editor.remove` | Remove | Wepụ |  |
+| `ui.editor.pen` | Pen | Pen |  |
+| `ui.editor.erase` | Erase | Hichapụ |  |
+| `ui.editor.label` | Label | Akara |  |
+| `ui.editor.undo` | Undo | Weghachi |  |
+| `ui.editor.redo` | Redo | Mee ọzọ |  |
+| `ui.editor.clear` | Clear | Kpochapụ |  |
+| `ui.editor.deleteDrawing` | Delete drawing | Hichapụ ihe osise |  |
+| `ui.editor.labelPlaceholder` | Type label text, press Enter... | Dee akara, pịa Enter... |  |
+| `ui.editor.add` | Add | Tinye |  |
+| `ui.editor.editLabel` | Edit label | Dezie akara |  |
+| `ui.editor.deleteLabel` | Delete label | Hichapụ akara |  |
+| `ui.editor.drawHint` | ✏️ Draw · 🏷️ Add labels · drag labels anywhere | ✏️ See ihe · 🏷️ Tinye akara · dọkpụrụ akara ebe ọ bụla |  |
+| `ui.editor.drawingCaption` | Add a caption for this drawing... | Tinye nkọwa maka ihe osise a... |  |
+| `ui.editor.confirmDeleteSection` | Confirm delete this section | Kwado ihichapụ akụkụ a |  |
+| `ui.editor.deleteSection` | Delete this section | Hichapụ akụkụ a |  |
+| `ui.editor.tapToDelete` | Tap again to delete | Pịa ọzọ iji hichapụ |  |
+| `ui.editor.tapAgain` | Tap again | Pịa ọzọ |  |
+| `ui.editor.articleText` | Article text | Ederede edemede |  |
+| `ui.editor.uploadFailed` | The image could not be uploaded. Check your connection and try again. | Enweghị ike ibugo foto ahụ. Lelee njikọ gị wee nwaa ọzọ. |  |
+| `ui.editor.tooManyImages` | An article can have {max} images at most. | Edemede nwere ike inwe foto {max} kachasị. |  |
+| `ui.editor.linkInvalid` | Enter a web address (https://…) or an email link (mailto:…). | Tinye adreesị weebụ (https://…) ma ọ bụ njikọ email (mailto:…). |  |
+| `ui.editor.linkSelect` | Select the words to link in the article first. | Buru ụzọ họrọ okwu ị chọrọ ijikọ n'edemede ahụ. |  |
+| `ui.editor.formatting` | Formatting | Nhazi ederede |  |
+| `ui.editor.bold` | Bold | Gbara ọkpụrụkpụ |  |
+| `ui.editor.italic` | Italic | Gbadara agbada |  |
+| `ui.editor.heading` | Heading | Isiokwu |  |
+| `ui.editor.subheading` | Subheading | Obere isiokwu |  |
+| `ui.editor.bulletList` | Bulleted list | Ndepụta nwere ntụpọ |  |
+| `ui.editor.numberedList` | Numbered list | Ndepụta nwere nọmba |  |
+| `ui.editor.link` | Link | Njikọ |  |
+| `ui.editor.highlight` | Highlight colour | Agba nkọwapụta |  |
+| `ui.editor.highlightIn` | Highlight in {colour} | Kọwapụta na {colour} |  |
+| `ui.editor.colour.yellow` | yellow | edo edo |  |
+| `ui.editor.colour.green` | green | akwụkwọ ndụ |  |
+| `ui.editor.colour.blue` | blue | anụnụ anụnụ |  |
+| `ui.editor.colour.pink` | pink | pinki |  |
+| `ui.editor.colour.red` | red | uhie |  |
+| `ui.editor.colour.purple` | purple | odo odo |  |
+| `ui.editor.image` | Image | Foto |  |
+| `ui.editor.chooseImage` | Choose an image to insert | Họrọ foto ị ga-etinye |  |
+| `ui.editor.drawing` | Drawing | Ihe osise |  |
+| `ui.editor.linkAddress` | Link address | Adreesị njikọ |  |
+| `ui.editor.addLink` | Add link | Tinye njikọ |  |
+| `ui.editor.moveDrawingUp` | Move drawing up | Bulie ihe osise elu |  |
+| `ui.editor.moveDrawingDown` | Move drawing down | Wedata ihe osise ala |  |
+| `ui.editor.hintWithImages` | Put the cursor where it belongs and tap Image or Drawing to insert it there. | Tinye cursor ebe o kwesịrị wee pịa Foto ma ọ bụ Ihe osise iji tinye ya ebe ahụ. |  |
+| `ui.editor.hintMove` | Use Up and Down to move an image. | Jiri Elu na Ala bugharịa foto. |  |
+| `ui.editor.hintDrawing` | Tap Drawing to insert a sketch anywhere in your article | Pịa Ihe osise iji tinye ihe osise ebe ọ bụla n'edemede gị |  |
+| `ui.authors.full` | You can credit up to {max} co-authors. Remove one to add another. | Ị nwere ike ịkpọ aha ndị gị na ha dekọrọ ruru {max}. Wepụ otu iji tinye ọzọ. |  |
+| `ui.authors.searching` | Searching… | Ọ na-achọ… |  |
+| `ui.authors.allCredited` | Everyone found is already credited. | Akpọọla aha onye ọ bụla a chọtara. |  |
+| `ui.authors.noMatch` | No CareFind members match “{term}”. | Enweghị onye otu CareFind dabara na “{term}”. |  |
+| `ui.authors.foundOne` | {count} member found. Use the arrow keys to choose. | Achọtara onye otu {count}. Jiri igodo akụ họrọ. |  |
+| `ui.authors.foundMany` | {count} members found. Use the arrow keys to choose. | Achọtara ndị otu {count}. Jiri igodo akụ họrọ. |  |
+| `ui.authors.typeMore` | Type at least {min} letters. | Dee opekata mpe mkpụrụedemede {min}. |  |
+| `ui.authors.title` | Authors | Ndị dere ya |  |
+| `ui.authors.credited` | Credited on this story | Ndị a kpọrọ aha n'akụkọ a |  |
+| `ui.authors.lead` | Lead writer | Onye isi dere ya |  |
+| `ui.authors.coAuthor` | Co-author | Onye ya na ya dekọrọ |  |
+| `ui.authors.remove` | Remove {name} | Wepụ {name} |  |
+| `ui.authors.add` | Add a co-author | Tinye onye ya na gị dekọrọ |  |
+| `ui.authors.limit` | Co-author limit reached | Ọnụọgụ ndị dekọrọ ezuola |  |
+| `ui.authors.searchHint` | Search CareFind members by name | Chọọ ndị otu CareFind site n'aha |  |
+| `ui.authors.members` | Members | Ndị otu |  |
+| `ui.authors.searchFailed` | Could not search members right now. | Enweghị ike ịchọ ndị otu ugbu a. |  |
+| `ui.verify.verifying` | Verifying your email... | Ọ na-akwado email gị... |  |
+| `ui.verify.verified` | Email verified | Akwadola email |  |
+| `ui.verify.verifiedBody` | Your email has been confirmed. You can now continue to your account. | Akwadola email gị. Ị nwere ike ịga n'ihu na akaụntụ gị ugbu a. |  |
+| `ui.verify.continue` | Continue to onboarding | Gaa n'ihu na mmalite |  |
+| `ui.verify.expired` | Verification link expired | Njikọ nkwado agwụla |  |
+| `ui.verify.expiredBody` | This link has expired or was already used. Please log in, or contact support if you believe this is an error. | Njikọ a agwụla ma ọ bụ e jirila ya mee ihe. Biko banye, ma ọ bụ kpọtụrụ nkwado ma ọ bụrụ na ị chere na ọ bụ njehie. |  |
+| `ui.verify.missing` | Missing verification link | Njikọ nkwado adịghị |  |
+| `ui.verify.missingBody` | This page verifies your email using the link in your email. Open the verification link you received to continue. | Ibe a na-akwado email gị site na njikọ dị n'email gị. Mepee njikọ nkwado ị natara ka ị gaa n'ihu. |  |
+| `ui.verify.title` | Verify your email | Kwado email gị |  |
+| `ui.verify.subtitle` | Confirming your CareFind account. | Ọ na-akwado akaụntụ CareFind gị. |  |
+| `ui.wallet.signIn` | Log in to access your wallet. | Banye ka ị hụ obere akpa ego gị. |  |
+| `ui.wallet.title` | My wallet | Obere akpa ego m |  |
+| `ui.wallet.balance` | Balance | Ego fọdụrụ |  |
+| `ui.wallet.sections` | Wallet sections | Akụkụ obere akpa ego |  |
+| `ui.wallet.tab.wallet` | Top Up | Tinye ego |  |
+| `ui.wallet.tab.history` | History | Akụkọ ihe mere |  |
+| `ui.wallet.tab.withdraw` | Withdraw | Wepụta ego |  |
+| `ui.wallet.choosePackage` | Choose a package | Họrọ ngwugwu |  |
+| `ui.wallet.loadingHistory` | Loading transactions… | Ọ na-ebuli azụmahịa… |  |
+| `ui.wallet.noHistory` | No transactions yet | Enweghị azụmahịa ugbu a |  |
 
 ## Nigerian Pidgin (`pcm`)
 
@@ -3166,6 +3481,7 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.login.resend` | Resend verification email | Send the confirmation email again |  |
 | `ui.login.resent` | A new link is on its way. Check your spam folder if it does not arrive. | New link dey come. Check your spam folder if e no reach. |  |
 | `ui.login.backToLogIn` | Back to log in | Go back to log in |  |
+| `ui.common.backToLogin` | Back to login | Go back to log in |  |
 | `ui.login.emailAddress` | Email address | Email address |  |
 | `ui.login.password` | Password | Password |  |
 | `ui.login.passwordHint` | At least 6 characters | At least 6 letters |  |
@@ -3284,3 +3600,107 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.newsCompose.uploadingOne` | Uploading {count} image… | E dey upload {count} picture… |  |
 | `ui.newsCompose.uploadingMany` | Uploading {count} images… | E dey upload {count} pictures… |  |
 | `ui.newsCompose.reviewNote` | Your story will be reviewed by our team before publishing. | Our team go check your story before e post. |  |
+| `ui.editor.imageOf` | Image {position} of {total} | Picture {position} of {total} |  |
+| `ui.editor.imageUnavailable` | Image unavailable | Picture no dey |  |
+| `ui.editor.uploadingImage` | Uploading image… | E dey upload picture… |  |
+| `ui.editor.altLabel` | Image description (alt text) | Picture description (alt text) |  |
+| `ui.editor.altPlaceholder` | What the image shows, e.g. A nurse measuring a child's arm | Wetin the picture show, like Nurse dey measure pikin hand |  |
+| `ui.editor.altRequired` | Required: readers using a screen reader hear this instead of seeing the image. | You must fill am: people wey dey use screen reader go hear this instead of to see the picture. |  |
+| `ui.editor.altHint` | Read aloud to readers who cannot see the image. | Dem go read am out for people wey no fit see the picture. |  |
+| `ui.editor.caption` | Caption (optional) | Caption (no be by force) |  |
+| `ui.editor.captionPlaceholder` | Shown under the image, e.g. MUAC screening in Kano | E go show under the picture, like MUAC check for Kano |  |
+| `ui.editor.moveImageUp` | Move image up | Move picture up |  |
+| `ui.editor.moveImageDown` | Move image down | Move picture down |  |
+| `ui.editor.up` | Up | Up |  |
+| `ui.editor.down` | Down | Down |  |
+| `ui.editor.replace` | Replace | Change am |  |
+| `ui.editor.chooseReplacement` | Choose a replacement image | Choose picture to change am |  |
+| `ui.editor.confirmRemoveImage` | Confirm removing this image | Confirm say you wan remove this picture |  |
+| `ui.editor.removeImage` | Remove image | Remove picture |  |
+| `ui.editor.tapToRemove` | Tap again to remove | Tap again to remove |  |
+| `ui.editor.remove` | Remove | Remove |  |
+| `ui.editor.pen` | Pen | Pen |  |
+| `ui.editor.erase` | Erase | Clean |  |
+| `ui.editor.label` | Label | Label |  |
+| `ui.editor.undo` | Undo | Undo |  |
+| `ui.editor.redo` | Redo | Redo |  |
+| `ui.editor.clear` | Clear | Clear |  |
+| `ui.editor.deleteDrawing` | Delete drawing | Delete drawing |  |
+| `ui.editor.labelPlaceholder` | Type label text, press Enter... | Type the label, press Enter... |  |
+| `ui.editor.add` | Add | Add |  |
+| `ui.editor.editLabel` | Edit label | Edit label |  |
+| `ui.editor.deleteLabel` | Delete label | Delete label |  |
+| `ui.editor.drawHint` | ✏️ Draw · 🏷️ Add labels · drag labels anywhere | ✏️ Draw · 🏷️ Add labels · drag labels anywhere |  |
+| `ui.editor.drawingCaption` | Add a caption for this drawing... | Add caption for this drawing... |  |
+| `ui.editor.confirmDeleteSection` | Confirm delete this section | Confirm say you wan delete this part |  |
+| `ui.editor.deleteSection` | Delete this section | Delete this part |  |
+| `ui.editor.tapToDelete` | Tap again to delete | Tap again to delete |  |
+| `ui.editor.tapAgain` | Tap again | Tap again |  |
+| `ui.editor.articleText` | Article text | Article text |  |
+| `ui.editor.uploadFailed` | The image could not be uploaded. Check your connection and try again. | The picture no upload. Check your network and try again. |  |
+| `ui.editor.tooManyImages` | An article can have {max} images at most. | One article fit get {max} pictures maximum. |  |
+| `ui.editor.linkInvalid` | Enter a web address (https://…) or an email link (mailto:…). | Put web address (https://…) or email link (mailto:…). |  |
+| `ui.editor.linkSelect` | Select the words to link in the article first. | First select the words wey you wan link for the article. |  |
+| `ui.editor.formatting` | Formatting | Formatting |  |
+| `ui.editor.bold` | Bold | Bold |  |
+| `ui.editor.italic` | Italic | Italic |  |
+| `ui.editor.heading` | Heading | Heading |  |
+| `ui.editor.subheading` | Subheading | Small heading |  |
+| `ui.editor.bulletList` | Bulleted list | List with dots |  |
+| `ui.editor.numberedList` | Numbered list | List with numbers |  |
+| `ui.editor.link` | Link | Link |  |
+| `ui.editor.highlight` | Highlight colour | Highlight colour |  |
+| `ui.editor.highlightIn` | Highlight in {colour} | Highlight with {colour} |  |
+| `ui.editor.colour.yellow` | yellow | yellow |  |
+| `ui.editor.colour.green` | green | green |  |
+| `ui.editor.colour.blue` | blue | blue |  |
+| `ui.editor.colour.pink` | pink | pink |  |
+| `ui.editor.colour.red` | red | red |  |
+| `ui.editor.colour.purple` | purple | purple |  |
+| `ui.editor.image` | Image | Picture |  |
+| `ui.editor.chooseImage` | Choose an image to insert | Choose picture to put inside |  |
+| `ui.editor.drawing` | Drawing | Drawing |  |
+| `ui.editor.linkAddress` | Link address | Link address |  |
+| `ui.editor.addLink` | Add link | Add link |  |
+| `ui.editor.moveDrawingUp` | Move drawing up | Move drawing up |  |
+| `ui.editor.moveDrawingDown` | Move drawing down | Move drawing down |  |
+| `ui.editor.hintWithImages` | Put the cursor where it belongs and tap Image or Drawing to insert it there. | Put the cursor where e suppose dey and tap Picture or Drawing to put am there. |  |
+| `ui.editor.hintMove` | Use Up and Down to move an image. | Use Up and Down to move picture. |  |
+| `ui.editor.hintDrawing` | Tap Drawing to insert a sketch anywhere in your article | Tap Drawing to put sketch anywhere for your article |  |
+| `ui.authors.full` | You can credit up to {max} co-authors. Remove one to add another. | You fit credit up to {max} people wey write with you. Remove one to add another. |  |
+| `ui.authors.searching` | Searching… | E dey find… |  |
+| `ui.authors.allCredited` | Everyone found is already credited. | Everybody wey we find don already dey credited. |  |
+| `ui.authors.noMatch` | No CareFind members match “{term}”. | No CareFind member match “{term}”. |  |
+| `ui.authors.foundOne` | {count} member found. Use the arrow keys to choose. | We find {count} member. Use the arrow keys to choose. |  |
+| `ui.authors.foundMany` | {count} members found. Use the arrow keys to choose. | We find {count} members. Use the arrow keys to choose. |  |
+| `ui.authors.typeMore` | Type at least {min} letters. | Type at least {min} letters. |  |
+| `ui.authors.title` | Authors | Writers |  |
+| `ui.authors.credited` | Credited on this story | People wey dem credit for this story |  |
+| `ui.authors.lead` | Lead writer | Main writer |  |
+| `ui.authors.coAuthor` | Co-author | Co-writer |  |
+| `ui.authors.remove` | Remove {name} | Remove {name} |  |
+| `ui.authors.add` | Add a co-author | Add co-writer |  |
+| `ui.authors.limit` | Co-author limit reached | Co-writer don reach limit |  |
+| `ui.authors.searchHint` | Search CareFind members by name | Find CareFind members by name |  |
+| `ui.authors.members` | Members | Members |  |
+| `ui.authors.searchFailed` | Could not search members right now. | We no fit find members now. |  |
+| `ui.verify.verifying` | Verifying your email... | E dey check your email... |  |
+| `ui.verify.verified` | Email verified | Email don confirm |  |
+| `ui.verify.verifiedBody` | Your email has been confirmed. You can now continue to your account. | Your email don confirm. You fit continue to your account now. |  |
+| `ui.verify.continue` | Continue to onboarding | Continue to setup |  |
+| `ui.verify.expired` | Verification link expired | Confirmation link don expire |  |
+| `ui.verify.expiredBody` | This link has expired or was already used. Please log in, or contact support if you believe this is an error. | This link don expire or dem don use am before. Abeg log in, or contact support if you think say na mistake. |  |
+| `ui.verify.missing` | Missing verification link | Confirmation link no dey |  |
+| `ui.verify.missingBody` | This page verifies your email using the link in your email. Open the verification link you received to continue. | This page dey confirm your email with the link wey dey your email. Open the confirmation link wey you get to continue. |  |
+| `ui.verify.title` | Verify your email | Confirm your email |  |
+| `ui.verify.subtitle` | Confirming your CareFind account. | E dey confirm your CareFind account. |  |
+| `ui.wallet.signIn` | Log in to access your wallet. | Log in to open your wallet. |  |
+| `ui.wallet.title` | My wallet | My wallet |  |
+| `ui.wallet.balance` | Balance | Balance |  |
+| `ui.wallet.sections` | Wallet sections | Wallet sections |  |
+| `ui.wallet.tab.wallet` | Top Up | Top up |  |
+| `ui.wallet.tab.history` | History | History |  |
+| `ui.wallet.tab.withdraw` | Withdraw | Withdraw |  |
+| `ui.wallet.choosePackage` | Choose a package | Choose package |  |
+| `ui.wallet.loadingHistory` | Loading transactions… | E dey load transactions… |  |
+| `ui.wallet.noHistory` | No transactions yet | No transaction yet |  |

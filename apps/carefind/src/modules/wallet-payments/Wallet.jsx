@@ -17,6 +17,11 @@ import PayoutAccountsPanel from './PayoutAccountsPanel.jsx'
 import BankPicker from './BankPicker.jsx'
 import { createPayoutManager, rankBanks } from '@care-ecosystem/shared-payout-ui'
 import { useWalletData, useTransactions, useBanks, keys } from '../../hooks/queries.js'
+import { useT, useText } from '../../i18n/LanguageContext.jsx'
+
+// Language: the wallet's frame (heading, tabs, the sign-in prompt, the history list's loading and empty states) comes
+// from the i18n catalogue. Everything about money stays in English (lang="en") until a named reviewer has checked a
+// translation: the coin value, packages and fees, transaction lines, the whole withdrawal flow, and payment messages.
 
 // Display-only fallbacks. The AUTHORITATIVE coin value and withdrawal fee live in financial_config and are fetched
 // from the server (`/api/initiate-payment { quote: true }`); these are only what the screen shows in the moment before
@@ -48,6 +53,8 @@ function Wallet() {
   const { user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
   const { isMobile } = useBreakpoint()
+  const tr = useT()
+  const tx_ = useText()
   const { myUsername, myAvatar, unreadNotifs } = useHeaderIdentity(user)
   const { msg: toastMsg, type: toastType, actionLabel: toastActionLabel, onAction: toastOnAction, show: showToast } = useToast()
   const qc = useQueryClient()
@@ -355,8 +362,8 @@ function Wallet() {
   if (!user) {
     return (
       <div style={{ padding: 20, fontFamily: theme.fontFamily, maxWidth: 420, margin: '0 auto', textAlign: 'center' }}>
-        <p style={{ color: theme.textMid }}>Log in to access your wallet.</p>
-        <Link to="/login" style={{ color: theme.tealDeep, fontWeight: 700 }}>Log In</Link>
+        <p style={{ color: theme.textMid }}>{tr('ui.wallet.signIn')}</p>
+        <Link to="/login" style={{ color: theme.tealDeep, fontWeight: 700 }}>{tr('ui.login.logIn')}</Link>
       </div>
     )
   }
@@ -372,15 +379,15 @@ function Wallet() {
       }}>
         {isMobile && (
           <Link to="/profile" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'rgba(255,255,255,0.7)', textDecoration: 'none', fontSize: 13, fontWeight: 700 }}>
-            <ArrowLeft size={15} aria-hidden="true" /> Profile
+            <ArrowLeft size={15} aria-hidden="true" /> {tr('ui.header.profile')}
           </Link>
         )}
         <h1 style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 21, fontWeight: 900, margin: isMobile ? '14px 0 4px 0' : '0 0 4px 0' }}>
-          <WalletIcon size={21} aria-hidden="true" /> My wallet
+          <WalletIcon size={21} aria-hidden="true" /> {tr('ui.wallet.title')}
         </h1>
-        <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', margin: '0 0 20px 0' }}>CareCoins: 1 coin = ₦{coinValue}</p>
+        <p lang="en" style={{ fontSize: 13, color: 'rgba(255,255,255,0.65)', margin: '0 0 20px 0' }}>CareCoins: 1 coin = ₦{coinValue}</p>
         <div style={{ background: 'rgba(255,255,255,0.12)', borderRadius: 20, padding: 20, textAlign: 'center' }}>
-          <p style={{ margin: '0 0 4px 0', fontSize: 13, color: 'rgba(255,255,255,0.6)', fontWeight: 700 }}>BALANCE</p>
+          <p style={{ margin: '0 0 4px 0', fontSize: 13, color: 'rgba(255,255,255,0.6)', fontWeight: 700, textTransform: 'uppercase' }}>{tr('ui.wallet.balance')}</p>
           <p style={{ margin: '0 0 4px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, fontSize: 42, fontWeight: 900 }}>
             <Coins size={30} aria-hidden="true" /> {wallet?.balance || 0}
           </p>
@@ -391,14 +398,14 @@ function Wallet() {
       </div>
 
       <div style={isMobile ? { padding: '20px 20px 0 20px' } : {}}>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+        <div role="group" aria-label={tx_('ui.wallet.sections')} style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
           {['wallet', 'history', 'withdraw'].map((t) => (
-            <button key={t} onClick={() => setTab(t)} style={{
+            <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t} style={{
               flex: 1, padding: 9, borderRadius: 12, border: tab === t ? 'none' : `1px solid ${theme.border}`,
               background: tab === t ? theme.tealDeep : theme.bg,
               color: tab === t ? '#fff' : theme.textMid, fontWeight: 700, fontSize: 13,
             }}>
-              {t === 'wallet' ? 'Top Up' : t.charAt(0).toUpperCase() + t.slice(1)}
+              {tr(`ui.wallet.tab.${t}`)}
             </button>
           ))}
         </div>
@@ -406,11 +413,12 @@ function Wallet() {
         {tab === 'wallet' && (
           <div style={isMobile ? { display: 'flex', flexDirection: 'column', gap: 10 } : { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 10 }}>
             <p style={{ fontSize: 11, fontWeight: 800, color: theme.tealDeep, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 4px 0' }}>
-              Choose a package
+              {tr('ui.wallet.choosePackage')}
             </p>
             {TOPUP_PACKAGES.map((pkg) => (
               <button
                 key={pkg.coins}
+                lang="en"
                 onClick={() => handleTopUp(pkg)}
                 style={{
                   border: `1px solid ${theme.border}`, borderRadius: 16, padding: '16px 14px',
@@ -439,7 +447,7 @@ function Wallet() {
                 </div>
               </button>
             ))}
-            <p style={{ fontSize: 11, color: theme.textLight, textAlign: 'center', marginTop: 4 }}>
+            <p lang="en" style={{ fontSize: 11, color: theme.textLight, textAlign: 'center', marginTop: 4 }}>
               {topupFeeRate !== null && topupFeeRate > 0
                 ? `A ${Math.round(topupFeeRate * 1000) / 10}% processing fee is added at checkout. Tapping a package will open Paystack to complete payment`
                 : 'Tapping a package will open Paystack to complete payment'}
@@ -451,7 +459,7 @@ function Wallet() {
           <div style={isMobile ? { display: 'flex', flexDirection: 'column', gap: 10 } : { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 10 }}>
             {txLoading && (
               <div style={{ textAlign: 'center', padding: '30px 10px' }}>
-                <p style={{ color: theme.textLight, fontSize: 13 }}>Loading transactions…</p>
+                <p style={{ color: theme.textLight, fontSize: 13 }}>{tr('ui.wallet.loadingHistory')}</p>
               </div>
             )}
             {!txLoading && transactions.length === 0 && (
@@ -459,11 +467,11 @@ function Wallet() {
                 <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
                   <Coins size={40} color={theme.gray300} strokeWidth={1.5} aria-hidden="true" />
                 </div>
-                <p style={{ color: theme.gray500, fontSize: 13 }}>No transactions yet</p>
+                <p style={{ color: theme.gray500, fontSize: 13 }}>{tr('ui.wallet.noHistory')}</p>
               </div>
             )}
             {transactions.map((tx) => (
-              <div key={tx.id} style={{
+              <div key={tx.id} lang="en" style={{
                 border: `1px solid ${theme.border}`, borderRadius: 14, padding: 12, background: theme.cardBg,
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center',
               }}>
@@ -494,7 +502,7 @@ function Wallet() {
         )}
 
         {tab === 'withdraw' && (
-          <div style={{ border: `1px solid ${theme.border}`, borderRadius: 16, padding: 16, background: theme.cardBg }}>
+          <div lang="en" style={{ border: `1px solid ${theme.border}`, borderRadius: 16, padding: 16, background: theme.cardBg }}>
             <p style={{ fontSize: 13, color: theme.textMid, lineHeight: 1.6, margin: '0 0 12px 0' }}>
               Withdraw your earned CareCoins as naira to your bank account.
               Minimum: <strong>5 CareCoins (₦800 after 20% platform fee)</strong>.

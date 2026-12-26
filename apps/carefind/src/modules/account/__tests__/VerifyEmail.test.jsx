@@ -834,4 +834,26 @@ describe('VerifyEmail', () => {
     expect(status).toHaveTextContent('Verifying your email')
     expect(status.getAttribute('aria-live')).toBe('polite')
   })
+
+  // The page follows the chosen language.
+  it('in Igbo, an expired link is explained in Igbo', async () => {
+    window.history.replaceState(null, '', '/verify-email#access_token=tok&type=signup&error=access_denied&error_description=bad')
+    setCapture({ accessToken: 'tok', type: 'signup', error: 'access_denied', errorDescription: 'The link you used is invalid or has expired.' })
+    localStorage.clear()
+    const VerifyEmail = moduleHolder.mod.default
+    // The page module was reloaded (vi.resetModules), so take the provider from the same fresh module set.
+    const { LanguageProvider } = await import('../../../i18n/LanguageContext.jsx')
+    render(
+      <LanguageProvider initial="ig">
+        <MemoryRouter initialEntries={['/verify-email']}>
+          <Routes><Route path="/verify-email" element={<VerifyEmail />} /></Routes>
+        </MemoryRouter>
+      </LanguageProvider>
+    )
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Njikọ nkwado agwụla')
+    expect(screen.getByRole('heading', { level: 1, name: 'Kwado email gị' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Laghachi na ịbanye' }).length).toBeGreaterThan(0)
+    localStorage.clear()
+  })
 })

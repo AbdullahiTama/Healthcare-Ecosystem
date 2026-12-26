@@ -138,7 +138,7 @@ function ResetPassword() {
           {cardContent}
         </Card>
         <p style={{ textAlign: 'center', marginTop: 18 }}>
-          <Link to="/login" style={{ color: theme.tealDeep, fontWeight: 700, fontSize: 13, textDecoration: 'none', padding: '10px 4px' }}>← {t('ui.login.backToLogIn')}</Link>
+          <Link to="/login" style={{ color: theme.tealDeep, fontWeight: 700, fontSize: 13, textDecoration: 'none', padding: '10px 4px' }}>← {t('ui.common.backToLogin')}</Link>
         </p>
       </div>
     </div>
@@ -162,7 +162,7 @@ function ResetPassword() {
           {cardContent}
         </Card>
         <p style={{ textAlign: 'center', marginTop: 18 }}>
-          <Link to="/login" style={{ color: theme.tealDeep, fontWeight: 700, fontSize: 13, textDecoration: 'none', padding: '10px 4px' }}>← {t('ui.login.backToLogIn')}</Link>
+          <Link to="/login" style={{ color: theme.tealDeep, fontWeight: 700, fontSize: 13, textDecoration: 'none', padding: '10px 4px' }}>← {t('ui.common.backToLogin')}</Link>
         </p>
       </div>
     </div>
