@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { act } from 'react-dom/test-utils'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { mount, byRole, queryByRole, allByRole, byLabel, hasText, click, type, waitFor } from '../../../test/dom'
 import { DEFAULT_STAFF_PERMS, getNavItems } from '../../../lib/permissions'
 import BulkSms from '../BulkSms'
@@ -9,9 +9,15 @@ import SmsAdmin from '../admin/SmsAdmin'
 import { adminOverview, campaign, fakeSms, options, quote } from './fakeSms'
 
 const brand = { id: 'b1', name: 'Hope Pharmacy' }
+// As App.jsx does: the whole tree remounts on every navigation, so a page that keeps its place only in memory loses it.
+let where
+function AsInTheApp({ children }) {
+  const location = useLocation(); where = location
+  return <Routes key={location.key}><Route path='/dashboard/bulk-sms' element={children} /></Routes>
+}
 async function open(tab, { repo = fakeSms(), role = 'Owner', perms = {}, extra = '', ...props } = {}) {
   const showToast = vi.fn()
-  const m = await mount(<MemoryRouter initialEntries={[`/dashboard/bulk-sms?tab=${tab}${extra}`]}><BulkSms brand={brand} role={role} perms={perms} repo={repo} showToast={showToast} {...props} /></MemoryRouter>)
+  const m = await mount(<MemoryRouter initialEntries={[`/dashboard/bulk-sms?tab=${tab}${extra}`]}><AsInTheApp><BulkSms brand={brand} role={role} perms={perms} repo={repo} showToast={showToast} {...props} /></AsInTheApp></MemoryRouter>)
   return { ...m, repo, showToast }
 }
 
@@ -51,7 +57,7 @@ describe('composing', () => {
     await click(byRole(p.host, 'button', 'Review and send')); await waitFor(() => hasText(document.body, 'Review your campaign'))
     expect(p.repo.saveDraft.mock.calls[0][2]).toMatchObject({ title: 'January offer', purpose: 'marketing', body: 'Hello {{customer_name}}', segment: { type: 'all' } })
     expect(hasText(document.body, 'Hello Oluwadamilola')).toBe(true); expect(hasText(document.body, '₦970')).toBe(true); expect(p.repo.confirm).not.toHaveBeenCalled()
-    await click(byRole(document.body, 'button', 'Send to 2 for ₦30')); await waitFor(() => p.showToast.mock.calls.length)
+    await click(byRole(document.body, 'button', 'Send to 2 for ₦30')); await waitFor(() => hasText(p.host, 'Campaign confirmed. Sending starts shortly.'))
     expect(p.repo.confirm).toHaveBeenCalledWith(p.repo.saveDraft.mock.calls[0][1], { version: 3, cost_kobo: 3000, recipients: 2, scheduledAt: null })
     await waitFor(() => hasText(p.host, 'Results')); await p.unmount()
   })
@@ -117,6 +123,41 @@ describe('history', () => {
     const p = await open('history', { repo }); await waitFor(() => hasText(p.host, 'January offer')); await click(byRole(p.host, 'button', 'January offer')); await waitFor(() => queryByRole(p.host, 'button', 'Cancel campaign')); await click(byRole(p.host, 'button', 'Cancel campaign')); expect(repo.campaignAction).not.toHaveBeenCalled()
     await click(allByRole(document.body, 'button', 'Cancel campaign').at(-1)); expect(repo.campaignAction).toHaveBeenCalledWith('b1', 'k1', 'cancel'); await p.unmount()
     const v = await open('history', { role: 'Clerk', perms: { canViewSms: true }, repo }); await waitFor(() => hasText(v.host, 'January offer')); await click(byRole(v.host, 'button', 'January offer')); await waitFor(() => hasText(v.host, 'Summary')); expect(queryByRole(v.host, 'button', 'Cancel campaign')).toBeNull(); expect(queryByRole(v.host, 'button', 'Export')).toBeNull(); await v.unmount()
+  })
+})
+
+describe('keeping its place when the app remounts the page', () => {
+  const draft = (over = {}) => ({ campaign: campaign({ status: 'draft', title: 'Test', purpose: 'service', route: 'transactional', sender_id: 's3', confirmed_at: null, started_at: null, segment_type: 'selected', segment: { type: 'selected', client_ids: ['c1'] }, body: 'Hello {{customer_name}}', ...over }), found: 0, recipients: [] })
+  const withSender = () => options({ senders: [{ id: 's3', sender: 'CareHub', route: 'transactional', status: 'approved', usable: true, networks: [] }] })
+  const ready = (c) => fakeSms({ campaign: vi.fn(async () => c), options: vi.fn(async () => withSender()) })
+  it('opens a saved draft from the list, edits it and sends it as the same campaign', async () => {
+    const p = await open('history', { repo: ready(draft()) }); await waitFor(() => hasText(p.host, 'January offer')); await click(byRole(p.host, 'button', 'January offer'))
+    await waitFor(() => queryByRole(p.host, 'button', 'Continue editing')); await click(byRole(p.host, 'button', 'Continue editing'))
+    await waitFor(() => queryByRole(p.host, 'button', 'Review and send')); expect(where.search).toBe('?tab=compose&campaign=k1')
+    expect(byLabel(p.host, 'Campaign name').value).toBe('Test'); expect(byLabel(p.host, 'Type of message').value).toBe('service'); expect(byLabel(p.host, 'Sender ID').value).toBe('s3')
+    await click(byRole(p.host, 'button', 'Review and send')); await waitFor(() => hasText(document.body, 'Review your campaign'))
+    expect(p.repo.saveDraft.mock.calls[0].slice(1)).toEqual(['k1', expect.objectContaining({ purpose: 'service', sender_id: 's3', segment: { type: 'selected', client_ids: ['c1'] } })])
+    await click(byRole(document.body, 'button', 'Send to 2 for ₦30')); await waitFor(() => hasText(p.host, 'Campaign confirmed')); expect(p.repo.confirm.mock.calls[0][0]).toBe('k1'); expect(where.search).toBe('?tab=history&campaign=k1'); await p.unmount()
+  })
+  it('a refresh returns to the same campaign, and another tab leaves it', async () => {
+    const p = await open('history', { extra: '&campaign=k1' }); await waitFor(() => hasText(p.host, '9 of 10')); await click(byRole(p.host, 'tab', 'SMS Wallet')); await waitFor(() => hasText(p.host, 'Starter')); expect(where.search).toBe('?tab=wallet'); await p.unmount()
+  })
+  it('never opens the editor on a sent campaign or on wording the person cannot read', async () => {
+    for (const c of [{ campaign: campaign(), found: 0, recipients: [] }, draft({ content_hidden: true, body: undefined, segment: undefined })]) {
+      const p = await open('compose', { extra: '&campaign=k1', repo: ready(c) }); await waitFor(() => hasText(p.host, 'This campaign cannot be edited')); expect(queryByRole(p.host, 'button', 'Save draft')).toBeNull(); await p.unmount()
+    }
+  })
+  it('"Use again" starts a new campaign, never the old one', async () => {
+    const p = await open('history', { extra: '&campaign=k1' }); await waitFor(() => queryByRole(p.host, 'button', 'Use again')); await click(byRole(p.host, 'button', 'Use again'))
+    await waitFor(() => queryByRole(p.host, 'button', 'Save draft')); expect(byLabel(p.host, 'Campaign name').value).toBe('January offer copy'); await click(byRole(p.host, 'button', 'Save draft')); expect(p.repo.saveDraft.mock.calls[0][1]).not.toBe('k1'); await p.unmount()
+  })
+  it('people chosen under Recipients are still chosen in the composer', async () => {
+    const p = await open('recipients'); await waitFor(() => hasText(p.host, 'Person 1')); await click(byLabel(p.host, 'Choose Person 1')); await click(byRole(p.host, 'button', 'Message them'))
+    await waitFor(() => hasText(p.host, '1 chosen')); expect(hasText(p.host, 'Preview')).toBe(true); await p.unmount()
+  })
+  it('says a deleted draft is deleted, back on the list', async () => {
+    const p = await open('history', { extra: '&campaign=k1', repo: ready(draft()) }); await waitFor(() => queryByRole(p.host, 'button', 'Delete draft')); await click(byRole(p.host, 'button', 'Delete draft')); await click(allByRole(document.body, 'button', /Delete/).at(-1))
+    await waitFor(() => hasText(p.host, 'Draft deleted')); expect(where.search).toBe('?tab=history'); await p.unmount()
   })
 })
 

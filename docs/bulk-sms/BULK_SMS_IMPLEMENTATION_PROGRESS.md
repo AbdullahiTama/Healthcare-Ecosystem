@@ -41,6 +41,11 @@ Run 2026-12-24, after the adapter was corrected.
 Found by testing and fixed: a deadlock between delivery reports and claims (now a fixed lock order); a campaign name and message
 length allowed by the form but not by the database.
 
+## First sandbox trial (2026-12-26)
+Set up in production for Health Plus Pharmacy, a test account: Sendozi in test mode, N10 a part (test only), shared sender "CareHub"
+(test only, expires 2027-01-02), N100 test credit. No message had been sent when this was written. The trial showed that a campaign could
+not be opened on the deployed site; corrected the same day (CODE_AUDIT A167). After the correction: CareHub 6,112 tests passed, build clean.
+
 ## Known gaps
 
 - Provider formats are unproven until a sandbox test. An unrecognised answer is held as "Being checked", never counted as sent.

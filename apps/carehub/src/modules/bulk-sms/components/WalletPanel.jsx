@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Lock, RotateCcw, Wallet } from 'lucide-react'
 import { DataTable, Empty, GhostBtn, Input, MetricGrid, StatCard, TealBtn } from '../../../components/ui'
 import { FormError, Section, StatusPill, useResource } from '../../hr/components/common'
 import { hrErrorMessage } from '../../hr/services/hrService'
-import { useQueryParamAction } from '../../../hooks/useQueryParamAction'
 import { goToPaystack } from '../../wallet/topupApi'
 import { TRANSACTION_TYPES, formatKobo, formatWhen } from '../services/labels'
 import { parseNaira } from '../services/money'
@@ -26,9 +26,10 @@ export default function WalletPanel({ businessId, repo, tz, showToast, onChanged
       setOlder({ rows: [], done: false, busy: false }); res.reload(); onChanged?.()
     } catch (e) { setVerify({ reference, state: 'waiting', message: e.message }) }
   }
-  // Paystack returns with ?reference= and ?trxref=; asking twice is harmless, but once is enough.
-  useQueryParamAction('reference', (ref) => { if (asked.current !== ref) { asked.current = ref; check(ref) } })
-  useQueryParamAction('trxref', () => {})
+  // Paystack returns with ?reference=. It stays in the address until the person leaves this tab: removing it is a navigation, which
+  // remounts the page and would lose the answer. Asking again after a refresh is harmless.
+  const reference = useSearchParams()[0].get('reference')
+  useEffect(() => { if (reference && asked.current !== reference) { asked.current = reference; check(reference) } }, [reference]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function more(rows) {
     setOlder((o) => ({ ...o, busy: true }))

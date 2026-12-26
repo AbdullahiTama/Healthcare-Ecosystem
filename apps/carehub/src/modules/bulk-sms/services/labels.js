@@ -85,4 +85,6 @@ export function smsCapabilities(role, perms) {
   const c = { send: has('canSendSms'), contacts: has('canManageSmsContacts'), wallet: has('canManageSmsWallet'), export: has('canExportSms'), health: has('canSendHealthSms'), balances: has('canViewFinance') }
   return { ...c, view: has('canViewSms') || c.send || c.contacts || c.wallet || c.export }
 }
+/** May this person change this campaign's wording? Someone who cannot read it must never save over it. */
+export const canEditCampaign = (c, caps) => caps.send && !c.content_hidden && (c.purpose !== 'health' || caps.health)
 export const purposesFor = (caps) => Object.keys(PURPOSES).filter((p) => (p !== 'health' || caps.health) && (p !== 'billing' || caps.balances))

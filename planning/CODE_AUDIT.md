@@ -2003,4 +2003,10 @@ sender ID are told apart by code; failure reasons are read from where Sendozi pu
 1,000 characters) is stopped in the composer and at review, where 10 parts were allowed before; the retry key is sent for marketing too.
 `carehub_20270427_sms_provider_facts` (applied 2026-12-24) records the hours, safe repeats and uncharged failures in the database.
 
+**Corrected in the first sandbox trial (2026-12-26).** A campaign could not be opened, so a saved draft could not be edited or sent, and
+the answer to a returning Paystack payment was lost. `App.jsx` remounts the page on every navigation, a tab change included, and the
+module kept the open campaign in memory. Its tests had no such remount. The open campaign is now in the address
+(`?tab=history&campaign=`), a draft is read again when edited, and confirmations travel in the router's state. The tests now run inside
+the same remounting routes. Any page that keeps its place in React state needs the same care.
+
 **Needs the owner.** Provider choice, prices, legal review, then the steps in docs/bulk-sms/BULK_SMS_PRODUCTION_CHECKLIST.md.

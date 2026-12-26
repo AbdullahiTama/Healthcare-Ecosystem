@@ -5,7 +5,7 @@ import ExportFormatModal from '../../../components/ExportFormatModal'
 import { Details, Section, StatusPill, useResource } from '../../hr/components/common'
 import { hrErrorMessage } from '../../hr/services/hrService'
 import { exportRows } from '../../business-directory/services/exportService'
-import { CAMPAIGN_STATUS, PURPOSES, RECIPIENT_STATUS, ROUTES, SEGMENTS, formatKobo, formatWhen, reasonText } from '../services/labels'
+import { CAMPAIGN_STATUS, PURPOSES, RECIPIENT_STATUS, ROUTES, SEGMENTS, formatKobo, formatWhen, canEditCampaign, reasonText } from '../services/labels'
 import { MessageText, Notice, Pages, Row, View } from './shared'
 
 const LIMIT = 50
@@ -21,7 +21,7 @@ export const EXPORT_COLUMNS = [
 ]
 export const toExport = (rows, tz) => rows.map((r) => ({ name: r.name || '', phone: r.phone, status: RECIPIENT_STATUS[r.status]?.[0] || r.status, reason: reasonText(r.reason), segments: r.segments, charged: r.charged_kobo / 100, refunded: r.refunded_kobo / 100, accepted: formatWhen(r.accepted_at, tz), delivered: formatWhen(r.delivered_at, tz) }))
 
-export default function CampaignDetail({ id, businessId, repo, caps, tz, showToast, onBack, onEdit }) {
+export default function CampaignDetail({ id, businessId, repo, caps, tz, showToast, onBack, onEdit, onCopy }) {
   const [status, setStatus] = useState('')
   const [offset, setOffset] = useState(0)
   const [ask, setAsk] = useState('')
@@ -32,13 +32,13 @@ export default function CampaignDetail({ id, businessId, repo, caps, tz, showToa
   const active = ['queued', 'sending'].includes(res.data?.campaign.status)
   useEffect(() => { if (!active) return undefined; const t = setInterval(reload, 10_000); return () => clearInterval(t) }, [active, reload])
 
-  async function act(action, c) {
+  async function act(action) {
     setBusy(true)
     try {
-      if (action === 'delete') { await repo.deleteDraft(businessId, id); showToast('Draft deleted'); onBack(); return }
+      if (action === 'delete') { await repo.deleteDraft(businessId, id); onBack('Draft deleted'); return }
       const r = await repo.campaignAction(businessId, id, action)
       if (!r.ok) { showToast(reasonText(r.reason), { type: 'error' }); return }
-      if (action === 'edit') { onEdit(c); return }
+      if (action === 'edit') { onEdit(); return }
       showToast({ pause: 'Campaign paused', resume: 'Campaign resumed', cancel: 'Campaign cancelled' }[action]); reload()
     } catch (e) { showToast(hrErrorMessage(e), { type: 'error' }) } finally { setBusy(false); setAsk('') }
   }
@@ -48,21 +48,21 @@ export default function CampaignDetail({ id, businessId, repo, caps, tz, showToa
   return (
     <View resource={res} loadingText='Loading campaign…'>
       {({ campaign: c, recipients, found }) => {
-        const canEdit = caps.send && !c.content_hidden && (c.purpose !== 'health' || caps.health)
+        const canEdit = canEditCampaign(c, caps)
         return (
           <>
-            <DetailHeader onBack={onBack} title={c.title} sub={`${PURPOSES[c.purpose]?.label}${c.sender ? ` from ${c.sender}` : ''}`} />
+            <DetailHeader onBack={() => onBack()} title={c.title} sub={`${PURPOSES[c.purpose]?.label}${c.sender ? ` from ${c.sender}` : ''}`} />
             {c.status_reason && !['completed', 'draft'].includes(c.status) && <Notice tone='warning'>{reasonText(c.status_reason)}</Notice>}
             {c.status === 'needs_reconciliation' && <Notice tone='warning'>The provider did not answer for {n(c.unknown)} messages. They are not sent again, so nobody receives them twice. CareHub checks with the provider, then charges or returns the held {formatKobo(c.reserved_kobo)}.</Notice>}
             <Section title='Summary' actions={(
               <>
-                {canEdit && c.status === 'draft' && <TealBtn onClick={() => onEdit(c)}>Continue editing</TealBtn>}
+                {canEdit && c.status === 'draft' && <TealBtn onClick={onEdit}>Continue editing</TealBtn>}
                 {canEdit && c.status === 'draft' && <GhostBtn onClick={() => setAsk('delete')}>Delete draft</GhostBtn>}
                 {canEdit && ['scheduled', 'paused'].includes(c.status) && !c.started_at && <GhostBtn disabled={busy} onClick={() => setAsk('edit')}>Edit</GhostBtn>}
                 {canEdit && ['scheduled', 'queued', 'sending'].includes(c.status) && <GhostBtn disabled={busy} onClick={() => act('pause')}>Pause</GhostBtn>}
                 {canEdit && c.status === 'paused' && <TealBtn disabled={busy} onClick={() => act('resume')}>Resume</TealBtn>}
                 {canEdit && ['scheduled', 'queued', 'sending', 'paused'].includes(c.status) && <GhostBtn disabled={busy} onClick={() => setAsk('cancel')}>Cancel campaign</GhostBtn>}
-                {canEdit && c.status !== 'draft' && <GhostBtn onClick={() => onEdit({ ...c, id: undefined, title: `${c.title.slice(0, 95)} copy` })}>Use again</GhostBtn>}
+                {canEdit && c.status !== 'draft' && <GhostBtn onClick={() => onCopy(c)}>Use again</GhostBtn>}
                 {caps.export && c.status !== 'draft' && (c.purpose !== 'health' || caps.health) && <GhostBtn onClick={() => setExporting(true)}>Export</GhostBtn>}
               </>
             )}>
@@ -96,7 +96,7 @@ export default function CampaignDetail({ id, businessId, repo, caps, tz, showToa
                 </Section>
               </>
             )}
-            <ConfirmDialog show={!!ask} title={CONFIRM[ask]?.[0]} consequence={CONFIRM[ask]?.[1]} confirmLabel={CONFIRM[ask]?.[2]} danger={ask !== 'edit'} busy={busy} onClose={() => setAsk('')} onConfirm={() => act(ask, c)} />
+            <ConfirmDialog show={!!ask} title={CONFIRM[ask]?.[0]} consequence={CONFIRM[ask]?.[1]} confirmLabel={CONFIRM[ask]?.[2]} danger={ask !== 'edit'} busy={busy} onClose={() => setAsk('')} onConfirm={() => act(ask)} />
             <ExportFormatModal show={exporting} onClose={() => setExporting(false)} title='Export recipients' name='sms-export' description='Names, phone numbers, status and cost for this campaign. The message text is not included. The export is recorded.' onExport={download} />
           </>
         )
