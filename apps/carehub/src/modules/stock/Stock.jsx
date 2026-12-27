@@ -5,7 +5,7 @@ import { warehouseRepository } from '../warehouses/repositories'
 import { notificationRepository } from '../notifications/repositories'
 import { useProductUnits } from '../inventory/useProductUnits'
 import UnitQuantity from '../inventory/components/UnitQuantity'
-import { blankEntry, entryBase, entryPayload } from '../../lib/productUnits'
+import { blankEntry, entryBase, entryPayload, enteredText } from '../../lib/productUnits'
 import { theme } from '../../styles/theme'
 import { Card, Inp, TealBtn, GhostBtn, Modal, DataTable, useToast, Toast, ConfirmDialog } from '../../components/ui'
 import { PageHeader } from '@care-ecosystem/design-system/components/layout/PageHeader'
@@ -93,6 +93,7 @@ export default function Stock({ brand, products = [] }) {
 
   const [receiving, setReceiving] = useState(false)
   const [form, setForm] = useState({})
+  const [receiveQty, setReceiveQty] = useState(blankEntry)
   const [saving, setSaving] = useState(false)
 
   const [transferring, setTransferring] = useState(null)
@@ -101,7 +102,7 @@ export default function Stock({ brand, products = [] }) {
 
   const [adjusting, setAdjusting] = useState(null)
   const [adjustQty, setAdjustQty] = useState(blankEntry)
-  // A batch of a product with packaging units can be moved or corrected in one of them (lib/productUnits.js).
+  // A batch of a product with packaging units can be received, moved or corrected in one of them (lib/productUnits.js).
   const { unitsOf } = useProductUnits(brand?.id)
   const [adjustReason, setAdjustReason] = useState('')
 
@@ -150,13 +151,17 @@ export default function Stock({ brand, products = [] }) {
 
   function openReceive() {
     setForm({ date_received: new Date().toISOString().split('T')[0], status: 'available' })
+    setReceiveQty(blankEntry())
     setReceiving(true)
   }
 
   async function saveBatch() {
+    if (saving) return // a second press must not receive the batch twice
     if (!form.product_name) { showToast('Please enter the product name.', { type: 'warning' }); return }
     if (!form.location_id) { showToast('Please choose which warehouse this stock is going into.', { type: 'warning' }); return }
-    if (!form.quantity || Number(form.quantity) <= 0) { showToast('Please enter a quantity greater than zero.', { type: 'warning' }); return }
+    const units = unitsOf(form.product_id)
+    const quantity = entryBase(units, receiveQty)
+    if (!quantity) { showToast('Please enter a whole quantity greater than zero.', { type: 'warning' }); return }
     setSaving(true)
     try {
       await stockRepository.createBatch(brand.id, {
@@ -164,7 +169,7 @@ export default function Stock({ brand, products = [] }) {
         product_id: form.product_id || null,
         product_name: form.product_name,
         batch_number: form.batch_number || null,
-        quantity: Number(form.quantity),
+        quantity,
         expiry_date: form.expiry_date || null,
         date_received: form.date_received || null,
         supplier_source: form.supplier_source || null,
@@ -172,7 +177,7 @@ export default function Stock({ brand, products = [] }) {
         status: form.status || 'available',
         notes: form.notes || null,
         received_by: meName,
-      })
+      }, { entered: entryPayload(units, receiveQty) })
       showToast('Stock received', { type: 'success' })
       setForm({})
       setReceiving(false)
@@ -390,6 +395,7 @@ export default function Stock({ brand, products = [] }) {
                   {b.date_received && (
                     <div style={{ fontSize: '11.5px', color: gray400, marginTop: '2px' }}>
                       Received {new Date(b.date_received).toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      {b.entered ? ' as ' + enteredText(b.entered) : ''}
                       {b.received_by ? ' by ' + b.received_by : ''}
                     </div>
                   )}
@@ -455,7 +461,10 @@ export default function Stock({ brand, products = [] }) {
                     const val = e.target.value
                     f('product_name', val)
                     const match = products.filter(function (p) { return p.name === val })[0]
-                    f('product_id', match ? match.id : null)
+                    const id = match ? match.id : null
+                    f('product_id', id)
+                    // A unit belongs to one product: another product starts again in its own smallest unit.
+                    if (id !== (form.product_id || null)) setReceiveQty(function (q) { return q.unitId ? blankEntry() : q })
                   }}
                   placeholder='Type or pick a product'
                   style={{ width: '100%', minHeight: 44, padding: '9px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: '13px', boxSizing: 'border-box', color: navy, outline: 'none' }} />
@@ -475,8 +484,9 @@ export default function Stock({ brand, products = [] }) {
                 </select>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <Inp label='Quantity *' value={form.quantity} onChange={function (v) { f('quantity', v) }} type='number' placeholder='e.g. 2400' />
+              {/* Side by side while there is one plain figure; a product with units needs the row. */}
+              <div style={{ display: 'grid', gridTemplateColumns: unitsOf(form.product_id).length > 1 ? '1fr' : '1fr 1fr', gap: '10px' }}>
+                <UnitQuantity label='Quantity *' units={unitsOf(form.product_id)} entry={receiveQty} onChange={setReceiveQty} placeholder='e.g. 2400' />
                 <Inp label='Batch Number' value={form.batch_number} onChange={function (v) { f('batch_number', v) }} placeholder='e.g. EX2216' />
               </div>
 

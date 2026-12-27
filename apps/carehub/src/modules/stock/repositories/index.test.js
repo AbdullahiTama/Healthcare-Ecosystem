@@ -35,6 +35,22 @@ describe('stockRepository', () => {
       expect(client.rows('stock_batches').find((r) => r.product_name === 'Ibuprofen').business_id).toBe(A)
     })
 
+    it('createBatch in a unit lets the database convert, and before the migration still receives the stock units', async () => {
+      const sent = []
+      const repo = createStockRepository({ request: async (path, o) => {
+        sent.push([path, JSON.parse(o.body)])
+        if (sent.length === 2) throw new Error('Could not find the function public.receive_stock_batch_in_unit(p_batch) in the schema cache')
+        return {}
+      } })
+      const entered = { unit_id: 'k', qty: 5 }
+      await repo.createBatch(A, { product_id: 'p1', quantity: 100 }, { entered })
+      expect(sent).toEqual([['rpc/receive_stock_batch_in_unit', { p_business_id: A, p_batch: { product_id: 'p1' }, p_entered: entered }]])
+      await repo.createBatch(A, { product_id: 'p1', quantity: 100 }, { entered })
+      expect(sent[2]).toEqual(['stock_batches', { product_id: 'p1', quantity: 100, business_id: A }])
+      const refused = createStockRepository({ request: async () => { throw new Error('Choose the unit again.') } })
+      await expect(refused.createBatch(A, { quantity: 1 }, { entered })).rejects.toThrow('Choose the unit again.')
+    })
+
     it('updateBatch scopes by id and business', async () => {
       const { repo, client } = seeded()
       await repo.updateBatch('1', A, { status: 'damaged' })

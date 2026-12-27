@@ -46,6 +46,7 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | `carehub_20270436_diagnostic_operations` | Price list, direct requests, charges, quality control, equipment, consumables | 20 + 30 checks | Applied 2026-12-27, version 20261227125035 |
 | `carehub_20270437_imaging_operations` | Machine booking, its appointment, private image files | 11 checks | Applied 2026-12-27, version 20261227125619 |
 | `carehub_20270438_diagnostic_details` | Descriptions, machines per scan, staff, arrival, referral status, sample site and condition, files on results and equipment, paged laboratory queue | 11 checks | Applied 2026-12-27, version 20261227134447 |
+| `carehub_20270439_receive_batch_in_unit` | Receive a warehouse batch in packs or cards | 11 checks | **Not applied**: waits for the owner's approval |
 
 `20270419` to `20270422` are recorded as applied in production.
 
@@ -80,12 +81,15 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | Details | CareFind, whole suite, with the hospital database | 6652 passed, 78 need a real PostgreSQL |
 | Details | Machine and till races on PostgreSQL 16, with `20270438` | 2 passed |
 | Details | `scripts/db-tests`; lint, undefined names, both builds; the changed screens in Chromium | 2677 passed; no errors; no overflow |
+| Stock | CareHub and CareFind, whole suites; `scripts/db-tests`; lint and both builds | 6239 and 6652 passed; 2688 passed; no errors |
+| Stock | Twelve tills selling units at once, PostgreSQL 16 | 4 passed, no deadlock |
 
 ## Outstanding
 
 - Not built: fractions of a unit in stock; own payment methods for credit repayments, refunds, expenses and supplier payments;
   one product twice in a sale in two units; a DICOM viewer.
-- All migrations are applied. After applying, every function body on production matched its tested file, `anon` could reach
+- `carehub_20270439` waits for approval. Until then a batch typed in packs is received in smallest units.
+- All earlier migrations are applied. After applying, every function body on production matched its tested file, `anon` could reach
   none of the new tables or functions, and real sales continued.
 - One live check of each by a person: a sale with an own payment method, a sale in a pack, a test request paid at the
   till, an image uploaded and opened (the storage rules were tested on a copy of the storage tables only).

@@ -231,6 +231,28 @@ const lastMove = async (id) => (await sup('select * from stock_movements where p
   ok('3 cards moved between stores leave 70 and are recorded as cards', await left() === 70 && mt?.entered.qty === 3, await left() + JSON.stringify(mt))
   await as('a', 'select adjust_stock_batch_in_unit($1,$2,$3::jsonb,$4,$5)', [b, A, JSON.stringify({ unit_id: c.id, qty: 6, loose: 5 }), 'Counted', 'Ada'])
   ok('a batch corrected to 6 cards and 5 tablets holds 65', await left() === 65)
+  // received by hand in a unit (carehub_20270439)
+  await db.exec(`CREATE TABLE IF NOT EXISTS public.enterprise_locations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), business_id uuid, name text);
+    ALTER TABLE public.enterprise_locations ADD COLUMN IF NOT EXISTS business_id uuid;
+    ALTER TABLE public.stock_batches ADD COLUMN IF NOT EXISTS location_id uuid, ADD COLUMN IF NOT EXISTS date_received date, ADD COLUMN IF NOT EXISTS supplier_source text,
+      ADD COLUMN IF NOT EXISTS received_by text;
+    GRANT SELECT ON public.enterprise_locations TO authenticated`)
+  await applyMigrations(['carehub_20270439_receive_batch_in_unit.sql'])
+  const [w, wB] = (await sup(`insert into enterprise_locations (business_id, name) values ($1,'Main'), ($2,'Other') returning id`, [A, B])).rows.map((r) => r.id)
+  const receive = (entered, over = {}, who = 'a', biz = A) => as(who, 'select * from receive_stock_batch_in_unit($1,$2::jsonb,$3::jsonb)',
+    [biz, JSON.stringify({ product_id: id, product_name: 'Batchy', location_id: w, batch_number: 'B1', expiry_date: '2028-01-31', date_received: '2026-12-27', received_by: 'Ada', ...over }), JSON.stringify(entered)]).then((r) => r.rows[0])
+  const got = await receive({ unit_id: c.id, qty: 5, loose: 3 })
+  ok('5 cards and 3 tablets are received as 53, and the batch keeps what was typed', got.quantity === 53 && got.entered.label === 'Card' && got.entered.qty === 5 && got.entered.loose === 3
+    && got.entered.base_qty === 53 && got.batch_number === 'B1' && got.status === 'available' && got.received_by === 'Ada' && !('product_id' in got.entered), JSON.stringify(got))
+  const n0 = (await sup('select count(*)::int n from stock_batches')).rows[0].n
+  await expectError('nothing is not received', () => receive({ unit_id: c.id, qty: 0 }), 'greater than zero')
+  await expectError('nor half a card', () => receive({ unit_id: c.id, qty: 1.5 }), 'whole number')
+  await expectError('nor without a unit', () => receive(null), 'Choose the unit again')
+  await expectError('nor a card of another product', () => receive({ unit_id: c.id, qty: 1 }, { product_id: cipro }), 'does not belong')
+  await expectError('nor into another business\'s warehouse', () => receive({ unit_id: c.id, qty: 1 }, { location_id: wB }), 'which warehouse')
+  await expectError('another business cannot receive for this one', () => receive({ unit_id: c.id, qty: 1 }, {}, 'b'), '')
+  await expectError('nor someone not signed in', () => receive({ unit_id: c.id, qty: 1 }, {}, 'anon'), 'permission denied')
+  ok('nothing refused was received', (await sup('select count(*)::int n from stock_batches')).rows[0].n === n0)
   await expectError('another business cannot use the batch or the unit', () => as('b', 'select adjust_stock_batch_in_unit($1,$2,$3::jsonb,$4,$5)', [b, A, JSON.stringify({ unit_id: c.id, qty: 1 }), 'x', 'x']).then((r) => { if (r.rows[0].adjust_stock_batch_in_unit === null) throw new Error('nothing matched') }))
 }
 {
