@@ -87,6 +87,8 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | Stock | Twelve tills selling units at once, PostgreSQL 16 | 4 passed, no deadlock |
 | Repayments | CareHub and CareFind, whole suites; `scripts/db-tests` (44 suites); lint and both builds | 6250 and 6652 passed; 2761 passed; no errors |
 | Repayments | Three repayment screens in Chromium, 1200 and 375 wide | No page errors, no overflow |
+| Refunds | CareHub and CareFind, whole suites; `scripts/db-tests` (45 suites); lint and both builds | 6265 and 6721 passed, 82 need a real PostgreSQL; 2816 passed; no errors |
+| Refunds | Refund form and Sales & Accounts in Chromium, 1200 and 375 wide | No page errors, no overflow |
 
 ## Outstanding
 
