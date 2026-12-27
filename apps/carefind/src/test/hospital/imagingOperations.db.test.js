@@ -5,15 +5,8 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { createDiagnosticsDb, BIZ, OWNER, j } from './diagnosticsFixture'
 import { read } from '../debts/debtsFixture'
 import { DOCTOR, LABTECH, NURSE, RADIOGRAPHER, RECEPTION, STRANGER, CL, USERS } from './hospitalFixture'
+import { STORAGE } from './storageFixture'
 
-const STORAGE = `
-  create schema if not exists storage;
-  grant usage on schema storage to anon, authenticated, service_role;
-  create table if not exists storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-  create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid, owner_id text,
-    created_at timestamptz default now(), metadata jsonb, unique (bucket_id, name));
-  alter table storage.objects enable row level security;
-  grant select, insert, update, delete on storage.objects to anon, authenticated, service_role;`
 let t, xray, scanner, broken
 const DAY = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10)
 const at = (h, m = 0) => `${DAY}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+01:00`

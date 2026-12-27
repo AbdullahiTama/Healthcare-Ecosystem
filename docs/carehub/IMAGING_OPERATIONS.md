@@ -50,6 +50,7 @@ is released. A removed file can no longer be opened; its record, the reason and 
 | Suite | Covers |
 |---|---|
 | `apps/carefind/src/test/hospital/imagingOperations.db.test.js` | Booking, appointment, files, rights, client merge (11) |
+| `apps/carefind/src/test/hospital/diagnosticConcurrency.pg.test.js` | On real PostgreSQL: nine people booking one machine at once, nine tills taking one payment; one succeeds (2, needs `PG_CONCURRENCY_URL`) |
 | `modules/diagnostics/imagingOperations.e2e.test.jsx` | The real screens against the real database functions |
 
 The storage rules were tested against a copy of the storage tables, not the live Storage service. Check one upload and one

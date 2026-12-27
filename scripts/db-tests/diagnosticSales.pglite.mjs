@@ -63,4 +63,20 @@ ok('it can then be paid on another sale', (await state(c1)).sale_id === s2)
   await as('a', 'select delete_sale($1,$2)', [sid, 'Test cancelled'])
   ok('a cancelled test does not become payable again', (await state(c)).status === 'cancelled')
 }
+// The same till after carehub_20270432 (product units): a charge line's id is not a product's, and its rules must let it by.
+{
+  const guard = fs.readFileSync(migrationPath('carehub_20270303_product_stock_guard.sql'), 'utf8'); const i = guard.indexOf('create or replace function public.can_edit_stock')
+  await db.exec(guard.slice(i, guard.indexOf('$$;', i) + 3))
+  await db.exec(`CREATE TABLE public.stock_validation_items (id uuid, product_id uuid); CREATE TABLE public.stock_transfer_lines (id uuid, from_product_id uuid);
+    CREATE OR REPLACE FUNCTION public.purchase_num(t text) RETURNS numeric LANGUAGE sql AS $$ SELECT coalesce(t, '0')::numeric $$;`)
+  const units = fs.readFileSync(migrationPath('carehub_20270432_product_units.sql'), 'utf8') // its sales part, as in productUnitSales
+  await db.exec(units.slice(0, units.indexOf("SELECT pg_temp.patch('public.record_purchase(")) + '\nCOMMIT;')
+  const c = await charge(1800, 'Malaria test'); const was = await stock(prodA)
+  const sid = await sell([line(c, 1800, 'Malaria test'), prod], 2000)
+  ok('with product units applied, a test and a product still sell together', !!sid && (await state(c)).sale_id === sid && await stock(prodA) === was - 2, JSON.stringify(await state(c)))
+  const r = await edit(sid, [prod])
+  ok('and taking the test out still makes it payable again', !r.e && (await state(c)).status === 'unbilled' && await stock(prodA) === was - 2, r.e?.message)
+  const d = await as('a', 'select delete_sale($1,$2)', [sid, 'Entered twice']).then((x) => x, (e) => ({ e }))
+  ok('and deleting the sale puts the product back', !d.e && await stock(prodA) === was, d.e?.message)
+}
 finish()

@@ -14,9 +14,9 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | 4 Product units and conversions | Done in code; `carehub_20270432` awaiting approval |
 | 5 Laboratory | Done in code; `carehub_20270434` awaits approval. See `LABORATORY_OPERATIONS.md` |
 | 6 Imaging | Done in code; `carehub_20270435` awaits approval. See `IMAGING_OPERATIONS.md` |
-| 7 Cross-module integrity | Not started |
-| 8 Regression and builds | Not started |
-| 9 Documents | With each phase |
+| 7 Cross-module integrity | Done; see below |
+| 8 Regression and builds | Done 2026-12-27 |
+| 9 Documents | Done: one document per workstream in this folder |
 
 ## Baseline (Phase 0)
 
@@ -48,6 +48,17 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 
 `20270419` to `20270422` are recorded as applied in production.
 
+## Cross-module integrity (Phase 7)
+
+| Area | What holds | Checked by |
+|---|---|---|
+| Identity | Diagnostics, billing and bookings use `clients`; merging two records moves scans and charges. A record with an appointment or open visit is refused (existing rule) | `imagingOperations.db` |
+| Stock | One writer. A test paid at the till moves no stock; its consumables are taken once, when it is done | `diagnosticSales`, `diagnosticOperations.db` |
+| Money | A charge belongs to one sale at a time. Editing or deleting the sale makes it payable again | `diagnosticSales`, `diagnosticConcurrency.pg` |
+| Units | Units, custom methods and test charges work on the same sale functions. Credit statements show the unit sold | `productUnitSales`, `diagnosticSales`, `accountPayments` |
+| Documents | Imaging and laboratory reports use the existing hospital templates | `hospital` suites |
+| Privacy | Appointments never name the scan; files open only after an audited check | `imagingOperations.db` |
+
 ## Test results
 
 | When | What | Result |
@@ -58,7 +69,15 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | 5 | Laboratory database suites | 20 + 30 passed |
 | 5 | CareHub `pos` and `diagnostics` | 622 passed |
 | 3A | Payment database suites (new, correction, sale editing) | 296 passed |
+| 8 | CareHub, whole suite | 6223 passed |
+| 8 | CareFind, whole suite, with the hospital database | 6634 passed |
+| 8 | Concurrency on PostgreSQL 16 (skipped without `PG_CONCURRENCY_URL`) | 78 passed |
+| 8 | Database suites in `scripts/db-tests` | 2677 in 43 suites, all passed |
+| 8 | Lint, undefined names, both production builds | No errors |
+| 8 | Laboratory and imaging screens in Chromium, 1200 and 375 wide | No page errors, no overflow |
 
 ## Outstanding
 
-- Owner's approval to apply the migrations above.
+- Owner's approval to apply `20270431`, `20270432`, `20270434`, `20270435`, in that order. Then one live check of each:
+  a sale with an own payment method, a sale in a pack, a test request paid at the till, an image uploaded and opened.
+- Not tested against the live Supabase Storage service; the policies ran on a copy of its tables.
