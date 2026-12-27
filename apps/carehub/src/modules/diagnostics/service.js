@@ -24,11 +24,12 @@ const str = (v) => String(v ?? '').trim()
 const same = (a, b) => str(a).toLowerCase() === str(b).toLowerCase()
 
 export const serviceForm = (s, kind) => ({ id: s?.id || '', kind, code: s?.code || '', name: s?.name || '', category: s?.category || '', specimen: s?.specimen || '',
-  modality: s?.modality || '', body_part: s?.body_part || '', preparation: s?.preparation || '', price: s?.price != null ? String(Number(s.price)) : '',
+  modality: s?.modality || '', body_part: s?.body_part || '', description: s?.description || '', equipment_ids: s?.equipment_ids || [], preparation: s?.preparation || '', price: s?.price != null ? String(Number(s.price)) : '',
   turnaround_hours: s?.turnaround_hours != null ? String(s.turnaround_hours) : '', duration_minutes: s?.duration_minutes != null ? String(s.duration_minutes) : '', active: s?.active !== false })
 
 export function serviceProblem(f) {
   if (!str(f.name)) return 'Enter the name.'
+  if (str(f.description).length > 1000) return 'Keep the description to 1,000 characters.'
   if (str(f.price) && !(Number(f.price) >= 0)) return 'Enter the price as a number.'
   if (str(f.turnaround_hours) && !/^[1-9]\d*$/.test(str(f.turnaround_hours))) return 'Enter the turnaround in whole hours.'
   if (str(f.duration_minutes) && !(Number(f.duration_minutes) >= 5 && Number(f.duration_minutes) <= 480)) return 'Enter a length of 5 to 480 minutes.'
@@ -89,8 +90,21 @@ export function filterQueue(rows, extras = {}, { text = '', priority = '', billi
 /** Imaging worklist rows with their extras, narrowed by text and payment. */
 export function filterScans(rows, extras = {}, text = '') {
   const q = str(text).toLowerCase()
-  return rows.map((r) => ({ ...r, extra: extras?.[r.id] || {} })).filter((r) => !q || [r.patientName, r.regNo, r.name, r.accessionNo, r.extra.reference, r.extra.referred_by, r.extra.equipment]
+  return rows.map((r) => ({ ...r, extra: extras?.[r.id] || {} })).filter((r) => !q || [r.patientName, r.regNo, r.name, r.accessionNo, r.extra.reference, r.extra.referred_by, r.extra.equipment, r.extra.staff_name]
     .some((v) => str(v).toLowerCase().includes(q)))
+}
+
+export const REFERRAL_LABEL = { received: 'Received', accepted: 'Accepted', sent_on: 'Sent to another facility', declined: 'Declined', report_sent: 'Report sent to the referrer' }
+/** Why a referral's status cannot be saved, or ''. The database applies the same rule. */
+export function referralProblem({ status, facility, note }) {
+  if (status === 'sent_on' && !str(facility)) return 'Enter the facility the client was sent to.'
+  return status === 'declined' && !str(note) ? 'Enter why the referral was declined.' : ''
+}
+/** "Dr Bello, City Clinic · 5 Jan 2026 · Accepted", or '' when nobody referred the client. */
+export function referralText(x) {
+  const from = [x?.referred_by, x?.referring_facility].filter(Boolean).join(', ')
+  return from && [from, x.referred_on && new Date(x.referred_on + 'T12:00:00Z').toLocaleDateString('en-NG', { dateStyle: 'medium' }),
+    x.referral_status && x.referral_status !== 'received' && REFERRAL_LABEL[x.referral_status] + (x.receiving_facility ? `: ${x.receiving_facility}` : '')].filter(Boolean).join(' · ')
 }
 
 export const FILE_LIMIT = 50 * 1024 * 1024

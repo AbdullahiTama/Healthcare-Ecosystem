@@ -2,17 +2,20 @@ import { useState, useEffect } from 'react'
 import { ArrowLeft, Microscope, RefreshCw, AlertTriangle, TestTube } from 'lucide-react'
 import { theme } from '../../../styles/theme'
 import { Card, Inp, Sel, Textarea, TealBtn, GhostBtn, Pill, Loading, Empty, ErrorState, useToast, Toast } from '../../../components/ui'
+import { Pager } from '@care-ecosystem/design-system/components/ui'
 import { hospitalRepository } from '../repositories'
 import { hospitalErrorMessage } from '../services'
 import {
   labWorklist, labLine, flagPreview, resultValues, commentsFrom, rangeLabel, pickRange, lifecycleFrom, nextSteps, criticalAlerts, specimenFrom,
-  suggestedSpecimen, LAB_VIEWS, FLAG_LABEL, FLAG_TONE, LINE_STATUS_LABEL, LINE_STATUS_TONE, SPECIMEN_STATUS_LABEL,
+  suggestedSpecimen, labRows, LAB_VIEWS, LAB_QUEUE_VIEWS, FLAG_LABEL, FLAG_TONE, LINE_STATUS_LABEL, LINE_STATUS_TONE, SPECIMEN_STATUS_LABEL,
 } from '../services/results'
 import { useLoad, Tabs, sectionTitle, muted, grid, localNow } from '../nursing/shared'
 import PatientThread from './PatientThread'
 import { ReportDocuments } from './ReportDocuments'
 import { diagnosticsRepository } from '../../diagnostics/repository'
-import { filterQueue, isLate, BILLING_LABEL, BILLING_TONE } from '../../diagnostics/service'
+import DiagnosticFiles from '../../diagnostics/DiagnosticFiles'
+import ReferralStatus from '../../diagnostics/ReferralStatus'
+import { filterQueue, isLate, referralText, BILLING_LABEL, BILLING_TONE } from '../../diagnostics/service'
 import { printSpecimenLabel } from '../../diagnostics/specimenLabel'
 
 // The hospital laboratory (carehub_20270216): queues for pending orders, specimens, processing, validation and
@@ -34,36 +37,65 @@ export default function LabWorkspace({ businessId, staffName, repository = hospi
   const [filter, setFilter] = useState({ text: '', priority: '', billing: '' })
   const show = (m, o) => toast.show(m, o)
   const [view, setView] = useState('pending')
-  const [openId, setOpenId] = useState(null)
+  const [opened, setOpened] = useState(null) // { id, extra }
+  const [page, setPage] = useState({ at: 0, size: 25 })
+  const [search, setSearch] = useState('') // the text once typing pauses
   // Critical results past the hospital's time are escalated whenever the laboratory opens its worklist.
   useEffect(() => {
     if (!businessId) return
     repository.escalateCriticalAlerts(businessId).catch((e) => console.warn('[Lab] escalation check failed', e?.message || e))
   }, [businessId, repository])
-  const list = useLoad(() => repository.labWorklist(businessId), businessId, { label: 'Lab', enabled: !!businessId })
+  useEffect(() => { const t = setTimeout(() => setSearch(filter.text.trim()), 300); return () => clearTimeout(t) }, [filter.text])
+  // The database splits, narrows, counts and pages the queue (carehub_20270438). Before it, the last days' orders are read
+  // whole and narrowed here.
+  const all = page.size === 'all'
+  const asked = JSON.stringify([businessId, view, search, filter.priority, filter.billing, page])
+  const queue = useLoad(async () => ({ asked, ...((await diagnostics.labQueue({ businessId, view, text: search, priority: filter.priority, billing: filter.billing,
+    limit: all ? null : page.size, offset: all ? 0 : page.at * page.size })) || { missing: true }) }), asked, { label: 'Lab', enabled: !!businessId })
+  const inBrowser = !!queue.data?.missing
+  const list = useLoad(() => repository.labWorklist(businessId), businessId, { label: 'Lab', enabled: !!businessId && inBrowser })
   // References, accession numbers, due times and payment (carehub_20270436). The queue works without them.
-  const extras = useLoad(() => diagnostics.labExtras(businessId), businessId, { label: 'Lab', enabled: !!businessId })
+  const extras = useLoad(() => diagnostics.labExtras(businessId), businessId, { label: 'Lab', enabled: !!businessId && inBrowser })
   const extra = extras.data || {}
   const searching = !!(filter.text.trim() || filter.priority || filter.billing)
-  const rows = filterQueue(labWorklist(list.data, view), extra, filter)
-  const setF = (k) => (v) => setFilter((f) => ({ ...f, [k]: v }))
-  const reload = () => { list.reload(); extras.reload() }
+  const views = inBrowser ? LAB_VIEWS : LAB_QUEUE_VIEWS
+  const shown = inBrowser ? list : { ...queue, status: queue.status === 'ready' && queue.data.asked !== asked ? 'loading' : queue.status }
+  const rows = shown.status !== 'ready' ? [] : inBrowser ? filterQueue(labWorklist(list.data, view), extra, filter) : labRows(queue.data.rows)
+  const total = inBrowser || shown.status !== 'ready' ? 0 : queue.data.total
+  // The last request of the last page was dealt with: go to the page that is now the last.
+  useEffect(() => { if (total > 0 && !all && page.at * page.size >= total) setPage((p) => ({ ...p, at: Math.ceil(total / p.size) - 1 })) }, [total, all, page])
+  const first = () => setPage((p) => ({ ...p, at: 0 }))
+  const setF = (k) => (v) => { setFilter((f) => ({ ...f, [k]: v })); first() }
+  const reload = () => { queue.reload(); if (inBrowser) { list.reload(); extras.reload() } }
+  const openRow = (r) => setOpened({ id: r.id, extra: r.extra })
   // A scanned label types the accession number and presses Enter: the request opens, whichever queue it is in.
-  function openScanned(e) {
+  async function openScanned(e) {
     e.preventDefault()
     const q = filter.text.trim().toLowerCase()
-    const id = q && Object.keys(extra).find((k) => [extra[k].reference, ...(extra[k].accessions || [])].some((v) => String(v || '').toLowerCase() === q))
-    if (id) setOpenId(id)
-    else if (rows.length === 1) setOpenId(rows[0].id)
-    else show(rows.length ? 'More than one request matches; choose one.' : 'No request matches in this queue.', { type: 'warning' })
+    if (!q) return
+    let found = rows
+    if (inBrowser) found = [...Object.keys(extra).map((id) => ({ id, extra: extra[id] })), ...rows]
+    else {
+      try { found = labRows((await diagnostics.labQueue({ businessId, view: null, text: q, limit: 50 }))?.rows) } catch (err) {
+        console.error('[Lab] search failed', err)
+        show(hospitalErrorMessage(err, 'Could not search. Check your connection and try again.'), { type: 'error' })
+        return
+      }
+    }
+    const exact = found.find((r) => [r.extra.reference, ...(r.extra.accessions || [])].some((v) => String(v || '').toLowerCase() === q))
+    const candidates = inBrowser ? rows : found
+    if (exact) openRow(exact)
+    else if (candidates.length === 1) openRow(candidates[0])
+    else show(candidates.length ? 'More than one request matches; choose one.' : `No request matches${inBrowser ? ' in this queue' : ''}.`, { type: 'warning' })
   }
-  const counts = Object.fromEntries(LAB_VIEWS.map((v) => [v.key, labWorklist(list.data, v.key).length]))
+  const counts = inBrowser ? Object.fromEntries(LAB_VIEWS.map((v) => [v.key, labWorklist(list.data, v.key).length])) : queue.data?.counts
+  const charges = inBrowser ? Object.values(extra).some((x) => x.billing && x.billing !== 'none') : queue.data?.charges
 
-  if (openId) {
+  if (opened) {
     return (
       <>
-        <RequestView requestId={openId} repository={repository} businessId={businessId} staffName={staffName} toast={show}
-          onBack={() => { setOpenId(null); reload() }} />
+        <RequestView requestId={opened.id} extra={opened.extra} diagnostics={diagnostics} repository={repository} businessId={businessId} staffName={staffName} toast={show}
+          onBack={() => { setOpened(null); reload() }} />
         <Toast msg={toast.msg} type={toast.type} />
       </>
     )
@@ -78,18 +110,18 @@ export default function LabWorkspace({ businessId, staffName, repository = hospi
         <GhostBtn onClick={reload}><RefreshCw size={13} aria-hidden='true' /> Refresh</GhostBtn>
       </div>
       <CriticalPanel businessId={businessId} repository={repository} toast={show} />
-      <Tabs tabs={LAB_VIEWS.map((v) => ({ ...v, count: counts[v.key] }))} value={view} onChange={setView} label='Laboratory queues' idPrefix='lab' />
+      <Tabs tabs={views.map((v) => ({ ...v, count: counts ? counts[v.key] || 0 : null }))} value={view} onChange={(v) => { setView(v); first() }} label='Laboratory queues' idPrefix='lab' />
       <form onSubmit={openScanned} role='search' aria-label='Search this queue' style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
         <Inp id='lab-q' label='Search or scan a label' value={filter.text} onChange={setF('text')} placeholder='Name, visit, test or sample number' style={{ flex: '2 1 220px' }} />
         <Sel id='lab-priority' label='Priority' value={filter.priority} onChange={setF('priority')} placeholder='All' options={[{ value: 'urgent', label: 'Urgent' }, { value: 'routine', label: 'Routine' }]} style={{ flex: '1 1 120px' }} />
-        {Object.values(extra).some((x) => x.billing && x.billing !== 'none') && (
+        {charges && (
           <Sel id='lab-billing' label='Payment' value={filter.billing} onChange={setF('billing')} placeholder='All' options={Object.entries(BILLING_LABEL).map(([value, label]) => ({ value, label }))} style={{ flex: '1 1 120px' }} />
         )}
       </form>
       <div role='tabpanel' id='lab-panel' aria-labelledby={`lab-tab-${view}`}>
-        {list.status === 'loading' && <Loading />}
-        {list.status === 'error' && <ErrorState message={list.error} onRetry={list.reload} />}
-        {list.status === 'ready' && rows.length === 0 && <Empty icon={<Microscope size={40} />} message={searching ? 'No request in this queue matches your search.' : `Nothing in ${LAB_VIEWS.find((v) => v.key === view)?.label.toLowerCase()}`} cause={searching ? 'filtered' : 'none'} />}
+        {shown.status === 'loading' && <Loading />}
+        {shown.status === 'error' && <ErrorState message={shown.error} onRetry={reload} />}
+        {shown.status === 'ready' && rows.length === 0 && <Empty icon={<Microscope size={40} />} message={searching ? 'No request in this queue matches your search.' : `Nothing in ${views.find((v) => v.key === view)?.label.toLowerCase()}`} cause={searching ? 'filtered' : 'none'} />}
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
           {rows.map((r) => (
             <li key={r.id}>
@@ -98,7 +130,7 @@ export default function LabWorkspace({ businessId, staffName, repository = hospi
                   <div>
                     <div style={{ fontWeight: 800, color: navy }}>{r.patientName} <span style={muted}>{r.regNo}</span></div>
                     <div style={muted}>Requested by {r.requestedBy || 'a doctor'}{r.department ? ` · ${r.department}` : ''} · {fmtTime(r.createdAt)}{r.extra.reference ? ` · ${r.extra.reference}` : ''}</div>
-                    {r.extra.referred_by && <div style={muted}>Referred by {r.extra.referred_by}{r.extra.referring_facility ? `, ${r.extra.referring_facility}` : ''}</div>}
+                    {referralText(r.extra) && <div style={muted}>Referred by {referralText(r.extra)}</div>}
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
                       {r.items.map((i) => <Pill key={i.id} label={`${i.name}: ${LINE_STATUS_LABEL[i.status] || i.status}${i.critical ? ' (critical)' : ''}`} type={i.critical ? 'red' : LINE_STATUS_TONE[i.status] || 'gray'} />)}
                     </div>
@@ -107,13 +139,15 @@ export default function LabWorkspace({ businessId, staffName, repository = hospi
                     {isLate(r.extra) && <Pill label='Past its time' type='red' />}
                     {BILLING_LABEL[r.extra.billing] && <Pill label={BILLING_LABEL[r.extra.billing]} type={BILLING_TONE[r.extra.billing]} />}
                     {r.priority === 'urgent' && <Pill label='Urgent' type='red' />}
-                    <TealBtn onClick={() => setOpenId(r.id)} aria-label={`Open the tests for ${r.patientName}`}>Open</TealBtn>
+                    <TealBtn onClick={() => openRow(r)} aria-label={`Open the tests for ${r.patientName}`}>Open</TealBtn>
                   </div>
                 </div>
               </Card>
             </li>
           ))}
         </ul>
+        {rows.length > 0 && ['done', 'cancelled'].includes(view) && !inBrowser && <div style={{ ...muted, marginTop: 8 }}>The last 90 days. Earlier results are on the patient's record.</div>}
+        <Pager total={total} page={page.at} size={page.size} onPageChange={(at) => setPage((p) => ({ ...p, at }))} onSizeChange={(size, at) => setPage({ size, at })} />
       </div>
       <Toast msg={toast.msg} type={toast.type} />
     </div>
@@ -168,11 +202,11 @@ export function CriticalPanel({ businessId, repository, toast, title = 'Critical
   )
 }
 
-function RequestView({ requestId, repository, businessId, staffName, toast, onBack }) {
+function RequestView({ requestId, extra, diagnostics, repository, businessId, staffName, toast, onBack }) {
   const load = useLoad(() => repository.labRequestDetail(requestId), requestId, { label: 'Lab' })
   const [selected, setSelected] = useState([])
   const [busy, setBusy] = useState(false)
-  const [collect, setCollect] = useState(null) // { type, at }
+  const [collect, setCollect] = useState(null) // { type, at, site }
   const [validationNote, setValidationNote] = useState('')
   if (load.status === 'loading') return <Loading />
   if (load.status === 'error') return <ErrorState message={load.error} onRetry={load.reload} />
@@ -181,6 +215,7 @@ function RequestView({ requestId, repository, businessId, staffName, toast, onBa
   const patient = { sex: d.patient?.sex || null, ageYears: d.patient?.age_years != null ? Number(d.patient.age_years) : null }
   const lines = (d.items || []).map(labLine)
   const specimens = (d.specimens || []).map(specimenFrom)
+  const detailed = lines.some((l) => l.files != null) // carehub_20270438: the site, the condition and files are kept
   const steps = Object.fromEntries(lines.map((l) => [l.id, nextSteps(l, lc)]))
   const pick = (action) => lines.filter((l) => selected.includes(l.id) && steps[l.id][action] && !(action === 'validate' && blockedFromValidating(l)))
   const blockedFromValidating = (l) => !d.can_validate || (lc.validatorMustDiffer && l.resultedById && l.resultedById === d.me)
@@ -195,11 +230,11 @@ function RequestView({ requestId, repository, businessId, staffName, toast, onBa
   }
   const ids = (action) => pick(action).map((l) => l.id)
   function startCollect() {
-    setCollect({ type: suggestedSpecimen(pick('collect')), at: localNow() })
+    setCollect({ type: suggestedSpecimen(pick('collect')), at: localNow(), site: '' })
   }
   function saveCollect() {
     if (!collect.type.trim()) { toast('Enter the specimen type.', { type: 'warning' }); return }
-    run(() => repository.collectSpecimen({ itemIds: ids('collect'), specimenType: collect.type.trim(), collectedAt: new Date(collect.at).toISOString() }),
+    run(() => repository.collectSpecimen({ itemIds: ids('collect'), specimenType: collect.type.trim(), collectedAt: new Date(collect.at).toISOString(), site: collect.site.trim() || null }),
       (r) => `Specimen ${r?.accession_no || ''} recorded. Label it with this number.`)
   }
 
@@ -227,7 +262,9 @@ function RequestView({ requestId, repository, businessId, staffName, toast, onBa
         <div style={{ ...muted, marginTop: 6 }}>This hospital's workflow: {workflow}.{!d.can_validate ? ' Your role does not validate results here.' : ''}{lc.validatorMustDiffer ? ' Results are validated by someone other than the person who entered them.' : ''}</div>
       </Card>
 
-      {specimens.length > 0 && <SpecimenPanel specimens={specimens} patientName={d.patient?.full_name} regNo={d.patient?.reg_no} repository={repository} toast={toast} onChanged={load.reload} />}
+      <ReferralStatus extra={extra} toast={toast} repository={diagnostics} />
+
+      {specimens.length > 0 && <SpecimenPanel detailed={detailed} specimens={specimens} patientName={d.patient?.full_name} regNo={d.patient?.reg_no} repository={repository} toast={toast} onChanged={load.reload} />}
 
       <Card style={{ padding: '10px 16px', marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} aria-label='Actions on the selected tests' aria-busy={busy}>
         <div style={{ ...muted, flex: '1 1 200px' }}>Select tests, then act on them together.</div>
@@ -244,6 +281,7 @@ function RequestView({ requestId, repository, businessId, staffName, toast, onBa
             <div style={grid(180)}>
               <Inp id='collect-type' label='Specimen type *' value={collect.type} onChange={(v) => setCollect((c) => ({ ...c, type: v }))} placeholder='e.g. Blood' />
               <Inp id='collect-at' label='Collected at' type='datetime-local' value={collect.at} onChange={(v) => setCollect((c) => ({ ...c, at: v }))} />
+              {detailed && <Inp id='collect-site' label='Collected from' value={collect.site} onChange={(v) => setCollect((c) => ({ ...c, site: v }))} placeholder='e.g. Left arm; Ward 2' maxLength={120} />}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <TealBtn onClick={saveCollect} disabled={busy}>Record collection</TealBtn>
@@ -255,7 +293,7 @@ function RequestView({ requestId, repository, businessId, staffName, toast, onBa
 
       <div style={{ display: 'grid', gap: 12 }}>
         {lines.map((l) => (
-          <LineCard key={l.id} line={l} steps={steps[l.id]} patient={patient} repository={repository} toast={toast} onChanged={load.reload}
+          <LineCard key={l.id} line={l} steps={steps[l.id]} patient={patient} diagnostics={diagnostics} repository={repository} toast={toast} onChanged={load.reload}
             selected={selected.includes(l.id)} onSelect={(on) => setSelected((s) => (on ? [...s, l.id] : s.filter((x) => x !== l.id)))}
             validateBlocked={l.status === 'completed' && blockedFromValidating(l)} />
         ))}
@@ -267,7 +305,7 @@ function RequestView({ requestId, repository, businessId, staffName, toast, onBa
           <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, color: gray500 }}>
             {d.events.map((e, i) => (
               <li key={i}>{fmtTime(e.at)} · {e.event === 'status' ? `${lines.find((l) => l.id === e.item_id)?.name || 'Test'}: ${e.from ? `${LINE_STATUS_LABEL[e.from] || e.from} → ` : ''}${LINE_STATUS_LABEL[e.to] || e.to}`
-                : e.event.replace('_', ' ')}{e.note ? ` (${e.note})` : ''}{e.by ? ` · ${e.by}` : ''}</li>
+                : e.event.replace(/_/g, ' ')}{e.note ? ` (${e.note})` : ''}{e.by ? ` · ${e.by}` : ''}</li>
             ))}
           </ol>
         </details>
@@ -296,12 +334,13 @@ function LabDocuments({ requestId, patientId, repository, toast }) {
   )
 }
 
-function SpecimenPanel({ specimens, patientName, regNo, repository, toast, onChanged }) {
+function SpecimenPanel({ specimens, detailed, patientName, regNo, repository, toast, onChanged }) {
   const [rejecting, setRejecting] = useState(null) // { id, reason }
+  const [receiving, setReceiving] = useState(null) // { id, condition }
   const [busy, setBusy] = useState(false)
   async function run(fn, done) {
     setBusy(true)
-    try { await fn(); toast(done); setRejecting(null); await onChanged() } catch (e) {
+    try { await fn(); toast(done); setRejecting(null); setReceiving(null); await onChanged() } catch (e) {
       console.error('[Lab] specimen action failed', e)
       toast(hospitalErrorMessage(e, 'Could not save. Nothing was changed; please try again.'), { type: 'error' })
     }
@@ -315,12 +354,19 @@ function SpecimenPanel({ specimens, patientName, regNo, repository, toast, onCha
           <li key={s.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '6px 0', borderTop: `1px solid ${border}` }}>
             <strong style={{ color: navy }}>{s.accession}</strong> · {s.type}
             <Pill label={SPECIMEN_STATUS_LABEL[s.status] || s.status} type={s.status === 'received' ? 'green' : s.status === 'rejected' ? 'red' : 'amber'} />
-            <span style={muted}>Collected {fmtTime(s.collectedAt)} by {s.collectedBy || '—'}{s.receivedAt ? ` · received ${fmtTime(s.receivedAt)} by ${s.receivedBy}` : ''}
+            <span style={muted}>Collected {fmtTime(s.collectedAt)} by {s.collectedBy || '—'}{s.site ? ` from ${s.site}` : ''}{s.receivedAt ? ` · received ${fmtTime(s.receivedAt)} by ${s.receivedBy}` : ''}{s.condition ? ` · condition: ${s.condition}` : ''}
               {s.status === 'rejected' ? ` · rejected by ${s.rejectedBy}: ${s.rejectionReason}` : ''}</span>
             {s.status !== 'rejected' && <GhostBtn aria-label={`Print the label of ${s.accession}`} onClick={() => printSpecimenLabel({ accession: s.accession, type: s.type, collectedAt: fmtTime(s.collectedAt), patientName, regNo })
               .catch((e) => { console.error('[Lab] label not printed', e); toast('The label could not be prepared. Please try again.', { type: 'error' }) })}>Print label</GhostBtn>}
-            {s.status === 'collected' && <GhostBtn onClick={() => run(() => repository.receiveSpecimen(s.id), 'Specimen received.')} disabled={busy}>Receive</GhostBtn>}
-            {s.status !== 'rejected' && rejecting?.id !== s.id && <GhostBtn onClick={() => setRejecting({ id: s.id, reason: '' })} disabled={busy}>Reject</GhostBtn>}
+            {s.status === 'collected' && receiving?.id !== s.id && <GhostBtn onClick={() => (detailed ? (setRejecting(null), setReceiving({ id: s.id, condition: 'Good' })) : run(() => repository.receiveSpecimen(s.id), 'Specimen received.'))} disabled={busy}>Receive</GhostBtn>}
+            {s.status !== 'rejected' && rejecting?.id !== s.id && <GhostBtn onClick={() => { setReceiving(null); setRejecting({ id: s.id, reason: '' }) }} disabled={busy}>Reject</GhostBtn>}
+            {receiving?.id === s.id && (
+              <div style={{ flex: '1 1 100%', display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }}>
+                <div style={{ flex: '1 1 220px' }}><Inp id={`condition-${s.id}`} label='Condition of the sample' value={receiving.condition} onChange={(v) => setReceiving((r) => ({ ...r, condition: v }))} placeholder='e.g. Good; slightly haemolysed' maxLength={120} /></div>
+                <TealBtn onClick={() => run(() => repository.receiveSpecimen(s.id, receiving.condition.trim() || null), 'Specimen received.')} disabled={busy}>Record receipt</TealBtn>
+                <GhostBtn onClick={() => setReceiving(null)} disabled={busy}>Back</GhostBtn>
+              </div>
+            )}
             {rejecting?.id === s.id && (
               <div style={{ flex: '1 1 100%', display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }}>
                 <div style={{ flex: '1 1 220px' }}><Inp id={`reject-${s.id}`} label='Reason for rejecting *' value={rejecting.reason} onChange={(v) => setRejecting((r) => ({ ...r, reason: v }))} placeholder='e.g. Haemolysed; unlabelled' /></div>
@@ -335,7 +381,7 @@ function SpecimenPanel({ specimens, patientName, regNo, repository, toast, onCha
   )
 }
 
-function LineCard({ line, steps, patient, repository, toast, onChanged, selected, onSelect, validateBlocked }) {
+function LineCard({ line, steps, patient, diagnostics, repository, toast, onChanged, selected, onSelect, validateBlocked }) {
   const [mode, setMode] = useState(null) // 'enter' | 'cancel' | null
   const [form, setForm] = useState({})
   const [comments, setComments] = useState({})
@@ -415,6 +461,9 @@ function LineCard({ line, steps, patient, repository, toast, onChanged, selected
           {line.earlier.map((e) => <div key={e.entryNo} style={{ marginTop: 6 }}><ValuesTable entry={e} /><div style={muted}>Entry {e.entryNo} by {e.by}{e.reason ? ` · ${e.reason}` : ''}</div></div>)}
         </details>
       )}
+
+      {line.files != null && <DiagnosticFiles kind='lab' subjectId={line.id} title='Files' of={line.name} toast={toast} repository={diagnostics}
+        canAdd={!['validated', 'released', 'reviewed', 'cancelled'].includes(line.status)} />}
 
       {editing && (
         <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>

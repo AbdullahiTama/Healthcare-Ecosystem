@@ -1,10 +1,12 @@
 // @vitest-environment node
-// End to end (carehub_20270436): the real laboratory screens, through the real repositories, to the real SQL functions,
+// End to end (carehub_20270436, 20270438): the real laboratory screens, through the real repositories, to the real SQL functions,
 // policies and triggers on an in-memory Postgres, signed in as the real roles. A stand-alone laboratory sets up its
 // price list, a control, equipment and consumables, takes a request from a client who walks in, and sees the charge;
 // the release waits for quality control. docs/carehub/LABORATORY_OPERATIONS.md
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest'
 import { createDiagnosticsDb } from '../../../../carefind/src/test/hospital/diagnosticsFixture.js'
+import { read } from '../../../../carefind/src/test/debts/debtsFixture.js'
+import { STORAGE } from '../../../../carefind/src/test/hospital/storageFixture.js'
 import { BIZ, OWNER, LABTECH, PRODUCT, USERS } from '../../../../carefind/src/test/hospital/hospitalFixture.js'
 import { installDom, createE2E, screenHelpers } from '../hospital/results/e2eHarness.js'
 
@@ -42,7 +44,7 @@ beforeAll(async () => {
   const { createHospitalRepository } = await import('../hospital/repositories/index.js')
   const { createDiagnosticsRepository } = await import('./repository.js')
   ui = screenHelpers(act, createRoot)
-  db = (await createDiagnosticsDb()).db
+  db = (await createDiagnosticsDb([STORAGE, read('carehub_20270437_imaging_operations.sql'), read('carehub_20270438_diagnostic_details.sql')])).db
   e2e = await createE2E({ database: db, users: USERS })
   repository = createDiagnosticsRepository(e2e.transport)
   hospitalRepository = createHospitalRepository(e2e.transport)
@@ -85,7 +87,7 @@ describe('laboratory operations end to end', () => {
     await ui.type($('ev-next'), '2099-01-01')
     await ui.click([...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === 'Record'))
     await ui.until(() => !text().includes('Maintenance overdue') && text().includes('2099-01-01'), 'the next date')
-    await ui.click(labelled('History of Microscope'))
+    await ui.click(labelled('History and documents of Microscope'))
     await ui.until(() => text().includes('next 2099-01-01'), 'the history')
 
     await ui.click(tab('Consumables'))
@@ -125,8 +127,10 @@ describe('laboratory operations end to end', () => {
     await ui.until(() => text().includes('Referred by Dr Outside'), 'the queue')
     expect(text()).toContain('Not paid')
     const [{ reference }] = await q('select reference from diagnostic_requests')
+    expect(tab('Pending orders').textContent).toBe('Pending orders (2)') // with the fixture's own order
     await ui.type($('lab-q'), 'nobody')
-    expect(text()).toContain('matches your search')
+    await ui.until(() => text().includes('matches your search'), 'the empty search')
+    await ui.click(tab('Release')) // a scanned label is found from any queue
     await ui.type($('lab-q'), reference)
     await act(async () => { $('lab-q').form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })) })
     await ui.until(() => ui.card('Malaria Parasite Test'), 'the scanned request')
@@ -134,8 +138,15 @@ describe('laboratory operations end to end', () => {
     // Through the bench functions to validated, then release from the queue's own function: refused, run recorded, released.
     const [{ id: item }] = await q('select id from lab_order_items order by created_at desc limit 1')
     const run = (sql) => e2e.sqlAs(LABTECH, sql)
-    const [{ s }] = await run(`select collect_specimen(array['${item}']::uuid[], 'Blood') ->> 'specimen_id' s`)
-    await run(`select receive_specimen('${s}')::text`)
+    await ui.click(labelled('Select Malaria Parasite Test'))
+    await ui.click(ui.button('Collect specimen'))
+    await ui.type($('collect-type'), 'Blood'); await ui.type($('collect-site'), 'Left arm')
+    await ui.click(ui.button('Record collection'))
+    await ui.until(() => ui.button('Receive'), 'the specimen')
+    await ui.click(ui.button('Receive'))
+    await ui.click(ui.button('Record receipt'))
+    await ui.until(() => text().includes('from Left arm') && text().includes('condition: Good'), 'the site and condition')
+    await ui.until(() => labelled('Add files for Malaria Parasite Test'), 'the files of the test')
     await run(`select record_lab_results('${item}', '{"result":"Not seen"}')::text`)
     expect(await q(`select stock from products where id = '${PRODUCT(1)}'`)).toEqual([{ stock: 29 }]) // one strip
     await run(`select validate_lab_results(array['${item}']::uuid[])::text`)

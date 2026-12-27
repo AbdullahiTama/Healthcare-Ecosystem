@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { theme } from '../../styles/theme'
 import { Card, Inp, Sel, Textarea, TealBtn, GhostBtn, Empty } from '../../components/ui'
 import { refusalMessage } from '../../lib/dbErrors'
-import { fmt } from '../../lib/utils'
+import { fmt, todayDate } from '../../lib/utils'
 import { Check, sectionTitle, muted, grid } from '../hospital/nursing/shared'
 import { KINDS } from './service'
 import { useAction, Note } from './shared'
@@ -10,10 +10,10 @@ import { useAction, Note } from './shared'
 // A client asks for tests or brings a referral: find or add the client, choose, send. The database opens the visit (or
 // uses the open one), orders through the same path as a doctor and makes the charges.
 
-const BLANK = { priority: 'routine', notes: '', clinical_info: '', referred_by: '', referring_facility: '', referral_note: '' }
+const BLANK = { priority: 'routine', notes: '', clinical_info: '', referred_by: '', referring_facility: '', referred_on: '', referral_note: '' }
 const NEW_CLIENT = { full_name: '', phone: '', date_of_birth: '', gender: '' }
 
-export default function NewRequest({ kind, businessId, services, repository, hospitalRepository, toast, onDone, onBill }) {
+export default function NewRequest({ kind, businessId, services, details = false, repository, hospitalRepository, toast, onDone, onBill }) {
   const K = KINDS[kind]
   const [q, setQ] = useState('')
   const [found, setFound] = useState(null)
@@ -117,9 +117,10 @@ export default function NewRequest({ kind, businessId, services, repository, hos
       <Card style={{ padding: '16px 18px', display: 'grid', gap: 10 }}>
         <div style={sectionTitle}>Details</div>
         <div style={grid(180)}>
-          {kind === 'lab' && <Sel id='nr-priority' label='Priority' value={form.priority} onChange={set('priority')} options={[{ value: 'routine', label: 'Routine' }, { value: 'urgent', label: 'Urgent' }]} />}
+          <Sel id='nr-priority' label='Priority' value={form.priority} onChange={set('priority')} options={[{ value: 'routine', label: 'Routine' }, { value: 'urgent', label: 'Urgent' }]} />
           <Inp id='nr-ref' label='Referred by' value={form.referred_by} onChange={set('referred_by')} placeholder='Doctor or clinician' />
           <Inp id='nr-fac' label='Referring facility' value={form.referring_facility} onChange={set('referring_facility')} />
+          {details && <Inp id='nr-refon' label='Referral date' type='date' max={todayDate()} value={form.referred_on} onChange={set('referred_on')} />}
         </div>
         <Textarea id='nr-notes' label={kind === 'lab' ? 'Notes for the laboratory' : 'Clinical indication'} rows={2} value={kind === 'lab' ? form.notes : form.clinical_info} onChange={set(kind === 'lab' ? 'notes' : 'clinical_info')} />
       </Card>

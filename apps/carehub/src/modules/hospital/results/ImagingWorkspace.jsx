@@ -5,15 +5,16 @@ import { Card, Inp, Textarea, TealBtn, GhostBtn, Pill, Loading, Empty, ErrorStat
 import { hospitalRepository } from '../repositories'
 import { hospitalErrorMessage, reportUrlProblem, safeReportHref } from '../services'
 import { scanFrom } from '../services/results'
-import { RADIOLOGY_VIEWS, radiologyWorklist, EXAM_STATUS_LABEL, EXAM_STATUS_TONE, EXAM_STEPS, examActions, imagingLifecycleFrom, instantFromLocal,
+import { RADIOLOGY_VIEWS, radiologyWorklist, EXAM_STATUS_LABEL, EXAM_STEPS, EXAM_STEPS_DETAILED, examStage, examStepLabel, examActions, imagingLifecycleFrom, instantFromLocal,
   studyUidProblem, shortTime } from '../services/radiology'
 import { useLoad, Tabs, sectionTitle, muted, grid } from '../nursing/shared'
 import PatientThread from './PatientThread'
 import { ReportDocuments } from './ReportDocuments'
 import { diagnosticsRepository } from '../../diagnostics/repository'
-import { filterScans, BILLING_LABEL, BILLING_TONE } from '../../diagnostics/service'
+import { filterScans, referralText, BILLING_LABEL, BILLING_TONE } from '../../diagnostics/service'
 import BookingMachine from '../../diagnostics/BookingMachine'
-import ImagingFiles from '../../diagnostics/ImagingFiles'
+import DiagnosticFiles from '../../diagnostics/DiagnosticFiles'
+import ReferralStatus from '../../diagnostics/ReferralStatus'
 
 // Radiology (carehub_20270217): the worklist by step, and per examination: scheduling, performance, the report draft,
 // submission for verification, verification (which releases to the doctor and issues the report document), return
@@ -71,17 +72,17 @@ export default function ImagingWorkspace({ businessId, staffName, repository = h
                   <div style={muted}>
                     Requested by {r.requestedBy || 'a doctor'} · {shortTime(r.createdAt)}
                     {r.scheduledFor ? ` · booked ${shortTime(r.scheduledFor)}${r.scheduledLocation ? `, ${r.scheduledLocation}` : ''}` : ''}
-                    {r.extra.equipment ? ` · ${r.extra.equipment}` : ''}
+                    {r.extra.equipment ? ` · ${r.extra.equipment}` : ''}{r.extra.staff_name ? ` · with ${r.extra.staff_name}` : ''}
                     {r.draftBy ? ` · draft by ${r.draftBy}` : ''}
                     {r.extra.reference ? ` · ${r.extra.reference}` : ''}
                   </div>
-                  {r.extra.referred_by && <div style={muted}>Referred by {r.extra.referred_by}{r.extra.referring_facility ? `, ${r.extra.referring_facility}` : ''}</div>}
+                  {referralText(r.extra) && <div style={muted}>Referred by {referralText(r.extra)}</div>}
                 </div>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                   {BILLING_LABEL[r.extra.billing] && <Pill label={BILLING_LABEL[r.extra.billing]} type={BILLING_TONE[r.extra.billing]} />}
                   {r.priority === 'urgent' && <Pill label='Urgent' type='red' />}
                   {r.pendingAmendment && <Pill label='Amendment' type='purple' />}
-                  <Pill label={EXAM_STATUS_LABEL[r.examStatus] || r.examStatus} type={EXAM_STATUS_TONE[r.examStatus] || 'gray'} />
+                  <Pill label={examStage(r.examStatus, r.extra).label} type={examStage(r.examStatus, r.extra).tone} />
                   <TealBtn onClick={() => setOpenId(r.id)} aria-label={`Open the examination for ${r.patientName}`}>Open</TealBtn>
                 </div>
               </Card>
@@ -94,7 +95,7 @@ export default function ImagingWorkspace({ businessId, staffName, repository = h
   )
 }
 
-const EMPTY_FORM = { machine: '', minutes: '', when: '', room: '', note: '', technique: '', findings: '', impression: '', url: '', reason: '', verifyNote: '', returnReason: '',
+const EMPTY_FORM = { machine: '', staff: '', minutes: '', when: '', room: '', note: '', technique: '', findings: '', impression: '', url: '', reason: '', verifyNote: '', returnReason: '',
   cancelReason: '', uid: '', viewer: '' }
 
 function ExamView({ requestId, repository, businessId, staffName, toast, onBack, diagnostics, extra = null, onChanged }) {
@@ -110,7 +111,10 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack,
   const draft = d.draft || null
   const can = examActions({ exam, lifecycle, canVerify: !!d.can_verify, me: d.me, hasDraft: !!draft })
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }))
-  const stepIndex = exam.examStatus === 'cancelled' ? -1 : EXAM_STEPS.indexOf(exam.examStatus)
+  const detailed = !!extra && 'arrived_at' in extra // carehub_20270438
+  const stage = examStage(exam.examStatus, extra)
+  const examSteps = detailed ? EXAM_STEPS_DETAILED : EXAM_STEPS
+  const stepIndex = examSteps.indexOf(stage.key) // -1 when cancelled
   const submitted = exam.examStatus === 'verification' ? exam.latest : null
 
   async function run(fn, done, after = null) {
@@ -131,7 +135,7 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack,
     const at = instantFromLocal(form.when)
     if (!at) { toast('Choose the date and time of the booking.', { type: 'warning' }); return }
     run(() => repository.scheduleImaging({ requestId, scheduledFor: at, location: form.room.trim() || null, note: form.note.trim() || null,
-      ...(extra ? { equipmentId: form.machine || null, minutes: Number(form.minutes) || extra.default_minutes || 30 } : {}) }),
+      ...(extra ? { equipmentId: form.machine || null, minutes: Number(form.minutes) || extra.default_minutes || 30, staffId: form.staff || null } : {}) }),
       exam.examStatus === 'scheduled' ? 'Rebooked.' : 'Booked.')
   }
   const draftArgs = () => ({ requestId, technique: form.technique.trim() || null, findings: form.findings.trim() || null, impression: form.impression.trim() || null,
@@ -163,16 +167,16 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack,
           <div style={muted}>{exam.name}{exam.modality ? ` · ${exam.modality}` : ''}{exam.accessionNo ? ` · accession ${exam.accessionNo}` : ''}</div>
         </div>
         {exam.priority === 'urgent' && <Pill label='Urgent' type='red' />}
-        <Pill label={EXAM_STATUS_LABEL[exam.examStatus] || exam.examStatus} type={EXAM_STATUS_TONE[exam.examStatus] || 'gray'} />
+        <Pill label={stage.label} type={stage.tone} />
       </div>
 
       {stepIndex >= 0 && (
         <ol aria-label='Examination progress' style={{ display: 'flex', flexWrap: 'wrap', gap: 6, listStyle: 'none', padding: 0, margin: '0 0 12px' }}>
-          {EXAM_STEPS.map((s, i) => (
+          {examSteps.map((s, i) => (
             <li key={s} aria-current={i === stepIndex ? 'step' : undefined}
               style={{ fontSize: 12, padding: '4px 10px', borderRadius: 999, border: `1px solid ${i <= stepIndex ? theme.tealDeep : border}`,
                 background: i === stepIndex ? theme.tealMist : 'white', color: i <= stepIndex ? theme.tealDeep : theme.gray500, fontWeight: i === stepIndex ? 800 : 600 }}>
-              {EXAM_STATUS_LABEL[s]}
+              {examStepLabel(s)}
             </li>
           ))}
         </ol>
@@ -184,7 +188,8 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack,
         {exam.preparation && <div style={{ fontSize: 13 }}><strong>Preparation:</strong> {exam.preparation}</div>}
         {exam.scheduledFor && <div style={{ fontSize: 13 }}><strong>Booked:</strong> {shortTime(exam.scheduledFor)}{exam.scheduledLocation ? ` · ${exam.scheduledLocation}` : ''}{exam.scheduleNote ? ` · ${exam.scheduleNote}` : ''}</div>}
         {extra?.equipment && <div style={{ fontSize: 13 }}><strong>Machine:</strong> {extra.equipment}{extra.duration_minutes ? ` · ${extra.duration_minutes} minutes` : ''}</div>}
-        {extra?.referred_by && <div style={{ fontSize: 13 }}><strong>Referred by:</strong> {extra.referred_by}{extra.referring_facility ? `, ${extra.referring_facility}` : ''}{extra.referral_note ? ` · ${extra.referral_note}` : ''}</div>}
+        {extra?.staff_name && <div style={{ fontSize: 13 }}><strong>With:</strong> {extra.staff_name}</div>}
+        {extra?.arrived_at && <div style={{ fontSize: 13 }}><strong>Arrived:</strong> {shortTime(extra.arrived_at)}{extra.started_at ? ` · started ${shortTime(extra.started_at)} by ${extra.started_by}` : ''}</div>}
         {exam.performedAt && <div style={{ fontSize: 13 }}><strong>Performed:</strong> {shortTime(exam.performedAt)} by {exam.performedBy || 'imaging'}</div>}
         {(viewer || exam.studyUid) && <div style={{ fontSize: 13 }}><strong>Images:</strong> {viewer ? <a href={viewer} target='_blank' rel='noopener noreferrer' style={{ color: theme.tealDeep, fontWeight: 700 }}>Open the viewer</a> : null}{exam.studyUid ? <span style={muted}> · study {exam.studyUid}</span> : null}</div>}
         {!exam.catalogued && <div style={muted}>This scan is not in the hospital's catalogue.</div>}
@@ -195,6 +200,8 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack,
           {lifecycle.verifierRoles.length ? ` Verified by: ${lifecycle.verifierRoles.join(', ')}.` : ''}
         </div>
       </Card>
+
+      {extra && <ReferralStatus extra={extra} toast={toast} repository={diagnostics} onChanged={onChanged} />}
 
       {exam.version > 0 && exam.examStatus !== 'released' && exam.latest && exam.examStatus !== 'verification' && (
         <div style={{ ...muted, marginBottom: 6 }}>An amendment is in progress; the doctor still sees the released report below until the amendment is verified.</div>
@@ -229,7 +236,7 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack,
             <Inp id='rx-when' type='datetime-local' label='Date and time *' value={form.when} onChange={set('when')} />
             <Inp id='rx-room' label={extra ? 'Room' : 'Room or machine'} value={form.room} onChange={set('room')} />
           </div>
-          {extra && <BookingMachine businessId={businessId} requestId={requestId} day={form.when.slice(0, 10)} equipmentId={form.machine} minutes={form.minutes} onEquipment={set('machine')} onMinutes={set('minutes')} repository={diagnostics} />}
+          {extra && <BookingMachine businessId={businessId} requestId={requestId} extra={extra} day={form.when.slice(0, 10)} equipmentId={form.machine} minutes={form.minutes} onEquipment={set('machine')} onMinutes={set('minutes')} staffId={form.staff} onStaff={set('staff')} repository={diagnostics} />}
           <Inp id='rx-note' label='Note for the patient (preparation, arrival)' value={form.note} onChange={set('note')} />
           <div style={{ display: 'flex', gap: 8 }}><TealBtn onClick={schedule} disabled={busy}>Save booking</TealBtn><GhostBtn onClick={() => setMode(null)} disabled={busy}>Back</GhostBtn></div>
         </Card>
@@ -294,7 +301,9 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack,
 
       {mode === null && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0', alignItems: 'center' }}>
-          {can.schedule && <GhostBtn onClick={() => { setForm((f) => ({ ...f, machine: extra?.equipment_id || '', minutes: String(extra?.duration_minutes || extra?.default_minutes || '') })); setMode('schedule') }} disabled={busy}>{exam.examStatus === 'scheduled' ? 'Rebook' : 'Book'}</GhostBtn>}
+          {can.schedule && <GhostBtn onClick={() => { setForm((f) => ({ ...f, machine: extra?.equipment_id || '', staff: extra?.staff_id || '', minutes: String(extra?.duration_minutes || extra?.default_minutes || '') })); setMode('schedule') }} disabled={busy}>{exam.examStatus === 'scheduled' ? 'Rebook' : 'Book'}</GhostBtn>}
+          {detailed && can.schedule && !extra.arrived_at && <GhostBtn onClick={() => run(() => diagnostics.imagingProgress(requestId, 'arrived'), 'Arrival recorded.')} disabled={busy}>Patient arrived</GhostBtn>}
+          {detailed && can.perform && !extra.started_at && <GhostBtn onClick={() => run(() => diagnostics.imagingProgress(requestId, 'started'), 'Examination started.')} disabled={busy}>Start examination</GhostBtn>}
           {can.perform && <TealBtn onClick={() => run(() => repository.performImaging({ requestId }), 'Recorded as performed. Write the report next.')} disabled={busy}>Performed now</TealBtn>}
           {can.performNeedsSchedule && <span style={muted}>Book this examination before recording it as performed.</span>}
           {can.write && exam.examStatus !== 'released' && <TealBtn onClick={openEditor} disabled={busy}>{draft ? 'Continue the report' : 'Write the report'}</TealBtn>}
@@ -304,7 +313,7 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack,
         </div>
       )}
 
-      {extra && <ImagingFiles requestId={requestId} canAdd={can.attachStudy} toast={toast} repository={diagnostics} />}
+      {extra && <DiagnosticFiles subjectId={requestId} canAdd={can.attachStudy} toast={toast} repository={diagnostics} />}
       <div style={{ margin: '10px 0' }}>
         <ReportDocuments docs={d.documents || []} repository={repository} toast={toast}
           canIssue={exam.version > 0 && !(d.documents || []).some((x) => Number(x.subject_version) === exam.version)}

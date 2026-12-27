@@ -26,9 +26,9 @@ async function type(el, value) {
   })
 }
 const click = async (el) => { await act(async () => { el.click() }); await settle() }
-async function mount(repo) {
+async function mount(repo, diagnostics) {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
-  await act(async () => { root.render(<LabWorkspace businessId='b1' staffName='Lanre Lab' repository={repo} />) })
+  await act(async () => { root.render(<LabWorkspace businessId='b1' staffName='Lanre Lab' repository={repo} {...(diagnostics ? { diagnostics } : {})} />) })
   await settle()
 }
 afterEach(() => { act(() => root.unmount()); host.remove() })
@@ -202,5 +202,38 @@ describe('LabWorkspace request', () => {
     await type(byId('cancel-i1'), 'Test not offered')
     await click(button('Record as not done', card('Glucose test')))
     expect(repo.cancelLabItem).toHaveBeenCalledWith({ itemId: 'i1', reason: 'Test not offered' })
+  })
+})
+
+describe('the queue counted and paged by the database (carehub_20270438)', () => {
+  const page = (over = {}) => ({ rows: LIST.map((r) => ({ ...r, extra: { reference: 'L-' + r.id, accessions: [], billing: 'none' } })), total: 60, counts: { pending: 60, rejected: 2 }, charges: false, ...over })
+  it('asks for one page of one step, and does not read the whole worklist', async () => {
+    const labQueue = vi.fn(async () => page()); const repo = fakeRepo()
+    await mount(repo, { labQueue })
+    expect(repo.labWorklist).not.toHaveBeenCalled()
+    expect(tab('Rejected samples').textContent).toBe('Rejected samples (2)')
+    expect(byId('lab-billing')).toBeNull()
+    expect(host.textContent).toContain('1 to 25 of 60')
+    await click(host.querySelector('[aria-label="Next page"]'))
+    expect(labQueue).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'pending', limit: 25, offset: 25 }))
+    await click(tab('Rejected samples'))
+    expect(labQueue).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'rejected', offset: 0 }))
+  })
+  it('an answer to an earlier question never replaces the latest', async () => {
+    const waiting = {}
+    const labQueue = vi.fn(({ view }) => new Promise((r) => { waiting[view] = r }))
+    await mount(fakeRepo(), { labQueue })
+    await click(tab('Release'))
+    await act(async () => { waiting.release(page({ rows: [], total: 0 })) }); await act(async () => { waiting.pending(page()) }); await settle()
+    expect(host.textContent).toContain('Nothing in release')
+    expect(host.textContent).not.toContain('Ada Obi')
+  })
+  it('says when the queue could not be read, and reads it again', async () => {
+    const labQueue = vi.fn(async () => { throw new Error('network') })
+    await mount(fakeRepo(), { labQueue })
+    expect(host.querySelector('[role="alert"]')).toBeTruthy()
+    labQueue.mockImplementation(async () => page())
+    await click(button('Try again') || button('Retry'))
+    expect(host.textContent).toContain('Ada Obi')
   })
 })

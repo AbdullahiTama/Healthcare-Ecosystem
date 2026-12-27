@@ -21,13 +21,16 @@ export default function DiagnosticsWorkspace({ kind, businessId, products, perms
   const navigate = useNavigate()
   const [tab, setTab] = useState('queue')
   const [canConfigure, setCanConfigure] = useState(false)
+  const [details, setDetails] = useState(false) // the fields of carehub_20270438
   const load = useLoad(() => repository.services(businessId, kind), `${businessId}/${kind}`, { label: 'Diagnostics', enabled: !!businessId })
   useEffect(() => {
     let live = true
     hospitalRepository.myAccess(businessId).then((a) => { if (live) setCanConfigure(!!hospitalAccessFrom(a)?.canConfigure) })
       .catch((e) => console.warn('[Diagnostics] access could not be read; settings stay hidden', e?.message || e))
+    repository.hasDetails(businessId).then((yes) => { if (live) setDetails(yes) })
+      .catch((e) => console.warn('[Diagnostics] could not tell which fields the database keeps; the newer ones stay hidden', e?.message || e))
     return () => { live = false }
-  }, [businessId, hospitalRepository])
+  }, [businessId, hospitalRepository, repository])
 
   if (load.status === 'loading') return <Loading />
   // A failed read is not "no feature": the earlier bench would record elsewhere, so it is never the answer to one.
@@ -36,7 +39,7 @@ export default function DiagnosticsWorkspace({ kind, businessId, products, perms
   const services = load.data
   const sells = Array.isArray(perms?.nav) ? perms.nav.includes('pos') : false
   const onBill = sells ? (customer) => navigate('/dashboard/pos', { state: { customer } }) : null
-  const common = { kind, businessId, services, canConfigure, repository, hospitalRepository, toast: show }
+  const common = { kind, businessId, services, canConfigure, details, repository, hospitalRepository, toast: show }
   const tabs = [{ key: 'queue', label: kind === 'lab' ? 'Queue and results' : 'Worklist and reports' }, { key: 'new', label: 'New request' }, { key: 'billing', label: 'Billing' },
     { key: 'services', label: KINDS[kind].title }, ...(kind === 'lab' ? [{ key: 'qc', label: 'Quality control' }] : []), { key: 'equipment', label: 'Equipment' }, { key: 'consumables', label: 'Consumables' }]
   return (

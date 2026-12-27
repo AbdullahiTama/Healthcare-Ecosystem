@@ -49,7 +49,7 @@ describe.skipIf(!hasRealPostgres)('diagnostics under real concurrency', () => {
     F = { ...(await import('./hospitalFixture')), ...(await import('./diagnosticsFixture')) }
     const { read } = await import('../debts/debtsFixture')
     const { STORAGE } = await import('./storageFixture')
-    t = await F.createDiagnosticsDb([STORAGE, read('carehub_20270437_imaging_operations.sql')])
+    t = await F.createDiagnosticsDb([STORAGE, read('carehub_20270437_imaging_operations.sql'), read('carehub_20270438_diagnostic_details.sql')])
     for (let n = 1; n <= N; n++) await t.db.exec(`insert into clients (id, business_id, full_name, phone) values ('${F.CL(n)}', '${F.BIZ}', 'Client ${n}', '0803000${1000 + n}') on conflict (id) do nothing`)
     xray = await t.service({ kind: 'imaging', code: 'chest_xray', name: 'Chest X-ray', modality: 'X-ray', price: 8000, duration_minutes: 20 })
     scanner = await t.one(F.OWNER, `select (save_diagnostic_equipment('${F.BIZ}', ${F.j({ kind: 'imaging', name: 'X-ray 1' })})).id`)

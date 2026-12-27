@@ -31,5 +31,4 @@ The PV Tracker reads a masked view limited by RLS to the routed company; exports
 
 ## Outstanding
 
-`carehub_20270422` (delivery status, contact for a typed company) was not applied to production when last read. The screens
-work without it, and show less.
+None. `carehub_20270422` (delivery status, contact for a typed company) is applied to production, version 20261226200326.

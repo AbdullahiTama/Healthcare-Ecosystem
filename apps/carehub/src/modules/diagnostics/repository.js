@@ -1,7 +1,7 @@
 import { sbFetch, sbUpload, sbSignUrl } from '../../services/supabase'
 import { isMissingObject } from '../../lib/dbErrors'
 
-// Laboratory and imaging operations around the clinical workflow (carehub_20270436, 20270437): the price list, requests without a
+// Laboratory and imaging operations around the clinical workflow (carehub_20270436 to 20270438): the price list, requests without a
 // doctor's visit, charges, consumables, quality control and equipment. Orders, results and reports stay in
 // modules/hospital. Every write is a database function that checks the caller. docs/carehub/LABORATORY_OPERATIONS.md
 export function createDiagnosticsRepository(request = sbFetch, storage = null) {
@@ -41,16 +41,41 @@ export function createDiagnosticsRepository(request = sbFetch, storage = null) {
     /** When a machine is taken on a day (yyyy-mm-dd): [{ request_id, starts_at, minutes }]. */
     equipmentDay: (equipmentId, day) => rpc('imaging_equipment_day', { p_equipment_id: equipmentId, p_day: day }),
 
-    /** An examination's files, or null when the database does not keep files yet. */
-    async files(requestId) {
-      try { return (await rpc('imaging_files_of', { p_request_id: requestId })) || null } catch (e) {
+    /** Whether the database has the details of carehub_20270438, so a form never offers what would not be kept. */
+    async hasDetails(businessId) {
+      try { await of('diagnostic_services', businessId, '&limit=1&select=equipment_ids'); return true } catch (e) {
+        if (isMissingObject(e) || /column .* does not exist/i.test(String(e?.message))) return false
+        throw e
+      }
+    },
+    /** One step of the laboratory queue, narrowed and paged by the database: { rows, total, counts, charges }. view null: every
+     *  step; limit null: every row. null before the migration. */
+    async labQueue({ businessId, view, text = '', priority = '', billing = '', limit = 25, offset = 0 }) {
+      try {
+        return (await rpc('diagnostic_lab_queue', { p_business_id: businessId, p_view: view, p_text: text, p_priority: priority, p_billing: billing, p_limit: limit, p_offset: offset })) || null
+      } catch (e) {
+        if (isMissingObject(e)) return null
+        throw e
+      }
+    },
+    /** Records what became of a referral; returns it as the queues show it. */
+    setReferral: ({ requestId, status, facility = null, note = null }) => rpc('set_referral_status', { p_request_id: requestId, p_status: status, p_facility: facility, p_note: note }),
+    /** Active members of imaging: [{ id, name, role }]. */
+    imagingStaff: (businessId) => rpc('imaging_staff', { p_business_id: businessId }),
+    /** step: 'arrived' or 'started'. */
+    imagingProgress: (requestId, step) => rpc('imaging_progress', { p_request_id: requestId, p_step: step }),
+
+    /** The files of an examination ('imaging'), a laboratory test ('lab') or equipment, or null when the database does not keep them yet. */
+    async files(kind, id) {
+      try { return (await (kind === 'imaging' ? rpc('imaging_files_of', { p_request_id: id }) : rpc('diagnostic_files_of', { p_kind: kind, p_id: id }))) || null } catch (e) {
         if (isMissingObject(e)) return null
         throw e
       }
     },
     /** The database issues the path, the file goes there with the person's own session, and the database checks it arrived. */
-    async addFile(requestId, file, type) {
-      const slot = await rpc('imaging_file_slot', { p_request_id: requestId, p_file_name: file.name, p_content_type: type, p_size: file.size })
+    async addFile(kind, id, file, type) {
+      const what = { p_file_name: file.name, p_content_type: type, p_size: file.size }
+      const slot = await (kind === 'imaging' ? rpc('imaging_file_slot', { p_request_id: id, ...what }) : rpc('diagnostic_file_slot', { p_kind: kind, p_id: id, ...what }))
       await files.upload(slot.path, file, type)
       return rpc('imaging_file_finish', { p_file_id: slot.id })
     },

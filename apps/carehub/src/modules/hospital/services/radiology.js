@@ -17,6 +17,16 @@ export const EXAM_STATUS_TONE = {
 /** The steps in order, for the progress shown on an examination. */
 export const EXAM_STEPS = ['requested', 'scheduled', 'performed', 'draft', 'verification', 'released']
 
+/** With arrival and start recorded (carehub_20270438). Neither is a status of the database's: the examination stays scheduled. */
+export const EXAM_STEPS_DETAILED = ['requested', 'scheduled', 'arrived', 'started', 'performed', 'draft', 'verification', 'released']
+const STAGE = { arrived: { label: 'Patient arrived', tone: 'purple' }, started: { label: 'In progress', tone: 'purple' } }
+/** Where an examination stands: its status, or arrived or started while it is still to be performed. extra: diagnostic_imaging_extras. */
+export function examStage(status, extra) {
+  const key = ['requested', 'scheduled'].includes(status) ? (extra?.started_at ? 'started' : extra?.arrived_at ? 'arrived' : status) : status
+  return { key, label: STAGE[key]?.label || EXAM_STATUS_LABEL[key] || key, tone: STAGE[key]?.tone || EXAM_STATUS_TONE[key] || 'gray' }
+}
+export const examStepLabel = (key) => STAGE[key]?.label || EXAM_STATUS_LABEL[key]
+
 /** The examination's lifecycle from either column (exam_status since carehub_20270217; the earlier status otherwise). */
 export function examStatusOf(raw = {}) {
   if (raw.exam_status) return raw.exam_status

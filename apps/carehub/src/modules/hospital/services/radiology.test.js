@@ -1,10 +1,17 @@
 // Radiology services (carehub_20270217): the lifecycle with its defaults, the worklist views, the actions offered to
 // the signed-in member and the small input checks. docs/architecture/Hospital-Radiology-and-Reports.md
 import { describe, it, expect } from 'vitest'
-import { examStatusOf, imagingLifecycleFrom, radiologyWorklist, examActions, instantFromLocal, studyUidProblem, EXAM_STATUS_LABEL, EXAM_STEPS } from './radiology'
+import { examStatusOf, imagingLifecycleFrom, radiologyWorklist, examActions, instantFromLocal, studyUidProblem, EXAM_STATUS_LABEL, EXAM_STEPS, examStage } from './radiology'
 import { scanFrom, visitResults } from './results'
 
 describe('radiology services', () => {
+  it('shows arrival and start only while the examination is still to be performed', () => {
+    expect(examStage('scheduled', {}).label).toBe('Scheduled')
+    expect(examStage('scheduled', { arrived_at: 'x' }).label).toBe('Patient arrived')
+    expect(examStage('requested', { arrived_at: 'x', started_at: 'y' }).key).toBe('started')
+    expect(examStage('performed', { arrived_at: 'x', started_at: 'y' }).label).toBe('Performed')
+    expect(examStage('scheduled', null).key).toBe('scheduled')
+  })
   it('reads the lifecycle from exam_status, or from the earlier status for rows written before it', () => {
     expect(examStatusOf({ exam_status: 'draft', status: 'pending' })).toBe('draft')
     expect([{ status: 'pending' }, { status: 'reported' }, { status: 'completed' }, { status: 'cancelled' }].map(examStatusOf))

@@ -1,6 +1,6 @@
 // The rules of the laboratory and imaging operations screens.
 import { describe, it, expect } from 'vitest'
-import { STARTER_TESTS, missingStarters, serviceForm, serviceProblem, dueState, qcState, limitsText, shortageText, filterQueue, isLate, chargesByClient, chargeLine, chargeState } from './service'
+import { STARTER_TESTS, missingStarters, serviceForm, serviceProblem, dueState, qcState, limitsText, shortageText, filterQueue, isLate, chargesByClient, chargeLine, chargeState, referralText, referralProblem } from './service'
 
 describe('price list', () => {
   it('offers the common tests by name only: never a price, unit or range', () => {
@@ -60,5 +60,18 @@ describe('charges', () => {
   })
   it('says paid, on credit and refunded', () => {
     expect([{ status: 'billed' }, { status: 'billed', sale_balance: 5 }, { status: 'billed', refunded: 5 }, { status: 'waived' }].map(chargeState)).toEqual(['Paid', 'On credit', 'Sale refunded (all or part)', 'Waived'])
+  })
+})
+
+describe('referrals', () => {
+  it('reads as who, where, when and what became of it; nothing without a referrer', () => {
+    expect(referralText({ referral_status: null })).toBe('')
+    expect(referralText({ referred_by: 'Dr Bello', referring_facility: 'City Clinic', referral_status: 'received' })).toBe('Dr Bello, City Clinic')
+    expect(referralText({ referred_by: 'Dr Bello', referral_status: 'sent_on', receiving_facility: 'Teaching Hospital' })).toBe('Dr Bello · Sent to another facility: Teaching Hospital')
+  })
+  it('needs a facility to send on and a reason to decline', () => {
+    expect(referralProblem({ status: 'sent_on', facility: ' ' })).toMatch(/facility/)
+    expect(referralProblem({ status: 'declined', note: '' })).toMatch(/why/)
+    expect(referralProblem({ status: 'accepted' })).toBe('')
   })
 })
