@@ -76,7 +76,7 @@ export function creditTransactionDocument({ brand, account, transaction: t, sale
           type: 'table',
           title: 'Products',
           head: ['Product', 'Qty', 'Unit price', 'Discount', 'Line total'],
-          rows: lines.map((l) => [l.name, l.qty ?? '', money(l.unitPrice), l.discount ? money(l.discount) : '', money(l.total)]),
+          rows: lines.map((l) => [l.name, l.qtyText ?? l.qty ?? '', money(l.unitPrice), l.discount ? money(l.discount) : '', money(l.total)]),
           align: ['left', 'right', 'right', 'right', 'right'],
           widths: ['*', 'auto', 'auto', 'auto', 'auto'],
         }

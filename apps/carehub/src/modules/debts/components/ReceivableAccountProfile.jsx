@@ -81,7 +81,7 @@ export default function ReceivableAccountProfile({ brandId, brand, account, onCl
                               <thead><tr><th scope='col' style={th}>Product</th><th scope='col' style={{ ...th, ...right }}>Qty</th><th scope='col' style={{ ...th, ...right }}>Price</th><th scope='col' style={{ ...th, ...right }}>Discount</th><th scope='col' style={{ ...th, ...right }}>Total</th></tr></thead>
                               <tbody>
                                 {lines.map((l, i) => (
-                                  <tr key={i}><td style={td}>{l.name}</td><td style={{ ...td, ...right }}>{l.qty ?? '—'}</td><td style={{ ...td, ...right }}>{money(l.unitPrice)}</td><td style={{ ...td, ...right }}>{l.discount ? fmt(l.discount) : '—'}</td><td style={{ ...td, ...right }}>{money(l.total)}</td></tr>
+                                  <tr key={i}><td style={td}>{l.name}</td><td style={{ ...td, ...right }}>{l.qtyText ?? l.qty ?? '—'}</td><td style={{ ...td, ...right }}>{money(l.unitPrice)}</td><td style={{ ...td, ...right }}>{l.discount ? fmt(l.discount) : '—'}</td><td style={{ ...td, ...right }}>{money(l.total)}</td></tr>
                                 ))}
                               </tbody>
                             </table>

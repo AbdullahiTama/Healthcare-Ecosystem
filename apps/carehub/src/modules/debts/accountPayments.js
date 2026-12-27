@@ -3,6 +3,7 @@
 //
 // Money is handled in kobo (whole numbers) so that sums and comparisons are exact; naira with 2 decimals are sent to
 // the database, which checks every amount again (record_account_payment) and is the only authority on balances.
+import { lineQty, lineUnitPrice, lineQtyText } from '../../lib/productUnits.js'
 
 const MONEY_RE = /^\d+(\.\d{1,2})?$/
 
@@ -144,17 +145,19 @@ export const CREDIT_SALE_METHODS = ['Cash', 'Transfer', 'POS']
 export const PAYABLE_METHODS = ['Transfer', 'Cash', 'POS', 'Cheque', 'Other']
 
 // A transaction's lines for the profile (sale_lines rows or purchase items), in one shape.
-// → [{ name, qty, unitPrice, discount, total }]   (unknown figures are null, never 0)
+// → [{ name, qty, qtyText, unitPrice, discount, total }]   (unknown figures are null, never 0). A line sold in a larger
+// unit reads as it was sold: "2 Packs" at the pack's price.
 export function transactionLines(t) {
   const n = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
   const items = Array.isArray(t?.items) ? t.items : []
   return items.map((l) => {
-    const qty = n(l.qty ?? l.quantity)
-    const unitPrice = n(l.price ?? l.unit_price ?? l.cost ?? l.unit_cost)
+    const sold = l.unit && typeof l.unit === 'object' && Number(l.unit.qty) > 0 && l.unit.label
+    const qty = sold ? lineQty(l) : n(l.qty ?? l.quantity)
+    const unitPrice = sold ? lineUnitPrice(l) : n(l.price ?? l.unit_price ?? l.cost ?? l.unit_cost)
     const discount = n(l.discount ?? l.line_discount)
     const given = n(l.total ?? l.line_total)
     const total = given ?? (qty != null && unitPrice != null ? fromKobo(amountKobo(qty * unitPrice) - amountKobo(discount || 0)) : null)
-    return { name: l.name || l.product_name || 'Item', qty, unitPrice, discount, total }
+    return { name: l.name || l.product_name || 'Item', qty, ...(sold ? { qtyText: lineQtyText(l) } : {}), unitPrice, discount, total }
   })
 }
 

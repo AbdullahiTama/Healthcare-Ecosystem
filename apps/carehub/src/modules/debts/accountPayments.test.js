@@ -95,6 +95,8 @@ describe('profile helpers', () => {
       { name: 'Note only', qty: null, unitPrice: null, discount: null, total: null },
     ])
     expect(transactionLines({ items: [{ name: 'Panadol', qty: 10, cost: 120.5 }] })[0]).toMatchObject({ unitPrice: 120.5, total: 1205 })
+    // 2 packs of 30 at 1,000: 60 tablets at 33.33 would print the wrong price and total.
+    expect(transactionLines({ items: [{ name: 'Ciprotab', qty: 60, price: 33.33, unit: { qty: 2, label: 'Pack', price: 1000 } }] })[0]).toMatchObject({ qty: 2, qtyText: '2 Packs', unitPrice: 1000, total: 2000 })
   })
   it('payments newest first, each with the transaction it paid', () => {
     const txns = [{ id: 'd1', sale_id: 's1', txn_no: 'TXN-1' }, { id: 'd2', description: 'Old balance' }]
