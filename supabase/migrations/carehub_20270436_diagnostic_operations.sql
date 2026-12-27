@@ -44,7 +44,7 @@
 --   zz_diagnostic_done (lab_requests, imaging_requests); restore hospital_can_configure (20270208),
 --   hospital_config_versions_guard (20270217) and hospital_results_back_to_doctor (20270216).
 --
--- STATUS: NOT APPLIED. Requires the hospital migrations to 20270220; uses 20270432 (product units) when it is there.
+-- STATUS: APPLIED to production 2026-12-27 (version 20261227125035). Requires the hospital migrations to 20270220; uses 20270432 (product units) when it is there.
 -- ─────────────────────────────────────────────────────────────────────────────
 BEGIN;
 

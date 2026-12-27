@@ -1,6 +1,6 @@
 # POS payment methods
 
-**Migration:** `supabase/migrations/carehub_20270431_pos_payment_methods.sql` (not applied to production yet).
+**Migration:** `supabase/migrations/carehub_20270431_pos_payment_methods.sql` (applied to production 2026-12-27).
 Until it is applied the till works as before with its five methods, and Settings says the update is needed.
 
 ## What a business can do

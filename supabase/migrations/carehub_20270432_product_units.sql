@@ -40,7 +40,7 @@
 --   edit_purchase (20270223), save_stock_validation_session (20270221), send_stock_transfer (20261228) from their files.
 --   Tables and `entered` columns can stay: nothing else reads them.
 --
--- STATUS: NOT APPLIED. Requires 20270410, 20270411 and (for purchase orders) 20270419; all three, and every fragment changed
+-- STATUS: APPLIED to production 2026-12-27 (version 20261227124705). Requires 20270410, 20270411 and (for purchase orders) 20270419; all three, and every fragment changed
 -- below, were found live on 2026-12-26 (read only).
 -- ─────────────────────────────────────────────────────────────────────────────
 BEGIN;

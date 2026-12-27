@@ -36,7 +36,7 @@
 --   "imaging files: …", the functions below; restore schedule_imaging(uuid, timestamptz, text, text) from 20270217.
 --   Tables and columns may stay.
 --
--- STATUS: NOT APPLIED. Requires carehub_20270436.
+-- STATUS: APPLIED to production 2026-12-27 (version 20261227125619). Requires carehub_20270436.
 -- ─────────────────────────────────────────────────────────────────────────────
 BEGIN;
 

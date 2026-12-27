@@ -1,7 +1,7 @@
 # Laboratory operations
 
-**Migration:** `supabase/migrations/carehub_20270436_diagnostic_operations.sql` (not applied to production yet). Until it is
-applied a hospital keeps its laboratory workspace and a stand-alone laboratory its bench, exactly as before.
+**Migration:** `supabase/migrations/carehub_20270436_diagnostic_operations.sql` (applied to production 2026-12-27). On a database without
+it a hospital keeps its laboratory workspace and a stand-alone laboratory its bench, exactly as before.
 
 Orders, samples, results, validation, release, amendments and critical alerts are the existing hospital laboratory
 (`docs/architecture/Hospital-Laboratory.md`). This adds what surrounds them. Nothing there was replaced.

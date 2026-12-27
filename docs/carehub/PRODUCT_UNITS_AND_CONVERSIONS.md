@@ -1,6 +1,6 @@
 # Product units and conversions
 
-**Migration:** `supabase/migrations/carehub_20270432_product_units.sql` (not applied to production yet).
+**Migration:** `supabase/migrations/carehub_20270432_product_units.sql` (applied to production 2026-12-27).
 Until it is applied no unit controls appear and every screen works as before.
 
 ## The rule

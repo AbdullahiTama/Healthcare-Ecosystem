@@ -18,7 +18,7 @@
 -- REFUSES (changing nothing) if a function still raises 40001 or 40P01 by hand afterwards.
 -- ROLLBACK: not advised (it restores the endless retry). Re-create the functions from their own migrations.
 -- TESTS: apps/carefind/src/test/migrations/conflictErrcodes.db.test.js
--- STATUS: drafted, not applied. The apps work with or without it: they recognise these refusals by their message.
+-- STATUS: APPLIED to production 2026-12-27 (version 20261227063720). The apps work with or without it: they recognise these refusals by their message.
 -- =============================================================================================
 begin;
 set local lock_timeout = '5s';

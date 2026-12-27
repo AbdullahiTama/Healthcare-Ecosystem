@@ -23,7 +23,7 @@
 -- with a pinned search_path; helpers are not callable by app users.
 -- ROLLBACK: only while no sale uses a custom method: drop the triggers, functions and tables made here, sale_payments.method_id,
 -- and re-create pos_split_payments (20261210), sale_payment_normalize_allocations (20270411) and correct_sale_payment (20270429).
--- STATUS: drafted, not applied. Until it is, the till shows the five built-in methods and Settings says the update is needed.
+-- STATUS: APPLIED to production 2026-12-27 (version 20261227124347). Until it is, the till shows the five built-in methods and Settings says the update is needed.
 -- =============================================================================================
 
 -- 1. ------------------------------------------------------------------------------------------
