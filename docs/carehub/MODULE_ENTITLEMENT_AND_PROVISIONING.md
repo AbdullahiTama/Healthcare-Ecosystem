@@ -43,9 +43,9 @@ takes effect without signing out.
 ## Security
 
 - Showing a module never grants data. RLS decides every read and write.
-- `carehub_20270433_clinical_access_other_healthcare` **narrows** access: today any member of an Other Healthcare business can
+- `carehub_20270433_clinical_access_other_healthcare` **narrows** access: before it, any member of an Other Healthcare business can
   read clinical records through the API; after it, only the owner and roles whose menu includes Clinical Care can.
-  Drafted and tested on PGlite, **not applied**. Apply it with this release.
+  Tested on PGlite; **applied to production 2026-12-27**.
 
 ## Tests
 

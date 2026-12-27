@@ -155,6 +155,8 @@ export function registrationProblem(form) {
 // They are written for staff and are shown as they are; any other failure gets the caller's fallback, so a raw
 // database error never reaches the screen.
 const STAFF_MESSAGES = [
+  // carehub_20270434: a required quality control
+  / cannot be released: /,
   /^Only (reception|a doctor|the pharmacy) /,
   /^Enter /,
   /^Another patient of this business already has that phone number/,

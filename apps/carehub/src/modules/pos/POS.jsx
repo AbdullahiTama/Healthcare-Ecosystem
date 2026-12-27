@@ -2,7 +2,7 @@ import { businessDateTime } from '../../lib/businessDay'
 import { useState, useEffect, useRef, useMemo, useCallback, useDeferredValue, memo, Component } from 'react'
 import { buildProductIndex, searchProducts, findByBarcode as findBarcodeIn, isService } from './productSearch'
 import { registerSwitchBlocker } from '../../lib/locationSwitch'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import {
   Pause, Camera, ShoppingCart,
   Minus, Plus, Printer, Trash2, Play, CheckCircle,
@@ -31,6 +31,7 @@ import { CatalogStatusBanner, loadingLabel } from '../inventory/components/Catal
 import CreditCollections from './CreditCollections'
 import { limitLineQty, lineLimitMessage, cartStockProblems, stockLimitMessage, cartStockMessage } from './stockLimit'
 import CustomerPicker from './CustomerPicker'
+import UnpaidTests from './UnpaidTests'
 import { planPayment, CREDIT_NEEDS_CUSTOMER } from './paymentPlan'
 import { usePaymentMethods } from './usePaymentMethods'
 import { PaymentMethodPicker, SplitAmounts } from './PaymentMethodPicker'
@@ -552,6 +553,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
     const n = parseInt(v) || 0
     if (n <= 0) { rmv(id); return }
     const line = cart.find(c => c.id === id)
+    if (line?.charge_id) { if (n > 1) showToast(line.name + ' is charged once.', { type: 'warning' }); return }
     const product = productById.get(id) || line
     const { qty, limited, available } = limitLineQty(product, line, n)
     if (limited && n > lineQty(line)) {
@@ -580,6 +582,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
   const setPrice = (id, v) => {
     const n = parseFloat(v)
     const line = cart.find(c => c.id === id)
+    if (line?.charge_id) { showToast('The price of ' + line.name + ' is set in the price list. Give a discount on the sale instead.', { type: 'warning' }); return }
     const fallback = line ? catalogPriceOf(line, products.find(p => p.id === id)) : 0
     setCart(cart.map(c => c.id === id ? withPrice(c, isNaN(n) || n <= 0 ? fallback : n) : c))
   }
@@ -654,6 +657,16 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
   function pickCustomer(c) {
     setDraft(d => ({ ...normalizePosDraft(d), pickedClient: customerRef(c), client: c ? c.full_name : 'Walk-in' }))
   }
+
+  // "Take payment" in the laboratory or imaging opens the till with that client chosen. A sale already in the cart is kept.
+  const location = useLocation()
+  const askedCustomer = location.state?.customer
+  useEffect(() => {
+    if (!askedCustomer?.id) return
+    navigate(location.pathname, { replace: true, state: null })
+    if (cart.length) { showToast('Finish or hold the sale in the cart first, then choose ' + askedCustomer.full_name + '.', { type: 'warning', duration: 7000 }); return }
+    pickCustomer(askedCustomer)
+  }, [askedCustomer?.id])
 
   // Tags each cart line with whether it was recommended on this client's most
   // recent consultation (source: 'recommended') or sold as a walk-in ('walk-in').
@@ -1400,6 +1413,9 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
             </button>
           )}
         </div>
+
+        <UnpaidTests businessId={brand?.id} businessType={brand?.business_type} customerId={creditCustomer?.id} cart={cart}
+          onAdd={lines => setCart(c => [...c, ...lines.filter(l => !c.some(x => x.id === l.id))])} />
 
         {showPriceMode && (
           <div role='group' aria-label='Price for this sale' style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 14px', borderBottom: `1px solid ${border}`, flexShrink: 0, flexWrap: 'wrap' }}>

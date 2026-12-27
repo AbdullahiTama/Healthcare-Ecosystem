@@ -21,8 +21,8 @@ export function installDom() {
  * The database at a migration step, a transport for the repositories and a SQL helper, sharing who is signed in.
  * users: email -> auth user id (the fixture's USERS by default, extended by the caller).
  */
-export async function createE2E({ upTo = 'radiology', users = USERS, setup = null } = {}) {
-  const db = await createHospitalDb({ upTo })
+export async function createE2E({ upTo = 'radiology', users = USERS, setup = null, database = null } = {}) {
+  const db = database || await createHospitalDb({ upTo })
   if (setup) await db.exec(setup)
   let user = null
   const claims = (email) => JSON.stringify({ sub: users[email], email, role: 'authenticated' })
@@ -30,6 +30,7 @@ export async function createE2E({ upTo = 'radiology', users = USERS, setup = nul
   /** PostgREST-style rpc calls become SQL calls as the signed-in user, typed from pg_proc; errors read as sbFetch's. */
   async function transport(path, options = {}) {
     const m = /^rpc\/([a-z_]+)$/.exec(path)
+    if (!m && !options.method && path.includes('?')) return readTable(path)
     if (!m) throw new Error(`Supabase error (404): only rpc calls are routed in this test (${path})`)
     const fn = m[1]
     const args = options.body ? JSON.parse(options.body) : {}
@@ -59,6 +60,26 @@ export async function createE2E({ upTo = 'radiology', users = USERS, setup = nul
     }
   }
 
+  /** A PostgREST read with eq/gte filters, order, limit and one embedded product, as the signed-in user (RLS applies). */
+  async function readTable(path) {
+    const [table, query] = path.split('?')
+    const params = []; const where = []; let order = ''; let limit = ''; let cols = 't.*'
+    for (const [k, v] of new URLSearchParams(query)) {
+      if (k === 'select') { if (v !== '*') cols = v.replace(/product:products\(name,stock\)/, "(select json_build_object('name', p.name, 'stock', p.stock) from products p where p.id = t.product_id) as product") }
+      else if (k === 'order') order = ' order by ' + v.replace(/\./g, ' ')
+      else if (k === 'limit') limit = ' limit ' + Number(v)
+      else { const [, op, value] = /^(eq|gte)\.(.*)$/.exec(v); params.push(value); where.push(`t.${k}::text ${op === 'eq' ? '=' : '>='} $${params.length}`) }
+    }
+    await db.exec('begin')
+    try {
+      if (user) await db.query('select set_config($1,$2,true)', ['request.jwt.claims', claims(user)])
+      await db.exec(`set local role ${user ? 'authenticated' : 'anon'}`)
+      const r = await db.query(`select ${cols} from public.${table} t where ${where.join(' and ') || 'true'}${order}${limit}`, params)
+      await db.exec('commit')
+      return JSON.parse(JSON.stringify(r.rows)).map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, /(_date|_due|_on)$/.test(k) && v ? v.slice(0, 10) : v])))
+    } catch (e) { await db.exec('rollback'); throw new Error(`Supabase error (400): ${e.message}`) }
+  }
+
   /** One SQL statement as a signed-in member (who then stays signed in), committed. */
   async function sqlAs(email, text) {
     user = email
@@ -72,7 +93,10 @@ export async function createE2E({ upTo = 'radiology', users = USERS, setup = nul
     } catch (e) { await db.exec('rollback'); throw e }
   }
 
-  return { db, transport, sqlAs, signIn: (email) => { user = email } }
+  // One connection: requests a screen sends together are answered one after another, each in its own transaction.
+  let last = Promise.resolve()
+  const queued = (fn) => (...args) => { const next = last.then(() => fn(...args)); last = next.catch(() => {}); return next }
+  return { db, transport: queued(transport), sqlAs: queued(sqlAs), signIn: (email) => { user = email } }
 }
 
 /** DOM helpers bound to React's act. */

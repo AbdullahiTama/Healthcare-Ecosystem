@@ -18,7 +18,7 @@ const repo = vi.hoisted(() => ({
 }))
 const sb = vi.hoisted(() => ({ getEncounters: vi.fn() }))
 vi.mock('../../../../modules/hospital/repositories', () => ({ hospitalRepository: repo }))
-vi.mock('../../../../services/supabase', () => ({ getEncounters: sb.getEncounters }))
+vi.mock('../../../../services/supabase', () => ({ getEncounters: sb.getEncounters, sbFetch: vi.fn() }))
 vi.mock('../../../../providers/AuthProvider', () => ({ useAuth: () => ({ auth: { staff: { full_name: 'Dr Dayo' } } }) }))
 
 import Reception from '../Reception.jsx'

@@ -1,8 +1,12 @@
-// The Lab page: a hospital gets the laboratory workspace (carehub_20270216); a stand-alone laboratory business keeps
-// its earlier bench unchanged (owner decision 2026-11-30).
+// The Lab page: a hospital gets the laboratory workspace (carehub_20270216); a stand-alone laboratory business gets
+// it too once the database has carehub_20270434, and keeps its earlier bench until then.
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+
+const sb = vi.hoisted(() => ({ fetch: vi.fn() }))
+vi.mock('../../../../services/supabase', () => ({ sbFetch: sb.fetch }))
 
 vi.mock('../../../../providers/AuthProvider', () => ({ useAuth: () => ({ auth: { staff: { full_name: 'Lanre Lab' } } }) }))
 vi.mock('../../../../modules/hospital/results/LabWorkspace', () => ({ default: () => <div>hospital workspace</div> }))
@@ -14,15 +18,23 @@ let host, root
 afterEach(() => { act(() => root.unmount()); host.remove() })
 async function mount(brand) {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
-  await act(async () => { root.render(<Lab brand={brand} />) })
+  await act(async () => { root.render(<MemoryRouter><Lab brand={brand} /></MemoryRouter>) })
+  await act(async () => { await new Promise((r) => setTimeout(r, 10)) })
 }
 
 describe('Lab page', () => {
-  it('a hospital gets the workspace; a laboratory keeps its bench', async () => {
+  it('before the migration: a hospital gets the workspace; a laboratory keeps its bench', async () => {
+    sb.fetch.mockRejectedValue(new Error('Supabase error (404): {"code":"PGRST205","message":"Could not find the table \'public.diagnostic_services\' in the schema cache"}'))
     await mount({ id: 'b1', business_type: 'hospital' })
     expect(host.textContent).toBe('hospital workspace')
     act(() => root.unmount()); host.remove()
     await mount({ id: 'b2', business_type: 'laboratory' })
     expect(host.textContent).toBe('laboratory bench')
+  })
+  it('with the migration both get the workspace inside its sections', async () => {
+    sb.fetch.mockImplementation(async (path) => (path.startsWith('rpc/') ? {} : []))
+    await mount({ id: 'b2', business_type: 'laboratory' })
+    expect(host.textContent).toContain('hospital workspace')
+    expect([...host.querySelectorAll('[role=tab]')].map((t) => t.textContent)).toEqual(['Queue and results', 'New request', 'Billing', 'Tests and prices', 'Quality control', 'Equipment', 'Consumables'])
   })
 })

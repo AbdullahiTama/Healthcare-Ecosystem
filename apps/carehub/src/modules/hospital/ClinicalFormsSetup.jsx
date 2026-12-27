@@ -57,7 +57,8 @@ const CATALOGUE = {
     empty: (name) => ({ name, modality: '' }) },
 }
 
-export default function ClinicalFormsSetup({ businessId, repository, toast }) {
+// `only` ('lab' or 'imaging'): that service's workflow and catalogue alone (its own workspace shows them).
+export default function ClinicalFormsSetup({ businessId, repository, toast, only = null }) {
   const load = useLoad(async () => configGroups(await repository.configVersions(businessId)), businessId, { label: 'HospitalSetup' })
   const [newTemplate, setNewTemplate] = useState(null) // { specialty, name }
   const [newEntry, setNewEntry] = useState(null) // { kind: 'lab' | 'imaging', name }
@@ -107,8 +108,8 @@ export default function ClinicalFormsSetup({ businessId, repository, toast }) {
   return (
     <div style={{ display: 'grid', gap: '16px' }}>
       <div style={muted}>Each change is a new version: edit a draft, approve it, then activate it. Nurses and doctors see only the active version; earlier records keep the version they were made with.</div>
-      {Object.keys(KINDS).map((key) => <ConfigEditor key={key} group={group(key)} kind={KINDS[key]} businessId={businessId} repository={repository} toast={toast} onChanged={load.reload} />)}
-      <Card style={{ padding: '16px 20px' }}>
+      {Object.keys(KINDS).filter((key) => !only || key === `${only}_lifecycle`).map((key) => <ConfigEditor key={key} group={group(key)} kind={KINDS[key]} businessId={businessId} repository={repository} toast={toast} onChanged={load.reload} />)}
+      {!only && <Card style={{ padding: '16px 20px' }}>
         <div style={sectionTitle}>Consultation templates by specialty</div>
         <div style={{ ...muted, margin: '4px 0 10px' }}>Sections a doctor fills in addition to the core consultation (presenting complaint, history, review of systems, examination, assessment, diagnosis, management plan).</div>
         {!newTemplate && <GhostBtn onClick={() => setNewTemplate({ specialty: '', name: '' })}><Plus size={14} aria-hidden='true' /> New template</GhostBtn>}
@@ -119,13 +120,13 @@ export default function ClinicalFormsSetup({ businessId, repository, toast }) {
             <div style={{ display: 'flex', gap: 8 }}><TealBtn onClick={createTemplate}>Create draft</TealBtn><GhostBtn onClick={() => setNewTemplate(null)}>Cancel</GhostBtn></div>
           </div>
         )}
-      </Card>
-      {templates.map((g) => (
+      </Card>}
+      {!only && templates.map((g) => (
         <ConfigEditor key={g.key} group={g} businessId={businessId} repository={repository} toast={toast} onChanged={load.reload}
           kind={{ type: 'template', title: `Template: ${(g.draft || g.active || g.approved || g.versions[0])?.definition?.specialty || ''} · ${(g.draft || g.active || g.approved || g.versions[0])?.definition?.name || g.key}`,
             help: 'Section labels and hints are yours; mark a section required if the consultation cannot be signed without it.' }} />
       ))}
-      {Object.entries(CATALOGUE).map(([kindKey, c]) => (
+      {Object.entries(CATALOGUE).filter(([kindKey]) => !only || kindKey === only).map(([kindKey, c]) => (
         <section key={kindKey} aria-label={c.title} style={{ display: 'grid', gap: '16px' }}>
           <Card style={{ padding: '16px 20px' }}>
             <div style={sectionTitle}>{c.title} ({entries(c.prefix).length})</div>
