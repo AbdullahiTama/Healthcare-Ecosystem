@@ -83,6 +83,18 @@ describe('from draft to delivered', () => {
   })
 })
 
+describe('a confirmation the database does not accept', () => {
+  it('a known refusal is not counted; an unexpected failure is counted for the administrators', async () => {
+    const b = await t.ready(await t.business(), 50_000); await t.consent(b, [await t.client(b)]); const id = await campaign(b); const q = await post(b.email, { action: 'quote', campaign_id: id }), real = h.service.rpc
+    const counted = async () => Number((await t.one(`select coalesce(sum(count), 0) n from sms_monitor_counters where kind = 'wallet_failure'`)).n), before = await counted()
+    for (const [code, added] of [['55000', 0], ['57014', 1]]) {
+      h.service.rpc = (n, a) => (n === 'sms_confirm_campaign' ? Promise.resolve({ data: null, error: { code, message: 'stopped by the test' } }) : real(n, a))
+      expect((await post(b.email, { action: 'confirm', campaign_id: id, version: q.body.version, cost_kobo: q.body.cost_kobo, recipients: 1 })).code).toBe(500); expect(await counted()).toBe(before + added)
+    }
+    h.service.rpc = real
+  })
+})
+
 describe('who may use the endpoint', () => {
   it('no session, another business, or a role without the switch gets nothing', async () => {
     const b = await t.ready(await t.business()), other = await t.business(), viewer = await t.staff(b, { canViewSms: true }); const id = await campaign(b)
