@@ -22,7 +22,7 @@
 -- ROLLBACK: only while no repayment uses a method of a business's own (method_id is null everywhere in the two tables): drop the
 -- triggers, the two functions and method_id, restore the two method checks (20270117, 20270320), and re-create the four functions
 -- (20261210, 20270117, 20270320). It must run before a rollback of carehub_20270431.
--- STATUS: NOT APPLIED. Until it is, repayments offer the methods they always did.
+-- STATUS: APPLIED to production 2026-12-27 (version 20261227144719). Where it is not, repayments offer Cash, Transfer and POS as before.
 -- =============================================================================================
 begin;
 
