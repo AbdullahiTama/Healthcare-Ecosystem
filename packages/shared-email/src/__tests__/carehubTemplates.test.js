@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { getTemplate } from '../templates/index.js'
 import { htmlToText } from '../utils/htmlToText.js'
 
-const TEMPLATE_KEYS = ['registration_owner', 'admin_new_registration', 'business_approved', 'business_rejected', 'appointment_confirmed', 'credit_reminder', 'staff_welcome', 'owner_setup', 'agent_approved', 'agent_rejected', 'agent_affiliate_invite', 'business_wallet_topup', 'refund_completed', 'payout_account_review', 'support_request_received', 'support_reply', 'support_guest_reply', 'support_resolved', 'support_team_alert', 'affiliate_setup', 'support_setup', 'affiliate_rate_changed', 'affiliate_terms_updated', 'sms_ops_alert']
+const TEMPLATE_KEYS = ['registration_owner', 'admin_new_registration', 'business_approved', 'business_rejected', 'appointment_confirmed', 'credit_reminder', 'staff_welcome', 'owner_setup', 'agent_approved', 'agent_rejected', 'agent_affiliate_invite', 'business_wallet_topup', 'refund_completed', 'payout_account_review', 'support_request_received', 'support_reply', 'support_guest_reply', 'support_resolved', 'support_team_alert', 'affiliate_setup', 'support_setup', 'affiliate_rate_changed', 'affiliate_terms_updated', 'sms_ops_alert', 'sms_credit_bought']
 
 // affiliate_setup carries only a link (it is sent from a public endpoint), so the text-field checks do not apply to it;
 // its link handling is tested below.
@@ -28,6 +28,7 @@ const PAYLOADS = {
   support_guest_reply: { reference: 'SUP-2026-000042', subject: 'Charged twice' },
   support_resolved: { reference: 'SUP-2026-000042', subject: 'Charged twice' },
   support_team_alert: { reference: 'SUP-2026-000042', category: 'payments', event: 'New request' },
+  sms_credit_bought: { business_name: 'Lifeline Pharmacy', paid: 'NGN 5,000.00', credit: 'NGN 5,000.00', reference: 'ch_smsbw_8f2k', wallet_balance: 'NGN 12,000.00', sms_balance: 'NGN 5,400.00' },
   sms_ops_alert: { critical_count: '1', warning_count: '0', lines: 'Critical: The SMS worker does not answer: Check the address.', more_count: '0' },
   affiliate_rate_changed: { name: 'Ada Eze', previous_rate: '30%', new_rate: '25%', effective_date: '23 December 2026' },
   affiliate_terms_updated: { name: 'Ada Eze', version: '2', summary: 'Added section 8', action: 'sign' },

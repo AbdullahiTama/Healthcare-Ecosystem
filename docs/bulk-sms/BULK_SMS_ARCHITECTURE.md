@@ -10,6 +10,7 @@
 | Platform administration | `carehub_20270426_sms_admin.sql` |
 | Permission wording versions, permission records | `carehub_20270440_sms_consent_wordings.sql` (applied 2026-12-27) |
 | Monitoring and alerts | `carehub_20270441_sms_monitoring.sql` (applied 2026-12-27) |
+| Paying from the business wallet | `carehub_20270444_sms_wallet_pay.sql` (**not applied to production yet**) |
 | Pricing, confirming, recharging, opt-out endpoint | `apps/carehub/api/_handlers/sms.js` (`POST /api/sms`) |
 | Worker | `api/_handlers/cron-sms-worker.js`, `api/_lib/sms/worker.js` (`/api/cron/sms-worker`) |
 | Delivery reports | `api/_handlers/webhooks-sms.js` (`POST /api/webhooks/sms/<provider>`) |
@@ -60,6 +61,23 @@ A message accepted and later reported undelivered is refunded only when the prov
 
 Recharges use the shared payment engine with the purpose `sms_wallet_recharge`. The webhook and the return page both settle by
 reference, once. Nothing touches the business wallet or subscription tables.
+
+### Paying from the business wallet
+
+The account owner can also buy credit with money already in the business wallet (`/api/sms` action `pay_wallet`, then
+`sms_pay_from_business_wallet`). It is off until *Payments from the business wallet* is switched on, and follows the pilot list.
+
+- **One step.** The debit, the business wallet's ledger row (`sms_credit`), the recharge row and the SMS credit are written in one transaction
+  under the business wallet's row lock, the lock withdrawals take. Either all of it happens or none.
+- **Owner and PIN.** Only the login that owns the account, never staff, and only with the withdrawal PIN. Five wrong tries lock it for 15 minutes
+  and warn the owner.
+- **Once.** The screen keeps one request id per purchase, so a repeat after a lost answer returns the first result.
+- **Only explained money.** Never held money, and never more than the wallet's own ledger explains. Two wallets hold ₦5,000 each that no record
+  explains; the owner has yet to decide about it, and until then it cannot become credit.
+- **Limits.** The recharge minimum and maximum, and a limit per business over 24 hours (₦100,000 unless changed in Switches).
+- **One way.** SMS credit never goes back, so this is no way around the withdrawal checks.
+- **Told and watched.** The owner is e-mailed. The monitor raises a critical alert if either side of a purchase is missing.
+- There is no `payment_intents` row: no provider is involved, so nothing has to be verified with one.
 
 ## Permission wording
 

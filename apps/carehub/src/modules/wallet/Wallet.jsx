@@ -19,6 +19,7 @@ const { tealDeep, tealMist, navy, gray600, gray500, gray400, border, success, da
 const TYPE_LABELS = {
   booking_credit: 'booking', shop_credit: 'shop sale', shop_release: 'shop sale released',
   refund_debit: 'refund', refund_restore: 'refund reversed', withdrawal: 'withdrawal', withdrawal_refund: 'withdrawal returned',
+  sms_credit: 'SMS credit',
 }
 
 export default function Wallet({ brand, role, perms }) {

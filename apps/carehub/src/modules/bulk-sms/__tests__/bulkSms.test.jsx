@@ -105,6 +105,18 @@ describe('wallet', () => {
     await click(byLabel(p.host, /Starter/)); await waitFor(() => hasText(p.host, 'You pay ₦5,500')); await click(byRole(p.host, 'button', 'Pay with Paystack'))
     expect(p.repo.recharge.mock.calls[0][1]).toMatchObject({ packageId: 'p1', amountKobo: null }); expect(redirect).toHaveBeenCalledWith('https://checkout.paystack.com/x'); await p.unmount()
   })
+  const both = (wallet = {}) => async () => { const w = await fakeSms().wallet(); return { ...w, recharge: { ...w.recharge, wallet: { enabled: true, allowed: true, spendable_kobo: 1_340_000, balance_kobo: 1_840_000, daily_cap_kobo: 10_000_000, ...wallet } } } }
+  it('the owner can pay from the business wallet with their PIN; a lost answer repeats the same request', async () => {
+    const payFromWallet = vi.fn().mockRejectedValueOnce(new Error('Network error.')).mockResolvedValue({ ok: true, reference: 'ch_smsbw_1', paid_kobo: 500_000, credited_kobo: 500_000 })
+    const p = await open('wallet', { repo: fakeSms({ wallet: vi.fn(both()), payFromWallet }) }); await waitFor(() => hasText(p.host, 'Business wallet')); expect(hasText(p.host, '₦13,400 can be used')).toBe(true)
+    await click(byLabel(p.host, /Starter/)); expect(byRole(p.host, 'button', 'Pay').disabled).toBe(true); await click(byLabel(p.host, /Business wallet/)); expect(hasText(p.host, '₦5,000 of your wallet balance cannot be used here')).toBe(true)
+    const go = () => click(byRole(p.host, 'button', 'Pay ₦5,000 from business wallet')); await go(); expect(payFromWallet).not.toHaveBeenCalled(); expect(hasText(p.host, 'Enter your withdrawal PIN')).toBe(true)
+    await type(byLabel(p.host, /Withdrawal PIN/), '2468'); await go(); await waitFor(() => hasText(p.host, 'Network error.')); await type(byLabel(p.host, /Withdrawal PIN/), '2468'); await go(); await waitFor(() => hasText(p.host, 'was paid from your business wallet'))
+    const [first, second] = payFromWallet.mock.calls.map((c) => c[1]); expect(first).toMatchObject({ packageId: 'p1', amountKobo: null, pin: '2468' }); expect(second.requestId).toBe(first.requestId); expect(p.repo.recharge).not.toHaveBeenCalled(); await p.unmount()
+  })
+  it('someone who is not the owner, or before it is switched on, sees Paystack only', async () => {
+    for (const w of [{ allowed: false, spendable_kobo: null, balance_kobo: null }, { enabled: false }]) { const p = await open('wallet', { repo: fakeSms({ wallet: vi.fn(both(w)) }) }); await waitFor(() => hasText(p.host, 'Pay with Paystack')); expect(hasText(p.host, 'can be used')).toBe(false); await p.unmount() }
+  })
   it('refuses an amount outside the limits', async () => {
     const p = await open('wallet'); await waitFor(() => hasText(p.host, 'Another amount')); await click(byLabel(p.host, 'Another amount')); await type(byLabel(p.host, 'Amount in naira'), '50'); await click(byRole(p.host, 'button', 'Pay with Paystack')); expect(p.repo.recharge).not.toHaveBeenCalled(); expect(hasText(p.host, 'Enter an amount from ₦100')).toBe(true); await p.unmount()
   })

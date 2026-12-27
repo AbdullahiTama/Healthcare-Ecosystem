@@ -5,6 +5,8 @@
 1. Done 2026-12-24: `carehub_20270423`, `20270424`, `20270425`, `20270426` applied in order. Everything was off then; recharges were switched on for the pilot business on 2026-12-27.
    Also `carehub_20270427` (Sendozi's hours, safe repeats for marketing, and which failures are refunded).
    Done 2026-12-27: `carehub_20270440` (permission wording) and `carehub_20270441` (monitoring).
+   **Waiting for the owner's go-ahead:** `carehub_20270444` (paying from the business wallet), after CareHub and CareFind are deployed. It starts switched off;
+   then Admin ▸ Bulk SMS ▸ Switches ▸ *Payments from the business wallet on*.
 2. Deploy CareHub with `SMS_SENDOZI_API_KEY` (a `sk_test_` key), `SMS_SENDOZI_WEBHOOK_SECRET` and `CRON_SECRET`.
 3. Done 2026-12-26 (one test call answered 200 with nothing to send): in Supabase Vault add `sms_worker_url` (`https://<carehub>/api/cron/sms-worker`) and `sms_worker_secret` (the value of `CRON_SECRET`).
    If `CRON_SECRET` changes, change `sms_worker_secret` and `email_outbox_cron_secret` too, and redeploy both projects.
@@ -23,6 +25,7 @@ Going live: [production checklist](BULK_SMS_PRODUCTION_CHECKLIST.md).
 | Everything | Admin ▸ Bulk SMS ▸ Switches ▸ Sending off. Unfinished campaigns wait or pause. |
 | Real messages at the server | Remove `SMS_LIVE_SENDING` and redeploy |
 | One campaign | Pause or Cancel in Campaign History |
+| Payments from the business wallet | Admin ▸ Bulk SMS ▸ Switches ▸ *Payments from the business wallet* off |
 | The timer | `select cron.unschedule('sms-worker-tick')` |
 
 ## Alerts (Admin ▸ Bulk SMS ▸ Alerts)
@@ -45,6 +48,7 @@ and are audited.
 | A campaign needs a decision | "Without an answer" | Warning |
 | Wallet differs from its ledger | Any difference | **Critical** |
 | Recharge problems | Refund needed; paid but not settled for 30 minutes; settled without credit; credit without payment | Critical |
+| Business wallet payments | Money left the business wallet without SMS credit, or the other way round | Critical |
 | Recharges left open; findings from the payment checks | Unresolved 6 hours after expiry; any open finding on an SMS recharge | Warning |
 | A wallet operation failed | Any. Stays until a person closes it | Critical |
 | Provider: key or balance | Any since the last success | Critical when live, else warning |

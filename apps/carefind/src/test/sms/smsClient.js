@@ -1,7 +1,7 @@
 // supabase-js, reduced to what the server uses, over PGlite: rpc with named arguments, and a few table calls. For tests only.
 export async function smsClient(db) {
   const types = {}
-  for (const r of (await db.query(`select p.proname, p.proargnames as names, array(select format_type(x, null) from unnest(p.proargtypes) with ordinality u(x, o) order by o) as kinds from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'sms\\_%' or p.proname in ('settle_payment_intent', 'record_payment_provider_fee'))`)).rows) types[r.proname] = Object.fromEntries(r.kinds.map((k, i) => [r.names[i], k]))
+  for (const r of (await db.query(`select p.proname, p.proargnames as names, array(select format_type(x, null) from unnest(p.proargtypes) with ordinality u(x, o) order by o) as kinds from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'sms\\_%' or p.proname in ('settle_payment_intent', 'record_payment_provider_fee', 'get_withdrawal_pin', 'verify_withdrawal_pin'))`)).rows) types[r.proname] = Object.fromEntries(r.kinds.map((k, i) => [r.names[i], k]))
   const callRpc = async (name, args = {}, email = null) => {
     const keys = Object.keys(args)
     if (email) { await db.query(`select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000aa', false), set_config('request.jwt.claim.email', $1, false)`, [email]); await db.exec('set role authenticated') } else await db.exec('set role service_role')

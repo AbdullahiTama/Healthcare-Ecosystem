@@ -47,7 +47,7 @@ const LIVE_TABLES = `
   create or replace function public.plan_state(p_expires_at timestamptz) returns text language sql stable as $$
     select case when p_expires_at is null or p_expires_at > now() then 'active' when p_expires_at > now() - interval '14 days' then 'grace' else 'restricted' end $$;`
 
-export const SMS_MIGRATIONS = ['carehub_20270423_sms_foundation', 'carehub_20270424_sms_wallet', 'carehub_20270425_sms_campaign_engine', 'carehub_20270426_sms_admin', 'carehub_20270427_sms_provider_facts', 'carehub_20270440_sms_consent_wordings', 'carehub_20270441_sms_monitoring'].map(M)
+export const SMS_MIGRATIONS = ['carehub_20270423_sms_foundation', 'carehub_20270424_sms_wallet', 'carehub_20270425_sms_campaign_engine', 'carehub_20270426_sms_admin', 'carehub_20270427_sms_provider_facts', 'carehub_20270440_sms_consent_wordings', 'carehub_20270441_sms_monitoring', 'carehub_20270444_sms_wallet_pay'].map(M)
 
 const WRITERS = M('carefind_20261005_coin_writers_use_ledger')
 export const ALL_SQL = [
@@ -111,7 +111,14 @@ export function helpers(query, block = 1) {
     return b
   }
   const wallet = async (b) => { const w = await one('select available_kobo a, reserved_kobo r from sms_wallets where business_id = $1', [b.id]); return { available: Number(w?.a ?? 0), reserved: Number(w?.r ?? 0) } }
-  return { uid, q, one, phone, business, client, staff, consent, openPlatform, idempotent, ready, wallet }
+  /** Business wallet money with the ledger rows that explain it (`unexplained` has none, as two live wallets do). */
+  async function fund(b, kobo, { held = 0, unexplained = 0 } = {}) {
+    await q('insert into business_wallets (business_id, available_balance, held_balance) values ($1,$2,$3)', [b.id, kobo + unexplained, held])
+    if (kobo + held) await q(`insert into business_wallet_transactions (business_id, type, amount, reference, status) values ($1,'topup',$2,$3,'confirmed')`, [b.id, kobo + held, `ch_topup_${++n}_${b.id}`])
+    return b
+  }
+  const businessWallet = async (b) => Number((await one('select available_balance a from business_wallets where business_id = $1', [b.id])).a)
+  return { fund, businessWallet, uid, q, one, phone, business, client, staff, consent, openPlatform, idempotent, ready, wallet }
 }
 
 /** The API server's part (render + confirm) for tests that start at the database. */

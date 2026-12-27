@@ -1,7 +1,7 @@
 import { sbFetch } from '../../../services/supabase'
 import { postWithSession } from '../../wallet/walletRequest'
 
-// Bulk SMS (carehub_20270423 to 20270441). The tables are closed to the browser: every read and write is a database function that
+// Bulk SMS (carehub_20270423 to 20270444). The tables are closed to the browser: every read and write is a database function that
 // checks this person's switches for this business, or the /api/sms endpoint for what needs the server (pricing a campaign,
 // confirming it, Paystack). `request` and `post` are injected so tests run without a network.
 export function createSmsRepository({ request = sbFetch, post = postWithSession } = {}) {
@@ -42,6 +42,7 @@ export function createSmsRepository({ request = sbFetch, post = postWithSession 
     confirm: (id, { version, cost_kobo, recipients, scheduledAt = null }) => api('confirm', { campaign_id: id, version, cost_kobo, recipients, scheduled_at: scheduledAt }),
     feeRate: (b) => api('recharge_quote', { business_id: b }),
     recharge: (b, { packageId = null, amountKobo = null, callbackUrl }) => api('recharge', { business_id: b, package_id: packageId, amount_kobo: amountKobo, callback_url: callbackUrl }),
+    payFromWallet: (b, { packageId = null, amountKobo = null, requestId, pin }) => api('pay_wallet', { business_id: b, package_id: packageId, amount_kobo: amountKobo, request_id: requestId, pin }),
     verifyRecharge: (b, reference) => api('verify_recharge', { business_id: b, reference }),
     admin: {
       overview: () => rpc('sms_admin_overview'),

@@ -41,4 +41,5 @@ export {
   affiliateTermsUpdated,
   supportSetup,
   smsOpsAlert,
+  smsCreditBought,
 } from '../CareHub/index.js'

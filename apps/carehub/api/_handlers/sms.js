@@ -4,18 +4,20 @@
 //   recharge_quote   { business_id }                                     the processing fee rate
 //   recharge         { business_id, package_id | amount_kobo, callback_url }   start a Paystack payment
 //   verify_recharge  { business_id, reference }                          the person came back from Paystack
+//   pay_wallet       { business_id, package_id | amount_kobo, request_id, pin }   the owner buys credit with business wallet money
 //   admin_health     {}                                                  platform admin: is the server ready (never a key)
 //   opt_out          { token, scope? }                                   public: the customer's own opt-out page
 //
 // AUTHORISATION. Every action but opt_out first asks the database AS THE SIGNED-IN USER (sms_quote_rows, sms_can). The service-role
 // client is used only after that, and never with an id the user has not just proved they may use. The browser never sends message
 // text, prices or recipients to confirm: it sends what it was shown (cost, count, version) and the server recomputes all of it.
-import { createPaymentIntent, markIntentPending, markIntentFailed, newReference, resolveCallbackUrl, getTopupFeeRate } from '@care-ecosystem/shared-payments'
+import { createPaymentIntent, markIntentPending, markIntentFailed, newReference, resolveCallbackUrl, getTopupFeeRate, checkWithdrawalPin, sendSecurityAlert } from '@care-ecosystem/shared-payments'
 import { supabase as serviceClient } from '../_lib/supabase.js'
 import { userClientFor } from '../_lib/userClient.js'
 import { getPaystackProvider, paymentLogger } from '../_lib/payments.js'
 import { settleIntentForRequest } from '../_lib/intentSettlement.js'
 import { runSettlementEffects } from '../_lib/settlementEffects.js'
+import { getSecurityMailer } from '../_lib/securityMailer.js'
 import { requirePlatformAdmin } from '../_lib/requirePlatformAdmin.js'
 import { adapters, liveSendingAllowed } from '../_lib/sms/adapters.js'
 import { report } from '../_lib/sms/worker.js'
@@ -24,6 +26,12 @@ import { REASONS } from '../../src/modules/bulk-sms/services/labels.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const RECHARGE_ERRORS = { SM010: 'SMS recharges are not open yet.', SM011: 'That package is no longer available. Refresh and choose again.', SM012: 'Choose an amount within the limits shown.' }
+const naira = (kobo) => `₦${(Number(kobo) / 100).toLocaleString('en-NG')}`
+const WALLET_PAY_REFUSALS = {
+  not_open: () => 'Paying from the business wallet is not open for your business yet.',
+  insufficient: (r) => `Your business wallet can pay up to ${naira(r.spendable_kobo)} right now.`,
+  daily_limit: (r) => (r.left_kobo > 0 ? `That is over the daily limit. You can still pay ${naira(r.left_kobo)} today.` : 'You have reached the daily limit for paying from the business wallet. Try again tomorrow.'),
+}
 
 class Refused extends Error {
   constructor(status, message, code, extra) { super(message); this.status = status; this.code = code; this.extra = extra }
@@ -136,6 +144,32 @@ export function createSmsHandler({ service = serviceClient, userClient = userCli
       if (out.outcome !== 'settled') throw new Refused(out.http, out.body?.error || 'The payment is not confirmed yet.', out.outcome, out.body)
       await runSettlementEffects(service, out.result)
       return { credited: true, credited_kobo: out.result.credited_kobo, available_kobo: out.result.new_available }
+    },
+
+    // Business wallet money. The database takes it and adds the credit in one step, and checks the owner, limits and balance again.
+    async pay_wallet({ asUser, user, req }) {
+      const { business_id: businessId, package_id: packageId, amount_kobo: amount, request_id: requestId, pin } = req.body
+      await mustManageWallet(asUser, businessId)
+      if (!UUID.test(String(requestId || ''))) throw new Refused(400, 'Missing request')
+      if (packageId ? !UUID.test(packageId) : !Number.isSafeInteger(amount)) throw new Refused(400, 'Choose a package or an amount.')
+      const { data: view, error } = await asUser.rpc('sms_wallet_view', { p_business: businessId, p_limit: 1 })
+      if (error) throw databaseRefusal(error)
+      if (view.recharge.wallet?.allowed !== true) throw new Refused(403, 'Only the account owner can pay from the business wallet.', 'owner_only')
+      // The second factor against a stolen session, as for a withdrawal. Nothing below runs without it.
+      const checked = await checkWithdrawalPin(service, user.id, pin, { onLocked: () => sendSecurityAlert('pin_locked', async () => (await getSecurityMailer()).sendPinLocked({ to: user.email })) })
+      if (!checked.ok) throw new Refused(checked.status, checked.error, checked.code)
+      let out
+      try {
+        out = await serviceRpc('sms_pay_from_business_wallet', { p_request: requestId, p_business: businessId, p_package: packageId || null, p_amount: packageId ? null : amount, p_actor_id: user.id, p_actor_email: user.email })
+      } catch (e) {
+        if (RECHARGE_ERRORS[e.code]) throw new Refused(409, RECHARGE_ERRORS[e.code], e.code)
+        const known = databaseRefusal(e)
+        if (!(known instanceof Refused)) await report(service, 'sms_count_problem', { p_kind: 'wallet_failure', p_provider: null, p_detail: e.message })
+        throw known
+      }
+      if (!out.ok) throw new Refused(409, WALLET_PAY_REFUSALS[out.reason]?.(out) || 'The payment could not be made.', out.reason)
+      log.info?.('[sms] credit bought from the business wallet', { reference: out.reference, repeated: out.repeated })
+      return out
     },
   }
 

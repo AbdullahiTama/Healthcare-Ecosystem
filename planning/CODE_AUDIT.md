@@ -2020,6 +2020,10 @@ be changed, and linked to each new permission. The database watches the worker, 
 e-mails platform administrators. See docs/bulk-sms/. Side finding, not changed: CareFind's `financeReconcile.js` joins findings with line
 breaks, which the live e-mail payload check refuses, so a finance alert with two or more findings would not be sent (none has been yet).
 
+**Business wallet payments for SMS credit, 2026-12-27 (migration `carehub_20270444` not applied; starts switched off).** Owner only, withdrawal
+PIN, one transaction for both wallets, a daily limit, and only money the wallet's ledger explains, so the ₦5,000 of finding Rem-06 cannot
+become credit. See docs/bulk-sms/BULK_SMS_ARCHITECTURE.md.
+
 **Corrected in the first sandbox trial (2026-12-26).** A campaign could not be opened, so a saved draft could not be edited or sent, and
 the answer to a returning Paystack payment was lost. `App.jsx` remounts the page on every navigation, a tab change included, and the
 module kept the open campaign in memory. Its tests had no such remount. The open campaign is now in the address

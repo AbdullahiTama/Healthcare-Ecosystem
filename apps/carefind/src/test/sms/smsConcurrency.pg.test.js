@@ -38,6 +38,16 @@ describe.skipIf(!hasRealPostgres)('Bulk SMS under real concurrency', () => {
     const out = await Promise.all(Array.from({ length: 12 }, () => h.one(`select settle_payment_intent('ch_sms_race0001','paystack','T1',220000,'NGN') r`).then((x) => x.r.outcome)))
     expect(out.filter((o) => o === 'settled').length).toBe(1); expect((await h.wallet(b)).available).toBe(200_000)
   })
+  it('purchases from the business wallet racing each other and a withdrawal: no money is spent twice', async () => {
+    await h.q('update sms_platform_settings set wallet_pay_enabled = true'); const b = await h.fund(await h.ready(await h.business(), 0), 1_000_000), actor = h.uid()
+    const buy = (request) => h.one('select sms_pay_from_business_wallet($1,$2,null,200000,$3,$4) r', [request, b.id, actor, b.email]).then((x) => x.r)
+    const same = h.uid(), repeated = await Promise.all(Array.from({ length: 12 }, () => buy(same))); expect(repeated.every((r) => r.ok)).toBe(true); expect(repeated.filter((r) => !r.repeated).length).toBe(1); expect(await h.businessWallet(b)).toBe(800_000)
+    // A withdrawal, reduced to what it does under its lock.
+    const withdraw = async () => { const c = await pool.connect(); try { await c.query('begin'); const w = (await c.query('select available_balance a from business_wallets where business_id = $1 for update', [b.id])).rows[0]; if (Number(w.a) < 300_000) { await c.query('rollback'); return false } await c.query('update business_wallets set available_balance = available_balance - 300000 where business_id = $1', [b.id]); await c.query(`insert into business_wallet_transactions (business_id, type, amount, reference, status) values ($1,'withdrawal',-300000,gen_random_uuid()::text,'confirmed')`, [b.id]); await c.query('commit'); return true } finally { c.release() } }
+    const [bought, out] = await Promise.all([Promise.all(Array.from({ length: 15 }, () => buy(h.uid()))), Promise.all([withdraw(), withdraw()])])
+    const n = bought.filter((r) => r.ok).length, left = 800_000 - n * 200_000 - out.filter(Boolean).length * 300_000; expect(left).toBeGreaterThanOrEqual(0); expect(left).toBeLessThan(200_000); expect(await h.businessWallet(b)).toBe(left)
+    expect((await h.wallet(b)).available).toBe((n + 1) * 200_000); expect(bought.filter((r) => !r.ok).every((r) => r.reason === 'insufficient')).toBe(true); await balanced()
+  })
   it('8 workers, cancels, pauses and repeated reports: every message goes once and the books balance', async () => {
     const jobs = []
     for (let i = 0; i < 4; i++) { const x = await ready(12, 100_000); jobs.push({ ...x, c: await draftAndConfirm(h, x.b, { ids: x.ids }) }) }

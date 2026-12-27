@@ -24,6 +24,7 @@ export const SUBJECTS = {
   affiliate_rate_changed: 'CareHub: your affiliate commission rate has changed',
   affiliate_terms_updated: 'CareHub: the affiliate terms and conditions have been updated',
   sms_ops_alert: 'CareHub: Bulk SMS needs attention',
+  sms_credit_bought: 'CareHub: SMS credit bought from your business wallet',
 }
 
 const email = (options) => layout({ app: APP, ...options })
@@ -211,6 +212,21 @@ export function smsOpsAlert({ critical_count: critical, warning_count: warnings,
     ],
     cta: { href: siteLink(APP, '/admin'), label: 'Open the admin console' },
     reason: 'You are receiving this email because you are a CareHub platform administrator.',
+  })
+}
+
+// Sent by the database to the account owner after sms_pay_from_business_wallet (carehub_20270444). Money left the wallet, so it also
+// says what to do if it was not them.
+export function smsCreditBought({ business_name: business, paid, credit, reference, wallet_balance: wallet, sms_balance: sms } = {}) {
+  return email({
+    title: 'SMS credit bought from your business wallet',
+    preheader: `${paid || 'Money'} was moved from your business wallet to your SMS balance.`,
+    body: [
+      paragraph('Your business wallet was used to buy Bulk SMS credit, confirmed with your withdrawal PIN.'),
+      detailsTable([['Business', business], ['Paid', paid], ['SMS credit added', credit], ['Business wallet now', wallet], ['SMS balance now', sms], ['Reference', reference]]),
+      notice('warn', 'If this was not you, change your password and your withdrawal PIN now, then reply to this email.'),
+    ],
+    cta: { href: siteLink(APP, '/dashboard/bulk-sms?tab=wallet'), label: 'Open your SMS wallet' },
   })
 }
 
