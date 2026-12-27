@@ -1,10 +1,11 @@
-import { sbFetch } from '../../services/supabase'
+import { sbFetch, sbUpload, sbSignUrl } from '../../services/supabase'
 import { isMissingObject } from '../../lib/dbErrors'
 
-// Laboratory and imaging operations around the clinical workflow (carehub_20270434): the price list, requests without a
+// Laboratory and imaging operations around the clinical workflow (carehub_20270434, 20270435): the price list, requests without a
 // doctor's visit, charges, consumables, quality control and equipment. Orders, results and reports stay in
 // modules/hospital. Every write is a database function that checks the caller. docs/carehub/LABORATORY_OPERATIONS.md
-export function createDiagnosticsRepository(request = sbFetch) {
+export function createDiagnosticsRepository(request = sbFetch, storage = null) {
+  const files = storage || { upload: (path, file, type) => sbUpload('imaging-files', path, file, type), sign: (path) => sbSignUrl('imaging-files', path, 120) }
   const rpc = (name, args) => request('rpc/' + name, { method: 'POST', body: JSON.stringify(args) })
   const of = (table, businessId, rest = '') => request(`${table}?business_id=eq.${businessId}${rest}`)
   return {
@@ -29,6 +30,36 @@ export function createDiagnosticsRepository(request = sbFetch) {
         throw e
       }
     },
+
+    /** Per imaging request id: reference, referral, machine, length, billing, files. null before carehub_20270435. */
+    async imagingExtras(businessId) {
+      try { return (await rpc('diagnostic_imaging_extras', { p_business_id: businessId })) || null } catch (e) {
+        if (isMissingObject(e)) return null
+        throw e
+      }
+    },
+    /** When a machine is taken on a day (yyyy-mm-dd): [{ request_id, starts_at, minutes }]. */
+    equipmentDay: (equipmentId, day) => rpc('imaging_equipment_day', { p_equipment_id: equipmentId, p_day: day }),
+
+    /** An examination's files, or null when the database does not keep files yet. */
+    async files(requestId) {
+      try { return (await rpc('imaging_files_of', { p_request_id: requestId })) || null } catch (e) {
+        if (isMissingObject(e)) return null
+        throw e
+      }
+    },
+    /** The database issues the path, the file goes there with the person's own session, and the database checks it arrived. */
+    async addFile(requestId, file, type) {
+      const slot = await rpc('imaging_file_slot', { p_request_id: requestId, p_file_name: file.name, p_content_type: type, p_size: file.size })
+      await files.upload(slot.path, file, type)
+      return rpc('imaging_file_finish', { p_file_id: slot.id })
+    },
+    /** Records the opening, then returns a link that works for two minutes. */
+    async openFile(fileId) {
+      const f = await rpc('open_imaging_file', { p_file_id: fileId })
+      return files.sign(f.path)
+    },
+    removeFile: (fileId, reason) => rpc('remove_imaging_file', { p_file_id: fileId, p_reason: reason }),
 
     /** Charges by status; [] before the migration or for a person who may not see them. */
     async billing(businessId, status = 'unbilled') {

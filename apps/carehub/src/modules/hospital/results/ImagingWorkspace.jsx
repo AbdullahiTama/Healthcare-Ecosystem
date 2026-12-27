@@ -10,6 +10,10 @@ import { RADIOLOGY_VIEWS, radiologyWorklist, EXAM_STATUS_LABEL, EXAM_STATUS_TONE
 import { useLoad, Tabs, sectionTitle, muted, grid } from '../nursing/shared'
 import PatientThread from './PatientThread'
 import { ReportDocuments } from './ReportDocuments'
+import { diagnosticsRepository } from '../../diagnostics/repository'
+import { filterScans, BILLING_LABEL, BILLING_TONE } from '../../diagnostics/service'
+import BookingMachine from '../../diagnostics/BookingMachine'
+import ImagingFiles from '../../diagnostics/ImagingFiles'
 
 // Radiology (carehub_20270217): the worklist by step, and per examination: scheduling, performance, the report draft,
 // submission for verification, verification (which releases to the doctor and issues the report document), return
@@ -19,20 +23,25 @@ import { ReportDocuments } from './ReportDocuments'
 
 const { navy, border } = theme
 
-export default function ImagingWorkspace({ businessId, staffName, repository = hospitalRepository }) {
+export default function ImagingWorkspace({ businessId, staffName, repository = hospitalRepository, diagnostics = diagnosticsRepository }) {
   const toast = useToast()
+  const [text, setText] = useState('')
   const show = (m, o) => toast.show(m, o)
   const [view, setView] = useState('book')
   const [openId, setOpenId] = useState(null)
   const list = useLoad(() => repository.imagingWorklist(businessId), businessId, { label: 'Radiology', enabled: !!businessId })
-  const rows = radiologyWorklist(list.data, view)
+  // References, referrals, machines and payment (carehub_20270435); null before it, and the worklist is as it was.
+  const extras = useLoad(() => diagnostics.imagingExtras(businessId), businessId, { label: 'Radiology', enabled: !!businessId })
+  const rows = filterScans(radiologyWorklist(list.data, view), extras.data || {}, text)
+  const reload = () => { list.reload(); extras.reload() }
   const counts = Object.fromEntries(RADIOLOGY_VIEWS.map((v) => [v.key, radiologyWorklist(list.data, v.key).length]))
   const current = RADIOLOGY_VIEWS.find((v) => v.key === view)
 
   if (openId) {
     return (
       <>
-        <ExamView requestId={openId} repository={repository} businessId={businessId} staffName={staffName} toast={show} onBack={() => { setOpenId(null); list.reload() }} />
+        <ExamView requestId={openId} repository={repository} businessId={businessId} staffName={staffName} toast={show} onBack={() => { setOpenId(null); reload() }}
+          diagnostics={diagnostics} extra={extras.data ? extras.data[openId] || {} : null} onChanged={extras.reload} />
         <Toast msg={toast.msg} type={toast.type} />
       </>
     )
@@ -44,13 +53,14 @@ export default function ImagingWorkspace({ businessId, staffName, repository = h
           <h1 style={{ fontSize: 20, fontWeight: 900, color: navy, margin: 0 }}>Imaging / Radiology</h1>
           <div style={muted}>Examinations ordered by doctors · signed in as <strong>{staffName}</strong></div>
         </div>
-        <GhostBtn onClick={list.reload}><RefreshCw size={13} aria-hidden='true' /> Refresh</GhostBtn>
+        <GhostBtn onClick={reload}><RefreshCw size={13} aria-hidden='true' /> Refresh</GhostBtn>
       </div>
       <Tabs tabs={RADIOLOGY_VIEWS.map((v) => ({ ...v, count: counts[v.key] }))} value={view} onChange={setView} label='Radiology worklist' idPrefix='rad' />
+      <Inp id='rad-q' label='Search this list' value={text} onChange={setText} placeholder='Name, visit, scan, reference or machine' style={{ marginBottom: 12, maxWidth: 420 }} />
       <div role='tabpanel' id='rad-panel' aria-labelledby={`rad-tab-${view}`}>
         {list.status === 'loading' && <Loading />}
         {list.status === 'error' && <ErrorState message={list.error} onRetry={list.reload} />}
-        {list.status === 'ready' && rows.length === 0 && <Empty icon={<Scan size={40} />} message={current.empty} />}
+        {list.status === 'ready' && rows.length === 0 && <Empty icon={<Scan size={40} />} message={text.trim() ? 'No examination in this list matches your search.' : current.empty} cause={text.trim() ? 'filtered' : 'none'} />}
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
           {rows.map((r) => (
             <li key={r.id}>
@@ -61,10 +71,14 @@ export default function ImagingWorkspace({ businessId, staffName, repository = h
                   <div style={muted}>
                     Requested by {r.requestedBy || 'a doctor'} · {shortTime(r.createdAt)}
                     {r.scheduledFor ? ` · booked ${shortTime(r.scheduledFor)}${r.scheduledLocation ? `, ${r.scheduledLocation}` : ''}` : ''}
+                    {r.extra.equipment ? ` · ${r.extra.equipment}` : ''}
                     {r.draftBy ? ` · draft by ${r.draftBy}` : ''}
+                    {r.extra.reference ? ` · ${r.extra.reference}` : ''}
                   </div>
+                  {r.extra.referred_by && <div style={muted}>Referred by {r.extra.referred_by}{r.extra.referring_facility ? `, ${r.extra.referring_facility}` : ''}</div>}
                 </div>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {BILLING_LABEL[r.extra.billing] && <Pill label={BILLING_LABEL[r.extra.billing]} type={BILLING_TONE[r.extra.billing]} />}
                   {r.priority === 'urgent' && <Pill label='Urgent' type='red' />}
                   {r.pendingAmendment && <Pill label='Amendment' type='purple' />}
                   <Pill label={EXAM_STATUS_LABEL[r.examStatus] || r.examStatus} type={EXAM_STATUS_TONE[r.examStatus] || 'gray'} />
@@ -80,10 +94,10 @@ export default function ImagingWorkspace({ businessId, staffName, repository = h
   )
 }
 
-const EMPTY_FORM = { when: '', room: '', note: '', technique: '', findings: '', impression: '', url: '', reason: '', verifyNote: '', returnReason: '',
+const EMPTY_FORM = { machine: '', minutes: '', when: '', room: '', note: '', technique: '', findings: '', impression: '', url: '', reason: '', verifyNote: '', returnReason: '',
   cancelReason: '', uid: '', viewer: '' }
 
-function ExamView({ requestId, repository, businessId, staffName, toast, onBack }) {
+function ExamView({ requestId, repository, businessId, staffName, toast, onBack, diagnostics, extra = null, onChanged }) {
   const load = useLoad(() => repository.imagingDetail(requestId), requestId, { label: 'Radiology' })
   const [mode, setMode] = useState(null) // 'schedule' | 'report' | 'cancel' | 'study'
   const [form, setForm] = useState(EMPTY_FORM)
@@ -101,7 +115,7 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack 
 
   async function run(fn, done, after = null) {
     setBusy(true)
-    try { await fn(); toast(done); setMode(after); await load.reload() } catch (e) {
+    try { await fn(); toast(done); setMode(after); await load.reload(); onChanged?.() } catch (e) {
       console.error('[Radiology] change failed', e)
       toast(hospitalErrorMessage(e, 'Could not save. Nothing was changed; please try again.'), { type: 'error' })
     }
@@ -116,7 +130,8 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack 
   function schedule() {
     const at = instantFromLocal(form.when)
     if (!at) { toast('Choose the date and time of the booking.', { type: 'warning' }); return }
-    run(() => repository.scheduleImaging({ requestId, scheduledFor: at, location: form.room.trim() || null, note: form.note.trim() || null }),
+    run(() => repository.scheduleImaging({ requestId, scheduledFor: at, location: form.room.trim() || null, note: form.note.trim() || null,
+      ...(extra ? { equipmentId: form.machine || null, minutes: Number(form.minutes) || extra.default_minutes || 30 } : {}) }),
       exam.examStatus === 'scheduled' ? 'Rebooked.' : 'Booked.')
   }
   const draftArgs = () => ({ requestId, technique: form.technique.trim() || null, findings: form.findings.trim() || null, impression: form.impression.trim() || null,
@@ -168,6 +183,8 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack 
         <div style={{ fontSize: 13 }}><strong>Body region:</strong> {exam.bodyRegion || '—'} · <strong>Requested by:</strong> {exam.requestedBy || 'a doctor'}{exam.requestingDepartment ? ` (${exam.requestingDepartment})` : ''} · {shortTime(exam.createdAt)}</div>
         {exam.preparation && <div style={{ fontSize: 13 }}><strong>Preparation:</strong> {exam.preparation}</div>}
         {exam.scheduledFor && <div style={{ fontSize: 13 }}><strong>Booked:</strong> {shortTime(exam.scheduledFor)}{exam.scheduledLocation ? ` · ${exam.scheduledLocation}` : ''}{exam.scheduleNote ? ` · ${exam.scheduleNote}` : ''}</div>}
+        {extra?.equipment && <div style={{ fontSize: 13 }}><strong>Machine:</strong> {extra.equipment}{extra.duration_minutes ? ` · ${extra.duration_minutes} minutes` : ''}</div>}
+        {extra?.referred_by && <div style={{ fontSize: 13 }}><strong>Referred by:</strong> {extra.referred_by}{extra.referring_facility ? `, ${extra.referring_facility}` : ''}{extra.referral_note ? ` · ${extra.referral_note}` : ''}</div>}
         {exam.performedAt && <div style={{ fontSize: 13 }}><strong>Performed:</strong> {shortTime(exam.performedAt)} by {exam.performedBy || 'imaging'}</div>}
         {(viewer || exam.studyUid) && <div style={{ fontSize: 13 }}><strong>Images:</strong> {viewer ? <a href={viewer} target='_blank' rel='noopener noreferrer' style={{ color: theme.tealDeep, fontWeight: 700 }}>Open the viewer</a> : null}{exam.studyUid ? <span style={muted}> · study {exam.studyUid}</span> : null}</div>}
         {!exam.catalogued && <div style={muted}>This scan is not in the hospital's catalogue.</div>}
@@ -210,8 +227,9 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack 
           <div style={sectionTitle}>{exam.examStatus === 'scheduled' ? 'Rebook the examination' : 'Book the examination'}</div>
           <div style={grid(180)}>
             <Inp id='rx-when' type='datetime-local' label='Date and time *' value={form.when} onChange={set('when')} />
-            <Inp id='rx-room' label='Room or machine' value={form.room} onChange={set('room')} />
+            <Inp id='rx-room' label={extra ? 'Room' : 'Room or machine'} value={form.room} onChange={set('room')} />
           </div>
+          {extra && <BookingMachine businessId={businessId} requestId={requestId} day={form.when.slice(0, 10)} equipmentId={form.machine} minutes={form.minutes} onEquipment={set('machine')} onMinutes={set('minutes')} repository={diagnostics} />}
           <Inp id='rx-note' label='Note for the patient (preparation, arrival)' value={form.note} onChange={set('note')} />
           <div style={{ display: 'flex', gap: 8 }}><TealBtn onClick={schedule} disabled={busy}>Save booking</TealBtn><GhostBtn onClick={() => setMode(null)} disabled={busy}>Back</GhostBtn></div>
         </Card>
@@ -276,7 +294,7 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack 
 
       {mode === null && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0', alignItems: 'center' }}>
-          {can.schedule && <GhostBtn onClick={() => setMode('schedule')} disabled={busy}>{exam.examStatus === 'scheduled' ? 'Rebook' : 'Book'}</GhostBtn>}
+          {can.schedule && <GhostBtn onClick={() => { setForm((f) => ({ ...f, machine: extra?.equipment_id || '', minutes: String(extra?.duration_minutes || extra?.default_minutes || '') })); setMode('schedule') }} disabled={busy}>{exam.examStatus === 'scheduled' ? 'Rebook' : 'Book'}</GhostBtn>}
           {can.perform && <TealBtn onClick={() => run(() => repository.performImaging({ requestId }), 'Recorded as performed. Write the report next.')} disabled={busy}>Performed now</TealBtn>}
           {can.performNeedsSchedule && <span style={muted}>Book this examination before recording it as performed.</span>}
           {can.write && exam.examStatus !== 'released' && <TealBtn onClick={openEditor} disabled={busy}>{draft ? 'Continue the report' : 'Write the report'}</TealBtn>}
@@ -286,6 +304,7 @@ function ExamView({ requestId, repository, businessId, staffName, toast, onBack 
         </div>
       )}
 
+      {extra && <ImagingFiles requestId={requestId} canAdd={can.attachStudy} toast={toast} repository={diagnostics} />}
       <div style={{ margin: '10px 0' }}>
         <ReportDocuments docs={d.documents || []} repository={repository} toast={toast}
           canIssue={exam.version > 0 && !(d.documents || []).some((x) => Number(x.subject_version) === exam.version)}

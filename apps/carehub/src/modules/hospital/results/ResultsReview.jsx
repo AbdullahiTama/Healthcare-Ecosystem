@@ -9,6 +9,7 @@ import { EXAM_STATUS_LABEL, EXAM_STATUS_TONE } from '../services/radiology'
 import { useLoad, sectionTitle, muted } from '../nursing/shared'
 import { ValuesTable } from './LabWorkspace'
 import { ReportView } from './ImagingWorkspace'
+import ImagingFiles from '../../diagnostics/ImagingFiles'
 import { ReportDocuments } from './ReportDocuments'
 
 // The doctor's review of results (carehub_20270216): results released and not yet acknowledged, critical first; and
@@ -141,6 +142,7 @@ export function VisitResults({ patientId, repository = hospitalRepository, toast
             {s.version > 0 && s.latest && <div style={{ marginTop: 6 }}><ReportView report={s.latest} /></div>}
             {s.version > 0 && <div style={muted}>Reported by {s.latest?.by || s.reportedBy || 'imaging'}{s.verifiedBy ? `, verified by ${s.verifiedBy}` : s.releasedBy ? `, released by ${s.releasedBy}` : ''}{s.accessionNo ? ` · accession ${s.accessionNo}` : ''}</div>}
             {safeReportHref(s.viewerUrl) && <a href={safeReportHref(s.viewerUrl)} target='_blank' rel='noopener noreferrer' style={{ color: theme.tealDeep, fontWeight: 700, fontSize: 13 }}>Open the images</a>}
+            {s.version > 0 && <ImagingFiles requestId={s.id} toast={toast} />}
             {s.examStatus === 'cancelled' && <div style={muted}>Cancelled: {s.cancelReason} ({s.cancelledBy})</div>}
             {ackControls('imaging', s)}
           </div>

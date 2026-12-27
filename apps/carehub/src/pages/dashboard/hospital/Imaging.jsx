@@ -1,11 +1,17 @@
-// Imaging / Radiology (Hospital Model): the route and the 'imaging' module are unchanged; the screen is
-// modules/hospital/results/ImagingWorkspace.jsx (carehub_20270216: report, release, amend, cannot be done).
-// docs/architecture/Hospital-Orders-and-Results.md
+// Imaging / Radiology (Hospital Model): the worklist and reports are modules/hospital/results/ImagingWorkspace.jsx
+// (carehub_20270217), inside imaging's operations sections (carehub_20270434 and 20270435: price list, requests without a
+// doctor, billing, equipment, consumables). Without those migrations only the worklist is shown, as before.
+// docs/carehub/IMAGING_OPERATIONS.md
 import { useAuth } from '../../../providers/AuthProvider'
 import ImagingWorkspace from '../../../modules/hospital/results/ImagingWorkspace'
+import DiagnosticsWorkspace from '../../../modules/diagnostics/DiagnosticsWorkspace'
 
-export default function Imaging({ brand }) {
+export default function Imaging({ brand, products, perms }) {
   const { auth } = useAuth()
   const staffName = auth?.staff ? auth.staff.full_name : (auth?.brand?.owner || 'Radiographer')
-  return <ImagingWorkspace businessId={brand?.id} staffName={staffName} />
+  return (
+    <DiagnosticsWorkspace kind='imaging' businessId={brand?.id} products={products} perms={perms}>
+      <ImagingWorkspace businessId={brand?.id} staffName={staffName} />
+    </DiagnosticsWorkspace>
+  )
 }

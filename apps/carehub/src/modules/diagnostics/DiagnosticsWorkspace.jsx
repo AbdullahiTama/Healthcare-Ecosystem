@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Loading, useToast, Toast } from '../../components/ui'
+import { Loading, ErrorState, useToast, Toast } from '../../components/ui'
 import { hospitalRepository as liveHospital } from '../hospital/repositories'
 import { hospitalAccessFrom } from '../hospital/services'
 import { useLoad, Tabs } from '../hospital/nursing/shared'
@@ -30,6 +30,8 @@ export default function DiagnosticsWorkspace({ kind, businessId, products, perms
   }, [businessId, hospitalRepository])
 
   if (load.status === 'loading') return <Loading />
+  // A failed read is not "no feature": the earlier bench would record elsewhere, so it is never the answer to one.
+  if (load.status === 'error' && fallback) return <ErrorState message={load.error} onRetry={load.reload} />
   if (!load.data) return fallback || children
   const services = load.data
   const sells = Array.isArray(perms?.nav) ? perms.nav.includes('pos') : false

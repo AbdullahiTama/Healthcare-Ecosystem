@@ -36,7 +36,7 @@ describe('equipment and quality control', () => {
   it('words limits and shortages', () => {
     expect(limitsText({ low: 1, high: 2, unit: 'g' })).toBe('1 to 2 g')
     expect(limitsText({ low: 0 })).toBe('at least 0')
-    expect(limitsText({})).toBe('judged by the person')
+    expect(limitsText({})).toBe('Pass or fail')
     expect(shortageText('INSUFFICIENT_STOCK: x')).toBe('Not enough in stock.')
   })
 })

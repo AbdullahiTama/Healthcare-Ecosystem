@@ -31,6 +31,13 @@ describe('Lab page', () => {
     await mount({ id: 'b2', business_type: 'laboratory' })
     expect(host.textContent).toBe('laboratory bench')
   })
+  it('a failed read never sends a laboratory back to its old bench', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    sb.fetch.mockRejectedValue(new Error('Failed to fetch'))
+    await mount({ id: 'b2', business_type: 'laboratory' })
+    expect(host.textContent).not.toContain('laboratory bench')
+    expect([...host.querySelectorAll('button')].some((b) => /try again|retry/i.test(b.textContent))).toBe(true)
+  })
   it('with the migration both get the workspace inside its sections', async () => {
     sb.fetch.mockImplementation(async (path) => (path.startsWith('rpc/') ? {} : []))
     await mount({ id: 'b2', business_type: 'laboratory' })

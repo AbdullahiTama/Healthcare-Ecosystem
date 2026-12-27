@@ -426,6 +426,9 @@ BEGIN
 
   v_res := public.hospital_write_orders(e.id, NULL, jsonb_build_object('tests', v_lab, 'priority', d ->> 'priority', 'notes', d ->> 'notes'), v_img, d ->> 'clinical_info');
   v_img_ids := ARRAY(SELECT x::uuid FROM jsonb_array_elements_text(v_res -> 'imaging_request_ids') x);
+  -- An order without a clinical definition carries the scan's name as its modality; the price list knows the real one.
+  UPDATE public.imaging_requests i SET modality = (public.diagnostic_service_for(p_business_id, 'imaging', NULL, i.scan_type)).modality
+   WHERE i.id = ANY (v_img_ids) AND i.imaging_key IS NULL;
   v_ref := 'DX-' || to_char(now() AT TIME ZONE 'Africa/Lagos', 'YYMMDD') || '-' || upper(substr(md5(gen_random_uuid()::text), 1, 6));
   BEGIN
     INSERT INTO public.diagnostic_requests (business_id, patient_id, reference, opened_visit, lab_request_id, imaging_ids, referred_by,

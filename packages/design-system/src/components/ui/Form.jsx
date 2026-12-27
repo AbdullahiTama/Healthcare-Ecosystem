@@ -93,7 +93,7 @@ export function Select({ label, value, onChange, options = [], required, style =
         aria-invalid={!!error} aria-describedby={describedBy(selectId, error, helperText)}
         style={{ ...fieldBase, border: `1px solid ${error ? theme.danger : theme.gray200}`, background: fill || 'white', color: value ? theme.navy : theme.textLight }}>
         <option value=''>{placeholder}</option>
-        {options.map(o => typeof o === 'string' ? <option key={o}>{o}</option> : <option key={o.value} value={o.value}>{o.label}</option>)}
+        {options.map(o => typeof o === 'string' ? <option key={o}>{o}</option> : <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
       </select>
       {error && <ErrorMessage id={`${selectId}-error`}>{error}</ErrorMessage>}
       {!error && helperText && <HelperText id={`${selectId}-help`}>{helperText}</HelperText>}

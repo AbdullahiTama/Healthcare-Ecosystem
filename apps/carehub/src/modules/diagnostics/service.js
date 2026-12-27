@@ -62,7 +62,7 @@ export const limitsText = (c) => {
   if (c.low != null && c.high != null) return `${Number(c.low)} to ${Number(c.high)}${u}`
   if (c.low != null) return `at least ${Number(c.low)}${u}`
   if (c.high != null) return `at most ${Number(c.high)}${u}`
-  return 'judged by the person'
+  return 'Pass or fail'
 }
 
 /** The stock ledger's reason in plain words. */
@@ -86,6 +86,27 @@ export function filterQueue(rows, extras = {}, { text = '', priority = '', billi
     return [r.patientName, r.regNo, r.extra.reference, ...(r.extra.accessions || []), ...r.items.map((i) => i.name)].some((v) => str(v).toLowerCase().includes(q))
   })
 }
+/** Imaging worklist rows with their extras, narrowed by text and payment. */
+export function filterScans(rows, extras = {}, text = '') {
+  const q = str(text).toLowerCase()
+  return rows.map((r) => ({ ...r, extra: extras?.[r.id] || {} })).filter((r) => !q || [r.patientName, r.regNo, r.name, r.accessionNo, r.extra.reference, r.extra.referred_by, r.extra.equipment]
+    .some((v) => str(v).toLowerCase().includes(q)))
+}
+
+export const FILE_LIMIT = 50 * 1024 * 1024
+export const FILE_ACCEPT = '.jpg,.jpeg,.png,.webp,.pdf,.dcm,image/jpeg,image/png,image/webp,application/pdf,application/dicom'
+/** What a file really is, from its first bytes (never its name): a content type the bucket takes, or ''. */
+export async function fileType(file) {
+  const b = new Uint8Array(await file.slice(0, 132).arrayBuffer())
+  const text = (from, to) => String.fromCharCode(...b.slice(from, to))
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
+  if (b[0] === 0x89 && text(1, 4) === 'PNG') return 'image/png'
+  if (text(0, 4) === 'RIFF' && text(8, 12) === 'WEBP') return 'image/webp'
+  if (text(0, 5) === '%PDF-') return 'application/pdf'
+  return text(128, 132) === 'DICM' ? 'application/dicom' : ''
+}
+export const sizeText = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+
 export const isLate = (extra, now = Date.now()) => !!extra?.due_at && Date.parse(extra.due_at) < now
 
 /** Unpaid charges per client, newest first: [{ clientId, name, regNo, charges, total }]. */

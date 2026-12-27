@@ -13,7 +13,7 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | 3A POS payment methods | Done in code; `carehub_20270431` awaiting approval |
 | 4 Product units and conversions | Done in code; `carehub_20270432` awaiting approval |
 | 5 Laboratory | Done in code; `carehub_20270434` awaits approval. See `LABORATORY_OPERATIONS.md` |
-| 6 Imaging | In progress |
+| 6 Imaging | Done in code; `carehub_20270435` awaits approval. See `IMAGING_OPERATIONS.md` |
 | 7 Cross-module integrity | Not started |
 | 8 Regression and builds | Not started |
 | 9 Documents | With each phase |
@@ -44,6 +44,7 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | `carehub_20270431_pos_payment_methods` | A business's own payment methods at the till | PGlite: 66 new checks, 230 existing | Not applied |
 | `carehub_20270432_product_units` | Packaging units and one conversion rule | PGlite: 132 new checks | Not applied |
 | `carehub_20270434_diagnostic_operations` | Price list, direct requests, charges, quality control, equipment, consumables | 20 + 30 checks | Not applied |
+| `carehub_20270435_imaging_operations` | Machine booking, its appointment, private image files | 11 checks | Not applied |
 
 `20270419` to `20270422` are recorded as applied in production.
 
