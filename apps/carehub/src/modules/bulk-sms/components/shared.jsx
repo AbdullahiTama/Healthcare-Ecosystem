@@ -40,7 +40,7 @@ export function Pages({ offset, limit, total, onChange, label }) {
   )
 }
 
-// Which words a permission recorded now will be filed with. Silent until the database keeps them (carehub_20270439).
+// Which words a permission recorded now will be filed with. Silent until the database keeps them (carehub_20270440).
 export function WordingNotice({ settings }) {
   if (!settings?.wording_history) return null
   return settings.consent_wording

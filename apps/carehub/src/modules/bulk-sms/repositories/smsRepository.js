@@ -1,7 +1,7 @@
 import { sbFetch } from '../../../services/supabase'
 import { postWithSession } from '../../wallet/walletRequest'
 
-// Bulk SMS (carehub_20270423 to 20270440). The tables are closed to the browser: every read and write is a database function that
+// Bulk SMS (carehub_20270423 to 20270441). The tables are closed to the browser: every read and write is a database function that
 // checks this person's switches for this business, or the /api/sms endpoint for what needs the server (pricing a campaign,
 // confirming it, Paystack). `request` and `post` are injected so tests run without a network.
 export function createSmsRepository({ request = sbFetch, post = postWithSession } = {}) {

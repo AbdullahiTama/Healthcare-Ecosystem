@@ -8,7 +8,7 @@ const rpcOf = (db) => async (name, args) => {
   return data
 }
 
-// What the monitoring needs to know (carehub_20270440). Never a reason to stop: without that database update, or when it fails, sending goes on.
+// What the monitoring needs to know (carehub_20270441). Never a reason to stop: without that database update, or when it fails, sending goes on.
 export const report = (db, name, args) => Promise.resolve(db.rpc(name, args)).then((r) => !r?.error, () => false)
 
 export async function runSmsWorker(db, { adapters = realAdapters, env = process.env, now = () => Date.now(), budgetMs = 35_000, log = console, worker = `w-${Math.random().toString(36).slice(2, 10)}` } = {}) {

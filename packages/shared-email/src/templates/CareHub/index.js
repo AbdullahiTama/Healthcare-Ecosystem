@@ -191,7 +191,7 @@ export function affiliateTermsUpdated({ name, version, summary, action } = {}) {
   })
 }
 
-// Sent by the database to the platform administrators when Bulk SMS needs attention (carehub_20270440). `lines` is one problem per
+// Sent by the database to the platform administrators when Bulk SMS needs attention (carehub_20270441). `lines` is one problem per
 // part, "Severity: title: what to do", separated by ' || ' because the outbox refuses line breaks. Counts and codes only.
 export function smsOpsAlert({ critical_count: critical, warning_count: warnings, lines, more_count: more } = {}) {
   const rows = String(lines || '').split(' || ').filter(Boolean).map((line) => {

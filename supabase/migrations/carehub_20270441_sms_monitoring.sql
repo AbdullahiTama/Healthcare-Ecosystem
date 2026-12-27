@@ -1,5 +1,5 @@
--- carehub_20270440_sms_monitoring.sql
--- Status: NOT applied to production. Apply only with the owner's go-ahead, after carehub_20270439 and after the code that contains the
+-- carehub_20270441_sms_monitoring.sql
+-- Status: NOT applied to production. Apply only with the owner's go-ahead, after carehub_20270440 and after the code that contains the
 --         sms_ops_alert email template is live. Safe to run again.
 -- Docs:  docs/bulk-sms/BULK_SMS_OPERATIONS.md
 -- Tests: apps/carefind/src/test/sms/smsMonitoring.db.test.js, smsWorkerRoute.db.test.js
@@ -24,7 +24,7 @@
 --   application treats every function added here as optional. The tables can then be dropped.
 
 do $pre$ begin
-  if to_regclass('public.sms_consent_wordings') is null then raise exception 'Apply carehub_20270439_sms_consent_wordings first'; end if;
+  if to_regclass('public.sms_consent_wordings') is null then raise exception 'Apply carehub_20270440_sms_consent_wordings first'; end if;
 end $pre$;
 
 -- 1. What is remembered ----------------------------------------------------------------------------------------------------

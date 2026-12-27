@@ -1,4 +1,4 @@
--- carehub_20270439_sms_consent_wordings.sql
+-- carehub_20270440_sms_consent_wordings.sql
 -- Status: NOT applied to production. Apply only with the owner's go-ahead, after carehub_20270427. Safe to run again.
 -- Docs:  docs/bulk-sms/BULK_SMS_COMPLIANCE.md
 -- Tests: apps/carefind/src/test/sms/smsConsent.db.test.js

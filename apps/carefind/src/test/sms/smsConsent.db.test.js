@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Which words each customer agreed to (carehub_20270439): versions, links, what cannot be changed, and who may read it.
+// Which words each customer agreed to (carehub_20270440): versions, links, what cannot be changed, and who may read it.
 import { describe, it, expect, beforeAll } from 'vitest'
 import { M, SMS_MIGRATIONS, createSmsDatabase, helpers } from './smsHarness.js'
 
@@ -105,7 +105,7 @@ describe('permissions recorded before this history existed', () => {
   it('keep their number, get no invented words, and new versions never reuse an old number', async () => {
     const { PGlite } = await import('@electric-sql/pglite'); const { ALL_SQL, ROLES, beforeFile } = await import('./smsHarness.js')
     const old = new PGlite(); await old.exec(ROLES)
-    const added = M('carehub_20270439_sms_consent_wordings')
+    const added = M('carehub_20270440_sms_consent_wordings')
     for (let i = 0; i < ALL_SQL.length && ALL_SQL[i] !== added; i++) { await beforeFile(i, old); await old.exec(ALL_SQL[i]) }
     const o = helpers((s, p) => old.query(s, p), 6), never = await o.business(), had = await o.business()
     const add = (b, v) => o.q(`insert into sms_consents (business_id, phone, purpose, status, method, source, recorded_by, wording_version) values ($1,'+2348030007777','marketing','granted','in_person','Desk','x',$2)`, [b.id, v])

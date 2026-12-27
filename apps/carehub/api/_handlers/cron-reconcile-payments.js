@@ -13,7 +13,7 @@ import { getPaystackProvider, paymentLogger } from '../_lib/payments.js'
 //     appointments cancelled while paid (the same sweep CareFind runs; every step is idempotent).
 //   * referral commissions: backfill payments that predate the commission engine and report inconsistencies
 //     (new commissions are created by the database inside the plan renewal itself).
-//   * Bulk SMS checks: the database runs them every five minutes (carehub_20270440). This daily run still raises the alarm if the
+//   * Bulk SMS checks: the database runs them every five minutes (carehub_20270441). This daily run still raises the alarm if the
 //     database's own clock has stopped, which is the one problem that clock cannot report.
 //
 // This endpoint moves money, so like process-email-outbox it fails closed on CRON_SECRET.

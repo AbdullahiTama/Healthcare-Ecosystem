@@ -4,8 +4,8 @@
 
 1. Done 2026-12-24: `carehub_20270423`, `20270424`, `20270425`, `20270426` applied in order. Nothing can be sent: sending, recharges and the provider are off.
    Also `carehub_20270427` (Sendozi's hours, safe repeats for marketing, and which failures are refunded).
-   **Waiting for the owner's go-ahead:** first deploy the code (it holds the alert e-mail), then `carehub_20270439_sms_consent_wordings`, then
-   `carehub_20270440_sms_monitoring`. The code works before and after each. Afterwards open Admin ▸ Bulk SMS ▸ Alerts and press *Check now*.
+   **Waiting for the owner's go-ahead:** first deploy the code (it holds the alert e-mail), then `carehub_20270440_sms_consent_wordings`, then
+   `carehub_20270441_sms_monitoring`. The code works before and after each. Afterwards open Admin ▸ Bulk SMS ▸ Alerts and press *Check now*.
 2. Deploy CareHub with `SMS_SENDOZI_API_KEY` (a `sk_test_` key), `SMS_SENDOZI_WEBHOOK_SECRET` and `CRON_SECRET`.
 3. Done 2026-12-26 (one test call answered 200 with nothing to send): in Supabase Vault add `sms_worker_url` (`https://<carehub>/api/cron/sms-worker`) and `sms_worker_secret` (the value of `CRON_SECRET`).
    If `CRON_SECRET` changes, change `sms_worker_secret` and `email_outbox_cron_secret` too, and redeploy both projects.
@@ -26,7 +26,7 @@ Going live: [production checklist](BULK_SMS_PRODUCTION_CHECKLIST.md).
 | One campaign | Pause or Cancel in Campaign History |
 | The timer | `select cron.unschedule('sms-worker-tick')` |
 
-## Alerts (Admin ▸ Bulk SMS ▸ Alerts, after `carehub_20270440`)
+## Alerts (Admin ▸ Bulk SMS ▸ Alerts, after `carehub_20270441`)
 
 Each alert says what to do. *Acknowledge* stops the daily reminder. *Close* is refused while the problem is still there. Both need a reason
 and are audited.
