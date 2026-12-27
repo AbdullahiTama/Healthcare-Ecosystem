@@ -1,5 +1,5 @@
 // @vitest-environment node
-// End to end (carehub_20270434): the real laboratory screens, through the real repositories, to the real SQL functions,
+// End to end (carehub_20270436): the real laboratory screens, through the real repositories, to the real SQL functions,
 // policies and triggers on an in-memory Postgres, signed in as the real roles. A stand-alone laboratory sets up its
 // price list, a control, equipment and consumables, takes a request from a client who walks in, and sees the charge;
 // the release waits for quality control. docs/carehub/LABORATORY_OPERATIONS.md

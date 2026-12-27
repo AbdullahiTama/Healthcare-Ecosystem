@@ -1,7 +1,7 @@
 // Laboratory. A hospital uses the laboratory workspace of the Hospital Model (carehub_20270216: the catalogue, one
-// line per test, structured results, release) inside its operations sections (carehub_20270434: price list, requests
+// line per test, structured results, release) inside its operations sections (carehub_20270436: price list, requests
 // without a doctor, billing, quality control, equipment, consumables). A stand-alone laboratory gets the same once the
-// database has carehub_20270434, and keeps its earlier bench until then.
+// database has carehub_20270436, and keeps its earlier bench until then.
 // docs/carehub/LABORATORY_OPERATIONS.md
 import { useAuth } from '../../../providers/AuthProvider'
 import LabWorkspace from '../../../modules/hospital/results/LabWorkspace'

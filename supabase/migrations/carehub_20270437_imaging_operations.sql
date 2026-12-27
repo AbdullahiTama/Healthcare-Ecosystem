@@ -1,5 +1,5 @@
 -- ─────────────────────────────────────────────────────────────────────────────
--- carehub_20270435_imaging_operations: equipment booking, the appointment behind it, and private image files
+-- carehub_20270437_imaging_operations: equipment booking, the appointment behind it, and private image files
 --
 -- WHY
 -- Radiology (carehub_20270217) already covers ordering, booking a time, performance, reports, verification, release and
@@ -36,12 +36,12 @@
 --   "imaging files: …", the functions below; restore schedule_imaging(uuid, timestamptz, text, text) from 20270217.
 --   Tables and columns may stay.
 --
--- STATUS: NOT APPLIED. Requires carehub_20270434.
+-- STATUS: NOT APPLIED. Requires carehub_20270436.
 -- ─────────────────────────────────────────────────────────────────────────────
 BEGIN;
 
 DO $$ BEGIN
-  IF to_regclass('public.diagnostic_equipment') IS NULL THEN RAISE EXCEPTION 'apply carehub_20270434_diagnostic_operations first'; END IF;
+  IF to_regclass('public.diagnostic_equipment') IS NULL THEN RAISE EXCEPTION 'apply carehub_20270436_diagnostic_operations first'; END IF;
 END $$;
 
 -- ── 1. Booking a machine ────────────────────────────────────────────────────

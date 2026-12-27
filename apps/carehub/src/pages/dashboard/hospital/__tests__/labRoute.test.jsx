@@ -1,5 +1,5 @@
 // The Lab page: a hospital gets the laboratory workspace (carehub_20270216); a stand-alone laboratory business gets
-// it too once the database has carehub_20270434, and keeps its earlier bench until then.
+// it too once the database has carehub_20270436, and keeps its earlier bench until then.
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'

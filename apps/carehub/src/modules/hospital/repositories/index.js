@@ -338,7 +338,7 @@ export function createHospitalRepository(request = sbFetch) {
 
     // ── Radiology (carehub_20270217; docs/architecture/Hospital-Radiology-and-Reports.md) ──
     /** Books (or rebooks) an examination: when (an ISO instant), the room, a note for the patient. */
-    // The machine and the length are sent only where the database has them (carehub_20270435).
+    // The machine and the length are sent only where the database has them (carehub_20270437).
     scheduleImaging({ requestId, scheduledFor, location = null, note = null, equipmentId = null, minutes = null }) {
       return rpc('schedule_imaging', { p_request_id: requestId, p_scheduled_for: scheduledFor, p_location: location, p_note: note,
         ...(equipmentId || minutes ? { p_equipment_id: equipmentId, p_duration_minutes: minutes } : {}) })

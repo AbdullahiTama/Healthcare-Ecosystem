@@ -1,7 +1,7 @@
 # Imaging operations
 
-**Migrations:** `carehub_20270434_diagnostic_operations.sql` (shared with the laboratory) and
-`carehub_20270435_imaging_operations.sql`. Neither is applied to production yet. Until they are, imaging shows its worklist
+**Migrations:** `carehub_20270436_diagnostic_operations.sql` (shared with the laboratory) and
+`carehub_20270437_imaging_operations.sql`. Neither is applied to production yet. Until they are, imaging shows its worklist
 and reports exactly as before.
 
 Ordering, performance, findings and impression, verification, release, amendments and printed reports are the existing
@@ -57,7 +57,7 @@ The storage rules were tested against a copy of the storage tables, not the live
 opening after applying.
 
 ## Deploying
-Apply `20270434`, then `20270435`. Add machines, then prices and lengths. The Supabase project's upload limit must allow
+Apply `20270436`, then `20270437`. Add machines, then prices and lengths. The Supabase project's upload limit must allow
 50 MB.
 
 ## Limits

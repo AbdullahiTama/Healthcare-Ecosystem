@@ -12,8 +12,8 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | 3B Sidebar module search | Done in code |
 | 3A POS payment methods | Done in code; `carehub_20270431` awaiting approval |
 | 4 Product units and conversions | Done in code; `carehub_20270432` awaiting approval |
-| 5 Laboratory | Done in code; `carehub_20270434` awaits approval. See `LABORATORY_OPERATIONS.md` |
-| 6 Imaging | Done in code; `carehub_20270435` awaits approval. See `IMAGING_OPERATIONS.md` |
+| 5 Laboratory | Done in code; `carehub_20270436` awaits approval. See `LABORATORY_OPERATIONS.md` |
+| 6 Imaging | Done in code; `carehub_20270437` awaits approval. See `IMAGING_OPERATIONS.md` |
 | 7 Cross-module integrity | Done; see below |
 | 8 Regression and builds | Done 2026-12-27 |
 | 9 Documents | Done: one document per workstream in this folder |
@@ -43,8 +43,8 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | `carehub_20270433_clinical_access_other_healthcare` | Limits clinical records at Other Healthcare to clinical roles | PGlite, 15 checks | Applied 2026-12-27, version 20261227100911 |
 | `carehub_20270431_pos_payment_methods` | A business's own payment methods at the till | PGlite: 66 new checks, 230 existing | Not applied |
 | `carehub_20270432_product_units` | Packaging units and one conversion rule | PGlite: 132 new checks | Not applied |
-| `carehub_20270434_diagnostic_operations` | Price list, direct requests, charges, quality control, equipment, consumables | 20 + 30 checks | Not applied |
-| `carehub_20270435_imaging_operations` | Machine booking, its appointment, private image files | 11 checks | Not applied |
+| `carehub_20270436_diagnostic_operations` | Price list, direct requests, charges, quality control, equipment, consumables | 20 + 30 checks | Not applied |
+| `carehub_20270437_imaging_operations` | Machine booking, its appointment, private image files | 11 checks | Not applied |
 
 `20270419` to `20270422` are recorded as applied in production.
 
@@ -78,6 +78,6 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 
 ## Outstanding
 
-- Owner's approval to apply `20270431`, `20270432`, `20270434`, `20270435`, in that order. Then one live check of each:
+- Owner's approval to apply `20270431`, `20270432`, `20270436`, `20270437`, in that order. Then one live check of each:
   a sale with an own payment method, a sale in a pack, a test request paid at the till, an image uploaded and opened.
 - Not tested against the live Supabase Storage service; the policies ran on a copy of its tables.

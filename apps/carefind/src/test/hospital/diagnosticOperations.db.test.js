@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carehub_20270434: priced services, tests without a doctor's visit, charges, consumables, quality control, equipment.
+// carehub_20270436: priced services, tests without a doctor's visit, charges, consumables, quality control, equipment.
 // docs/carehub/LABORATORY_OPERATIONS.md
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createDiagnosticsDb, BIZ, LAB, OWNER, LAB_OWNER, PRODUCT, j } from './diagnosticsFixture'

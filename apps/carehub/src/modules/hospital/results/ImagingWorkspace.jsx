@@ -30,7 +30,7 @@ export default function ImagingWorkspace({ businessId, staffName, repository = h
   const [view, setView] = useState('book')
   const [openId, setOpenId] = useState(null)
   const list = useLoad(() => repository.imagingWorklist(businessId), businessId, { label: 'Radiology', enabled: !!businessId })
-  // References, referrals, machines and payment (carehub_20270435); null before it, and the worklist is as it was.
+  // References, referrals, machines and payment (carehub_20270437); null before it, and the worklist is as it was.
   const extras = useLoad(() => diagnostics.imagingExtras(businessId), businessId, { label: 'Radiology', enabled: !!businessId })
   const rows = filterScans(radiologyWorklist(list.data, view), extras.data || {}, text)
   const reload = () => { list.reload(); extras.reload() }

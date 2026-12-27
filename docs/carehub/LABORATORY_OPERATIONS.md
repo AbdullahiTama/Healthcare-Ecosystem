@@ -1,6 +1,6 @@
 # Laboratory operations
 
-**Migration:** `supabase/migrations/carehub_20270434_diagnostic_operations.sql` (not applied to production yet). Until it is
+**Migration:** `supabase/migrations/carehub_20270436_diagnostic_operations.sql` (not applied to production yet). Until it is
 applied a hospital keeps its laboratory workspace and a stand-alone laboratory its bench, exactly as before.
 
 Orders, samples, results, validation, release, amendments and critical alerts are the existing hospital laboratory
@@ -62,7 +62,7 @@ functions and the rollback are in the migration's header. No existing row is cha
 | `modules/diagnostics/service.test.js`, `modules/pos/UnpaidTests.test.jsx`, `modules/pos/POS.unpaidTests.test.jsx` | Rules and the till |
 
 ## Deploying
-Apply `20270434` after the hospital migrations to `20270220`; `20270432` (product units) first if units are wanted for
+Apply `20270436` after the hospital migrations to `20270220`; `20270432` (product units) first if units are wanted for
 consumables. Then the owner sets prices. Requests made before a price was set can be charged from Billing (30 days back).
 
 ## Limits

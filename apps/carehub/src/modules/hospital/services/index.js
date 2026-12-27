@@ -155,9 +155,9 @@ export function registrationProblem(form) {
 // They are written for staff and are shown as they are; any other failure gets the caller's fallback, so a raw
 // database error never reaches the screen.
 const STAFF_MESSAGES = [
-  // carehub_20270434: a required quality control
+  // carehub_20270436: a required quality control
   / cannot be released: /,
-  // carehub_20270435: booking a machine, and its appointment
+  // carehub_20270437: booking a machine, and its appointment
   / is already booked at .* Choose another time or machine/, / is not in service and cannot be booked/, /Choose imaging equipment of this hospital/, /examination lasts 5 to 480 minutes/, /Book examinations up to a year ahead/,
   /Imaging moves or cancels it/, /visit is already open\. Mark them arrived/,
   /^Only (reception|a doctor|the pharmacy) /,

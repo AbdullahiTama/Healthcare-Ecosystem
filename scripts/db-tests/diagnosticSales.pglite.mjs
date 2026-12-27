@@ -1,4 +1,4 @@
-// A test paid at the till (carehub_20270434) on the REAL sale functions: the price guard, stock, edit_sale and delete_sale.
+// A test paid at the till (carehub_20270436) on the REAL sale functions: the price guard, stock, edit_sale and delete_sale.
 // The charge table and its trigger are cut from the migration; the orders are stand-ins. The rest of the migration:
 // apps/carefind/src/test/hospital/diagnosticOperations.db.test.js.   node scripts/db-tests/diagnosticSales.pglite.mjs
 import fs from 'node:fs'
@@ -12,7 +12,7 @@ await db.exec('GRANT EXECUTE ON FUNCTION public.caller_owns_business(uuid) TO au
 await db.exec(cut('carehub_20270205_wholesale_retail_prices.sql', 'CREATE OR REPLACE FUNCTION public.guard_sale_item_prices', '\n$$;'))
 await db.exec('CREATE TRIGGER guard_sale_item_prices BEFORE INSERT OR UPDATE ON public.sales FOR EACH ROW EXECUTE FUNCTION public.guard_sale_item_prices();')
 await db.exec(fs.readFileSync(migrationPath('carehub_20270227_sale_lines_without_cost.sql'), 'utf8'))
-const M = 'carehub_20270434_diagnostic_operations.sql'
+const M = 'carehub_20270436_diagnostic_operations.sql'
 await db.exec(`CREATE TABLE public.encounters (id uuid PRIMARY KEY); CREATE TABLE public.lab_order_items (id uuid PRIMARY KEY, status text);
   CREATE TABLE public.imaging_requests (id uuid PRIMARY KEY, exam_status text); CREATE TABLE public.diagnostic_services (id uuid PRIMARY KEY);`)
 await db.exec(cut(M, 'CREATE TABLE IF NOT EXISTS public.diagnostic_charges', '\n);'))

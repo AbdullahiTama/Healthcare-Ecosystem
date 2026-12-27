@@ -14,7 +14,7 @@ import QualityControlPanel from './QualityControlPanel'
 import ConsumablesPanel from './ConsumablesPanel'
 
 // The laboratory's or imaging's sections around its queue. `children` is the clinical queue; until the database has this
-// feature (carehub_20270434), or when the price list cannot be read, only the queue (or `fallback`) is shown, as before.
+// feature (carehub_20270436), or when the price list cannot be read, only the queue (or `fallback`) is shown, as before.
 export default function DiagnosticsWorkspace({ kind, businessId, products, perms, fallback = null, children, repository = diagnosticsRepository, hospitalRepository = liveHospital }) {
   const toast = useToast()
   const show = (m, o) => toast.show(m, o)

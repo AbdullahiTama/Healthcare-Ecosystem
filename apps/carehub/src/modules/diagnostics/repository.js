@@ -1,7 +1,7 @@
 import { sbFetch, sbUpload, sbSignUrl } from '../../services/supabase'
 import { isMissingObject } from '../../lib/dbErrors'
 
-// Laboratory and imaging operations around the clinical workflow (carehub_20270434, 20270435): the price list, requests without a
+// Laboratory and imaging operations around the clinical workflow (carehub_20270436, 20270437): the price list, requests without a
 // doctor's visit, charges, consumables, quality control and equipment. Orders, results and reports stay in
 // modules/hospital. Every write is a database function that checks the caller. docs/carehub/LABORATORY_OPERATIONS.md
 export function createDiagnosticsRepository(request = sbFetch, storage = null) {
@@ -31,7 +31,7 @@ export function createDiagnosticsRepository(request = sbFetch, storage = null) {
       }
     },
 
-    /** Per imaging request id: reference, referral, machine, length, billing, files. null before carehub_20270435. */
+    /** Per imaging request id: reference, referral, machine, length, billing, files. null before carehub_20270437. */
     async imagingExtras(businessId) {
       try { return (await rpc('diagnostic_imaging_extras', { p_business_id: businessId })) || null } catch (e) {
         if (isMissingObject(e)) return null

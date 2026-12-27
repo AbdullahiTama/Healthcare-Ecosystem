@@ -9,7 +9,7 @@ import { useAction, when } from './shared'
 
 // The images and documents of one examination, in a private store: each opening is recorded and gives a link that works for
 // two minutes. Imaging adds and removes (with a reason); a doctor opens them once the report is released. Nothing is
-// shown until the database keeps files (carehub_20270435).
+// shown until the database keeps files (carehub_20270437).
 export default function ImagingFiles({ requestId, canAdd = false, toast, repository = diagnosticsRepository }) {
   const load = useLoad(() => repository.files(requestId), requestId, { label: 'ImagingFiles' })
   const input = useRef(null)

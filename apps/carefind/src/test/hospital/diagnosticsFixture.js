@@ -1,4 +1,4 @@
-// The hospital database with carehub_20270434 (and later diagnostic migrations): the live sales columns the charges use,
+// The hospital database with carehub_20270436 (and later diagnostic migrations): the live sales columns the charges use,
 // the real sale_items_array and the real unit conversion of carehub_20270432. The sale functions themselves (editing and
 // deleting a sale) are tested in scripts/db-tests/diagnosticSales.pglite.mjs.
 import { read } from '../debts/debtsFixture'
@@ -6,7 +6,7 @@ import { createHospitalDb, BIZ, LAB, OWNER, LAB_OWNER, PRODUCT, USERS } from './
 import { actor, j } from './reportsFixture'
 
 const part = (sql, from, to) => { const i = sql.indexOf(from); return sql.slice(i, sql.indexOf(to, i) + to.length) }
-export const DIAGNOSTICS = read('carehub_20270434_diagnostic_operations.sql')
+export const DIAGNOSTICS = read('carehub_20270436_diagnostic_operations.sql')
 
 export async function createDiagnosticsDb(extra = []) {
   const db = await createHospitalDb({ upTo: 'extended' })

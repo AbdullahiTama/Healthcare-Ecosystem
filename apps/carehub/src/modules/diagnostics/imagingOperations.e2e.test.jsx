@@ -1,5 +1,5 @@
 // @vitest-environment node
-// End to end (carehub_20270435): the real imaging screens, through the real repositories, to the real SQL functions,
+// End to end (carehub_20270437): the real imaging screens, through the real repositories, to the real SQL functions,
 // policies and triggers, as the real roles. A referred client gets a request, a machine without overlap, an appointment,
 // and an image file that only the audited opening lets anyone read. Storage is the policies' real table; only the HTTP
 // calls to it are replaced. docs/carehub/IMAGING_OPERATIONS.md
@@ -55,7 +55,7 @@ beforeAll(async () => {
   const t = await createDiagnosticsDb([`create schema if not exists storage; grant usage on schema storage to authenticated;
     create table if not exists storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
     create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner_id text, metadata jsonb, unique (bucket_id, name));
-    alter table storage.objects enable row level security; grant select, insert, update, delete on storage.objects to authenticated;`, read('carehub_20270435_imaging_operations.sql')])
+    alter table storage.objects enable row level security; grant select, insert, update, delete on storage.objects to authenticated;`, read('carehub_20270437_imaging_operations.sql')])
   db = t.db
   const service = await t.service({ kind: 'imaging', code: 'pelvic_scan', name: 'Pelvic scan', modality: 'Ultrasound', price: 12000, duration_minutes: 30 })
   await t.one(OWNER, `select (save_diagnostic_equipment('${BIZ}', '{"kind":"imaging","name":"Ultrasound 1"}')).id`)

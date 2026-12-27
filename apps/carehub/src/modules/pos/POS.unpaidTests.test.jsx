@@ -1,4 +1,4 @@
-// "Take payment" from the laboratory (carehub_20270434): the till opens with that client, offers their unpaid tests, and
+// "Take payment" from the laboratory (carehub_20270436): the till opens with that client, offers their unpaid tests, and
 // sells each once, at its price, with the charge the database links to the sale. The rest of the till is unchanged.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'

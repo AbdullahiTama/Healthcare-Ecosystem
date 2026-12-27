@@ -1,5 +1,5 @@
 // Imaging / Radiology (Hospital Model): the worklist and reports are modules/hospital/results/ImagingWorkspace.jsx
-// (carehub_20270217), inside imaging's operations sections (carehub_20270434 and 20270435: price list, requests without a
+// (carehub_20270217), inside imaging's operations sections (carehub_20270436 and 20270437: price list, requests without a
 // doctor, billing, equipment, consumables). Without those migrations only the worklist is shown, as before.
 // docs/carehub/IMAGING_OPERATIONS.md
 import { useAuth } from '../../../providers/AuthProvider'

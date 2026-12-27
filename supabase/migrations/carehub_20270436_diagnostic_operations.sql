@@ -1,6 +1,6 @@
 -- ─────────────────────────────────────────────────────────────────────────────
--- carehub_20270434_diagnostic_operations: priced services, direct requests, billing, quality control, equipment and
--- consumables for the laboratory (and shared with imaging, carehub_20270435)
+-- carehub_20270436_diagnostic_operations: priced services, direct requests, billing, quality control, equipment and
+-- consumables for the laboratory (and shared with imaging, carehub_20270437)
 --
 -- WHY
 -- The hospital laboratory already covers orders, specimens, structured results, validation, release, amendments and
@@ -225,16 +225,16 @@ $$;
 REVOKE ALL ON FUNCTION public.hospital_can_configure(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.hospital_can_configure(uuid) TO authenticated, service_role;
 
-CREATE OR REPLACE FUNCTION pg_temp.carehub_20270434_patch(p_fn regprocedure, p_from text, p_to text) RETURNS void LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION pg_temp.carehub_20270436_patch(p_fn regprocedure, p_from text, p_to text) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE v text := pg_get_functiondef(p_fn);
 BEGIN
   IF position(p_to IN v) > 0 THEN RETURN; END IF;
   IF length(v) - length(replace(v, p_from, '')) <> length(p_from) THEN
-    RAISE EXCEPTION 'carehub_20270434: % is not as expected; nothing was changed', p_fn;
+    RAISE EXCEPTION 'carehub_20270436: % is not as expected; nothing was changed', p_fn;
   END IF;
   EXECUTE replace(v, p_from, p_to);
 END $$;
-SELECT pg_temp.carehub_20270434_patch('public.hospital_config_versions_guard()'::regprocedure,
+SELECT pg_temp.carehub_20270436_patch('public.hospital_config_versions_guard()'::regprocedure,
   $f$b.business_type = 'hospital'$f$, $t$b.business_type IN ('hospital', 'laboratory')$t$);
 
 -- Reads a charge or takes its payment: the front desk, the two services, the owner, a manager, or a role with the till.
@@ -456,7 +456,7 @@ BEGIN
   RETURN true;
 END $$;
 REVOKE ALL ON FUNCTION public.diagnostic_visit_done(uuid) FROM PUBLIC, anon, authenticated;
-SELECT pg_temp.carehub_20270434_patch('public.hospital_results_back_to_doctor()'::regprocedure,
+SELECT pg_temp.carehub_20270436_patch('public.hospital_results_back_to_doctor()'::regprocedure,
   $f$IF v_status IS DISTINCT FROM 'at_lab'$f$, $t$IF v_status IS DISTINCT FROM 'at_lab' OR public.diagnostic_visit_done(NEW.patient_id)$t$);
 
 -- Tells whoever asked for the tests that they are all in. No values and no test names.
@@ -868,6 +868,6 @@ $$;
 REVOKE ALL ON FUNCTION public.diagnostic_lab_extras(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.diagnostic_lab_extras(uuid) TO authenticated, service_role;
 
-DROP FUNCTION pg_temp.carehub_20270434_patch(regprocedure, text, text);
+DROP FUNCTION pg_temp.carehub_20270436_patch(regprocedure, text, text);
 
 COMMIT;

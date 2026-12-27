@@ -1,5 +1,5 @@
 // @vitest-environment node
-// carehub_20270435 on the hospital database: booking a machine without overlap, the appointment kept in step, and private
+// carehub_20270437 on the hospital database: booking a machine without overlap, the appointment kept in step, and private
 // image files (issued upload path, audited opening, no public read). Real functions, policies and triggers, as real roles.
 import { describe, it, expect, beforeAll } from 'vitest'
 import { createDiagnosticsDb, BIZ, OWNER, j } from './diagnosticsFixture'
@@ -16,7 +16,7 @@ const row = async (sql) => (await t.db.query(sql)).rows[0]
 const appt = (id) => row(`select a.* from appointments a join imaging_requests r on r.appointment_id = a.id where r.id = '${id}'`)
 
 beforeAll(async () => {
-  t = await createDiagnosticsDb([STORAGE, read('carehub_20270435_imaging_operations.sql')])
+  t = await createDiagnosticsDb([STORAGE, read('carehub_20270437_imaging_operations.sql')])
   for (let n = 1; n <= 8; n++) await t.db.exec(`insert into clients (id, business_id, full_name, phone) values ('${CL(n)}', '${BIZ}', 'Client ${n}', '0803000000${n}') on conflict (id) do nothing`)
   xray = await t.service({ kind: 'imaging', code: 'chest_xray', name: 'Chest X-ray', modality: 'X-ray', price: 8000, duration_minutes: 20 })
   const equip = (name, kind = 'imaging') => t.one(OWNER, `select (save_diagnostic_equipment('${BIZ}', ${j({ kind, name, location: 'Room 2' })})).id`)

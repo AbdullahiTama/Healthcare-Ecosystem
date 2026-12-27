@@ -41,7 +41,7 @@ export default function LabWorkspace({ businessId, staffName, repository = hospi
     repository.escalateCriticalAlerts(businessId).catch((e) => console.warn('[Lab] escalation check failed', e?.message || e))
   }, [businessId, repository])
   const list = useLoad(() => repository.labWorklist(businessId), businessId, { label: 'Lab', enabled: !!businessId })
-  // References, accession numbers, due times and payment (carehub_20270434). The queue works without them.
+  // References, accession numbers, due times and payment (carehub_20270436). The queue works without them.
   const extras = useLoad(() => diagnostics.labExtras(businessId), businessId, { label: 'Lab', enabled: !!businessId })
   const extra = extras.data || {}
   const searching = !!(filter.text.trim() || filter.priority || filter.billing)
