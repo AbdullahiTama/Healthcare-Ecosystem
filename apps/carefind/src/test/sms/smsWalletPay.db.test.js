@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Buying SMS credit with business wallet money (carehub_20270444): the database function, and /api/sms with the real PIN check.
+// Buying SMS credit with business wallet money (carehub_20270446): the database function, and /api/sms with the real PIN check.
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
 import { hashPin } from '../../../../../packages/shared-payments/src/index.js'
 import { getTemplate } from '../../../../../packages/shared-email/src/templates/index.js'
@@ -123,7 +123,7 @@ describe('when something goes wrong', () => {
     await h.q(`insert into business_wallet_transactions (business_id, type, amount, reference, status) values ($1,'sms_credit',-5000,'ch_smsbw_lost','confirmed')`, [b.id]); expect(await kinds()).toEqual(['wallet_payment_mismatch:critical']); await h.q(`delete from business_wallet_transactions where reference = 'ch_smsbw_lost'`)
   })
   it('the migration can be run again without changing a setting', async () => {
-    await setting('wallet_pay_daily_cap_kobo = 700000'); await db.exec(M('carehub_20270444_sms_wallet_pay')); expect(await h.one('select wallet_pay_enabled e, wallet_pay_daily_cap_kobo::int c from sms_platform_settings')).toEqual({ e: true, c: 700_000 }); await setting('wallet_pay_daily_cap_kobo = 10000000')
+    await setting('wallet_pay_daily_cap_kobo = 700000'); await db.exec(M('carehub_20270446_sms_wallet_pay')); expect(await h.one('select wallet_pay_enabled e, wallet_pay_daily_cap_kobo::int c from sms_platform_settings')).toEqual({ e: true, c: 700_000 }); await setting('wallet_pay_daily_cap_kobo = 10000000')
   })
 })
 

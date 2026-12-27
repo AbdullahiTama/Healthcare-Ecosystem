@@ -10,7 +10,7 @@
 | Platform administration | `carehub_20270426_sms_admin.sql` |
 | Permission wording versions, permission records | `carehub_20270440_sms_consent_wordings.sql` (applied 2026-12-27) |
 | Monitoring and alerts | `carehub_20270441_sms_monitoring.sql` (applied 2026-12-27) |
-| Paying from the business wallet | `carehub_20270444_sms_wallet_pay.sql` (**not applied to production yet**) |
+| Paying from the business wallet | `carehub_20270446_sms_wallet_pay.sql` (**not applied to production yet**) |
 | Pricing, confirming, recharging, opt-out endpoint | `apps/carehub/api/_handlers/sms.js` (`POST /api/sms`) |
 | Worker | `api/_handlers/cron-sms-worker.js`, `api/_lib/sms/worker.js` (`/api/cron/sms-worker`) |
 | Delivery reports | `api/_handlers/webhooks-sms.js` (`POST /api/webhooks/sms/<provider>`) |

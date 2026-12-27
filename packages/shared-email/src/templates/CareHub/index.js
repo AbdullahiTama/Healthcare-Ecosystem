@@ -215,7 +215,7 @@ export function smsOpsAlert({ critical_count: critical, warning_count: warnings,
   })
 }
 
-// Sent by the database to the account owner after sms_pay_from_business_wallet (carehub_20270444). Money left the wallet, so it also
+// Sent by the database to the account owner after sms_pay_from_business_wallet (carehub_20270446). Money left the wallet, so it also
 // says what to do if it was not them.
 export function smsCreditBought({ business_name: business, paid, credit, reference, wallet_balance: wallet, sms_balance: sms } = {}) {
   return email({

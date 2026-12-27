@@ -30,7 +30,7 @@ reference "12345". Nothing was sent. That is not a real approval reference. `SMS
 - [ ] *Check now* pressed in the admin console; an alert e-mail received in an administrator's inbox
 - [x] Adapter checked against the provider's published API: request, response, message id, error codes (2026-12-24). Not yet against its sandbox
 - [ ] Sandbox campaign accepted; the same key twice gives one message; Sendozi's webhook test accepted, a forged one refused. **Its sandbox never reports delivered or failed**, so those are first proved in the paid live test
-- [ ] `carehub_20270444` applied, and one small payment from the business wallet seen on both sides with its e-mail received
+- [ ] `carehub_20270446` applied, and one small payment from the business wallet seen on both sides with its e-mail received
 - [ ] Paystack test payment credited once by return and webhook (**blocked here: no test key**; the code paths pass with a stand-in for Paystack's servers, `smsRecharge.db`)
 
 **Live pilot (up to 3 businesses)**

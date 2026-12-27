@@ -31,7 +31,7 @@ has been used, no credit bought and no price published.
 | Monitoring, alerts and alert e-mail | Done; `carehub_20270441` applied 2026-12-27; no alert e-mail has been delivered yet, because there has been no alert | `smsMonitoring.db`, `bulkSms`, `carehubTemplates` |
 | Clock, router, worker, webhook as one path | Tested with stand-ins for pg_net, the Vault and Sendozi's servers | `smsWorkerRoute.db` |
 | Recharge: paid, failed, pending, wrong amount or currency, bad reference, forged or repeated webhook, database failure, recovery sweep | Tested with a stand-in for Paystack's servers | `smsRecharge.db` |
-| Paying from the business wallet | Code done; `carehub_20270444` **not applied** | `smsWalletPay.db`, `smsConcurrency.pg` (racing purchases and withdrawals), `bulkSms` |
+| Paying from the business wallet | Code done; `carehub_20270446` **not applied** | `smsWalletPay.db`, `smsConcurrency.pg` (racing purchases and withdrawals), `bulkSms` |
 
 Corrected on the way:
 - An older screen could wipe the saved permission wording by saving other settings. A missing value now changes nothing.
