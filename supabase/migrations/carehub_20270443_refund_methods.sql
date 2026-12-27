@@ -18,7 +18,7 @@
 -- caller may refund this sale. refund_payment_methods runs as the caller: row level security shows only their own business.
 -- ROLLBACK: re-create refund_sale (20270319 as changed by 20270411) and delete_sale (20270411) and drop refund_payment_methods.
 -- Refunds already recorded by an own method stay valid (sale_payments has accepted them since 20270431).
--- STATUS: NOT APPLIED. Requires carehub_20270442.
+-- STATUS: APPLIED to production 2026-12-27, version 20261227151943. Requires carehub_20270442.
 -- =============================================================================================
 begin;
 

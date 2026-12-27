@@ -53,7 +53,7 @@ payment over a customer's account.
 - Money paid out keeps the fixed methods, in the database as well as on screen.
 
 ## Refunds
-**Migration:** `carehub_20270443_refund_methods.sql` (not applied yet). Until it is, a refund offers Cash, Transfer and POS.
+**Migration:** `carehub_20270443_refund_methods.sql` (applied to production 2026-12-27). Where it is missing, a refund offers Cash, Transfer and POS.
 
 A sale's refund offers the business's own active methods after Cash, Transfer and POS (`refund_payment_methods()`, asked each time
 a refund is opened). Cash stays the first choice. The method is a person's choice and need not be the one the customer paid by.
