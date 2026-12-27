@@ -36,7 +36,7 @@ at the time; both names lead to one `method_id`.
 - The two tables are read-only for signed-in users (row level security by business; writes only through the function).
 
 ## Later credit repayments
-**Migration:** `carehub_20270440_credit_repayment_methods.sql` (**not applied yet**). Until it is, the repayment screens offer the
+**Migration:** `carehub_20270442_credit_repayment_methods.sql` (**not applied yet**). Until it is, the repayment screens offer the
 methods they always did: the app checks for the new column and hides the business's own methods.
 
 When a customer repays credit, every screen that records it offers the business's own active methods after Cash, Transfer and POS:

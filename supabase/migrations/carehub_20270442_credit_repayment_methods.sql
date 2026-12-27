@@ -1,5 +1,5 @@
 -- =============================================================================================
--- carehub_20270440_credit_repayment_methods
+-- carehub_20270442_credit_repayment_methods
 --
 -- WHY: a business can take USSD, mobile money or Moniepoint at the till (carehub_20270431), but when a customer later repays
 -- credit the database still takes Cash, Transfer or POS only, so the repayment has to be recorded as something it was not.
@@ -79,9 +79,9 @@ alter table public.account_payments add constraint account_payments_method_check
   check (method in ('Cash', 'Transfer', 'POS', 'Cheque', 'Other')
          or (direction = 'receivable' and method_id is not null and length(method) between 1 and 40));
 comment on column public.debt_payments.method is
-  'Cash, Transfer, POS, Cheque, Other, or the name the business''s own method had when the customer paid (method_id). carehub_20270440.';
+  'Cash, Transfer, POS, Cheque, Other, or the name the business''s own method had when the customer paid (method_id). carehub_20270442.';
 comment on column public.account_payments.method is
-  'Cash, Transfer, POS, Cheque, Other, or, for a customer''s payment, the name the business''s own method had that day (method_id). carehub_20270440.';
+  'Cash, Transfer, POS, Cheque, Other, or, for a customer''s payment, the name the business''s own method had that day (method_id). carehub_20270442.';
 
 -- 3. ------------------------------------------------------------------------------------------
 -- Each condition is replaced in the function as it stands, and the migration stops if one is not found exactly once.

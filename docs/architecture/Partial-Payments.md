@@ -4,7 +4,7 @@
 
 - **POS → Credit.** Staff search outstanding credit sales by customer name or
   transaction number. They can then record a full or partial payment on any of
-  them (Cash, Transfer, POS or, once `carehub_20270440` is applied, one of the business's own methods). The balance, the linked debt and the payments
+  them (Cash, Transfer, POS or, once `carehub_20270442` is applied, one of the business's own methods). The balance, the linked debt and the payments
   ledger update in one database transaction. The list and the outstanding
   total refresh at once. Each sale shows its payment history.
 - **Purchases → Record payment.** Each purchase can take full or partial

@@ -1,4 +1,4 @@
-// Customers' later repayments by a business's own payment method (carehub_20270440_credit_repayment_methods), on the real
+// Customers' later repayments by a business's own payment method (carehub_20270442_credit_repayment_methods), on the real
 // repayment functions: a credit sale, a customer's credit sales, a debt recorded by hand, and one payment over an account.
 // Balances, the ledger, the shift's expected cash, the account history, and what is still refused.
 //   node scripts/db-tests/creditRepaymentMethods.pglite.mjs
@@ -59,7 +59,7 @@ await payDebt('repA1', old, 200, 'Cheque')
 const grants = () => sup(`select p.oid::regprocedure::text f, proacl::text, prosecdef, proconfig::text, pg_get_userbyid(proowner) o from pg_proc p
   where proname in ('record_sale_payment', 'record_customer_payment', 'record_debt_payment', 'record_account_payment') order by 1`).then((r) => show(r.rows))
 const wereGrants = await grants()
-await applyMigrations(['carehub_20270440_credit_repayment_methods.sql'])
+await applyMigrations(['carehub_20270442_credit_repayment_methods.sql'])
 ok('who may run the four functions, and how, is unchanged', (await grants()) === wereGrants)
 ok('an earlier payment is as it was', show(await one('select method, method_id from debt_payments where debt_id = $1', [old])) === '{"method":"Cheque","method_id":null}')
 

@@ -22,7 +22,7 @@ export function createPaymentMethodRepository({ request = sbFetch, storage = glo
         throw e
       }
     },
-    // Whether a customer's later repayment can name one of the business's own methods (carehub_20270440). Only the missing
+    // Whether a customer's later repayment can name one of the business's own methods (carehub_20270442). Only the missing
     // column says no; a request that failed is the caller's.
     async takesRepayments() {
       try {
