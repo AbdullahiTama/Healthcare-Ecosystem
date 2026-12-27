@@ -34,9 +34,9 @@ export function usePaymentMethods(businessId, repository = paymentMethodReposito
   return { methods, ...till, status: current ? state.status : 'loading', error: current ? state.error : null, reload: load }
 }
 
-// The business's own active methods a customer can repay credit by: names, or [] when it has none, while they load, and until
-// the database takes them (carehub_20270442). Pass a businessId only while a repayment is being entered: null asks nothing.
-export function useRepaymentMethods(businessId, repository = paymentMethodRepository) {
+// The business's own active methods, for a payment the database takes them on: names, or [] when it has none, while they load,
+// and until the database takes them. Pass a businessId only while the payment is being entered: null asks nothing.
+function useOwnMethods(businessId, repository, takes) {
   const { tenders } = usePaymentMethods(businessId, repository)
   const own = useMemo(() => tenders.filter((m) => !BUILTIN_METHODS.includes(m)), [tenders])
   const [ready, setReady] = useState(false)
@@ -44,13 +44,16 @@ export function useRepaymentMethods(businessId, repository = paymentMethodReposi
   useEffect(() => {
     if (!ask) return undefined
     let live = true
-    repository.takesRepayments()
+    repository[takes]()
       .then((yes) => { if (live) setReady(yes) })
-      .catch((e) => console.warn('[pos] own methods not offered for repayments: could not check the database', e?.message))
+      .catch((e) => console.warn('[pos] own methods not offered: could not check the database', e?.message))
     return () => { live = false }
-  }, [ask, repository])
+  }, [ask, repository, takes])
   return useMemo(() => (businessId && ready ? own : []), [businessId, ready, own])
 }
+// What a customer repays credit by, and what the business pays expenses, suppliers, its own debts and salaries by.
+export const useRepaymentMethods = (businessId, repository = paymentMethodRepository) => useOwnMethods(businessId, repository, 'takesRepayments')
+export const usePayoutMethods = (businessId, repository = paymentMethodRepository) => useOwnMethods(businessId, repository, 'takesPayouts')
 
 // The business's own methods a refund can go back by: names, or [] while they load, when they cannot, and until the database
 // takes them. Pass a businessId only while a refund is being entered: each refund asks again, so a method switched off since

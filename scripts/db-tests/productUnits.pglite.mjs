@@ -276,4 +276,46 @@ const lastMove = async (id) => (await sup('select * from stock_movements where p
   await save('a', cipro, [])
   ok('removing the packaging keeps every version', (await units(cipro)).length === 0 && (await sup('select count(*)::int n from product_units where product_id=$1', [cipro])).rows[0].n >= 7)
 }
+
+// ---- part quantities (carehub_20270445). Sales in parts: partQuantities.pglite.mjs --------------------------------------------------------
+{
+  const FLOUR = [{ label: 'Gram', base: true, retail: true }, { label: 'Kilogram', of: 'Gram', count: 1000, purchase: true, retail: true, retail_price: 1200 }, { label: 'Scoop', of: 'Gram', count: 30 }]
+  const id = await product('Flour', 0)
+  await save('a', id, FLOUR)
+  const old = await byLabel(id)
+  await expectError('before the update half a kilo is refused', () => conv(old.Kilogram, 2.5, 0, id), 'whole number')
+  const grants = async () => JSON.stringify((await sup(`select proname, proacl::text, prosecdef from pg_proc where proname in ('product_unit_entry', 'purchase_line_unit', 'save_product_units') order by 1`)).rows)
+  const were = await grants()
+  await applyMigrations(['carehub_20270445_part_quantities.sql'])
+  await sup(`delete from business_units where lower(name) in ('kilogram','gram')`)
+  ok('who may use the changed functions is unchanged', (await grants()) === were)
+  ok('no existing unit takes parts', (await sup('select count(*)::int n from product_units where allow_part')).rows[0].n === 0)
+  await expectError('and they still refuse them', () => conv(old.Kilogram, 2.5, 0, id), 'whole number')
+  await save('repA1', id, FLOUR.map((x) => (x.label === 'Gram' ? { ...x, part: true } : { ...x, part: x.label !== 'Gram' })))
+  const p = await byLabel(id)
+  ok('marking a unit keeps its version, and the smallest unit is never marked', p.Kilogram.id === old.Kilogram.id && p.Kilogram.allow_part && p.Scoop.allow_part && !p.Gram.allow_part)
+  await save('a', id, FLOUR)
+  ok('a screen that does not know the mark leaves it', (await byLabel(id)).Kilogram.allow_part)
+  ok('2.5 kg = 2,500 g; 0.001 kg = 1 g; 0.1 of a scoop = 3 g', await conv(p.Kilogram, 2.5, 0, id) === 2500 && await conv(p.Kilogram, 0.001, 0, id) === 1 && await conv(p.Scoop, 0.1, 0, id) === 3)
+  await expectError('half a gram', () => conv(p.Gram, 0.5, 0, id), 'whole number')
+  await expectError('a third of a scoop is not whole grams', () => conv(p.Scoop, 0.333, 0, id), 'does not come to a whole number')
+  await expectError('more than 3 decimals', () => conv(p.Kilogram, 0.0015, 0, id), 'does not come to a whole number')
+  await expectError('nor hidden behind a loose part', () => conv(p.Kilogram, 0.5, 0.5, id), 'whole number')
+
+  const r = await record('a', { items: [li({ id: 'l1', name: 'Flour', product_id: id, qty: 2500, cost: 0.8, unit: { id: p.Kilogram.id, qty: 2.5, cost: 800 } })] })
+  const it = r.purchase.items[0]
+  ok('buying 2.5 kg adds 2,500 g at its exact cost', (await prod(id)).stock === 2500 && it.unit.qty === 2.5 && it.unit.base_qty === 2500 && it.unit.line_total === 2000 && Number(r.purchase.total_cost) === 2000, JSON.stringify(it))
+  await as('a', `select receive_stock_in_unit($1,$2,$3::jsonb,'adjustment',$4,'manual',null,null,'Found')`, [A, id, JSON.stringify({ unit_id: p.Kilogram.id, qty: 0.25, loose: 5 }), key()])
+  const m = await lastMove(id)
+  ok('a quarter kilo and 5 g is 255 g, kept as typed', (await prod(id)).stock === 2755 && m.quantity === 255 && m.entered.qty === 0.25 && m.entered.loose === 5, JSON.stringify(m.entered))
+  await save('a', id, FLOUR.map((x) => ({ ...x, part: false })))
+  await expectError('the mark can be switched off', () => conv(p.Kilogram, 2.5, 0, id), 'whole number')
+  await as('a', `select edit_purchase(p_purchase_id => $1, p_supplier_name => $2, p_supply_date => '2026-12-10', p_due_date => null, p_notes => '', p_items => $3::jsonb, p_amount_paid => 0, p_reason => 'Batch added')`,
+    [r.purchase.id, r.purchase.supplier_name, JSON.stringify([{ ...it, batch: 'F1' }])])
+  const e = (await sup('select items from purchases where id=$1', [r.purchase.id])).rows[0].items[0]
+  ok('and an earlier purchase in parts still reads as it was bought', e.batch === 'F1' && e.unit?.qty === 2.5, JSON.stringify(e))
+  await save('a', id, FLOUR.map((x) => (x.label === 'Kilogram' ? { ...x, part: true, count: 500 } : x)))
+  ok('a new size keeps the mark it was given', (await byLabel(id)).Kilogram.allow_part && (await byLabel(id)).Kilogram.factor === 500)
+  ok('standard measures are not added to the business\'s own names', (await sup(`select count(*)::int n from business_units where lower(name) in ('kilogram','gram')`)).rows[0].n === 0)
+}
 finish()

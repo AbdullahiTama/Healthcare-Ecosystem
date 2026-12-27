@@ -14,7 +14,7 @@ import { PAYROLL_STATUS, PAYROLL_WARNINGS, PAY_BASIS, formatDate, formatNaira, h
 import { DecisionDialog, Details, FormDialog, FormError, Grid, Muted, ResourceView, Section, StatusPill, TabBar, TabPanel, useResource } from './common'
 import { useDirectory } from './useDirectory'
 import Payslip from './Payslip'
-import SalaryPayments, { SALARY_PAYMENT_METHODS } from './SalaryPayments'
+import SalaryPayments, { useSalaryPaymentMethods } from './SalaryPayments'
 
 const defaultPayroll = createPayrollRepository()
 const naira = (kobo) => (kobo == null ? '' : (Number(kobo) / 100).toFixed(2))
@@ -99,6 +99,7 @@ function PayRun({ period: p, d, components, currency, payroll, showToast, onClos
   const [missing, setMissing] = useState([])
   const [dialog, setDialog] = useState(null)
   const [slip, setSlip] = useState(null)
+  const methods = useSalaryPaymentMethods(dialog?.type === 'paid' ? p.business_id : null)
   const open = p.status === 'draft' || p.status === 'calculated'
   const componentName = (id) => components.find((c) => c.id === id)?.name || ''
   const refreshPeriod = async () => { const list = await payroll.periods(p.business_id); onChanged(list.find((x) => x.id === p.id) || null) }
@@ -212,7 +213,7 @@ function PayRun({ period: p, d, components, currency, payroll, showToast, onClos
         {dialog?.type === 'paid' && (
           <div style={{ display: 'grid', gap: 12 }}>
             <Inp label='Payment reference' value={dialog.reference} onChange={(v) => setDialog((x) => ({ ...x, reference: v }))} helperText='The bank batch or transfer reference. CareHub does not send the payment.' />
-            <Sel label='Paid by' value={dialog.method} onChange={(v) => setDialog((x) => ({ ...x, method: v || 'Transfer' }))} options={SALARY_PAYMENT_METHODS} placeholder='Transfer' />
+            <Sel label='Paid by' value={dialog.method} onChange={(v) => setDialog((x) => ({ ...x, method: v || 'Transfer' }))} options={methods} placeholder='Transfer' />
             <Muted>Each payslip gets a salary payment for what is still unpaid on it, dated the pay date (today, if the pay date is still ahead). Payments already recorded against a payslip are not paid again.</Muted>
           </div>
         )}

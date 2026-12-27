@@ -10,6 +10,16 @@ export function createPaymentMethodRepository({ request = sbFetch, storage = glo
     try { const v = JSON.parse(storage?.getItem(key(businessId)) || 'null'); return Array.isArray(v) ? v : null } catch (e) { return null }
   }
   const keep = (businessId, rows) => { try { storage?.setItem(key(businessId), JSON.stringify(rows)) } catch (e) { /* storage full or blocked */ } }
+  // Only the missing column says no; a request that failed is the caller's.
+  const hasMethodLink = async (table) => {
+    try {
+      await request(`${table}?select=method_id&limit=1`)
+      return true
+    } catch (e) {
+      if (/method_id/.test(String(e?.message)) || isMissingObject(e)) return false
+      throw e
+    }
+  }
   return {
     saved,
     async list(businessId) {
@@ -22,17 +32,10 @@ export function createPaymentMethodRepository({ request = sbFetch, storage = glo
         throw e
       }
     },
-    // Whether a customer's later repayment can name one of the business's own methods (carehub_20270442). Only the missing
-    // column says no; a request that failed is the caller's.
-    async takesRepayments() {
-      try {
-        await request('debt_payments?select=method_id&limit=1')
-        return true
-      } catch (e) {
-        if (/method_id/.test(String(e?.message)) || isMissingObject(e)) return false
-        throw e
-      }
-    },
+    // Whether a customer's later repayment (carehub_20270442), or money the business pays out (carehub_20270444: expenses,
+    // suppliers, debts it owes, salaries), can name one of its own methods.
+    takesRepayments: () => hasMethodLink('debt_payments'),
+    takesPayouts: () => hasMethodLink('expense_payments'),
     // The business's own methods a refund can go back by: names, or [] until the database takes them (carehub_20270443).
     async refundMethods(businessId) {
       try {

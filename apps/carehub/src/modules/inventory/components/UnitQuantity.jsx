@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { Inp } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
-import { entryUnit, entryBase, quantityText } from '../../../lib/productUnits'
+import { entryUnit, entryBase, qtyProblem, quantityText, takesParts } from '../../../lib/productUnits'
 
 const { navy, gray600, gray500, border } = theme
 
@@ -15,12 +15,14 @@ export default function UnitQuantity({ id, label, units = [], entry, onChange, a
   if (units.length < 2) return <Inp id={fieldId} label={label} type='number' inputMode='numeric' step='1' value={entry.qty} onChange={(v) => set('qty', v)} {...input} />
   const unit = entryUnit(units, entry)
   const base = entryBase(units, entry)
+  const parts = takesParts(unit)
   const typed = entry.qty !== '' || entry.loose !== ''
   const list = [...units].sort((a, b) => a.factor - b.factor)
   return (
     <div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <Inp id={fieldId} label={label} type='number' inputMode='numeric' step='1' value={entry.qty} onChange={(v) => set('qty', v)} {...input}
+          {...(parts ? { inputMode: 'decimal', step: 'any', min: input.min == null ? undefined : 0 } : {})}
           aria-describedby={fieldId + '-base'} style={{ flex: '1 1 110px' }} />
         <select value={unit?.id || ''} onChange={(e) => onChange({ ...entry, unitId: e.target.value, loose: '' })} aria-label={'Unit for ' + label.replace(/[ *]+$/, '')}
           style={{ flex: '1 1 110px', minHeight: 44, padding: '9px 12px', borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 13, background: 'white', color: navy, fontFamily: theme.fontFamily }}>
@@ -32,7 +34,7 @@ export default function UnitQuantity({ id, label, units = [], entry, onChange, a
         )}
       </div>
       <div id={fieldId + '-base'} style={{ fontSize: 11.5, color: gray600, marginTop: 4 }}>
-        {unit && !unit.is_base && typed && (base == null ? 'Enter whole numbers.' : <strong style={{ color: navy }}>{'= ' + quantityText(base, unit.base_label)}</strong>)}
+        {unit && !unit.is_base && typed && (base == null ? (parts ? qtyProblem(entry.qty, unit) || 'Enter a whole number of loose ones.' : 'Enter whole numbers.') : <strong style={{ color: navy }}>{'= ' + quantityText(base, unit.base_label)}</strong>)}
         {unit?.pack && <span style={{ color: gray500 }}>{typed ? ' · ' : ''}{unit.pack}</span>}
       </div>
     </div>

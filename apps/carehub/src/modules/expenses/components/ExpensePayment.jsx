@@ -35,7 +35,7 @@ function ChoiceGroup({ label, value, onChange, options }) {
 
 // The "Payment" part of the Log Expense form. Controlled by the page's form object (payment, amountPaid,
 // paymentMethod); validation is validateExpense's.
-export function ExpensePaymentFields({ form, setField, errors = {} }) {
+export function ExpensePaymentFields({ form, setField, errors = {}, methods = PAYMENT_METHODS }) {
   const payment = form.payment || 'paid'
   const amount = parseAmount(form.amount)
   const paidNow = payment === 'paid' ? amount : payment === 'partial' ? parseAmount(form.amountPaid) : 0
@@ -51,7 +51,8 @@ export function ExpensePaymentFields({ form, setField, errors = {} }) {
       {payment !== 'unpaid' && (
         <>
           <div style={{ fontSize: 11.5, fontWeight: 700, color: gray600 }}>Paid by</div>
-          <ChoiceGroup label='Paid by' value={form.paymentMethod || 'Cash'} onChange={(v) => setField('paymentMethod', v)} options={PAYMENT_METHODS.map((m) => [m, m])} />
+          <ChoiceGroup label='Paid by' value={form.paymentMethod || 'Cash'} onChange={(v) => setField('paymentMethod', v)} options={methods.map((m) => [m, m])} />
+          {errors.paymentMethod && <div role='alert' style={{ fontSize: 12, color: danger }}>{errors.paymentMethod}</div>}
         </>
       )}
       {payment !== 'paid' && owed !== null && owed > 0 && (
@@ -64,7 +65,7 @@ export function ExpensePaymentFields({ form, setField, errors = {} }) {
 }
 
 // Paying some or all of what is still owed on an expense.
-export function RecordExpensePaymentModal({ expense, staffName, onClose, onPaid, showToast }) {
+export function RecordExpensePaymentModal({ expense, methods = PAYMENT_METHODS, staffName, onClose, onPaid, showToast }) {
   const owed = expenseBalance(expense)
   const [amount, setAmount] = useState(String(owed))
   const [method, setMethod] = useState('Cash')
@@ -100,7 +101,7 @@ export function RecordExpensePaymentModal({ expense, staffName, onClose, onPaid,
         </div>
         <Inp id='expense-payment-amount' label='Amount paid (₦) *' value={amount} onChange={setAmount} type='number' min='0' error={error || undefined} />
         <div style={{ fontSize: 11.5, fontWeight: 700, color: gray600 }}>Paid by</div>
-        <ChoiceGroup label='Paid by' value={method} onChange={setMethod} options={PAYMENT_METHODS.map((m) => [m, m])} />
+        <ChoiceGroup label='Paid by' value={method} onChange={setMethod} options={methods.map((m) => [m, m])} />
         <Inp id='expense-payment-date' label='Date paid' value={paidOn} onChange={setPaidOn} type='date' max={todayDate()} />
         <Inp id='expense-payment-note' label='Note (optional)' value={note} onChange={setNote} placeholder='e.g. receipt number' />
       </div>

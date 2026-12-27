@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { refreshUnitPrices, newCartLine, withUnit, withQty, withPrice, withTier, applyPriceMode, catalogPriceOf, staleUnitLines } from './priceTiers'
 import { limitLineQty, lineLimitMessage, cartStockProblems } from './stockLimit'
-import { draftLines, editTotals, toPayload, addLine, changeUnit } from './saleEdit'
+import { draftLines, editTotals, toPayload, addLine, changeUnit, otherUnitLine, lineErrors } from './saleEdit'
 import { receiptContent } from './receiptPrint'
 import { lineTotal } from '../../lib/productUnits'
 
@@ -65,5 +65,29 @@ describe('editing and printing a sale in a unit', () => {
   it('prints "2 Packs (2 Cards per Pack; 10 Tablets per Card)"', () => {
     const c = receiptContent({ receipt: { items: sale.items, subtotal: 1599.98, total: 1599.98, method: 'Cash', id: 'T1', date: '2026-12-26' } })
     expect(c.items[0]).toMatchObject({ qtyPrice: '2 Packs × ₦799.99', total: '₦1,599.98', pack: '2 Cards per Pack; 10 Tablets per Card' })
+  })
+})
+
+describe('one product in several units, and part of a unit', () => {
+  const U = (id, label, factor, more = {}) => ({ id, label, factor, base_label: 'Tablet', pack: '', for_retail: true, retail_price: factor * 9, ...more })
+  const two = [U('t', 'Tablet', 1, { retail_price: null, is_base: true }), U('c', 'Card', 10), U('p', 'Pack', 20, { allow_part: true })]
+  const drug = { id: 'cip', name: 'Ciprotab', price: 10, stock: 100, cat: 'Drugs' }
+  const sold = (unit, qty) => ({ id: 'cip', name: 'Ciprotab', price: 9, qty: qty * unit.factor, unit: { id: unit.id, label: unit.label, qty, factor: unit.factor, price: unit.factor * 9, base_label: 'Tablet' } })
+  it('an edited sale gains another unit of a product, and one more goes to the last line', () => {
+    let lines = draftLines({ items: [sold(two[2], 1)] })
+    const next = otherUnitLine(lines, drug, two)
+    expect(next.unit.label).toBe('Tablet')
+    lines = addLine([...lines, next], drug, two)
+    expect(lines.map((l) => [l.unit.label, Number(l.qty)])).toEqual([['Pack', 1], ['Tablet', 2]])
+    expect(otherUnitLine([...lines, draftLines({ items: [sold(two[1], 1)] })[0]], drug, two)).toBeNull()
+  })
+  it('part of a pack is saved in tablets, and refused when it is not whole tablets', () => {
+    const [l] = draftLines({ items: [sold(two[2], 1)] })
+    const half = { ...l, qty: '1.25', unit: { ...l.unit, part: true } }
+    expect(lineErrors(half)).toBeNull()
+    expect(toPayload([half])[0]).toMatchObject({ qty: 25, unit: { qty: 1.25, price: 180 } })
+    expect(editTotals([half], 0, {}).subtotal).toBe(225)
+    expect(lineErrors({ ...half, qty: '1.01' })).toContain('whole number of Tablets')
+    expect(lineErrors({ ...l, qty: '1.25' })).toBe('Quantity must be a whole number above zero')
   })
 })

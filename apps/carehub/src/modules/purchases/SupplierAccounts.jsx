@@ -9,6 +9,8 @@ import { paymentErrorMessage } from '../../lib/dbErrors'
 import { auditedExport, exportColumns } from '../../lib/auditedExport'
 import { fmt, fmtDate } from '../../lib/utils'
 import { theme } from '../../styles/theme'
+import { repaymentMethods } from '../pos/paymentMethods'
+import { usePayoutMethods } from '../pos/usePaymentMethods'
 import { PurchasePaymentModal, Figure, purchaseStatus, SUPPLIER_METHODS } from './SupplierPayments'
 import PurchaseDetailModal from './PurchaseDetail'
 import DebtPaymentModal from '../debts/components/DebtPaymentModal'
@@ -214,6 +216,7 @@ function SupplierAccountModal({ brand, account, available, staffName, showToast,
   const [paying, setPaying] = useState(null) // { kind, item } | { kind: 'chosen' }
   const [viewing, setViewing] = useState(null)
   const [expanded, setExpanded] = useState(null)
+  const ownMethods = usePayoutMethods(account.balance > 0 && available ? brand?.id : null)
   const supplies = activity.data?.supplies || []
   // A payment shared over several items shows as one line: over the items chosen (Pay chosen items), or oldest first
   // (the account payment). Its reference, when one was given, is shown with the note.
@@ -282,7 +285,7 @@ function SupplierAccountModal({ brand, account, available, staffName, showToast,
           <section aria-label='Pay this supplier' style={{ padding: 12, border: `1px solid ${border}`, borderRadius: theme.radius.md }}>
             <div style={{ fontWeight: 800, fontSize: 13, color: navy, marginBottom: 4 }}>Record payment</div>
             <div style={{ fontSize: 12, color: gray500, marginBottom: 10 }}>Applied to the oldest unpaid items first. Each item keeps its own record of what was paid on it.</div>
-            <RecordPaymentForm idPrefix='supplier-account' balance={account.balance} methods={SUPPLIER_METHODS} defaultMethod='Transfer'
+            <RecordPaymentForm idPrefix='supplier-account' balance={account.balance} methods={repaymentMethods(SUPPLIER_METHODS, ownMethods)} defaultMethod='Transfer'
               showDate showNote submitLabel='Record payment' onSubmit={payAccount} />
             {openItems.length > 1 && (
               <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${border}`, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>

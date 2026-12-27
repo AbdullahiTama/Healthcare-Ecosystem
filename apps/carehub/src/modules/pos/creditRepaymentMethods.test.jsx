@@ -1,7 +1,6 @@
 // A customer repays credit by one of the business's own payment methods (carehub_20270442), on every screen that records a
-// repayment, down to the request each one sends; and a sale's refund goes back by one (carehub_20270443). Money paid out to
-// suppliers keeps the fixed methods, and nothing new is
-// offered until the database takes it.
+// repayment, down to the request each one sends; a sale's refund goes back by one (carehub_20270443), and so does money the business pays out
+// (carehub_20270444). Nothing new is offered until the database takes it.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
@@ -16,6 +15,9 @@ import SaleDetailModal from './SaleDetailModal'
 import AccountPaymentForm from '../debts/components/AccountPaymentForm'
 import DebtPaymentModal from '../debts/components/DebtPaymentModal'
 import Debts from '../debts/Debts'
+import Expenses from '../expenses/Expenses'
+import { PurchasePaymentModal } from '../purchases/SupplierPayments'
+import SalaryPayments, { salaryPaymentProblem } from '../hr/components/SalaryPayments'
 import { repaymentMethods } from './paymentMethods'
 import { RECEIVABLE_METHODS, CREDIT_SALE_METHODS } from '../debts/accountPayments'
 
@@ -23,16 +25,18 @@ const BRAND = { id: 'biz-1' }
 const row = (name, sort, o = {}) => ({ id: 'm-' + name, builtin: null, name, icon: 'landmark', is_active: true, show_on_main: false, show_in_more: true, sort_order: sort, ...o })
 const SALE = { id: 's1', client_id: 'c1', client_name: 'Bisi Ade', txn_no: 'TXN-1', total: 5000, amount_paid: 1000, balance: 4000, is_credit: true, status: 'completed', payment_method: 'Credit', created_at: '2026-10-01T10:00:00', items: '[]' }
 const DEBT = { id: 'd1', business_id: 'biz-1', party_name: 'Bisi Ade', direction: 'owes_us', amount: 900, amount_paid: 0, balance: 900, status: 'pending', source: 'manual', created_at: '2026-10-01T10:00:00' }
-let host, root, qc, toast, rows, probe, refundable, answers
+let host, root, qc, toast, rows, probe, payouts, refundable, answers
 
 beforeEach(() => {
   rows = [row('Moniepoint', 6), row('Old method', 7, { is_active: false }), row('Hidden', 8, { show_in_more: false })]
   probe = async () => []
+  payouts = async () => []
   refundable = async () => ['Moniepoint', 'USSD']
   answers = {}
   h.fetch.mockReset().mockImplementation(async (url) => {
     if (url.startsWith('pos_payment_methods')) return rows
     if (url === 'debt_payments?select=method_id&limit=1') return probe()
+    if (url === 'expense_payments?select=method_id&limit=1') return payouts()
     const rpc = Object.keys(answers).find((k) => url === 'rpc/' + k)
     if (rpc) return answers[rpc]
     if (url === 'rpc/refund_payment_methods') return refundable()
@@ -181,12 +185,64 @@ describe('refunding by the business\'s own method', () => {
   })
 })
 
+describe('paying out by the business\'s own method', () => {
+  it('a debt we owe and a supplier\'s account', async () => {
+    answers.record_debt_payment = { payment_id: 'x', balance: 600 }
+    answers.record_account_payment = { payment_id: 'ap', amount: 900, allocations: [] }
+    await render(<><DebtPaymentModal brand={BRAND} debt={{ ...DEBT, direction: 'we_owe' }} showToast={toast} onClose={() => {}} />{account({ direction: 'payable', partyKey: 'emzor' })}</>)
+    expect(options('#debt-d1-method')).toEqual(['Cash', 'Transfer', 'POS', 'Moniepoint', 'Cheque', 'Other'])
+    expect(options('#acct-method')).toEqual(['Transfer', 'Cash', 'POS', 'Moniepoint', 'Cheque', 'Other'])
+    expect($('#debt-d1-method').value).toBe('Transfer')
+    await click($('#acct-alloc-d1-pick')); await set($('#acct-method'), 'Moniepoint')
+    await submit($('#account-payment-form'))
+    expect(sent('record_account_payment')).toEqual([expect.objectContaining({ p_direction: 'payable', p_method: 'Moniepoint' })])
+    await set($('#debt-d1-amount'), '300'); await set($('#debt-d1-method'), 'Moniepoint')
+    await submit($('#debt-d1-method').closest('form'))
+    expect(sent('record_debt_payment')).toEqual([expect.objectContaining({ p_amount: 300, p_method: 'Moniepoint' })])
+  })
+  it('a purchase', async () => {
+    answers.record_purchase_payment = { balance: 600 }
+    await render(<PurchasePaymentModal brand={BRAND} purchase={{ id: 'p1', supplier_name: 'Emzor', total_cost: 1000, amount_paid: 0, balance: 1000 }} showToast={toast} onClose={() => {}} />)
+    expect(options('#purchase-p1-method')).toEqual(['Transfer', 'Cash', 'POS', 'Moniepoint', 'Cheque', 'Other'])
+    await set($('#purchase-p1-amount'), '400'); await set($('#purchase-p1-method'), 'Moniepoint')
+    await submit($('#purchase-p1-method').closest('form'))
+    expect(sent('record_purchase_payment')).toEqual([expect.objectContaining({ p_purchase_id: 'p1', p_amount: 400, p_method: 'Moniepoint' })])
+  })
+  it('an expense, with the reason shown when the database refuses the method', async () => {
+    await render(<Expenses brand={BRAND} role='Owner' perms={{}} />)
+    expect(h.fetch.mock.calls.some(([u]) => u.startsWith('pos_payment_methods'))).toBe(false)
+    await click(button('Log expense'))
+    expect(radios()).toEqual(expect.arrayContaining(['Cash', 'Transfer', 'POS', 'Moniepoint', 'Cheque', 'Other']))
+    await set($('[role="dialog"] select'), 'Rent'); await set($('#expense-amount'), '5000')
+    await click([...document.querySelectorAll('[role="radio"]')].find((b) => b.textContent === 'Moniepoint'))
+    const answer = h.fetch.getMockImplementation()
+    h.fetch.mockImplementation(async (url, o) => { if (o?.method === 'POST' && url.startsWith('expenses')) throw new Error('Supabase error (400): That payment method has been switched off. Choose another one'); return answer(url, o) })
+    await click(button('Save Expense'))
+    const post = h.fetch.mock.calls.find(([u, o]) => o?.method === 'POST' && u.startsWith('expenses'))
+    expect(JSON.parse(post[1].body)).toMatchObject({ payment_method: 'Moniepoint', amount_paid: 5000 })
+    expect(document.body.textContent).toContain('That payment method has been switched off. Choose another one.')
+    expect($('#expense-amount').value).toBe('5000')
+  })
+  it('a salary', async () => {
+    const payroll = { salaryPayments: async () => ({ rows: [], summary: {}, total: 0 }), recordSalaryPayment: vi.fn(async () => ({})), payslips: async () => [], employeePayslips: async () => [] }
+    const d = { current: [{ id: 'e1' }], employees: [], options: () => [{ value: 'e1', label: 'Bisi Ade' }] }
+    await render(<SalaryPayments businessId='biz-1' d={d} currency='NGN' showToast={toast} today='2026-12-27' payroll={payroll} />)
+    await click(button('Record a payment'))
+    const paidBy = [...document.querySelectorAll('[role="dialog"] select')].find((s) => [...s.options].some((o) => o.value === 'Cheque'))
+    expect([...paidBy.options].map((o) => o.value).filter(Boolean)).toEqual(['Transfer', 'Cash', 'POS', 'Moniepoint', 'Cheque', 'Other'])
+    const form = { employee_id: 'e1', amount: '1000', pay_period: 'December 2026', payment_date: '2026-12-27', status: 'paid', method: 'Moniepoint' }
+    expect(salaryPaymentProblem(form, '2026-12-27', ['Cash', 'Moniepoint'])).toBe('')
+    expect(salaryPaymentProblem(form, '2026-12-27')).toBe('Choose how it was paid')
+  })
+})
+
 describe('what does not change', () => {
-  it('money we owe is paid by the fixed list, and the business\'s methods are not even asked for', async () => {
+  it('until the database takes them on money paid out, the usual methods are offered', async () => {
+    payouts = async () => { throw new Error('Supabase error (400): column expense_payments.method_id does not exist') }
     await render(<><DebtPaymentModal brand={BRAND} debt={{ ...DEBT, direction: 'we_owe' }} showToast={toast} onClose={() => {}} />{account({ direction: 'payable', partyKey: 'emzor' })}</>)
     expect(options('#debt-d1-method')).toEqual(['Cash', 'Transfer', 'POS', 'Cheque', 'Other'])
     expect(options('#acct-method')).toEqual(['Transfer', 'Cash', 'POS', 'Cheque', 'Other'])
-    expect(h.fetch.mock.calls.some(([u]) => u.startsWith('pos_payment_methods'))).toBe(false)
+    expect(console.warn).not.toHaveBeenCalled()
   })
   it('until the database update is applied, and when it cannot be checked, the usual methods are offered', async () => {
     probe = async () => { throw new Error('Supabase error (400): column debt_payments.method_id does not exist') }

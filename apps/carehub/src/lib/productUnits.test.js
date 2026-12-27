@@ -80,3 +80,29 @@ describe('the packaging editor', () => {
     expect(U.checkUnitRows([row({ label: 'Tablet', base: true }), a, b]).problems[a.key].of).toMatch(/circle/)
   })
 })
+
+describe('part quantities (carehub_20270445)', () => {
+  const kg = { id: 'k', label: 'Kilogram', factor: 1000, base_label: 'Gram', allow_part: true }
+  const parts = { id: 'p', label: 'Pack', factor: 20, base_label: 'Tablet', allow_part: true }
+  const seven = { ...parts, factor: 7 }
+  it('takes a part only when it comes to a whole number of base units', () => {
+    expect([U.toBase('2.5', kg), U.toBase('.5', kg), U.toBase('0.001', kg), U.toBase('2.500', kg), U.toBase('0.3', parts)]).toEqual([2500, 500, 1, 2500, 6])
+    expect([U.toBase('0.0015', kg), U.toBase('0.333', parts), U.toBase('0.5', seven), U.toBase('-1', kg), U.toBase('1.5', { ...kg, allow_part: false }), U.toBase('1.5', null)]).toEqual([null, null, null, null, null, null])
+  })
+  it('never drifts: every thousandth of a unit comes back as itself', () => {
+    const wrong = []
+    for (let i = 1; i <= 5000; i++) if (U.toBase(String(i / 1000), kg) !== i) wrong.push(i)
+    expect(wrong).toEqual([])
+  })
+  it('finds the most that is in stock, in whole units or parts', () => {
+    expect([U.mostIn(2333, kg), U.mostIn(45, parts), U.mostIn(45, { ...parts, allow_part: false }), U.mostIn(20, seven), U.mostIn(3, seven)]).toEqual([2.333, 2.25, 2, 2, 0])
+  })
+  it('multiplies a price to the kobo as the database does', () => {
+    expect([U.amountOf(2.5, 333.33), U.amountOf(1.25, 333.33), U.amountOf(1.005, 1), U.amountOf(3, 1599.99), U.amountOf(7, 0.3333333333)]).toEqual([833.33, 416.66, 1.01, 4799.97, 2.33])
+  })
+  it('is bought, saved and offered again in parts', () => {
+    expect(U.purchaseUnitFields({ qty: '2.5', cost: '800', unit: U.formUnit(kg) })).toMatchObject({ qty: 2500, cost: 0.8, unit: { qty: 2.5, cost: 800 } })
+    expect(U.withParts({ unit: { id: 'k', qty: 2 } }, [kg]).unit.part).toBe(true)
+    expect(U.unitRowsPayload(U.rowsFromUnits([{ ...kg, contains_label: 'Gram', contains_count: 1000 }]))[0].part).toBe(true)
+  })
+})

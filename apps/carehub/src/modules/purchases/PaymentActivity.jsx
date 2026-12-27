@@ -7,6 +7,8 @@ import { usePurchasePaymentActivity } from '../../hooks/queries'
 import { PAYMENT_PRESETS, periodBounds, presetPeriod } from '../../lib/datePeriods'
 import { businessDate } from '../../lib/businessDay'
 import { fmt } from '../../lib/utils'
+import { repaymentMethods } from '../pos/paymentMethods'
+import { usePayoutMethods } from '../pos/usePaymentMethods'
 import { theme } from '../../styles/theme'
 import { SUPPLIER_METHODS, ReversePaymentForm, canBeReversed, purchaseStatus } from './SupplierPayments'
 
@@ -56,6 +58,9 @@ export default function PaymentActivity({ brand, suppliers = [], canReverse = fa
   const data = q.data
   const rows = data?.rows || []
   const s = data?.summary || {}
+  // The usual methods, the business's own, and any other name payments on the page carry (a method since renamed or removed).
+  const ownMethods = usePayoutMethods(brand?.id)
+  const methods = [...new Set([...repaymentMethods(SUPPLIER_METHODS, ownMethods), ...rows.map((r) => r.method), method])].filter(Boolean)
   const when = label === 'All time' ? 'any time' : label.replace(/^[A-Z]/, (c) => c.toLowerCase())
   const basis = `Payments dated ${when}`
   const filtered = !!(supplierKey || method || search)
@@ -88,7 +93,7 @@ export default function PaymentActivity({ brand, suppliers = [], canReverse = fa
               <select value={method} onChange={(e) => setMethod(e.target.value)}
                 style={{ padding: '9px 12px', minHeight: 40, borderRadius: theme.radius.md, border: `1px solid ${border}`, fontSize: 13, fontWeight: 400, outline: 'none', background: 'white', color: navy }}>
                 <option value=''>Any method</option>
-                {SUPPLIER_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+                {methods.map((m) => <option key={m} value={m}>{m}</option>)}
               </select>
             </label>
           </div>

@@ -29,7 +29,8 @@ import { theme } from '../../styles/theme'
 import { Card, Modal, ConfirmDialog, Pill, GhostBtn, TealBtn, DarkBtn, Inp, Sel, Avatar, Toast, useToast, Empty, ErrorState, Loading, Skeleton } from '../../components/ui'
 import { CatalogStatusBanner, loadingLabel } from '../inventory/components/CatalogStatus'
 import CreditCollections from './CreditCollections'
-import { limitLineQty, lineLimitMessage, cartStockProblems, stockLimitMessage, cartStockMessage } from './stockLimit'
+import { limitLineQty, lineLimitMessage, cartStockProblems, stockLimitMessage, cartStockMessage, takenBeside, fitToStock } from './stockLimit'
+import PartQuantity from './PartQuantity'
 import CustomerPicker from './CustomerPicker'
 import UnpaidTests from './UnpaidTests'
 import { planPayment, CREDIT_NEEDS_CUSTOMER } from './paymentPlan'
@@ -43,8 +44,8 @@ import { creditCustomerFor } from './customerPick'
 import { unitCost, markupPct, saleCostSummary, readShowCost, writeShowCost } from './costView'
 import { formatPct } from '../../lib/pricingMath'
 import { priceOptions, priceFor, priceSummary, TIER_LABELS } from '../../lib/productPricing'
-import { refreshUnitPrices, newCartLine, catalogPriceOf, withTier, withUnit, withQty, withPrice, lineHasBothPrices, linePriceFor, staleUnitLines, staleUnitMessage, applyPriceMode, catalogHasWholesale } from './priceTiers'
-import { lineQty, lineUnitPrice, lineTotal, lineQtyText, sellingUnits } from '../../lib/productUnits'
+import { refreshUnitPrices, newCartLine, lineKey, freeUnits, nextUnitLine, catalogPriceOf, withTier, withUnit, withQty, withPrice, lineHasBothPrices, linePriceFor, staleUnitLines, staleUnitMessage, applyPriceMode, catalogHasWholesale } from './priceTiers'
+import { lineQty, lineUnitPrice, lineTotal, lineQtyText, takesParts, tidyQty } from '../../lib/productUnits'
 import { useProductUnits } from '../inventory/useProductUnits'
 import { startCameraScan } from '../../lib/barcodeScanner'
 import { useKeyboardScanner } from '../../hooks/useKeyboardScanner'
@@ -73,6 +74,9 @@ export const CART_LIST_MIN_HEIGHT = 'clamp(150px, 34%, 280px)'
 // Said when a scanned or searched product cannot be sold for lack of stock. The
 // selling price is included so the cashier can still answer "how much is it?".
 export const outOfStockMessage = (p) => p.name + ' is out of stock. Selling price: ' + priceSummary(p) + '.'
+
+const qtyBox = { width: 42, textAlign: 'center', padding: '6px 0', border: 'none', borderLeft: `1px solid ${border}`, borderRight: `1px solid ${border}`, fontSize: 13, fontWeight: 700, outline: 'none', color: navy }
+const lastLineOf = (lines, id) => lines.filter(c => c.id === id).at(-1)
 
 // Catches any crash inside the POS page and shows the real error message on
 // screen (in red) instead of a blank white page — added because there's no
@@ -450,21 +454,26 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
   useEffect(() => {
     if (productUnits.status === 'ready' && refreshUnitPrices(cart, productUnits.unitsOf) !== cart) setCart(c => refreshUnitPrices(c, productUnits.unitsOf))
   }, [productUnits.status, productUnits.unitsOf, cart, setCart])
-  const limitMessage = (product, line, available, qty, asked) => line?.unit
-    ? lineLimitMessage(product.name, line, available, qty) : stockLimitMessage(product.name, available, asked)
+  const limitMessage = (product, line, available, qty, asked, taken) => line?.unit
+    ? lineLimitMessage(product.name, line, available, qty, taken) : stockLimitMessage(product.name, available, asked)
   const add = useCallback((p, baseCart) => {
-    const line = (baseCart || cartRef.current).find(c => c.id === p.id)
+    // A product on several lines (a pack and a loose card): one more goes to the line added last.
+    const lines = baseCart || cartRef.current
+    const line = lastLineOf(lines, p.id)
     const fresh = line || newCartLine(p, priceModeRef.current, unitsOfRef.current(p.id))
     const inCart = line ? lineQty(line) : 0
-    const { limited, available, qty } = limitLineQty(p, fresh, inCart + 1)
-    if (limited) {
+    const taken = takenBeside(lines, fresh)
+    const { limited, available, qty } = limitLineQty(p, fresh, inCart + 1, taken)
+    // Half a kilo left of a product sold by the kilo is added as half a kilo.
+    if (limited && (line || qty <= 0)) {
       console.info('[pos] add refused: stock limit', { product: p.id, available, inCart })
-      showToast(limitMessage(p, fresh, available, qty), { type: 'warning' })
+      showToast(limitMessage(p, fresh, available, qty, undefined, taken), { type: 'warning' })
       return false
     }
-    setCart(cart => cart.some(c => c.id === p.id)
-      ? cart.map(c => c.id === p.id ? withQty(c, limitLineQty(p, c, lineQty(c) + 1).qty) : c)
-      : [...cart, fresh])
+    setCart(cart => {
+      const last = lastLineOf(cart, p.id)
+      return last ? cart.map(c => c === last ? withQty(c, limitLineQty(p, c, lineQty(c) + 1, takenBeside(cart, c)).qty) : c) : [...cart, limited ? withQty(fresh, qty) : fresh]
+    })
     return true
   }, [setCart, showToast])
   // Picking a product from the grid: the box is cleared, so the cashier never deletes the text by hand before the
@@ -478,7 +487,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
     clearSearchBox()
     if (hasFinePointer()) productSearchRef.current?.focus({ preventScroll: true })
   }, [add, clearSearchBox])
-  const qtyInCart = useMemo(() => Object.fromEntries(cart.map(c => [c.id, lineQty(c)])), [cart])
+  const qtyInCart = useMemo(() => cart.reduce((n, c) => ({ ...n, [c.id]: tidyQty((n[c.id] || 0) + lineQty(c)) }), {}), [cart])
   // Hardware scanners type the code into the focused field and press Enter.
   // When the whole query is a registered barcode, treat it as a scan and add
   // the product exactly like the camera path does; anything else stays a plain
@@ -546,31 +555,32 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
     onScan: onScannedCode,
   }, { window: true, enabled: view === 'pos' && !receipt })
 
-  const rmv = id => setCart(cart.filter(c => c.id !== id))
+  // A line is named by its key (priceTiers.lineKey): a product with units can be on one line per unit.
+  const rmv = key => setCart(cart.filter(c => lineKey(c) !== key))
   // A typed or stepped quantity above the stock on hand is cut down to what is available, with an alert saying so.
   // Lowering a quantity is always allowed (a line resumed from a held sale may be above the stock now).
-  const setQty = (id, v) => {
-    const n = parseInt(v) || 0
-    if (n <= 0) { rmv(id); return }
-    const line = cart.find(c => c.id === id)
+  const setQty = (key, v) => {
+    const line = cart.find(c => lineKey(c) === key)
+    if (!line) return
+    const id = line.id
+    const n = takesParts(line.unit) ? tidyQty(v) : parseInt(v) || 0
+    if (n <= 0) { rmv(key); return }
+    const taken = takenBeside(cart, line)
     if (line?.charge_id) { if (n > 1) showToast(line.name + ' is charged once.', { type: 'warning' }); return }
     const product = productById.get(id) || line
-    const { qty, limited, available } = limitLineQty(product, line, n)
+    const { qty, limited, available } = limitLineQty(product, line, n, taken)
     if (limited && n > lineQty(line)) {
       console.info('[pos] quantity limited to stock', { product: id, requested: n, available })
-      showToast(limitMessage({ name: product?.name || line?.name || 'This product' }, line, available, qty, n), { type: 'warning' })
+      showToast(limitMessage({ name: product?.name || line?.name || 'This product' }, line, available, qty, n, taken), { type: 'warning' })
       if (qty <= 0) return
-      setCart(cart.map(c => c.id === id ? withQty(c, Math.max(qty, 1)) : c))
+      setCart(cart.map(c => c === line ? withQty(c, qty) : c))
       return
     }
-    setCart(cart.map(c => c.id === id ? withQty(c, n) : c))
+    setCart(cart.map(c => c === line ? withQty(c, n) : c))
   }
   // Brings every line down to the stock on hand (lines with none left are removed).
   const fitCartToStock = () => {
-    setCart(cart.flatMap(c => {
-      const { qty } = limitLineQty(productById.get(c.id) || c, c, lineQty(c))
-      return qty > 0 ? [withQty(c, qty)] : []
-    }))
+    setCart(fitToStock(cart, productById, withQty))
   }
   // One-off unit-price override for a single sale — the vendor can charge a
   // different price for a particular customer without touching the catalog
@@ -579,29 +589,42 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
   // never be silently zeroed. The override travels into the sale's items JSON,
   // so receipts, reports and debts all reflect what was actually charged.
   // The fallback is the catalogue price of the line's tier (retail or wholesale).
-  const setPrice = (id, v) => {
+  const setPrice = (key, v) => {
     const n = parseFloat(v)
-    const line = cart.find(c => c.id === id)
+    const line = cart.find(c => lineKey(c) === key)
     if (line?.charge_id) { showToast('The price of ' + line.name + ' is set in the price list. Give a discount on the sale instead.', { type: 'warning' }); return }
-    const fallback = line ? catalogPriceOf(line, products.find(p => p.id === id)) : 0
-    setCart(cart.map(c => c.id === id ? withPrice(c, isNaN(n) || n <= 0 ? fallback : n) : c))
+    const fallback = line ? catalogPriceOf(line, products.find(p => p.id === line.id)) : 0
+    setCart(cart.map(c => c === line ? withPrice(c, isNaN(n) || n <= 0 ? fallback : n) : c))
   }
   // The unit a line is sold in (a product with packaging units): one of it, or as many as before when that still fits,
   // at that unit's own price for the line's tier.
-  const setLineUnit = (id, unitId) => {
-    const product = productById.get(id)
-    const line = cart.find(c => c.id === id)
-    const unit = productUnits.unitsOf(id).find(u => u.id === unitId)
+  const setLineUnit = (key, unitId) => {
+    const line = cart.find(c => lineKey(c) === key)
+    const product = productById.get(line?.id)
+    const unit = productUnits.unitsOf(line?.id).find(u => u.id === unitId)
     if (!product || !line || !unit) return
     const next = withUnit(line, unit, product)
-    const { qty, available } = limitLineQty(product, next, lineQty(line))
-    if (qty < 1) { showToast(limitMessage(product, next, available, qty), { type: 'warning' }); return }
-    setCart(cart.map(c => c.id === id ? withQty(next, qty) : c))
+    const taken = takenBeside(cart, line)
+    // Parts do not carry over to a unit sold whole.
+    const wanted = takesParts(next.unit) ? lineQty(line) : Math.max(Math.floor(lineQty(line)), 1)
+    const { qty, available } = limitLineQty(product, next, wanted, taken)
+    if (qty <= 0) { showToast(limitMessage(product, next, available, qty, undefined, taken), { type: 'warning' }); return }
+    setCart(cart.map(c => c === line ? withQty(next, qty) : c))
+  }
+  // The same product again in another unit: a pack and a loose card in one sale, each at its own price.
+  const addOtherUnit = (line) => {
+    const product = productById.get(line.id)
+    const next = product && nextUnitLine(cart, product, productUnits.unitsOf(line.id), priceMode)
+    if (!next) return
+    const taken = takenBeside(cart, next)
+    const { qty, available } = limitLineQty(product, next, 1, taken)
+    if (qty <= 0) { showToast(limitMessage(product, next, available, qty, undefined, taken), { type: 'warning' }); return }
+    setCart(cart.flatMap(c => c === line ? [c, withQty(next, qty)] : [c]))
+    console.info('[pos] another unit added', { product: line.id, unit: next.unit.label })
   }
   // One line to its retail or wholesale price (a product with both).
-  const setLineTier = (id, tier) => {
-    const product = products.find(p => p.id === id)
-    setCart(cart.map(c => c.id === id ? withTier(c, tier, product) : c))
+  const setLineTier = (key, tier) => {
+    setCart(cart.map(c => lineKey(c) === key ? withTier(c, tier, products.find(p => p.id === c.id)) : c))
   }
   // The sale's mode: new lines use it, and lines with both prices that were not typed over follow it.
   const changePriceMode = (mode) => {
@@ -615,7 +638,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
   const discAmt = disc ? (discPct ? Math.round(sub * parseFloat(disc) / 100) : parseFloat(disc) || 0) : 0
   const total = Math.max(0, sub - discAmt)
   // Units in the sale (2 × Amoxil + 1 × Panadol is 3), for the cart's count and the phone's total bar.
-  const cartUnits = cart.reduce((n, c) => n + lineQty(c), 0)
+  const cartUnits = tidyQty(cart.reduce((n, c) => n + lineQty(c), 0))
   // The catalogue's current cost of each cart line (the line itself may predate a cost change).
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products])
   // Lines asking for more than is on hand now (stock fell after they were added, or a held sale was resumed).
@@ -777,8 +800,8 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
     setReceipt(receiptData)
     // Display only: the authoritative decrement is the sale_stock_movement trigger. Services carry no stock.
     setProducts(prev => prev.map(p => {
-      const s = cart.find(c => c.id === p.id)
-      return s && (p.cat || p.category) !== 'Services' ? { ...p, stock: Math.max(0, p.stock - s.qty) } : p
+      const sold = cart.reduce((n, c) => c.id === p.id ? n + c.qty : n, 0)
+      return sold && (p.cat || p.category) !== 'Services' ? { ...p, stock: Math.max(0, p.stock - sold) } : p
     }))
     // Recorded: the draft goes at once, so a reload on the receipt screen can
     // never bring back a cart that was already charged. (`cart` below is this
@@ -1463,13 +1486,19 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
                 const catalogPrice = catalogPriceOf(item, lineProduct)
                 const tier = item.price_tier || 'retail'
                 const canSwitchTier = lineHasBothPrices(item, lineProduct)
-                const unitChoices = sellingUnits(productUnits.unitsOf(item.id), lineProduct || item)
+                const key = lineKey(item)
+                const productLines = cart.filter(c => c.id === item.id)
+                const unitChoices = freeUnits(cart, item.id, productUnits.unitsOf(item.id), lineProduct || item, item)
+                const canAddUnit = !!lineProduct && productLines.at(-1) === item && !!nextUnitLine(cart, lineProduct, productUnits.unitsOf(item.id), priceMode)
+                // What the line's controls are called: with its unit when the product is on more than one line.
+                const called = productLines.length > 1 && item.unit ? item.name + ', ' + item.unit.label : item.name
+                const partsStep = takesParts(item.unit)
                 const shownPrice = lineUnitPrice(item)
                 const shownQty = lineQty(item)
                 const stale = staleUnits.includes(item)
                 const short = shortById.get(item.id)
                 return (
-                  <li key={item.id} className="pos-cart-item" style={{ position: 'relative', padding: '9px 10px', borderRadius: theme.radius.md, border: `1px solid ${short ? danger : gray100}` }}>
+                  <li key={item.id + '#' + productLines.indexOf(item)} className="pos-cart-item" style={{ position: 'relative', padding: '9px 10px', borderRadius: theme.radius.md, border: `1px solid ${short ? danger : gray100}` }}>
                     {/* Name and line total */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                       <div style={{ minWidth: 0, fontSize: 13, fontWeight: 700, color: navy, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{item.name}</div>
@@ -1478,10 +1507,10 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
                       </div>
                     </div>
                     {canSwitchTier ? (
-                      <div role='group' aria-label={'Price for ' + item.name} style={{ display: 'inline-flex', gap: 4, marginTop: 4 }}>
+                      <div role='group' aria-label={'Price for ' + called} style={{ display: 'inline-flex', gap: 4, marginTop: 4 }}>
                         {['retail', 'wholesale'].map(t => (
-                          <button key={t} type='button' onClick={() => setLineTier(item.id, t)} aria-pressed={tier === t}
-                            aria-label={TIER_LABELS[t] + ' price for ' + item.name + ': ' + fmt(linePriceFor(item, t, lineProduct))}
+                          <button key={t} type='button' onClick={() => setLineTier(key, t)} aria-pressed={tier === t}
+                            aria-label={TIER_LABELS[t] + ' price for ' + called + ': ' + fmt(linePriceFor(item, t, lineProduct))}
                             style={{ minHeight: 28, padding: '3px 9px', borderRadius: theme.radius.full, border: `1px solid ${tier === t ? tealDeep : border}`, background: tier === t ? tealMist : 'white', color: tier === t ? tealDeep : gray500, fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}>
                             {TIER_LABELS[t]}
                           </button>
@@ -1507,13 +1536,19 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
                     {(item.unit || unitChoices.length > 0) && !stale && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
                         {unitChoices.length > 1 || !item.unit ? (
-                          <select value={item.unit?.id || ''} onChange={e => setLineUnit(item.id, e.target.value)} aria-label={'Unit for ' + item.name}
+                          <select value={item.unit?.id || ''} onChange={e => setLineUnit(key, e.target.value)} aria-label={'Unit for ' + called}
                             style={{ minHeight: 32, padding: '4px 8px', borderRadius: theme.radius.sm, border: `1px solid ${border}`, fontSize: 12, fontWeight: 700, color: navy, background: 'white', maxWidth: '100%' }}>
                             {!item.unit && <option value='' disabled>Choose a unit</option>}
                             {unitChoices.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
                           </select>
                         ) : <span style={{ fontSize: 12, fontWeight: 700, color: navy }}>{item.unit.label}</span>}
                         {item.unit?.pack && <span style={{ fontSize: 11, color: gray500 }}>{item.unit.pack}</span>}
+                        {canAddUnit && (
+                          <button type='button' onClick={() => addOtherUnit(item)} aria-label={'Add another unit of ' + item.name}
+                            style={{ marginLeft: 'auto', minHeight: 32, padding: '4px 8px', borderRadius: theme.radius.sm, border: `1px dashed ${border}`, background: 'white', color: tealDeep, fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>
+                            Add another unit
+                          </button>
+                        )}
                       </div>
                     )}
                     {short && (
@@ -1525,8 +1560,8 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
                       {perms?.canEditPrice ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <input type='number' min='0' step='any' value={shownPrice} onChange={e => setPrice(item.id, e.target.value)}
-                            aria-label={'Unit price for ' + item.name}
+                          <input type='number' min='0' step='any' value={shownPrice} onChange={e => setPrice(key, e.target.value)}
+                            aria-label={'Unit price for ' + called}
                             style={{ width: 84, padding: '5px 6px', borderRadius: theme.radius.sm, border: `1px solid ${shownPrice !== catalogPrice ? tealDeep : border}`, fontSize: 11.5, fontWeight: 700, outline: 'none', color: navy, background: shownPrice !== catalogPrice ? tealMist : 'white', textAlign: 'right', boxSizing: 'border-box' }} />
                           {shownPrice !== catalogPrice && <span style={{ fontSize: 10.5, color: gray400, whiteSpace: 'nowrap' }}>was {fmt(catalogPrice)}</span>}
                         </div>
@@ -1535,11 +1570,13 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
                       )}
                       <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
                         <div style={{ display: 'flex', alignItems: 'center', border: `1px solid ${border}`, borderRadius: theme.radius.md, overflow: 'hidden' }}>
-                          <button type='button' onClick={() => setQty(item.id, shownQty - 1)} aria-label={'Decrease quantity of ' + item.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, background: 'white', border: 'none', cursor: 'pointer', color: gray600 }}><Minus size={13} aria-hidden='true' /></button>
-                          <input type='number' inputMode='numeric' min='1' value={shownQty} onChange={e => setQty(item.id, e.target.value)} aria-label={'Quantity of ' + item.name} style={{ width: 42, textAlign: 'center', padding: '6px 0', border: 'none', borderLeft: `1px solid ${border}`, borderRight: `1px solid ${border}`, fontSize: 13, fontWeight: 700, outline: 'none', color: navy }} />
-                          <button type='button' onClick={() => setQty(item.id, shownQty + 1)} aria-label={'Increase quantity of ' + item.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, background: 'white', border: 'none', cursor: 'pointer', color: tealDeep }}><Plus size={13} aria-hidden='true' /></button>
+                          <button type='button' onClick={() => setQty(key, tidyQty(shownQty - 1))} aria-label={'Decrease quantity of ' + called} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, background: 'white', border: 'none', cursor: 'pointer', color: gray600 }}><Minus size={13} aria-hidden='true' /></button>
+                          {partsStep
+                            ? <PartQuantity value={shownQty} unit={item.unit} onCommit={n => setQty(key, n)} onProblem={m => showToast(m, { type: 'warning' })} aria-label={'Quantity of ' + called} style={{ ...qtyBox, width: 58 }} />
+                            : <input type='number' inputMode='numeric' min='1' value={shownQty} onChange={e => setQty(key, e.target.value)} aria-label={'Quantity of ' + called} style={qtyBox} />}
+                          <button type='button' onClick={() => setQty(key, tidyQty(shownQty + 1))} aria-label={'Increase quantity of ' + called} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, background: 'white', border: 'none', cursor: 'pointer', color: tealDeep }}><Plus size={13} aria-hidden='true' /></button>
                         </div>
-                        <button type='button' onClick={() => rmv(item.id)} aria-label={'Remove ' + item.name + ' from the sale'} title='Remove from the sale'
+                        <button type='button' onClick={() => rmv(key)} aria-label={'Remove ' + called + ' from the sale'} title='Remove from the sale'
                           style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, color: gray500, background: 'none', border: 'none', borderRadius: theme.radius.sm, cursor: 'pointer' }}><Trash2 size={15} aria-hidden='true' /></button>
                       </div>
                     </div>

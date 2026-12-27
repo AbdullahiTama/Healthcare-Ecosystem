@@ -3,10 +3,13 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { Target, AlertCircle, AlertTriangle, CheckCircle, Receipt, BarChart2, Clipboard, DollarSign, Plus, Search, Pencil, Trash2, RotateCcw, RefreshCw } from 'lucide-react'
 import { expenseRepository } from './repositories'
 import { useQueryParamAction } from '../../hooks/useQueryParamAction'
-import { validateExpense, newExpenseId, budgetSummary, expenseDate, expensePaymentStatus, expenseBalance, budgetStartDay, spentSince, newBudgetStartRange } from './expenseRules'
+import { PAYMENT_METHODS, validateExpense, newExpenseId, budgetSummary, expenseDate, expensePaymentStatus, expenseBalance, budgetStartDay, spentSince, newBudgetStartRange } from './expenseRules'
 import { NewBudgetModal, BudgetHistory } from './components/NewBudget'
 import { useExpenseBudget } from './useExpenseBudget'
 import { useKeyboardScanner } from '../../hooks/useKeyboardScanner'
+import { refusalMessage } from '../../lib/dbErrors'
+import { repaymentMethods } from '../pos/paymentMethods'
+import { usePayoutMethods } from '../pos/usePaymentMethods'
 import { ExpensePaymentFields, RecordExpensePaymentModal, ExpensePaymentSummary, ExpenseStatusPill } from './components/ExpensePayment'
 import { EXPENSE_PAYMENT_FILTERS, defaultExpenseFilters, filterExpenses, sortExpenses, expenseTotals, expenseRecorders, expenseRecorder, activeExpenseFilterCount, describeExpenseFilters } from './expenseFilters'
 import PeriodFilter from '../../components/PeriodFilter'
@@ -63,6 +66,8 @@ export default function Expenses({ brand, role, perms, staffName }) {
   })
   // The expense being paid off (Record payment).
   const [paying, setPaying] = useState(null)
+  const ownMethods = usePayoutMethods(showAdd || paying ? brand?.id : null)
+  const payMethods = useMemo(() => repaymentMethods(PAYMENT_METHODS, ownMethods), [ownMethods])
   useQueryParamAction('expense', async (id) => {
     try {
       const e = await expenseRepository.getById(brand.id, id)
@@ -122,7 +127,7 @@ export default function Expenses({ brand, role, perms, staffName }) {
 
   async function save() {
     if (saveInFlight.current) return
-    const check = validateExpense(form, EXPENSE_CATS)
+    const check = validateExpense(form, EXPENSE_CATS, payMethods)
     setFormErrors(check.errors)
     if (!check.ok) { showToast(Object.values(check.errors)[0], { type: 'warning' }); return }
     saveInFlight.current = true
@@ -140,7 +145,7 @@ export default function Expenses({ brand, role, perms, staffName }) {
       const notYet = e?.name === 'ExpensePaymentsUnavailable'
       // carehub_20270421 refuses personnel categories: say where they go instead of "try again".
       const personnel = /recorded in Human Resources/i.test(String(e?.message || ''))
-      showToast(notYet ? e.message : personnel ? PERSONNEL_EXPENSE_HINT : 'Could not save the expense. Nothing was recorded; please try again.', { type: notYet || personnel ? 'warning' : 'error' })
+      showToast(notYet ? e.message : personnel ? PERSONNEL_EXPENSE_HINT : refusalMessage(e, 'Could not save the expense. Nothing was recorded; please try again.'), { type: notYet || personnel ? 'warning' : 'error' })
     }
     saveInFlight.current = false
     setSaving(false)
@@ -582,7 +587,7 @@ export default function Expenses({ brand, role, perms, staffName }) {
             <Inp id='expense-amount' label='Amount (₦) *' value={form.amount} onChange={v => f('amount', v)} type='number' min='0' placeholder='0' required error={formErrors.amount} />
             <Inp label='Date' value={form.date} onChange={v => f('date', v)} type='date' error={formErrors.date} />
           </div>
-          {paymentsAvailable && <ExpensePaymentFields form={form} setField={f} errors={formErrors} />}
+          {paymentsAvailable && <ExpensePaymentFields form={form} setField={f} errors={formErrors} methods={payMethods} />}
           <Inp id='expense-recorded-by' label='Recorded By' value={form.staffName} onChange={v => f('staffName', v)} placeholder='Your name' />
           {form.amount && budget > 0 && spendingKnown && (
             <div style={{ padding: '10px', borderRadius: theme.radius.md, background: bg, fontSize: '12px', color: gray600 }}>
@@ -619,7 +624,7 @@ export default function Expenses({ brand, role, perms, staffName }) {
       </Modal>
 
       {paying && (
-        <RecordExpensePaymentModal expense={paying} staffName={staffName} showToast={showToast}
+        <RecordExpensePaymentModal expense={paying} methods={payMethods} staffName={staffName} showToast={showToast}
           onClose={() => setPaying(null)} onPaid={() => { setPaying(null); load() }} />
       )}
 

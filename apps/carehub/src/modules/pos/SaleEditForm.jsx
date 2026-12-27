@@ -8,14 +8,15 @@ import { isMissingObject, refusalMessage } from '../../lib/dbErrors'
 import { usePaymentMethods } from './usePaymentMethods'
 import { methodName } from '../../lib/paymentLedger'
 import { saleRepository } from './repositories'
-import { draftLines, addLine, changeUnit, beforeAfter, validateSaleEdit, toPayload, NOTE_MAX } from './saleEdit'
+import { draftLines, addLine, changeUnit, otherUnitLine, beforeAfter, validateSaleEdit, toPayload, NOTE_MAX } from './saleEdit'
 import {
   draftPaymentMethods, withTenders, chooseMethod, setSplitAmount, draftError, splitRemaining, paymentMethodsPayload,
   describeMethodChange, allocationText, correctionChoices,
 } from './paymentCorrections'
 import { parseDbTime, shiftLabel } from './salesReport'
+import { freeUnits } from './priceTiers'
 import { useProductUnits } from '../inventory/useProductUnits'
-import { sellingUnits } from '../../lib/productUnits'
+import { amountOf, takesParts, withParts } from '../../lib/productUnits'
 import CustomerPicker from './CustomerPicker'
 
 const { navy, gray400, gray500, gray600, gray100, border, bg, danger, success, warning, tealDeep } = theme
@@ -50,12 +51,13 @@ export default function SaleEditForm({
   const { unitsOf } = useProductUnits(businessId)
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products])
   // The units a line can be switched to; the one it was sold in stays listed even when the packaging has changed since.
+  const [draft, setLines] = useState(() => draftLines(sale))
+  const lines = useMemo(() => draft.map((l) => withParts(l, unitsOf(l.id))), [draft, unitsOf])
   const unitChoices = (l) => {
-    const now = sellingUnits(unitsOf(l.id), productById.get(l.id))
+    const now = freeUnits(lines, l.id, unitsOf(l.id), productById.get(l.id), l)
     return now.some((u) => u.id === l.unit.id) ? now : [{ id: l.unit.id, label: l.unit.label + ' (as sold)' }, ...now]
   }
   const tenders = methods.filter((m) => !m.builtin).map((m) => m.name)
-  const [lines, setLines] = useState(() => draftLines(sale))
   const [discount, setDiscount] = useState(() => (Number(sale.discount) > 0 ? String(sale.discount) : ''))
   const [clientId, setClientId] = useState(sale.client_id || null)
   const [customerName, setCustomerName] = useState(sale.client_name || 'Walk-in')
@@ -86,6 +88,11 @@ export default function SaleEditForm({
     const c = (clients || []).find((x) => String(x.id) === String(clientId))
     return c || { id: clientId, full_name: String(clientId) === String(sale.client_id) ? (sale.client_name || 'Customer') : customerName, phone: '' }
   }, [clientId, clients, sale.client_id, sale.client_name, customerName])
+  // A product on several lines (a pack and a loose card): each is named with its unit, and the last offers the next unit.
+  const called = (l) => (lines.some((o) => o !== l && o.id === l.id) && l.unit ? `${l.name}, ${l.unit.label}` : l.name)
+  const nextLine = (l) => (productById.get(l.id) && lines.filter((o) => o.id === l.id).at(-1) === l ? otherUnitLine(lines, productById.get(l.id), unitsOf(l.id)) : null)
+  const canAddUnit = (l) => !!l.unit && !!nextLine(l)
+  const addUnit = (l) => { const next = nextLine(l); if (next) setLines((ls) => [...ls.slice(0, lines.indexOf(l) + 1), next, ...ls.slice(lines.indexOf(l) + 1)]) }
   const setLine = (i, patch) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)))
   const setDraft = (i, next) => setDrafts((ds) => ds.map((d, k) => (k === i ? next : d)))
   const shift = sale.shift_id ? shiftsById[sale.shift_id] : null
@@ -188,23 +195,27 @@ export default function SaleEditForm({
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '10px 12px', borderTop: i ? `1px solid ${gray100}` : 'none' }}>
               <span style={{ flex: '1 1 140px', minWidth: 0, fontSize: 13, fontWeight: 600, color: navy, overflowWrap: 'anywhere' }}>{l.name}</span>
               {l.unit && (
-                <select value={l.unit.id} aria-label={`Unit for ${l.name}`} style={{ ...input, fontWeight: 700 }}
+                <select value={l.unit.id} aria-label={`Unit for ${called(l)}`} style={{ ...input, fontWeight: 700 }}
                   onChange={(e) => { const u = unitsOf(l.id).find((x) => x.id === e.target.value); if (u) setLine(i, changeUnit(l, u, productById.get(l.id))) }}>
                   {unitChoices(l).map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
                 </select>
               )}
               <label style={{ fontSize: 11, color: gray500 }}>Qty
-                <input type='number' min='1' step='1' inputMode='numeric' value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={`Quantity for ${l.name}`}
+                <input type='number' min={takesParts(l.unit) ? '0' : '1'} step={takesParts(l.unit) ? 'any' : '1'} inputMode={takesParts(l.unit) ? 'decimal' : 'numeric'} value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={`Quantity for ${called(l)}`}
                   style={{ ...input, width: 64, marginLeft: 6 }} />
               </label>
               <label style={{ fontSize: 11, color: gray500 }}>Price
-                <input type='number' min='0' step='any' inputMode='decimal' value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} aria-label={`Price for ${l.name}`}
+                <input type='number' min='0' step='any' inputMode='decimal' value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} aria-label={`Price for ${called(l)}`}
                   readOnly={!canEditPrice} aria-describedby='sale-edit-price-rule'
                   style={{ ...input, width: 92, marginLeft: 6, ...(canEditPrice ? {} : { background: theme.gray50, color: gray600 }) }} />
               </label>
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: navy, minWidth: 72, textAlign: 'right' }}>{fmt((Number(l.qty) || 0) * (Number(l.price) || 0))}</span>
-              <button type='button' onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))} aria-label={`Remove ${l.name}`}
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: navy, minWidth: 72, textAlign: 'right' }}>{fmt(amountOf(l.qty, l.price))}</span>
+              <button type='button' onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))} aria-label={`Remove ${called(l)}`}
                 style={{ background: 'none', border: 'none', color: danger, cursor: 'pointer', padding: 6, minWidth: 32, minHeight: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Minus size={16} /></button>
+              {canAddUnit(l) && (
+                <button type='button' onClick={() => addUnit(l)} aria-label={`Add another unit of ${l.name}`}
+                  style={{ flexBasis: '100%', textAlign: 'left', background: 'none', border: 'none', padding: '4px 0', minHeight: 28, color: tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>+ Add another unit</button>
+              )}
             </div>
           ))}
           {lines.length === 0 && <div role='alert' style={{ padding: 12, fontSize: 13, color: danger }}>No products left. A sale needs at least one; to remove it entirely, delete it instead.</div>}

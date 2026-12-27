@@ -65,6 +65,16 @@ a refund is opened). Cash stays the first choice. The method is a person's choic
 - `delete_sale` never reverses more than the sale still holds. Before, deleting a sale paid by one method and refunded by another
   took the refunded money off twice. No sale in production was affected when this was written (checked 2026-12-27).
 
+## Money paid out
+**Migration:** `carehub_20270444_payout_methods.sql` (**not applied yet**). Until it is, these screens offer their fixed methods.
+
+Expenses and their later payments, purchase and supplier payments, debts the business owes and salaries offer the business's own
+active methods beside the fixed ones (`usePayoutMethods`). The name is checked by `credit_payment_method()` after the caller's right
+to record the payment, so nobody gains access by it. Unknown, another business's and switched-off methods are refused.
+
+- Each payment row keeps the method's name and a link to it (`method_id`). Renaming or switching a method off changes no past payment.
+- An own method is never counted as Cash. Reports and filters list it by its name.
+
 ## Money and reports
 Every tender is its own ledger line, so Sales & Accounts, Financial Reports, the dashboard, exports and receipts list a
 custom method by name. Refunds are listed by method too, in Sales & Accounts and its exports. It is never counted as Cash: cash in hand and a shift's expected cash read Cash lines only.
@@ -79,10 +89,11 @@ custom method by name. Refunds are listed by method too, in Sales & Accounts and
 - `scripts/db-tests/posPaymentMethods.pglite.mjs`, and `correctSalePayment.pglite.mjs`, which now runs with this migration.
 - `modules/pos/paymentMethods.test.js`, `POS.customPayment.test.jsx`, `settings/__tests__/PosSettings.test.jsx`.
 - Repayments: `scripts/db-tests/creditRepaymentMethods.pglite.mjs`, `modules/pos/creditRepaymentMethods.test.jsx`.
+- Money paid out: `scripts/db-tests/payoutMethods.pglite.mjs`, and its part of `creditRepaymentMethods.test.jsx`.
 - Refunds: `scripts/db-tests/refundMethods.pglite.mjs`, and the refund part of `creditRepaymentMethods.test.jsx`.
 
 ## Limits
-- Expenses, supplier payments, debts the business owes and salaries use fixed methods only.
+- Debts imported from a file use the fixed methods only.
 - The debt import file accepts Cash, Transfer, POS, Cheque and Other only.
 - Settings is an Owner page in the app, so managers cannot open it although the database allows them.
 - Each location (branch) has its own arrangement.

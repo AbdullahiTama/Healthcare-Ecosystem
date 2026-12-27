@@ -72,8 +72,9 @@ export function expensePaymentStatus(e) {
 
 // Returns { ok, errors: { field: message }, value } — `value` is the payload to
 // persist, only meaningful when ok. Payment: form.payment is 'paid' (default), 'partial' (form.amountPaid now) or
-// 'unpaid'; form.paymentMethod says how anything paid now was paid.
-export function validateExpense(form, categories) {
+// 'unpaid'; form.paymentMethod says how anything paid now was paid,
+// one of `methods` (the fixed ones, and the business's own where the database takes them).
+export function validateExpense(form, categories, methods = PAYMENT_METHODS) {
   const errors = {}
   const category = (form?.category || '').trim()
   if (!category) errors.category = 'Choose a category.'
@@ -104,7 +105,7 @@ export function validateExpense(form, categories) {
     else amountPaid = part
   } else if (payment !== 'paid') errors.payment = 'Choose whether the expense has been paid.'
   const method = form?.paymentMethod || 'Cash'
-  if (amountPaid > 0 && !PAYMENT_METHODS.includes(method)) errors.paymentMethod = 'Choose how it was paid.'
+  if (amountPaid > 0 && !methods.includes(method)) errors.paymentMethod = 'Choose how it was paid.'
 
   const ok = Object.keys(errors).length === 0
   return {
