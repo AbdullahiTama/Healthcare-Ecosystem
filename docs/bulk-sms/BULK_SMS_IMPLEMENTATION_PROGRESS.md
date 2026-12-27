@@ -27,8 +27,8 @@ has been used, no credit bought and no price published.
 
 | Part | State | Evidence |
 |---|---|---|
-| Permission wording versions and permission records | Code done; `carehub_20270440` **not applied** | `smsConsent.db`, `bulkSms` |
-| Monitoring, alerts and alert e-mail | Code done; `carehub_20270441` **not applied**; no alert e-mail has been delivered | `smsMonitoring.db`, `bulkSms`, `carehubTemplates` |
+| Permission wording versions and permission records | Done; `carehub_20270440` applied 2026-12-27 | `smsConsent.db`, `bulkSms` |
+| Monitoring, alerts and alert e-mail | Done; `carehub_20270441` applied 2026-12-27; no alert e-mail has been delivered yet, because there has been no alert | `smsMonitoring.db`, `bulkSms`, `carehubTemplates` |
 | Clock, router, worker, webhook as one path | Tested with stand-ins for pg_net, the Vault and Sendozi's servers | `smsWorkerRoute.db` |
 | Recharge: paid, failed, pending, wrong amount or currency, bad reference, forged or repeated webhook, database failure, recovery sweep | Tested with a stand-in for Paystack's servers | `smsRecharge.db` |
 
@@ -40,6 +40,11 @@ Corrected on the way:
 - SMS Settings said the wording was kept with each permission (only its number was), and that a number on Do Not Disturb is never charged (the first message is).
 
 Compared with production on 2026-12-27: all 78 SMS functions there are identical to the files (before this change).
+
+**In production, 2026-12-27.** All 26 functions of the two migrations match the files. The older permission was left as it was, marked
+"not kept". The checks ran by themselves at 15:10 and 15:15 UTC (0.1 s) with no alert, and the clock records each tick. In a trial that was rolled back,
+a made-up critical alert was accepted by the live e-mail rules for both platform administrators, an administrator could open the alerts, and a
+call without a session was refused. The worker has not reported yet: it is only called when there is something to send.
 
 ## Test results
 
@@ -82,7 +87,6 @@ not be opened on the deployed site; corrected the same day (CODE_AUDIT A167). Af
 ## Known gaps
 
 - Provider formats are unproven until a sandbox test. An unrecognised answer is held as "Being checked", never counted as sent.
-- Until `carehub_20270441` is applied, no alerts are sent and administrators must look at the Overview.
-- Until `carehub_20270440` is applied, only the version number of the permission wording is stored. The signed form itself is never stored.
+- The signed permission form itself is never stored, only the wording and where the form is kept.
 - If the Supabase project is down, no alert can be made or sent.
 - The composer's figures are estimates. The review step is exact.
