@@ -9,13 +9,13 @@ import { downloadBlob } from '../../business-directory/services/exportService'
 import { newUuid } from '../../../lib/uuid'
 import { IMPORT_FIELDS, detectColumns, readContacts, toImportPayload } from '../services/contactImport'
 import { CONSENT_METHODS } from '../services/labels'
-import { Notice } from './shared'
+import { Notice, WordingNotice } from './shared'
 
 const STATUS = { ready: ['Ready', 'green'], duplicate: ['Repeated', 'gray'], invalid: ['Needs fixing', 'red'] }
 const csv = (text, name) => downloadBlob(text, name, 'text/csv;charset=utf-8')
 const options = (o) => Object.entries(o).map(([value, label]) => ({ value, label }))
 
-export default function ImportDialog({ businessId, repo, onClose, onDone }) {
+export default function ImportDialog({ businessId, repo, settings, onClose, onDone }) {
   const [file, setFile] = useState(null) // { name, raw, headers }
   const [mapping, setMapping] = useState(null)
   const [source, setSource] = useState('')
@@ -90,6 +90,7 @@ export default function ImportDialog({ businessId, repo, onClose, onDone }) {
                   ]} />
                   <Input label='Where did these contacts come from?' required value={source} onChange={setSource} placeholder='Customer register at our Yaba branch, 2026' maxLength={300} />
                   {needsMethod && <Select label='How did they agree to marketing?' value={method} onChange={setMethod} options={options(CONSENT_METHODS)} placeholder='Choose how' helperText='Leave empty to import without recording permission.' />}
+                  {needsMethod && method && <WordingNotice settings={settings} />}
                   <label style={{ display: 'flex', gap: 8, fontSize: 13, lineHeight: 1.5 }}><input type='checkbox' checked={declared} onChange={(e) => setDeclared(e.target.checked)} style={{ marginTop: 3 }} /> <span>My business collected these details lawfully, and any marketing permission in the file was really given by the person.</span></label>
                 </>
               )}

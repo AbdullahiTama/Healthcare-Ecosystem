@@ -6,12 +6,13 @@ import { CONSENT_METHODS, CONSENT_PURPOSES, PURPOSES, SEGMENTS, formatWhen } fro
 import Audience, { personId } from './Audience'
 import SegmentFields, { newSegment, segmentReady } from './SegmentFields'
 import ImportDialog from './ImportDialog'
-import { Notice, Row, View } from './shared'
+import ConsentRecords from './ConsentRecords'
+import { Notice, Row, View, WordingNotice } from './shared'
 
 const options = (o) => Object.entries(o).map(([value, label]) => ({ value, label }))
 const purposeOf = { upcoming_appointments: 'appointment', missed_appointments: 'appointment', outstanding_balance: 'billing', refill_due: 'health' }
 
-export default function RecipientsPanel({ businessId, repo, caps, showToast, onCompose, tz }) {
+export default function RecipientsPanel({ businessId, repo, caps, showToast, onCompose, tz, options: setup }) {
   const [segment, setSegment] = useState(newSegment('all'))
   const [picked, setPicked] = useState(new Map())
   const [version, setVersion] = useState(0)
@@ -74,12 +75,15 @@ export default function RecipientsPanel({ businessId, repo, caps, showToast, onC
         )}
       </View>
 
-      {dialog === 'import' && <ImportDialog businessId={businessId} repo={repo} onClose={close} onDone={() => changed('Contacts imported', false)} />}
+      {caps.contacts && <ConsentRecords businessId={businessId} repo={repo} tz={tz} version={version} />}
+
+      {dialog === 'import' && <ImportDialog businessId={businessId} repo={repo} settings={setup?.data?.settings} onClose={close} onDone={() => changed('Contacts imported', false)} />}
       <FormDialog show={dialog === 'consent'} title={`Record permission for ${picked.size}`} onClose={close} onSubmit={async () => {
         need(f.method, 'Say how the customer told you.'); need((f.source || '').trim().length >= 5, 'Say where the record is kept.')
         const r = await repo.recordConsent(businessId, { clientIds, contactIds, purpose: f.purpose, status: f.status, method: f.method, source: f.source, obtainedOn: f.date || null }); changed(`Recorded for ${r.recorded}`)
       }}>
         <Notice>Record only what each person really told you. A purchase or a phone number on file is not permission.</Notice>
+        {f.status !== 'withdrawn' && <WordingNotice settings={setup?.data?.settings} />}
         <div style={{ display: 'grid', gap: 12 }}>
           <Select label='They' required value={f.status} onChange={set('status')} options={[{ value: 'granted', label: 'Agreed to receive' }, { value: 'withdrawn', label: 'No longer want to receive' }]} />
           <Select label='Type of message' required value={f.purpose} onChange={set('purpose')} options={options(CONSENT_PURPOSES).filter((o) => o.value !== 'health' || caps.health)} />

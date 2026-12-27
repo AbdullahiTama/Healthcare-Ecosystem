@@ -23,6 +23,7 @@ export const SUBJECTS = {
   agent_affiliate_invite: 'CareHub: join the CareHub affiliate programme',
   affiliate_rate_changed: 'CareHub: your affiliate commission rate has changed',
   affiliate_terms_updated: 'CareHub: the affiliate terms and conditions have been updated',
+  sms_ops_alert: 'CareHub: Bulk SMS needs attention',
 }
 
 const email = (options) => layout({ app: APP, ...options })
@@ -187,6 +188,29 @@ export function affiliateTermsUpdated({ name, version, summary, action } = {}) {
     ],
     cta: { href: siteLink(APP, '/affiliate'), label: sign ? 'Review and sign' : 'Read the updated terms' },
     reason: AFFILIATE_REASON,
+  })
+}
+
+// Sent by the database to the platform administrators when Bulk SMS needs attention (carehub_20270440). `lines` is one problem per
+// part, "Severity: title: what to do", separated by ' || ' because the outbox refuses line breaks. Counts and codes only.
+export function smsOpsAlert({ critical_count: critical, warning_count: warnings, lines, more_count: more } = {}) {
+  const rows = String(lines || '').split(' || ').filter(Boolean).map((line) => {
+    const m = /^(\w+): ([^:]+): (.+)$/s.exec(line)
+    return m ? [`${m[1]}: ${m[2]}`, m[3]] : ['Alert', line]
+  })
+  const urgent = Number(critical) > 0
+  return email({
+    title: 'Bulk SMS needs attention',
+    preheader: urgent ? 'Something is wrong that a person needs to deal with now.' : 'Something needs checking when you can.',
+    body: [
+      paragraph(`CareHub's own checks found ${Number(critical) || 0} critical and ${Number(warnings) || 0} other problem${Number(critical) + Number(warnings) === 1 ? '' : 's'} with Bulk SMS.`),
+      detailsTable(rows),
+      ...(Number(more) > 0 ? [paragraph(`And ${Number(more)} more.`)] : []),
+      paragraph('In the admin console, open Bulk SMS, then Alerts, to see each one and what it affects.'),
+      notice(urgent ? 'warn' : 'info', urgent ? 'You are reminded once a day until someone acknowledges a critical alert. An alert closes by itself when the problem ends.' : 'You are told once. The alert closes by itself when the problem ends.'),
+    ],
+    cta: { href: siteLink(APP, '/admin'), label: 'Open the admin console' },
+    reason: 'You are receiving this email because you are a CareHub platform administrator.',
   })
 }
 

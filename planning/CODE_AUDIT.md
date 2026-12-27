@@ -2015,6 +2015,11 @@ sender ID are told apart by code; failure reasons are read from where Sendozi pu
 1,000 characters) is stopped in the composer and at review, where 10 parts were allowed before; the retry key is sent for marketing too.
 `carehub_20270427_sms_provider_facts` (applied 2026-12-24) records the hours, safe repeats and uncharged failures in the database.
 
+**Hardened 2026-12-27 (code; migrations `carehub_20270439` and `carehub_20270440` not applied).** Exact permission wording is kept in versions that cannot
+be changed, and linked to each new permission. The database watches the worker, deliveries, money and the provider every five minutes and
+e-mails platform administrators. See docs/bulk-sms/. Side finding, not changed: CareFind's `financeReconcile.js` joins findings with line
+breaks, which the live e-mail payload check refuses, so a finance alert with two or more findings would not be sent (none has been yet).
+
 **Corrected in the first sandbox trial (2026-12-26).** A campaign could not be opened, so a saved draft could not be edited or sent, and
 the answer to a returning Paystack payment was lost. `App.jsx` remounts the page on every navigation, a tab change included, and the
 module kept the open campaign in memory. Its tests had no such remount. The open campaign is now in the address

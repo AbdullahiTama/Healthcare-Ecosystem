@@ -13,6 +13,8 @@ import { getPaystackProvider, paymentLogger } from '../_lib/payments.js'
 //     appointments cancelled while paid (the same sweep CareFind runs; every step is idempotent).
 //   * referral commissions: backfill payments that predate the commission engine and report inconsistencies
 //     (new commissions are created by the database inside the plan renewal itself).
+//   * Bulk SMS checks: the database runs them every five minutes (carehub_20270440). This daily run still raises the alarm if the
+//     database's own clock has stopped, which is the one problem that clock cannot report.
 //
 // This endpoint moves money, so like process-email-outbox it fails closed on CRON_SECRET.
 export default async function handler(req, res) {
@@ -52,6 +54,11 @@ export default async function handler(req, res) {
     result.refunds = { error: err.message }
     console.error('[cron/reconcile-payments] refunds failed:', err)
   }
+
+  const { data: sms, error: smsError } = await supabase.rpc('sms_monitor_run')
+  // PGRST202: the database update that adds the checks has not been applied here.
+  result.sms_monitor = smsError ? { error: smsError.code === 'PGRST202' ? 'not_installed' : smsError.message } : sms
+  if (smsError && smsError.code !== 'PGRST202') { failed = true; console.error('[cron/reconcile-payments] SMS checks failed:', smsError.message) }
 
   return res.status(failed ? 500 : 200).json(result)
 }

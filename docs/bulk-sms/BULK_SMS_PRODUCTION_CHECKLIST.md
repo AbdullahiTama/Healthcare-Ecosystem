@@ -1,6 +1,13 @@
 # Bulk SMS production checklist
 
-Status 2026-12-24: **Development only.** Tick an item only with evidence.
+Status 2026-12-27: **Development only. Not ready for a pilot.** Tick an item only with evidence.
+
+Checked in production on 2026-12-27 (read only): sending is switched on, recharges off, pilot only, one pilot business; Sendozi in **test mode**;
+2 draft campaigns; no batch, message, delivery report or recharge has ever existed. The setup of 2026-12-26 was test configuration: its price
+and shared sender ID are marked test only and approve nothing below.
+
+**To clear up with the owner:** the audit shows Sendozi was set to *live* for 11 minutes on 2026-12-26 (12:14 to 12:26 UTC) with the approval
+reference "12345". Nothing was sent. That is not a real approval reference. `SMS_LIVE_SENDING` could not be read from here: confirm it is not set.
 
 **Owner decisions**
 - [ ] Provider chosen from the [comparison](SMS_PROVIDER_COMPARISON.md); its questions answered in writing
@@ -16,10 +23,13 @@ Status 2026-12-24: **Development only.** Tick an item only with evidence.
 - [x] Four migrations applied (2026-12-24)
 - [x] `carehub_20270427_sms_provider_facts` applied (2026-12-24)
 - [ ] Sendozi account with its business check (KYC) approved: no key, even a test key, can be made before that
-- [ ] `sms_tick()` returns `requested` when work is waiting
+- [x] The clock runs in production: 1,150 of 1,427 ticks succeeded in 24 hours, 276 were skipped by "job startup timeout" (2026-12-27). It has only ever had nothing to do
+- [x] The worker address and secret are in the Vault (2026-12-26: one call answered 200). That the secret still equals `CRON_SECRET` was not compared
+- [ ] `sms_tick()` returns `requested` in production when work is waiting (proved only in tests: `smsWorkerRoute.db`)
+- [ ] `carehub_20270439` and `carehub_20270440` applied, after the code is deployed; *Check now* answers; a test alert e-mail received
 - [x] Adapter checked against the provider's published API: request, response, message id, error codes (2026-12-24). Not yet against its sandbox
 - [ ] Sandbox campaign accepted; the same key twice gives one message; Sendozi's webhook test accepted, a forged one refused. **Its sandbox never reports delivered or failed**, so those are first proved in the paid live test
-- [ ] Paystack test payment credited once by return and webhook
+- [ ] Paystack test payment credited once by return and webhook (**blocked here: no test key**; the code paths pass with a stand-in for Paystack's servers, `smsRecharge.db`)
 
 **Live pilot (up to 3 businesses)**
 - [ ] Sender IDs approved per network and route
@@ -29,5 +39,7 @@ Status 2026-12-24: **Development only.** Tick an item only with evidence.
 - [ ] One month reconciled with no wallet mismatch
 
 **General release**
-- [ ] Alerts on the worker, unanswered messages and mismatches (today these are shown, not sent to anyone)
+- [ ] Alerts on the worker, unanswered messages, payments and mismatches working in production (built and tested 2026-12-27, **not applied**)
+- [ ] An uptime check outside Supabase
+- [ ] Health messages reviewed; retention periods set
 - [ ] Support staff trained with [operations](BULK_SMS_OPERATIONS.md); pilot-only switched off

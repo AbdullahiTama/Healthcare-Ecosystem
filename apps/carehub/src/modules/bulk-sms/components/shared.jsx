@@ -40,5 +40,13 @@ export function Pages({ offset, limit, total, onChange, label }) {
   )
 }
 
+// Which words a permission recorded now will be filed with. Silent until the database keeps them (carehub_20270439).
+export function WordingNotice({ settings }) {
+  if (!settings?.wording_history) return null
+  return settings.consent_wording
+    ? <Notice>Recorded with your current permission wording, version {settings.consent_version}: “{settings.consent_wording}” If people were asked in other words, keep the original form as well.</Notice>
+    : <Notice tone='warning'>Your business has no permission wording saved, so this record cannot show what people were asked. Add it in SMS Settings first if you can.</Notice>
+}
+
 export const Row = ({ children, style }) => <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', ...style }}>{children}</div>
 export const MessageText = ({ children }) => <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: theme.gray50, border: `1px solid ${theme.border}`, borderRadius: theme.radius.md, padding: 12, fontSize: 13.5, lineHeight: 1.5, color: theme.navy }}>{children}</div>

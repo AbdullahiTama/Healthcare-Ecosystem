@@ -5,6 +5,7 @@ import { Banknote, Clock, Layers, Wallet } from 'lucide-react'
 import { DataTable, Empty, GhostBtn, Input, MetricGrid, StatCard, TealBtn, Toast, useToast } from '../../../components/ui'
 import { Details, Section, StatusPill, TabBar, TabPanel, useResource } from '../../hr/components/common'
 import { addDays, hrErrorMessage, todayIn } from '../../hr/services/hrService'
+import AlertsPanel, { CampaignDialog } from './AlertsPanel'
 import ActionDialog from '../../affiliate/admin/ActionDialog'
 import { newUuid } from '../../../lib/uuid'
 import { smsRepository } from '../repositories/smsRepository'
@@ -20,7 +21,7 @@ const yn = (b) => (b ? 'yes' : 'no')
 const REASON = { name: 'reason', label: 'Reason', type: 'textarea', required: true, minLength: 10, helperText: 'Kept in the audit log.' }
 const naira = (text, label) => { const v = parseNaira(text); if (v == null) throw new Error(`${label}: enter an amount in naira.`); return v }
 const percent = (text) => { const v = parseNaira(text || '0'); if (v == null || v < 0) throw new Error('Enter the VAT as a percentage, such as 7.5.'); return v } // 7.5% = 750 basis points
-const TABS = [['overview', 'Overview'], ['providers', 'Providers'], ['pricing', 'Prices and packages'], ['senders', 'Sender IDs'], ['wallets', 'Wallets'], ['finance', 'Finance'], ['audit', 'Audit']].map(([key, label]) => ({ key, label }))
+const TABS = [['overview', 'Overview'], ['alerts', 'Alerts'], ['providers', 'Providers'], ['pricing', 'Prices and packages'], ['senders', 'Sender IDs'], ['wallets', 'Wallets'], ['finance', 'Finance'], ['audit', 'Audit']].map(([key, label]) => ({ key, label }))
 
 export default function SmsAdmin({ repo = smsRepository }) {
   const api = repo.admin
@@ -29,29 +30,42 @@ export default function SmsAdmin({ repo = smsRepository }) {
   const { msg, type, show } = useToast()
   const res = useResource(() => api.overview(), [repo])
   const server = useResource(() => api.health(), [repo])
+  const [past, setPast] = useState(0) // page of past alerts
+  const alerts = useResource(() => api.alerts(past), [repo, past])
+  const [checking, setChecking] = useState(false)
+  const [campaign, setCampaign] = useState(null)
+  const [wallet, setWallet] = useState(null)
+  async function checkNow() {
+    setChecking(true)
+    try { const r = await api.checkNow(); show(r.ok ? 'Checked' : r.reason === 'already_running' ? 'A check is already running' : 'Some checks could not run', { type: r.ok ? 'success' : 'error' }); alerts.reload() } catch (e) { show(hrErrorMessage(e), { type: 'error' }) } finally { setChecking(false) }
+  }
+  const tabs = alerts.data ? TABS.map((t) => (t.key === 'alerts' ? { ...t, count: alerts.data.critical + alerts.data.warning } : t)) : TABS
   // One dialog for every change: collects the fields and a reason, then reloads.
-  const change = (title, fields, submit, extra = {}) => setDialog({ title, fields: [...fields, REASON], ...extra, onSubmit: async (v) => { try { await submit(v) } catch (e) { throw new Error(hrErrorMessage(e)) } show('Saved', { type: 'success' }); res.reload(); server.reload(); extra.after?.() } })
+  const change = (title, fields, submit, extra = {}) => setDialog({ title, fields: [...fields, REASON], ...extra, onSubmit: async (v) => { try { await submit(v) } catch (e) { throw new Error(hrErrorMessage(e)) } show('Saved', { type: 'success' }); res.reload(); server.reload(); alerts.reload(); extra.after?.() } })
   return (
     <div>
-      <TabBar label='Bulk SMS administration' idPrefix='smsa' tabs={TABS} value={tab} onChange={setTab} />
+      <TabBar label='Bulk SMS administration' idPrefix='smsa' tabs={tabs} value={tab} onChange={setTab} />
       <TabPanel id={tab} idPrefix='smsa'>
         <View resource={res} loadingText='Loading Bulk SMS…'>
           {(d) => {
             const p = { d, api, change }
+            const alertsPanel = tab === 'alerts' && <AlertsPanel {...{ alerts, api, change, checking }} onCheck={checkNow} offset={past} onOffset={setPast} onCampaign={setCampaign} onProviders={() => setTab('providers')} onSettle={() => setTab('overview')} onWallet={(b) => { setWallet(b); setTab('wallets') }} />
             return {
-              overview: <Overview {...p} server={server} />, providers: <Providers {...p} server={server} />, pricing: <Pricing {...p} />, senders: <Senders {...p} />, wallets: <Wallets {...p} repo={repo} />, finance: <Finance api={api} />,
+              alerts: alertsPanel,
+              overview: <Overview {...p} server={server} alerts={alerts} onAlerts={() => setTab('alerts')} />, providers: <Providers {...p} server={server} />, pricing: <Pricing {...p} />, senders: <Senders {...p} />, wallets: <Wallets {...p} repo={repo} initial={wallet} />, finance: <Finance api={api} />,
               audit: <Section title='Audit log'><DataTable pageSize={25} rows={d.audit} empty={<Empty title='No changes yet' />} columns={[{ key: 'created_at', label: 'When', render: (a) => formatWhen(a.created_at) }, { key: 'actor_email', label: 'Who' }, { key: 'action', label: 'Change', render: (a) => a.action.replace(/_/g, ' ') }, { key: 'reason', label: 'Reason' }]} /></Section>,
             }[tab]
           }}
         </View>
       </TabPanel>
+      <CampaignDialog id={campaign} api={api} onClose={() => setCampaign(null)} />
       <ActionDialog open={!!dialog} title={dialog?.title} intro={dialog?.intro} fields={dialog?.fields || []} danger={dialog?.danger} confirmLabel={dialog?.confirmLabel || 'Save'} onSubmit={dialog?.onSubmit} onClose={() => setDialog(null)} />
       <Toast msg={msg} type={type} />
     </div>
   )
 }
 
-function Overview({ d, change, api, server }) {
+function Overview({ d, change, api, server, alerts, onAlerts }) {
   const s = d.settings, h = d.health
   const edit = () => change('Bulk SMS switches', [
     { name: 'sending_enabled', label: 'Sending on', type: 'select', options: YES_NO, initial: yn(s.sending_enabled), required: true }, { name: 'recharge_enabled', label: 'Paystack recharges on', type: 'select', options: YES_NO, initial: yn(s.recharge_enabled), required: true, helperText: 'Takes real money. Needs the owner\'s approval of prices and packages.' },
@@ -60,8 +74,12 @@ function Overview({ d, change, api, server }) {
     { name: 'promo_start', label: 'Marketing starts at', type: 'time', initial: s.promo_start.slice(0, 5), required: true }, { name: 'promo_end', label: 'Marketing ends at', type: 'time', initial: s.promo_end.slice(0, 5), required: true },
   ], (v) => api.saveSettings({ sending_enabled: v.sending_enabled === 'yes', recharge_enabled: v.recharge_enabled === 'yes', pilot_only: v.pilot_only === 'yes', default_provider: v.default_provider || null, allow_custom_amount: v.allow_custom_amount === 'yes', max_recipients: Number(v.max_recipients), promo_start: v.promo_start, promo_end: v.promo_end }, v.reason))
   const pilot = (ids) => (v) => api.saveSettings({ pilot_business_ids: ids }, v.reason)
+  const a = alerts.data
   return (
     <>
+      {a?.critical > 0 && <Notice tone='danger' action='Open alerts' onAction={onAlerts}>{a.critical === 1 ? 'One critical alert needs' : `${a.critical} critical alerts need`} attention: {a.open.find((x) => x.severity === 'critical')?.title}.</Notice>}
+      {alerts.status === 'unavailable' && <Notice tone='warning'>Nothing is watching Bulk SMS yet: the database update for alerts has not been applied to this environment.</Notice>}
+      {alerts.status === 'error' && <Notice tone='warning' action='Try again' onAction={alerts.reload}>The alerts could not be loaded.</Notice>}
       <Section title='Switches' actions={<TealBtn onClick={edit}>Change</TealBtn>}>
         <Details items={[['Sending', s.sending_enabled ? 'On' : 'Off'], ['Recharges', s.recharge_enabled ? 'On' : 'Off'], ['Open to', s.pilot_only ? 'Pilot businesses only' : 'Every business'], ['Provider', d.providers.find((p) => p.key === s.default_provider)?.name || 'None chosen'], ['Marketing hours', `${s.promo_start.slice(0, 5)} to ${s.promo_end.slice(0, 5)}`], ['Largest campaign', s.max_recipients.toLocaleString()],
           ['Live sending on the server', server.data ? (server.data.live_sending ? 'Allowed' : 'Not allowed') : 'Checking'], ['Worker secret', server.data ? (server.data.worker_secret ? 'Set' : 'Missing') : 'Checking']]} />
@@ -94,7 +112,7 @@ function Providers({ d, change, api, server }) {
     { name: 'base_url', label: 'API address', initial: p.base_url || '', helperText: 'From the provider\'s own documentation. Must start with https.' },
     { name: 'requests_per_minute', label: 'Messages a minute', type: 'number', required: true, initial: String(p.requests_per_minute) }, { name: 'batch_size', label: 'Messages in a batch', type: 'number', required: true, initial: String(p.batch_size) },
     { name: 'charges_undelivered', label: 'Provider charges for undelivered messages', type: 'select', required: true, options: YES_NO, initial: yn(p.charges_undelivered), helperText: 'No means an undelivered message is refunded to the business.' },
-    { name: 'approval_reference', label: 'Owner\'s approval reference', initial: p.approval_reference || '', helperText: 'Needed before going live.' },
+    { name: 'approval_reference', label: 'Owner\'s approval reference', helperText: `Write the reference of this approval each time you go live.${p.approval_reference ? ` Last recorded: ${p.approval_reference}.` : ''}` },
   ], (v) => api.saveProvider(p.key, { status: v.status, base_url: v.base_url.trim() || null, requests_per_minute: Number(v.requests_per_minute), batch_size: Number(v.batch_size), charges_undelivered: v.charges_undelivered === 'yes', approval_reference: v.approval_reference }, v.reason))
   return d.providers.map((p) => {
     const s = server.data?.providers.find((x) => x.key === p.key)
@@ -102,7 +120,7 @@ function Providers({ d, change, api, server }) {
       <Section key={p.key} title={p.name} actions={<GhostBtn onClick={() => edit(p)}>Change</GhostBtn>}>
         {s?.problem && <Notice tone='warning'>{PROBLEMS[s.problem] || s.problem}.</Notice>}
         <Details items={[['State', <StatusPill key='s' map={PROVIDER} value={p.status} />], ['API address', p.base_url || 'Not set'], ['API key', s ? (s.key_present ? 'Set on the server' : `Missing (${p.secret_name})`) : 'Checking'], ['Report signing key', s ? (s.webhook_secret_present ? 'Set on the server' : `Missing (${p.webhook_secret_name})`) : 'Checking'],
-          ['Speed', `${p.requests_per_minute} a minute`], ['Charges for undelivered', p.charges_undelivered ? 'Yes' : 'No'], ['Approval', p.approved_at ? `${p.approval_reference}, ${formatWhen(p.approved_at)}` : 'Not approved for live use'], ['Last success', formatWhen(p.last_success_at) || 'None'], ['Last failure', p.last_failure_at ? `${formatWhen(p.last_failure_at)} ${p.last_error || ''}` : 'None']]} />
+          ['Speed', `${p.requests_per_minute} a minute`], ['Charges for undelivered', p.charges_undelivered ? 'Yes' : 'No'], ['Approval', p.approved_at ? `${p.approval_reference}, ${formatWhen(p.approved_at)}` : 'Not approved for live use'], ['Last success', formatWhen(p.last_success_at) || 'None'], ['Last failure', p.last_error_at ? `${formatWhen(p.last_error_at)} ${p.last_error || ''}` : 'None']]} />
       </Section>
     )
   })
@@ -145,10 +163,10 @@ function Senders({ d, change, api }) {
   )
 }
 
-function Wallets({ d, repo, api, change }) {
+function Wallets({ d, repo, api, change, initial = null }) {
   const [text, setText] = useState('')
   const [search, setSearch] = useState('')
-  const [open, setOpen] = useState(null)
+  const [open, setOpen] = useState(initial) // from an alert: that business's transactions
   const res = useResource(() => api.wallets(search), [repo, search])
   const detail = useResource(() => (open ? repo.wallet(open.id) : Promise.resolve(null)), [repo, open?.id])
   const adjust = (b) => { const request = newUuid(); change(`Adjust ${b.name}`, [{ name: 'amount', label: 'Amount (naira)', required: true, helperText: 'Use a minus sign to take credit away.' }], (v) => api.adjust(request, b.id, naira(v.amount, 'Amount'), v.reason), { intro: `Available now: ${formatKobo(b.available_kobo)}. The change is added to the ledger and the business sees the reason.`, after: () => { res.reload(); detail.reload() } }) }

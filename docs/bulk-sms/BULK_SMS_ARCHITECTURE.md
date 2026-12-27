@@ -8,13 +8,15 @@
 | Wallet, ledger, recharges, settlement | `carehub_20270424_sms_wallet.sql` |
 | Campaigns, queue, delivery reports, history | `carehub_20270425_sms_campaign_engine.sql` |
 | Platform administration | `carehub_20270426_sms_admin.sql` |
+| Permission wording versions, permission records | `carehub_20270439_sms_consent_wordings.sql` (**not applied to production yet**) |
+| Monitoring and alerts | `carehub_20270440_sms_monitoring.sql` (**not applied to production yet**) |
 | Pricing, confirming, recharging, opt-out endpoint | `apps/carehub/api/_handlers/sms.js` (`POST /api/sms`) |
 | Worker | `api/_handlers/cron-sms-worker.js`, `api/_lib/sms/worker.js` (`/api/cron/sms-worker`) |
 | Delivery reports | `api/_handlers/webhooks-sms.js` (`POST /api/webhooks/sms/<provider>`) |
 | Provider adapters | `api/_lib/sms/adapters.js`, `sendozi.js` (the contract is described there) |
 | Business screens | `apps/carehub/src/modules/bulk-sms/` (`/dashboard/bulk-sms`) |
 | Opt-out page | `OptOutPage.jsx` (`/o/<token>`) |
-| Super Admin | `admin/SmsAdmin.jsx` (Admin ▸ Bulk SMS, platform permission `Bulk-SMS`) |
+| Super Admin | `admin/SmsAdmin.jsx`, `admin/AlertsPanel.jsx` (Admin ▸ Bulk SMS, platform permission `Bulk-SMS`) |
 
 ## Where customers come from (Phase 0)
 
@@ -58,6 +60,29 @@ A message accepted and later reported undelivered is refunded only when the prov
 
 Recharges use the shared payment engine with the purpose `sms_wallet_recharge`. The webhook and the return page both settle by
 reference, once. Nothing touches the business wallet or subscription tables.
+
+## Permission wording
+
+Saving new words adds a row to `sms_consent_wordings` (business, version, exact words, when, who, the version it replaced). The database, not
+the caller, links each new permission to the version in use at that moment. Versions and permissions can only be added: updates, deletes and
+truncation are refused, for the server too. Withdrawals need no wording. A permission recorded before versions existed says "not kept" and
+stays unlinked: **old wording is never reconstructed**. Words that were in use when the update is applied are stored as "in use before",
+with no author, because that is not known.
+
+## Monitoring
+
+`pg_cron` runs `sms_monitor_run()` every five minutes. It reads what the parts already record, plus a heartbeat from the worker, the clock's own
+requests and answers (`sms_worker_requests`), and hourly counts of refused or unrecorded webhooks and failed wallet operations.
+
+- One problem is one open row in `sms_alerts`, however often it is found. It closes by itself when the check no longer finds it.
+- Critical: e-mailed to the platform administrators, then daily until acknowledged. Warning: once. Information: never. A problem that
+  returns within an hour (critical) or six hours (warning) is not e-mailed again.
+- E-mail uses the existing outbox (event `sms_ops_alert`), never Bulk SMS. It holds counts and advice, no names, numbers or message text.
+- A check that cannot run is itself an alert, and closes nothing.
+- The database runs the checks, so they work when CareHub does not. If `pg_cron` itself stops, the daily `reconcile-payments` cron runs them once.
+  **Both the checks and the e-mail live in the same Supabase project: if that project is down, nobody is told.** An outside uptime check would cover this.
+
+The thresholds are in [operations](BULK_SMS_OPERATIONS.md).
 
 ## Security
 

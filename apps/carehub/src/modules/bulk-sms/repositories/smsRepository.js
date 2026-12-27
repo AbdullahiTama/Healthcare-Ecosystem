@@ -1,7 +1,7 @@
 import { sbFetch } from '../../../services/supabase'
 import { postWithSession } from '../../wallet/walletRequest'
 
-// Bulk SMS (carehub_20270423 to 20270426). The tables are closed to the browser: every read and write is a database function that
+// Bulk SMS (carehub_20270423 to 20270440). The tables are closed to the browser: every read and write is a database function that
 // checks this person's switches for this business, or the /api/sms endpoint for what needs the server (pricing a campaign,
 // confirming it, Paystack). `request` and `post` are injected so tests run without a network.
 export function createSmsRepository({ request = sbFetch, post = postWithSession } = {}) {
@@ -26,6 +26,8 @@ export function createSmsRepository({ request = sbFetch, post = postWithSession 
     removeContacts: (b, ids) => rpc('sms_remove_contacts', { p_business: b, p_ids: ids }),
     importContacts: (b, id, { fileName, source, method, rows }) => rpc('sms_import_contacts', { p_business: b, p_import_id: id, p_file_name: fileName, p_source: source, p_consent_method: method || null, p_rows: rows }),
     saveSettings: (b, p) => rpc('sms_save_settings', { p_business: b, p }),
+    wordings: (b) => rpc('sms_consent_wording_versions', { p_business: b }),
+    consentRecords: (b, search = '', limit = 25, offset = 0) => rpc('sms_consent_records', { p_business: b, p_search: search || null, p_limit: limit, p_offset: offset }),
     senders: (b) => rpc('sms_sender_list', { p_business: b }),
     requestSender: (b, { sender, route, useCase, submit }) => rpc('sms_request_sender', { p_business: b, p_sender: sender, p_route: route, p_use_case: useCase, p_submit: submit }),
     submitSender: (b, id) => rpc('sms_submit_sender', { p_business: b, p_id: id }),
@@ -53,6 +55,10 @@ export function createSmsRepository({ request = sbFetch, post = postWithSession 
       wallets: (search = '') => rpc('sms_admin_wallets', { p_search: search }),
       adjust: (request, b, amount, reason) => rpc('sms_admin_adjust_wallet', { p_request: request, p_business: b, p_amount_kobo: amount, p_reason: reason }),
       resolveUnknown: (campaign, sent, reason) => rpc('sms_admin_resolve_unknown', { p_campaign: campaign, p_sent: sent, p_reason: reason }),
+      alerts: (offset = 0, limit = 25) => rpc('sms_admin_alerts', { p_limit: limit, p_offset: offset }),
+      checkNow: () => rpc('sms_admin_check_now'),
+      alertAction: (id, action, reason) => rpc('sms_admin_alert_action', { p_id: id, p_action: action, p_reason: reason }),
+      campaign: (id) => rpc('sms_admin_campaign', { p_id: id }),
       finance: (from, to) => rpc('sms_admin_finance', { p_from: from, p_to: to }),
     },
   }

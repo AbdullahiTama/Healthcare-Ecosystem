@@ -46,6 +46,7 @@ export const SAMPLES = {
   affiliate_setup: { setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate' },
   affiliate_rate_changed: { name: 'Kemi Balogun', previous_rate: '30%', new_rate: '25%', effective_date: '23 December 2026' },
   affiliate_terms_updated: { name: 'Kemi Balogun', version: '2', summary: 'Clearer payment cycle dates.', action: 'sign' },
+  sms_ops_alert: { summary: '1 critical', critical_count: '1', warning_count: '1', lines: 'Critical: The SMS worker does not answer: Check that CareHub is deployed and reachable. || Warning: Delivery reports are being refused: Compare the webhook signing key with the one on the server.', more_count: '0' },
   support_setup: { setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=support-desk' },
 }
 
@@ -91,6 +92,7 @@ export const TEMPLATE_META = [
   { key: 'affiliate_setup', label: 'Affiliate Sign-up', app: 'CareHub', icon: '🔗', desc: 'Verify email and choose a password before applying to the affiliate programme.' },
   { key: 'affiliate_rate_changed', label: 'Affiliate Rate Changed', app: 'CareHub', icon: '🔗', desc: 'An active affiliate\'s commission rate changed: old rate, new rate and date.' },
   { key: 'affiliate_terms_updated', label: 'Affiliate Terms Updated', app: 'CareHub', icon: '🔗', desc: 'A new version of the affiliate terms was published; asks for a signature when one is needed.' },
+  { key: 'sms_ops_alert', label: 'Bulk SMS Alert (admin)', app: 'CareHub', icon: '🚨', desc: 'Problems found by the Bulk SMS checks, sent to the platform administrators.' },
   { key: 'support_setup', label: 'Support Team Invitation', app: 'CareHub', icon: '🎧', desc: 'Verify email and choose a password to use the support desk.' },
   { key: 'support_request_received', label: 'Support Request Received', app: 'CareHub', icon: '💬', desc: 'Acknowledges a new support conversation with its reference.' },
   { key: 'support_guest_reply', label: 'Support Guest Reply', app: 'CareHub', icon: '💬', desc: 'Support replied to a visitor chat; the visitor reopens it in the same browser.' },
