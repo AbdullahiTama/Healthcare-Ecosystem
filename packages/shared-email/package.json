@@ -17,6 +17,9 @@
     "./authLinkError": {
       "import": "./src/authLinkError.js"
     },
+    "./signInError": {
+      "import": "./src/signInError.js"
+    },
     "./EmailService": {
       "import": "./src/EmailService.js"
     },

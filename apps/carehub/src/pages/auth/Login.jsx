@@ -4,6 +4,7 @@ import { AlertTriangle, Info, ChevronLeft, Plus } from 'lucide-react'
 import { useAuth } from '../../providers/AuthProvider'
 import { resolveAccountByEmail } from '../../services/supabase'
 import { authClient } from '../../lib/authClient'
+import { signInOutageMessage } from '@care-ecosystem/shared-email/signInError'
 import { Card, TealBtn, Logo } from '../../components/ui/index'
 import { theme } from '../../styles/theme'
 
@@ -53,7 +54,9 @@ export default function Login() {
         return
       }
       if (!data?.session || error) {
-        setErr('Incorrect email or password. Please try again.')
+        const outage = signInOutageMessage(error)
+        if (outage) console.error('[Login] sign-in unavailable:', error.status, error.code || error.name)
+        setErr(outage || 'Incorrect email or password. Please try again.')
         setLoading(false)
         return
       }
@@ -74,7 +77,7 @@ export default function Login() {
       navigate('/dashboard/dashboard')
     } catch (e) {
       console.error('[Login] Error:', e)
-      setErr(e.message || 'Connection error. Check your internet and try again.')
+      setErr(signInOutageMessage(e) || e.message || 'Connection error. Check your internet and try again.')
     }
     setLoading(false)
   }

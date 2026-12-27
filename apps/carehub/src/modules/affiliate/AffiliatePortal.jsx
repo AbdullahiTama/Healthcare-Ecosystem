@@ -27,6 +27,7 @@ import {
 } from './services/affiliate'
 import CustomerSupport from '../support/CustomerSupport'
 import SupportLauncher from '../support/SupportLauncher'
+import { signInOutageMessage } from '@care-ecosystem/shared-email/signInError'
 
 const { navy, gray600, gray500, bg, tealDeep, fontDisplay } = theme
 
@@ -104,7 +105,7 @@ function SignedOut() {
         if (!password) { setError('Enter your password.'); setBusy(false); return }
         const { data, error: signInError } = await authClient.auth.signInWithPassword({ email: address, password })
         if (signInError?.code === 'email_not_confirmed') setError('Your email is not verified yet. Choose Join and we will send you a verification link.')
-        else if (signInError || !data?.session) setError('Incorrect email or password. If you have not chosen a password yet, open the link in your verification email first.')
+        else if (signInError || !data?.session) setError(signInOutageMessage(signInError) || 'Incorrect email or password. If you have not chosen a password yet, open the link in your verification email first.')
       }
     } catch (err) {
       setError(err.status === 429 ? err.message : 'Could not reach CareHub. Check your connection and try again.')

@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { authClient } from '../../lib/authClient'
+import { signInOutageMessage } from '@care-ecosystem/shared-email/signInError'
 import { Logo, GhostBtn, TealBtn, Input, Card, Loading } from '../../components/ui'
 import { theme } from '../../styles/theme'
 import SupportDesk from '../../modules/support/SupportDesk'
@@ -22,7 +23,7 @@ function SignIn({ onSignedIn }) {
     setBusy(true); setErr('')
     const { data, error } = await authClient.auth.signInWithPassword({ email: email.trim(), password })
     setBusy(false)
-    if (error || !data?.session) { setErr('Email or password is incorrect.'); return }
+    if (error || !data?.session) { setErr(signInOutageMessage(error) || 'Email or password is incorrect.'); return }
     onSignedIn(data.session)
   }
   return (

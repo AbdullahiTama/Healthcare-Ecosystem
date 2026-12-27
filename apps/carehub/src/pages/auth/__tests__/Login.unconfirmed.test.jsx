@@ -89,6 +89,20 @@ describe('sign-in with an unverified email', () => {
     expect(host.textContent).not.toMatch(/verify your email/i)
   })
 
+  it('does not blame the password when the server could not check it', async () => {
+    h.signIn.mockResolvedValue({ data: { session: null }, error: { name: 'AuthRetryableFetchError', status: 504, message: '{}' } })
+    await act(async () => { root.render(<MemoryRouter><Login /></MemoryRouter>) })
+    await act(async () => {
+      setValue(host.querySelector('input[type="email"]'), 'ada@x.test')
+      setValue(host.querySelector('input[type="password"]'), 'whatever1')
+    })
+    await act(async () => { button(host, /^sign in$/i).click() })
+    await flush()
+    expect(host.textContent).toMatch(/could not reach the server/i)
+    expect(host.textContent).not.toMatch(/incorrect/i)
+    expect(button(host, /^sign in$/i).disabled).toBe(false)
+  })
+
   it('shows only the credentials error after an invalid-credentials attempt', async () => {
     await signInUnverified()
     h.signIn.mockResolvedValue({ data: { session: null }, error: { code: 'invalid_credentials', message: 'Invalid login credentials' } })

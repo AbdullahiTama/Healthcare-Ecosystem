@@ -4,6 +4,7 @@ import { supabase } from '../../config/supabaseClient'
 import { callAdminAuth } from './adminApi'
 import { theme } from '../../styles/theme'
 import { Shield, Eye, EyeOff, AlertCircle } from 'lucide-react'
+import { signInOutageMessage } from '@care-ecosystem/shared-email/signInError'
 
 // Keys an earlier version stored. Nothing about the admin is kept in the browser now: the panel asks the server what
 // the signed-in admin may do every time it loads.
@@ -54,7 +55,7 @@ export default function AdminLogin() {
           // The failed login remains denied even if local sign-out fails.
         }
         clearAdminCache()
-        setError('Incorrect email or password. Please try again.')
+        setError(signInOutageMessage(authErr) || 'Incorrect email or password. Please try again.')
         return
       }
 

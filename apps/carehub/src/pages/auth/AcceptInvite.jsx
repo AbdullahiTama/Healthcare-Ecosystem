@@ -4,6 +4,7 @@ import { AlertTriangle, ChevronLeft, MailX, UserCheck } from 'lucide-react'
 import { useAuth } from '../../providers/AuthProvider'
 import { resolveAccountByEmail } from '../../services/supabase'
 import { authClient } from '../../lib/authClient'
+import { signInOutageMessage } from '@care-ecosystem/shared-email/signInError'
 import { invitationService, readableError, MIN_PASSWORD_LENGTH } from '../../modules/staff/services/invitations'
 import { Card, TealBtn, GhostBtn, Logo, Loading } from '../../components/ui/index'
 import { theme } from '../../styles/theme'
@@ -99,7 +100,7 @@ export default function AcceptInvite() {
         if (!pass) { setErr('Enter your password.'); setBusy(false); return }
         await dropOtherSession()
         const { data, error } = await authClient.auth.signInWithPassword({ email: invite.email, password: pass })
-        if (error || !data?.session) { setErr('Incorrect password. Please try again.'); setBusy(false); return }
+        if (error || !data?.session) { setErr(signInOutageMessage(error) || 'Incorrect password. Please try again.'); setBusy(false); return }
       }
       await invitationService.accept(token)
       await enterWorkspace(invite.email)
