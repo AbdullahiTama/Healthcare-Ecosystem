@@ -82,6 +82,13 @@ describe('Login', () => {
     expect(screen.getByRole('button', { name: 'Log In' })).toBeEnabled()
   })
 
+  it('does not show a raw server error when sign-in could not be checked', async () => {
+    signIn.mockResolvedValue({ error: { name: 'AuthRetryableFetchError', status: 504, message: '{}' } })
+    renderLogin()
+    fillAndSubmit()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not reach the server/i)
+  })
+
   it('switches to sign-up, asks for a location and signs up into onboarding', async () => {
     renderLogin()
     fireEvent.click(screen.getByRole('button', { name: 'Sign Up' }))

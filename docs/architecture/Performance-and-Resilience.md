@@ -44,6 +44,10 @@ Every step is idempotent, so being stopped half way, or running in two places (t
 
 `CREATE OR REPLACE FUNCTION` **replaces** the function's `SET` clauses. A later migration that redefines `settle_payment_intent` (or any other engine entry point) silently drops its timeouts. Every such migration must end with `select public._apply_engine_timeouts();`; `engineTimeouts.db.test.js` loads every migration in order and fails if any entry point lacks `lock_timeout` and `statement_timeout`.
 
+**Never raise `40001` or `40P01` yourself.** PostgREST runs a transaction that fails with either code again at once, without limit, because they mean "run me again". A refusal such as "someone changed this since you opened it" fails the same way every time, so the request never ends and keeps the database busy after the browser has gone (CODE_AUDIT A174). Raise it with `USING ERRCODE = 'PT409'`: PostgREST answers once, as HTTP 409, with the message. `carehub_20270434_conflicts_are_not_retried` repairs the functions that used 40001 (drafted 2026-12-27, not applied); `apps/carefind/src/test/migrations/conflictErrcodes.db.test.js` fails if a new migration raises either code.
+
+To see whether it is happening: many identical `40001` errors from one `process_id` in the Postgres logs.
+
 ## 6. Tests
 
 `engineTimeouts.db.test.js` (6): every entry point has both timeouts and keeps its `search_path`, the helper is idempotent and private, the settings do not leak out of the function. `reconciliation.db.test.js` (+8 at scale): a 3,000-finding report, duplicates, severity changes, an atomic rejection, the cap (critical first, one summary finding), light vs heavy runs, a light run leaving the heavy findings alone, the new indexes. `shared-payments` `rpcRetry` (28) and `scheduler` (27); reconciliation (+4). CareFind `financeJobs` (7). The vendor payout suite (34) and every concurrency suite now run on the final code.

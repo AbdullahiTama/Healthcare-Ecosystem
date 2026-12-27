@@ -8,6 +8,7 @@ import { signInPathFor, portalKey } from '../../lib/authPortal'
 import { readEmailedLink, keepEmailedLinkInFragment, checkEmailedLink, resendAffiliateLink, linkProblem, sendOutcome } from '../../lib/emailedLink'
 import { useCountdown } from '../../lib/useCountdown'
 import Banner from '../../modules/affiliate/Banner'
+import { isAuthUnavailable } from '@care-ecosystem/shared-email/signInError'
 
 const { tealDeep, fontDisplay, bg, navy, gray600, gray400, border } = theme
 
@@ -166,7 +167,7 @@ export default function ResetPassword() {
         if (error || !data?.session) {
           console.warn('[reset] verifyOtp failed', error?.code || error?.message)
           // Not an answer about the link (offline, timeout, Supabase down, too many tries): keep the form and the link.
-          if (error && (error.name === 'AuthRetryableFetchError' || error.status === 0 || error.status === 429 || error.status >= 500)) {
+          if (isAuthUnavailable(error) || error?.status === 429) {
             setErr(error.status === 429 ? 'Too many attempts. Wait a minute and try again.' : 'Could not reach CareHub. Your link has not been used. Check your connection and try again.')
             setLoading(false)
             return

@@ -4,6 +4,7 @@ import { AlertTriangle, Info, ChevronLeft, Users } from 'lucide-react'
 import { useAuth } from '../../providers/AuthProvider'
 import { getAgentByEmail } from '../../services/supabase'
 import { authClient } from '../../lib/authClient'
+import { signInOutageMessage } from '@care-ecosystem/shared-email/signInError'
 import { Card, TealBtn, Logo } from '../../components/ui/index'
 import { theme } from '../../styles/theme'
 
@@ -28,7 +29,7 @@ export default function AgentLogin() {
     // plaintext path for agents, only the session path.
     try {
       const { data, error } = await authClient.auth.signInWithPassword({ email: normalizedEmail, password: pass })
-      if (!data?.session || error) { setErr('Incorrect email or password. Please try again.'); setLoading(false); return }
+      if (!data?.session || error) { setErr(signInOutageMessage(error) || 'Incorrect email or password. Please try again.'); setLoading(false); return }
       const agent = await getAgentByEmail(normalizedEmail)
       if (!agent) { setErr('No CareHub agent account matches this email.'); setLoading(false); return }
       if (agent.status === 'approved_pending_onboarding') {

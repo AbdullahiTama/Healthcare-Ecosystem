@@ -142,7 +142,7 @@ export function createPurchaseRepository(request = sbFetch) {
     // ── Purchases saved before the goods arrive (purchase_orders, carehub_20270419) ──────────────────────────────
     // Saves a purchase WITHOUT receiving it: nothing reaches stock, spend or the supplier's balance until it is received.
     // A new one is idempotent on `requestKey`; a change sends `orderId` and the `expectedVersion` it was read at, and is
-    // refused (40001) when someone changed it meanwhile. Returns the order with per-line ordered / received / outstanding.
+    // refused (409) when someone changed it meanwhile. Returns the order with per-line ordered / received / outstanding.
     async saveOrder(businessId, { orderId = null, requestKey = null, supplier, expectedDate = null, dueDate = null, notes = '', items, expectedVersion = null }) {
       return request('rpc/save_purchase_order', {
         method: 'POST',

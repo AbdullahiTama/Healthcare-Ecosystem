@@ -9,6 +9,7 @@ import { AlertCircle, ArrowLeft, MailCheck } from 'lucide-react'
 import BrandLogo from '../../components/BrandLogo.jsx'
 import { TRUST_POINTS } from '../marketplace/trustPoints.js'
 import { useT, useText } from '../../i18n/LanguageContext.jsx'
+import { signInOutageMessage } from '@care-ecosystem/shared-email/signInError'
 
 // Language: the sign-in and sign-up screens come from the i18n catalogue. A message from the sign-in service itself
 // (a wrong password, an address already in use) arrives in English and is shown as it came, marked lang="en".
@@ -111,7 +112,7 @@ function Login() {
     } else {
       const { error: authError } = await signIn(email, password)
       if (authError) {
-        setError(authError.message)
+        setError(signInOutageMessage(authError) || authError.message)
       } else {
         const { data: admin } = await supabase.rpc('get_my_admin_info')
 
