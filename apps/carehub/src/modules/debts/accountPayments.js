@@ -139,7 +139,8 @@ export function validateAccountPayment({ open, picks, method, paidOn, today, ref
   return { ok: errors.length === 0, errors, allocations, totalKobo }
 }
 
-// The payment methods each side takes. Credit sales are paid into the till ledger (Cash, Transfer or POS).
+// The fixed payment methods each side takes. Credit sales are paid into the till ledger: Cash, Transfer or POS. A customer can
+// also pay by the business's own methods, added by repaymentMethods (pos/paymentMethods.js).
 export const RECEIVABLE_METHODS = ['Cash', 'Transfer', 'POS', 'Cheque', 'Other']
 export const CREDIT_SALE_METHODS = ['Cash', 'Transfer', 'POS']
 export const PAYABLE_METHODS = ['Transfer', 'Cash', 'POS', 'Cheque', 'Other']

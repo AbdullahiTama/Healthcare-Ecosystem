@@ -5,6 +5,8 @@ import { useDebtPayments, useRecordDebtPayment } from '../../../hooks/queries'
 import { isMissingObject, paymentErrorMessage } from '../../../lib/dbErrors'
 import { Figure } from '../../purchases/SupplierPayments'
 import { PAYMENT_METHODS } from '../debtImport'
+import { repaymentMethods } from '../../pos/paymentMethods'
+import { useRepaymentMethods } from '../../pos/usePaymentMethods'
 import { PAYMENT_STATUSES, debtPaymentStatus } from '../debtFilters'
 import { settleDebt } from '../settleDebt'
 import { fmt, fmtDate } from '../../../lib/utils'
@@ -20,6 +22,8 @@ const { navy, gray500, gray600, danger, success } = theme
 export default function DebtPaymentModal({ brand, debt, staffName, showToast, onClose, onPaid }) {
   const history = useDebtPayments(brand?.id, debt?.id)
   const record = useRecordDebtPayment(brand?.id)
+  // A customer can pay by any of the business's own methods; what we owe is paid by the fixed list.
+  const ownMethods = useRepaymentMethods(debt?.direction === 'owes_us' ? brand?.id : null)
   if (!debt) return null
   const balance = Math.max(Math.round((Number(debt.amount || 0) - Number(debt.amount_paid || 0)) * 100) / 100, 0)
   const owesUs = debt.direction === 'owes_us'
@@ -65,7 +69,7 @@ export default function DebtPaymentModal({ brand, debt, staffName, showToast, on
           <Figure label='Balance' value={fmt(balance)} color={balance > 0 ? danger : success} />
         </div>
         {balance > 0 ? (
-          <RecordPaymentForm idPrefix={`debt-${debt.id}`} balance={balance} methods={PAYMENT_METHODS} defaultMethod={owesUs ? 'Cash' : 'Transfer'}
+          <RecordPaymentForm idPrefix={`debt-${debt.id}`} balance={balance} methods={owesUs ? repaymentMethods(PAYMENT_METHODS, ownMethods) : PAYMENT_METHODS} defaultMethod={owesUs ? 'Cash' : 'Transfer'}
             showDate showNote submitLabel='Record payment' onSubmit={submit} />
         ) : (
           <div role='status' style={{ fontSize: 13, color: success, fontWeight: 700 }}>This debt is fully paid.</div>

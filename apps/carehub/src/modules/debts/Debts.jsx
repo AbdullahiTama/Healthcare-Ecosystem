@@ -28,6 +28,10 @@ import { FilterPanel, FilterSelect, AmountRangeFilter } from '../../components/R
 import { yearsOf } from '../../lib/recordFilters'
 import { useQueryParamAction } from '../../hooks/useQueryParamAction'
 import { settleDebt } from './settleDebt'
+import { CREDIT_SALE_METHODS } from './accountPayments'
+import MethodRadios from '../pos/MethodRadios'
+import { repaymentMethods } from '../pos/paymentMethods'
+import { useRepaymentMethods } from '../pos/usePaymentMethods'
 import { paymentErrorMessage } from '../../lib/dbErrors'
 // Cross-aggregate read: the client list belongs to the clients module, which
 // exposes it through its own repository. `getClients` is still the shared
@@ -120,6 +124,7 @@ export default function Debts({ brand, role, perms, staffName }) {
   const [saving, setSaving] = useState(false)
   const [payTarget, setPayTarget] = useState(null)
   const [payMethod, setPayMethod] = useState('Cash')
+  const ownMethods = useRepaymentMethods(payTarget ? brand?.id : null)
   const [paying, setPaying] = useState(false)
   // The debt opened in full, and a purchase being paid from it.
   const [detail, setDetail] = useState(null)
@@ -722,12 +727,7 @@ export default function Debts({ brand, role, perms, staffName }) {
           <div style={{ padding: '12px', borderRadius: theme.radius.md, background: bg, fontSize: '13px', color: gray600 }}>
             {payTarget?.party_name} pays the remaining <strong>{fmt(payTarget?.balance)}</strong> on sale {payTarget?.source_ref}.
           </div>
-          <div role='radiogroup' aria-label='Paid by' style={{ display: 'flex', gap: '8px' }}>
-            {['Cash', 'Transfer', 'POS'].map(m => (
-              <button key={m} role='radio' aria-checked={payMethod === m} onClick={() => setPayMethod(m)}
-                style={{ flex: 1, padding: '10px 0', borderRadius: theme.radius.md, fontWeight: 700, fontSize: '13px', cursor: 'pointer', border: `1px solid ${payMethod === m ? tealDeep : border}`, background: payMethod === m ? tealMist : 'white', color: payMethod === m ? tealDeep : gray600 }}>{m}</button>
-            ))}
-          </div>
+          <MethodRadios label='Paid by' methods={repaymentMethods(CREDIT_SALE_METHODS, ownMethods)} value={payMethod} onChange={setPayMethod} />
         </div>
       </Modal>
 

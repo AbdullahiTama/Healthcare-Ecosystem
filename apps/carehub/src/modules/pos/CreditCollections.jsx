@@ -15,10 +15,11 @@ import { groupCreditAccounts, searchCreditAccounts, accountTransactions, visitOw
 import { paymentMethodText, correctionNote } from '../../lib/paymentLedger'
 import { lineQtyText } from '../../lib/productUnits'
 import { recipientFromSale, recipientSummary } from './recipientDetails'
+import { RECEIVE_METHODS } from './paymentPlan'
+import { repaymentMethods } from './paymentMethods'
+import { useRepaymentMethods } from './usePaymentMethods'
 
 const { navy, gray400, gray500, gray600, gray100, border, danger, success, tealDeep } = theme
-// The methods record_sale_payment() accepts; they feed the Sales & Accounts report's cash / transfer / POS totals.
-const CUSTOMER_METHODS = ['Cash', 'Transfer', 'POS']
 const PAGE = 30
 
 // POS → Credit: one account per customer. Repeated credit purchases by the same customer are shown together (total
@@ -37,6 +38,9 @@ export default function CreditCollections({ brand, creditSales, clients = [], lo
   const visits = accounts.reduce((n, a) => n + a.visits, 0)
   const canExport = role === 'Owner' || !!perms?.canExportReports
   const current = open ? accounts.find((a) => a.key === open.key) : null
+  // Cash, Transfer, POS and the business's own methods; each is its own line in the POS ledger and its reports.
+  const ownMethods = useRepaymentMethods(open ? brand?.id : null)
+  const methods = useMemo(() => repaymentMethods(RECEIVE_METHODS, ownMethods), [ownMethods])
 
   async function exportShown(format) {
     return auditedExport({
@@ -95,8 +99,8 @@ export default function CreditCollections({ brand, creditSales, clients = [], lo
         </>
       )}
 
-      {current && open.view === 'details' && <AccountDetailsModal brand={brand} account={current} showToast={showToast} onClose={() => setOpen(null)} onPayAll={() => setOpen({ key: current.key, view: 'pay' })} />}
-      {current && open.view === 'pay' && <AccountPaymentModal brand={brand} account={current} showToast={showToast} onClose={() => setOpen(null)} />}
+      {current && open.view === 'details' && <AccountDetailsModal brand={brand} account={current} methods={methods} showToast={showToast} onClose={() => setOpen(null)} onPayAll={() => setOpen({ key: current.key, view: 'pay' })} />}
+      {current && open.view === 'pay' && <AccountPaymentModal brand={brand} account={current} methods={methods} showToast={showToast} onClose={() => setOpen(null)} />}
       {current && open.view === 'transactions' && <AccountTransactionsModal brand={brand} account={current} onClose={() => setOpen(null)} />}
       {showExport && (
         <ExportFormatModal show onClose={() => setShowExport(false)} onExport={exportShown} title='Export credit accounts' name='credit-export-format'
@@ -169,7 +173,7 @@ function useVisitPayment(brand, showToast) {
 }
 
 // View details: each visit with what it still owes, its items and payments, payable on its own.
-function AccountDetailsModal({ brand, account, showToast, onClose, onPayAll }) {
+function AccountDetailsModal({ brand, account, methods, showToast, onClose, onPayAll }) {
   const payVisit = useVisitPayment(brand, showToast)
   return (
     <Modal show onClose={onClose} title={account.name} wide>
@@ -183,7 +187,7 @@ function AccountDetailsModal({ brand, account, showToast, onClose, onPayAll }) {
         <section aria-label='Visits owing'>
           <div style={{ fontWeight: 800, fontSize: 13, color: navy, marginBottom: 8 }}>{account.visits} visit{account.visits === 1 ? '' : 's'} owing, oldest first</div>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {account.sales.map((s) => <VisitRow key={s.id} sale={s} brandId={brand?.id} onRecord={(p) => payVisit(s, p)} />)}
+            {account.sales.map((s) => <VisitRow key={s.id} sale={s} brandId={brand?.id} methods={methods} onRecord={(p) => payVisit(s, p)} />)}
           </ul>
         </section>
       </div>
@@ -191,7 +195,7 @@ function AccountDetailsModal({ brand, account, showToast, onClose, onPayAll }) {
   )
 }
 
-function VisitRow({ sale, brandId, onRecord }) {
+function VisitRow({ sale, brandId, methods, onRecord }) {
   const [paying, setPaying] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
   const history = useSalePayments(sale.id, brandId, showHistory)
@@ -227,7 +231,7 @@ function VisitRow({ sale, brandId, onRecord }) {
       </div>
       {paying && (
         <div id={`${id}-pay`} style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${gray100}` }}>
-          <RecordPaymentForm idPrefix={id} compact balance={owed} methods={CUSTOMER_METHODS} defaultMethod='Cash'
+          <RecordPaymentForm idPrefix={id} compact balance={owed} methods={methods} defaultMethod='Cash'
             submitLabel='Record payment' onSubmit={async (p) => { await onRecord(p); setPaying(false) }} />
         </div>
       )}
@@ -241,7 +245,7 @@ function VisitRow({ sale, brandId, onRecord }) {
 }
 
 // Record payment on the whole account: applied to the oldest visits first, all or nothing.
-function AccountPaymentModal({ brand, account, showToast, onClose }) {
+function AccountPaymentModal({ brand, account, methods, showToast, onClose }) {
   const recordAccount = useRecordCustomerPayment(brand?.id)
   const payVisit = useVisitPayment(brand, showToast)
   const oldest = account.sales.find((s) => visitOwed(s) > 0)
@@ -276,7 +280,7 @@ function AccountPaymentModal({ brand, account, showToast, onClose }) {
         <div style={{ fontSize: 12.5, color: gray600, lineHeight: 1.5 }}>
           Applied to the oldest visits first{oldest ? ` (starting with ${oldest.txn_no}, ${fmt(visitOwed(oldest))} owed)` : ''}. Each visit records its own part, so every payment stays traceable to a sale.
         </div>
-        <RecordPaymentForm idPrefix={`account-${account.sales[0]?.id || 'x'}`} balance={account.balance} methods={CUSTOMER_METHODS} defaultMethod='Cash'
+        <RecordPaymentForm idPrefix={`account-${account.sales[0]?.id || 'x'}`} balance={account.balance} methods={methods} defaultMethod='Cash'
           submitLabel='Record payment' onSubmit={submit} />
       </div>
     </Modal>

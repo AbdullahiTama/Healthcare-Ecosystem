@@ -35,19 +35,39 @@ at the time; both names lead to one `method_id`.
 - A split must add up to what was collected. What is unpaid is customer credit, never a tender.
 - The two tables are read-only for signed-in users (row level security by business; writes only through the function).
 
+## Later credit repayments
+**Migration:** `carehub_20270440_credit_repayment_methods.sql` (**not applied yet**). Until it is, the repayment screens offer the
+methods they always did: the app checks for the new column and hides the business's own methods.
+
+When a customer repays credit, every screen that records it offers the business's own active methods after Cash, Transfer and POS:
+POS → Credit (one visit or the whole account), a sale's Record repayment, Debts → Mark paid, a debt recorded by hand, and one
+payment over a customer's account.
+
+- `credit_payment_method()` checks the name after the caller's access to the business is checked. Unknown, another business's or
+  switched-off methods are refused and nothing is recorded.
+- `debt_payments.method_id` and `account_payments.method_id` link to the method; `method` keeps its name on the day. An old name on
+  an open screen records the method's current name.
+- A payment sent again after a lost answer (same request key) returns its first answer, even if the method was switched off since.
+- Cheque and Other keep their meaning on debts recorded by hand. A credit sale takes them only when the business has a method of
+  that name.
+- Money paid out keeps the fixed methods, in the database as well as on screen.
+
 ## Money and reports
 Every tender is its own ledger line, so Sales & Accounts, Financial Reports, the dashboard, exports and receipts list a
 custom method by name. It is never counted as Cash: cash in hand and a shift's expected cash read Cash lines only.
 
 ## Screens and code
 `modules/pos/paymentMethods.js` (rules, icons), `usePaymentMethods.js` (with a copy kept on the device for offline tills),
-`PaymentMethodPicker.jsx` (chips, More, split), `modules/settings/PosSettings.jsx`.
+`PaymentMethodPicker.jsx` (chips, More, split), `modules/settings/PosSettings.jsx`. Repayments: `useRepaymentMethods`
+(`usePaymentMethods.js`), `repaymentMethods` (`paymentMethods.js`), `MethodRadios.jsx`.
 
 ## Tests
 - `scripts/db-tests/posPaymentMethods.pglite.mjs`, and `correctSalePayment.pglite.mjs`, which now runs with this migration.
 - `modules/pos/paymentMethods.test.js`, `POS.customPayment.test.jsx`, `settings/__tests__/PosSettings.test.jsx`.
+- Repayments: `scripts/db-tests/creditRepaymentMethods.pglite.mjs`, `modules/pos/creditRepaymentMethods.test.jsx`.
 
 ## Limits
-- Later credit repayments, refunds, expenses and supplier payments still use Cash, Transfer or POS only.
+- Refunds, expenses, supplier payments, debts the business owes and salaries use fixed methods only.
+- The debt import file accepts Cash, Transfer, POS, Cheque and Other only.
 - Settings is an Owner page in the app, so managers cannot open it although the database allows them.
 - Each location (branch) has its own arrangement.

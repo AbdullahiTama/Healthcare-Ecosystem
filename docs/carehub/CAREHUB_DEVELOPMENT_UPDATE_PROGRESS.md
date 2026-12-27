@@ -47,6 +47,7 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | `carehub_20270437_imaging_operations` | Machine booking, its appointment, private image files | 11 checks | Applied 2026-12-27, version 20261227125619 |
 | `carehub_20270438_diagnostic_details` | Descriptions, machines per scan, staff, arrival, referral status, sample site and condition, files on results and equipment, paged laboratory queue | 11 checks | Applied 2026-12-27, version 20261227134447 |
 | `carehub_20270439_receive_batch_in_unit` | Receive a warehouse batch in packs or cards | 11 checks | Applied 2026-12-27, version 20261227141233 |
+| `carehub_20270440_credit_repayment_methods` | Customers repay credit by the business's own payment methods | 73 checks | **Not applied**, waiting for approval |
 
 `20270419` to `20270422` are recorded as applied in production.
 
@@ -83,12 +84,14 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | Details | `scripts/db-tests`; lint, undefined names, both builds; the changed screens in Chromium | 2677 passed; no errors; no overflow |
 | Stock | CareHub and CareFind, whole suites; `scripts/db-tests`; lint and both builds | 6239 and 6652 passed; 2688 passed; no errors |
 | Stock | Twelve tills selling units at once, PostgreSQL 16 | 4 passed, no deadlock |
+| Repayments | CareHub and CareFind, whole suites; `scripts/db-tests` (44 suites); lint and both builds | 6250 and 6652 passed; 2761 passed; no errors |
+| Repayments | Three repayment screens in Chromium, 1200 and 375 wide | No page errors, no overflow |
 
 ## Outstanding
 
-- Not built: fractions of a unit in stock; own payment methods for credit repayments, refunds, expenses and supplier payments;
+- Not built: fractions of a unit in stock; own payment methods for refunds, expenses and supplier payments;
   one product twice in a sale in two units; a DICOM viewer.
-- All migrations are applied. After applying, every function body on production matched its tested file, `anon` could reach
+- `carehub_20270440` is not applied. All earlier migrations are; after applying them, every function body on production matched its tested file, `anon` could reach
   none of the new tables or functions, and real sales continued.
 - One live check of each by a person: a sale with an own payment method, a sale in a pack, a test request paid at the
   till, an image uploaded and opened (the storage rules were tested on a copy of the storage tables only).

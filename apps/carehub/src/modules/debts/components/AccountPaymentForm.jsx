@@ -6,6 +6,8 @@ import { businessDate, businessDateOf } from '../../../lib/businessDay'
 import { intentKey } from '../../../lib/intentKey'
 import { paymentErrorMessage } from '../../../lib/dbErrors'
 import { useRecordAccountPayment } from '../../../hooks/queries'
+import { repaymentMethods } from '../../pos/paymentMethods'
+import { useRepaymentMethods } from '../../pos/usePaymentMethods'
 import { toKobo, fromKobo, amountKobo, allocateOldestFirst, validateAccountPayment, RECEIVABLE_METHODS, CREDIT_SALE_METHODS, PAYABLE_METHODS } from '../accountPayments'
 
 const { navy, gray600, gray500, gray400, border, danger, tealDeep, gray50 } = theme
@@ -36,8 +38,10 @@ export default function AccountPaymentForm({ brandId, direction, partyKey, party
   const mutation = useRecordAccountPayment(brandId)
 
   const hasCreditSale = Object.keys(picks).some((id) => open.find((t) => String(t.id) === String(id))?.kind === 'credit_sale')
-  const methods = !receivable ? PAYABLE_METHODS : hasCreditSale ? CREDIT_SALE_METHODS : RECEIVABLE_METHODS
-  // Ticking a credit sale narrows the methods (the till ledger takes Cash, Transfer or POS): a method it does not take
+  const ownMethods = useRepaymentMethods(receivable ? brandId : null)
+  const methods = useMemo(() => (receivable ? repaymentMethods(hasCreditSale ? CREDIT_SALE_METHODS : RECEIVABLE_METHODS, ownMethods) : PAYABLE_METHODS),
+    [receivable, hasCreditSale, ownMethods])
+  // Ticking a credit sale leaves out Cheque and Other (the till ledger does not take them): a method it does not take
   // falls back to the first one it does, shown in the select.
   const method = methods.includes(chosenMethod) ? chosenMethod : methods[0]
   const check = useMemo(() => validateAccountPayment({ open, picks, method, paidOn, today, reference, note, methods, hasCreditSale }),
@@ -148,7 +152,7 @@ export default function AccountPaymentForm({ brandId, direction, partyKey, party
               <textarea id='acct-note' value={note} maxLength={300} rows={2} onChange={(e) => setNote(e.target.value)} disabled={busy} style={{ ...field, resize: 'vertical' }} />
             </div>
             {hasCreditSale && receivable && (
-              <p style={{ fontSize: 11.5, color: gray500, margin: '0 0 8px' }}>Credit sales are paid into the till by Cash, Transfer or POS, on the day the money is received.</p>
+              <p style={{ fontSize: 11.5, color: gray500, margin: '0 0 8px' }}>Credit sales are paid into the till by {ownMethods.length ? 'Cash, Transfer, POS or one of your own methods' : 'Cash, Transfer or POS'}, on the day the money is received.</p>
             )}
             <div aria-live='polite' style={{ fontSize: 13, color: gray600, marginBottom: 6 }}>
               {check.totalKobo > 0 ? <>Total <strong style={{ color: tealDeep }}>{fmt(total)}</strong> across {check.allocations.length} transaction{check.allocations.length === 1 ? '' : 's'}</> : <span style={{ color: gray400 }}>Tick the transactions this payment covers.</span>}

@@ -45,6 +45,13 @@ export function tillMethods(methods) {
   }
 }
 
+// What a customer's repayment offers: Cash, Transfer and POS, then the business's own methods, then anything else in `fixed`
+// (Cheque, Other). An own method with the same name as a fixed one is listed once.
+export function repaymentMethods(fixed, own = []) {
+  const taken = new Set(own.map((m) => m.toLowerCase()))
+  return [...fixed.filter((m) => BUILTIN_TENDERS.includes(m)), ...own, ...fixed.filter((m) => !BUILTIN_TENDERS.includes(m) && !taken.has(m.toLowerCase()))]
+}
+
 // The default arrangement: the five built-in methods on the main screen, the business's own ones under More.
 export const restoreDefault = (methods) => [...defaultMethods().map((d) => ({ ...d, id: methods.find((m) => m.builtin === d.builtin)?.id || null })),
   ...methods.filter((m) => !m.builtin).map((m) => ({ ...m, main: false, more: true }))]

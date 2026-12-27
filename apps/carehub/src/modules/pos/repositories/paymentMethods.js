@@ -22,6 +22,17 @@ export function createPaymentMethodRepository({ request = sbFetch, storage = glo
         throw e
       }
     },
+    // Whether a customer's later repayment can name one of the business's own methods (carehub_20270440). Only the missing
+    // column says no; a request that failed is the caller's.
+    async takesRepayments() {
+      try {
+        await request('debt_payments?select=method_id&limit=1')
+        return true
+      } catch (e) {
+        if (/method_id/.test(String(e?.message)) || isMissingObject(e)) return false
+        throw e
+      }
+    },
     // The whole arrangement, in one transaction. Returns the saved rows.
     async save(businessId, methods) {
       const rows = (await request('rpc/save_pos_payment_methods', { method: 'POST', body: JSON.stringify({ p_business_id: businessId, p_methods: methods }) })) || []
