@@ -91,6 +91,8 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | Repayments | Three repayment screens in Chromium, 1200 and 375 wide | No page errors, no overflow |
 | Refunds | CareHub and CareFind, whole suites; `scripts/db-tests` (45 suites); lint and both builds | 6265 and 6721 passed, 82 need a real PostgreSQL; 2816 passed; no errors |
 | Refunds | Refund form and Sales & Accounts in Chromium, 1200 and 375 wide | No page errors, no overflow |
+| Payouts, units | CareHub and CareFind, whole suites; `scripts/db-tests` (47 suites); lint and both builds | 6285 (one failure fixed, then its 2558 dependent tests re-run) and 6721 passed, 82 need a real PostgreSQL; 2944 passed; no errors |
+| Payouts, units | Till, packaging editor and Edit sale in Chromium, 1200 and 375 wide | No page errors, no overflow |
 
 ## Outstanding
 

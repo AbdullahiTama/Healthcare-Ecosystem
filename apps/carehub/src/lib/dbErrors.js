@@ -75,7 +75,7 @@ export function paymentErrorMessage(error) {
 // raw database output, and falls back to `fallback` for anything else
 // (network, server), so an outage is never shown as a validation problem. Database functions such as send_stock_transfer
 // and link_master_to_catalog refuse the same way.
-const RAW_DATABASE_TEXT = /violates|syntax error|relation "|column "|function |PGRST|duplicate key|invalid input|[{}]|^[A-Z_]{6,}:/i
+const RAW_DATABASE_TEXT = /row-level security|violates|syntax error|relation "|column "|function |PGRST|duplicate key|invalid input|[{}]|^[A-Z_]{6,}:/i
 export function refusalMessage(error, fallback = 'Could not complete this. Please try again.') {
   const raw = String(error?.message || '')
   if (raw.startsWith('Session expired')) return raw
