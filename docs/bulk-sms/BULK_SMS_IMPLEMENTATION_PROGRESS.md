@@ -47,11 +47,11 @@ Run 2026-12-27, with everything above.
 
 | Suite | Result |
 |---|---|
-| SMS database suites (`apps/carefind/src/test/sms`, 8 files, concurrency on real PostgreSQL 16) | @@SMS@@ |
-| All of CareHub | @@HUB@@ |
-| All of CareFind | @@FIND@@ |
+| SMS database suites (`apps/carefind/src/test/sms`, 8 files, concurrency on real PostgreSQL 16) | 136 passed |
+| All of CareHub | 6,244 passed |
+| All of CareFind | 6,721 passed, 78 skipped (they need a real PostgreSQL or live settings; the SMS ones are run above) |
 | shared-email; shared-payments | 549 passed; 663 passed |
-| Lint and undefined names, both apps; builds | @@BUILD@@ |
+| Lint and undefined names, both apps; builds | No errors (427 and 285 older warnings); both builds pass |
 | Screens at 1280 and 390 px with sample data | No sideways scrolling, no script error |
 
 **Blocked, not done:** Sendozi sandbox (no key here), Paystack test payment (no key here), any real phone. Fixtures prove CareHub's side only.
