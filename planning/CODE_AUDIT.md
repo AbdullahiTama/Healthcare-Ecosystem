@@ -2015,7 +2015,7 @@ sender ID are told apart by code; failure reasons are read from where Sendozi pu
 1,000 characters) is stopped in the composer and at review, where 10 parts were allowed before; the retry key is sent for marketing too.
 `carehub_20270427_sms_provider_facts` (applied 2026-12-24) records the hours, safe repeats and uncharged failures in the database.
 
-**Hardened 2026-12-27 (code; migrations `carehub_20270440` and `carehub_20270441` not applied).** Exact permission wording is kept in versions that cannot
+**Hardened 2026-12-27 (migrations `carehub_20270440` and `carehub_20270441` applied the same day).** Exact permission wording is kept in versions that cannot
 be changed, and linked to each new permission. The database watches the worker, deliveries, money and the provider every five minutes and
 e-mails platform administrators. See docs/bulk-sms/. Side finding, not changed: CareFind's `financeReconcile.js` joins findings with line
 breaks, which the live e-mail payload check refuses, so a finance alert with two or more findings would not be sent (none has been yet).

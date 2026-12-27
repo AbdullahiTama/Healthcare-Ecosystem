@@ -1,5 +1,5 @@
 -- carehub_20270441_sms_monitoring.sql
--- Status: NOT applied to production. Apply only with the owner's go-ahead, after carehub_20270440 and after the code that contains the
+-- Status: applied to production 2026-12-27 with the owner's go-ahead. Apply after carehub_20270440 and after the code that contains the
 --         sms_ops_alert email template is live. Safe to run again.
 -- Docs:  docs/bulk-sms/BULK_SMS_OPERATIONS.md
 -- Tests: apps/carefind/src/test/sms/smsMonitoring.db.test.js, smsWorkerRoute.db.test.js

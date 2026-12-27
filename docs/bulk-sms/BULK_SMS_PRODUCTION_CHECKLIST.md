@@ -26,7 +26,8 @@ reference "12345". Nothing was sent. That is not a real approval reference. `SMS
 - [x] The clock runs in production: 1,150 of 1,427 ticks succeeded in 24 hours, 276 were skipped by "job startup timeout" (2026-12-27). It has only ever had nothing to do
 - [x] The worker address and secret are in the Vault (2026-12-26: one call answered 200). That the secret still equals `CRON_SECRET` was not compared
 - [ ] `sms_tick()` returns `requested` in production when work is waiting (proved only in tests: `smsWorkerRoute.db`)
-- [ ] `carehub_20270440` and `carehub_20270441` applied, after the code is deployed; *Check now* answers; a test alert e-mail received
+- [x] `carehub_20270440` and `carehub_20270441` applied after the code was deployed (2026-12-27); the checks run every five minutes
+- [ ] *Check now* pressed in the admin console; an alert e-mail received in an administrator's inbox
 - [x] Adapter checked against the provider's published API: request, response, message id, error codes (2026-12-24). Not yet against its sandbox
 - [ ] Sandbox campaign accepted; the same key twice gives one message; Sendozi's webhook test accepted, a forged one refused. **Its sandbox never reports delivered or failed**, so those are first proved in the paid live test
 - [ ] Paystack test payment credited once by return and webhook (**blocked here: no test key**; the code paths pass with a stand-in for Paystack's servers, `smsRecharge.db`)
@@ -39,7 +40,7 @@ reference "12345". Nothing was sent. That is not a real approval reference. `SMS
 - [ ] One month reconciled with no wallet mismatch
 
 **General release**
-- [ ] Alerts on the worker, unanswered messages, payments and mismatches working in production (built and tested 2026-12-27, **not applied**)
+- [ ] Alerts on the worker, unanswered messages, payments and mismatches working in production (running since 2026-12-27; no real alert or e-mail yet)
 - [ ] An uptime check outside Supabase
 - [ ] Health messages reviewed; retention periods set
 - [ ] Support staff trained with [operations](BULK_SMS_OPERATIONS.md); pilot-only switched off
