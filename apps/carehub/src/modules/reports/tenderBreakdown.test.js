@@ -24,6 +24,7 @@ describe('revenue by payment method', () => {
     const s = sale({ refunded_amount: 300, payment_method: 'Split' })
     const paid = [l('s', 'Cash', 200), l('s', 'POS', 800)]
     expect(pick(saleTenders(s, [...paid, l('s', 'Cash', 300, 'refund')]))).toEqual({ POS: 700 })
+    expect(saleTenders(s, [l('s', 'Cash', 500), l('s', 'Moniepoint', 500), l('s', 'Moniepoint', 300, 'refund')])).toMatchObject({ Cash: 500, Moniepoint: 200 })
     expect(pick(saleTenders(s, [...paid, l('s', 'Transfer', 300, 'refund')]))).toEqual({ Cash: 200, POS: 500 })
   })
   it.each([

@@ -88,6 +88,13 @@ describe('summaryLines', () => {
     expect(summaryLines(summary).map((l) => l[0])).not.toContain('Deleted sales reversed')
     const withReversal = { ...summary, reversals: { total: 1200, Cash: 1200, Transfer: 0, POS: 0, Unspecified: 0 } }
     const labels = summaryLines(withReversal).map((l) => l[0])
-    expect(labels.indexOf('Deleted sales reversed')).toBe(labels.indexOf('Refunds') + 1)
+    expect(labels.slice(labels.indexOf('Refunds'), labels.indexOf('Net received'))).toEqual(['Refunds', '  Cash', 'Deleted sales reversed'])
+  })
+  it('lists refunds by the method the money went back by, the business\'s own ones too', () => {
+    const lines = summaryLines({ ...summary, refunds: { total: 900, Cash: 100, Transfer: 0, POS: 0, Unspecified: 50, Moniepoint: 750 } })
+    const at = lines.findIndex((l) => l[0] === 'Refunds')
+    expect(lines.slice(at, at + 4)).toEqual([['Refunds', 900], ['  Moniepoint', 750], ['  Cash', 100], ['  Method not recorded', 50]])
+    const none = summaryLines({ ...summary, refunds: { total: 50, Cash: 0, Transfer: 0, POS: 0, Unspecified: 50 } }).map((l) => l[0])
+    expect(none[none.indexOf('Refunds') + 1]).toBe('Net received')
   })
 })

@@ -63,7 +63,7 @@ writes an `audit_log` row (`sale.edited` / `sale.refunded` / `sale.deleted`,
 |---|---|---|---|---|
 | **Edit** `edit_sale` | items, subtotal, discount, total, balance, credit flag, customer, notes, `payment_method`/`payment_split`, `edited_at` recomputed **on the server** | rows never change (money that moved is a fact); a corrected **method** is appended to `sale_payment_method_corrections` (since 20270411) | per-product and per-batch difference applied; batch changes journaled | updated, created or settled to match the new balance |
 | **Refund** `refund_sale` | `refunded_amount` += amount | `refund` row (method, shift, who, `request_key`) | items the Owner marks as returned go back to stock (`return_restock`, linked to the refund); none marked = money only. See [Refund-Stock-Returns.md](Refund-Stock-Returns.md) | unchanged |
-| **Delete** `delete_sale` | `status = 'deleted'`, balance 0, `deleted_at` (row kept for the audit) | reversing `refund` rows per method for what is still held | whole sale returned, less what refunds already returned | removed |
+| **Delete** `delete_sale` | `status = 'deleted'`, balance 0, `deleted_at` (row kept for the audit) | reversing `refund` rows per method for what is still held, never more in total than the sale holds (20270443) | whole sale returned, less what refunds already returned | removed |
 
 Edit rules: at least one line; whole-number quantities above zero; non-negative
 prices; discount ≤ subtotal; paid amount is capped at the old total (the cash

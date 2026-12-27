@@ -12,7 +12,7 @@ import { paymentEditMessage } from './paymentEdit'
 import { paymentMethodText, correctionNote } from '../../lib/paymentLedger'
 import MethodRadios from './MethodRadios'
 import { repaymentMethods } from './paymentMethods'
-import { useRepaymentMethods } from './usePaymentMethods'
+import { useRefundMethods, useRepaymentMethods } from './usePaymentMethods'
 import { parseItems, parseDbTime, saleReceived, saleOutstanding, saleRefunded, paymentStatus, methodLabel, shiftLabel, METHODS } from './salesReport'
 import { saleToReceipt } from './receiptPrint'
 import ReceiptPreview from './ReceiptPreview'
@@ -137,8 +137,9 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
 
   useEffect(() => { setAction(null); setReceiptOpen(null); setAmount(''); setMethod('Cash'); setReason(''); setPicks({}); setConditions({}); setAmountTouched(false) }, [sale?.id, show])
 
-  // A repayment can also come by the business's own methods; a refund goes back by Cash, Transfer or POS.
-  const ownMethods = useRepaymentMethods(show && action === 'collect' ? brand?.id : null)
+  // A repayment can also come, and a refund go back, by the business's own methods.
+  const repayBy = useRepaymentMethods(show && action === 'collect' ? brand?.id : null)
+  const refundBy = useRefundMethods(show && action === 'refund' ? brand?.id : null)
 
   if (!sale) return null
   const items = parseItems(sale.items)
@@ -316,7 +317,7 @@ export default function SaleDetailModal({ sale, show, onClose, shiftsById = {}, 
           )}
           <Inp label={action === 'collect' ? 'Amount received (₦)' : 'Amount refunded (₦)'} type='number' min='0' value={amount}
             onChange={(v) => { setAmount(v); if (action === 'refund') setAmountTouched(true) }} required />
-          <MethodRadios label='Method' methods={action === 'collect' ? repaymentMethods(METHODS, ownMethods) : METHODS} value={method} onChange={setMethod} />
+          <MethodRadios label='Method' methods={repaymentMethods(METHODS, action === 'collect' ? repayBy : refundBy)} value={method} onChange={setMethod} />
           {action === 'refund' && <Inp label='Reason' value={reason} onChange={setReason} placeholder='e.g. Damaged pack returned' required />}
         </div>
       ) : (

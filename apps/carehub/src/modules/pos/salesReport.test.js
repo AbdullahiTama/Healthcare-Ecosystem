@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  refundsByMethod,
   periodRange, parseDbTime, isCompletedSale, parseItems, saleReceived, saleOutstanding,
   paymentStatus, filterSales, filterPayments, summarise, toReportRows, filterOptions, EMPTY_FILTERS, expectedCash,
   sumTotalSales, reportView, isDeletionReversal, shiftCashPosition,
@@ -190,6 +191,14 @@ describe('summarise', () => {
   it('refunds come off received to give net', () => {
     expect(all.refunds).toEqual({ total: 500, Cash: 500, Transfer: 0, POS: 0, Unspecified: 0 })
     expect(all.netReceived).toBe(78500)
+  })
+  it('a refund by the business\'s own method is its own line and never touches cash', () => {
+    const s = summarise({ payments: [
+      { sale_id: 'a', kind: 'sale', method: 'Cash', amount: 1000 }, { sale_id: 'b', kind: 'sale', method: 'Moniepoint', amount: 2000 },
+      { sale_id: 'b', kind: 'refund', method: 'Moniepoint', amount: 500, note: 'Damaged pack' }, { sale_id: 'b', kind: 'refund', method: 'Transfer', amount: 100, note: 'Damaged pack' }] })
+    expect(s).toMatchObject({ cashInHand: 1000, netReceived: 2400, refunds: { total: 600, Cash: 0, Moniepoint: 500 } })
+    expect(refundsByMethod(s.refunds)).toEqual([['Moniepoint', 500], ['Bank Transfer', 100]])
+    expect(refundsByMethod({ total: 40, Unspecified: 40 })).toEqual([])
   })
   it('cash in hand = cash received minus cash refunded', () => {
     expect(all.cashInHand).toBe(3000)

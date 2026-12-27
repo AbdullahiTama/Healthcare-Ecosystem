@@ -33,6 +33,15 @@ export function createPaymentMethodRepository({ request = sbFetch, storage = glo
         throw e
       }
     },
+    // The business's own methods a refund can go back by: names, or [] until the database takes them (carehub_20270443).
+    async refundMethods(businessId) {
+      try {
+        return (await request('rpc/refund_payment_methods', { method: 'POST', body: JSON.stringify({ p_business_id: businessId }) })) || []
+      } catch (e) {
+        if (isMissingObject(e)) return []
+        throw e
+      }
+    },
     // The whole arrangement, in one transaction. Returns the saved rows.
     async save(businessId, methods) {
       const rows = (await request('rpc/save_pos_payment_methods', { method: 'POST', body: JSON.stringify({ p_business_id: businessId, p_methods: methods }) })) || []
