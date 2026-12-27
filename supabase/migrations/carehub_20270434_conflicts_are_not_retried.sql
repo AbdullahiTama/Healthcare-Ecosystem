@@ -18,7 +18,10 @@
 -- REFUSES (changing nothing) if a function still raises 40001 or 40P01 by hand afterwards.
 -- ROLLBACK: not advised (it restores the endless retry). Re-create the functions from their own migrations.
 -- TESTS: apps/carefind/src/test/migrations/conflictErrcodes.db.test.js
--- STATUS: drafted, not applied. The apps work with or without it: they recognise these refusals by their message.
+-- STATUS: APPLIED to production 2026-12-27 (version 20261227063720), after a restart ended the outage. Beforehand exactly
+--   the seven functions above raised 40001. Afterwards each body equalled the old one with only the code replaced, with
+--   the same owner, grants, SECURITY DEFINER and search_path, and a stale website save (rolled back) gave PT409.
+--   The apps work with or without it: they recognise these refusals by their message.
 -- =============================================================================================
 begin;
 set local lock_timeout = '5s';
