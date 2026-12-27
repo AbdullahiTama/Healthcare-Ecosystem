@@ -2,7 +2,7 @@
 
 Status 2026-12-27: **Development only. Not ready for a pilot.** Tick an item only with evidence.
 
-Checked in production on 2026-12-27 (read only): sending is switched on, recharges off, pilot only, one pilot business; Sendozi in **test mode**;
+Checked in production on 2026-12-27 (read only): sending is switched on, recharges off (switched on for the pilot business later that day at the owner's request, before a Paystack test payment), pilot only, one pilot business; Sendozi in **test mode**;
 2 draft campaigns; no batch, message, delivery report or recharge has ever existed. The setup of 2026-12-26 was test configuration: its price
 and shared sender ID are marked test only and approve nothing below.
 

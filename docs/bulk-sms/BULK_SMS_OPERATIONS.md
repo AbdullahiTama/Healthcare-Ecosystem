@@ -2,7 +2,7 @@
 
 ## Setting up (each step needs the owner's go-ahead)
 
-1. Done 2026-12-24: `carehub_20270423`, `20270424`, `20270425`, `20270426` applied in order. Nothing can be sent: sending, recharges and the provider are off.
+1. Done 2026-12-24: `carehub_20270423`, `20270424`, `20270425`, `20270426` applied in order. Everything was off then; recharges were switched on for the pilot business on 2026-12-27.
    Also `carehub_20270427` (Sendozi's hours, safe repeats for marketing, and which failures are refunded).
    Done 2026-12-27: `carehub_20270440` (permission wording) and `carehub_20270441` (monitoring).
 2. Deploy CareHub with `SMS_SENDOZI_API_KEY` (a `sk_test_` key), `SMS_SENDOZI_WEBHOOK_SECRET` and `CRON_SECRET`.
