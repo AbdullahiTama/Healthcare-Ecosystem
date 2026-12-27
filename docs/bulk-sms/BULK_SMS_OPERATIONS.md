@@ -5,8 +5,7 @@
 1. Done 2026-12-24: `carehub_20270423`, `20270424`, `20270425`, `20270426` applied in order. Everything was off then; recharges were switched on for the pilot business on 2026-12-27.
    Also `carehub_20270427` (Sendozi's hours, safe repeats for marketing, and which failures are refunded).
    Done 2026-12-27: `carehub_20270440` (permission wording) and `carehub_20270441` (monitoring).
-   **Waiting for the owner's go-ahead:** `carehub_20270446` (paying from the business wallet), after CareHub and CareFind are deployed. It starts switched off;
-   then Admin ▸ Bulk SMS ▸ Switches ▸ *Payments from the business wallet on*.
+   Done 2026-12-27: `carehub_20270446` (paying from the business wallet), then switched on for the pilot business (audit entry 11).
 2. Deploy CareHub with `SMS_SENDOZI_API_KEY` (a `sk_test_` key), `SMS_SENDOZI_WEBHOOK_SECRET` and `CRON_SECRET`.
 3. Done 2026-12-26 (one test call answered 200 with nothing to send): in Supabase Vault add `sms_worker_url` (`https://<carehub>/api/cron/sms-worker`) and `sms_worker_secret` (the value of `CRON_SECRET`).
    If `CRON_SECRET` changes, change `sms_worker_secret` and `email_outbox_cron_secret` too, and redeploy both projects.

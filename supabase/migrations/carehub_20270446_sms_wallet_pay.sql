@@ -1,6 +1,6 @@
 -- carehub_20270446_sms_wallet_pay.sql
--- Status: NOT applied to production. Apply only with the owner's go-ahead, after carehub_20270441 and after the code that contains the
---         sms_credit_bought email template is live. Safe to run again.
+-- Status: applied to production 2026-12-27 with the owner's approval; switched on the same day for the pilot business only. Needs
+--         carehub_20270441, and code with the sms_credit_bought email template live. Safe to run again.
 -- Docs:  docs/bulk-sms/BULK_SMS_ARCHITECTURE.md (Paying from the business wallet)
 -- Tests: apps/carefind/src/test/sms/smsWalletPay.db.test.js, smsConcurrency.pg.test.js
 --

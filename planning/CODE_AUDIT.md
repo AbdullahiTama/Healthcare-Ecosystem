@@ -2020,7 +2020,7 @@ be changed, and linked to each new permission. The database watches the worker, 
 e-mails platform administrators. See docs/bulk-sms/. Side finding, not changed: CareFind's `financeReconcile.js` joins findings with line
 breaks, which the live e-mail payload check refuses, so a finance alert with two or more findings would not be sent (none has been yet).
 
-**Business wallet payments for SMS credit, 2026-12-27 (migration `carehub_20270446` not applied; starts switched off).** Owner only, withdrawal
+**Business wallet payments for SMS credit, 2026-12-27 (migration `carehub_20270446` applied; on for the pilot business only).** Owner only, withdrawal
 PIN, one transaction for both wallets, a daily limit, and only money the wallet's ledger explains, so the ₦5,000 of finding Rem-06 cannot
 become credit. See docs/bulk-sms/BULK_SMS_ARCHITECTURE.md.
 
