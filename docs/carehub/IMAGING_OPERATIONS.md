@@ -1,8 +1,8 @@
 # Imaging operations
 
 **Migrations:** `carehub_20270436_diagnostic_operations.sql` (shared with the laboratory) and
-`carehub_20270437_imaging_operations.sql`. Both were applied to production on 2026-12-27. `carehub_20270438_diagnostic_details.sql` is **not applied
-yet**; the screens show less until it is. On a database without them, imaging shows its worklist
+`carehub_20270437_imaging_operations.sql`. Both were applied to production on 2026-12-27. `carehub_20270438_diagnostic_details.sql` was applied the
+same day. On a database without them, imaging shows its worklist
 and reports exactly as before.
 
 Ordering, performance, findings and impression, verification, release, amendments and printed reports are the existing

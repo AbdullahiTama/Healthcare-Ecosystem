@@ -1,7 +1,7 @@
 # Laboratory operations
 
 **Migration:** `supabase/migrations/carehub_20270436_diagnostic_operations.sql` (applied to production 2026-12-27) and
-`carehub_20270438_diagnostic_details.sql` (**not applied yet**; the screens show less until it is). On a database without
+`carehub_20270438_diagnostic_details.sql` (applied 2026-12-27). On a database without
 it a hospital keeps its laboratory workspace and a stand-alone laboratory its bench, exactly as before.
 
 Orders, samples, results, validation, release, amendments and critical alerts are the existing hospital laboratory

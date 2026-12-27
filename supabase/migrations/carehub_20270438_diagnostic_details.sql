@@ -36,7 +36,7 @@
 -- ROLLBACK
 --   Restore the changed functions from 20270216, 20270217, 20270436 and 20270437 and drop those new here. Columns may stay.
 --
--- STATUS: NOT APPLIED. Requires carehub_20270437.
+-- STATUS: applied to production 2026-12-27, version 20261227134447. Requires carehub_20270437.
 -- ─────────────────────────────────────────────────────────────────────────────
 BEGIN;
 
