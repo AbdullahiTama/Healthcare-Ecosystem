@@ -1,5 +1,5 @@
 -- carehub_20270439_receive_batch_in_unit
--- STATUS: NOT APPLIED. Requires carehub_20270432.
+-- STATUS: applied to production 2026-12-27, version 20261227141233. Requires carehub_20270432.
 --
 -- Stock → Receive Stock in a packaging unit: "5 Packs" becomes 100 tablets in the batch, and the batch keeps what was
 -- typed. The last stock screen that could only take the smallest unit (docs/carehub/PRODUCT_UNITS_AND_CONVERSIONS.md).

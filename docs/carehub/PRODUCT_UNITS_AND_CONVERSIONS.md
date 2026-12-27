@@ -2,8 +2,7 @@
 
 **Migration:** `supabase/migrations/carehub_20270432_product_units.sql` (applied to production 2026-12-27).
 Until it is applied no unit controls appear and every screen works as before.
-`carehub_20270439_receive_batch_in_unit.sql` (**not applied yet**) adds receiving a warehouse batch in a unit; until it is, the
-batch is received in smallest units without what was typed.
+`carehub_20270439_receive_batch_in_unit.sql` (applied the same day) adds receiving a warehouse batch in a unit.
 
 ## The rule
 `products.stock` counts the **smallest unit**. A larger unit is a whole number of a smaller one, so each unit is worth a

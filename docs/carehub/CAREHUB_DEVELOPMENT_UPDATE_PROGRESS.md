@@ -46,7 +46,7 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | `carehub_20270436_diagnostic_operations` | Price list, direct requests, charges, quality control, equipment, consumables | 20 + 30 checks | Applied 2026-12-27, version 20261227125035 |
 | `carehub_20270437_imaging_operations` | Machine booking, its appointment, private image files | 11 checks | Applied 2026-12-27, version 20261227125619 |
 | `carehub_20270438_diagnostic_details` | Descriptions, machines per scan, staff, arrival, referral status, sample site and condition, files on results and equipment, paged laboratory queue | 11 checks | Applied 2026-12-27, version 20261227134447 |
-| `carehub_20270439_receive_batch_in_unit` | Receive a warehouse batch in packs or cards | 11 checks | **Not applied**: waits for the owner's approval |
+| `carehub_20270439_receive_batch_in_unit` | Receive a warehouse batch in packs or cards | 11 checks | Applied 2026-12-27, version 20261227141233 |
 
 `20270419` to `20270422` are recorded as applied in production.
 
@@ -88,8 +88,7 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 
 - Not built: fractions of a unit in stock; own payment methods for credit repayments, refunds, expenses and supplier payments;
   one product twice in a sale in two units; a DICOM viewer.
-- `carehub_20270439` waits for approval. Until then a batch typed in packs is received in smallest units.
-- All earlier migrations are applied. After applying, every function body on production matched its tested file, `anon` could reach
+- All migrations are applied. After applying, every function body on production matched its tested file, `anon` could reach
   none of the new tables or functions, and real sales continued.
 - One live check of each by a person: a sale with an own payment method, a sale in a pack, a test request paid at the
   till, an image uploaded and opened (the storage rules were tested on a copy of the storage tables only).
