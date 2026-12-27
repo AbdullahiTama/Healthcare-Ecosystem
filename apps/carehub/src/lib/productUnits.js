@@ -2,20 +2,26 @@
 // (docs/carehub/PRODUCT_UNITS_AND_CONVERSIONS.md, carehub_20270432).
 //
 // products.stock counts BASE units. A product may have larger units, each worth a whole number of base units
-// (`factor`). Quantities are whole, so there is no rounding. The database checks every figure again.
+// (`factor`). Quantities are whole, except of a unit that allows parts (`allow_part`, carehub_20270445): up to 3 decimals, and
+// only when they come to a whole number of base units (2.5 kg is 2,500 g; a third of a pack of 20 is refused). Parts are
+// worked out in thousandths, as whole numbers, so nothing is ever rounded into or out of stock. The database checks again.
 //
 // A product without units is not affected by anything here: helpers given no unit return the plain figure.
 //
 // `unit` on a sale or purchase line is a snapshot { id, label, qty, factor, price | cost, base, pack, base_qty,
 // line_total }. On such a line `qty` is base units and `price` / `cost` is per base unit; use the line* helpers to show it.
 
-export const STANDARD_UNITS = ['Carton', 'Box', 'Pack', 'Card', 'Strip', 'Bottle', 'Sachet', 'Tablet', 'Capsule', 'Piece']
+export const STANDARD_UNITS = ['Carton', 'Box', 'Pack', 'Card', 'Strip', 'Bottle', 'Sachet', 'Tablet', 'Capsule', 'Piece',
+  'Kilogram', 'Gram', 'Litre', 'Millilitre', 'Metre', 'Centimetre']
 export const MAX_FACTOR = 1000000
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 const clean = (v) => String(v ?? '').trim().replace(/\s+/g, ' ')
 const key = (v) => clean(v).toLowerCase()
 const money = (n) => Math.round((n + Number.EPSILON) * 100) / 100
+const PARTS = 1000
+// A quantity without the noise of decimal arithmetic: 2.3 - 1 is 1.3.
+export const tidyQty = (n) => Math.round(num(n) * PARTS) / PARTS
 
 export function unitPlural(label, n) {
   if (Number(n) === 1) return label
@@ -28,12 +34,40 @@ export const quantityText = (qty, label) => `${num(qty).toLocaleString('en-NG')}
 
 // ── Conversion ───────────────────────────────────────────────────────────────
 
-// Base units in `qty` of `unit`; null when the quantity is not a whole number of 0 or more.
+// Whether a unit (from the catalogue, or as kept on a line) can be entered in parts. A line already recorded in parts can.
+export const takesParts = (unit) => !!(unit?.allow_part || unit?.part || (unit?.qty != null && num(unit.qty) % 1 !== 0))
+
+// A saved line with whether its unit allows parts today (a stored line does not say).
+export const withParts = (line, units) => (line?.unit && !line.unit.part && (units || []).some((u) => u.id === line.unit.id && u.allow_part)
+  ? { ...line, unit: { ...line.unit, part: true } } : line)
+
+// Base units in `qty` of `unit`; null when it is not a quantity of 0 or more, or does not come to a whole number of base units.
 export function toBase(qty, unit) {
   const text = clean(qty)
   const n = Number(text)
-  if (text === '' || !Number.isInteger(n) || n < 0) return null
-  return n * (unit?.factor || 1)
+  if (text === '' || !Number.isFinite(n) || n < 0) return null
+  const factor = unit?.factor || 1
+  if (Number.isInteger(n)) return n * factor
+  if (!takesParts(unit) || !/^\d*\.\d+$/.test(text) || !/^\d*\.\d{1,3}0*$/.test(text)) return null
+  const thousandths = Math.round(n * PARTS) * factor
+  return thousandths % PARTS === 0 ? thousandths / PARTS : null
+}
+
+// The most of `unit` that `base` units make: whole ones, or with parts to 3 decimals.
+export function mostIn(base, unit) {
+  const factor = unit?.factor || 1
+  if (!takesParts(unit)) return Math.floor(base / factor)
+  let step = factor
+  for (let r = PARTS, d; r; d = step % r, step = r, r = d) { /* step ends as the greatest common divisor */ }
+  step = factor / step
+  return Math.floor(base / step) * step / factor
+}
+
+// Why a quantity cannot be used, for the person typing it; '' when it can.
+export function qtyProblem(qty, unit) {
+  if (toBase(qty, unit) != null) return ''
+  if (!takesParts(unit)) return 'Enter a whole number.'
+  return `Enter a quantity that comes to a whole number of ${unitPlural(unit.base_label || unit.base || 'the smallest unit', 2)}, with up to 3 decimals.`
 }
 
 // A stock figure in the largest units that fit: 1,234 tablets -> "1 Carton, 1 Pack, 1 Card, 4 Tablets".
@@ -81,11 +115,18 @@ export const purchaseUnits = (units) => (units || []).filter((u) => u.is_base ||
 
 // ── Lines that carry a unit ──────────────────────────────────────────────────
 
+// Quantity × price to the kobo, half a kobo up, as the database rounds it (2.5 × 333.33 is 833.33, which decimals make 833.32).
+export function amountOf(qty, price) {
+  const [q, p] = [Math.round(num(qty) * PARTS), Math.round(num(price) * 100)]
+  const exact = q * p
+  return Math.abs(num(price) * 100 - p) < 1e-6 && Number.isSafeInteger(exact) ? Math.round(exact / PARTS) / 100 : money(num(qty) * num(price))
+}
+
 const hasUnit = (line) => !!line?.unit && typeof line.unit === 'object' && num(line.unit.qty) > 0 && !!line.unit.label
 
 export const lineQty = (line) => (hasUnit(line) ? num(line.unit.qty) : num(line?.qty))
 export const lineUnitPrice = (line) => (hasUnit(line) ? num(line.unit.price) : num(line?.price))
-export const lineTotal = (line) => (hasUnit(line) ? money(num(line.unit.qty) * num(line.unit.price)) : num(line?.price) * num(line?.qty))
+export const lineTotal = (line) => (hasUnit(line) ? amountOf(line.unit.qty, line.unit.price) : num(line?.price) * num(line?.qty))
 
 // "2 Packs", or "2" without a unit.
 export const lineQtyText = (line) => (hasUnit(line) ? quantityText(line.unit.qty, line.unit.label) : String(line?.qty ?? ''))
@@ -125,21 +166,21 @@ export const enteredText = (e) => (e?.label ? [num(e.qty) > 0 || !num(e.loose) ?
 // (no unit: the stock unit). They become stock units only when sent: `qty` base units, `cost` per base unit, and the
 // unit's own figures beside them, from which the database works out the exact total.
 
-export const formUnit = (u) => (!u || u.is_base ? null : { id: u.id, label: u.label, factor: u.factor, base: u.base_label ?? u.base, pack: u.pack })
+export const formUnit = (u) => (!u || u.is_base ? null : { id: u.id, label: u.label, factor: u.factor, base: u.base_label ?? u.base, pack: u.pack, ...(takesParts(u) ? { part: true } : {}) })
 export const unitFactor = (line) => num(line?.unit?.factor) || 1
-export const formBaseQty = (line) => num(line?.qty) * unitFactor(line)
+export const formBaseQty = (line) => toBase(line?.qty, { factor: unitFactor(line), part: true }) ?? num(line?.qty) * unitFactor(line)
 const perBase = (cost, factor) => Math.round((num(cost) / factor) * 1e10) / 1e10
 
 export function purchaseUnitFields(line) {
   const factor = unitFactor(line)
   if (!line?.unit) return { qty: num(line?.qty), cost: num(line?.cost) }
   const cost = money(num(line.cost))
-  return { qty: num(line.qty) * factor, cost: perBase(cost, factor), unit: { id: line.unit.id, label: line.unit.label, qty: num(line.qty), factor, cost } }
+  return { qty: formBaseQty(line), cost: perBase(cost, factor), unit: { id: line.unit.id, label: line.unit.label, qty: num(line.qty), factor, cost } }
 }
 
 // A saved line back in the form as it was bought: { qty, cost, unit? }.
 export const formUnitFields = (saved) => (hasUnit(saved)
-  ? { qty: String(saved.unit.qty), cost: String(saved.unit.cost), unit: { id: saved.unit.id, label: saved.unit.label, factor: num(saved.unit.factor) || 1, base: saved.unit.base, pack: saved.unit.pack } }
+  ? { qty: String(saved.unit.qty), cost: String(saved.unit.cost), unit: { id: saved.unit.id, label: saved.unit.label, factor: num(saved.unit.factor) || 1, base: saved.unit.base, pack: saved.unit.pack, ...(takesParts(saved.unit) ? { part: true } : {}) } }
   : null)
 
 // The units offered on a purchase line; the one it was bought in stays listed after the packaging changes.
@@ -153,7 +194,7 @@ export function purchaseChoices(units, line) {
 
 let seq = 0
 export const blankUnitRow = (over = {}) => ({
-  key: 'u' + ++seq, label: '', base: false, of: '', count: '', purchase: false, wholesale: false, retail: false, dispensing: false,
+  key: 'u' + ++seq, label: '', base: false, of: '', count: '', purchase: false, wholesale: false, retail: false, dispensing: false, part: false,
   retail_price: '', wholesale_price: '', ...over,
 })
 
@@ -161,7 +202,7 @@ const text = (v) => (v == null ? '' : String(v))
 
 export const rowsFromUnits = (units) => [...(units || [])].sort((a, b) => a.factor - b.factor).map((u) => blankUnitRow({
   label: u.label, base: !!u.is_base, of: u.contains_label || '', count: text(u.contains_count), purchase: !!u.for_purchase, wholesale: !!u.for_wholesale,
-  retail: !!u.for_retail, dispensing: !!u.for_dispensing, retail_price: text(u.retail_price), wholesale_price: text(u.wholesale_price),
+  retail: !!u.for_retail, dispensing: !!u.for_dispensing, part: !!u.allow_part, retail_price: text(u.retail_price), wholesale_price: text(u.wholesale_price),
 }))
 
 // Checks the rows as the database will: { factors: { rowKey: n }, problems: { rowKey: { field: message } }, ok }.
@@ -203,5 +244,5 @@ export function checkUnitRows(rows) {
 
 export const unitRowsPayload = (rows) => rows.map((r) => (r.base
   ? { label: clean(r.label), base: true, purchase: r.purchase, wholesale: r.wholesale, retail: r.retail, dispensing: r.dispensing }
-  : { label: clean(r.label), of: clean(r.of), count: Number(r.count), purchase: r.purchase, wholesale: r.wholesale, retail: r.retail, dispensing: r.dispensing,
+  : { label: clean(r.label), of: clean(r.of), count: Number(r.count), purchase: r.purchase, wholesale: r.wholesale, retail: r.retail, dispensing: r.dispensing, part: !!r.part,
       retail_price: positive(r.retail_price), wholesale_price: positive(r.wholesale_price) }))

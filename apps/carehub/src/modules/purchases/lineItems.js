@@ -1,5 +1,5 @@
 import { normalize } from '../../lib/productMatches'
-import { formBaseQty } from '../../lib/productUnits'
+import { amountOf, formBaseQty, qtyProblem, takesParts, toBase } from '../../lib/productUnits'
 
 // Purchase line items — the pure rules behind Purchases.jsx's bulk stock entry,
 // kept out of the component so they can be tested without rendering it.
@@ -20,7 +20,7 @@ export const blankItem = () => ({ id: lineId(), productId: null, name: '', qty: 
 // What a line costs: quantity x unit cost, or the amount of an amount-only line (recorded without a quantity).
 export function lineAmount(item) {
   if (item?.noQty) return Number(item.amount) || 0
-  return (Number(item?.qty) || 0) * (Number(item?.cost) || 0)
+  return amountOf(item?.qty, item?.cost)
 }
 
 // A line the user has not touched at all. Ignored at save, never an error —
@@ -70,7 +70,7 @@ export function applyProduct(item, product) {
 }
 
 // Field-level problems for one line, empty when the line can be saved.
-// Quantities must be whole numbers: every stock column is integral, and a
+// Quantities must be whole numbers, or in a unit that allows parts come to one: every stock column is integral, and a
 // decimal used to truncate silently via parseInt. `product` is the catalogue
 // product the line is linked to, if any: a product tracked by batch needs a
 // batch number (and an expiry when tracked by expiry), which the stock ledger
@@ -96,7 +96,7 @@ export function itemProblems(item, product = null, { barcodeOwner = null, minQty
   }
   const qty = Number(item.qty)
   if (item.qty === '' || item.qty == null) problems.qty = 'Enter the quantity'
-  else if (!Number.isInteger(qty) || qty <= 0) problems.qty = 'Whole number above 0'
+  else if (!(toBase(item.qty, item.unit) > 0)) problems.qty = takesParts(item.unit) && qty > 0 ? qtyProblem(item.qty, item.unit) : 'Whole number above 0'
   else if (!locked && minQty != null && formBaseQty(item) < minQty) problems.qty = 'Lowest is ' + minQty + (item.unit ? ' ' + item.unit.base : '') + ': the rest is already sold'
   else if (formBaseQty(item) > 2147483647) problems.qty = 'Too many'
   if (!(Number(item.cost) > 0)) problems.cost = 'Enter the unit cost'

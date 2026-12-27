@@ -7,12 +7,16 @@
 import { useState } from 'react'
 import { DataTable, GhostBtn, Inp, Sel, TealBtn, Textarea } from '../../../components/ui'
 import { intentKey } from '../../../lib/intentKey'
+import { repaymentMethods } from '../../pos/paymentMethods'
+import { usePayoutMethods } from '../../pos/usePaymentMethods'
 import { formatDate, formatNaira, labelOf, toKobo } from '../services/hrService'
 import { Details, FormDialog, Grid, Muted, ResourceView, Section, StatusPill, useResource } from './common'
 
 export const SALARY_PAYMENT_STATUS = { pending: ['Pending', 'amber'], paid: ['Paid', 'green'], failed: ['Failed', 'red'], reversed: ['Reversed', 'gray'] }
 export const SALARY_PAYMENT_KINDS = [['salary', 'Salary'], ['allowance', 'Allowance'], ['bonus', 'Bonus'], ['other', 'Other']]
 export const SALARY_PAYMENT_METHODS = ['Transfer', 'Cash', 'Cheque', 'POS', 'Other']
+// Those and the business's own; a businessId only while a payment is being entered.
+export const useSalaryPaymentMethods = (businessId) => repaymentMethods(SALARY_PAYMENT_METHODS, usePayoutMethods(businessId))
 const SOURCES = { manual: 'Recorded here', payroll_run: 'Pay run marked paid', backfill: 'Earlier pay run' }
 // The list shows the latest payments of the selection; the totals above it always cover the whole selection.
 const LIMIT = 200
@@ -29,13 +33,13 @@ export const monthName = (month) => (/^\d{4}-\d{2}$/.test(month || '')
   : '')
 
 // What a new payment needs before it is sent; the database checks all of it again.
-export function salaryPaymentProblem(f, today) {
+export function salaryPaymentProblem(f, today, methods = SALARY_PAYMENT_METHODS) {
   if (!f.employee_id) return 'Choose the employee'
   if (toKobo(f.amount) == null || toKobo(f.amount) < 1) return 'Enter the amount in naira, for example 150000 or 150000.50'
   if (!f.entry_id && String(f.pay_period || '').trim().length < 2) return 'Enter the pay period, for example December 2026'
   if (!f.payment_date) return 'Enter the payment date'
   if (f.status === 'paid' && f.payment_date > today) return 'A paid payment cannot be dated after today: record it as pending instead'
-  if (!SALARY_PAYMENT_METHODS.includes(f.method)) return 'Choose how it was paid'
+  if (!methods.includes(f.method)) return 'Choose how it was paid'
   if (String(f.reference || '').trim().length > 120) return 'The reference can be up to 120 characters'
   if (String(f.note || '').trim().length > 500) return 'The note can be up to 500 characters'
   return ''
@@ -123,10 +127,11 @@ export default function SalaryPayments({ businessId, d, currency, showToast, tod
 
 function RecordDialog({ form, setForm, d, businessId, currency, today, payroll, onDone }) {
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }))
+  const methods = useSalaryPaymentMethods(form ? businessId : null)
   return (
     <FormDialog show={!!form} title='Record a salary payment' wide submitLabel='Record payment' onClose={() => setForm(null)}
       onSubmit={async () => {
-        const problem = salaryPaymentProblem(form, today)
+        const problem = salaryPaymentProblem(form, today, methods)
         if (problem) throw new Error(problem)
         const r = await payroll.recordSalaryPayment(businessId, {
           employee_id: form.employee_id, entry_id: form.entry_id || null, kind: form.entry_id ? 'salary' : form.kind,
@@ -147,7 +152,7 @@ function RecordDialog({ form, setForm, d, businessId, currency, today, payroll, 
             <Inp label={`Amount (${currency})`} required value={form.amount} onChange={set('amount')} inputMode='decimal' />
             <Sel label='Status' value={form.status} onChange={(v) => set('status')(v || 'paid')} options={[{ value: 'paid', label: 'Paid' }, { value: 'pending', label: 'Pending (not paid yet)' }]} placeholder='Paid' />
             <Inp label={form.status === 'paid' ? 'Date paid' : 'Date it is due'} type='date' required value={form.payment_date} onChange={set('payment_date')} max={form.status === 'paid' ? today : undefined} />
-            <Sel label='Paid by' value={form.method} onChange={(v) => set('method')(v || 'Transfer')} options={SALARY_PAYMENT_METHODS} placeholder='Transfer' />
+            <Sel label='Paid by' value={form.method} onChange={(v) => set('method')(v || 'Transfer')} options={methods} placeholder='Transfer' />
             <Inp label='Reference (optional)' value={form.reference} onChange={set('reference')} maxLength={120} helperText='The bank transfer or cheque reference.' />
           </Grid>
           <Textarea label='Note (optional)' value={form.note} onChange={set('note')} maxLength={500} />

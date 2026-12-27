@@ -20,6 +20,17 @@ export function createProductUnitRepository(request = sbFetch) {
       }
     },
 
+    // Whether a unit can be entered in parts (carehub_20270445). Only the missing column says no.
+    async takesParts() {
+      try {
+        await request('product_units?select=allow_part&limit=1')
+        return true
+      } catch (e) {
+        if (/allow_part/.test(String(e?.message)) || isMissingObject(e)) return false
+        throw e
+      }
+    },
+
     // `expected`: the ids of the units the screen loaded; a change made elsewhere since is refused, not overwritten.
     async save(productId, rows, { confirmBase = false, expected = null } = {}) {
       return (await request('rpc/save_product_units', {

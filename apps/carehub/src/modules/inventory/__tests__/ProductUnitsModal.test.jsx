@@ -69,6 +69,36 @@ describe('units and packaging', () => {
   })
 })
 
+describe('allowing part of a unit', () => {
+  const units = [{ id: 'g', label: 'Gram', factor: 1, is_base: true, base_label: 'Gram' }, { id: 'k', label: 'Kilogram', factor: 1000, base_label: 'Gram', contains_label: 'Gram', contains_count: 1000, allow_part: false }]
+  const box = () => field(/^Allow part of one/)
+  it('is offered for larger units once the database takes it, and is saved', async () => {
+    const save = vi.fn().mockResolvedValue([])
+    await open({ units, repository: { save, takesParts: vi.fn().mockResolvedValue(true) } })
+    expect([...document.querySelectorAll('input[type=checkbox]')].filter((b) => /^Allow part/.test(b.closest('label').textContent))).toHaveLength(1)
+    await act(async () => { box().click() })
+    await click('Save packaging')
+    const rows = save.mock.calls[0][1]
+    expect(rows.find((r) => r.label === 'Kilogram').part).toBe(true)
+    expect(rows.find((r) => r.label === 'Gram').part).toBeFalsy()
+  })
+  it('is not offered before that, or when it cannot be told', async () => {
+    await open({ units, repository: { save: vi.fn(), takesParts: vi.fn().mockResolvedValue(false) } })
+    expect(box()).toBeUndefined()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await open({ units, repository: { save: vi.fn(), takesParts: vi.fn().mockRejectedValue(new Error('network down')) } })
+    expect(box()).toBeUndefined()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+  it('the database is asked for the column; only its absence says no', async () => {
+    const ask = (fn) => createProductUnitRepository(fn).takesParts()
+    expect(await ask(vi.fn().mockResolvedValue([]))).toBe(true)
+    expect(await ask(vi.fn().mockRejectedValue(new Error('Supabase error (400): column product_units.allow_part does not exist')))).toBe(false)
+    await expect(ask(vi.fn().mockRejectedValue(new Error('network down')))).rejects.toThrow('network down')
+  })
+})
+
 describe('a quantity in a unit', () => {
   const units = [{ id: 't', label: 'Tablet', factor: 1, is_base: true, base_label: 'Tablet', pack: '' }, { id: 'c', label: 'Card', factor: 10, base_label: 'Tablet', pack: '10 Tablets per Card' }]
   const Host = ({ list }) => { const [e, setE] = useState({ qty: '', unitId: '', loose: '' }); return <UnitQuantity label='Quantity' units={list} entry={e} onChange={setE} /> }
@@ -76,6 +106,13 @@ describe('a quantity in a unit', () => {
     await render(<Host list={units} />)
     await type('Unit for Quantity', 'c'); await type('Quantity', '3'); await type('and loose Tablet', '4')
     expect(host.textContent).toContain('= 34 Tablets')
+  })
+  it('takes part of a unit that allows it, and says when it cannot be', async () => {
+    await render(<Host list={[units[0], { ...units[1], allow_part: true }]} />)
+    await type('Unit for Quantity', 'c'); await type('Quantity', '2.5')
+    expect(host.textContent).toContain('= 25 Tablets')
+    await type('Quantity', '2.55')
+    expect(host.textContent).toContain('comes to a whole number of Tablets')
   })
   it('is a plain field for a product without units', async () => {
     await render(<Host list={[]} />)

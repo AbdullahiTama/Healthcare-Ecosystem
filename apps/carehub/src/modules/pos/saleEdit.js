@@ -7,8 +7,8 @@ import { priceFor } from '../../lib/productPricing'
 import { describeReturned } from './refundReturns'
 import { allocationText, firstDraftError } from './paymentCorrections'
 import { methodName } from '../../lib/paymentLedger'
-import { lineQty, lineUnitPrice, sellingUnits } from '../../lib/productUnits'
-import { newCartLine, withUnit } from './priceTiers'
+import { amountOf, lineQty, lineUnitPrice, qtyProblem, sellingUnits, takesParts, toBase } from '../../lib/productUnits'
+import { newCartLine, nextUnitLine, withUnit } from './priceTiers'
 
 const num = (v) => {
   const n = Number(v)
@@ -25,7 +25,7 @@ export function draftLines(sale) {
 }
 
 export function addLine(lines, product, units = []) {
-  const i = lines.findIndex((l) => l.id === product.id)
+  const i = lines.map((l) => l.id).lastIndexOf(product.id) // the line added last, when it is on several
   if (i >= 0) return lines.map((l, k) => (k === i ? { ...l, qty: num(l.qty) + 1 } : l))
   // At the retail price, or the wholesale price for a product sold only wholesale (lib/productPricing.js).
   if (sellingUnits(units, product).length) {
@@ -34,6 +34,12 @@ export function addLine(lines, product, units = []) {
   }
   const { price, tier } = priceFor(product, 'retail')
   return [...lines, { id: product.id, name: product.name, price, price_tier: tier, qty: 1 }]
+}
+
+// Another line of a product already on the sale, in a unit no other line has, or null.
+export function otherUnitLine(lines, product, units = []) {
+  const l = nextUnitLine(lines, product, units)
+  return l && { id: product.id, name: product.name, price: l.unit.price, price_tier: l.price_tier, qty: 1, unit: l.unit }
 }
 
 // The line sold in another of its product's units, one of it, at that unit's own price.
@@ -45,7 +51,8 @@ export function changeUnit(line, unit, product) {
 export function lineErrors(line) {
   if (!String(line.name || '').trim()) return 'Name is required'
   const q = Number(line.qty)
-  if (!Number.isInteger(q) || q <= 0) return 'Quantity must be a whole number above zero'
+  if (takesParts(line.unit) && q > 0) { const problem = qtyProblem(line.qty, line.unit); if (problem) return problem }
+  else if (!Number.isInteger(q) || q <= 0) return 'Quantity must be a whole number above zero'
   const p = Number(line.price)
   if (!Number.isFinite(p) || p < 0) return 'Price must be zero or more'
   return null
@@ -55,7 +62,7 @@ export function lineErrors(line) {
 // old total: the cash path stores cash tendered), so a higher total leaves a
 // balance (credit), and a lower one leaves `overpaid` for the Owner to refund.
 export function editTotals(lines, discount, sale) {
-  const subtotal = money(lines.reduce((n, l) => n + num(l.qty) * num(l.price), 0))
+  const subtotal = money(lines.reduce((n, l) => n + amountOf(l.qty, l.price), 0))
   const disc = money(discount)
   const total = money(subtotal - disc)
   const paid = saleReceived(sale)
@@ -110,7 +117,7 @@ export function toPayload(lines) {
     const qty = Number(l.qty)
     const price = Number(l.price)
     if (!l.unit) return { ...l, qty, price }
-    return { ...l, qty: qty * l.unit.factor, price: price / l.unit.factor, unit: { ...l.unit, qty, price } }
+    return { ...l, qty: toBase(qty, l.unit) ?? qty * l.unit.factor, price: price / l.unit.factor, unit: { ...l.unit, qty, price } }
   })
 }
 

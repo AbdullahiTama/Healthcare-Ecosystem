@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Modal, Inp, GhostBtn, TealBtn, ConfirmDialog } from '../../../components/ui'
 import { theme } from '../../../styles/theme'
 import { refusalMessage } from '../../../lib/dbErrors'
-import { STANDARD_UNITS, blankUnitRow, rowsFromUnits, checkUnitRows, unitRowsPayload, quantityText } from '../../../lib/productUnits'
+import { STANDARD_UNITS, blankUnitRow, rowsFromUnits, checkUnitRows, unitRowsPayload, quantityText, unitPlural } from '../../../lib/productUnits'
 import { productUnitRepository } from '../repositories/productUnits'
 
 const { navy, gray600, gray500, gray100, border, danger, tealDeep, tealMist, warning, warningBg, bg } = theme
@@ -21,6 +21,15 @@ export default function ProductUnitsModal({ product, units, names = [], canEditP
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(null)   // 'base' | 'remove'
   const check = useMemo(() => checkUnitRows(rows), [rows])
+  // Quantities such as 2.5 are offered once the database takes them.
+  const [partsReady, setPartsReady] = useState(false)
+  useEffect(() => {
+    let live = true
+    repository.takesParts?.()
+      .then((yes) => { if (live) setPartsReady(yes) })
+      .catch((e) => console.warn('[units] part quantities not offered: could not check the database', e?.message))
+    return () => { live = false }
+  }, [repository])
   const base = rows.find((r) => r.base)
   const suggestions = useMemo(() => [...new Set([...STANDARD_UNITS, ...names])], [names])
 
@@ -104,6 +113,16 @@ export default function ProductUnitsModal({ product, units, names = [], canEditP
                     </label>
                   ))}
                 </div>
+                {!r.base && (partsReady || r.part) && (
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: 6, marginTop: 6, fontSize: 12.5, color: navy, cursor: 'pointer' }}>
+                    <input type='checkbox' checked={r.part} onChange={(e) => set(r.key, { part: e.target.checked })} aria-describedby={r.key + '-part'} style={{ marginTop: 2 }} />
+                    <span>Allow part of one, such as 2.5
+                      <span id={r.key + '-part'} style={{ display: 'block', fontSize: 11.5, color: gray500 }}>
+                        For weight, length and liquid, or half packs. The quantity must still come to a whole number of {base?.label.trim() ? unitPlural(base.label.trim(), 2) : 'the smallest unit'}.
+                      </span>
+                    </span>
+                  </label>
+                )}
                 {!r.base && (r.retail || r.dispensing || r.wholesale) && (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginTop: 8 }}>
                     {(r.retail || r.dispensing) && <Inp id={r.key + '-retail'} label={`Retail price of one ${name} (₦)`} type='number' min='0' value={r.retail_price} onChange={(v) => set(r.key, { retail_price: v })} readOnly={!canEditPrice} required error={p.retail_price} />}

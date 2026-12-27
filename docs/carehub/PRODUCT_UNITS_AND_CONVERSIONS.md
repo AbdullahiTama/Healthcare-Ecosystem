@@ -3,6 +3,8 @@
 **Migration:** `supabase/migrations/carehub_20270432_product_units.sql` (applied to production 2026-12-27).
 Until it is applied no unit controls appear and every screen works as before.
 `carehub_20270439_receive_batch_in_unit.sql` (applied the same day) adds receiving a warehouse batch in a unit.
+`carehub_20270445_part_quantities.sql` (applied to production 2026-12-27) adds part quantities; where it is
+missing the setting is not shown and quantities are whole.
 
 ## The rule
 `products.stock` counts the **smallest unit**. A larger unit is a whole number of a smaller one, so each unit is worth a
@@ -20,9 +22,25 @@ guesses a hierarchy.
 One conversion rule, in two places that are tested against the same figures: `product_unit_entry()` in the database (the
 authority) and `apps/carehub/src/lib/productUnits.js` (what the screen shows).
 
+## Part of a unit
+A larger unit can be marked **Allow part of one, such as 2.5** (`product_units.allow_part`, off unless a person ticks it). It then
+takes up to 3 decimals wherever that unit is typed: sales, purchases, orders, restock, batches, counts, transfers.
+
+- Stock stays in whole smallest units. A part is accepted only when it comes to a whole number of them: 2.5 kg is 2,500 g;
+  0.333 of a pack of 20 is refused. Nothing is rounded into or out of stock.
+- The smallest unit is always whole. To sell by weight, count in grams and mark Kilogram.
+- No floating point: the database uses `numeric`; the screen counts in thousandths (`toBase`) and in kobo (`amountOf`).
+- Switching it off refuses new part quantities. What was already recorded in parts still reads, and can be corrected, as it was.
+
+## One product in several units in one sale
+**Add another unit** under a product in the cart, or in Edit sale, adds a second line of it: 2 packs, 1 card and 3 tablets, each at
+its own price. There is one line per unit. The lines share the stock: what one takes is not offered to the others. Tapping the
+product again adds to the line added last. Refunds and returns count the product's smallest units over all its lines, as before.
+No migration is needed for this.
+
 ## Setting up
 Inventory → Edit product → **Units and packaging**. Names come from a standard list (Carton, Box, Pack, Card, Strip, Bottle,
-Sachet, Tablet, Capsule, Piece) plus any the business has typed; a name is kept once per business, ignoring case.
+Sachet, Tablet, Capsule, Piece, Kilogram, Gram, Litre, Millilitre, Metre, Centimetre) plus any the business has typed; a name is kept once per business, ignoring case.
 
 - For each unit: how many of which smaller unit, where it is used (buying, wholesale, retail, dispensing) and its **own price**.
 - No price is worked out from another. A larger unit can be sold only when its price has been entered; the smallest unit
@@ -44,7 +62,7 @@ Sachet, Tablet, Capsule, Piece) plus any the business has typed; a name is kept 
 
 Choosing a different unit on a purchase clears the cost: a carton's cost comes from the invoice.
 At the till a new line starts in the smallest unit sold at the current price (retail or wholesale). A line can never ask for
-more whole units than are in stock.
+more than is in stock.
 
 Receipts (print, PDF, thermal) read "2 Packs × ₦800" with "(2 Cards per Pack; 10 Tablets per Card)" beneath.
 
@@ -72,7 +90,7 @@ smallest unit, so reports, cost of goods, refunds and stock needed no change.
 - The `*_in_unit` functions run as the caller and pass through the existing stock functions, whose checks are unchanged.
 
 ## Tests
-- `scripts/db-tests/productUnits.pglite.mjs`, `scripts/db-tests/productUnitSales.pglite.mjs`
+- `scripts/db-tests/productUnits.pglite.mjs`, `scripts/db-tests/productUnitSales.pglite.mjs`, `scripts/db-tests/partQuantities.pglite.mjs`
 - `apps/carefind/src/test/stock/unitSales.pg.test.js`: twelve tills at once on a real PostgreSQL (needs `PG_CONCURRENCY_URL`). Packs,
   cards and tablets of one product, the last packs, two products in opposite orders, packaging changed during sales
 - `apps/carehub/src/lib/productUnits.test.js`, `modules/pos/unitCart.test.js`, `modules/pos/POS.units.test.jsx`,
@@ -81,9 +99,9 @@ smallest unit, so reports, cost of goods, refunds and stock needed no change.
   `modules/inventory/__tests__/ProductUnitsModal.test.jsx`
 
 ## Limits
-- One line per product in a sale. A pack and two loose tablets are sold as 22 tablets, or as two sales.
 - Units need a connection: if they cannot be loaded the till sells the product in its smallest unit.
 - Bulk upload and export of purchases use smallest units.
 - Refunds, returns and the change history of a sale count smallest units.
 - Existing rule, unchanged: a sale already made offline is never refused for lack of stock; the shortfall is recorded.
-- Stock is whole smallest units: half a tablet cannot be sold or counted.
+- Stock is whole smallest units: to sell half tablets, the smallest unit must be the half tablet.
+- A delivery against an order is received in whole units or loose smallest units, unless the unit ordered allows parts.

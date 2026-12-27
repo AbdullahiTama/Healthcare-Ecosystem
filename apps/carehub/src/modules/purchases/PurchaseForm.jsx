@@ -15,7 +15,7 @@ import { isValidPhone } from '../business-directory/services/normalize'
 import ProductInsight from './ProductInsight'
 import { isAmountOnly } from './purchaseInvoice'
 import { useProductUnits } from '../inventory/useProductUnits'
-import { formUnit, formBaseQty, purchaseChoices, quantityText } from '../../lib/productUnits'
+import { amountOf, formUnit, formBaseQty, purchaseChoices, quantityText, takesParts, toBase, withParts } from '../../lib/productUnits'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray100, gray50, border, danger, dangerBg, warning, success, bg } = theme
 
@@ -36,7 +36,7 @@ function LineField({ id, label, error, children }) {
 }
 
 // A line without a quantity (uploaded so) counts its amount until a quantity is entered (purchaseInvoice.isAmountOnly).
-const lineSubtotal = (i) => isAmountOnly(i) ? (Number(i.amount) || 0) : (Number(i.qty) || 0) * (Number(i.cost) || 0)
+const lineSubtotal = (i) => isAmountOnly(i) ? (Number(i.amount) || 0) : amountOf(i.qty, i.cost)
 export const formTotal = (form) => form.items.filter(i => i.noQty || !isBlankItem(i)).reduce((s, i) => s + lineSubtotal(i), 0)
 
 // Field problems for every started line of the form ([{ idx, problems }],
@@ -85,6 +85,13 @@ const PurchaseForm = forwardRef(function PurchaseForm({
   const [scanNotice, setScanNotice] = useState('')
   const editing = mode === 'edit'
   const { unitsOf } = useProductUnits(brandId)
+  // A saved line's unit does not say whether it can be bought in parts today: the catalogue does.
+  useEffect(() => {
+    setForm(p => {
+      const items = p.items.map(it => withParts(it, unitsOf(it.productId)))
+      return items.some((it, i) => it !== p.items[i]) ? { ...p, items } : p
+    })
+  }, [unitsOf]) // eslint-disable-line react-hooks/exhaustive-deps -- once per load of the units
   const today = todayDate()
 
   useImperativeHandle(ref, () => ({ focusLine: (id, field) => setFocusTarget({ id, field }) }), [])
@@ -307,8 +314,7 @@ const PurchaseForm = forwardRef(function PurchaseForm({
             const sameProduct = !!info?.product_id && info.product_id === item.productId
             const problems = problemsByIdx[i] || {}
             const hasProblems = Object.keys(problems).length > 0
-            const qtyNum = Number(item.qty)
-            const qtyValid = Number.isInteger(qtyNum) && qtyNum > 0
+            const qtyValid = toBase(item.qty, item.unit) > 0
             const sub = lineSubtotal(item)
             const amountOnly = isAmountOnly(item)
             const priceLocked = !!product && !canReprice
@@ -403,7 +409,7 @@ const PurchaseForm = forwardRef(function PurchaseForm({
                   )}
                   <LineField id={fid('qty')} label={amountOnly ? 'Quantity' : 'Quantity *'} error={problems.qty}>
                     <input id={fid('qty')} ref={reg('qty')} value={item.qty} onChange={e => setItem(item.id, 'qty', e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'qty')}
-                      type='number' inputMode='numeric' min={sameProduct && !item.unit ? info.min_qty || 1 : 1} step='1' placeholder='0' readOnly={locked}
+                      type='number' inputMode={takesParts(item.unit) ? 'decimal' : 'numeric'} min={sameProduct && !item.unit ? info.min_qty || 1 : takesParts(item.unit) ? 0 : 1} step={takesParts(item.unit) ? 'any' : '1'} placeholder='0' readOnly={locked}
                       aria-invalid={!!problems.qty} aria-describedby={[described('qty'), sameProduct && info.min_qty > 1 ? fid('qty') + '-min' : null].filter(Boolean).join(' ') || undefined}
                       style={lineInput(problems.qty, locked)} />
                   </LineField>

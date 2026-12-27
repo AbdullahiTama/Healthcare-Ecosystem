@@ -12,7 +12,7 @@
 // cashier sees and changes is the unit's own quantity and price (lineQty, lineUnitPrice).
 
 import { priceFor, hasBothPrices, wholesalePrice } from '../../lib/productPricing'
-import { sellingUnits, unitPrices, lineUnitPrice } from '../../lib/productUnits'
+import { sellingUnits, unitPrices, lineUnitPrice, takesParts, toBase, tidyQty } from '../../lib/productUnits'
 
 // The prices behind a line: its unit's own, or the product's (no unit, or the base unit).
 const pricesOf = (line, product) => line?.unit?.prices || product || line
@@ -24,8 +24,8 @@ export function withUnit(line, unit, product, { qty = 1, mode = line?.price_tier
   const prices = unitPrices(unit, product || line)
   const { tier, price } = priceFor(prices, mode)
   return {
-    ...line, qty: qty * unit.factor, price: price / unit.factor, price_tier: tier,
-    unit: { id: unit.id, label: unit.label, qty, factor: unit.factor, price, base: unit.base_label, pack: unit.pack, ...(unit.is_base ? {} : { prices }) },
+    ...line, qty: toBase(qty, unit) ?? unit.factor, price: price / unit.factor, price_tier: tier,
+    unit: { id: unit.id, label: unit.label, qty, factor: unit.factor, price, base: unit.base_label, pack: unit.pack, ...(unit.is_base ? {} : { prices }), ...(takesParts(unit) ? { part: true } : {}) },
   }
 }
 
@@ -37,15 +37,20 @@ export function refreshUnitPrices(cart, unitsOf) {
     const u = l.unit && unitsOf(l.id).find((x) => x.id === l.unit.id)
     if (!u || u.is_base) return l
     const prices = unitPrices(u)
-    if (l.unit.prices?.price === prices.price && l.unit.prices?.wholesale_price === prices.wholesale_price) return l
+    if (l.unit.prices?.price === prices.price && l.unit.prices?.wholesale_price === prices.wholesale_price && !!l.unit.part === !!u.allow_part) return l
     changed = true
-    return { ...l, unit: { ...l.unit, prices } }
+    return { ...l, unit: { ...l.unit, prices, part: !!u.allow_part } }
   })
   return changed ? next : cart
 }
 
-// The line at another quantity or price, both as the cashier counts them.
-export const withQty = (line, n) => (line.unit ? { ...line, qty: n * line.unit.factor, unit: { ...line.unit, qty: n } } : { ...line, qty: n })
+// The line at another quantity or price, both as the cashier counts them. A quantity its unit cannot have leaves the line as it is.
+export function withQty(line, n) {
+  if (!line.unit) return { ...line, qty: n }
+  const qty = tidyQty(n)
+  const base = toBase(qty, line.unit)
+  return base == null ? line : { ...line, qty: base, unit: { ...line.unit, qty } }
+}
 export const withPrice = (line, n) => (line.unit ? { ...line, price: n / line.unit.factor, unit: { ...line.unit, price: n } } : { ...line, price: n })
 
 // A new cart line for `product`, priced for `mode`. With units: the smallest one sold at that price, else the smallest sold.
@@ -57,6 +62,24 @@ export function newCartLine(product, mode = 'retail', units = []) {
   }
   const { tier, price } = priceFor(product, mode)
   return { ...product, qty: 1, price, price_tier: tier }
+}
+
+// ── One product on several lines ─────────────────────────────────────────────
+// A product with units can be in the sale once per unit: a pack and a loose card. Each line is named by lineKey.
+export const lineKey = (line) => (line.unit ? line.id + '|' + line.unit.id : line.id)
+
+// The units a line can change to, or another line of the product can be added in: the ones on sale that no other line has.
+export function freeUnits(lines, productId, units, product, except = null) {
+  const used = new Set((lines || []).filter((l) => l.id === productId && l !== except).map((l) => l.unit?.id))
+  return sellingUnits(units, product).filter((u) => !used.has(u.id))
+}
+
+// The next line of a product already in the sale: its smallest free unit sold at `mode`, else the smallest free. Null when none.
+export function nextUnitLine(lines, product, units, mode = 'retail') {
+  const has = (lines || []).filter((l) => l.id === product.id)
+  if (!has.length || has.some((l) => !l.unit)) return null
+  const free = freeUnits(lines, product.id, units, product)
+  return free.length ? newCartLine(product, mode, free) : null
 }
 
 // The catalogue price a line stands for (its tier's price on the current product, else on the line itself): the

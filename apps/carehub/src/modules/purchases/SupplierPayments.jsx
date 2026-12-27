@@ -6,6 +6,8 @@ import { usePurchasePayments, useRecordPurchasePayment, useReversePurchasePaymen
 import { paymentErrorMessage, refusalMessage, isMissingObject } from '../../lib/dbErrors'
 import { businessDate } from '../../lib/businessDay'
 import { fmt } from '../../lib/utils'
+import { repaymentMethods } from '../pos/paymentMethods'
+import { usePayoutMethods } from '../pos/usePaymentMethods'
 import { intentKey } from '../../lib/intentKey'
 import { theme } from '../../styles/theme'
 
@@ -81,6 +83,7 @@ export function PurchasePaymentModal({ brand, purchase, staffName, showToast, on
   // Kept until the payment is recorded, so a retry after a lost answer is the same payment.
   const [requestKey, setRequestKey] = useState(() => newPaymentRequestKey())
   const [reversing, setReversing] = useState(null)
+  const ownMethods = usePayoutMethods(purchase ? brand?.id : null)
   if (!purchase) return null
   const { total, paid, balance: bal } = purchaseMoney(purchase)
   return (
@@ -96,7 +99,7 @@ export function PurchasePaymentModal({ brand, purchase, staffName, showToast, on
           <ReversePaymentForm brand={brand} payment={reversing} supplierName={purchase.supplier_name} staffName={staffName} showToast={showToast}
             onDone={(r) => { setReversing(null); onPaid?.(r); onClose() }} onCancel={() => setReversing(null)} />
         ) : bal > 0 ? (
-          <RecordPaymentForm idPrefix={`purchase-${purchase.id}`} balance={bal} methods={SUPPLIER_METHODS} defaultMethod='Transfer'
+          <RecordPaymentForm idPrefix={`purchase-${purchase.id}`} balance={bal} methods={repaymentMethods(SUPPLIER_METHODS, ownMethods)} defaultMethod='Transfer'
             showDate showReference showNote today={businessDate()} submitLabel='Record payment'
             onSubmit={async (p) => { await pay(purchase, { ...p, requestKey }); setRequestKey(newPaymentRequestKey()); onClose() }} />
         ) : (

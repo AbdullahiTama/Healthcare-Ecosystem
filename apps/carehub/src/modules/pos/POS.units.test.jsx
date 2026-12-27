@@ -100,3 +100,73 @@ describe('selling in packaging units', () => {
     expect(total()).toContain('50')
   })
 })
+
+describe('one product in two units', () => {
+  const addUnit = () => host.querySelector('button[aria-label="Add another unit of Ciprotab"]')
+  const alerts = () => document.body.textContent
+  it('a pack and a loose card go in one sale, each at its own price, and share the stock', async () => {
+    await renderPOS()
+    await add('Ciprotab'); await pick('p')
+    await click(addUnit())
+    // The next line starts in the smallest unit left; both lines are named with their unit and offer only what is free.
+    expect(qtyInput('Ciprotab, Pack').value).toBe('1')
+    const second = host.querySelector('select[aria-label="Unit for Ciprotab, Tablet"]')
+    expect([...second.options].map((o) => o.textContent)).toEqual(['Tablet', 'Card'])
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(second, 'c'); second.dispatchEvent(new Event('change', { bubbles: true })) })
+    await add('Ciprotab') // one more goes to the line added last
+    expect(qtyInput('Ciprotab, Card').value).toBe('2')
+    expect(qtyInput('Ciprotab, Pack').value).toBe('1')
+    await type(qtyInput('Ciprotab, Pack'), '2') // 45 in stock: 20 in cards leaves 25, one pack
+    expect(qtyInput('Ciprotab, Pack').value).toBe('1')
+    expect(alerts()).toContain('Only 25 Tablets of Ciprotab left beside what is already in this sale: up to 1 Pack.')
+    await charge()
+    const sale = createSale.mock.calls[0].find((a) => a?.items)
+    expect(sale.total).toBe(1700)
+    expect(JSON.parse(sale.items).map((i) => [i.id, i.qty, i.unit.label, i.unit.qty])).toEqual([['cip', 20, 'Pack', 1], ['cip', 20, 'Card', 2]])
+  })
+  it('changing, removing and running out touch one line only', async () => {
+    await renderPOS([{ ...CATALOGUE[0], stock: 21 }])
+    await add('Ciprotab'); await pick('p'); await click(addUnit())
+    expect(addUnit()).not.toBeNull()
+    await click(addUnit()) // a card: nothing left for it
+    expect(alerts()).toContain('The rest of Ciprotab in stock is already in this sale: not enough left for 1 Card.')
+    await click(host.querySelector('button[aria-label="Remove Ciprotab, Pack from the sale"]'))
+    expect(qtyInput('Ciprotab').value).toBe('1')
+    expect(unit().value).toBe('t')
+  })
+  it('stock that fell is counted over both lines, and fitting the sale keeps what still fits', async () => {
+    await renderPOS()
+    await add('Ciprotab'); await pick('p'); await click(addUnit())
+    await rerender([{ ...CATALOGUE[0], stock: 20 }])
+    expect(host.querySelectorAll('[data-testid="pos-line-stock"]')).toHaveLength(2)
+    await charge()
+    expect(createSale).not.toHaveBeenCalled()
+  })
+})
+
+describe('part of a unit', () => {
+  const KG = [U('g', 'Gram', 1, { for_retail: true, base_label: 'Gram' }), U('kg', 'Kilogram', 1000, { base_label: 'Gram', pack: '1000 Grams per Kilogram', for_retail: true, retail_price: 333.33, allow_part: true })]
+  const FLOUR = [{ id: 'cip', name: 'Ciprotab', cat: 'Food', category: 'Food', price: 1, stock: 2750 }]
+  beforeEach(() => productUnitRepository.list.mockResolvedValue({ available: true, units: KG, names: [] }))
+  const blur = (el) => act(async () => { el.focus(); el.blur() })
+  it('2.5 kg is 2,500 g at the exact price, typed one key at a time', async () => {
+    await renderPOS(FLOUR); await add('Ciprotab'); await pick('kg')
+    for (const v of ['', '0', '0.', '0.5', '2', '2.5']) await type(qtyInput('Ciprotab'), v)
+    expect(total()).toContain('833.33')
+    await charge()
+    const sale = createSale.mock.calls[0].find((a) => a?.items)
+    expect(sale.total).toBe(833.33)
+    expect(JSON.parse(sale.items)[0]).toMatchObject({ qty: 2500, unit: { label: 'Kilogram', qty: 2.5, factor: 1000 } })
+  })
+  it('says why a quantity cannot be sold, puts the last one back, and stops at the stock', async () => {
+    await renderPOS(FLOUR); await add('Ciprotab'); await pick('kg')
+    await type(qtyInput('Ciprotab'), '1.0005')
+    await blur(qtyInput('Ciprotab'))
+    expect(document.body.textContent).toContain('Enter a quantity that comes to a whole number of Grams, with up to 3 decimals.')
+    expect(qtyInput('Ciprotab').value).toBe('1')
+    await type(qtyInput('Ciprotab'), '3')
+    expect(qtyInput('Ciprotab').value).toBe('2.75')
+    await type(qtyInput('Ciprotab'), '4'); await blur(qtyInput('Ciprotab'))
+    expect(qtyInput('Ciprotab').value).toBe('2.75')
+  })
+})

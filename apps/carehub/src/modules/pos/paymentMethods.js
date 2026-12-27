@@ -45,7 +45,7 @@ export function tillMethods(methods) {
   }
 }
 
-// What a customer's repayment offers: Cash, Transfer and POS, then the business's own methods, then anything else in `fixed`
+// What a repayment, or a payment out, offers: Cash, Transfer and POS, then the business's own methods, then anything else in `fixed`
 // (Cheque, Other). An own method with the same name as a fixed one is listed once.
 export function repaymentMethods(fixed, own = []) {
   const taken = new Set(own.map((m) => m.toLowerCase()))
