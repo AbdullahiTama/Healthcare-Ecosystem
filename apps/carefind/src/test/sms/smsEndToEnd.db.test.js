@@ -3,6 +3,7 @@
 // exist only in this file. This is the "automated fixtures" level of proof: nothing here has touched a real provider.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
 import { createSmsDatabase, helpers } from './smsHarness.js'
+import { smsClient } from './smsClient.js'
 
 const h = vi.hoisted(() => ({ service: null, paystack: null }))
 vi.mock('../../../../carehub/api/_lib/supabase.js', () => ({ supabase: { from: (...a) => h.service.from(...a), rpc: (...a) => h.service.rpc(...a) } }))
@@ -11,32 +12,8 @@ vi.mock('../../../../carehub/api/_lib/payments.js', () => ({ getPaystackProvider
 const { createSmsHandler } = await import('../../../../carehub/api/_handlers/sms.js')
 const { runSmsWorker } = await import('../../../../carehub/api/_lib/sms/worker.js')
 
-let db, t, types
+let db, t, callRpc
 const quiet = { info() {}, warn() {}, error() {} }
-// supabase-js, reduced to what the server uses, over PGlite: rpc with named arguments, and a few table calls.
-const callRpc = async (name, args = {}, email = null) => {
-  const keys = Object.keys(args)
-  if (email) { await db.query(`select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000aa', false), set_config('request.jwt.claim.email', $1, false)`, [email]); await db.exec('set role authenticated') } else await db.exec('set role service_role')
-  try {
-    const r = await db.query(`select ${name}(${keys.map((k, i) => `${k} => $${i + 1}::${types[name][k]}`).join(', ')}) r`, keys.map((k) => (types[name][k] === 'jsonb' && args[k] != null ? JSON.stringify(args[k]) : args[k])))
-    return { data: r.rows[0].r, error: null }
-  } catch (e) { return { data: null, error: { code: e.code, message: e.message } } } finally { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.email', '', false)`) }
-}
-const table = (name) => {
-  const where = []; let set = null, insert = null
-  const run = async (single) => {
-    const vals = []; const p = (v) => { vals.push(v !== null && typeof v === 'object' && !(v instanceof Date) ? JSON.stringify(v) : v); return `$${vals.length}` }
-    try {
-      const sql = insert ? `insert into ${name} (${Object.keys(insert)}) values (${Object.values(insert).map(p)}) returning *`
-        : set ? `update ${name} set ${Object.entries(set).map(([k, v]) => `${k} = ${p(v)}`)} ${where.length ? 'where ' + where.map(([k, v]) => (Array.isArray(v) ? `${k} = any(string_to_array(${p(v.join(','))}, ','))` : `${k} = ${p(v)}`)).join(' and ') : ''} returning *`
-          : `select * from ${name} ${where.length ? 'where ' + where.map(([k, v]) => `${k} = ${p(v)}`).join(' and ') : ''}`
-      const rows = (await db.query(sql, vals)).rows.map((r) => ({ ...r, ...(r.expected_amount != null ? { expected_amount: Number(r.expected_amount) } : {}) }))
-      return { data: single ? rows[0] ?? null : rows, error: null }
-    } catch (e) { return { data: null, error: { code: e.code, message: e.message } } }
-  }
-  const b = { select: () => b, eq: (k, v) => { where.push([k, v]); return b }, in: (k, v) => { where.push([k, v]); return b }, is: () => b, limit: () => b, insert: (v) => { insert = v; return b }, update: (v) => { set = v; return b }, maybeSingle: () => run(true), single: () => run(true), then: (ok, no) => run(false).then(ok, no) }
-  return b
-}
 const handler = () => createSmsHandler({ service: h.service, paystack: () => h.paystack, env: { SMS_LINK_ORIGIN: 'https://hub.ng' }, log: quiet,
   userClient: (token) => ({ auth: { getUser: async () => (token.includes('@') ? { data: { user: { id: '00000000-0000-4000-8000-0000000000aa', email: token } }, error: null } : { data: null, error: { message: 'bad' } }) }, rpc: (n, a) => callRpc(n, a, token) }) })
 const post = async (email, body) => {
@@ -52,9 +29,7 @@ const work = (adapters) => runSmsWorker(h.service, { adapters, env: {}, log: qui
 
 beforeAll(async () => {
   db = await createSmsDatabase(); t = helpers((s, p) => db.query(s, p), 4); await t.openPlatform()
-  types = {}
-  for (const r of (await db.query(`select p.proname, p.proargnames as names, array(select format_type(x, null) from unnest(p.proargtypes) with ordinality u(x, o) order by o) as kinds from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'sms\\_%' or p.proname = 'settle_payment_intent')`)).rows) types[r.proname] = Object.fromEntries(r.kinds.map((k, i) => [r.names[i], k]))
-  h.service = { rpc: (n, a) => callRpc(n, a), from: table }
+  ;({ callRpc, service: h.service } = await smsClient(db))
 }, 240_000)
 
 const campaign = async (b, over = {}) => {
@@ -105,6 +80,18 @@ describe('from draft to delivered', () => {
     expect(await why({})).toBe('needs_correction'); expect(await why({ fallback_name: 'Customer' })).toBe('insufficient_balance'); expect(await why({ body: 'Reply STOP to end' })).toBe('template'); expect(await why({ sender_id: null, body: 'Hi' })).toBe('sender_missing')
     const id = await campaign(b, { fallback_name: 'Customer' })
     expect(await post(b.email, { action: 'confirm', campaign_id: id, version: 1, cost_kobo: 1000, recipients: 1 })).toMatchObject({ code: 409, body: { code: 'insufficient_balance' } })
+  })
+})
+
+describe('a confirmation the database does not accept', () => {
+  it('a known refusal is not counted; an unexpected failure is counted for the administrators', async () => {
+    const b = await t.ready(await t.business(), 50_000); await t.consent(b, [await t.client(b)]); const id = await campaign(b); const q = await post(b.email, { action: 'quote', campaign_id: id }), real = h.service.rpc
+    const counted = async () => Number((await t.one(`select coalesce(sum(count), 0) n from sms_monitor_counters where kind = 'wallet_failure'`)).n), before = await counted()
+    for (const [code, added] of [['55000', 0], ['57014', 1]]) {
+      h.service.rpc = (n, a) => (n === 'sms_confirm_campaign' ? Promise.resolve({ data: null, error: { code, message: 'stopped by the test' } }) : real(n, a))
+      expect((await post(b.email, { action: 'confirm', campaign_id: id, version: q.body.version, cost_kobo: q.body.cost_kobo, recipients: 1 })).code).toBe(500); expect(await counted()).toBe(before + added)
+    }
+    h.service.rpc = real
   })
 })
 

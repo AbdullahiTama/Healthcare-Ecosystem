@@ -4,6 +4,8 @@
 
 1. Done 2026-12-24: `carehub_20270423`, `20270424`, `20270425`, `20270426` applied in order. Nothing can be sent: sending, recharges and the provider are off.
    Also `carehub_20270427` (Sendozi's hours, safe repeats for marketing, and which failures are refunded).
+   **Waiting for the owner's go-ahead:** first deploy the code (it holds the alert e-mail), then `carehub_20270440_sms_consent_wordings`, then
+   `carehub_20270441_sms_monitoring`. The code works before and after each. Afterwards open Admin ▸ Bulk SMS ▸ Alerts and press *Check now*.
 2. Deploy CareHub with `SMS_SENDOZI_API_KEY` (a `sk_test_` key), `SMS_SENDOZI_WEBHOOK_SECRET` and `CRON_SECRET`.
 3. Done 2026-12-26 (one test call answered 200 with nothing to send): in Supabase Vault add `sms_worker_url` (`https://<carehub>/api/cron/sms-worker`) and `sms_worker_secret` (the value of `CRON_SECRET`).
    If `CRON_SECRET` changes, change `sms_worker_secret` and `email_outbox_cron_secret` too, and redeploy both projects.
@@ -24,6 +26,31 @@ Going live: [production checklist](BULK_SMS_PRODUCTION_CHECKLIST.md).
 | One campaign | Pause or Cancel in Campaign History |
 | The timer | `select cron.unschedule('sms-worker-tick')` |
 
+## Alerts (Admin ▸ Bulk SMS ▸ Alerts, after `carehub_20270441`)
+
+Each alert says what to do. *Acknowledge* stops the daily reminder. *Close* is refused while the problem is still there. Both need a reason
+and are audited.
+
+| Alert | Raised when | Severity |
+|---|---|---|
+| The clock stopped | No tick for 15 minutes | Critical with work waiting, else warning |
+| The worker is not set up | Vault address or secret missing with work waiting | Critical |
+| The worker does not answer, refuses or returns errors | The last three requests failed | Critical |
+| No heartbeat | Five answers of 200 in 15 minutes but no run recorded | Critical |
+| Runs keep failing | Three runs in a row with errors | Warning |
+| Campaigns are not being sent | A batch 15 minutes late outside a pause or the closed marketing hours | Warning, critical after an hour |
+| A campaign is stuck | A batch's lease ended over 15 minutes ago | Critical |
+| Reports overdue / stopped | Live only: no final report after 75 hours / nothing for 6 hours and most messages unreported | Warning |
+| Reports refused / not recorded / unmatched | 5 in two hours / 3 in two hours / 5 older than an hour | Warning |
+| Lookups failing | Three runs in a row | Warning |
+| A campaign needs a decision | "Without an answer" | Warning |
+| Wallet differs from its ledger | Any difference | **Critical** |
+| Recharge problems | Refund needed; paid but not settled for 30 minutes; settled without credit; credit without payment | Critical |
+| Recharges left open; findings from the payment checks | Unresolved 6 hours after expiry; any open finding on an SMS recharge | Warning |
+| A wallet operation failed | Any. Stays until a person closes it | Critical |
+| Provider: key or balance | Any since the last success | Critical when live, else warning |
+| Provider: rate limit, unavailable, other errors | 3, 3 and 5 tries in an hour | Warning |
+
 ## What to watch (Admin ▸ Bulk SMS ▸ Overview)
 
 | Number | Meaning | Action |
@@ -37,7 +64,7 @@ Going live: [production checklist](BULK_SMS_PRODUCTION_CHECKLIST.md).
 The database timer sometimes skips a minute ("job startup timeout" in `cron.job_run_details`); every timed job in this project has this.
 A skipped minute only delays sending: the next run continues, and nothing is sent twice.
 
-Errors: `provider_balance` top up the provider; `provider_refused_key` check the key; `rate_limited` lower messages a minute.
+Errors: `provider_balance` top up the provider; `provider_refused_account` check the key and the account; `rate_limited` lower messages a minute.
 
 ## Every month
 

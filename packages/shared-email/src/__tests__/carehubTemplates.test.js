@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { getTemplate } from '../templates/index.js'
 import { htmlToText } from '../utils/htmlToText.js'
 
-const TEMPLATE_KEYS = ['registration_owner', 'admin_new_registration', 'business_approved', 'business_rejected', 'appointment_confirmed', 'credit_reminder', 'staff_welcome', 'owner_setup', 'agent_approved', 'agent_rejected', 'agent_affiliate_invite', 'business_wallet_topup', 'refund_completed', 'payout_account_review', 'support_request_received', 'support_reply', 'support_guest_reply', 'support_resolved', 'support_team_alert', 'affiliate_setup', 'support_setup', 'affiliate_rate_changed', 'affiliate_terms_updated']
+const TEMPLATE_KEYS = ['registration_owner', 'admin_new_registration', 'business_approved', 'business_rejected', 'appointment_confirmed', 'credit_reminder', 'staff_welcome', 'owner_setup', 'agent_approved', 'agent_rejected', 'agent_affiliate_invite', 'business_wallet_topup', 'refund_completed', 'payout_account_review', 'support_request_received', 'support_reply', 'support_guest_reply', 'support_resolved', 'support_team_alert', 'affiliate_setup', 'support_setup', 'affiliate_rate_changed', 'affiliate_terms_updated', 'sms_ops_alert']
 
 // affiliate_setup carries only a link (it is sent from a public endpoint), so the text-field checks do not apply to it;
 // its link handling is tested below.
@@ -28,6 +28,7 @@ const PAYLOADS = {
   support_guest_reply: { reference: 'SUP-2026-000042', subject: 'Charged twice' },
   support_resolved: { reference: 'SUP-2026-000042', subject: 'Charged twice' },
   support_team_alert: { reference: 'SUP-2026-000042', category: 'payments', event: 'New request' },
+  sms_ops_alert: { critical_count: '1', warning_count: '0', lines: 'Critical: The SMS worker does not answer: Check the address.', more_count: '0' },
   affiliate_rate_changed: { name: 'Ada Eze', previous_rate: '30%', new_rate: '25%', effective_date: '23 December 2026' },
   affiliate_terms_updated: { name: 'Ada Eze', version: '2', summary: 'Added section 8', action: 'sign' },
   affiliate_setup: { setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate' },
@@ -190,5 +191,17 @@ describe('affiliate_setup', () => {
   it('links to the verification URL', () => {
     const html = getTemplate('affiliate_setup', 'carehub')({ setupLink: 'https://carefindhub.com/reset-password?welcome=1&portal=affiliate&token_hash=x&type=recovery' })
     expect(html).toContain('https://carefindhub.com/reset-password?welcome=1&amp;portal=affiliate')
+  })
+})
+
+describe('sms_ops_alert', () => {
+  const html = (p) => getTemplate('sms_ops_alert', 'carehub')(p)
+  it('shows each problem with what to do, how many more there are, and links to the console', () => {
+    const text = htmlToText(html({ critical_count: '1', warning_count: '1', lines: 'Critical: The SMS worker does not answer: Check that CareHub is deployed: then look again. || Warning: Reports refused: Compare the keys.', more_count: '2' }))
+    expect(text).toMatch(/1 critical and 1 other problems/); expect(text).toContain('Critical: The SMS worker does not answer'); expect(text).toContain('Check that CareHub is deployed: then look again.'); expect(text).toContain('Warning: Reports refused'); expect(text).toContain('And 2 more'); expect(text).toMatch(/once a day/)
+    expect(html({ critical_count: '1', lines: 'x' })).toContain('/admin')
+  })
+  it('escapes what it is given and survives an empty payload', () => {
+    expect(html({ critical_count: '1', lines: 'Critical: <img src=x>: <script>alert(1)</script>' })).not.toMatch(/<img src=x>|<script>alert/); expect(() => html({})).not.toThrow(); expect(getTemplate('sms_ops_alert', 'carefind')).toBeNull()
   })
 })

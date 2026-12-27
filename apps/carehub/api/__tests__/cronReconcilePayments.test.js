@@ -1,5 +1,5 @@
-const h = vi.hoisted(() => ({ withdrawals: vi.fn(), commissions: vi.fn(), refunds: vi.fn(), refundApplied: [] }))
-vi.mock('../_lib/supabase.js', () => ({ supabase: {} }))
+const h = vi.hoisted(() => ({ withdrawals: vi.fn(), commissions: vi.fn(), refunds: vi.fn(), refundApplied: [], rpc: vi.fn() }))
+vi.mock('../_lib/supabase.js', () => ({ supabase: { rpc: (...a) => h.rpc(...a) } }))
 vi.mock('../_lib/withdrawalRecovery.js', () => ({ reconcileBusinessWithdrawals: h.withdrawals }))
 vi.mock('../_lib/commissionReconcile.js', () => ({ reconcileCommissions: h.commissions }))
 vi.mock('../_lib/refundEffects.js', () => ({ applyRefundResult: async (_s, result) => { h.refundApplied.push(result) } }))
@@ -14,6 +14,7 @@ const call = async (headers = {}, method = 'GET') => { const r = res(); await ha
 beforeEach(() => {
   process.env.CRON_SECRET = 'cron-secret'
   h.refundApplied.length = 0
+  h.rpc.mockReset().mockResolvedValue({ data: { ok: true, open: 0 }, error: null })
   h.withdrawals.mockReset().mockResolvedValue({ checked: 2, refunded: 1, completed: 1, waiting: 0, errors: 0 })
   h.refunds.mockReset().mockResolvedValue({ sweep: {}, unapplied: {}, cancelled: {} })
   h.commissions.mockReset().mockResolvedValue({ checked: 1, created: 1, problems: 0, byKind: {}, errors: 0 })
@@ -39,6 +40,13 @@ describe('reconcile-payments cron (it moves money, so it fails closed)', () => {
     expect(r.statusCode).toBe(200)
     expect(r.body.withdrawals.refunded).toBe(1)
     expect(r.body.commissions.created).toBe(1)
+  })
+  it('runs the Bulk SMS checks as a backstop, and only a real failure of them counts', async () => {
+    const run = () => call({ authorization: 'Bearer cron-secret' })
+    expect((await run()).body.sms_monitor).toEqual({ ok: true, open: 0 }); expect(h.rpc).toHaveBeenCalledWith('sms_monitor_run')
+    h.rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'not found' } })
+    expect(await run()).toMatchObject({ statusCode: 200, body: { sms_monitor: { error: 'not_installed' } } })
+    h.rpc.mockResolvedValue({ data: null, error: { code: '57014', message: 'timeout' } }); expect((await run()).statusCode).toBe(500)
   })
   it('one job failing does not stop the other, and the run is reported as failed', async () => {
     h.withdrawals.mockRejectedValue(new Error('db down'))

@@ -6,7 +6,7 @@ import { DEFAULT_STAFF_PERMS, getNavItems } from '../../../lib/permissions'
 import BulkSms from '../BulkSms'
 import OptOutPage from '../OptOutPage'
 import SmsAdmin from '../admin/SmsAdmin'
-import { adminOverview, campaign, fakeSms, options, quote } from './fakeSms'
+import { adminAlerts, adminOverview, alert, campaign, fakeSms, options, quote } from './fakeSms'
 
 const brand = { id: 'b1', name: 'Hope Pharmacy' }
 // As App.jsx does: the whole tree remounts on every navigation, so a page that keeps its place only in memory loses it.
@@ -172,12 +172,61 @@ describe('the opt-out page', () => {
 
 describe('the CareHub admin panel', () => {
   it('needs a reason for every change and never shows a key', async () => {
-    const admin = { overview: vi.fn(async () => adminOverview), health: vi.fn(async () => ({ live_sending: false, worker_secret: true, providers: [{ key: 'sendozi', adapter: true, key_present: false, webhook_secret_present: false, problem: 'key_missing' }] })), saveSettings: vi.fn(async () => {}), resolveUnknown: vi.fn(async () => {}), addPrice: vi.fn(async () => {}), wallets: vi.fn(async () => ({ total: 0, rows: [] })) }
+    const admin = { alerts: vi.fn(async () => adminAlerts()), overview: vi.fn(async () => adminOverview), health: vi.fn(async () => ({ live_sending: false, worker_secret: true, providers: [{ key: 'sendozi', adapter: true, key_present: false, webhook_secret_present: false, problem: 'key_missing' }] })), saveSettings: vi.fn(async () => {}), resolveUnknown: vi.fn(async () => {}), addPrice: vi.fn(async () => {}), wallets: vi.fn(async () => ({ total: 0, rows: [] })) }
     const p = await mount(<SmsAdmin repo={{ admin }} />); await waitFor(() => hasText(p.host, 'Not allowed'))
     await click(byRole(p.host, 'button', 'Settle Offer')); await type(byLabel(document.body, /What do the provider/), 'no'); await click(byRole(document.body, 'button', 'Save')); expect(admin.resolveUnknown).not.toHaveBeenCalled()
     await type(byLabel(document.body, 'Reason'), 'Checked the provider log'); await click(byRole(document.body, 'button', 'Save')); expect(admin.resolveUnknown).toHaveBeenCalledWith('k9', false, 'Checked the provider log')
     await click(byRole(p.host, 'tab', 'Providers')); expect(hasText(p.host, 'Missing (SMS_SENDOZI_API_KEY)')).toBe(true)
     await click(byRole(p.host, 'tab', 'Prices and packages')); await click(byRole(p.host, 'button', 'New price')); await type(byLabel(document.body, 'Route'), 'promotional'); await type(byLabel(document.body, 'Provider cost for one SMS part (naira)'), '7'); await type(byLabel(document.body, 'VAT on provider cost (%)'), '7.5'); await type(byLabel(document.body, 'Selling price for one SMS part (naira)'), '10.50'); await type(byLabel(document.body, 'Reason'), 'Pilot price for testing'); await click(byRole(document.body, 'button', 'Set price'))
     expect(admin.addPrice.mock.calls[0][0]).toMatchObject({ provider_cost_kobo: 700, provider_vat_bps: 750, selling_price_kobo: 1050, selling_vat_bps: 0 }); await p.unmount()
+  })
+})
+
+describe('permission wording', () => {
+  it('shows each version, says what is stored, and saves only the three settings', async () => {
+    const p = await open('settings'); await waitFor(() => hasText(p.host, 'Every version of the wording')); await waitFor(() => hasText(p.host, '2 (in use)'))
+    expect(hasText(p.host, /Version 2, saved .* by Ada/)).toBe(true); expect(hasText(p.host, 'In use before')).toBe(true); expect(hasText(p.host, 'Not known')).toBe(true)
+    await type(byLabel(p.host, 'Wording'), 'New words'); await click(byRole(p.host, 'button', 'Save settings')); expect(p.repo.saveSettings.mock.calls[0]).toEqual(['b1', { opt_out_method: 'link', opt_out_contact: null, consent_wording: 'New words' }]); await p.unmount()
+  })
+  it('promises nothing the database does not keep yet', async () => {
+    const o = options(); o.settings = { opt_out_method: 'link', opt_out_contact: null, consent_wording: 'Old', consent_version: 1 }
+    const p = await open('settings', { repo: fakeSms({ options: vi.fn(async () => o) }) }); await waitFor(() => hasText(p.host, 'Only the latest words are kept')); expect(hasText(p.host, 'Every version')).toBe(false); expect(p.repo.wordings).not.toHaveBeenCalled(); await p.unmount()
+  })
+  it('permission records show the words, and say so when they were never kept', async () => {
+    const p = await open('recipients'); await waitFor(() => hasText(p.host, 'Not kept: recorded before CareHub stored wording (it was filed as version 1)')); expect(hasText(p.host, 'Version 2, saved after the person agreed')).toBe(true); expect(hasText(p.host, 'Keep the original form')).toBe(true)
+    await type(byLabel(p.host, 'Name or phone number'), 'ada'); await click(byRole(p.host, 'button', 'Find records')); await waitFor(() => p.repo.consentRecords.mock.calls.at(-1)[1] === 'ada')
+    await click(byLabel(p.host, 'Choose Person 1')); await click(byRole(p.host, 'button', 'Record permission')); expect(hasText(document.body, /current permission wording, version 2: “May we send you offers by SMS\?”/)).toBe(true); await p.unmount()
+  })
+  it('someone who may not manage contacts sees no records', async () => { const p = await open('recipients', { role: 'Clerk', perms: { canViewSms: true, canSendSms: true } }); await waitFor(() => hasText(p.host, 'Customer groups')); expect(p.repo.consentRecords).not.toHaveBeenCalled(); await p.unmount() })
+})
+
+describe('the admin alerts', () => {
+  const setup = async (over = {}) => {
+    const admin = { overview: vi.fn(async () => adminOverview), health: vi.fn(async () => ({ live_sending: false, worker_secret: true, providers: [] })), alerts: vi.fn(async () => adminAlerts()), checkNow: vi.fn(async () => ({ ok: true })), alertAction: vi.fn(async () => {}), saveProvider: vi.fn(async () => {}), wallets: vi.fn(async () => ({ total: 0, rows: [] })),
+      campaign: vi.fn(async () => ({ id: 'k9', title: 'Offer', business: 'Hope Pharmacy', status: 'needs_reconciliation', recipients: { unknown: 3 }, batches: [{ id: 'q1', seq: 1, status: 'unknown', attempts: 2, last_error: 'timeout' }] })), ...over }
+    const wallet = vi.fn(async () => ({ transactions: [] })); const p = await mount(<SmsAdmin repo={{ admin, wallet }} />); return { ...p, admin, wallet }
+  }
+  it('a critical alert is announced on the overview; the panel shows what is wrong, what to do, and the numbers', async () => {
+    const p = await setup(); await waitFor(() => hasText(p.host, 'One critical alert needs attention: The SMS worker does not answer')); await click(byRole(p.host, 'button', 'Open alerts'))
+    for (const t of ['Check that CareHub is deployed.', 'Failing', 'Waiting offer, Hope Pharmacy', 'Without a final report', 'provider_balance', 'The check no longer finds this problem.', 'Times found']) expect(hasText(p.host, t), t).toBe(true); await p.unmount()
+  })
+  it('acknowledging and closing need a reason; the campaign opens without its words', async () => {
+    const p = await setup(); await waitFor(() => hasText(p.host, 'Open alerts')); await click(byRole(p.host, 'button', 'Open alerts'))
+    await click(byRole(p.host, 'button', 'Open campaign')); await waitFor(() => hasText(document.body, 'timeout')); expect(p.admin.campaign).toHaveBeenCalledWith('k9'); await click(allByRole(document.body, 'button', 'Close').at(-1))
+    await click(allByRole(p.host, 'button', 'Acknowledge')[0]); await click(allByRole(document.body, 'button', 'Acknowledge').at(-1)); expect(p.admin.alertAction).not.toHaveBeenCalled()
+    await type(byLabel(document.body, 'Reason'), 'Looking at the server now'); await click(allByRole(document.body, 'button', 'Acknowledge').at(-1)); expect(p.admin.alertAction).toHaveBeenCalledWith('a1', 'acknowledge', 'Looking at the server now')
+    await click(byRole(p.host, 'button', 'Check now')); expect(p.admin.checkNow).toHaveBeenCalledTimes(1); await p.unmount()
+  })
+  it('a wallet alert opens that business\'s transactions', async () => {
+    const p = await setup({ alerts: vi.fn(async () => adminAlerts({ open: [alert({ category: 'wallet', kind: 'wallet_mismatch', business_id: 'b1', business: 'Hope Pharmacy' })] })) }); await waitFor(() => hasText(p.host, 'Open alerts')); await click(byRole(p.host, 'button', 'Open alerts')); await click(byRole(p.host, 'button', 'Open wallet')); await waitFor(() => hasText(p.host, 'Transactions of Hope Pharmacy')); expect(p.wallet).toHaveBeenCalledWith('b1'); await p.unmount()
+  })
+  it('says so when nothing is watching, when the checks stopped, when e-mail fails, and when loading fails', async () => {
+    const none = await setup({ alerts: vi.fn(async () => { throw new Error('Could not find the function public.sms_admin_alerts') }) }); await waitFor(() => hasText(none.host, 'Nothing is watching Bulk SMS yet')); await none.unmount()
+    const bad = await setup({ alerts: vi.fn(async () => { throw new Error('boom') }) }); await waitFor(() => hasText(bad.host, 'The alerts could not be loaded')); await bad.unmount()
+    const old = await setup({ alerts: vi.fn(async () => adminAlerts({ monitor: { ran_at: null, stale: true, email_error: 'The e-mail event is switched off' }, open: [], critical: 0, warning: 0 })) }); await waitFor(() => hasText(old.host, 'Switches')); await click(allByRole(old.host, 'tab').find((t) => t.textContent.includes('Alerts'))); await waitFor(() => hasText(old.host, 'The checks have not run')); expect(hasText(old.host, 'could not be queued')).toBe(true); expect(hasText(old.host, 'No critical alerts')).toBe(true); await old.unmount()
+  })
+  it('shows the provider\'s last failure, and going live never reuses an old approval by itself', async () => {
+    const p = await setup({ overview: vi.fn(async () => ({ ...adminOverview, providers: [{ ...adminOverview.providers[0], status: 'sandbox', approval_reference: 'OLD-REF', approved_at: '2027-01-01T08:00:00Z', last_error_at: '2027-01-05T08:00:00Z', last_error: 'provider_balance' }] })) }); await waitFor(() => hasText(p.host, 'Switches')); await click(byRole(p.host, 'tab', 'Providers')); expect(hasText(p.host, /Last failure.*provider_balance/)).toBe(true)
+    await click(byRole(p.host, 'button', 'Change')); expect(byLabel(document.body, /approval reference/).value).toBe(''); expect(hasText(document.body, 'Last recorded: OLD-REF')).toBe(true); await p.unmount()
   })
 })

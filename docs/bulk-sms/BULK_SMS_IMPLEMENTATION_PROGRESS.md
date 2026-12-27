@@ -1,6 +1,6 @@
 # Bulk SMS implementation progress
 
-Updated 2026-12-24. **Development only.** Migrations `carehub_20270423` to `20270426` were applied to production on 2026-12-24 with sending, recharges and the provider off; the live objects were compared with a build from these files and are identical. `carehub_20270427` was applied the same day; its function and settings were read back and match the file. No provider, sandbox or live message
+Updated 2026-12-27. **Development only.** Migrations `carehub_20270423` to `20270426` were applied to production on 2026-12-24 with sending, recharges and the provider off; the live objects were compared with a build from these files and are identical. `carehub_20270427` was applied the same day; its function and settings were read back and match the file. No provider, sandbox or live message
 has been used, no credit bought and no price published.
 
 | Phase | State | Evidence |
@@ -23,7 +23,40 @@ has been used, no credit bought and no price published.
 | 15 Tests | See below | |
 | 16 Documents | Done | this folder |
 
+## Added 2026-12-27
+
+| Part | State | Evidence |
+|---|---|---|
+| Permission wording versions and permission records | Code done; `carehub_20270440` **not applied** | `smsConsent.db`, `bulkSms` |
+| Monitoring, alerts and alert e-mail | Code done; `carehub_20270441` **not applied**; no alert e-mail has been delivered | `smsMonitoring.db`, `bulkSms`, `carehubTemplates` |
+| Clock, router, worker, webhook as one path | Tested with stand-ins for pg_net, the Vault and Sendozi's servers | `smsWorkerRoute.db` |
+| Recharge: paid, failed, pending, wrong amount or currency, bad reference, forged or repeated webhook, database failure, recovery sweep | Tested with a stand-in for Paystack's servers | `smsRecharge.db` |
+
+Corrected on the way:
+- An older screen could wipe the saved permission wording by saving other settings. A missing value now changes nothing.
+- An unusable answer to a status lookup was ignored. It is now logged and counted.
+- The admin panel never showed a provider's last failure (wrong field name).
+- Going live offered the old approval reference again. It must now be typed each time.
+- SMS Settings said the wording was kept with each permission (only its number was), and that a number on Do Not Disturb is never charged (the first message is).
+
+Compared with production on 2026-12-27: all 78 SMS functions there are identical to the files (before this change).
+
 ## Test results
+
+Run 2026-12-27, with everything above.
+
+| Suite | Result |
+|---|---|
+| SMS database suites (`apps/carefind/src/test/sms`, 8 files, concurrency on real PostgreSQL 16) | 136 passed |
+| All of CareHub | 6,244 passed |
+| All of CareFind | 6,721 passed, 78 skipped (they need a real PostgreSQL or live settings; the SMS ones are run above) |
+| shared-email; shared-payments | 549 passed; 663 passed |
+| Lint and undefined names, both apps; builds | No errors (427 and 285 older warnings); both builds pass |
+| Screens at 1280 and 390 px with sample data | No sideways scrolling, no script error |
+
+**Blocked, not done:** Sendozi sandbox (no key here), Paystack test payment (no key here), any real phone. Fixtures prove CareHub's side only.
+
+### Earlier results
 
 Run 2026-12-24, after the adapter was corrected.
 
@@ -49,6 +82,7 @@ not be opened on the deployed site; corrected the same day (CODE_AUDIT A167). Af
 ## Known gaps
 
 - Provider formats are unproven until a sandbox test. An unrecognised answer is held as "Being checked", never counted as sent.
-- No alerts are sent; administrators must look at the Overview.
-- CareHub stores the version number of the permission wording, not a copy of the signed form.
+- Until `carehub_20270441` is applied, no alerts are sent and administrators must look at the Overview.
+- Until `carehub_20270440` is applied, only the version number of the permission wording is stored. The signed form itself is never stored.
+- If the Supabase project is down, no alert can be made or sent.
 - The composer's figures are estimates. The review step is exact.

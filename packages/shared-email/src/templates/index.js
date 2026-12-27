@@ -41,6 +41,7 @@ const HUB_TEMPLATE_MAP = {
   affiliateSetup: 'affiliate_setup',
   affiliateRateChanged: 'affiliate_rate_changed',
   affiliateTermsUpdated: 'affiliate_terms_updated',
+  smsOpsAlert: 'sms_ops_alert',
   supportSetup: 'support_setup',
 }
 

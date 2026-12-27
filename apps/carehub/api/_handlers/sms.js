@@ -18,6 +18,7 @@ import { settleIntentForRequest } from '../_lib/intentSettlement.js'
 import { runSettlementEffects } from '../_lib/settlementEffects.js'
 import { requirePlatformAdmin } from '../_lib/requirePlatformAdmin.js'
 import { adapters, liveSendingAllowed } from '../_lib/sms/adapters.js'
+import { report } from '../_lib/sms/worker.js'
 import { buildMessages, examples, templateProblems } from '../../src/modules/bulk-sms/services/compose.js'
 import { REASONS } from '../../src/modules/bulk-sms/services/labels.js'
 
@@ -81,6 +82,10 @@ export function createSmsHandler({ service = serviceClient, userClient = userCli
       const out = await serviceRpc('sms_confirm_campaign', {
         p_campaign: quote.campaign.id, p_version: version, p_actor_id: user.id, p_actor: quote.actor, p_expected_kobo: cost, p_scheduled_at: at || null,
         p_rows: built.messages.map((m) => ({ phone: m.phone, body: m.body, encoding: m.encoding, segments: m.segments })),
+      }).catch(async (e) => {
+        // The database rolled everything back, but holding the money should never fail in a way it does not explain.
+        if (!['42501', 'P0002', '22023', '55000'].includes(e.code)) await report(service, 'sms_count_problem', { p_kind: 'wallet_failure', p_provider: null, p_detail: e.message })
+        throw e
       })
       if (!out.ok) throw new Refused(409, REASONS[out.reason] || 'This campaign cannot be sent now.', out.reason)
       log.info?.('[sms] confirmed', { campaign: quote.campaign.id, recipients: out.recipients, segments: out.segments })
