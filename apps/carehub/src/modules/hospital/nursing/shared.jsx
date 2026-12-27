@@ -9,13 +9,17 @@ export function useLoad(fn, key, { enabled = true, label = 'hospital' } = {}) {
   const [state, setState] = useState({ status: enabled ? 'loading' : 'ready', data: null, error: '' })
   const fnRef = useRef(fn)
   fnRef.current = fn
+  const turn = useRef(0) // an answer that comes after a newer question is dropped
   const reload = useCallback(async () => {
     if (!enabled) return
+    const mine = ++turn.current
     setState((s) => ({ ...s, status: s.data ? s.status : 'loading' }))
     try {
-      setState({ status: 'ready', data: await fnRef.current(), error: '' })
+      const data = await fnRef.current()
+      if (mine === turn.current) setState({ status: 'ready', data, error: '' })
     } catch (e) {
       console.error(`[${label}] load failed`, e)
+      if (mine !== turn.current) return
       setState((s) => ({ status: 'error', data: s.data, error: hospitalErrorMessage(e, 'Could not load this. Check your connection and try again.') }))
     }
   }, [enabled, label])

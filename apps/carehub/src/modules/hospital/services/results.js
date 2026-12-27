@@ -246,7 +246,7 @@ export function labLine(raw) {
   const sp = raw?.specimen
   return {
     id: raw?.id, name: str(raw?.test_name), status: raw?.status || '', critical: !!raw?.critical, version,
-    catalogued: !!raw?.catalogued, definition: raw?.definition || null, catalogueVersion: raw?.catalogue_version ?? null,
+    catalogued: !!raw?.catalogued, files: raw?.files ?? null, definition: raw?.definition || null, catalogueVersion: raw?.catalogue_version ?? null,
     specimen: sp ? { id: sp.id, accession: str(sp.accession_no), type: str(sp.type), status: sp.status, collectedAt: str(sp.collected_at), collectedBy: str(sp.collected_by),
       receivedAt: str(sp.received_at), receivedBy: str(sp.received_by) } : null,
     acceptedBy: str(raw?.accepted_by_name), processingBy: str(raw?.processing_by_name),
@@ -312,17 +312,21 @@ export const LAB_VIEWS = [
   { key: 'pending', label: 'Pending orders' }, { key: 'specimens', label: 'Specimens' }, { key: 'processing', label: 'Processing' },
   { key: 'validation', label: 'Validation' }, { key: 'release', label: 'Release' }, { key: 'done', label: 'Done' },
 ]
+/** The queues the database counts and pages (diagnostic_lab_queue, carehub_20270438). */
+export const LAB_QUEUE_VIEWS = [...LAB_VIEWS.slice(0, 2), { key: 'rejected', label: 'Rejected samples' }, ...LAB_VIEWS.slice(2), { key: 'cancelled', label: 'Cancelled' }]
+/** Worklist rows as the screens use them; `extra` is what diagnostic_lab_queue adds. */
+export const labRows = (rows) => asList(rows).map((r) => ({
+  id: r.id, patientId: r.patient_id, patientName: str(r.patient_name) || 'Patient', regNo: str(r.reg_no), priority: r.priority || 'routine',
+  notes: str(r.notes), status: r.status, requestedBy: str(r.requested_by), department: str(r.department), createdAt: str(r.created_at), ...(r.extra ? { extra: r.extra } : {}),
+  items: asList(r.items).map((i) => ({ id: i.id, name: str(i.name), status: i.status, critical: !!i.critical, catalogued: !!i.catalogued,
+    specimenStatus: i.specimen_status || null, version: Number(i.version || 0) })),
+}))
 /**
  * The lab worklist (hospital_lab_worklist) by view: pending orders (to accept or collect), specimens (collected, not
  * yet received), processing (received; results to enter), validation (completed), release (validated), done.
  */
 export function labWorklist(rows, view = 'pending') {
-  const list = asList(rows).map((r) => ({
-    id: r.id, patientId: r.patient_id, patientName: str(r.patient_name) || 'Patient', regNo: str(r.reg_no), priority: r.priority || 'routine',
-    notes: str(r.notes), status: r.status, requestedBy: str(r.requested_by), department: str(r.department), createdAt: str(r.created_at),
-    items: asList(r.items).map((i) => ({ id: i.id, name: str(i.name), status: i.status, critical: !!i.critical, catalogued: !!i.catalogued,
-      specimenStatus: i.specimen_status || null, version: Number(i.version || 0) })),
-  }))
+  const list = labRows(rows)
   const match = {
     pending: (i) => i.status === 'requested' || i.status === 'accepted',
     specimens: (i) => i.status === 'collected' && i.specimenStatus === 'collected',
@@ -357,7 +361,7 @@ export function criticalAlerts(rows) {
 export function specimenFrom(s) {
   return { id: s?.id, accession: str(s?.accession_no), type: str(s?.specimen_type), status: s?.status, collectedAt: str(s?.collected_at),
     collectedBy: str(s?.collected_by_name), receivedAt: str(s?.received_at), receivedBy: str(s?.received_by_name), rejectedBy: str(s?.rejected_by_name),
-    rejectionReason: str(s?.rejection_reason) }
+    rejectionReason: str(s?.rejection_reason), site: str(s?.collection_site), condition: str(s?.received_condition) }
 }
 
 /** The specimen type to suggest for lines: the catalogue's, when every line names the same one. */

@@ -4,7 +4,7 @@ import { theme } from '../../styles/theme'
 import { Card, Inp, Textarea, TealBtn, GhostBtn, Pill, Empty, Modal } from '../../components/ui'
 import { fmt } from '../../lib/utils'
 import { codeFrom } from '../hospital/services/nursing'
-import { Check, muted, grid } from '../hospital/nursing/shared'
+import { Check, useLoad, muted, grid } from '../hospital/nursing/shared'
 import ClinicalFormsSetup from '../hospital/ClinicalFormsSetup'
 import { KINDS, missingStarters, serviceForm, serviceProblem } from './service'
 import { useAction, listStyle, rowStyle, Note } from './shared'
@@ -12,12 +12,14 @@ import { useAction, listStyle, rowStyle, Note } from './shared'
 // What the laboratory or imaging sells: name, price, preparation and time. Units and reference ranges are the approved
 // clinical definition (Hospital Setup's editor, shown below for the laboratory), joined by the code.
 
-export default function ServicesPanel({ kind, businessId, services, canConfigure, repository, hospitalRepository, toast, onChanged }) {
+export default function ServicesPanel({ kind, businessId, services, canConfigure, details = false, repository, hospitalRepository, toast, onChanged }) {
   const K = KINDS[kind]
   const [form, setForm] = useState(null)
   const [find, setFind] = useState('')
   const [definitions, setDefinitions] = useState(false)
   const { busy, run } = useAction(toast)
+  const machines = useLoad(() => repository.equipment(businessId, 'imaging'), businessId, { label: 'Diagnostics', enabled: details && kind === 'imaging' })
+  const machineNames = (s) => (machines.data || []).filter((m) => s.equipment_ids?.includes(m.id)).map((m) => m.name).join(', ')
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }))
   const shown = services.filter((s) => [s.name, s.category, s.code].some((v) => String(v || '').toLowerCase().includes(find.trim().toLowerCase())))
   const starters = kind === 'lab' ? missingStarters(services) : []
@@ -48,7 +50,8 @@ export default function ServicesPanel({ kind, businessId, services, canConfigure
             <Card style={{ ...rowStyle, opacity: s.active ? 1 : 0.65 }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 800, color: theme.navy }}>{s.name}</div>
-                <div style={muted}>{[s.category, s.specimen, s.modality, s.body_part, s.turnaround_hours && `ready in ${s.turnaround_hours} h`, s.duration_minutes && `${s.duration_minutes} min`].filter(Boolean).join(' · ')}</div>
+                <div style={muted}>{[s.category, s.specimen, s.modality, s.body_part, s.turnaround_hours && `ready in ${s.turnaround_hours} h`, s.duration_minutes && `${s.duration_minutes} min`, machineNames(s) && `on ${machineNames(s)}`].filter(Boolean).join(' · ')}</div>
+                {s.description && <div style={{ ...muted, overflowWrap: 'anywhere' }}>{s.description}</div>}
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {!s.active && <Pill label='Not offered' />}
@@ -80,6 +83,15 @@ export default function ServicesPanel({ kind, businessId, services, canConfigure
               {kind === 'imaging' && <Inp id='svc-body' label='Body part' value={form.body_part} onChange={set('body_part')} />}
               {kind === 'imaging' && <Inp id='svc-duration' label='Length (minutes)' type='number' min='5' value={form.duration_minutes} onChange={set('duration_minutes')} />}
             </div>
+            {details && <Textarea id='svc-description' label='Description' value={form.description} onChange={set('description')} rows={2} placeholder={kind === 'lab' ? 'What the test shows' : 'What the scan shows'} />}
+            {details && kind === 'imaging' && (
+              <div role='group' aria-label='Machines that can do it'>
+                <div style={{ fontSize: 13, fontWeight: 700, color: theme.navy }}>Machines that can do it</div>
+                <div style={muted}>{machines.status === 'error' ? 'The machines could not be loaded; what was chosen before is kept.' : machines.data?.length ? 'None chosen: any machine can be booked.' : 'Add machines under Equipment first.'}</div>
+                {(machines.data || []).filter((m) => m.status !== 'retired' || form.equipment_ids.includes(m.id)).map((m) => <Check key={m.id} id={`svc-machine-${m.id}`} label={m.name} checked={form.equipment_ids.includes(m.id)}
+                  onChange={(on) => setForm((f) => ({ ...f, equipment_ids: on ? [...f.equipment_ids, m.id] : f.equipment_ids.filter((x) => x !== m.id) }))} />)}
+              </div>
+            )}
             <Textarea id='svc-prep' label='Preparation for the client' value={form.preparation} onChange={set('preparation')} rows={2} placeholder='e.g. Fast for 8 hours' />
             <Check id='svc-active' label='Offered now' checked={form.active} onChange={set('active')} />
           </div>

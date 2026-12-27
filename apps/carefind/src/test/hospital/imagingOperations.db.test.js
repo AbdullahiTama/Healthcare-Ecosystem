@@ -16,7 +16,7 @@ const row = async (sql) => (await t.db.query(sql)).rows[0]
 const appt = (id) => row(`select a.* from appointments a join imaging_requests r on r.appointment_id = a.id where r.id = '${id}'`)
 
 beforeAll(async () => {
-  t = await createDiagnosticsDb([STORAGE, read('carehub_20270437_imaging_operations.sql')])
+  t = await createDiagnosticsDb([STORAGE, read('carehub_20270437_imaging_operations.sql'), read('carehub_20270438_diagnostic_details.sql')])
   for (let n = 1; n <= 8; n++) await t.db.exec(`insert into clients (id, business_id, full_name, phone) values ('${CL(n)}', '${BIZ}', 'Client ${n}', '0803000000${n}') on conflict (id) do nothing`)
   xray = await t.service({ kind: 'imaging', code: 'chest_xray', name: 'Chest X-ray', modality: 'X-ray', price: 8000, duration_minutes: 20 })
   const equip = (name, kind = 'imaging') => t.one(OWNER, `select (save_diagnostic_equipment('${BIZ}', ${j({ kind, name, location: 'Room 2' })})).id`)

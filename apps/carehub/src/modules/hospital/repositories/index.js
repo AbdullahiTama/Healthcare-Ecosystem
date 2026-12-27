@@ -276,12 +276,12 @@ export function createHospitalRepository(request = sbFetch) {
       return rpc('accept_lab_items', { p_item_ids: itemIds })
     },
     /** Records a specimen collected for tests of one order (type defaults to the catalogue's; time defaults to now). */
-    collectSpecimen({ itemIds, specimenType = null, collectedAt = null }) {
-      return rpc('collect_specimen', { p_item_ids: itemIds, p_specimen_type: specimenType, p_collected_at: collectedAt })
+    collectSpecimen({ itemIds, specimenType = null, collectedAt = null, site = null }) {
+      return rpc('collect_specimen', { p_item_ids: itemIds, p_specimen_type: specimenType, p_collected_at: collectedAt, ...(site ? { p_site: site } : {}) })
     },
     /** Records receipt of a specimen in the laboratory. */
-    receiveSpecimen(specimenId) {
-      return rpc('receive_specimen', { p_specimen_id: specimenId })
+    receiveSpecimen(specimenId, condition = null) {
+      return rpc('receive_specimen', { p_specimen_id: specimenId, ...(condition ? { p_condition: condition } : {}) })
     },
     /** Rejects a specimen with a reason; its tests wait for a new collection. */
     rejectSpecimen({ specimenId, reason }) {
@@ -339,9 +339,9 @@ export function createHospitalRepository(request = sbFetch) {
     // ── Radiology (carehub_20270217; docs/architecture/Hospital-Radiology-and-Reports.md) ──
     /** Books (or rebooks) an examination: when (an ISO instant), the room, a note for the patient. */
     // The machine and the length are sent only where the database has them (carehub_20270437).
-    scheduleImaging({ requestId, scheduledFor, location = null, note = null, equipmentId = null, minutes = null }) {
+    scheduleImaging({ requestId, scheduledFor, location = null, note = null, equipmentId = null, minutes = null, staffId = null }) {
       return rpc('schedule_imaging', { p_request_id: requestId, p_scheduled_for: scheduledFor, p_location: location, p_note: note,
-        ...(equipmentId || minutes ? { p_equipment_id: equipmentId, p_duration_minutes: minutes } : {}) })
+        ...(equipmentId || minutes ? { p_equipment_id: equipmentId, p_duration_minutes: minutes } : {}), ...(staffId ? { p_staff_id: staffId } : {}) })
     },
     /** Records the examination as performed by the signed-in member (now, unless a time is given). */
     performImaging({ requestId, performedAt = null, note = null }) {

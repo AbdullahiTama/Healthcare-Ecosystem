@@ -6,11 +6,12 @@ import { todayDate } from '../../lib/utils'
 import { useLoad, muted, grid } from '../hospital/nursing/shared'
 import { dueState, EQUIPMENT_STATUS, EQUIPMENT_TONE, EVENT_LABEL } from './service'
 import { useAction, listStyle, Note } from './shared'
+import DiagnosticFiles from './DiagnosticFiles'
 
-const BLANK = { id: '', name: '', model: '', serial_no: '', location: '', modality: '', maintenance_due: '', calibration_due: '', notes: '' }
+const BLANK = { id: '', name: '', manufacturer: '', model: '', serial_no: '', installed_on: '', service_provider: '', location: '', modality: '', maintenance_due: '', calibration_due: '', notes: '' }
 const FIELDS = Object.keys(BLANK)
 
-export default function EquipmentPanel({ kind, businessId, canConfigure, repository, toast }) {
+export default function EquipmentPanel({ kind, businessId, canConfigure, details = false, repository, toast }) {
   const load = useLoad(() => repository.equipment(businessId, kind), `${businessId}/${kind}`, { label: 'Equipment' })
   const [form, setForm] = useState(null)
   const [entry, setEntry] = useState(null) // { equipment, event, done_on, next_due, status, note }
@@ -45,15 +46,16 @@ export default function EquipmentPanel({ kind, businessId, canConfigure, reposit
             <Card style={{ padding: '14px 16px', display: 'grid', gap: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                 <div><strong style={{ color: theme.navy }}>{q.name}</strong> <Pill label={EQUIPMENT_STATUS[q.status]} type={EQUIPMENT_TONE[q.status]} />
-                  <div style={muted}>{[q.model, q.serial_no && `serial ${q.serial_no}`, q.location, q.modality].filter(Boolean).join(' · ')}</div></div>
+                  <div style={muted}>{[q.manufacturer, q.model, q.serial_no && `serial ${q.serial_no}`, q.location, q.modality, q.installed_on && `installed ${q.installed_on}`, q.service_provider && `serviced by ${q.service_provider}`].filter(Boolean).join(' · ')}</div></div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <GhostBtn onClick={() => setEntry({ equipment: q, event: 'maintenance', done_on: today, next_due: '', status: '', note: '' })} aria-label={`Record work on ${q.name}`}>Record</GhostBtn>
-                  <GhostBtn onClick={() => setOpen(open === q.id ? null : q.id)} aria-expanded={open === q.id} aria-label={`History of ${q.name}`}>History</GhostBtn>
+                  <GhostBtn onClick={() => setOpen(open === q.id ? null : q.id)} aria-expanded={open === q.id} aria-label={details ? `History and documents of ${q.name}` : `History of ${q.name}`}>{details ? 'History and documents' : 'History'}</GhostBtn>
                   {canConfigure && <GhostBtn onClick={() => setForm(Object.fromEntries(FIELDS.map((k) => [k, q[k] || ''])))} aria-label={`Edit ${q.name}`}>Edit</GhostBtn>}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12.5, color: theme.navy }}>{due('Maintenance', q.maintenance_due)}{due('Calibration', q.calibration_due)}</div>
               {open === q.id && <History equipmentId={q.id} repository={repository} />}
+              {open === q.id && details && <DiagnosticFiles kind='equipment' subjectId={q.id} title='Documents' of={q.name} canAdd toast={toast} repository={repository} />}
             </Card>
           </li>
         ))}
@@ -66,10 +68,13 @@ export default function EquipmentPanel({ kind, businessId, canConfigure, reposit
           <div style={{ display: 'grid', gap: 12 }}>
             <Inp id='eq-name' label='Name *' value={form.name} onChange={set('name')} />
             <div style={grid(160)}>
+              {details && <Inp id='eq-manufacturer' label='Manufacturer' value={form.manufacturer} onChange={set('manufacturer')} />}
               <Inp id='eq-model' label='Model' value={form.model} onChange={set('model')} />
               <Inp id='eq-serial' label='Serial number' value={form.serial_no} onChange={set('serial_no')} />
               <Inp id='eq-location' label='Location' value={form.location} onChange={set('location')} />
               {kind === 'imaging' && <Inp id='eq-modality' label='Modality' value={form.modality} onChange={set('modality')} />}
+              {details && <Inp id='eq-installed' label='Installed on' type='date' max={today} value={form.installed_on} onChange={set('installed_on')} />}
+              {details && <Inp id='eq-provider' label='Service provider' value={form.service_provider} onChange={set('service_provider')} placeholder='Who maintains it' />}
               <Inp id='eq-maint' label='Next maintenance' type='date' value={form.maintenance_due} onChange={set('maintenance_due')} />
               <Inp id='eq-cal' label='Next calibration' type='date' value={form.calibration_due} onChange={set('calibration_due')} />
             </div>

@@ -7,15 +7,15 @@ import { diagnosticsRepository } from './repository'
 import { FILE_ACCEPT, FILE_LIMIT, fileType, sizeText } from './service'
 import { useAction, when } from './shared'
 
-// The images and documents of one examination, in a private store: each opening is recorded and gives a link that works for
-// two minutes. Imaging adds and removes (with a reason); a doctor opens them once the report is released. Nothing is
-// shown until the database keeps files (carehub_20270437).
-export default function ImagingFiles({ requestId, canAdd = false, toast, repository = diagnosticsRepository }) {
-  const load = useLoad(() => repository.files(requestId), requestId, { label: 'ImagingFiles' })
+// The files of one examination (kind 'imaging'), laboratory test ('lab') or piece of equipment ('equipment'), in a private
+// store: each opening is recorded and gives a link that works for two minutes. The service's staff add and remove (with a
+// reason); a doctor opens them once the report or result is released. Nothing is shown until the database keeps files.
+export default function DiagnosticFiles({ kind = 'imaging', subjectId, title = 'Images and files', of = '', canAdd = false, toast, repository = diagnosticsRepository }) {
+  const load = useLoad(() => repository.files(kind, subjectId), `${kind}/${subjectId}`, { label: 'DiagnosticFiles' })
   const input = useRef(null)
   const [progress, setProgress] = useState('')
   const [remove, setRemove] = useState(null) // { file, reason }
-  const { busy, run } = useAction(toast, 'ImagingFiles')
+  const { busy, run } = useAction(toast, 'DiagnosticFiles')
   if (load.status === 'loading') return null
   if (load.status === 'error') return <div role='alert' style={muted}>The files could not be loaded. <GhostBtn onClick={load.reload}>Try again</GhostBtn></div>
   if (!load.data) return null
@@ -32,7 +32,7 @@ export default function ImagingFiles({ requestId, canAdd = false, toast, reposit
         continue
       }
       setProgress(`Adding ${i + 1} of ${files.length}…`)
-      if (await run(() => repository.addFile(requestId, file, type), `${file.name} added.`) === undefined) break
+      if (await run(() => repository.addFile(kind, subjectId, file, type), `${file.name} added.`) === undefined) break
     }
     setProgress('')
     if (input.current) input.current.value = ''
@@ -53,13 +53,13 @@ export default function ImagingFiles({ requestId, canAdd = false, toast, reposit
   }
 
   return (
-    <Card style={{ padding: '12px 16px', display: 'grid', gap: 8, margin: '10px 0' }} aria-label='Images and files'>
+    <Card style={{ padding: '12px 16px', display: 'grid', gap: 8, margin: '10px 0' }} aria-label={of ? `${title} of ${of}` : title}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <div style={{ ...sectionTitle, fontSize: 14 }}>Images and files ({kept.length})</div>
+        <div style={{ ...sectionTitle, fontSize: 14 }}>{title} ({kept.length})</div>
         {canAdd && (
           <>
-            <input ref={input} type='file' multiple accept={FILE_ACCEPT} onChange={(e) => add(e.target.files)} aria-label='Choose images or files' style={{ display: 'none' }} />
-            <GhostBtn onClick={() => input.current?.click()} disabled={busy || !!progress}><Upload size={14} aria-hidden='true' /> {progress || 'Add files'}</GhostBtn>
+            <input ref={input} type='file' multiple accept={FILE_ACCEPT} onChange={(e) => add(e.target.files)} aria-label={of ? `Choose files for ${of}` : 'Choose images or files'} style={{ display: 'none' }} />
+            <GhostBtn onClick={() => input.current?.click()} aria-label={of ? `Add files for ${of}` : undefined} disabled={busy || !!progress}><Upload size={14} aria-hidden='true' /> {progress || 'Add files'}</GhostBtn>
           </>
         )}
       </div>

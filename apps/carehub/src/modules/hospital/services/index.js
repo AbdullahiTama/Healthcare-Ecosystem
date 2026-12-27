@@ -159,6 +159,8 @@ const STAFF_MESSAGES = [
   / cannot be released: /,
   // carehub_20270437: booking a machine, and its appointment
   / is already booked at .* Choose another time or machine/, / is not in service and cannot be booked/, /Choose imaging equipment of this hospital/, /examination lasts 5 to 480 minutes/, /Book examinations up to a year ahead/,
+  // carehub_20270438: the machines of a scan, the person booked, arrival and start
+  / is done on: .* Choose one of these machines/, /^Choose an active member of imaging/, /^This examination is (booked for a later day|[a-z]+ and cannot be started)/, /^Schedule this examination before starting it/,
   /Imaging moves or cancels it/, /visit is already open\. Mark them arrived/,
   /^Only (reception|a doctor|the pharmacy) /,
   /^Enter /,
