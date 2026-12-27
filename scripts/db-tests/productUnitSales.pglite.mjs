@@ -1,48 +1,13 @@
 // Selling in a unit (carehub_20270432): price guard, stock, the line's snapshot, edits, refund and history, on the real
 // sale functions. Packaging rules, purchases and stock: productUnits.pglite.mjs.
 //   node scripts/db-tests/productUnitSales.pglite.mjs
-import fs from 'node:fs'
-import { ok, finish, as, sup, db, expectError, migrationPath } from './_harness.mjs'
+import { ok, finish, as, sup, expectError } from './_harness.mjs'
 import { S, stock, enc, mk, sale } from './_salesFixture.mjs'
-import './_salePaymentsFixture.mjs'
+import { T, make, LIST, unitLine } from './_unitSalesFixture.mjs'
 
-// ---- the price guard, exactly as live ----------------------------------------------------------------------------------
-{
-  const own = fs.readFileSync(migrationPath('carehub_20261212_branches_without_email.sql'), 'utf8'); const o = own.indexOf('CREATE OR REPLACE FUNCTION public.caller_owns_business')
-  await db.exec(own.slice(o, own.indexOf('\n$$;', o) + 4))
-  await db.exec('GRANT EXECUTE ON FUNCTION public.caller_owns_business(uuid) TO authenticated')
-  await db.exec('GRANT SELECT ON public.staff, public.roles, public.businesses TO authenticated')
-  const dir = 'supabase/migrations/'
-  const f = fs.readdirSync(dir).find((n) => n.startsWith('carehub_20270205') && fs.readFileSync(dir + n, 'utf8').includes('guard_sale_item_prices'))
-  const s = fs.readFileSync(dir + f, 'utf8'); const i = s.indexOf('CREATE OR REPLACE FUNCTION public.guard_sale_item_prices')
-  await db.exec(s.slice(i, s.indexOf('\n$$;', i) + 4))
-  await db.exec('CREATE TRIGGER guard_sale_item_prices BEFORE INSERT OR UPDATE ON public.sales FOR EACH ROW EXECUTE FUNCTION public.guard_sale_item_prices();')
-}
-// ---- the migration without its purchase, count and transfer parts (their functions are not in this fixture) --------------
-await db.exec(`
-  CREATE TABLE public.stock_validation_items (id uuid, product_id uuid);
-  CREATE TABLE public.stock_transfer_lines (id uuid, from_product_id uuid);
-  CREATE OR REPLACE FUNCTION public.purchase_num(t text) RETURNS numeric LANGUAGE sql AS $$ SELECT coalesce(t, '0')::numeric $$;
-`)
-{
-  const s = fs.readFileSync(migrationPath('carehub_20270303_product_stock_guard.sql'), 'utf8'); const i = s.indexOf('create or replace function public.can_edit_stock')
-  await db.exec(s.slice(i, s.indexOf('$$;', i) + 3))
-}
-const sql = fs.readFileSync(migrationPath('carehub_20270432_product_units.sql'), 'utf8')
-const from = sql.indexOf("SELECT pg_temp.patch('public.record_purchase(")
-const salesPart = sql.slice(0, from) + '\nCOMMIT;'
-await db.exec(salesPart); await db.exec(salesPart)
-await db.exec(fs.readFileSync(migrationPath('carehub_20270227_sale_lines_without_cost.sql'), 'utf8')).catch((e) => ok('line costs are stripped', false, e.message))
-
-const T = (list, id) => as('a', 'select * from save_product_units($1,$2::jsonb,true)', [id, JSON.stringify(list)]).then((r) => Object.fromEntries(r.rows.map((u) => [u.label, u])))
-const make = async (name, n, price, wholesale = null) => (await sup(`insert into products (business_id,name,stock,category,price,wholesale_price,cost_price) values ($1,$2,$3,'Drugs',$4,$5,50) returning id`, [S.A, name, n, price, wholesale])).rows[0].id
-const LIST = [{ label: 'Tablet', base: true, dispensing: true, retail: true }, { label: 'Card', of: 'Tablet', count: 10, retail: true, retail_price: 950 },
-  { label: 'Pack', of: 'Card', count: 2, wholesale: true, wholesale_price: 1700 }, { label: 'Carton', of: 'Pack', count: 50, purchase: true },
-  { label: 'Trio', of: 'Tablet', count: 3, retail: true, retail_price: 100 }]
 const id = await make('Ciprotab', 1000, 100, 90)
 let u = await T(LIST, id)
-// What the till sends: base quantity, price per tablet, and the unit it was sold in.
-const l = (unit, qty, price, extra = {}) => ({ id, name: 'Ciprotab', qty: qty * unit.factor, price: price / unit.factor, unit: { id: unit.id, label: 'whatever', qty, factor: unit.factor, price }, ...extra })
+const l = (unit, qty, price, extra) => unitLine(id, unit, qty, price, extra)
 let n = 0
 const sell = (who, items, total, extra = {}) => mk(who, { txn: 'U' + (++n), items: enc(items), total, ...extra })
 const lines = async (sid) => { const i = (await sale(sid)).items; return typeof i === 'string' ? JSON.parse(i) : i }
@@ -76,7 +41,7 @@ ok('nothing refused took stock', await stock(id) === 852)
 await sell('a', [l(u.Card, 1, 900)], 900)
 ok('someone who may edit prices can sell a card at another price', await stock(id) === 842)
 {
-  // Two tills selling at once: PGlite is one connection, so this is the second sale of a pair, not a race; the row lock is apply_stock_change's.
+  // Two tills selling at once: PGlite is one connection, so this is the second sale of a pair. The race itself: unitSales.pg.test.js.
   const last = await make('Last card', 15, 10)
   const v = await T([{ label: 'Tablet', base: true, retail: true }, { label: 'Card', of: 'Tablet', count: 10, retail: true, retail_price: 90 }], last)
   const c = () => sell('repA1', [{ id: last, name: 'Last card', qty: 10, price: 9, unit: { id: v.Card.id, qty: 1, price: 90 } }], 90)

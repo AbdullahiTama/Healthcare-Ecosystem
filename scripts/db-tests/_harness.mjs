@@ -26,7 +26,8 @@ export const MIG_DIRS = [
   REPO + '/docs/architecture/retired-migrations/',
 ]
 export const migrationPath = (f) => MIG_DIRS.map((d) => d + f).find((x) => fs.existsSync(x)) || (MIG_DIRS[0] + f)
-export const db = new PGlite()
+// A race needs several connections, which PGlite has not: a *.pg.test.js suite puts a connection to a real Postgres here first.
+export const db = globalThis.dbTestsConnection || new PGlite()
 
 let pass = 0
 let fail = 0

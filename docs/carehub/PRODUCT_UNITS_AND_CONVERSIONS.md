@@ -2,6 +2,7 @@
 
 **Migration:** `supabase/migrations/carehub_20270432_product_units.sql` (applied to production 2026-12-27).
 Until it is applied no unit controls appear and every screen works as before.
+`carehub_20270439_receive_batch_in_unit.sql` (applied the same day) adds receiving a warehouse batch in a unit.
 
 ## The rule
 `products.stock` counts the **smallest unit**. A larger unit is a whole number of a smaller one, so each unit is worth a
@@ -36,6 +37,7 @@ Sachet, Tablet, Capsule, Piece) plus any the business has typed; a name is kept 
 |---|---|---|
 | Purchases (record, edit, awaiting delivery) | Quantity and cost per unit bought | Smallest units, plus the unit, its quantity, cost and packaging; the line total is exact |
 | Restock, warehouse batch adjust and transfer | Quantity in a unit, plus loose ones | Smallest units; `entered` on the stock movement |
+| Stock → Receive Stock | Quantity in a unit, plus loose ones | Smallest units; `entered` on the batch, shown as "Received … as 5 Packs" |
 | Stock count | The adjustment in a unit | Smallest units; `entered` on the count line and movement |
 | Branch transfer | Quantity in a unit | Smallest units; `entered` on the transfer line |
 | POS and Edit sale | Unit, quantity, price of that unit | Smallest units; the unit sold on the sale line |
@@ -71,8 +73,11 @@ smallest unit, so reports, cost of goods, refunds and stock needed no change.
 
 ## Tests
 - `scripts/db-tests/productUnits.pglite.mjs`, `scripts/db-tests/productUnitSales.pglite.mjs`
+- `apps/carefind/src/test/stock/unitSales.pg.test.js`: twelve tills at once on a real PostgreSQL (needs `PG_CONCURRENCY_URL`). Packs,
+  cards and tablets of one product, the last packs, two products in opposite orders, packaging changed during sales
 - `apps/carehub/src/lib/productUnits.test.js`, `modules/pos/unitCart.test.js`, `modules/pos/POS.units.test.jsx`,
   `modules/purchases/__tests__/purchaseUnits.test.jsx`, `modules/stock/stockUnits.test.js`,
+  `modules/stock/Stock.receive.test.jsx`,
   `modules/inventory/__tests__/ProductUnitsModal.test.jsx`
 
 ## Limits
@@ -80,6 +85,5 @@ smallest unit, so reports, cost of goods, refunds and stock needed no change.
 - Units need a connection: if they cannot be loaded the till sells the product in its smallest unit.
 - Bulk upload and export of purchases use smallest units.
 - Refunds, returns and the change history of a sale count smallest units.
-- Receiving a warehouse batch by hand (Stock → Receive Stock) uses smallest units.
 - Existing rule, unchanged: a sale already made offline is never refused for lack of stock; the shortfall is recorded.
-- Two tills selling at the same moment were not tested on a real server; the database takes a row lock as before.
+- Stock is whole smallest units: half a tablet cannot be sold or counted.

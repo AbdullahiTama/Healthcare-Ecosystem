@@ -1,5 +1,6 @@
 import { sbFetch } from '../../../services/supabase'
 import { pagedQuery } from '../../../lib/pagedQuery'
+import { isMissingObject } from '../../../lib/dbErrors'
 
 // ── Stock repository ──────────────────────────────────────────────────────────
 // A deep module over the `stock_batches` table and the `stock_movements` audit
@@ -27,7 +28,21 @@ export function createStockRepository({ request = sbFetch } = {}) {
       return pagedQuery(request, `stock_batches?business_id=eq.${businessId}&order=created_at.desc,id.asc&select=*`)
     },
 
-    async createBatch(businessId, batch) {
+    // `quantity` is stock units. `entered` { unit_id, qty, loose? } is given when it was typed in a packaging unit: the
+    // database converts it again and keeps it on the batch (carehub_20270439).
+    async createBatch(businessId, batch, { entered = null } = {}) {
+      if (entered) {
+        const { quantity: _converted, ...details } = batch
+        try {
+          return await request('rpc/receive_stock_batch_in_unit', {
+            method: 'POST',
+            body: JSON.stringify({ p_business_id: businessId, p_batch: details, p_entered: entered }),
+          })
+        } catch (e) {
+          // Before the migration: the batch is still received, in stock units, without what was typed.
+          if (!isMissingObject(e)) throw e
+        }
+      }
       return request('stock_batches', {
         method: 'POST',
         body: JSON.stringify({ ...batch, business_id: businessId }),
