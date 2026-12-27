@@ -45,6 +45,14 @@ const addTo = (o, m, v) => { o[m] = (Object.hasOwn(o, m) ? o[m] : 0) + v }
 // The business's own methods in a by-method object, largest first.
 export const ownMethods = (o = {}) => Object.keys(o).filter((k) => k !== 'total' && k !== 'Unspecified' && !METHODS.includes(k) && o[k] > 0).sort((a, b) => o[b] - o[a])
 
+// Refunds by the method the money went back by, largest first: [[label, amount]]. [] when no method was recorded for any.
+export function refundsByMethod(refunds = {}) {
+  const known = [...METHODS.filter((m) => refunds[m] > 0), ...ownMethods(refunds)].sort((a, b) => refunds[b] - refunds[a])
+  if (!known.length) return []
+  const lines = known.map((m) => [methodName(m), refunds[m]])
+  return refunds.Unspecified > 0 ? [...lines, ['Method not recorded', refunds.Unspecified]] : lines
+}
+
 // ── Time ──────────────────────────────────────────────────────────────────────
 
 // Days are business days (lib/businessDay.js): the same "today" as the

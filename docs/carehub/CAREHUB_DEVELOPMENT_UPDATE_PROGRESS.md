@@ -48,6 +48,7 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | `carehub_20270438_diagnostic_details` | Descriptions, machines per scan, staff, arrival, referral status, sample site and condition, files on results and equipment, paged laboratory queue | 11 checks | Applied 2026-12-27, version 20261227134447 |
 | `carehub_20270439_receive_batch_in_unit` | Receive a warehouse batch in packs or cards | 11 checks | Applied 2026-12-27, version 20261227141233 |
 | `carehub_20270442_credit_repayment_methods` | Customers repay credit by the business's own payment methods | 73 checks | Applied 2026-12-27, version 20261227144719 |
+| `carehub_20270443_refund_methods` | Refunds by the business's own payment methods; deleting a sale refunded by another method | 55 checks | Not applied |
 
 `20270419` to `20270422` are recorded as applied in production.
 
@@ -86,12 +87,14 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 | Stock | Twelve tills selling units at once, PostgreSQL 16 | 4 passed, no deadlock |
 | Repayments | CareHub and CareFind, whole suites; `scripts/db-tests` (44 suites); lint and both builds | 6250 and 6652 passed; 2761 passed; no errors |
 | Repayments | Three repayment screens in Chromium, 1200 and 375 wide | No page errors, no overflow |
+| Refunds | CareHub and CareFind, whole suites; `scripts/db-tests` (45 suites); lint and both builds | 6265 and 6721 passed, 82 need a real PostgreSQL; 2816 passed; no errors |
+| Refunds | Refund form and Sales & Accounts in Chromium, 1200 and 375 wide | No page errors, no overflow |
 
 ## Outstanding
 
-- Not built: fractions of a unit in stock; own payment methods for refunds, expenses and supplier payments;
+- Not built: fractions of a unit in stock; own payment methods for expenses and supplier payments;
   one product twice in a sale in two units; a DICOM viewer.
-- All migrations listed above are applied. After applying them, every function body on production matched its tested file, `anon` could reach
+- `20270443` waits for approval; every other migration listed above is applied. After applying them, every function body on production matched its tested file, `anon` could reach
   none of the new tables or functions, and real sales continued.
 - One live check of each by a person: a sale with an own payment method, a sale in a pack, a test request paid at the
   till, an image uploaded and opened (the storage rules were tested on a copy of the storage tables only).

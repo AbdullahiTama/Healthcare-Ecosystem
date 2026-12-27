@@ -13,7 +13,7 @@ import { clientsById, withCurrentClientNames } from '../../lib/clientNames'
 import { fmt, todayDate } from '../../lib/utils'
 import { auditRepository } from '../audit/repositories'
 import {
-  PERIODS, SALE_METHODS, ownMethods, ownSaleMethods, STATUSES, EMPTY_FILTERS, periodRange, reportView, isDeletionReversal,
+  PERIODS, SALE_METHODS, ownMethods, ownSaleMethods, refundsByMethod, STATUSES, EMPTY_FILTERS, periodRange, reportView, isDeletionReversal,
   toReportRows, filterOptions, parseDbTime, cashierKey, shiftCashPosition,
 } from './salesReport'
 import { useBusinessToday } from '../../hooks/useBusinessToday'
@@ -349,7 +349,7 @@ export default function SalesReport({ brand, role, perms, staffName, documentAct
               <StatCard icon={<CreditCard />} label='POS (Card)' value={fmt(view.summary.received.POS)} />
               {ownMethods(view.summary.received).map((m) => <StatCard key={m} icon={<Wallet />} label={m} value={fmt(view.summary.received[m])} />)}
               {view.summary.received.Unspecified > 0 && <StatCard icon={<Hash />} label='Method not recorded' value={fmt(view.summary.received.Unspecified)} sub='older credit deposits' />}
-              <StatCard icon={<RotateCcw />} label='Refunds' value={fmt(view.summary.refunds.total)} tone={view.summary.refunds.total > 0 ? 'warning' : undefined} />
+              <StatCard icon={<RotateCcw />} label='Refunds' value={fmt(view.summary.refunds.total)} sub={refundsByMethod(view.summary.refunds).map(([label, v]) => `${label} ${fmt(v)}`).join(' · ') || undefined} tone={view.summary.refunds.total > 0 ? 'warning' : undefined} />
               {view.summary.reversals.total > 0 && <StatCard icon={<RotateCcw />} label='Deleted sales reversed' value={fmt(view.summary.reversals.total)} sub='money taken off for sales the owner deleted' />}
               <StatCard icon={<Scale />} label='Net received' value={fmt(view.summary.netReceived)} sub={view.summary.reversals.total > 0 ? 'received less refunds and reversals' : 'received less refunds'} />
               <StatCard icon={<HandCoins />} label='Cash in hand' value={fmt(view.summary.cashInHand)} sub='cash received less cash paid back' />

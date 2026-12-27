@@ -6,7 +6,7 @@
 // The report document (lib/documents/model.js) is shown in full first, then
 // printed, saved as a PDF or shared (Part D, docs/architecture/Document-Handling.md).
 
-import { ownMethods } from './salesReport'
+import { ownMethods, refundsByMethod } from './salesReport'
 import { neutraliseFormula, downloadBlob } from '../business-directory/services/exportService'
 import { pdfFileName } from '../../lib/documents/model'
 import { BUSINESS_TZ } from '../../lib/businessDay'
@@ -47,6 +47,7 @@ export function summaryLines(summary) {
   lines.push(
     ['  of which credit repayments', summary.collections],
     ['Refunds', summary.refunds.total],
+    ...refundsByMethod(summary.refunds).map(([label, v]) => ['  ' + label, v]),
   )
   if (summary.reversals?.total) lines.push(['Deleted sales reversed', summary.reversals.total])
   lines.push(

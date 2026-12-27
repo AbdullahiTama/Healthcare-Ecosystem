@@ -1,5 +1,6 @@
 // A customer repays credit by one of the business's own payment methods (carehub_20270442), on every screen that records a
-// repayment, down to the request each one sends. Money paid out and refunds keep the fixed methods, and nothing new is
+// repayment, down to the request each one sends; and a sale's refund goes back by one (carehub_20270443). Money paid out to
+// suppliers keeps the fixed methods, and nothing new is
 // offered until the database takes it.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
@@ -22,17 +23,19 @@ const BRAND = { id: 'biz-1' }
 const row = (name, sort, o = {}) => ({ id: 'm-' + name, builtin: null, name, icon: 'landmark', is_active: true, show_on_main: false, show_in_more: true, sort_order: sort, ...o })
 const SALE = { id: 's1', client_id: 'c1', client_name: 'Bisi Ade', txn_no: 'TXN-1', total: 5000, amount_paid: 1000, balance: 4000, is_credit: true, status: 'completed', payment_method: 'Credit', created_at: '2026-10-01T10:00:00', items: '[]' }
 const DEBT = { id: 'd1', business_id: 'biz-1', party_name: 'Bisi Ade', direction: 'owes_us', amount: 900, amount_paid: 0, balance: 900, status: 'pending', source: 'manual', created_at: '2026-10-01T10:00:00' }
-let host, root, qc, toast, rows, probe, answers
+let host, root, qc, toast, rows, probe, refundable, answers
 
 beforeEach(() => {
   rows = [row('Moniepoint', 6), row('Old method', 7, { is_active: false }), row('Hidden', 8, { show_in_more: false })]
   probe = async () => []
+  refundable = async () => ['Moniepoint', 'USSD']
   answers = {}
   h.fetch.mockReset().mockImplementation(async (url) => {
     if (url.startsWith('pos_payment_methods')) return rows
     if (url === 'debt_payments?select=method_id&limit=1') return probe()
     const rpc = Object.keys(answers).find((k) => url === 'rpc/' + k)
     if (rpc) return answers[rpc]
+    if (url === 'rpc/refund_payment_methods') return refundable()
     if (url.startsWith('debts?')) return [{ ...DEBT, id: 'd2', source: 'credit_sale', source_ref: 'TXN-1', amount: 5000, amount_paid: 1000, balance: 4000 }]
     if (url.startsWith('sales?')) return [SALE]
     return []
@@ -88,7 +91,7 @@ describe('repaying by the business\'s own method', () => {
     expect(sent('record_sale_payment')).toEqual([{ p_sale_id: 's1', p_amount: 1000, p_method: 'Moniepoint' }])
   })
 
-  it('a sale\'s own repayment; its refund does not offer it', async () => {
+  it('a sale\'s own repayment', async () => {
     answers.record_sale_payment = { applied: 500, balance: 3500 }
     await render(<SaleDetailModal show sale={SALE} brand={BRAND} settings={{}} 
       canCorrect corrections={{ refund: true, edit: false, delete: false }} ledgerAvailable showToast={toast} onClose={() => {}} />)
@@ -98,9 +101,6 @@ describe('repaying by the business\'s own method', () => {
     await set($('input[type="number"]'), '500')
     await click(button('Record repayment'))
     expect(sent('record_sale_payment')).toEqual([{ p_sale_id: 's1', p_amount: 500, p_method: 'Moniepoint' }])
-    const refund = [...document.querySelectorAll('button')].find((b) => /refund/i.test(b.textContent))
-    await click(refund)
-    expect(radios()).toEqual(['Cash', 'Transfer', 'POS'])
   })
 
   it('a customer\'s account: with a credit sale ticked it stays chosen, while Cheque and Other go', async () => {
@@ -133,6 +133,51 @@ describe('repaying by the business\'s own method', () => {
     await click([...document.querySelectorAll('[role="radio"]')].find((b) => b.textContent === 'Moniepoint'))
     await click(button('Mark paid'))
     expect(sent('record_sale_payment')).toEqual([{ p_sale_id: 's1', p_amount: 4000, p_method: 'Moniepoint' }])
+  })
+})
+
+describe('refunding by the business\'s own method', () => {
+  const PAID = { ...SALE, amount_paid: 5000, balance: 0, is_credit: false, payment_method: 'Moniepoint' }
+  const open = async () => {
+    await render(<SaleDetailModal show sale={PAID} brand={BRAND} settings={{}}
+      canCorrect corrections={{ refund: true, edit: false, delete: false }} ledgerAvailable showToast={toast} onClose={() => {}} />)
+    expect(sent('refund_payment_methods')).toEqual([]) // nothing is asked until a refund is opened
+    await click(button('Refund'))
+  }
+  const fill = async (method) => {
+    await click([...document.querySelectorAll('[role="radio"]')].find((b) => b.textContent === method))
+    await set($('input[type="number"]'), '500')
+    await set($('input[placeholder^="e.g. Damaged"]'), 'Damaged pack')
+    await click(button('Record refund'))
+  }
+  it('offers them after Cash, Transfer and POS, and sends the one chosen', async () => {
+    answers.refund_sale = { refunded: 500, returned: [] }
+    await open()
+    expect(sent('refund_payment_methods')).toEqual([{ p_business_id: 'biz-1' }])
+    expect(radios()).toEqual(['Cash', 'Transfer', 'POS', 'Moniepoint', 'USSD'])
+    expect($('[role="radio"][aria-checked="true"]').textContent).toBe('Cash')
+    await fill('Moniepoint')
+    expect(sent('refund_sale')).toEqual([expect.objectContaining({ p_sale_id: 's1', p_amount: 500, p_method: 'Moniepoint', p_reason: 'Damaged pack' })])
+  })
+  it('until the database update is applied, and when they cannot be loaded, a refund works as before', async () => {
+    answers.refund_sale = { refunded: 500, returned: [] }
+    refundable = async () => { throw new Error('Supabase error (404): PGRST202 Could not find the function public.refund_payment_methods') }
+    await open()
+    expect(radios()).toEqual(['Cash', 'Transfer', 'POS'])
+    expect(console.warn).not.toHaveBeenCalled()
+    await click(button('Back'))
+    refundable = async () => { throw new Error('Failed to fetch') }
+    await click(button('Refund'))
+    expect(radios()).toEqual(['Cash', 'Transfer', 'POS'])
+    await fill('Transfer')
+    expect(sent('refund_sale')).toEqual([expect.objectContaining({ p_method: 'Transfer' })])
+  })
+  it('a method switched off meanwhile: the reason is shown and what was typed stays', async () => {
+    await open()
+    h.fetch.mockImplementation(async () => { throw new Error('Supabase error (400): That payment method has been switched off. Choose another one') })
+    await fill('USSD')
+    expect(toast).toHaveBeenCalledWith('That payment method has been switched off. Choose another one', { type: 'error' })
+    expect($('input[type="number"]').value).toBe('500')
   })
 })
 

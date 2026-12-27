@@ -52,22 +52,37 @@ payment over a customer's account.
   that name.
 - Money paid out keeps the fixed methods, in the database as well as on screen.
 
+## Refunds
+**Migration:** `carehub_20270443_refund_methods.sql` (not applied yet). Until it is, a refund offers Cash, Transfer and POS.
+
+A sale's refund offers the business's own active methods after Cash, Transfer and POS (`refund_payment_methods()`, asked each time
+a refund is opened). Cash stays the first choice. The method is a person's choice and need not be the one the customer paid by.
+
+- `refund_sale` checks the method after the caller's right to refund this sale. Unknown, another business's or switched-off methods
+  are refused and nothing is recorded. Money for a method that is now switched off goes back by another one.
+- A refund sent again after a lost answer returns its first answer, even if the method was switched off since.
+- Only a Cash refund comes out of a shift's expected cash.
+- `delete_sale` never reverses more than the sale still holds. Before, deleting a sale paid by one method and refunded by another
+  took the refunded money off twice. No sale in production was affected when this was written (checked 2026-12-27).
+
 ## Money and reports
 Every tender is its own ledger line, so Sales & Accounts, Financial Reports, the dashboard, exports and receipts list a
-custom method by name. It is never counted as Cash: cash in hand and a shift's expected cash read Cash lines only.
+custom method by name. Refunds are listed by method too, in Sales & Accounts and its exports. It is never counted as Cash: cash in hand and a shift's expected cash read Cash lines only.
 
 ## Screens and code
 `modules/pos/paymentMethods.js` (rules, icons), `usePaymentMethods.js` (with a copy kept on the device for offline tills),
 `PaymentMethodPicker.jsx` (chips, More, split), `modules/settings/PosSettings.jsx`. Repayments: `useRepaymentMethods`
-(`usePaymentMethods.js`), `repaymentMethods` (`paymentMethods.js`), `MethodRadios.jsx`.
+(`usePaymentMethods.js`), `repaymentMethods` (`paymentMethods.js`), `MethodRadios.jsx`. Refunds: `useRefundMethods`
+(`usePaymentMethods.js`), `SaleDetailModal.jsx`, `refundsByMethod` (`salesReport.js`).
 
 ## Tests
 - `scripts/db-tests/posPaymentMethods.pglite.mjs`, and `correctSalePayment.pglite.mjs`, which now runs with this migration.
 - `modules/pos/paymentMethods.test.js`, `POS.customPayment.test.jsx`, `settings/__tests__/PosSettings.test.jsx`.
 - Repayments: `scripts/db-tests/creditRepaymentMethods.pglite.mjs`, `modules/pos/creditRepaymentMethods.test.jsx`.
+- Refunds: `scripts/db-tests/refundMethods.pglite.mjs`, and the refund part of `creditRepaymentMethods.test.jsx`.
 
 ## Limits
-- Refunds, expenses, supplier payments, debts the business owes and salaries use fixed methods only.
+- Expenses, supplier payments, debts the business owes and salaries use fixed methods only.
 - The debt import file accepts Cash, Transfer, POS, Cheque and Other only.
 - Settings is an Owner page in the app, so managers cannot open it although the database allows them.
 - Each location (branch) has its own arrangement.

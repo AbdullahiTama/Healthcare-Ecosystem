@@ -51,3 +51,21 @@ export function useRepaymentMethods(businessId, repository = paymentMethodReposi
   }, [ask, repository])
   return useMemo(() => (businessId && ready ? own : []), [businessId, ready, own])
 }
+
+// The business's own methods a refund can go back by: names, or [] while they load, when they cannot, and until the database
+// takes them. Pass a businessId only while a refund is being entered: each refund asks again, so a method switched off since
+// is not offered.
+const NONE = []
+export function useRefundMethods(businessId, repository = paymentMethodRepository) {
+  const [state, setState] = useState({ businessId: null, own: NONE })
+  useEffect(() => {
+    setState({ businessId: null, own: NONE })
+    if (!businessId) return undefined
+    let live = true
+    repository.refundMethods(businessId)
+      .then((own) => { if (live) setState({ businessId, own }) })
+      .catch((e) => console.warn('[pos] own methods not offered for the refund: could not load them', e?.message))
+    return () => { live = false }
+  }, [businessId, repository])
+  return state.businessId === businessId ? state.own : NONE
+}
