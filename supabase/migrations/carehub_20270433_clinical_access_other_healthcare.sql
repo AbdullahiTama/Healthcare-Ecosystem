@@ -10,7 +10,8 @@
 --
 -- SECURITY: narrows access only. Same signature, SECURITY DEFINER, pinned search_path, same grants.
 -- DATA: none changed. ROLLBACK: re-create the function from carehub_20270317.
--- STATUS: drafted, not applied. The app works without it (the menu already hides the module by role).
+-- STATUS: APPLIED to production 2026-12-27 (version 20261227100911) with the owner's approval. Before: the live function
+-- was the carehub_20270317 one. After: md5(prosrc) 8c861f0bd99a177694c23157f52ed84b equals this file; anon cannot execute it.
 -- =============================================================================================
 create or replace function public.pharmacy_clinical_access(p_business_id uuid)
 returns boolean

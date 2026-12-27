@@ -8,11 +8,11 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 |---|---|
 | 0 Baseline | Done |
 | 1 Pharmacovigilance company routing | Done in code |
-| 2 Module visibility and provisioning | Done in code; `carehub_20270433` awaiting approval |
+| 2 Module visibility and provisioning | Done; `carehub_20270433` applied 2026-12-27 |
 | 3B Sidebar module search | Done in code |
 | 3A POS payment methods | Done in code; `carehub_20270431` awaiting approval |
 | 4 Product units and conversions | Done in code; `carehub_20270432` awaiting approval |
-| 5 Laboratory | Designed, not built |
+| 5 Laboratory | In progress |
 | 6 Imaging | Not started |
 | 7 Cross-module integrity | Not started |
 | 8 Regression and builds | Not started |
@@ -40,7 +40,7 @@ Started 2026-12-26 from `15d60c4`. One line per fact; details are in the documen
 
 | File | Purpose | Tested | Production |
 |---|---|---|---|
-| `carehub_20270433_clinical_access_other_healthcare` | Limits clinical records at Other Healthcare to clinical roles | PGlite | Not applied |
+| `carehub_20270433_clinical_access_other_healthcare` | Limits clinical records at Other Healthcare to clinical roles | PGlite, 15 checks | Applied 2026-12-27, version 20261227100911 |
 | `carehub_20270431_pos_payment_methods` | A business's own payment methods at the till | PGlite: 66 new checks, 230 existing | Not applied |
 | `carehub_20270432_product_units` | Packaging units and one conversion rule | PGlite: 132 new checks | Not applied |
 
