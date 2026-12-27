@@ -66,7 +66,7 @@ a refund is opened). Cash stays the first choice. The method is a person's choic
   took the refunded money off twice. No sale in production was affected when this was written (checked 2026-12-27).
 
 ## Money paid out
-**Migration:** `carehub_20270444_payout_methods.sql` (**not applied yet**). Until it is, these screens offer their fixed methods.
+**Migration:** `carehub_20270444_payout_methods.sql` (applied to production 2026-12-27). Where it is missing, these screens offer their fixed methods.
 
 Expenses and their later payments, purchase and supplier payments, debts the business owes and salaries offer the business's own
 active methods beside the fixed ones (`usePayoutMethods`). The name is checked by `credit_payment_method()` after the caller's right

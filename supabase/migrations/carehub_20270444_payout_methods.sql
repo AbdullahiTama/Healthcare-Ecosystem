@@ -19,7 +19,7 @@
 -- business; for anyone else row level security refuses the row, so another business's methods cannot be guessed.
 -- ROLLBACK: only while method_id is null in the four tables: drop the triggers, expenses_link_method and method_id, restore the
 -- method checks (20270107, 20261212, 20270421, 20270442) and re-create the seven functions from their last migrations.
--- STATUS: NOT APPLIED. Requires carehub_20270442, and 20270107, 20270320, 20270420 and 20270421 (all applied).
+-- STATUS: APPLIED to production 2026-12-27 (version 20261227161639). Requires carehub_20270442, and 20270107, 20270320, 20270420 and 20270421 (all applied).
 -- =============================================================================================
 begin;
 

@@ -14,7 +14,7 @@
 --
 -- SECURITY: the mark is saved by save_product_units under the checks it has. Quantities are checked here whatever the screen sends.
 -- ROLLBACK: re-create the four functions from carehub_20270432; the column can stay.
--- STATUS: NOT APPLIED. Requires carehub_20270432 and carehub_20270439 (applied).
+-- STATUS: APPLIED to production 2026-12-27 (version 20261227161653). Requires carehub_20270432 and carehub_20270439 (applied).
 -- =============================================================================================
 begin;
 

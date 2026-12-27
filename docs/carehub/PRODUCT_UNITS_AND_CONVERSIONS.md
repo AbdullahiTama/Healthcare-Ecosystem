@@ -3,7 +3,8 @@
 **Migration:** `supabase/migrations/carehub_20270432_product_units.sql` (applied to production 2026-12-27).
 Until it is applied no unit controls appear and every screen works as before.
 `carehub_20270439_receive_batch_in_unit.sql` (applied the same day) adds receiving a warehouse batch in a unit.
-`carehub_20270445_part_quantities.sql` (**not applied yet**) adds part quantities; until then the setting is not shown and quantities are whole.
+`carehub_20270445_part_quantities.sql` (applied to production 2026-12-27) adds part quantities; where it is
+missing the setting is not shown and quantities are whole.
 
 ## The rule
 `products.stock` counts the **smallest unit**. A larger unit is a whole number of a smaller one, so each unit is worth a
