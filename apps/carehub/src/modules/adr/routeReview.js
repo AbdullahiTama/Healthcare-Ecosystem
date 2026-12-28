@@ -15,7 +15,7 @@ const ACTION_LABELS = {
 // Without a registered selection there is no company to redirect from: the
 // reviewer is matching the report to a registered company.
 export function reviewActionLabel(action, row) {
-  if (action === 'redirect' && row && row.selection_kind !== 'verified') return 'Match to a registered company'
+  if (action === 'redirect' && row && row.selection_kind !== 'verified') return 'Match and route to a registered company'
   return ACTION_LABELS[action] || action
 }
 

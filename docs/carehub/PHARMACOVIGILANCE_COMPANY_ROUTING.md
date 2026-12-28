@@ -8,8 +8,9 @@ This release checked it against the brief and closed two gaps.
 
 1. The reporter fills **Company Responsible for Marketing the Product**: search the registered manufacturers, importers and
    distributors, enter a name by hand, or say they do not know.
-2. A registered choice stores the business id and a snapshot of its name. The database checks eligibility again, then routes
-   the case to that company's PV Tracker.
+2. A registered choice stores the business id (`responsible_business_id`, and `reporter_selected_business_id` for what the
+   reporter picked). No copy of the name is stored: screens show the company's current name, read by id. The database checks
+   eligibility again, then routes the case to that company's PV Tracker.
 3. A typed name is kept exactly as written and stays unmatched. Nothing creates a business or matches by similarity.
 4. **Super Admin › Safety report routing** lists what could not be routed. The reviewer sees the typed name, any suggestions and,
    for each candidate, its name, alias, business type, city and state; then confirms, redirects or holds with a reason. Who,
@@ -31,4 +32,5 @@ The PV Tracker reads a masked view limited by RLS to the routed company; exports
 
 ## Outstanding
 
-None. `carehub_20270422` (delivery status, contact for a typed company) is applied to production, version 20261226200326.
+`carehub_20270449` (company names by report, one alert per routed product) is **not applied**; it needs the owner's approval.
+Everything earlier is applied: `carehub_20270422` (version 20261226200326), `20270447` and `20270448` (2026-12-28).

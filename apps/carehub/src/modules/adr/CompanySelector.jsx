@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Button, Input } from '../../components/ui'
 import { theme } from '../../styles/theme'
-import { PUBLIC_COMPANY_LABEL, ROUTE_SELECTION_KINDS, contactEmailProblem } from './routing'
+import { PUBLIC_COMPANY_LABEL, ROUTE_SELECTION_KINDS, companyTypeLabel, contactEmailProblem } from './routing'
 
 // ── CompanySelector ─────────────────────────────────────────────────────────
 // Optional per-product responsible-company picker for the CareHub ADR form.
@@ -56,6 +56,8 @@ const KIND_LABELS = {
 
 // How long typing pauses before the list is filtered.
 export const SEARCH_DEBOUNCE_MS = 250
+// The most companies listed at once; a full list says there may be more.
+export const SEARCH_LIMIT = 20
 
 // `suggestedQuery`: what the reporter typed as the manufacturer, used as the
 // first search so the likely company is already on the list.
@@ -82,7 +84,7 @@ export default function CompanySelector({ value, onChange, searchCompanies, disa
     setSearching(true)
     setSearchError(null)
     try {
-      const rows = await searchCompanies(text.trim(), 20)
+      const rows = await searchCompanies(text.trim(), SEARCH_LIMIT)
       if (ticket !== latest.current) return
       setResults(rows || [])
     } catch (e) {
@@ -172,11 +174,14 @@ export default function CompanySelector({ value, onChange, searchCompanies, disa
                     >
                       {c.business_name}
                       {c.matched_alias && <span style={{ fontSize: 12, color: theme.textLight }}> also known as “{c.matched_alias}”</span>}
-                      {(c.city || c.state) && <span style={{ display: 'block', fontSize: 12, color: theme.textLight }}>{[c.city, c.state].filter(Boolean).join(', ')}</span>}
+                      {(c.business_type || c.city || c.state) && <span style={{ display: 'block', fontSize: 12, color: theme.textLight }}>{[companyTypeLabel(c.business_type), [c.city, c.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</span>}
                     </button>
                   </li>
                 ))}
               </ul>
+            )}
+            {results.length >= SEARCH_LIMIT && (
+              <p role="status" style={{ fontSize: 12.5, color: theme.textLight, marginTop: 4 }}>Showing the first {results.length}. Type more of the name to narrow the list.</p>
             )}
           </div>
         )}

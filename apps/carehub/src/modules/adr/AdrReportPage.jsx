@@ -68,6 +68,8 @@ export default function AdrReportPage({ reportId, documentActions }) {
   const [eventsLoading, setEventsLoading] = useState(false)
   const [routes, setRoutes] = useState([])
   const [companyNames, setCompanyNames] = useState({})
+  // False until the saved company answers are known: a failed read must not look like "no answer".
+  const [routesLoaded, setRoutesLoaded] = useState(false)
   // Each route's delivery state from the alert log (carehub_20270422); empty until it is read or where it is not applied.
   const [routeDelivery, setRouteDelivery] = useState({})
 
@@ -126,42 +128,42 @@ export default function AdrReportPage({ reportId, documentActions }) {
   }
 
   // ── Product-company routing (Phase 1 backend, Hub UI) ────────────────────
-  // Loads route rows plus display names resolved through the eligible-company
-  // type-ahead (business names are only readable via that RPC). Best-effort:
-  // routing display must never block the report form.
+  // Loads route rows plus the names of the companies they point to.
+  // Best-effort: routing display must never block the report form.
   async function loadRoutes(id = reportId) {
     try {
-      const [rows, companies, delivery] = await Promise.all([
+      const [rows, names, delivery] = await Promise.all([
         adrReportRepository.getProductRoutes(id),
-        adrReportRepository.searchEligibleCompanies('', 50).catch(() => []),
+        adrReportRepository.getRouteCompanyNames(id).catch((e) => { console.warn('[adr] company names unavailable', e?.message || e); return {} }),
         adrReportRepository.getRouteDelivery(id).catch((e) => { console.warn('[adr] delivery status unavailable', e?.message || e); return { byRoute: {} } }),
       ])
       setRoutes(rows || [])
       setRouteDelivery(delivery?.byRoute || {})
-      const names = {}
-      for (const c of companies || []) {
-        if (c && c.business_id) names[c.business_id] = c.business_name || c.business_id
-      }
-      setCompanyNames(names)
+      setCompanyNames(prev => ({ ...prev, ...names }))
+      setRoutesLoaded(true)
     } catch (e) {
+      console.warn('[adr] company selections unavailable', e?.message || e)
       setRoutes([])
+      setRoutesLoaded(false)
     }
   }
 
   // Persists the company selection for a saved product (saveCompanySelection: on a
   // draft only the final choice receives the case; a typed company's contact goes
-  // to the reviewer only).
+  // to the reviewer only). Returns whether it was saved. The product row is already
+  // saved when this runs, so a failure says that only the company is missing.
   async function handleSaveRoute(productId, selection) {
     const out = await saveCompanySelection({ reportId, productId, selection })
     if (!out.ok) {
-      showToast(out.error, { type: 'error' })
-      return
+      showToast(`The product is saved, but its company is not. ${out.error}`, { type: 'error' })
+      return false
     }
     if (selection.kind === 'verified' && selection.businessId && selection.businessName) {
       setCompanyNames(prev => ({ ...prev, [selection.businessId]: selection.businessName }))
     }
     await loadRoutes()
     showToast(out.message, { type: out.type })
+    return true
   }
 
   // Audit trail (Phase 2, Item 5): append-only lifecycle events written by the
@@ -540,6 +542,7 @@ export default function AdrReportPage({ reportId, documentActions }) {
         industry={isIndustry}
         showToast={showToast}
         routes={routes}
+        routesLoaded={routesLoaded}
         routeDelivery={routeDelivery}
         companyNames={companyNames}
         onSaveRoute={handleSaveRoute}
@@ -761,11 +764,13 @@ function routeToSelection(route, companyNames = {}) {
   return { ...BLANK_COMPANY }
 }
 
-function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, industry, showToast, routes, routeDelivery = {}, companyNames, onSaveRoute }) {
+function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, industry, showToast, routes, routesLoaded, routeDelivery = {}, companyNames, onSaveRoute }) {
   const [editing, setEditing] = useState(null)
   const [draft, setDraft] = useState(emptyProduct())
   const [company, setCompany] = useState({ ...BLANK_COMPANY })
   const [companyTouched, setCompanyTouched] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const routesByProduct = groupRoutesByProduct(routes)
 
   function startEdit(p) {
@@ -783,7 +788,11 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
     setCompany({ ...BLANK_COMPANY })
     setCompanyTouched(false)
   }
+  // Two steps, saved one after the other: the product row, then its company.
+  // Once the row exists the form is that row's form, so a retry after a failed
+  // company save updates it and never inserts the product again.
   async function save() {
+    if (savingRef.current) return
     if (!draft.product_brand_name || !draft.product_brand_name.trim()) return
     const companyProblem = companySelectionProblem(company)
     if (companyProblem) {
@@ -793,26 +802,32 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
     // Blank date/enum inputs must persist as null — the raw '' draft trips the
     // database CHECK constraints and used to fail silently.
     const row = normalizeChildRow(draft)
+    const isNew = editing === '__new__'
+    savingRef.current = true
+    setSaving(true)
     try {
-      let productId = null
-      if (editing === '__new__') {
-        productId = await onAdd(row)
-      } else {
-        await onUpdate(editing, row)
-        productId = editing
-      }
-      // Persist the company selection alongside the product row (Hub rows may
-      // carry more than one selection; the server appends idempotently). The
-      // answer on screen is saved even when it was not touched: "I don't know" is
-      // preselected, and without a saved answer no reviewer would ever be asked
-      // to identify the company.
-      const answered = (routesByProduct[productId] || []).length > 0
-      if ((companyTouched || !answered) && productId && onSaveRoute) {
-        await onSaveRoute(productId, company)
+      let productId = editing
+      if (isNew) productId = await onAdd(row)
+      else await onUpdate(editing, row)
+      // The answer on screen is saved even when it was not touched: "I don't know"
+      // is preselected, and without a saved answer no reviewer would ever be asked
+      // to identify the company. An untouched answer is not saved over one that
+      // exists, or that could not be read.
+      const unanswered = isNew || (routesLoaded && !(routesByProduct[productId] || []).length)
+      if ((companyTouched || unanswered) && productId && onSaveRoute) {
+        const saved = await onSaveRoute(productId, company)
+        if (!saved) {
+          setEditing(productId)
+          setCompanyTouched(true)
+          return
+        }
       }
       setEditing(null)
     } catch (e) {
       showToast('Could not save the suspect product. Check its values and try again', { type: 'error' })
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
   function set(field, value) { setDraft(prev => ({ ...prev, [field]: value })) }
@@ -820,15 +835,15 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
     setCompany(next)
     setCompanyTouched(true)
   }
-  function doSearchCompanies(query) {
-    return adrReportRepository.searchEligibleCompanies(query, 10)
+  function doSearchCompanies(query, limit) {
+    return adrReportRepository.searchEligibleCompanies(query, limit)
   }
 
   return (
     <Section
       title="Suspect products"
       sub="At least one product with a brand name is required before submission. Each product also asks for the company responsible for marketing it, so the report can reach that company."
-      badge={!disabled && <Button variant="ghost" size="sm" onClick={startNew}><Plus size={14} /> Add product</Button>}
+      badge={!disabled && <Button variant="ghost" size="sm" onClick={startNew} disabled={saving}><Plus size={14} /> Add product</Button>}
     >
       <div data-adr-field="products_section">
         {products.length === 0 && !editing && (
@@ -838,7 +853,7 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
         {products.map(p => (
           <div key={p.product_id} style={{ borderBottom: `1px solid ${theme.gray100}`, padding: '12px 0' }}>
             {editing === p.product_id ? (
-              <ProductForm draft={draft} set={set} industry={industry} onSave={save} onCancel={() => setEditing(null)} company={company} setCompany={setCompanySel} searchCompanies={doSearchCompanies} disabled={disabled} />
+              <ProductForm draft={draft} set={set} industry={industry} onSave={save} onCancel={() => setEditing(null)} company={company} setCompany={setCompanySel} searchCompanies={doSearchCompanies} disabled={disabled} saving={saving} />
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                 <div style={{ minWidth: 0 }}>
@@ -846,11 +861,11 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
                   <div style={{ fontSize: 12, color: theme.textLight, marginTop: 2, lineHeight: 1.6 }}>
                     {[p.product_generic_name, p.manufacturer, p.batch_lot_number, p.dose, p.route, p.indication].filter(Boolean).join(' · ') || 'No details yet'}
                   </div>
-                  <ProductRouteChips routes={routesByProduct[p.product_id] || []} delivery={routeDelivery} companyNames={companyNames} submitted={disabled} />
+                  <ProductRouteChips routes={routesByProduct[p.product_id] || []} delivery={routeDelivery} companyNames={companyNames} submitted={disabled} loaded={routesLoaded && !saving} />
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  {!disabled && <Button variant="ghost" size="sm" onClick={() => startEdit(p)}>Edit</Button>}
-                  {!disabled && <Button variant="ghost" size="sm" onClick={() => onRemove(p.product_id)}><Trash2 size={13} /></Button>}
+                  {!disabled && <Button variant="ghost" size="sm" onClick={() => startEdit(p)} disabled={saving}>Edit</Button>}
+                  {!disabled && <Button variant="ghost" size="sm" onClick={() => onRemove(p.product_id)} disabled={saving}><Trash2 size={13} /></Button>}
                 </div>
               </div>
             )}
@@ -859,7 +874,7 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
 
         {editing === '__new__' && (
           <div style={{ borderTop: `1px solid ${theme.gray100}`, paddingTop: 14 }}>
-            <ProductForm draft={draft} set={set} industry={industry} onSave={save} onCancel={() => setEditing(null)} company={company} setCompany={setCompanySel} searchCompanies={doSearchCompanies} disabled={disabled} />
+            <ProductForm draft={draft} set={set} industry={industry} onSave={save} onCancel={() => setEditing(null)} company={company} setCompany={setCompanySel} searchCompanies={doSearchCompanies} disabled={disabled} saving={saving} />
           </div>
         )}
       </div>
@@ -874,8 +889,11 @@ const CHIP_TONES = {
   amber: { color: theme.textDark, background: theme.warningBg, border: `1px solid ${theme.warning}` },
 }
 
-function ProductRouteChips({ routes, delivery = {}, companyNames, submitted }) {
-  if (!routes || routes.length === 0) return null
+function ProductRouteChips({ routes, delivery = {}, companyNames, submitted, loaded }) {
+  if (!routes || routes.length === 0) {
+    // A draft product with no saved answer would reach neither a company nor a reviewer.
+    return !submitted && loaded ? <div style={{ fontSize: 12, color: theme.textDark, marginTop: 4 }}>Company not saved yet. Select Edit, then Save product.</div> : null
+  }
   return (
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
       {routes.map(r => {
@@ -894,7 +912,7 @@ function ProductRouteChips({ routes, delivery = {}, companyNames, submitted }) {
   )
 }
 
-function ProductForm({ draft, set, industry, onSave, onCancel, company, setCompany, searchCompanies, disabled }) {
+function ProductForm({ draft, set, industry, onSave, onCancel, company, setCompany, searchCompanies, disabled, saving }) {
   return (
     <div>
       <div style={grid}>
@@ -912,8 +930,8 @@ function ProductForm({ draft, set, industry, onSave, onCancel, company, setCompa
       </div>
       <CompanySelector value={company} onChange={setCompany} searchCompanies={searchCompanies} disabled={disabled} suggestedQuery={draft.manufacturer || ''} />
       <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-        <Button variant="primary" size="sm" onClick={onSave}>Save product</Button>
-        <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+        <Button variant="primary" size="sm" onClick={onSave} loading={saving} loadingText="Saving…">Save product</Button>
+        <Button variant="ghost" size="sm" onClick={onCancel} disabled={saving}>Cancel</Button>
       </div>
     </div>
   )

@@ -168,8 +168,39 @@ applied 2026-12-28 (version 20261228140005; bodies, grants and trigger verified 
 live). `carehub_20270448` (two-letter names such as "JJ") was applied the same day (version 20261228143640).
 
 **Manual check.** Submit a report with a typed company ▸ Admin ▸ PV Routing shows it as pending identification ▸ register
-and approve that company ▸ the reviewer gets an alert that opens the report ▸ Review ▸ Match to a registered company ▸
+and approve that company ▸ the reviewer gets an alert that opens the report ▸ Review ▸ Match and route to a registered company ▸
 the case is in that company's PV Tracker with its original submission date.
+
+## Company names and alerts per product (`carehub_20270449`, not applied)
+
+Verification pass, 2026-12-28. Routing, matching, access and masking were confirmed as built. These gaps were closed:
+
+* **A failed company save no longer risks a second product (app).** The product row and its company are saved in two
+  steps. If the company fails, the form stays open on the saved product with the choice kept, says "The product is saved,
+  but its company is not", and the retry updates that product. A second click while saving does nothing. A draft product
+  with no saved answer says so in the list.
+* **A saved company that could not be read is never overwritten (app).** If the selections failed to load, saving an
+  untouched product replaced its company with the preselected "I don't know". Now only a changed answer is saved then.
+* **Names are read by report (database and app).** The form looked saved ids up in the first 50 companies.
+  `get_adr_route_company_names(report)` returns the names for that report's routes only, to people who may open the
+  report and to reviewers. Until it is applied, the app uses the old list.
+* **Each routed product is alerted (database).** Alerts were once per person per report, so a second product of the same
+  report and company was never alerted and stayed "delivery not confirmed", which Retry could not clear. Alerts are now
+  once per person per route, judged by the alert log. Text and recipients are unchanged.
+* **Choosing a company (app).** The business type is shown to the reporter and on the reviewer's suggestions; a cut-short
+  list says so; the reviewer's action reads "Match and route to a registered company".
+
+**History is by identifier.** A route keeps the business id, the reporter's own pick and any typed name. No name snapshot is
+stored, so a renamed company shows its current name. The id cannot be lost: the foreign key blocks deleting the business.
+
+**Deployment.** Either order works. Applying the migration sends no alert and changes no row.
+
+**Tests.** `apps/carefind/src/test/adr/companyNamesAndRouteAlerts.db.test.js` (PGlite on the real ADR migrations; includes
+that a reviewer's match changes no column of the report, its products or reactions); CareHub `AdrReportPage.company.test.jsx`,
+`CompanySelector.behaviour.test.jsx`, `RouteReviewQueue.delivery.test.jsx`, `repositories/index.test.js`.
+
+**Manual check.** Draft ▸ Add product ▸ choose a company ▸ go offline after the product is saved, or block
+`create_adr_product_route` ▸ Save product: the form stays open ▸ allow it again ▸ Save product: one product, one company chip.
 
 ## Not done here
 

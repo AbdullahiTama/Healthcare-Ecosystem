@@ -27,7 +27,7 @@ describe('routeReview helpers', () => {
     expect(selectionBasis({ selection_kind: 'unknown' })).toMatch(/did not know/)
     expect(reviewActionLabel('hold')).toMatch(/Hold/)
     expect(reviewActionLabel('redirect', { selection_kind: 'verified' })).toMatch(/Redirect/)
-    expect(reviewActionLabel('redirect', { selection_kind: 'unverified_candidate' })).toBe('Match to a registered company')
+    expect(reviewActionLabel('redirect', { selection_kind: 'unverified_candidate' })).toBe('Match and route to a registered company')
   })
 })
 

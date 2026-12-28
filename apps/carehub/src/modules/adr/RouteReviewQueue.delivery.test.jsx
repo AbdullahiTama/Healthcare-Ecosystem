@@ -161,3 +161,41 @@ describe('RouteReviewQueue delivery', () => {
     expect(reviewRoute).not.toHaveBeenCalled()
   })
 })
+
+describe('matching a company typed by hand', () => {
+  const search = (over) => repo({ searchEligibleCompanies: vi.fn(async () => []), reviewRoute: vi.fn(async () => ({ action: 'redirect', noop: false, notification: { notified: 1, failed: 0 } })), ...over })
+  const radio = (label) => [...host.querySelectorAll('label')].find((l) => l.textContent === label)?.querySelector('input')
+  const fill = async (value) => act(async () => {
+    const el = host.querySelector('textarea')
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+
+  it('needs an explicit company and a reason; a suggestion alone routes nothing', async () => {
+    const acme = { business_id: 'b1', name: 'Acme Pharma Ltd', type: 'manufacturer_importer', city: 'Ikeja', state: 'Lagos' }
+    const r = search({ getRouteReviewQueue: vi.fn(async () => [{ ...typedRow, suggestions: [acme] }]),
+      searchEligibleCompanies: vi.fn(async () => [{ business_id: 'b1', business_name: 'Acme Pharma Ltd', business_type: 'manufacturer_importer', city: 'Ikeja', state: 'Lagos' }]) })
+    await mount(r)
+    await act(async () => { button('Review').click() })
+    expect(radio('Approve and route')).toBeUndefined()
+    const go = () => act(async () => { button('Match and route to a registered company').click() })
+    await fill('confirmed by phone')
+    await go()
+    expect(text()).toContain('Choose the registered company to route this case to.')
+    await act(async () => { button('Acme Pharma Ltd · Manufacturer / Importer · Ikeja · Lagos').click() })
+    await fill('')
+    await go()
+    expect(text()).toContain('Give a reason')
+    expect(r.reviewRoute).not.toHaveBeenCalled()
+    await fill('confirmed by phone')
+    await go()
+    expect(r.reviewRoute).toHaveBeenCalledWith({ routeId: 'rt-typed', action: 'redirect', reason: 'confirmed by phone', businessId: 'b1' })
+  })
+
+  it('says when no registered company matches the search', async () => {
+    await mount(search())
+    await act(async () => { button('Review').click() })
+    await act(async () => { button('Search').click() })
+    expect(text()).toContain('No registered company matches')
+  })
+})

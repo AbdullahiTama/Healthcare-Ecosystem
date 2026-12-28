@@ -20,6 +20,10 @@ const ELIGIBLE_BUSINESS_TYPES = ['manufacturer_importer', 'wholesale']
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+// What kind of business a registered company is, wherever one is chosen or confirmed.
+const COMPANY_TYPE_LABELS = { manufacturer_importer: 'Manufacturer / Importer', wholesale: 'Wholesale / Distributor' }
+export const companyTypeLabel = (type) => (type ? COMPANY_TYPE_LABELS[type] || type : '')
+
 export function normalizeCompanyName(name) {
   if (name === null || name === undefined) return ''
   return String(name).trim().replace(/\s+/g, ' ').toLowerCase()
@@ -78,9 +82,10 @@ export function validateRouteInput({ reportId, productId, kind, businessId = nul
 
 // An answer started but not finished on the form: '' or the message to show. Saving it
 // anyway would drop the selection, and the report would reach neither the company nor a reviewer.
-export function companySelectionProblem({ kind, businessId, candidateName } = {}) {
+export function companySelectionProblem({ kind, businessId, candidateName, candidateEmail } = {}) {
   if (kind === 'verified' && !businessId) return 'Choose the company from the list, enter it manually, or select “I don’t know”'
   if (kind === 'unverified_candidate' && !String(candidateName || '').trim()) return 'Enter the company name, or select “I don’t know”'
+  if (kind === 'unverified_candidate') return contactEmailProblem(candidateEmail)
   return ''
 }
 

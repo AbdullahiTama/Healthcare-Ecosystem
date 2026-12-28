@@ -90,6 +90,15 @@ describe('CompanySelector lists registered companies straight away', () => {
     expect(onChange).toHaveBeenCalledWith({ kind: 'verified', businessId: 'b2', businessName: 'Fidson Healthcare', candidateName: '', candidateEmail: '' })
   })
 
+  it('shows the type of business, and says when the list is cut short', async () => {
+    vi.useFakeTimers()
+    const many = Array.from({ length: 20 }, (_, i) => ({ business_id: `m${i}`, business_name: `Maker ${i}`, business_type: i ? 'manufacturer_importer' : 'wholesale', city: 'Kano', state: 'Kano' }))
+    await mount({ value: { ...base, kind: 'verified' }, searchCompanies: vi.fn(async () => many) })
+    await wait()
+    expect(options().slice(0, 2)).toEqual(['Maker 0Wholesale / Distributor · Kano, Kano', 'Maker 1Manufacturer / Importer · Kano, Kano'])
+    expect(host.textContent).toContain('Showing the first 20. Type more of the name to narrow the list.')
+  })
+
   it('a slow earlier reply never replaces a newer list', async () => {
     vi.useFakeTimers()
     let releaseFirst

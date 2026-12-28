@@ -268,11 +268,34 @@ export function createAdrReportRepository({ request = sbFetch, upload = sbUpload
     // Type-ahead for "Company responsible for this medicine/product in your
     // country (if known)". Eligible businesses + approved aliases only; the
     // RPC returns non-confidential columns and never grants access.
+    // A company found by name and by alias comes back once per match; it is
+    // listed once, as the name match when there is one.
     async searchEligibleCompanies(query, limit = 20) {
-      return request('rpc/search_eligible_product_companies', {
+      const rows = await request('rpc/search_eligible_product_companies', {
         method: 'POST',
         body: JSON.stringify({ p_query: query ?? null, p_limit: limit ?? 20 }),
       })
+      const byId = new Map()
+      for (const row of rows || []) {
+        const seen = byId.get(row.business_id)
+        if (!seen || (seen.matched_alias && !row.matched_alias)) byId.set(row.business_id, row)
+      }
+      return [...byId.values()]
+    },
+
+    // Names of the companies a report's routes point to: { businessId: name }.
+    // Read by report, so a saved choice keeps its name however many companies are
+    // registered, and after the company stops being selectable. Before
+    // carehub_20270449 is applied, names come from the search list as before.
+    async getRouteCompanyNames(reportId) {
+      let rows
+      try {
+        rows = await request('rpc/get_adr_route_company_names', { method: 'POST', body: JSON.stringify({ p_report_id: reportId }) })
+      } catch (e) {
+        if (!isMissingObject(e)) throw e
+        rows = await this.searchEligibleCompanies('', 50)
+      }
+      return Object.fromEntries((rows || []).map((r) => [r.business_id, r.business_name]))
     },
 
     // ── PV Tracker (Phase 4) ──────────────────────────────────────────

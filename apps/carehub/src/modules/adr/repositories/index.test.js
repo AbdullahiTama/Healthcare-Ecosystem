@@ -369,4 +369,23 @@ describe('route delivery', () => {
     expect(await repo.getCandidateContacts()).toEqual({ rt1: 'pv@acme.com' })
     expect(calls.map((c) => c.path)).toEqual(['rpc/list_adr_route_delivery_issues', 'rpc/list_adr_candidate_contacts'])
   })
+
+  it('getRouteCompanyNames reads names by report, and falls back to the search list before the migration', async () => {
+    const { calls, repo } = rpcRepo(() => [{ business_id: 'b1', business_name: 'Zed Distribution' }])
+    expect(await repo.getRouteCompanyNames('rep1')).toEqual({ b1: 'Zed Distribution' })
+    expect(calls).toEqual([{ path: 'rpc/get_adr_route_company_names', body: { p_report_id: 'rep1' } }])
+    const old = rpcRepo((path) => {
+      if (path.endsWith('get_adr_route_company_names')) throw new Error('Could not find the function public.get_adr_route_company_names(p_report_id) in the schema cache')
+      return [{ business_id: 'b2', business_name: 'Acme' }]
+    })
+    expect(await old.repo.getRouteCompanyNames('rep1')).toEqual({ b2: 'Acme' })
+    await expect(rpcRepo(() => { throw new Error('Report not found') }).repo.getRouteCompanyNames('rep1')).rejects.toThrow(/Report not found/)
+  })
+
+  it('searchEligibleCompanies lists a company found by name and by alias once', async () => {
+    const { repo } = rpcRepo(() => [
+      { business_id: 'b1', business_name: 'Acme', matched_alias: 'Acme Nig' }, { business_id: 'b1', business_name: 'Acme', matched_alias: null },
+      { business_id: 'b2', business_name: 'Beta', matched_alias: 'Acme Beta' }])
+    expect((await repo.searchEligibleCompanies('acme')).map((c) => [c.business_id, c.matched_alias])).toEqual([['b1', null], ['b2', 'Acme Beta']])
+  })
 })
