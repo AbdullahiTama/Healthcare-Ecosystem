@@ -71,7 +71,7 @@ function ReviewForm({ row, repository, onDone }) {
         {actions.map((a) => (
           <label key={a} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, cursor: 'pointer' }}>
             <input type="radio" name={`act-${row.route_id}`} checked={action === a} onChange={() => { setAction(a); setError(null) }} />
-            {reviewActionLabel(a)}
+            {reviewActionLabel(a, row)}
           </label>
         ))}
       </div>
@@ -119,7 +119,7 @@ function ReviewForm({ row, repository, onDone }) {
       </div>
       {error && <p role="alert" style={{ fontSize: 13, color: 'var(--red, #b91c1c)', marginTop: 6 }}>{error}</p>}
       <div style={{ marginTop: 8 }}>
-        <Button variant="primary" size="md" onClick={submit} disabled={busy}>{busy ? 'Saving…' : reviewActionLabel(action)}</Button>
+        <Button variant="primary" size="md" onClick={submit} disabled={busy}>{busy ? 'Saving…' : reviewActionLabel(action, row)}</Button>
       </div>
     </div>
   )
@@ -130,6 +130,7 @@ function ReviewForm({ row, repository, onDone }) {
 export function QueueCard({ row, repository, onDecided, highlighted = false, anchorId, contactEmail = '' }) {
   const [open, setOpen] = useState(false)
   const ev = row.match_evidence || {}
+  const suggestions = Array.isArray(row.suggestions) ? row.suggestions : []
   return (
     <Card style={{ padding: '12px 14px', ...(highlighted ? { outline: '2px solid var(--teal)', outlineOffset: 2 } : null) }}>
       <div role="listitem" id={anchorId} tabIndex={anchorId ? -1 : undefined} aria-current={highlighted ? 'true' : undefined}>
@@ -164,6 +165,13 @@ export function QueueCard({ row, repository, onDecided, highlighted = false, anc
           {ev.selected_name_matches_manufacturer_text === true && ' · selected name matches the manufacturer on the report'}
           {ev.selected_name_matches_manufacturer_text === false && ' · selected name does not match the manufacturer on the report'}
         </div>
+        {row.selection_kind !== 'verified' && (
+          <div role="status" style={{ fontSize: 13, marginTop: 6 }}>
+            {suggestions.length > 0
+              ? <>Pending identification · possible registered match: <strong>{suggestions.map((c) => c.name).join(', ')}</strong>. Open Review to confirm it.</>
+              : 'Pending identification · no registered company matches yet.'}
+          </div>
+        )}
         {row.held_at && (
           <div role="status" style={{ fontSize: 13, marginTop: 6 }}>
             On hold since {fmtDateTime(row.held_at)}: {row.held_reason}

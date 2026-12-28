@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Button, Card, Pill, Input, Select, Textarea, Toggle, useToast, Toast, Loading, Empty, ErrorState, ConfirmDialog } from '../../components/ui'
 import { adrReportRepository } from './repositories'
 import { saveCompanySelection } from './services'
+import { companySelectionProblem } from './routing'
 import CompanySelector, { describeRoute, routeTone } from './CompanySelector'
 import { sourceBadge } from './pvWorkflow'
 import { adrValidation, normalizeChildRow } from './validation'
@@ -784,6 +785,11 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
   }
   async function save() {
     if (!draft.product_brand_name || !draft.product_brand_name.trim()) return
+    const companyProblem = companySelectionProblem(company)
+    if (companyProblem) {
+      showToast(companyProblem, { type: 'warning' })
+      return
+    }
     // Blank date/enum inputs must persist as null — the raw '' draft trips the
     // database CHECK constraints and used to fail silently.
     const row = normalizeChildRow(draft)
@@ -796,8 +802,12 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
         productId = editing
       }
       // Persist the company selection alongside the product row (Hub rows may
-      // carry more than one selection; the server appends idempotently).
-      if (companyTouched && productId && onSaveRoute) {
+      // carry more than one selection; the server appends idempotently). The
+      // answer on screen is saved even when it was not touched: "I don't know" is
+      // preselected, and without a saved answer no reviewer would ever be asked
+      // to identify the company.
+      const answered = (routesByProduct[productId] || []).length > 0
+      if ((companyTouched || !answered) && productId && onSaveRoute) {
         await onSaveRoute(productId, company)
       }
       setEditing(null)
@@ -817,7 +827,7 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
   return (
     <Section
       title="Suspect products"
-      sub="At least one product with a brand name is required before submission."
+      sub="At least one product with a brand name is required before submission. Each product also asks for the company responsible for marketing it, so the report can reach that company."
       badge={!disabled && <Button variant="ghost" size="sm" onClick={startNew}><Plus size={14} /> Add product</Button>}
     >
       <div data-adr-field="products_section">

@@ -1,6 +1,6 @@
 # ADR: facility reports reach the selected manufacturer / importer
 
-Last updated: 2026-11-19. Migration: `supabase/migrations/carehub_20270130_adr_facility_company_routing.sql`.
+Last updated: 2026-12-28. Migration: `supabase/migrations/carehub_20270130_adr_facility_company_routing.sql`.
 Related: [ADR-Routing-Foundation.md](ADR-Routing-Foundation.md), [ADR-PV-Tracker.md](ADR-PV-Tracker.md),
 [audits/carefind-carehub-pv-routing-audit.md](../audits/carefind-carehub-pv-routing-audit.md).
 
@@ -136,6 +136,39 @@ sent alert in the log) and 2 *not applicable* (company unknown); no routed case 
   * CareHub: `CompanySelector*.test.jsx`, `RouteReviewQueue.delivery.test.jsx`, `companySelection.test.js` and the
     repository suite.
   * CareFind: `SafetyReport.test.jsx` and `repository.test.js`.
+
+## When the company registers later (`carehub_20270447`, not applied yet)
+
+Owner brief 2026-12-28, "Pharmacovigilance, Company Identification and Report Routing". The field "Company Responsible
+for Marketing the Product", the registry search, manual entry, routing at submission and the reviewer's match already
+existed. Three gaps were closed:
+
+* **An untouched answer is saved (app).** "I don't know" was preselected on the product form but saved only if the
+  reporter touched the field, so such a report had no route and never reached a reviewer. The answer on screen is now
+  saved, and an unfinished one (no company picked, empty name) keeps the form open. Suspect-product fields unchanged.
+* **Reviewers are told when the company registers (database).** When a business becomes an active Manufacturer /
+  Importer or Wholesale business, `trg_adr_company_registered` alerts platform reviewers if submitted reports are
+  waiting that name it. A sign-up still awaiting approval triggers nothing.
+* **Names are compared by their distinctive part (database).** "Emzor Pharmaceutical Industries Ltd" now suggests
+  "Emzor Pharma". The queue shows "Pending identification" and any possible match before Review is opened.
+
+**Nothing is routed by name.** A reviewer confirms every match (reason required, audited), because a wrong match shows
+patient data to the wrong company. The report, its submission date and the typed name (`reporter_candidate_name`) are
+never changed, and only the assigned company can read the case.
+
+**Known limits.** The alert reads names, so a company registering under an unrelated name raises none (an approved alias
+helps). Renaming an approved business, or approving an alias, raises no alert, but the queue suggestion updates. Reports
+submitted before 2026-12-28 with no saved answer have no route; there were none in production on that date.
+
+**Tests.** `apps/carefind/src/test/adr/companyRegistrationMatch.db.test.js` (11, PGlite on the real ADR migrations);
+CareHub `AdrReportPage.company.test.jsx`, `RouteReviewQueue.test.jsx`, `routeReview.test.js`.
+
+**Deployment.** Database and app are independent; either order works. Until the migration is live, suggestions keep the
+old matching and no registration alert is sent.
+
+**Manual check.** Submit a report with a typed company ▸ Admin ▸ PV Routing shows it as pending identification ▸ register
+and approve that company ▸ the reviewer gets an alert that opens the report ▸ Review ▸ Match to a registered company ▸
+the case is in that company's PV Tracker with its original submission date.
 
 ## Not done here
 

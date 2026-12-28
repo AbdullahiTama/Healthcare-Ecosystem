@@ -46,6 +46,15 @@ describe('QueueCard', () => {
     expect(html).not.toContain('currently eligible')
   })
 
+  it('says a typed company is pending identification, and names a registered company that may match', () => {
+    const typed = { selection_kind: 'unverified_candidate', selected_business_id: null, selected_business_name: null, candidate_name: 'Emzor Pharmaceutical Industries Ltd', selected_business_eligible: null }
+    expect(render(row(typed))).toContain('no registered company matches yet')
+    const html = render(row({ ...typed, suggestions: [{ business_id: 'b9', name: 'Emzor Pharma' }] }))
+    expect(html).toContain('Pending identification')
+    expect(html).toContain('Emzor Pharma</strong>')
+    expect(render(row())).not.toContain('Pending identification')
+  })
+
   it('flags a selected company that is no longer eligible', () => {
     expect(render(row({ selected_business_eligible: false }))).toContain('no longer eligible')
   })

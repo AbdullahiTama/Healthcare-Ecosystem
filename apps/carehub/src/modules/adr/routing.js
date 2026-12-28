@@ -76,6 +76,14 @@ export function validateRouteInput({ reportId, productId, kind, businessId = nul
   return { ok: true }
 }
 
+// An answer started but not finished on the form: '' or the message to show. Saving it
+// anyway would drop the selection, and the report would reach neither the company nor a reviewer.
+export function companySelectionProblem({ kind, businessId, candidateName } = {}) {
+  if (kind === 'verified' && !businessId) return 'Choose the company from the list, enter it manually, or select “I don’t know”'
+  if (kind === 'unverified_candidate' && !String(candidateName || '').trim()) return 'Enter the company name, or select “I don’t know”'
+  return ''
+}
+
 // The optional contact for a company entered by hand: empty, or an e-mail address.
 // Returns '' or the message to show; the database checks again (carehub_20270422).
 // Only CareHub reviewers read the contact; nothing is ever sent to it.
