@@ -32,5 +32,5 @@ The PV Tracker reads a masked view limited by RLS to the routed company; exports
 
 ## Outstanding
 
-`carehub_20270449` (company names by report, one alert per routed product) is **not applied**; it needs the owner's approval.
-Everything earlier is applied: `carehub_20270422` (version 20261226200326), `20270447` and `20270448` (2026-12-28).
+None. All migrations are applied, the last being `carehub_20270449` (company names by report, one alert per routed product;
+2026-12-28, version 20261228153604).

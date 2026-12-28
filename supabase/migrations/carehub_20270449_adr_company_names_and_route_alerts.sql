@@ -1,7 +1,8 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- ADR: names of the companies a report was routed to, and one alert per routed product. 2026-12-28.
 -- Docs: docs/architecture/ADR-Facility-Company-Routing.md ("Company names and alerts per product").
--- Status: NOT APPLIED. Needs the owner's approval. Tested on PGlite (apps/carefind/src/test/adr/companyNamesAndRouteAlerts.db.test.js).
+-- Status: APPLIED 2026-12-28 with the owner's approval (version 20261228153604). Live bodies md5-match this file; grants verified;
+-- alerts (22), log rows (40) and routes (14) unchanged by applying. The functions were not exercised live. Tested on PGlite (apps/carefind/src/test/adr/companyNamesAndRouteAlerts.db.test.js).
 -- Apply after carehub_20270448_adr_short_company_names.
 -- ─────────────────────────────────────────────────────────────────────────────
 --

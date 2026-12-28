@@ -171,7 +171,7 @@ live). `carehub_20270448` (two-letter names such as "JJ") was applied the same d
 and approve that company ▸ the reviewer gets an alert that opens the report ▸ Review ▸ Match and route to a registered company ▸
 the case is in that company's PV Tracker with its original submission date.
 
-## Company names and alerts per product (`carehub_20270449`, not applied)
+## Company names and alerts per product (`carehub_20270449`, applied 2026-12-28)
 
 Verification pass, 2026-12-28. Routing, matching, access and masking were confirmed as built. These gaps were closed:
 
@@ -193,7 +193,8 @@ Verification pass, 2026-12-28. Routing, matching, access and masking were confir
 **History is by identifier.** A route keeps the business id, the reporter's own pick and any typed name. No name snapshot is
 stored, so a renamed company shows its current name. The id cannot be lost: the foreign key blocks deleting the business.
 
-**Deployment.** Either order works. Applying the migration sends no alert and changes no row.
+**Deployment.** Applied 2026-12-28 with the owner's approval (version 20261228153604); bodies and grants verified read-only, no alert
+sent and no row changed. The functions were not exercised live.
 
 **Tests.** `apps/carefind/src/test/adr/companyNamesAndRouteAlerts.db.test.js` (PGlite on the real ADR migrations; includes
 that a reviewer's match changes no column of the report, its products or reactions); CareHub `AdrReportPage.company.test.jsx`,
