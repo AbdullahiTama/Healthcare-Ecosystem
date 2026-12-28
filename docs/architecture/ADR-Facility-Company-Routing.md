@@ -137,7 +137,7 @@ sent alert in the log) and 2 *not applicable* (company unknown); no routed case 
     repository suite.
   * CareFind: `SafetyReport.test.jsx` and `repository.test.js`.
 
-## When the company registers later (`carehub_20270447`, not applied yet)
+## When the company registers later (`carehub_20270447`, applied 2026-12-28)
 
 Owner brief 2026-12-28, "Pharmacovigilance, Company Identification and Report Routing". The field "Company Responsible
 for Marketing the Product", the registry search, manual entry, routing at submission and the reviewer's match already
@@ -160,11 +160,12 @@ never changed, and only the assigned company can read the case.
 helps). Renaming an approved business, or approving an alias, raises no alert, but the queue suggestion updates. Reports
 submitted before 2026-12-28 with no saved answer have no route; there were none in production on that date.
 
-**Tests.** `apps/carefind/src/test/adr/companyRegistrationMatch.db.test.js` (11, PGlite on the real ADR migrations);
+**Tests.** `apps/carefind/src/test/adr/companyRegistrationMatch.db.test.js` (12, PGlite on the real ADR migrations);
 CareHub `AdrReportPage.company.test.jsx`, `RouteReviewQueue.test.jsx`, `routeReview.test.js`.
 
-**Deployment.** Database and app are independent; either order works. Until the migration is live, suggestions keep the
-old matching and no registration alert is sent.
+**Deployment.** Database and app are independent; either order works. `carehub_20270447` was
+applied 2026-12-28 (version 20261228140005; bodies, grants and trigger verified read-only; the alert itself was not fired
+live). `carehub_20270448` (two-letter names such as "JJ") is not applied yet.
 
 **Manual check.** Submit a report with a typed company ▸ Admin ▸ PV Routing shows it as pending identification ▸ register
 and approve that company ▸ the reviewer gets an alert that opens the report ▸ Review ▸ Match to a registered company ▸

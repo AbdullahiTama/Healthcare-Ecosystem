@@ -1,7 +1,8 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- ADR: when a company registers, find the reports waiting for it. 2026-12-28.
 -- Docs: docs/architecture/ADR-Facility-Company-Routing.md ("When the company registers later").
--- Status: NOT APPLIED. Needs the owner's approval. Tested on PGlite
+-- Status: APPLIED 2026-12-28 with the owner's approval (version 20261228140005). Live bodies md5-match this file; grants and
+-- trigger verified. Short names ("JJ") are completed by carehub_20270448. Tested on PGlite
 -- (apps/carefind/src/test/adr/companyRegistrationMatch.db.test.js).
 -- Apply after carehub_20270422_adr_route_delivery.
 -- ─────────────────────────────────────────────────────────────────────────────

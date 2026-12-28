@@ -80,6 +80,7 @@ beforeAll(async () => {
   await db.exec(read('./fixtures/adrTestSchema.sql'))
   for (const m of BEFORE) await db.exec(M(m))
   await db.exec(M(MIGRATION))
+  await db.exec(M('carehub_20270448_adr_short_company_names'))
   await db.query(`insert into auth.users (id) values ('${MGR_A}'), ('${IMP_MGR}'), ('${OUTSIDER}')`)
   await db.query(`insert into public.businesses (id,email,owner,status,business_type,phone,name,city,state,is_platform_admin) values
     ('${FAC}','owner@a.com','Owner A','active','pharmacy','08010000001','Pharmacy A','Lagos','Lagos',false),
@@ -187,6 +188,12 @@ describe('comparing names', () => {
   })
   it('does not match on trade words, fragments or nothing', async () => {
     for (const t of ['Pharmaceuticals Ltd', 'Acmeron Pharma', 'ac', '', '%%%']) expect(await matches(t), t).toBe(false)
+  })
+  it('matches a two-letter name only when it is the whole distinctive name', async () => {
+    await register('77777777-7777-4777-8777-777777777777', 'jj@co.com', 'JJ Pharmaceuticals')
+    const jj = async (t) => (await one(`select adr_company_name_matches('77777777-7777-4777-8777-777777777777','${t}') m`)).m
+    expect(await jj('JJ Pharma Ltd')).toBe(true)
+    expect(await jj('JJ Kendall Pharma')).toBe(false)
   })
   it('uses approved aliases only', async () => {
     await db.query(`insert into business_aliases (business_id, alias, is_approved) values ('${IMP}','Zenith Remedies',true), ('${IMP}','Orion Remedies',false)`)
