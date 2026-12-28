@@ -165,7 +165,7 @@ CareHub `AdrReportPage.company.test.jsx`, `RouteReviewQueue.test.jsx`, `routeRev
 
 **Deployment.** Database and app are independent; either order works. `carehub_20270447` was
 applied 2026-12-28 (version 20261228140005; bodies, grants and trigger verified read-only; the alert itself was not fired
-live). `carehub_20270448` (two-letter names such as "JJ") is not applied yet.
+live). `carehub_20270448` (two-letter names such as "JJ") was applied the same day (version 20261228143640).
 
 **Manual check.** Submit a report with a typed company ▸ Admin ▸ PV Routing shows it as pending identification ▸ register
 and approve that company ▸ the reviewer gets an alert that opens the report ▸ Review ▸ Match to a registered company ▸

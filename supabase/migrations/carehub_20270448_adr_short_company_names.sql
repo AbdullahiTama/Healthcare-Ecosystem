@@ -1,6 +1,6 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- ADR: suggest companies whose distinctive name is two letters. 2026-12-28.
--- Status: NOT APPLIED. Needs the owner's approval. Tested on PGlite
+-- Status: APPLIED 2026-12-28 with the owner's approval (version 20261228143640); live body md5-matches. Tested on PGlite
 -- (apps/carefind/src/test/adr/companyRegistrationMatch.db.test.js). Apply after carehub_20270447.
 --
 -- PROBLEM (found in the live check of 20270447): the distinctive part had to be three letters or more, so a report naming
