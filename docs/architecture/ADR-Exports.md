@@ -29,8 +29,8 @@ rows. No migration, no backend change in this phase.
 
 ## E2B status (explicit)
 
-`buildE2bXml` emits ICH E2B(R3)-flavoured elements (`messageformatversion 3.0`,
-`receiveridentifier NAFDAC`). It is NOT schema-validated and there is NO
+`buildE2bXml` writes our data under the element names of the older ICH message. It is not E2B(R3) (corrected 2026-12-29: the gaps and
+what was fixed are in [the integration document](../carehub/NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md), section 8). It is NOT schema-validated and there is NO
 submission gateway: every button, tooltip, XML comment and this doc call it
 regulatory preparation. The supported-version confirmation and submission
 workflow remain blocked on the PV/regulatory lead — nothing here may be

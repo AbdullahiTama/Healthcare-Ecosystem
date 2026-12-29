@@ -60,4 +60,9 @@ closed the gaps the probes found.
 - Other agents are active in this checkout (unrelated withdrawals work in the
   tree); all ADR commits used explicit pathspecs and contain only ADR files.
 
+## Added 2026-12-29 (`carehub_20270451` to `453`, not applied)
+
+Regulatory submission records, fixed submitted content, case versions and review records. Access rules and the known gap of public evidence photos are in
+[the integration document](../carehub/NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md), sections 11 and 12.
+
 ## Status: migrations APPLIED live 2026-10-15 and verified (see per-phase notes)

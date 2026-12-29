@@ -25,6 +25,12 @@ This release checked it against the brief and closed two gaps.
 
 Suspect-product fields, submission date and the NAFDAC export are unchanged.
 
+## Follow-ups and NAFDAC (2026-12-29)
+
+- A follow-up is a new version of a case already routed. Products copied into it keep the first report's company and get no second route.
+- Routing is not regulatory submission: a case sent to a company has not been reported to NAFDAC. See
+  [NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md](NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md).
+
 ## Security
 
 The PV Tracker reads a masked view limited by RLS to the routed company; exports use the same view. The queue's functions check
