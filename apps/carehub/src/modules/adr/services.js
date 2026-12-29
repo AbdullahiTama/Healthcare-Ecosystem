@@ -59,9 +59,6 @@ export const updateAdrReaction = (reactionId, data) => {
   return adrReportRepository.updateReaction(reactionId, report_id, rest)
 }
 
-export const uploadAdrPhoto = (bucket, path, file, contentType) =>
-  adrReportRepository.uploadEvidencePhoto(file)
-
 export const createAdrEvidencePhoto = (photoData) => {
   const { report_id, ...rest } = photoData || {}
   return adrReportRepository.addEvidencePhoto(report_id, rest)

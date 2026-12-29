@@ -5,6 +5,7 @@ import { Button, Card, Pill, Input, Select, Textarea, Toggle, useToast, Toast, L
 import { adrReportRepository } from './repositories'
 import { saveCompanySelection } from './services'
 import { companySelectionProblem } from './routing'
+import EvidenceFile from './EvidenceFile'
 import CompanySelector, { describeRoute, routeTone } from './CompanySelector'
 import { sourceBadge } from './pvWorkflow'
 import { adrValidation, normalizeChildRow } from './validation'
@@ -434,9 +435,9 @@ export default function AdrReportPage({ reportId, documentActions }) {
     if (!file || uploading) return
     setUploading(true)
     try {
-      const url = await adrReportRepository.uploadEvidencePhoto(file)
+      const path = await adrReportRepository.uploadEvidence(report.report_id, file)
       const created = await adrReportRepository.addEvidencePhoto(report.report_id, {
-        evidence_photo_file: url,
+        evidence_photo_file: path,
         evidence_photo_type: 'product',
         evidence_photo_caption: file.name,
       })
@@ -450,14 +451,13 @@ export default function AdrReportPage({ reportId, documentActions }) {
     }
   }
 
-  // Hospital lab / discharge attachment upload — stores the public URL in the
+  // Hospital lab / discharge attachment upload — stores the file's name in the
   // matching report column via setField, so it persists with Save Draft.
   async function handleAttachmentUpload(file, field) {
     if (!file || uploading) return
     setUploading(true)
     try {
-      const url = await adrReportRepository.uploadAttachment(file, 'adr-hospital')
-      setField(field, url)
+      setField(field, await adrReportRepository.uploadEvidence(report.report_id, file))
       showToast('Attachment uploaded', { type: 'success' })
     } catch (e) {
       showToast('Attachment upload failed', { type: 'error' })
@@ -1278,10 +1278,10 @@ function AttachmentField({ label, url, onPick, uploading, disabled }) {
   return (
     <div style={{ border: `1px solid ${theme.gray200}`, borderRadius: theme.radius.md, padding: 12, background: 'white' }}>
       <div style={{ fontSize: 12, fontWeight: 700, color: theme.gray600, marginBottom: 8 }}>{label}</div>
-      <input ref={inputRef} type="file" hidden onChange={e => e.target.files && e.target.files[0] && onPick(e.target.files[0])} />
+      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => e.target.files && e.target.files[0] && onPick(e.target.files[0])} />
       {url ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <a href={url} target="_blank" rel="noreferrer" style={{ fontSize: 12.5, color: theme.tealDeep, fontWeight: 600 }}>Open attachment ↗</a>
+          <EvidenceFile value={url}>Open attachment ↗</EvidenceFile>
           {!disabled && (
             <Button variant="ghost" size="sm" onClick={() => inputRef.current && inputRef.current.click()} loading={uploading} loadingText="Uploading…">
               Replace
@@ -1321,7 +1321,7 @@ function EvidenceSection({ photos, onUpload, onRemove, uploading, fileInputRef, 
         <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))' }}>
           {photos.map(p => (
             <div key={p.photo_id} style={{ border: `1px solid ${theme.gray200}`, borderRadius: theme.radius.md, overflow: 'hidden', background: 'white' }}>
-              <div style={{ height: 110, background: theme.gray100, backgroundImage: `url(${p.evidence_photo_file})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
+              <EvidenceFile photo value={p.evidence_photo_file} label={p.evidence_photo_caption || 'Evidence photo'} />
               <div style={{ padding: '8px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                 <div style={{ fontSize: 11.5, color: theme.textLight, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {EVIDENCE_PHOTO_TYPE_LABELS[p.evidence_photo_type] || 'Photo'}

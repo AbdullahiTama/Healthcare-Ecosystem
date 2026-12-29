@@ -3,6 +3,8 @@ import { Search, RefreshCw, Download, FileText, Printer, ChevronRight, Image as 
 import { Card, GhostBtn, Sel, Pill, Loading, Empty, ErrorState, Tabs, useToast, Toast } from '../../../components/ui'
 import Sheet from '../../../components/ui/Sheet'
 import { useBreakpoint } from '../../../hooks/useBreakpoint'
+import { evidencePath } from '../../../modules/adr/evidence'
+import EvidenceFile from '../../../modules/adr/EvidenceFile'
 import { adrReportRepository as defaultRepository } from '../../../modules/adr/repositories'
 import { pvRepository as defaultPvRepository } from '../../../modules/adr/repositories/pharmacovigilance'
 import NafdacReporting from '../../../modules/adr/pv/NafdacReporting'
@@ -54,7 +56,6 @@ const statusTone = (s) => (s === 'submitted' ? 'green' : s === 'follow_up_requir
 const fmtDay = (d) => (d ? new Date(d).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set')
 // The report number exactly as issued (ADR-2026-000123): what admins search for and what appears on file names.
 const numberOf = (r) => r?.report_number || 'Unnumbered draft'
-const safeUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null)
 
 function bundleOf(full, fallback) {
   return {
@@ -126,7 +127,9 @@ function ReportDetail({ summary, businessName, repository, pv, onOpen, onReviewe
     },
   })
 
-  const photos = (full?.adr_evidence_photos || []).filter(p => safeUrl(p.evidence_photo_file))
+  const allPhotos = full?.adr_evidence_photos || []
+  const photos = allPhotos.filter(p => evidencePath(p.evidence_photo_file))
+  const elsewhere = allPhotos.length - photos.length // added in CareFind, whose files only the reporter and a routed company open
   const source = sourceBadge(report.report_source)
   return (
     <>
@@ -166,16 +169,18 @@ function ReportDetail({ summary, businessName, repository, pv, onOpen, onReviewe
               <CaseFrame html={caseDocument(bundle)} title={`Full details of ${number}`} />
               <section aria-label="Evidence photos">
                 <h3 style={{ margin: '0 0 8px', fontSize: 11, fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--teal)' }}>Evidence photos</h3>
-                {photos.length === 0 ? <div style={{ fontSize: 13, color: 'var(--muted)' }}>No evidence photos were attached.</div> : (
+                {allPhotos.length === 0 ? <div style={{ fontSize: 13, color: 'var(--muted)' }}>No evidence photos were attached.</div> : (
                   <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))' }}>
                     {photos.map(p => (
-                      <a key={p.photo_id} href={safeUrl(p.evidence_photo_file)} target="_blank" rel="noopener noreferrer" style={{ display: 'block', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden', textDecoration: 'none', color: 'var(--fg)' }}>
-                        <img src={safeUrl(p.evidence_photo_file)} alt={p.evidence_photo_caption || 'Evidence photo'} loading="lazy" style={{ width: '100%', height: 96, objectFit: 'cover', display: 'block', background: 'var(--hairline)' }} />
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '6px 8px', color: 'var(--muted)' }}><ImageIcon size={11} aria-hidden="true" />Open full size</span>
-                      </a>
+                      <div key={p.photo_id} style={{ border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden', color: 'var(--fg)' }}>
+                        <EvidenceFile photo value={p.evidence_photo_file} label={p.evidence_photo_caption || 'Evidence photo'} height={96} repository={repository}>
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '6px 8px', color: 'var(--muted)' }}><ImageIcon size={11} aria-hidden="true" />Open full size</span>
+                        </EvidenceFile>
+                      </div>
                     ))}
                   </div>
                 )}
+                {elsewhere > 0 && <p style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--muted)' }}>{elsewhere} {elsewhere === 1 ? 'file was' : 'files were'} added by the reporter in CareFind and cannot be opened here.</p>}
               </section>
             </>
           )}

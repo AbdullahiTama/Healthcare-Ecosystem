@@ -4,6 +4,8 @@ import { getDeadlineStatus } from './services'
 import { buildE2bXml, downloadTextFile, exportFilename, buildAdrCsv, csvRowsFromCases, E2B_FORMAT_NOTE } from './exports'
 import { companyStatusLabel } from './pvWorkflow'
 import { adrCaseDocument } from './documents'
+import { evidencePath } from './evidence'
+import EvidenceFile from './EvidenceFile'
 import NafdacReporting from './pv/NafdacReporting'
 import Completeness from './pv/Completeness'
 import CaseHistory from './pv/CaseHistory'
@@ -269,8 +271,8 @@ export default function PvCaseDetail({ brand, reportId, documentActions }) {
         {(kase.adr_evidence_photos || []).map((a) => (
           <p key={a.photo_id} style={{ fontSize: 13, margin: '2px 0' }}>
             [{a.evidence_photo_type}] {a.evidence_photo_caption || 'Attachment'}{' '}
-            {String(a.evidence_photo_file || '').startsWith('http') ? (
-              <a href={a.evidence_photo_file} target="_blank" rel="noreferrer">View</a>
+            {evidencePath(a.evidence_photo_file) ? (
+              <EvidenceFile value={a.evidence_photo_file}>View</EvidenceFile>
             ) : (
               <span style={{ color: theme.textLight }}>Stored confidentially. Request the full file from platform support.</span>
             )}

@@ -250,21 +250,13 @@ describe('adrReportRepository', () => {
       return { uploads, repo }
     }
 
-    it('uploadAttachment uploads under a custom prefix and returns the public URL', async () => {
+    it('a file goes into its report\'s own folder, and the report keeps the name, not an address', async () => {
       const { uploads, repo } = uploadRepo()
-      const url = await repo.uploadAttachment({ name: 'lab.pdf' }, 'adr-hospital')
-      expect(url).toMatch(/^https:\/\/storage\/adr-hospital\//)
+      const kept = await repo.uploadEvidence(REPORT_A, { name: 'Rash.PNG', type: 'image/png' })
       expect(uploads).toHaveLength(1)
-      expect(uploads[0]).toMatchObject({ bucket: 'adr-evidence', mime: 'application/octet-stream', name: 'lab.pdf' })
-      expect(uploads[0].path.startsWith('adr-hospital/')).toBe(true)
-    })
-
-    it('uploadEvidencePhoto reuses the generic upload under the adr-evidence prefix', async () => {
-      const { uploads, repo } = uploadRepo()
-      await repo.uploadEvidencePhoto({ name: 'photo.jpg', type: 'image/jpeg' })
-      expect(uploads).toHaveLength(1)
-      expect(uploads[0].path.startsWith('adr-evidence/')).toBe(true)
-      expect(uploads[0].mime).toBe('image/jpeg')
+      expect(uploads[0]).toMatchObject({ bucket: 'adr-evidence', mime: 'image/png', path: kept })
+      expect(kept.startsWith(`reports/${REPORT_A}/`)).toBe(true)
+      expect(kept.endsWith('.png')).toBe(true)
     })
   })
 

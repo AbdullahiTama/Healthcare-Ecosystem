@@ -20,7 +20,7 @@ const full = () => ({
   adr_products: [{ product_brand_name: 'Ampiclox', batch_lot_number: 'B12' }],
   adr_reactions: [{ reaction_description: 'Rash', severity: 'mild' }],
   adr_concomitant_meds: [{ name: '<img src=x onerror=alert(1)>', dose: '5mg' }],
-  adr_evidence_photos: [{ photo_id: 'p1', evidence_photo_file: 'https://cdn.example/photo.jpg' }, { photo_id: 'p2', evidence_photo_file: 'javascript:alert(1)' }],
+  adr_evidence_photos: [{ photo_id: 'p1', evidence_photo_file: 'adr-evidence/1-photo.jpg' }, { photo_id: 'p2', evidence_photo_file: 'javascript:alert(1)' }],
 })
 
 let host, root, repository
@@ -43,6 +43,7 @@ beforeEach(() => {
     getPlatformReports: vi.fn().mockResolvedValue([summary(), summary({ report_id: 'r2', report_number: 'ADR-2026-000002', business_id: 'b1', report_source: 'business_facility', status: 'follow_up_required' })]),
     getReportWithDetails: vi.fn().mockResolvedValue(full()),
     logEvent: vi.fn().mockResolvedValue(null),
+    signEvidence: vi.fn(async (v) => `https://signed/${v}`),
   }
   health.logExport.mockReset().mockResolvedValue([{ id: 1 }])
   exportsMock.downloadTextFile.mockReset(); Object.values(DOC_ACTIONS).forEach((f) => f.mockClear?.())
@@ -68,7 +69,8 @@ describe('ADR Reports admin', () => {
     expect(frame.getAttribute('srcdoc')).toContain('Ampiclox')
     expect(frame.getAttribute('srcdoc')).not.toContain('<img src=x')
     const links = [...document.querySelectorAll('.ds-sheet-panel a')].map((a) => a.getAttribute('href'))
-    expect(links).toEqual(['https://cdn.example/photo.jpg'])
+    expect(links).toEqual(['https://signed/adr-evidence/1-photo.jpg'])
+    expect(document.querySelector('.ds-sheet-panel').textContent).toContain('1 file was added by the reporter in CareFind')
   })
 
   it('records a reason before exporting one case, and notes it on the case timeline', async () => {

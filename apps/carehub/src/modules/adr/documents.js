@@ -19,6 +19,7 @@ export const BULK_PDF_CAP = 200
 
 const SERIOUSNESS = ['death', 'life_threatening', 'hospitalization', 'disability', 'congenital_anomaly', 'other_medically_important']
 const seriousnessOf = (r) => SERIOUSNESS.filter((k) => r['seriousness_' + k]).map((k) => k.replace(/_/g, ' ')).join(', ') || seriousnessLabel(assessSeriousness([r]).serious)
+const attached = (value) => (value ? 'Attached in CareFindHub' : null)
 const yesNo = (v) => (v === null || v === undefined ? '' : v ? 'Yes' : 'No')
 const label = (map, v) => (v ? map[v] || v : '')
 
@@ -77,7 +78,7 @@ export function adrCaseBlocks({ report, products = [], meds = [], reactions = []
       ['Ward/department', report.ward_department], ['Attending physician', report.attending_physician],
       ['Lab investigation notes', report.lab_investigation_notes], ['Comorbidities', report.comorbidities],
       ['ICU admission', report.icu_admission ? 'Yes' : 'No'], ['Treatment given', report.treatment_given_for_reaction],
-      ['Lab attachment', report.lab_attachment_url], ['Discharge summary', report.discharge_summary_attachment_url],
+      ['Lab attachment', attached(report.lab_attachment_url)], ['Discharge summary', attached(report.discharge_summary_attachment_url)],
     ] } : null,
     { type: 'text', tone: 'muted', text: 'Made from the record kept in CareFindHub. It is not proof that NAFDAC received this report.' },
     { type: 'fields', title: 'Deadline', rows: [['Submission deadline', exportDate(report.submission_deadline)]] },

@@ -62,7 +62,7 @@ closed the gaps the probes found.
 
 ## Added 2026-12-29 (`carehub_20270451` to `453`, applied 2026-12-29)
 
-Regulatory submission records, fixed submitted content, case versions and review records. Access rules and the known gap of public evidence photos are in
+Regulatory submission records, fixed submitted content, case versions and review records. Access rules and private evidence files (`carehub_20270454`) are in
 [the integration document](../carehub/NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md), sections 11 and 12.
 
 ## Status: migrations APPLIED live 2026-10-15 and verified (see per-phase notes)

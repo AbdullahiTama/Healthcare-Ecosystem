@@ -145,8 +145,11 @@ To be confirmed by a data-protection adviser. This is a working view, not legal 
 - **Minimisation.** Alerts carry the reference only. Addresses carry report ids or numbers, never patient data. The regulatory tables hold no patient field.
 - **Retention.** Submitted reports, versions, submission events and decisions are append only. No retention period is set: the owner must choose one with NAFDAC's rules.
 - **Access and correction.** A reporter corrects a submitted report by a follow-up version; the original is kept.
-- **Known gap.** CareHub evidence photos are stored in a bucket with public addresses (`adr-evidence`), while CareFind's are private with signed links. It existed before this work and
-  should be closed: move the files, then sign links.
+- **Evidence files.** CareHub photos and lab or discharge attachments are in the private bucket `adr-evidence` (`carehub_20270454`). The report keeps the
+  file's name (`reports/<report id>/<file>`), and the app opens it with a link made for the signed-in user that expires after an hour. Who may open the
+  report may open its files; a company only after the case is submitted. Files can be added only while the report can be edited. Files from before keep their
+  old stored address, which the app turns into a signed link. A platform admin cannot open files added in CareFind (`adr-private`): only the reporter
+  and a routed company can. Removing a photo from a draft removes it from the report; the stored file stays, readable by those who may open the report.
 
 ## 12. Access control
 

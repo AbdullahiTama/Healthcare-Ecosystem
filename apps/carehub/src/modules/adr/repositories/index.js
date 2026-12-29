@@ -1,5 +1,6 @@
-import { sbFetch, sbUpload } from '../../../services/supabase'
+import { sbFetch, sbUpload, sbSignUrl } from '../../../services/supabase'
 import { ADR_MODULE_TYPES } from '../types'
+import { EVIDENCE_BUCKET, EVIDENCE_LINK_SECONDS, evidencePath, newEvidencePath } from '../evidence'
 import { buildIdempotencyKey } from '../routing'
 import { isMissingObject } from '../../../lib/dbErrors'
 
@@ -15,7 +16,7 @@ import { isMissingObject } from '../../../lib/dbErrors'
 // evidence photos (the adr-evidence storage bucket, a separate system reached
 // through a different transport). Tests bind an in-memory adapter / a recording
 // adapter; production binds the real PostgREST-backed sbFetch and sbUpload.
-export function createAdrReportRepository({ request = sbFetch, upload = sbUpload } = {}) {
+export function createAdrReportRepository({ request = sbFetch, upload = sbUpload, signUrl = sbSignUrl } = {}) {
   return {
     // ── Report reads ──────────────────────────────────────────────────────────
     async getReports(businessId, filters = {}) {
@@ -209,18 +210,19 @@ export function createAdrReportRepository({ request = sbFetch, upload = sbUpload
       return request(`adr_report_evidence_photos?report_id=eq.${reportId}&order=created_at.asc&select=*`)
     },
 
-    // Uploads a file to the adr-evidence bucket under a given prefix and
-    // returns the public URL. prefix groups the upload (evidence photos vs
-    // hospital lab/discharge attachments) while keeping one bucket.
-    async uploadAttachment(file, prefix = 'adr-evidence') {
-      const ext = (file.name && file.name.split('.').pop()) || 'jpg'
-      const path = `${prefix}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
-      return upload('adr-evidence', path, file, file.type || 'application/octet-stream', 'Attachment upload failed')
+    // Uploads a photo or attachment into the report's own folder and returns the name to keep on the report. The bucket
+    // is private: the file is opened with signEvidence.
+    async uploadEvidence(reportId, file) {
+      const path = newEvidencePath(reportId, file)
+      await upload(EVIDENCE_BUCKET, path, file, file.type || 'application/octet-stream', 'Attachment upload failed')
+      return path
     },
 
-    // Uploads the file to the adr-evidence bucket and returns the public URL.
-    async uploadEvidencePhoto(file) {
-      return this.uploadAttachment(file, 'adr-evidence')
+    // A link that expires, for the stored value of a photo or attachment (a name, or an old public address).
+    async signEvidence(value) {
+      const path = evidencePath(value)
+      if (!path) throw new Error('This file is not in the evidence store')
+      return signUrl(EVIDENCE_BUCKET, path, EVIDENCE_LINK_SECONDS)
     },
 
     async addEvidencePhoto(reportId, photoData) {
