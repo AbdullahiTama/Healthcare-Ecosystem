@@ -1,7 +1,7 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- ADR: what is known about a report reaching the regulator, kept apart from the report and from company routing. 2026-12-29.
 -- Docs: docs/carehub/NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md
--- Status: NOT APPLIED. Tested on PGlite (apps/carefind/src/test/adr/regulatorySubmissions.db.test.js).
+-- Status: APPLIED 2026-12-29 with the owner's approval. Live function bodies md5-match this file; grants and access probed. Tested on PGlite (apps/carefind/src/test/adr/regulatorySubmissions.db.test.js).
 -- Apply after carehub_20270449_adr_company_names_and_route_alerts.
 -- ─────────────────────────────────────────────────────────────────────────────
 --

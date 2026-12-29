@@ -22,7 +22,8 @@ The official sites could not be opened from the development environment. What is
 Three things stay separate and are never derived from each other: the **report status** (draft, submitted…), **company routing** (who
 was sent the case) and the **regulatory status** (what is known about NAFDAC).
 
-**Deployment.** The three migrations are **not applied**. Apply 451, 452, 453 in that order through the usual release process. Until then the app
+**Deployment.** The three migrations were applied to production on 2026-12-29, in order and after the app was live, with the owner's approval.
+For any other database, deploy the app first, then apply 451, 452, 453 in that order. Without them the app
 works as before: the NAFDAC links are shown and the page says the step is not recorded; the review queue says its update is missing; a follow-up
 starts the old way. Once 452 is applied the older CareHub client can no longer create follow-ups by itself, so deploy the app first.
 

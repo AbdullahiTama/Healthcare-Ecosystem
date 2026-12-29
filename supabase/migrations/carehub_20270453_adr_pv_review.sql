@@ -1,7 +1,7 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- ADR: pharmacovigilance review — possible duplicates, case reviews, coded terms and the facts behind filters and figures. 2026-12-29.
 -- Docs: docs/carehub/NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md
--- Status: NOT APPLIED. Tested on PGlite (apps/carefind/src/test/adr/pvReview.db.test.js).
+-- Status: APPLIED 2026-12-29 with the owner's approval. Live function bodies md5-match this file; grants and access probed. Tested on PGlite (apps/carefind/src/test/adr/pvReview.db.test.js).
 -- Apply after carehub_20270452_adr_follow_up_versions.
 -- ─────────────────────────────────────────────────────────────────────────────
 --

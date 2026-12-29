@@ -1,7 +1,7 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- ADR: follow-up versions that keep the original, and submitted reports that cannot be edited. 2026-12-29.
 -- Docs: docs/carehub/NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md ("Follow-up versions")
--- Status: NOT APPLIED. Tested on PGlite (apps/carefind/src/test/adr/followUpVersions.db.test.js).
+-- Status: APPLIED 2026-12-29 with the owner's approval. Live function bodies md5-match this file; grants and access probed. Tested on PGlite (apps/carefind/src/test/adr/followUpVersions.db.test.js).
 -- Apply after carehub_20270451_adr_regulatory_submissions.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
