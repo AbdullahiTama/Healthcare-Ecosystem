@@ -1,7 +1,7 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- ADR: CareHub evidence files become private. 2026-12-29.
 -- Docs: docs/carehub/NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md ("Evidence files")
--- Status: NOT APPLIED. Tested on PGlite (apps/carefind/src/test/adr/evidencePrivate.db.test.js).
+-- Status: APPLIED 2026-12-29 at the owner's request. Live function bodies md5-match this file; access probed. Tested on PGlite (apps/carefind/src/test/adr/evidencePrivate.db.test.js).
 -- Apply after carehub_20270453_adr_pv_review, and only once the CareHub version that signs its links is live: the older
 -- one shows the stored public address, which stops working here.
 -- ─────────────────────────────────────────────────────────────────────────────
