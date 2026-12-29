@@ -3,11 +3,11 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import TrackReportPage, { problemMessage, STAGE_TEXT } from './TrackReportPage.jsx'
 
-const repo = { trackReport: vi.fn() }
+const repo = { trackReport: vi.fn(), getOwnReportId: vi.fn(), getRegulatoryState: vi.fn() }
 const mount = () => render(<MemoryRouter><TrackReportPage repository={repo} /></MemoryRouter>)
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
-beforeEach(() => { vi.clearAllMocks(); window.history.replaceState({}, '', '/track-report') })
+beforeEach(() => { vi.clearAllMocks(); repo.getOwnReportId.mockResolvedValue(null); repo.getRegulatoryState.mockResolvedValue({ enabled: true, submissions: [] }); window.history.replaceState({}, '', '/track-report') })
 
 describe('TrackReportPage', () => {
   it('shows the stage of each product for a matching report, and nothing else', async () => {
@@ -19,6 +19,20 @@ describe('TrackReportPage', () => {
     await waitFor(() => expect(screen.getByText('Sent to the company')).toBeTruthy())
     expect(repo.trackReport).toHaveBeenCalledWith('ADR-2026-000123', '')
     expect(screen.getByText('Ampiclox')).toBeTruthy()
+    // Someone else's report (matched by its contact): no handoff and no follow-up.
+    await waitFor(() => expect(repo.getOwnReportId).toHaveBeenCalledWith('ADR-2026-000123'))
+    expect(screen.queryByText('Report this to NAFDAC')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add follow-up information' })).toBeNull()
+  })
+
+  it('the reporter’s own report also offers the NAFDAC handoff and a follow-up', async () => {
+    repo.trackReport.mockResolvedValue({ found: true, report_number: 'ADR-2026-000123', products: [] })
+    repo.getOwnReportId.mockResolvedValue('r1')
+    mount()
+    type(/ADR number/, 'ADR-2026-000123')
+    fireEvent.click(screen.getByRole('button', { name: 'Check report' }))
+    await waitFor(() => expect(screen.getByText('Report this to NAFDAC')).toBeTruthy())
+    expect(screen.getByRole('button', { name: 'Add follow-up information' })).toBeTruthy()
   })
 
   it('a number that does not match says so, without saying why', async () => {

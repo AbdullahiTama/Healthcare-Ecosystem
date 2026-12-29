@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { FOLLOW_UP_KINDS } from '@care-ecosystem/shared-pharmacovigilance'
+import NafdacHandoff from './NafdacHandoff.jsx'
 import { safetyReportRepository as defaultRepository } from './repository'
-import { s, Field, TextInput } from './ui.jsx'
+import { s, Field, SelectInput, TextArea, TextInput } from './ui.jsx'
 
 // Where a safety report is, by its ADR number. The lookup returns stage names only:
 // no patient details, narrative, company name or reviewer notes ever reach this page.
@@ -26,6 +28,50 @@ export function problemMessage(e) {
   return 'Could not check this report right now. Check your connection and try again.'
 }
 
+// New information on a submitted report: a new version of the same case, opened in the report form.
+export function AddFollowUp({ reportId, repository }) {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [kind, setKind] = useState('additional_information')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const correcting = kind === 'corrected_information'
+  async function start() {
+    if (correcting && !reason.trim()) { setError('Say what you are correcting and why.'); return }
+    setBusy(true); setError('')
+    try {
+      const row = await repository.startFollowUp(reportId, kind, reason)
+      if (row?.report_id) { navigate(`/report-side-effect?draft=${row.report_id}`); return }
+      setError('Follow-ups cannot be added here yet.')
+    } catch (e) {
+      console.error('[TrackReport] follow-up failed:', e?.message)
+      setError('Could not start the follow-up. Check your connection and try again.')
+    }
+    setBusy(false)
+  }
+  return (
+    <div style={s.card}>
+      <h2 style={s.h2}>Something new to tell us?</h2>
+      <p style={s.muted}>Your first report stays as you sent it. What you add is kept as a new version of the same case.</p>
+      {!open ? <button type="button" style={s.btnGhost} onClick={() => setOpen(true)}>Add follow-up information</button> : (
+        <>
+          <Field label="What are you adding?" htmlFor="tr-kind">
+            <SelectInput id="tr-kind" value={kind} onChange={(e) => { setKind(e.target.value || 'additional_information'); setError('') }}
+              options={['additional_information', 'corrected_information', 'final_outcome'].map((value) => ({ value, label: FOLLOW_UP_KINDS[value] }))} />
+          </Field>
+          {correcting && <Field label="What are you correcting, and why?" required htmlFor="tr-reason"><TextArea id="tr-reason" value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} /></Field>}
+          <div style={{ ...s.row, marginTop: 10 }}>
+            <button type="button" style={s.btnGhost} onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
+            <button type="button" style={s.btnPrimary} onClick={start} disabled={busy}>{busy ? 'Starting…' : 'Start follow-up'}</button>
+          </div>
+        </>
+      )}
+      {error && <p style={s.error} role="alert">{error}</p>}
+    </div>
+  )
+}
+
 function initialRef() {
   try { return (new URLSearchParams(window.location.search).get('ref') || '').toUpperCase() } catch { return '' }
 }
@@ -48,6 +94,10 @@ export default function TrackReportPage({ repository = defaultRepository }) {
     try {
       const res = await repository.trackReport(num, who)
       setState(res?.found ? { status: 'found', report: res } : { status: 'missing' })
+      if (!res?.found) return
+      // The rest is for the reporter's own report. Not theirs, or not readable: the status alone.
+      const reportId = await repository.getOwnReportId(res.report_number).catch((e) => { console.warn('[TrackReport] own report not read:', e?.message); return null })
+      if (reportId) setState({ status: 'found', report: res, reportId })
     } catch (e) {
       console.error('[TrackReport] lookup failed:', e?.message)
       setState({ status: 'error', message: problemMessage(e) })
@@ -106,6 +156,11 @@ export default function TrackReportPage({ repository = defaultRepository }) {
           <p style={{ ...s.muted, marginTop: 12 }}>This page shows progress only. It does not show the details of your report.</p>
         </div>
       )}
+
+      {state.status === 'found' && state.reportId && <>
+        <NafdacHandoff reportId={state.reportId} repository={repository} />
+        <AddFollowUp reportId={state.reportId} repository={repository} />
+      </>}
 
       <p style={s.muted}><Link to="/report-side-effect">Report a side effect</Link> · <Link to="/feed">Back to feed</Link></p>
     </main>

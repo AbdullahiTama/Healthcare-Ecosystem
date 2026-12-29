@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../providers/AuthContext'
 import { safetyReportRepository as repository } from './repository'
 import { validatePublicReport, buildRouteKey, contactEmailProblem } from './validation.js'
@@ -12,6 +12,7 @@ import ProductsStep from './steps/ProductsStep.jsx'
 import ReactionsStep from './steps/ReactionsStep.jsx'
 import AdditionalStep from './steps/AdditionalStep.jsx'
 import ReviewStep from './steps/ReviewStep.jsx'
+import NafdacHandoff from './NafdacHandoff.jsx'
 
 // Server missing-label -> wizard step (for post-submit server errors).
 const SERVER_LABEL_TO_STEP = {
@@ -41,6 +42,9 @@ function companyIssues(products) {
           (p.company.candidateName.trim().length === 0 || !!contactEmailProblem(p.company.candidateEmail))))
   ).length
 }
+
+// Follow-ups are numbered after the first report (ADR-2026-000123-F1), and tracked with it.
+export const caseNumber = (reference) => String(reference || '').replace(/-F\d+$/, '')
 
 export default function SafetyReportPage() {
   const { user } = useAuth()
@@ -92,7 +96,8 @@ export default function SafetyReportPage() {
       const saved = await repository.saveProduct(reportId, { ...p, brandName: p.brandName.trim() || '(unspecified product)' })
       seen.push(saved.product_id)
       const company = p.company?.kind ? p.company : { kind: 'unknown' }
-      if (p.brandName.trim()) {
+      // A product copied into a follow-up keeps the routing of the first report: no second case at the company.
+      if (p.brandName.trim() && !p.sourceRowId) {
         const route = await repository.createRoute({
           reportId,
           productId: saved.product_id,
@@ -230,9 +235,22 @@ export default function SafetyReportPage() {
 
   const begin = async (existingId) => {
     setStepError(null)
-    await start(existingId)
+    const saved = await start(existingId)
+    // What the server holds, so that something removed from a resumed draft is removed there too.
+    serverIds.current = {
+      products: (saved?.products || []).map((p) => p.product_id),
+      reactions: (saved?.reactions || []).map((r) => r.reaction_id),
+      meds: (saved?.meds || []).map((m) => m.med_id),
+    }
     setView(STEPS.REPORTER)
   }
+  // ?draft=<id>: a follow-up just started from the tracking page. The server opens it for its reporter only.
+  const [params] = useSearchParams()
+  const draftParam = params.get('draft')
+  const openedParam = useRef(false)
+  useEffect(() => {
+    if (draftParam && !openedParam.current) { openedParam.current = true; begin(draftParam) }
+  }, [draftParam])
 
   if (view === STEPS.WELCOME) {
     return (
@@ -272,10 +290,11 @@ export default function SafetyReportPage() {
           <p style={s.body}>Keep this number. You can use it at any time to check where your report is.</p>
           <p style={s.body}>What happens next: our safety team acknowledges your report inside this platform and may contact you if you agreed to a follow up. An acknowledgement here means <strong>we received it</strong>. It is not a confirmation of any regulatory submission.</p>
           <div style={{ ...s.row, marginTop: 12 }}>
-            <Link to={`/track-report?ref=${encodeURIComponent(reference)}`} style={{ ...s.btnPrimary, textDecoration: 'none', textAlign: 'center' }}>Track this report</Link>
+            <Link to={`/track-report?ref=${encodeURIComponent(caseNumber(reference))}`} style={{ ...s.btnPrimary, textDecoration: 'none', textAlign: 'center' }}>Track this report</Link>
             <Link to="/feed" style={{ ...s.btnGhost, textDecoration: 'none', textAlign: 'center' }}>Back to feed</Link>
           </div>
         </div>
+        <NafdacHandoff reportId={reportId} repository={repository} />
       </main>
     )
   }

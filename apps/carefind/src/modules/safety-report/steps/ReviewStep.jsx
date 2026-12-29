@@ -1,3 +1,5 @@
+import { assessIcsrQuality } from '@care-ecosystem/shared-pharmacovigilance'
+import { draftAsRows } from '../rows.js'
 import { STEPS, STEP_LABELS } from '../constants.js'
 import { s } from '../ui.jsx'
 
@@ -7,8 +9,18 @@ const COMPANY_SUMMARY = {
   unverified_candidate: (c) => `Company (as printed): ${c.candidateName || 'Not recorded'}`,
 }
 
+const stepOf = (field) => (/^(product)/.test(field) ? STEPS.PRODUCTS : /^(reaction|outcome|seriousness)/.test(field) ? STEPS.REACTIONS : /^reporter/.test(field) ? STEPS.REPORTER : STEPS.PATIENT)
+
+// What reviewers would still like to know. None of it blocks submission.
+export function helpfulAdditions(draft) {
+  const q = assessIcsrQuality(draftAsRows(draft))
+  return [...q.missingClinical, ...q.missingRegulatory, ...q.warnings].map((x) => ({ text: x.message, step: stepOf(x.field) }))
+}
+
 export default function ReviewStep({ draft, missing, onEdit, onSubmit, submitting, submitError }) {
   const { reporter, patient, products, reactions, meds } = draft
+
+  const additions = missing.length === 0 ? helpfulAdditions(draft) : []
 
   const section = (step, title, children) => (
     <div style={s.card}>
@@ -41,6 +53,15 @@ export default function ReviewStep({ draft, missing, onEdit, onSubmit, submittin
                 {m.label}. <button type="button" onClick={() => onEdit(m.step)} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--teal)', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>Edit {STEP_LABELS[m.step]}</button>
               </li>
             ))}
+          </ul>
+        </div>
+      )}
+
+      {additions.length > 0 && (
+        <div style={s.banner} role="note" aria-label="Would help reviewers">
+          <strong>You can submit now. If you know them, these would help reviewers:</strong>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {additions.map((a, i) => <li key={i}>{a.text} <button type="button" onClick={() => onEdit(a.step)} style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', color: 'var(--teal)', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>Edit {STEP_LABELS[a.step]}</button></li>)}
           </ul>
         </div>
       )}

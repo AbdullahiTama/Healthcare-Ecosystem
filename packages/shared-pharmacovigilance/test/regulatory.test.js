@@ -17,6 +17,12 @@ describe('regulatory states', () => {
     expect(latestSubmission([])).toBeNull()
     expect(latestSubmission([{ destination: 'a', submission_version: 1, status: 'rejected' }, { destination: 'a', submission_version: 2, status: 'handoff_opened' }]).status).toBe('handoff_opened')
   })
+  it('looking at another channel does not hide a confirmation', () => {
+    const list = [{ destination: 'a', submission_version: 1, status: 'reporter_confirmed', updated_at: '2026-01-01' }, { destination: 'b', submission_version: 1, status: 'handoff_opened', updated_at: '2026-02-01' }]
+    expect(latestSubmission(list).status).toBe('reporter_confirmed')
+    expect(latestSubmission(list, 'b').status).toBe('handoff_opened')
+    expect(latestSubmission([...list, { destination: 'b', submission_version: 2, status: 'accepted' }]).status).toBe('accepted')
+  })
   it('the portal link carries no case data, and the wording never says it was sent', () => {
     expect(NAFDAC_PORTAL_URL).toBe('https://primaryreporting.who-umc.org/Reporting/Reporter?OrganizationID=NG')
     expect(NAFDAC_HANDOFF_COPY.notSent).toMatch(/does not send/)

@@ -33,7 +33,7 @@ export default function ProductsStep({ value, onChange, searchCompanies }) {
             <TextInput id={`sr-brand-${i}`} value={p.brandName} onChange={(e) => patch(i, { brandName: e.target.value })} maxLength={160} placeholder="As printed on the pack" autoComplete="off" />
           </Field>
 
-          <CompanyPicker value={p.company} onChange={(company) => patch(i, { company })} searchCompanies={searchCompanies} />
+          {p.sourceRowId ? <p style={s.muted}>The company stays the one chosen on the first report.</p> : <CompanyPicker value={p.company} onChange={(company) => patch(i, { company })} searchCompanies={searchCompanies} />}
 
           <details style={{ marginTop: 10 }}>
             <summary style={{ fontSize: 13.5, fontWeight: 700, cursor: 'pointer', color: 'var(--teal)' }}>More product details (optional)</summary>

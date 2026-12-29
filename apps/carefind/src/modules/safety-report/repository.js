@@ -1,66 +1,13 @@
 import { supabase as defaultClient } from '../../config/supabaseClient'
-import { answerToRow } from './validation.js'
+import { readPvFlags } from '@care-ecosystem/shared-pharmacovigilance'
+import { isMissingFunction } from '../../lib/dbErrors'
+import { blankToNull, emptyToNull, productRowFromDraft, reactionRowFromDraft, reportRowFromDraft } from './rows.js'
 
 // ── Safety-report repository (CareFind public channel, Phase 2) ────────────
 // Reads/writes ONLY the confidential ADR tables + adr-private storage.
 // Never touches posts, feed, reviews or any public surface. The server
 // (RLS + submit_adr_public_report) re-validates everything; this module maps
 // the wizard draft shape onto row columns and nothing more.
-
-const emptyToNull = (v) => (v === '' || v === undefined ? null : v)
-const blankToNull = (v) => (v === null || v === undefined || String(v).trim() === '' ? null : v)
-
-function reportRowFromDraft(draft) {
-  const r = draft.reporter || {}
-  const p = draft.patient || {}
-  const extra = draft.extra || {}
-  const ageRaw = p.age === 0 || p.age === '0' ? 0 : blankToNull(p.age)
-  return {
-    reporter_name: blankToNull(r.name),
-    reporter_qualification: blankToNull(r.qualification),
-    reporter_facility_name: blankToNull(r.facilityName),
-    reporter_phone: blankToNull(r.phone),
-    reporter_email: blankToNull(r.email),
-    reporter_consent_followup: r.consentFollowup ?? null,
-    reporter_anonymous_confirmed_by_facility: r.anonymousConfirmed === true,
-    patient_identifier: blankToNull(p.identifier),
-    patient_gender: blankToNull(p.gender),
-    patient_age: ageRaw === null ? null : Number(ageRaw),
-    patient_dob: emptyToNull(p.dob),
-    patient_age_group: blankToNull(p.ageGroup),
-    patient_weight_kg: blankToNull(p.weightKg) === null ? null : Number(p.weightKg),
-    patient_medical_history: blankToNull(p.medicalHistory),
-    comorbidities: blankToNull(extra.conditions),
-    case_narrative_summary: blankToNull(extra.notes),
-  }
-}
-
-function productRowFromDraft(p) {
-  return {
-    product_brand_name: p.brandName,
-    product_generic_name: blankToNull(p.genericName),
-    manufacturer: blankToNull(p.manufacturer),
-    batch_lot_number: blankToNull(p.batchLot),
-    expiry_date: emptyToNull(p.expiryDate),
-    dose: blankToNull(p.dose),
-    route: blankToNull(p.route),
-    frequency: blankToNull(p.frequency),
-    indication: blankToNull(p.indication),
-    start_date: emptyToNull(p.startDate),
-    stop_date: emptyToNull(p.stopDate),
-  }
-}
-
-function reactionRowFromDraft(r) {
-  return {
-    reaction_description: r.description,
-    onset_date: emptyToNull(r.onsetDate),
-    duration: blankToNull(r.duration),
-    severity: blankToNull(r.severity),
-    outcome: blankToNull(r.outcome),
-    ...answerToRow(r.seriousness || {}),
-  }
-}
 
 const unwrapSingle = (data) => (Array.isArray(data) ? data[0] : data) || null
 
@@ -262,6 +209,45 @@ export function createSafetyReportRepository(client = defaultClient) {
         p_report_number: reportNumber,
         p_contact: blankToNull(contact),
       })
+      if (error) throw error
+      return data
+    },
+
+    // ── NAFDAC handoff and follow-ups (carehub_20270451, carehub_20270452) ──
+
+    // The signed-in reporter's own submitted report, by its number; null for anyone else's.
+    async getOwnReportId(reportNumber) {
+      const user = await mustAuth()
+      const { data, error } = await client.from('adr_reports').select('report_id, status')
+        .eq('report_number', reportNumber).eq('reporter_auth_user_id', user.id).maybeSingle()
+      if (error) throw error
+      return data && data.status !== 'draft' ? data.report_id : null
+    },
+
+    // { enabled, submissions }. submissions is null while the record is not deployed: the channels still work.
+    async getRegulatoryState(reportId) {
+      const [flags, status] = await Promise.all([client.rpc('get_pv_feature_flags'), client.rpc('get_adr_regulatory_status', { p_report_ids: [reportId] })])
+      if (isMissingFunction(flags.error) || isMissingFunction(status.error)) return { enabled: true, submissions: null }
+      if (flags.error || status.error) throw flags.error || status.error
+      return { enabled: readPvFlags(flags.data).nafdac_external_handoff_enabled, submissions: status.data || [] }
+    },
+
+    async openHandoff(reportId, destination) {
+      const { data, error } = await client.rpc('open_adr_regulatory_handoff', { p_report_id: reportId, p_destination: destination })
+      if (error) throw error
+      return data
+    },
+
+    async confirmRegulatorySubmission(submissionId, reference) {
+      const { data, error } = await client.rpc('confirm_adr_regulatory_submission', { p_submission_id: submissionId, p_reference: blankToNull(reference) })
+      if (error) throw error
+      return data
+    },
+
+    // A new draft version of the same case. null while follow-ups are not deployed.
+    async startFollowUp(reportId, kind, reason) {
+      const { data, error } = await client.rpc('start_adr_follow_up', { p_report_id: reportId, p_kind: kind, p_reason: blankToNull(reason) })
+      if (isMissingFunction(error)) return null
       if (error) throw error
       return data
     },

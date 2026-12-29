@@ -32,7 +32,7 @@ export const REGULATORY_STATUS = {
 // verified: the state rests on evidence from the destination, recorded by the trusted backend only.
 export const REGULATORY_STATUS_INFO = {
   not_started: { label: 'Not reported to NAFDAC yet', tone: 'gray', verified: false, text: 'This report is saved in CareFindHub. It has not been sent to NAFDAC from here.' },
-  handoff_opened: { label: 'NAFDAC reporting opened', tone: 'amber', verified: false, text: 'The NAFDAC reporting channel was opened. We do not know whether a report was submitted there.' },
+  handoff_opened: { label: 'NAFDAC reporting opened', tone: 'amber', verified: false, text: 'NAFDAC’s reporting channel, or its guidance, was opened from here. We do not know whether a report was submitted.' },
   reporter_confirmed: { label: 'Reporter says it was submitted (not verified)', tone: 'amber', verified: false, text: 'The reporter told us they submitted a report to NAFDAC. NAFDAC has not confirmed this to CareFindHub.' },
   submitted: { label: 'Submitted (verified)', tone: 'blue', verified: true, text: 'An authorised integration confirmed that the report was transmitted.' },
   accepted: { label: 'Accepted (acknowledged)', tone: 'green', verified: true, text: 'The receiving organisation returned an acknowledgement for this report.' },
@@ -61,15 +61,18 @@ export function regulatoryStatusInfo(status) {
   return REGULATORY_STATUS_INFO[status] || REGULATORY_STATUS_INFO.not_started
 }
 
-// The latest submission version speaks for a destination; with no record, nothing has started.
+// The latest submission version speaks for a destination; with no record, nothing has started. Between destinations the
+// one that says most wins, then the newest: looking at another channel's page does not hide a confirmation or an answer.
+const WEIGHT = { handoff_opened: 1, reporter_confirmed: 2 }
+const weight = (s) => WEIGHT[s.status] || 3
 export function latestSubmission(submissions, destination = null) {
-  return (submissions || [])
-    .filter((s) => !destination || s.destination === destination)
-    .reduce((best, s) => {
-      if (!best) return s
-      if (s.destination === best.destination) return s.submission_version > best.submission_version ? s : best
-      return new Date(s.updated_at || 0) > new Date(best.updated_at || 0) ? s : best
-    }, null)
+  const newest = new Map()
+  for (const s of submissions || []) {
+    if (destination && s.destination !== destination) continue
+    const held = newest.get(s.destination)
+    if (!held || s.submission_version > held.submission_version) newest.set(s.destination, s)
+  }
+  return [...newest.values()].sort((a, b) => weight(b) - weight(a) || new Date(b.updated_at || 0) - new Date(a.updated_at || 0))[0] || null
 }
 
 export const NAFDAC_HANDOFF_COPY = {

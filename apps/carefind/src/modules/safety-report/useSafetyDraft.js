@@ -66,6 +66,8 @@ export function rowToDraft(report, { products = [], meds = [], reactions = [], p
     },
     products: products.map((p) => ({
       product_id: p.product_id,
+      // Copied from the version before: its company was asked, and routed, on the first report.
+      sourceRowId: p.source_row_id || null,
       brandName: p.product_brand_name || '',
       genericName: p.product_generic_name || '',
       manufacturer: p.manufacturer || '',
@@ -162,6 +164,7 @@ export function useSafetyDraft(repository, prefill) {
     return () => clearTimeout(timer.current)
   }, [draft, status, persistRow])
 
+  // Returns the saved report when one was opened (null for a new one, or a failure).
   const start = useCallback(async (existingId = null) => {
     setStatus('loading')
     setError(null)
@@ -175,6 +178,8 @@ export function useSafetyDraft(repository, prefill) {
         const resumed = rowToDraft(full, full)
         lastPersisted.current = JSON.stringify(resumed)
         setDraftState(resumed)
+        setStatus('ready')
+        return full
       } else {
         const row = await repository.createDraft(blankDraft(prefill))
         reportRef.current = row.report_id
@@ -188,6 +193,7 @@ export function useSafetyDraft(repository, prefill) {
       setStatus('error')
       setError(e.message || 'Could not start your report. Please retry.')
     }
+    return null
   }, [repository, prefill])
 
   const saveNow = useCallback(async () => {

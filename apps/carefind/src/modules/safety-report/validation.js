@@ -76,7 +76,9 @@ export function validatePublicReport(draft = {}) {
     if (!reactions.some((r) => r && !blank(r.description))) flag(STEPS.REACTIONS, 'Reaction description')
     if (!reactions.some((r) => r && !blank(r.severity))) flag(STEPS.REACTIONS, 'Severity')
     if (!reactions.some((r) => r && !blank(r.outcome))) flag(STEPS.REACTIONS, 'Outcome')
-    const answered = reactions.some(
+    // Every described reaction: an unanswered one would be stored as "no".
+    const described = reactions.filter((r) => r && !blank(r.description))
+    const answered = (described.length ? described : reactions).every(
       (r) =>
         r &&
         r.seriousness &&
