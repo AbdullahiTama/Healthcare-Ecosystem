@@ -85,7 +85,7 @@ export default function AdrReportsAnalytics({ brand }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
         {statCard('Total ADR reports', rows.length, 'across all statuses', navy)}
         {statCard('Serious', serious, 'any reaction flagged serious', danger)}
-        {statCard('Non-serious', nonSerious, 'no seriousness flag', success)}
+        {statCard('No criterion reported', nonSerious, 'not serious, or not established', success)}
         {statCard('Overdue', buckets.overdue, 'deadline passed or <20% left', danger)}
         {statCard('Due soon', buckets.due_soon, '20% to 50% of the window remaining', warning)}
         {statCard('On track', buckets.on_track, '>50% window remaining', success)}

@@ -1,9 +1,17 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Search, RefreshCw, Download, FileText, Printer, ChevronRight, Image as ImageIcon } from 'lucide-react'
-import { Card, GhostBtn, Sel, Pill, Loading, Empty, ErrorState, useToast, Toast } from '../../../components/ui'
+import { Card, GhostBtn, Sel, Pill, Loading, Empty, ErrorState, Tabs, useToast, Toast } from '../../../components/ui'
 import Sheet from '../../../components/ui/Sheet'
 import { useBreakpoint } from '../../../hooks/useBreakpoint'
 import { adrReportRepository as defaultRepository } from '../../../modules/adr/repositories'
+import { pvRepository as defaultPvRepository } from '../../../modules/adr/repositories/pharmacovigilance'
+import NafdacReporting from '../../../modules/adr/pv/NafdacReporting'
+import Completeness from '../../../modules/adr/pv/Completeness'
+import CaseHistory from '../../../modules/adr/pv/CaseHistory'
+import { CaseReviews, DuplicateReview, TermCoding } from '../../../modules/adr/pv/ReviewPanels'
+import E2bReadiness from '../../../modules/adr/pv/E2bReadiness'
+import MedicineSafety from '../../../modules/adr/pv/MedicineSafety'
+import { PvReviewQueue, PvFigures } from '../../../modules/adr/pv/PvWorkspace'
 import { ADR_FORM } from '../../../modules/adr/formEngine'
 import { ADR_MODULE_TYPES, ADR_MODULE_TYPE_LABELS } from '../../../modules/adr/types'
 import { sourceBadge, logBulkExport } from '../../../modules/adr/pvWorkflow'
@@ -74,7 +82,7 @@ function CaseFrame({ html, title }) {
   return <iframe ref={ref} title={title} sandbox="allow-same-origin" srcDoc={html} onLoad={measure} style={{ width: '100%', height, border: '1px solid var(--border)', borderRadius: 10, background: '#fff' }} />
 }
 
-function ReportDetail({ summary, businessName, repository, onClose, requestExport, showToast, documentActions }) {
+function ReportDetail({ summary, businessName, repository, pv, onOpen, onReviewed, onClose, requestExport, showToast, documentActions }) {
   const [full, setFull] = useState(null)
   const [preview, setPreview] = useState(null)
   const [error, setError] = useState('')
@@ -142,13 +150,19 @@ function ReportDetail({ summary, businessName, repository, onClose, requestExpor
           ['Created', report.created_at],
           ['Last updated', report.updated_at],
           ['Submission deadline', report.submission_deadline],
-          ['Follow-up of', report.follow_up_of_report_id],
           ['Report ID', report.report_id],
         ] }]} />
         {error ? <ErrorState message={error} onRetry={load} />
           : !full ? <Loading text="Loading the full report…" />
           : (
             <>
+              <NafdacReporting report={report} mode="reviewer" repository={pv} />
+              <CaseReviews reportId={report.report_id} repository={pv} onChanged={onReviewed} />
+              <DuplicateReview report={report} repository={pv} onOpen={onOpen} onChanged={onReviewed} />
+              <Completeness report={report} products={bundle.products} reactions={bundle.reactions} audience="reviewer" />
+              <CaseHistory reportId={report.report_id} repository={pv} onOpen={onOpen} />
+              <TermCoding report={report} products={bundle.products} reactions={bundle.reactions} repository={pv} />
+              <E2bReadiness report={report} products={bundle.products} reactions={bundle.reactions} />
               <CaseFrame html={caseDocument(bundle)} title={`Full details of ${number}`} />
               <section aria-label="Evidence photos">
                 <h3 style={{ margin: '0 0 8px', fontSize: 11, fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--teal)' }}>Evidence photos</h3>
@@ -174,7 +188,11 @@ function ReportDetail({ summary, businessName, repository, onClose, requestExpor
 }
 
 // documentActions: the document preview's PDF and device actions (tests replace them).
-export default function AdrReportsAdmin({ repository = defaultRepository, businesses = [], documentActions }) {
+const VIEWS = [{ key: 'reports', label: 'Reports' }, { key: 'review', label: 'Review queue' }, { key: 'figures', label: 'Reporting figures' }, { key: 'medicine', label: 'Medicine safety' }]
+
+export default function AdrReportsAdmin({ repository = defaultRepository, pv = defaultPvRepository, businesses = [], documentActions }) {
+  const [view, setView] = useState('reports')
+  const [reviewed, setReviewed] = useState(0)
   const [rows, setRows] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -203,7 +221,8 @@ export default function AdrReportsAdmin({ repository = defaultRepository, busine
 
   const setFilter = (patch) => setFilters(f => ({ ...f, ...patch }))
   const list = rows || []
-  const selected = list.find(r => r.report_id === selectedId) || null
+  // A case opened from a queue, a version or a duplicate may not be in the filtered list: the sheet loads it by its id.
+  const selected = selectedId ? list.find(r => r.report_id === selectedId) || { report_id: selectedId } : null
   const filtersLabel = [STATUS_OPTIONS.find(o => o.value === filters.status)?.label, filters.source && sourceBadge(filters.source).label, filters.moduleType && ADR_MODULE_TYPE_LABELS[filters.moduleType], filters.search && `“${filters.search}”`].filter(Boolean).join(' · ')
 
   // Full cases for the list exports, ten at a time so a large selection does not flood the database.
@@ -240,6 +259,11 @@ export default function AdrReportsAdmin({ repository = defaultRepository, busine
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <Tabs tabs={VIEWS} value={view} onChange={setView} label="Safety report views" idPrefix="adr-admin" marginBottom={0} />
+      {view === 'review' && <PvReviewQueue repository={pv} onOpen={setSelectedId} version={reviewed} />}
+      {view === 'figures' && <PvFigures repository={pv} />}
+      {view === 'medicine' && <MedicineSafety />}
+      {view === 'reports' && <>
       <Card style={{ padding: 12, background: 'var(--panel)', border: '1px solid var(--border)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', flex: '1 1 520px' }}>
           <div style={{ position: 'relative', flex: '1 1 220px' }}>
@@ -320,8 +344,9 @@ export default function AdrReportsAdmin({ repository = defaultRepository, busine
             )}
           </>
         )}
+      </>}
 
-      <ReportDetail summary={selected} businessName={selected ? nameOf.get(selected.business_id) : null} repository={repository} onClose={() => setSelectedId(null)} requestExport={requestExport} showToast={showToast} documentActions={documentActions} />
+      <ReportDetail pv={pv} onOpen={setSelectedId} onReviewed={() => setReviewed(n => n + 1)} summary={selected} businessName={selected ? nameOf.get(selected.business_id) : null} repository={repository} onClose={() => setSelectedId(null)} requestExport={requestExport} showToast={showToast} documentActions={documentActions} />
       {bulk && <DocumentPreview show document={bulk.document} actions={documentActions} onClose={() => setBulk(null)}
         onAction={async (step) => {
           const { failed } = await logAll(bulk.bundles, 'bulk-pdf', { step })

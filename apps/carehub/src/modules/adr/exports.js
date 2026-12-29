@@ -1,5 +1,6 @@
 import { csvCell as safeCsvCell } from '../../lib/carefindhubExports'
-import { CAUSALITY_LABELS, RECHALLENGE_LABELS } from './types'
+import { CAUSALITY_LABELS } from './types'
+import { assessSeriousness } from '@care-ecosystem/shared-pharmacovigilance'
 
 /**
  * ADR export services (Phase 2, Item 2).
@@ -40,10 +41,10 @@ function isoDateTime(value) {
   return d.toISOString()
 }
 
-// E2B coded values — patient sex (0 unknown / 1 female / 2 male)
-const E2B_SEX = { male: '2', female: '1', unknown: '0' }
+// Patient sex: 1 male, 2 female. Unknown is left out.
+const E2B_SEX = { male: '1', female: '2' }
 
-// E2B reaction outcome codes (1 recovered ... 6 unknown)
+// Outcome codes that go with the older element names used below (6 unknown; E2B(R3) uses 0)
 const E2B_OUTCOME = {
   recovered: '1',
   recovering: '2',
@@ -53,7 +54,7 @@ const E2B_OUTCOME = {
   unknown: '6',
 }
 
-// E2B reporter qualification codes (1 physician ... 6 other)
+// Reporter qualification codes (1 physician ... 5 consumer)
 const E2B_QUALIFICATION = {
   physician: '1',
   pharmacist: '2',
@@ -73,55 +74,33 @@ function tag(name, content) {
 
 // ── E2B XML (industry) ─────────────────────────────────────────────────────────
 
-// ICH E2B(R3)-flavoured elements for regulatory preparation ONLY. This output
-// is not validated against the ICH XSD and there is no submission gateway
-// behind it: downloading it is preparation, never a filing with NAFDAC or
-// any other authority. Confirm the supported E2B version and the actual
-// submission workflow with the PV/regulatory lead before representing any
-// file as a valid submission.
+// A preparation file: our data under the element names of the older ICH message, for a person to work from. It is NOT
+// E2B(R3): that is an HL7 message with its own structure, code systems and national profile, none of which is applied
+// here (see e2bReadiness.js for the gaps). It is never validated, no gateway is behind it, and downloading it changes no
+// status. What we do not know, or hold only as words where a code belongs, is left out rather than filled in.
 export const E2B_FORMAT_NOTE =
-  'ICH E2B(R3)-flavoured XML for regulatory preparation only. It has not been validated against the schema, and it is not a submission to NAFDAC or any authority.'
+  'XML for regulatory preparation only. It is not a valid E2B(R3) message, has not been validated against the schema, and is not a submission to NAFDAC or any authority.'
 
-/**
- * Builds an ICH E2B-flavoured XML message for an ICSR. Never throws on missing
- * data — optional elements are simply omitted, matching the E2B "send only what
- * you know" rule. Never emits unescaped user content.
- */
+const SERIOUS_TAGS = {
+  death: 'seriousnessdeath', life_threatening: 'seriousnesslifethreatening', hospitalization: 'seriousnesshospitalization',
+  disability: 'seriousnessdisabling', congenital_anomaly: 'seriousnesscongenitalanomali', other_medically_important: 'seriousnessother',
+}
+
+/** Never throws on missing data, and never emits unescaped user content. */
 export function buildE2bXml({ report, products = [], reactions = [] }) {
   if (!report) return ''
-
-  const seriousFlags = reactions.reduce((acc, r) => {
-    acc.seriousnessdeath = acc.seriousnessdeath || !!r.seriousness_death
-    acc.seriousnesslifethreatening = acc.seriousnesslifethreatening || !!r.seriousness_life_threatening
-    acc.seriousnesshospitalization = acc.seriousnesshospitalization || !!r.seriousness_hospitalization
-    acc.seriousnessdisabling = acc.seriousnessdisabling || !!r.seriousness_disability
-    acc.seriousnesscongenitalanomali = acc.seriousnesscongenitalanomali || !!r.seriousness_congenital_anomaly
-    acc.seriousnessother = acc.seriousnessother || !!r.seriousness_other_medically_important
-    return acc
-  }, {})
-  const serious = Object.values(seriousFlags).some(Boolean)
-
-  const nameParts = (report.patient_identifier || '').split(/\s+/).filter(Boolean)
+  const { serious, met } = assessSeriousness(reactions)
   const reporterParts = (report.reporter_name || '').split(/\s+/).filter(Boolean)
+  const causality = CAUSALITY_LABELS[report.causality_assessment || reactions.find(r => r.causality_assessment)?.causality_assessment]
 
   const reactionXml = reactions
-    .map(r => {
-      const relatedness = report.causality_assessment
-        ? CAUSALITY_LABELS[report.causality_assessment]
-        : r.causality_assessment
-          ? CAUSALITY_LABELS[r.causality_assessment]
-          : ''
-      return (
-        `  <reaction>\n` +
-        tag('primarysourcereaction', r.reaction_description) +
-        tag('reactionmeddrapt', r.reaction_description) +
-        tag('reactionoutcome', E2B_OUTCOME[r.outcome]) +
-        tag('reactionfirsttime', isoDate(r.onset_date)) +
-        tag('reactionlasttime', isoDate(r.onset_date)) +
-        tag('reactionrelatedness', relatedness) +
-        `  </reaction>\n`
-      )
-    })
+    .map(r =>
+      `  <reaction>\n` +
+      tag('primarysourcereaction', r.reaction_description) +
+      tag('reactionoutcome', E2B_OUTCOME[r.outcome]) +
+      tag('reactionstartdate', isoDate(r.onset_date)) +
+      `  </reaction>\n`
+    )
     .join('')
 
   const drugXml = products
@@ -130,45 +109,35 @@ export function buildE2bXml({ report, products = [], reactions = [] }) {
       tag('drugcharacterization', '1') +
       tag('medicinalproduct', p.product_brand_name) +
       tag('drugbatchnumb', p.batch_lot_number) +
-      tag('drugdosagetext', [p.dose, p.frequency].filter(Boolean).join(' ')) +
-      tag('drugadministrationroute', p.route) +
+      // The route is a word here and a code in the standard: it stays with the dosage text.
+      tag('drugdosagetext', [p.dose, p.frequency, p.route].filter(Boolean).join(' ')) +
       tag('drugstartdate', isoDate(p.start_date)) +
       tag('drugenddate', isoDate(p.stop_date)) +
       tag('drugindication', p.indication) +
-      tag('drugrecurreadministration', p.rechallenge_result ? RECHALLENGE_LABELS[p.rechallenge_result] : '') +
-      tag('drugreactionrelatedness', p.causality_assessment ? CAUSALITY_LABELS[p.causality_assessment] : '') +
       `  </drug>\n`
     )
     .join('')
 
-  const medicalHistory = report.patient_medical_history
-    ? `  <patientmedicalhistory>\n${tag('medicalhistorytext', report.patient_medical_history)}  </patientmedicalhistory>\n`
-    : ''
+  const summary = tag('narrativeincludeclinical', report.case_narrative_summary) + tag('sendercomment', causality ? `Causality assessment: ${causality}` : '')
 
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
-    `<!-- E2B(R3) preparation file: ${E2B_FORMAT_NOTE} -->\n` +
+    `<!-- ${E2B_FORMAT_NOTE} -->\n` +
     `<ichicsr>\n` +
     `  <ichicsrmessageheader>\n` +
     tag('messagetype', 'ICSR') +
-    tag('messageformatversion', '3.0') +
     tag('messagenumber', report.report_number || report.report_id) +
-    tag('messageformat', 'ICHICSR') +
-    tag('senderidentifier', report.reporter_facility_name || report.reporter_name || 'CareHub') +
-    tag('receiveridentifier', 'NAFDAC') +
     tag('datecreated', isoDateTime(new Date())) +
     `  </ichicsrmessageheader>\n` +
     `  <ichicsrbody>\n` +
     `    <safetyreport>\n` +
-    tag('safetyreportversion', report.follow_up_version_number || '1') +
+    // The first report is version 1, follow-up 1 is version 2.
+    tag('safetyreportversion', String(report.follow_up_of_report_id ? (report.follow_up_version_number || 1) + 1 : 1)) +
     tag('safetyreportid', report.report_number || report.report_id) +
     tag('reporttype', '1') +
-    tag('reportduedate', isoDate(report.submission_deadline)) +
-    tag('serious', serious ? '1' : '2') +
-    Object.entries(seriousFlags)
-      .filter(([, v]) => v)
-      .map(([k]) => tag(k, '1'))
-      .join('') +
+    // Not established is neither yes (1) nor no (2).
+    tag('serious', serious === null ? '' : serious ? '1' : '2') +
+    met.map(c => tag(SERIOUS_TAGS[c.key], '1')).join('') +
     `      <primarysource>\n` +
     tag('reportergivenname', reporterParts[0]) +
     tag('reporterfamilyname', reporterParts.slice(1).join(' ')) +
@@ -177,24 +146,19 @@ export function buildE2bXml({ report, products = [], reactions = [] }) {
     tag('qualification', E2B_QUALIFICATION[report.reporter_qualification]) +
     `      </primarysource>\n` +
     `      <sender>\n` +
-    tag('senderidentifier', report.reporter_facility_name || 'CareHub') +
-    tag('sendertype', '1') +
+    // 1: a pharmaceutical company, 3: a health professional. Public reports have neither.
+    tag('sendertype', report.module_type === 'industry' ? '1' : report.report_source === 'public' ? '' : '3') +
+    tag('senderorganization', report.reporter_facility_name) +
     `      </sender>\n` +
     `      <patient>\n` +
-    (nameParts.length > 0
-      ? `        <patientname>\n` +
-        tag('patientgivenname', nameParts[0]) +
-        (nameParts.length > 1 ? tag('patientfamilyname', nameParts.slice(1).join(' ')) : '') +
-        `        </patientname>\n`
-      : '') +
     tag('patientinitial', report.patient_identifier) +
     tag('patientbirthdate', isoDate(report.patient_dob)) +
     tag('patientage', report.patient_age != null ? String(report.patient_age) : '') +
-    tag('patientagegroup', report.patient_age_group) +
     tag('patientsex', E2B_SEX[report.patient_gender]) +
-    medicalHistory +
+    tag('patientmedicalhistorytext', report.patient_medical_history) +
     reactionXml +
     drugXml +
+    (summary ? `  <summary>\n${summary}  </summary>\n` : '') +
     `      </patient>\n` +
     `    </safetyreport>\n` +
     `  </ichicsrbody>\n` +
@@ -213,7 +177,7 @@ function csvLine(cells) {
 
 // Flattens loaded case aggregates into one CSV input row per reaction (case
 // columns repeated; reaction-less cases yield a single blank-reaction row).
-// Seriousness is derived from the six flags, mirroring the server bool_or.
+// Seriousness comes from the shared rule: true, false, or null when an answer is open.
 export function csvRowsFromCases(cases) {
   const rows = []
   const list = cases || []
@@ -234,10 +198,7 @@ export function csvRowsFromCases(cases) {
           reaction_description: r.reaction_description || '',
           severity: r.severity || '',
           outcome: r.outcome || '',
-          serious: Boolean(
-            r.seriousness_death || r.seriousness_life_threatening || r.seriousness_hospitalization ||
-            r.seriousness_disability || r.seriousness_congenital_anomaly || r.seriousness_other_medically_important
-          ),
+          serious: assessSeriousness([r]).serious,
           patient_age: kase.patient_age ?? '',
           patient_gender: kase.patient_gender || '',
         })
@@ -272,7 +233,7 @@ export function buildAdrCsv(rows, { includeReporter = false } = {}) {
       r.reaction_description || '',
       r.severity || '',
       r.outcome || '',
-      r.serious ? 'yes' : 'no',
+      r.serious === true ? 'yes' : r.serious === false ? 'no' : 'not established',
       r.patient_age ?? '',
       r.patient_gender || '',
     ]))

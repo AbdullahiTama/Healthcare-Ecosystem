@@ -89,7 +89,9 @@ describe('buildE2bXml', () => {
     expect(xml).toContain('<ichicsr>')
     expect(xml).toContain('<ichicsrmessageheader>')
     expect(xml).toContain('<safetyreport>')
-    expect(xml).toContain('<receiveridentifier>NAFDAC</receiveridentifier>')
+    // No receiver identifier was ever agreed with NAFDAC, so none is written (it used to say 'NAFDAC').
+    expect(xml).not.toContain('receiveridentifier')
+    expect(xml).not.toContain('messageformatversion')
     expect(xml).toContain('<safetyreportid>ADR-2026-000001</safetyreportid>')
     // Every opened element is closed (structural well-formedness check).
     expect((xml.match(/<reaction>/g) || []).length).toBe((xml.match(/<\/reaction>/g) || []).length)
@@ -99,7 +101,8 @@ describe('buildE2bXml', () => {
 
   it('maps the E2B coded values (sex, outcome, qualification)', () => {
     const xml = buildE2bXml({ report: baseReport, products: [baseProduct], reactions: [baseReaction] })
-    expect(xml).toContain('<patientsex>1</patientsex>') // female
+    expect(xml).toContain('<patientsex>2</patientsex>') // female (1 is male: the codes were the wrong way round)
+    expect(buildE2bXml({ report: { ...baseReport, patient_gender: 'male' }, products: [], reactions: [baseReaction] })).toContain('<patientsex>1</patientsex>')
     expect(xml).toContain('<reactionoutcome>1</reactionoutcome>') // recovered
     expect(xml).toContain('<qualification>2</qualification>') // pharmacist
   })
@@ -116,6 +119,26 @@ describe('buildE2bXml', () => {
     })
     expect(nonSerious).toContain('<serious>2</serious>')
     expect(nonSerious).not.toContain('<seriousnesslifethreatening>')
+  })
+
+  it('does not turn "not sure" into not serious', () => {
+    const open = { ...baseReaction, seriousness_life_threatening: false, seriousness_unknown: ['death'] }
+    expect(buildE2bXml({ report: baseReport, products: [], reactions: [open] })).not.toContain('<serious>')
+    expect(buildAdrCsv(csvRowsFromCases([{ ...baseReport, adr_products: [baseProduct], adr_reactions: [open] }]))[1]).toContain('not established')
+  })
+
+  it('writes free text into no coded element, and no date it does not have', () => {
+    const xml = buildE2bXml({ report: baseReport, products: [baseProduct], reactions: [baseReaction] })
+    expect(xml).not.toMatch(/reactionmeddra|drugadministrationroute|reactionlasttime|reactionenddate|patientgivenname/)
+    expect(xml).toContain('<drugdosagetext>500mg 3x daily Oral</drugdosagetext>')
+  })
+
+  it('numbers versions from 1 and says plainly what the file is not', () => {
+    expect(buildE2bXml({ report: baseReport })).toContain('<safetyreportversion>1</safetyreportversion>')
+    const second = buildE2bXml({ report: { ...baseReport, follow_up_of_report_id: 'r0', follow_up_version_number: 1 } })
+    expect(second).toContain('<safetyreportversion>2</safetyreportversion>')
+    expect(second).toMatch(/not a valid E2B\(R3\) message/)
+    expect(second).not.toMatch(/accepted|acknowledged|submitted to/i)
   })
 
   it('escapes user content so XML cannot be broken', () => {
@@ -136,8 +159,8 @@ describe('buildE2bXml', () => {
       reactions: [{ ...baseReaction, onset_date: '' }],
     })
     expect(xml).not.toContain('<patientbirthdate>')
-    expect(xml).not.toContain('<patientmedicalhistory>')
-    expect(xml).not.toContain('<reactionfirsttime>')
+    expect(xml).not.toContain('<patientmedicalhistorytext>')
+    expect(xml).not.toContain('<reactionstartdate>')
     expect(xml).not.toContain('<drug>')
   })
 })

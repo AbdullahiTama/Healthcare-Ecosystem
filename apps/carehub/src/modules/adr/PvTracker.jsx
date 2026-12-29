@@ -11,6 +11,9 @@ import { adrBulkDocument, adrAnalyticsDocument, BULK_PDF_CAP } from './documents
 import DocumentPreview from '../../components/documents/DocumentPreview'
 import { outcomeCounts, topReactionTerms, suppressCounts } from './analytics'
 import PvAnalytics from './PvAnalytics'
+import { PvReviewQueue, PvFigures } from './pv/PvWorkspace'
+import MedicineSafety from './pv/MedicineSafety'
+import { assessSeriousness, seriousnessLabel } from '@care-ecosystem/shared-pharmacovigilance'
 import { Card, Loading, Empty, ErrorState, Button, useToast } from '../../components/ui'
 
 const { tealDeep, gray500, border } = theme
@@ -31,6 +34,10 @@ export function SourcePill({ source }) {
     </span>
   )
 }
+
+// An open answer ("not sure") is shown as such, never as non-serious.
+const openSeriousness = (k) => !k.is_serious && assessSeriousness(k.adr_reactions || k.reactions).serious === null
+const caseSeriousness = (k) => (k.is_serious ? 'Serious' : openSeriousness(k) ? seriousnessLabel(null) : 'Non-serious')
 
 // Cards always count the same array the list renders (pass the filtered set).
 export function TrackerSummary({ cases }) {
@@ -78,7 +85,7 @@ export function TrackerList({ cases, onOpen }) {
               {(k.reactions || []).map((r) => r.reaction_description).filter(Boolean).join('; ') || 'None reported'}
             </div>
             <div style={{ display: 'flex', gap: 12, marginTop: 6, fontSize: 12, color: gray500, flexWrap: 'wrap' }}>
-              <span>{k.is_serious ? 'Serious' : 'Non-serious'}</span>
+              <span>{caseSeriousness(k)}</span>
               <span>{companyStatusLabel(k.company_status)}</span>
               <span>Submitted {fmtDate(k.created_at)}</span>
               {k.submission_deadline && (
@@ -148,12 +155,15 @@ export function TrackerExportBar({ count, busy, onCsv, onBulk, onAnalytics }) {
   )
 }
 
+const TABS = [['cases', 'Cases'], ['review', 'Review queue'], ['analytics', 'Analytics'], ['figures', 'Reporting figures'], ['medicine', 'Medicine safety']]
+
 export function filterTrackerCases(cases, f) {
   const q = (f.query || '').trim().toLowerCase()
   return cases.filter((k) => {
     if (f.source && k.report_source !== f.source) return false
     if (f.seriousness === 'serious' && !k.is_serious) return false
-    if (f.seriousness === 'non_serious' && k.is_serious) return false
+    if (f.seriousness === 'non_serious' && (k.is_serious || openSeriousness(k))) return false
+    if (f.seriousness === 'not_established' && !openSeriousness(k)) return false
     if (f.companyStatus && k.company_status !== f.companyStatus) return false
     if (f.outcome && !(k.reactions || []).some((r) => r.outcome === f.outcome)) return false
     if (f.reporterType && k.reporter_qualification !== f.reporterType) return false
@@ -277,7 +287,7 @@ export default function PvTracker({ brand, documentActions }) {
     const parts = []
     if (filters.query.trim()) parts.push(`search “${filters.query.trim()}”`)
     if (filters.source) parts.push(sourceBadge(filters.source).label)
-    if (filters.seriousness) parts.push(filters.seriousness === 'serious' ? 'Serious' : 'Non-serious')
+    if (filters.seriousness) parts.push(filters.seriousness === 'serious' ? 'Serious' : filters.seriousness === 'not_established' ? seriousnessLabel(null) : 'Non-serious')
     if (filters.companyStatus) parts.push(companyStatusLabel(filters.companyStatus))
     if (filters.outcome) parts.push(`outcome: ${filters.outcome}`)
     if (filters.reporterType) parts.push(`reporter: ${filters.reporterType}`)
@@ -306,6 +316,31 @@ export default function PvTracker({ brand, documentActions }) {
         </div>
       </div>
 
+      <div role="tablist" aria-label="PV Tracker views" style={{ display: 'flex', gap: 4, marginBottom: 12, borderBottom: `1px solid ${border}`, overflowX: 'auto' }}>
+        {TABS.map(([t, label]) => {
+          const on = tab === t
+          return (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={on}
+              onClick={() => setTab(t)}
+              style={{
+                padding: '9px 16px', background: 'none', border: 'none', borderBottom: `2px solid ${on ? tealDeep : 'transparent'}`,
+                color: on ? tealDeep : gray500, fontWeight: 700, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap',
+              }}
+            >
+              {label}
+            </button>
+          )
+        })}
+      </div>
+
+      {tab === 'review' && <PvReviewQueue businessId={brand.id} onOpen={(id) => navigate(`/dashboard/reports/pv-tracker/${id}`)} />}
+      {tab === 'figures' && <PvFigures businessId={brand.id} />}
+      {tab === 'medicine' && <MedicineSafety />}
+
+      {(tab === 'cases' || tab === 'analytics') && <>
       <TrackerExportBar
         count={visible.length}
         busy={exporting}
@@ -327,9 +362,10 @@ export default function PvTracker({ brand, documentActions }) {
             <option value="unknown">Source not recorded</option>
           </select>
           <select aria-label="Seriousness" value={filters.seriousness} onChange={(e) => setFilters({ ...filters, seriousness: e.target.value })} style={inputStyle}>
-            <option value="">Serious + non-serious</option>
+            <option value="">Any seriousness</option>
             <option value="serious">Serious only</option>
             <option value="non_serious">Non-serious only</option>
+            <option value="not_established">Not established</option>
           </select>
           <select aria-label="Workflow status" value={filters.companyStatus} onChange={(e) => setFilters({ ...filters, companyStatus: e.target.value })} style={inputStyle}>
             <option value="">Any workflow status</option>
@@ -354,31 +390,12 @@ export default function PvTracker({ brand, documentActions }) {
         </div>
       </Card>
 
-      <div role="tablist" aria-label="PV Tracker views" style={{ display: 'flex', gap: 4, marginBottom: 12, borderBottom: `1px solid ${border}` }}>
-        {['cases', 'analytics'].map((t) => {
-          const on = tab === t
-          return (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={on}
-              onClick={() => setTab(t)}
-              style={{
-                padding: '9px 16px', background: 'none', border: 'none', borderBottom: `2px solid ${on ? tealDeep : 'transparent'}`,
-                color: on ? tealDeep : gray500, fontWeight: 700, fontSize: 13, cursor: 'pointer', textTransform: 'capitalize',
-              }}
-            >
-              {t}
-            </button>
-          )
-        })}
-      </div>
-
       {tab === 'analytics' ? (
         <PvAnalytics cases={visible} periodLabel="Last 6 months" activeFilters={activeFilterLabel} onDrill={drill} />
       ) : (
         <TrackerList cases={visible} onOpen={(id) => navigate(`/dashboard/reports/pv-tracker/${id}`)} />
       )}
+      </>}
       {docPreview && <DocumentPreview show document={docPreview.document} actions={documentActions} onClose={() => setDocPreview(null)}
         onAction={(step) => recordDocument(step)} />}
     </div>

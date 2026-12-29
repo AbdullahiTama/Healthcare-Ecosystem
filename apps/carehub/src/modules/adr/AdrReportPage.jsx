@@ -13,6 +13,12 @@ import { buildE2bXml, downloadTextFile, exportFilename, buildAdrCsv, csvRowsFrom
 import { adrCaseDocument } from './documents'
 import DocumentPreview from '../../components/documents/DocumentPreview'
 import { draftBackup, buildDraftSnapshot, isStale, scopeFor, pruneExpired } from './draftBackup'
+import NafdacReporting from './pv/NafdacReporting'
+import Completeness from './pv/Completeness'
+import CaseHistory, { FollowUpDialog } from './pv/CaseHistory'
+import { pvRepository } from './repositories/pharmacovigilance'
+import { isMissingObject } from '../../lib/dbErrors'
+import { SERIOUSNESS_CRITERIA, seriousnessLabel, assessSeriousness } from '@care-ecosystem/shared-pharmacovigilance'
 import { ADR_MODULE_TYPES, REPORT_STATUS, REACTION_SEVERITY_LABELS, REACTION_OUTCOME_LABELS, ACTION_TAKEN_LABELS, DECHALLENGE_LABELS, RECHALLENGE_LABELS, CAUSALITY_LABELS, EVIDENCE_PHOTO_TYPE_LABELS, QUALIFICATION_LABELS, PATIENT_GENDER_LABELS, PATIENT_AGE_GROUP_LABELS } from './types'
 import { theme } from '../../styles/theme'
 
@@ -79,6 +85,7 @@ export default function AdrReportPage({ reportId, documentActions }) {
   const [archiving, setArchiving] = useState(false)
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false)
   const [missing, setMissing] = useState([])
+  const [showFollowUp, setShowFollowUp] = useState(false)
 
   const [reactionExpected, setReactionExpected] = useState(null)
   const [newSafetySignal, setNewSafetySignal] = useState(false)
@@ -89,7 +96,9 @@ export default function AdrReportPage({ reportId, documentActions }) {
   const isIndustry = moduleType === ADR_MODULE_TYPES.INDUSTRY
   const isSkincare = moduleType === ADR_MODULE_TYPES.SKINCARE
   const isHospital = moduleType === ADR_MODULE_TYPES.HOSPITAL
-  const isLocked = report && (report.status === REPORT_STATUS.SUBMITTED || report.status === REPORT_STATUS.EXPORTED)
+  // A report that passed submission stays as it was sent, whatever its status becomes later (the database refuses too).
+  const wasSubmitted = report && (report.status === REPORT_STATUS.SUBMITTED || report.status === REPORT_STATUS.EXPORTED || !!report.gate_validated_at)
+  const isLocked = wasSubmitted
   const terminology = ADR_FORM.getTerminology(moduleType)
 
   useEffect(() => { load() }, [reportId])
@@ -297,7 +306,9 @@ export default function AdrReportPage({ reportId, documentActions }) {
   // Banner tap-through: scroll the named field into view and focus it. Items
   // whose id has no matching anchor (e.g. server-side strings) stay inert.
   function focusMissingField(id) {
+    // A product or reaction field is on the page only while its row is open: go to its section instead.
     const el = document.querySelector(`[data-adr-field="${id}"]`)
+      || document.querySelector(`[data-adr-field="${id.startsWith('product') ? 'products_section' : 'reactions_section'}"]`)
     if (!el) return
     el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     const focusable = el.matches('input, select, textarea') ? el : el.querySelector('input, select, textarea')
@@ -319,9 +330,14 @@ export default function AdrReportPage({ reportId, documentActions }) {
     }
   }
 
-  async function handleFollowUp() {
-    if (!report) return
+  // A new version of this case: a draft copy, numbered after the first report. The submitted report is not touched.
+  // Where versions are not deployed yet, the blank linked draft of before.
+  async function handleFollowUp(kind, reason) {
+    let row
     try {
+      row = await pvRepository.startFollowUp(report.report_id, kind, reason)
+    } catch (e) {
+      if (!isMissingObject(e)) throw e
       const created = await adrReportRepository.createFollowUp({
         businessId: report.business_id,
         moduleType: report.module_type,
@@ -329,12 +345,12 @@ export default function AdrReportPage({ reportId, documentActions }) {
         createdByUserId: report.created_by_user_id,
         followUpVersionNumber: isIndustry ? (report.follow_up_version_number || 0) + 1 : null,
       })
-      const row = (created && created[0]) || created
-      if (row && row.report_id) navigate(`/dashboard/adr-reports/${row.report_id}/detail`)
-      else showToast('Could not create follow-up', { type: 'warning' })
-    } catch (e) {
-      showToast('Error creating follow-up', { type: 'error' })
+      row = (created && created[0]) || created
     }
+    if (!row?.report_id) throw new Error('no follow-up was returned')
+    setShowFollowUp(false)
+    if (row.noop) showToast('A follow-up is already open for this case. Continue it here.', { type: 'info' })
+    navigate(`/dashboard/adr-reports/${row.report_id}/detail`)
   }
 
   // Industry reports export as an E2B ICSR XML file; the other module types
@@ -485,7 +501,7 @@ export default function AdrReportPage({ reportId, documentActions }) {
           <Button variant="primary" size="md" onClick={handleSubmit} disabled={isLocked} loading={submitting} loadingText="Submitting…"><CheckCircle size={14} /> {terminology.submitButton}</Button>
           <Button variant="ghost" size="md" onClick={handleExport} title={isIndustry ? E2B_FORMAT_NOTE : undefined}><Download size={14} /> {isIndustry ? 'Export E2B XML (prep. only)' : terminology.exportButton}</Button>
           <Button variant="ghost" size="md" onClick={handleExportCsv}><Download size={14} /> Export CSV</Button>
-          <Button variant="ghost" size="md" onClick={handleFollowUp}><RefreshCw size={14} /> Follow-up</Button>
+          {wasSubmitted && <Button variant="ghost" size="md" onClick={() => setShowFollowUp(true)}><RefreshCw size={14} /> Add follow-up information</Button>}
           <Button variant="danger" size="md" onClick={() => setShowArchiveConfirm(true)} disabled={archiving} loading={archiving} loadingText="Archiving…"><Trash2 size={14} /> Archive</Button>
         </div>
       </div>
@@ -529,6 +545,10 @@ export default function AdrReportPage({ reportId, documentActions }) {
           </ul>
         </div>
       )}
+
+      <NafdacReporting report={report} industry={isIndustry} onSummary={() => setPreview(adrCaseDocument({ report, products, meds, reactions, reactionExpected }, { orgName: report.reporter_facility_name }))} />
+      <Completeness report={report} products={products} reactions={reactions} onField={isLocked ? undefined : focusMissingField} />
+      <CaseHistory reportId={report.report_id} onOpen={(id) => navigate(`/dashboard/adr-reports/${id}/detail`)} />
 
       <ReporterSection report={report} setField={setField} disabled={isLocked} />
       <PatientSection report={report} setField={setField} disabled={isLocked} />
@@ -588,15 +608,15 @@ export default function AdrReportPage({ reportId, documentActions }) {
       <Card style={{ padding: '16px 18px', marginTop: 8 }}>
         <div style={{ fontSize: 12, color: theme.textLight, lineHeight: 1.9 }}>
           <strong style={{ color: theme.navy }}>Report ID:</strong> {report.report_id}<br />
-          {report.follow_up_of_report_id && (<><strong style={{ color: theme.navy }}>Follow-up of:</strong> {report.follow_up_of_report_id}<br /></>)}
-          <strong style={{ color: theme.navy }}>Submission deadline:</strong> {fmtDeadline(deadline)} · {deadlineStatus ? deadlineStatus.replace('_', ' ') : 'Unknown'}
+                    <strong style={{ color: theme.navy }}>Submission deadline:</strong> {fmtDeadline(deadline)} · {deadlineStatus ? deadlineStatus.replace('_', ' ') : 'Unknown'}
         </div>
       </Card>
 
+      <FollowUpDialog show={showFollowUp} onClose={() => setShowFollowUp(false)} onStart={handleFollowUp} />
       <ConfirmDialog
         show={showArchiveConfirm}
         title="Archive this report?"
-        consequence="The report stays saved but is marked as needing follow-up. Submissions already made are unaffected."
+        consequence="The report stays saved but is marked as needing follow-up. A submitted report cannot be edited after this either."
         confirmLabel="Archive"
         onClose={() => setShowArchiveConfirm(false)}
         onConfirm={handleArchive}
@@ -636,6 +656,20 @@ const EVENT_LABELS = {
   status_changed: 'Status changed',
   exported: 'Export produced',
   note: 'Note',
+  routing_created: 'Company selected',
+  routing_verified: 'Company verified',
+  routing_routed: 'Sent to the responsible company',
+  routing_held: 'Company routing on hold',
+  routing_contact_provided: 'Company contact added',
+  routing_notification_retried: 'Company alert sent again',
+  verification_recorded: 'Verification recorded',
+  history_linked: 'Follow-up version started',
+  acknowledged: 'Received by the company (not by NAFDAC)',
+  assessment_recorded: 'Company assessment recorded',
+  followup_requested: 'More information requested by the company',
+  followup_addressed: 'Follow-up request answered',
+  workflow_updated: 'Company review updated',
+  source_corrected: 'Report source corrected',
 }
 
 function AuditTrailSection({ events, loading }) {
@@ -723,7 +757,8 @@ function PatientSection({ report, setField, disabled }) {
 }
 
 // ── Products ─────────────────────────────────────────────────────────────────
-const emptyProduct = () => ({
+const emptyProduct = (details = false) => ({
+  ...(details ? { active_ingredients: '', strength: '', dosage_form: '', country_of_authorisation: '' } : {}),
   product_brand_name: '',
   product_generic_name: '',
   manufacturer: '',
@@ -736,6 +771,14 @@ const emptyProduct = () => ({
   stop_date: '',
   indication: '',
 })
+
+// Optional details of the product (carehub_20270453). Offered only where the table has them.
+const PRODUCT_DETAILS = [
+  { key: 'active_ingredients', label: 'Active ingredients', placeholder: 'As listed on the pack', max: 500 },
+  { key: 'strength', label: 'Strength', placeholder: 'e.g. 250 mg', max: 120 },
+  { key: 'dosage_form', label: 'Dosage form', placeholder: 'e.g. Capsule', max: 120 },
+  { key: 'country_of_authorisation', label: 'Country of authorisation', placeholder: 'e.g. Nigeria', max: 80 },
+]
 
 const ROUTE_OPTIONS = ['Oral', 'Topical', 'IV', 'IM', 'Subcutaneous', 'Inhalation', 'Ophthalmic', 'Other']
 
@@ -771,6 +814,8 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
   const [companyTouched, setCompanyTouched] = useState(false)
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
+  const [details, setDetails] = useState(false)
+  useEffect(() => { if (!disabled) pvRepository.supportsProductDetails().then(setDetails) }, [disabled])
   const routesByProduct = groupRoutesByProduct(routes)
 
   function startEdit(p) {
@@ -784,7 +829,7 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
   }
   function startNew() {
     setEditing('__new__')
-    setDraft(emptyProduct())
+    setDraft(emptyProduct(details))
     setCompany({ ...BLANK_COMPANY })
     setCompanyTouched(false)
   }
@@ -814,7 +859,7 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
       // to identify the company. An untouched answer is not saved over one that
       // exists, or that could not be read.
       const unanswered = isNew || (routesLoaded && !(routesByProduct[productId] || []).length)
-      if ((companyTouched || unanswered) && productId && onSaveRoute) {
+      if (!draft.source_row_id && (companyTouched || unanswered) && productId && onSaveRoute) {
         const saved = await onSaveRoute(productId, company)
         if (!saved) {
           setEditing(productId)
@@ -861,7 +906,7 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
                   <div style={{ fontSize: 12, color: theme.textLight, marginTop: 2, lineHeight: 1.6 }}>
                     {[p.product_generic_name, p.manufacturer, p.batch_lot_number, p.dose, p.route, p.indication].filter(Boolean).join(' · ') || 'No details yet'}
                   </div>
-                  <ProductRouteChips routes={routesByProduct[p.product_id] || []} delivery={routeDelivery} companyNames={companyNames} submitted={disabled} loaded={routesLoaded && !saving} />
+                  {p.source_row_id ? null : <ProductRouteChips routes={routesByProduct[p.product_id] || []} delivery={routeDelivery} companyNames={companyNames} submitted={disabled} loaded={routesLoaded && !saving} />}
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {!disabled && <Button variant="ghost" size="sm" onClick={() => startEdit(p)} disabled={saving}>Edit</Button>}
@@ -927,8 +972,14 @@ function ProductForm({ draft, set, industry, onSave, onCancel, company, setCompa
         <Input label="Start date" type="date" value={draft.start_date} onChange={v => set('start_date', v)} />
         <Input label="Stop date" type="date" value={draft.stop_date} onChange={v => set('stop_date', v)} />
         <Input label="Indication" value={draft.indication} onChange={v => set('indication', v)} placeholder="Why it was given" />
+        {PRODUCT_DETAILS.filter(f => f.key in draft).map(f => (
+          <Input key={f.key} label={f.label} value={draft[f.key]} onChange={v => set(f.key, v)} placeholder={f.placeholder} maxLength={f.max} />
+        ))}
       </div>
-      <CompanySelector value={company} onChange={setCompany} searchCompanies={searchCompanies} disabled={disabled} suggestedQuery={draft.manufacturer || ''} />
+      {/* A product copied into a follow-up keeps the routing of the first report: no second case at the company. */}
+      {draft.source_row_id
+        ? <p style={{ fontSize: 12.5, color: theme.textLight }}>The responsible company stays the one chosen on the first report.</p>
+        : <CompanySelector value={company} onChange={setCompany} searchCompanies={searchCompanies} disabled={disabled} suggestedQuery={draft.manufacturer || ''} />}
       <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
         <Button variant="primary" size="sm" onClick={onSave} loading={saving} loadingText="Saving…">Save product</Button>
         <Button variant="ghost" size="sm" onClick={onCancel} disabled={saving}>Cancel</Button>
@@ -978,12 +1029,14 @@ const emptyReaction = () => ({
   duration: '',
   severity: '',
   outcome: '',
-  seriousness_death: false,
-  seriousness_life_threatening: false,
-  seriousness_hospitalization: false,
-  seriousness_disability: false,
-  seriousness_congenital_anomaly: false,
-  seriousness_other_medically_important: false,
+  // Unanswered until the reporter chooses: "not asked" must not be stored as "no".
+  seriousness_death: null,
+  seriousness_life_threatening: null,
+  seriousness_hospitalization: null,
+  seriousness_disability: null,
+  seriousness_congenital_anomaly: null,
+  seriousness_other_medically_important: null,
+  seriousness_unknown: [],
   action_taken: '',
   causality_assessment: '',
   dechallenge_result: '',
@@ -998,6 +1051,10 @@ function ReactionsSection({ reactions, onAdd, onUpdate, onRemove, disabled, term
   function startNew() { setEditing('__new__'); setDraft(emptyReaction()) }
   async function save() {
     if (!draft.reaction_description || !draft.reaction_description.trim()) return
+    if (SERIOUSNESS_OPTIONS.some(o => typeof draft[o.key] !== 'boolean')) {
+      showToast('Answer each seriousness question. Choose Not sure if you do not know', { type: 'warning' })
+      return
+    }
     // Blank date/enum inputs must persist as null — the raw '' draft trips the
     // database CHECK constraints and used to fail silently.
     const row = normalizeChildRow(draft)
@@ -1050,11 +1107,10 @@ function ReactionsSection({ reactions, onAdd, onUpdate, onRemove, disabled, term
                     {!disabled && <Button variant="ghost" size="sm" onClick={() => onRemove(r.reaction_id)}><Trash2 size={13} /></Button>}
                   </div>
                 </div>
-                {isSeriousRow(r) && (
-                  <div style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {SERIOUSNESS_OPTIONS.filter(o => r[o.key]).map(o => <Pill key={o.key} label={o.label} type="red" />)}
-                  </div>
-                )}
+                <div style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {SERIOUSNESS_OPTIONS.filter(o => r[o.key]).map(o => <Pill key={o.key} label={o.label} type="red" />)}
+                  {!isSeriousRow(r) && <Pill label={seriousnessLabel(assessSeriousness([r]).serious)} type={assessSeriousness([r]).serious === null ? 'amber' : 'gray'} />}
+                </div>
               </div>
             )}
           </div>
@@ -1092,14 +1148,22 @@ function ReactionForm({ draft, set, onSave, onCancel }) {
       </div>
 
       <div style={{ marginTop: 14 }} data-adr-field="seriousness_fields">
-        <div style={{ fontSize: 11.5, fontWeight: 700, color: theme.gray600, marginBottom: 8 }}>Seriousness (tick all that apply)</div>
+        <div style={{ fontSize: 11.5, fontWeight: 700, color: theme.gray600 }}>Seriousness</div>
+        <p style={{ fontSize: 12, color: theme.textLight, margin: '3px 0 8px' }}>Did the reaction lead to any of these? This is not the same as severity: a severe reaction may not be serious.</p>
+        <Button variant="ghost" size="sm" style={{ marginBottom: 8 }} onClick={() => { SERIOUSNESS_OPTIONS.forEach(o => set(o.key, false)); set('seriousness_unknown', []) }}>None of these</Button>
         <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-          {SERIOUSNESS_OPTIONS.map(o => (
-            <label key={o.key} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: theme.textDark, cursor: 'pointer', padding: '8px 10px', border: `1px solid ${theme.gray200}`, borderRadius: theme.radius.sm, background: draft[o.key] ? theme.successBg : 'white' }}>
-              <input type="checkbox" checked={!!draft[o.key]} onChange={e => set(o.key, e.target.checked)} style={{ accentColor: theme.tealDeep }} />
-              {o.label}
-            </label>
-          ))}
+          {SERIOUSNESS_CRITERIA.map(c => {
+            const label = SERIOUSNESS_OPTIONS.find(o => o.key === c.column).label
+            const unsure = (draft.seriousness_unknown || []).includes(c.key)
+            return (
+              <Select key={c.key} label={label} placeholder="Choose" value={draft[c.column] ? 'yes' : unsure ? 'not_sure' : draft[c.column] === false ? 'no' : ''} options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }, { value: 'not_sure', label: 'Not sure' }]}
+                onChange={v => {
+                  const others = (draft.seriousness_unknown || []).filter(k => k !== c.key)
+                  set(c.column, v === '' ? null : v === 'yes')
+                  set('seriousness_unknown', v === 'not_sure' ? [...others, c.key] : others)
+                }} />
+            )
+          })}
         </div>
       </div>
 
@@ -1119,7 +1183,6 @@ function IndustrySection({ report, setField, newSafetySignal, setNewSafetySignal
         <Input label="Batch / lot number *" value={report.batch_lot_number || ''} onChange={v => setField('batch_lot_number', v)} placeholder="Batch/lot" disabled={disabled} data-adr-field="regulatory_batch_lot_number" />
         <Select label="Causality assessment *" value={report.causality_assessment || ''} onChange={v => setField('causality_assessment', v)} options={causalityOptions()} disabled={disabled} data-adr-field="regulatory_causality_assessment" />
         <Input label="Naranjo score" type="number" value={report.naranjo_score != null ? String(report.naranjo_score) : ''} onChange={v => setField('naranjo_score', v === '' ? null : Number(v))} disabled={disabled} />
-        <Input label="Follow-up version" type="number" value={report.follow_up_version_number != null ? String(report.follow_up_version_number) : ''} onChange={v => setField('follow_up_version_number', v === '' ? null : Number(v))} disabled={disabled} />
         <div style={{ gridColumn: '1 / -1' }}>
           <Textarea label="Case narrative summary *" rows={4} value={report.case_narrative_summary || ''} onChange={v => setField('case_narrative_summary', v)} placeholder="Chronological account of the event…" disabled={disabled} data-adr-field="case_narrative_summary" />
         </div>
@@ -1338,7 +1401,6 @@ function scalarFields(r) {
     onset_timing: r.onset_timing,
     discontinued_use: r.discontinued_use,
     resolution_status: r.resolution_status,
-    follow_up_version_number: r.follow_up_version_number,
     ward_department: r.ward_department,
     attending_physician: r.attending_physician,
     lab_investigation_notes: r.lab_investigation_notes,

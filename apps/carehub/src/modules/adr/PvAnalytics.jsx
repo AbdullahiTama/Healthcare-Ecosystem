@@ -116,7 +116,8 @@ export default function PvAnalytics({ cases, periodLabel = 'Last 6 months', acti
       <Section title="Serious vs non-serious" n={n} periodLabel={periodLabel} activeFilters={activeFilters}
         limitation="Serious means any reaction flagged any of the six criteria.">
         <BarRow label={`Serious (${serious.anySerious} of ${n})`} count={serious.anySerious} total={n} />
-        <BarRow label={`Non-serious (${n - serious.anySerious} of ${n})`} count={n - serious.anySerious} total={n} />
+        <BarRow label={`Non-serious (${n - serious.anySerious - serious.notEstablished} of ${n})`} count={n - serious.anySerious - serious.notEstablished} total={n} />
+        {serious.notEstablished > 0 && <BarRow label={`Seriousness not established (${serious.notEstablished} of ${n})`} count={serious.notEstablished} total={n} />}
         {Object.entries(serious.criteria).map(([k, c]) => (
           <BarRow key={k} label={CRITERION_LABELS[k]} count={c} total={n} />
         ))}

@@ -1,4 +1,5 @@
 import { getDeadlineStatus, calculateDeadline } from './services'
+import { assessSeriousness } from '@care-ecosystem/shared-pharmacovigilance'
 
 /**
  * Pure analytics helpers for the ADR Reports tab (Phase 2, Item 3).
@@ -140,12 +141,14 @@ export function topReactionTerms(cases, limit = 10) {
 }
 
 // Per-criterion counts across all reactions plus denominators. A reaction
-// with any flag set counts toward anySerious; total counts cases.
+// with any flag set counts toward anySerious; total counts cases. A case with no
+// criterion met but one left open is `notEstablished`, never non-serious.
 export function seriousnessBreakdown(cases) {
   const criteria = Object.fromEntries(
     SERIOUSNESS_CRITERIA.map(k => [k.replace(/^seriousness_/, ''), 0])
   )
   let anySerious = 0
+  let notEstablished = 0
   cases.forEach(c => {
     const reactions = c.reactions || []
     let serious = false
@@ -158,8 +161,9 @@ export function seriousnessBreakdown(cases) {
       })
     })
     if (serious) anySerious += 1
+    else if (assessSeriousness(reactions).serious === null) notEstablished += 1
   })
-  return { total: cases.length, anySerious, criteria }
+  return { total: cases.length, anySerious, notEstablished, criteria }
 }
 
 // Reaction-level outcome counts over the six recorded values. Anything else

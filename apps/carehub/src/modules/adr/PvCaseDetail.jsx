@@ -1,10 +1,16 @@
 import { useState, useEffect, useRef } from 'react'
 import { adrReportRepository } from './repositories'
-import { adrValidation } from './validation'
 import { getDeadlineStatus } from './services'
 import { buildE2bXml, downloadTextFile, exportFilename, buildAdrCsv, csvRowsFromCases, E2B_FORMAT_NOTE } from './exports'
 import { companyStatusLabel } from './pvWorkflow'
 import { adrCaseDocument } from './documents'
+import NafdacReporting from './pv/NafdacReporting'
+import Completeness from './pv/Completeness'
+import CaseHistory from './pv/CaseHistory'
+import { CaseReviews, DuplicateReview } from './pv/ReviewPanels'
+import E2bReadiness from './pv/E2bReadiness'
+import { assessSeriousness, seriousnessLabel, NAFDAC_GUIDANCE_URL } from '@care-ecosystem/shared-pharmacovigilance'
+import { useNavigate } from 'react-router-dom'
 import DocumentPreview from '../../components/documents/DocumentPreview'
 import { CaseHeader, WorkflowActions } from './PvTracker.jsx'
 import { theme } from '../../styles/theme'
@@ -66,6 +72,7 @@ const line = (label, value) => (
 // documentActions: the document preview's PDF and device actions (tests replace them).
 export default function PvCaseDetail({ brand, reportId, documentActions }) {
   const { show: showToast } = useToast()
+  const navigate = useNavigate()
   const [kase, setKase] = useState(null)
   // The NAFDAC document, shown first; the export is recorded when it is printed, saved or shared (Part D).
   const [preview, setPreview] = useState(null)
@@ -105,7 +112,7 @@ export default function PvCaseDetail({ brand, reportId, documentActions }) {
     (r) => r.responsible_business_id === brand?.id && ['verified', 'routed'].includes(r.status)
   )
   const activeRoute = myRoutes[0] || null
-  const serious = adrValidation.computeIsSerious(kase?.adr_reactions || [])
+  const { serious } = assessSeriousness(kase?.adr_reactions)
 
   async function transition(status) {
     if (!activeRoute) return
@@ -183,7 +190,7 @@ export default function PvCaseDetail({ brand, reportId, documentActions }) {
         <DeadlineLine deadline={kase.submission_deadline} createdAt={kase.created_at} ruleVersion={kase.deadline_rule_version} />
         <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 12, color: theme.textLight }}>Workflow: <strong>{companyStatusLabel(activeRoute?.company_status || 'new')}</strong></span>
-          <span style={{ fontSize: 12, color: theme.textLight }}>{serious ? 'Serious' : 'Non-serious'}</span>
+          <span style={{ fontSize: 12, color: theme.textLight }}>{seriousnessLabel(serious)}</span>
           {kase.submission_deadline && <span style={{ fontSize: 12, color: theme.textLight }}>Due {fmtDate(kase.submission_deadline)} ({getDeadlineStatus(kase.submission_deadline, kase.created_at)})</span>}
         </div>
       </Card>
@@ -195,6 +202,19 @@ export default function PvCaseDetail({ brand, reportId, documentActions }) {
           <p style={{ fontSize: 13, color: theme.textLight }}>No verified route for your organisation on this case.</p>
         )}
       </Section>
+
+      {/* The company sees where the case stands with NAFDAC; its own duty is met through NAFDAC's channel for companies. */}
+      <NafdacReporting report={kase} mode="readonly">
+        <p style={{ fontSize: 12.5, color: theme.textLight, margin: 0, lineHeight: 1.6 }}>
+          Receiving this case does not report it to NAFDAC on your company’s behalf. If your company holds the marketing authorisation, report it through NAFDAC’s Industry e-Reporting with the account NAFDAC gave you.{' '}
+          <a href={NAFDAC_GUIDANCE_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--teal)', fontWeight: 700 }}>NAFDAC’s guidance</a>
+        </p>
+      </NafdacReporting>
+      {/* The company view hides the reporter. A submitted case has one: the database checked it. */}
+      <Completeness report={kase} products={kase.adr_products} reactions={kase.adr_reactions} audience="reviewer" reporterIdentifiable={!!kase.reporter_qualification || !!kase.gate_validated_at} />
+      <CaseHistory reportId={reportId} />
+      {brand?.id && activeRoute && <CaseReviews reportId={reportId} businessId={brand.id} />}
+      {brand?.id && activeRoute && <DuplicateReview report={kase} businessId={brand.id} onOpen={(id) => navigate(`/dashboard/reports/pv-tracker/${id}`)} />}
 
       <Section title="Suspect products & routing">
         {(kase.adr_products || []).map((p) => {
@@ -223,7 +243,7 @@ export default function PvCaseDetail({ brand, reportId, documentActions }) {
             <p style={{ fontSize: 13, fontWeight: 700, color: theme.textDark, margin: 0 }}>{r.reaction_description}</p>
             <p style={{ fontSize: 12.5, color: theme.textLight, margin: 0 }}>
               Severity: {r.severity || 'Not recorded'} · Outcome: {r.outcome || 'Not recorded'} ·
-              Serious: {['seriousness_death', 'seriousness_life_threatening', 'seriousness_hospitalization', 'seriousness_disability', 'seriousness_congenital_anomaly', 'seriousness_other_medically_important'].some((k) => r[k]) ? 'yes' : 'no'}
+              {seriousnessLabel(assessSeriousness([r]).serious)}
               {(r.seriousness_unknown || []).length > 0 ? ` (unknown: ${r.seriousness_unknown.join(', ')})` : ''}
             </p>
           </div>
@@ -300,6 +320,8 @@ export default function PvCaseDetail({ brand, reportId, documentActions }) {
         ))}
         {(kase.events || []).length === 0 && <p style={{ fontSize: 13, color: theme.textLight }}>No events yet.</p>}
       </Section>
+
+      <E2bReadiness report={kase} products={kase.adr_products} reactions={kase.adr_reactions} />
 
       <Section title="Export (masked case data)">
         <CaseExportBar onCsv={exportCsv} onPrint={exportNafdac} onE2b={exportE2b} />

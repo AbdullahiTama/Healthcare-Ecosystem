@@ -5,6 +5,7 @@
 // reporter typed (including on the public, unauthenticated form) can never become markup.
 // Reporter identity is included as given: callers pass only rows the reader may see (masked view data for
 // companies, own rows for the Hub), as before.
+import { assessSeriousness, seriousnessLabel } from '@care-ecosystem/shared-pharmacovigilance'
 import { ADR_FORM } from './formEngine'
 import { sourceBadge } from './pvWorkflow'
 import { pdfFileName } from '../../lib/documents/model'
@@ -17,7 +18,7 @@ import {
 export const BULK_PDF_CAP = 200
 
 const SERIOUSNESS = ['death', 'life_threatening', 'hospitalization', 'disability', 'congenital_anomaly', 'other_medically_important']
-const seriousnessOf = (r) => SERIOUSNESS.filter((k) => r['seriousness_' + k]).map((k) => k.replace(/_/g, ' ')).join(', ')
+const seriousnessOf = (r) => SERIOUSNESS.filter((k) => r['seriousness_' + k]).map((k) => k.replace(/_/g, ' ')).join(', ') || seriousnessLabel(assessSeriousness([r]).serious)
 const yesNo = (v) => (v === null || v === undefined ? '' : v ? 'Yes' : 'No')
 const label = (map, v) => (v ? map[v] || v : '')
 
@@ -50,7 +51,9 @@ export function adrCaseBlocks({ report, products = [], meds = [], reactions = []
     ] },
     ...(products.length ? products.map((p, i) => ({ type: 'fields', title: numbered('Suspect product', i, products.length), rows: [
       ['Brand', p.product_brand_name], ['Generic', p.product_generic_name], ['Manufacturer', p.manufacturer],
-      ['Batch/lot', p.batch_lot_number], ['Expiry', p.expiry_date], ['Dose', p.dose], ['Route', p.route], ['Indication', p.indication],
+      ['Active ingredients', p.active_ingredients], ['Strength', p.strength], ['Dosage form', p.dosage_form],
+      ['Batch/lot', p.batch_lot_number], ['Expiry', p.expiry_date], ['Dose', p.dose], ['Route', p.route], ['Frequency', p.frequency],
+      ['Started', p.start_date], ['Stopped', p.stop_date], ['Indication', p.indication],
     ] })) : [none('Suspect products')]),
     meds.length ? { type: 'table', title: 'Concomitant medications', head: ['Medicine', 'Dose'], rows: meds.map((m) => [m.name, m.dose]) } : none('Concomitant medications'),
     reactionExpected === null ? null : { type: 'fields', title: adrLabel, rows: [['Expected / Unexpected', reactionExpected ? 'Expected' : 'Unexpected']] },
@@ -76,6 +79,7 @@ export function adrCaseBlocks({ report, products = [], meds = [], reactions = []
       ['ICU admission', report.icu_admission ? 'Yes' : 'No'], ['Treatment given', report.treatment_given_for_reaction],
       ['Lab attachment', report.lab_attachment_url], ['Discharge summary', report.discharge_summary_attachment_url],
     ] } : null,
+    { type: 'text', tone: 'muted', text: 'Made from the record kept in CareFindHub. It is not proof that NAFDAC received this report.' },
     { type: 'fields', title: 'Deadline', rows: [['Submission deadline', exportDate(report.submission_deadline)]] },
   ].filter(Boolean)
 }
