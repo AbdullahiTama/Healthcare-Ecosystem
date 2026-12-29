@@ -19,7 +19,8 @@
 -- its name contains "manager".
 -- ROLLBACK: put public.is_business_manager(p_business_id) back in save_pos_payment_methods, then
 --   DROP FUNCTION public.can_manage_payment_methods(uuid);
--- STATUS: NOT APPLIED. Needs the owner's approval. Tested on PGlite (scripts/db-tests/paymentMethodsPermission.pglite.mjs).
+-- STATUS: APPLIED 2026-12-29 with the owner's approval (version 20261229110219). Live: only the two texts in
+-- save_pos_payment_methods changed, grants as below, the 6 saved rows untouched, no role had the switch yet. Tested on PGlite (scripts/db-tests/paymentMethodsPermission.pglite.mjs).
 -- =============================================================================================
 
 create or replace function public.can_manage_payment_methods(p_business_id uuid)

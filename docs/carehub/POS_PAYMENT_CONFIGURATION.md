@@ -29,8 +29,8 @@ at the time; both names lead to one `method_id`.
 
 ## Rules the database enforces
 - `save_pos_payment_methods(business, methods)` saves the whole arrangement in one transaction. Only the Owner, or a role
-  with `canManagePaymentMethods` (`can_manage_payment_methods`, `carehub_20270450`, **not applied yet**). Until it is applied
-  the database still goes by the role's name: Owner, or a name containing "manager".
+  with `canManagePaymentMethods` (`can_manage_payment_methods`, `carehub_20270450`, applied 2026-12-29). Before that the
+  database went by the role's name: Owner, or a name containing "manager".
   A screen that is out of date (it would drop a method) is refused.
 - Names are unique per business, ignoring case, and cannot be one CareHub uses (Cash, Credit, Total...).
 - A new sale naming an unknown or switched-off method is refused. A sale made offline **before** the method was switched off
