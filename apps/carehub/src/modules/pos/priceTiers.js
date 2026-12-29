@@ -109,8 +109,10 @@ export function applyPriceMode(cart, mode, productById) {
   })
 }
 
-// Whether the retail / wholesale switch is worth showing: some product in the catalogue has a wholesale price.
-export const catalogHasWholesale = (products) => (products || []).some(p => wholesalePrice(p) != null)
+// Whether anything can be sold wholesale: some product, or one of its packaging units, has a wholesale price. Without one the
+// till's Wholesale button is shown but cannot be chosen.
+export const catalogHasWholesale = (products, unitsOf = () => []) => (products || []).some(p =>
+  wholesalePrice(p) != null || unitsOf(p.id).some(u => unitPrices(u, p).wholesale_price != null))
 
 // Lines sold in a unit the product no longer has (its packaging was changed after the line was added, or while the sale
 // was on hold). The database refuses them, so the till says so first. `ready`: the units have loaded.

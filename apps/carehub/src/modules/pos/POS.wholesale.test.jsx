@@ -46,9 +46,25 @@ const cartLine = (host, name) => [...host.querySelectorAll('.pos-cart-item')].fi
 const cartText = (host) => [...host.querySelectorAll('.pos-cart-item')].map(el => el.textContent).join(' | ')
 
 describe('POS: retail and wholesale prices', () => {
-  it('shows no price switch when no product has a wholesale price (as before)', async () => {
+  it('with no wholesale price anywhere: the switch is there, Wholesale cannot be chosen, and it says why', async () => {
     const m = await renderPOS([RETAIL])
-    expect(modeGroup(m.host)).toBeNull()
+    expect(modeButton(m.host, 'Retail').disabled).toBe(false)
+    const wholesale = modeButton(m.host, 'Wholesale')
+    expect(wholesale.disabled).toBe(true)
+    expect(m.host.querySelector('#' + wholesale.getAttribute('aria-describedby')).textContent).toBe('Add wholesale prices in Inventory to use this.')
+    await click(wholesale)
+    expect(modeButton(m.host, 'Retail').getAttribute('aria-pressed')).toBe('true')
+    await m.unmount()
+  })
+
+  it('one wholesale price makes Wholesale choosable; an empty catalogue gives no advice', async () => {
+    let m = await renderPOS([RETAIL, WHOLESALE])
+    expect(modeButton(m.host, 'Wholesale').disabled).toBe(false)
+    expect(modeGroup(m.host).textContent).not.toContain('Add wholesale prices')
+    await m.unmount()
+    m = await renderPOS([])
+    expect(modeButton(m.host, 'Wholesale').disabled).toBe(true)
+    expect(modeGroup(m.host).textContent).not.toContain('Add wholesale prices')
     await m.unmount()
   })
 

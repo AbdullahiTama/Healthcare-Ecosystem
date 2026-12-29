@@ -24,6 +24,8 @@ export const PLATFORM_FLAGS = [
   'canViewPersonnelCosts',
   // Bulk SMS (carehub_20270423). Read by the database (sms_can). Sending spends the business's SMS balance.
   'canViewSms', 'canSendSms', 'canManageSmsContacts', 'canManageSmsWallet', 'canExportSms', 'canSendHealthSms',
+  // carehub_20270450: arranging the till's payment methods. Read by the database (can_manage_payment_methods).
+  'canManagePaymentMethods',
 ]
 
 export const ROLES = {

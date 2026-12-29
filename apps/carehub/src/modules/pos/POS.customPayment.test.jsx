@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const h = vi.hoisted(() => ({ rows: [], saleCreate: vi.fn() }))
@@ -27,9 +27,10 @@ const more = () => host.querySelector('[aria-label="More payment methods"]')
 const click = (el) => act(async () => { el.click() })
 const type = (el, value) => act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })) })
 const sale = () => h.saleCreate.mock.calls.at(-1)[1]
-async function open(rows, role = 'Cashier') {
+const Where = () => <i data-testid='where'>{useLocation().pathname + useLocation().hash}</i>
+async function open(rows, role = 'Cashier', perms = {}) {
   h.rows = rows
-  await act(async () => { root.render(<MemoryRouter><POS brand={{ id: 'biz-1', name: 'Pharm' }} products={[{ id: 'p1', name: 'Amoxicillin', category: 'Prescription Drugs', price: 50000, stock: 20 }]} setProducts={vi.fn()} role={role} perms={{}} /></MemoryRouter>) })
+  await act(async () => { root.render(<MemoryRouter><Where /><POS brand={{ id: 'biz-1', name: 'Pharm' }} products={[{ id: 'p1', name: 'Amoxicillin', category: 'Prescription Drugs', price: 50000, stock: 20 }]} setProducts={vi.fn()} role={role} perms={perms} /></MemoryRouter>) })
   await click(host.querySelector('button[aria-label^="Add Amoxicillin"]'))
 }
 beforeEach(() => { localStorage.clear(); h.saleCreate.mockReset().mockResolvedValue({ queued: false }); host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host) })
@@ -46,6 +47,16 @@ describe('payment methods at the till', () => {
     await click(more())
     expect(more().getAttribute('aria-expanded')).toBe('true')
     expect(host.querySelector('#pos-more-methods').textContent).toContain('Payment method settings')
+    await click(buttons().find((b) => b.textContent.includes('Payment method settings')))
+    expect(host.querySelector('[data-testid="where"]').textContent).toBe('/dashboard/settings#pos-settings')
+  })
+  it('a role with "Manage payment methods" goes to its own page; "View settings" is not enough', async () => {
+    await open([], 'Head Cashier', { canManagePaymentMethods: true })
+    await click(more())
+    await click(buttons().find((b) => b.textContent.includes('Payment method settings')))
+    expect(host.querySelector('[data-testid="where"]').textContent).toBe('/dashboard/pos/payment-methods')
+    await open([], 'Head Cashier', { canViewSettings: true })
+    expect(more()).toBeNull()
   })
   it('More opens the rest; the chosen one stays on screen; the sale stores its name', async () => {
     await open([...builtins, own('USSD'), own('Old', { is_active: false })])
