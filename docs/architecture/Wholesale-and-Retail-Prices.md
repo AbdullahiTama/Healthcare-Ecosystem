@@ -63,8 +63,9 @@ existing product's wholesale price.
 
 - **Product cards** show only the prices the product has: one figure for a retail-only product (as before); otherwise
   each price labelled *Retail* / *Wholesale*, the one the next unit will be added at first and largest.
-- **Price switch** (*Price: Retail | Wholesale*) at the top of *Current Sale*, shown only when some product has a
-  wholesale price. New lines are added at that price; switching moves lines whose product has both prices to the new
+- **Price switch** (*Price: Retail | Wholesale*) at the top of *Current Sale*, always shown. Wholesale can be
+  chosen once some product, or one of its packaging units, has a wholesale price; until then it is greyed out with "Add
+  wholesale prices in Inventory to use this." New lines are added at that price; switching moves lines whose product has both prices to the new
   price, except lines whose price was typed over (a one-off override is never silently changed). A product with one
   price always sells at it. Every new sale starts at Retail.
 - **Each line** whose product has both prices has its own *Retail / Wholesale* chips; a wholesale-only line is labelled

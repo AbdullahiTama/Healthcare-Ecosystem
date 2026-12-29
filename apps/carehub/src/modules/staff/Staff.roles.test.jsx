@@ -57,6 +57,16 @@ describe('Staff ▸ roles', () => {
     expect(repo.updateRole.mock.calls[0][2].permissions.canAddProducts).toBe(false)
   })
 
+  it('"Manage payment methods" is offered, off until turned on, and saved', async () => {
+    await mount({ id: 'biz-1', name: 'Pharm Tama', business_type: 'pharmacy' })
+    await act(async () => buttons('Edit').at(-1).click())
+    expect(switchFor('Manage payment methods').checked).toBe(false)
+    await act(async () => switchFor('Manage payment methods').click())
+    await act(async () => buttons('Save Role').concat(buttons('Update Role'), buttons('Save')).find(Boolean).click())
+    await settle()
+    expect(repo.updateRole.mock.calls[0][2].permissions.canManagePaymentMethods).toBe(true)
+  })
+
   it('"Edit purchases" is offered, saved, and no other permission is lost on save', async () => {
     await mount({ id: 'biz-1', name: 'Pharm Tama', business_type: 'pharmacy' })
     await act(async () => buttons('Edit').at(-1).click())

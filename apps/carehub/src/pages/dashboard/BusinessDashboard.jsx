@@ -34,6 +34,7 @@ import { useHospitalAccess } from '../../modules/hospital/useHospitalAccess'
 const DashboardHome = lazy(() => import('../../modules/dashboard-home/DashboardHome'))
 const POS = lazy(() => import('../../modules/pos/POS'))
 const SalesReport = lazy(() => import('../../modules/pos/SalesReport'))
+const PaymentMethodsPage = lazy(() => import('../../modules/settings/PaymentMethodsPage'))
 const Inventory = lazy(() => import('../../modules/inventory/Inventory'))
 const StockManagement = lazy(() => import('../../modules/stock-management/StockManagement'))
 const Clients = lazy(() => import('../../modules/clients/Clients'))
@@ -339,6 +340,11 @@ function BusinessDashboardContent() {
               {/* The till's Sales & Accounts report, opened from the POS search bar. Same
                   permission as the POS itself, so it exists for every business type that sells. */}
               <Route path='pos/report' element={bareGuard('pos', <SalesReport {...pageProps} />)} />
+              {/* Payment methods for a role with "Manage payment methods"; the Owner has them in Settings too. A custom role
+                  may carry a preset's name, so the switch is judged only once the custom roles have loaded. */}
+              <Route path='pos/payment-methods' element={!rolesLoaded ? <Loading text='Loading your workspace...' />
+                : perms.canManagePaymentMethods ? bareGuard('pos', <PaymentMethodsPage brand={brand} />)
+                : <Navigate to='/dashboard/pos' replace />} />
               <Route path='inventory' element={guard('inventory', modulePage('Stock Management', <StockManagement {...pageProps} />))} />
               <Route path='clients' element={guard('clients', modulePage(brand?.business_type === 'hospital' ? 'Patients' : 'Clients', <Clients {...pageProps} />))} />
               <Route path='appointments' element={guard('appointments', modulePage('Appointments', bType === 'hospital'

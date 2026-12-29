@@ -439,15 +439,17 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
   // Returns true when a unit was added.
   const cartRef = useRef(cart)
   cartRef.current = cart
-  // Retail or wholesale (priceTiers.js): the price new lines are added at. Shown only when some product has a
-  // wholesale price; every new sale starts at retail. A ref, so `add` stays stable for the memoised cards.
+  // Retail or wholesale (priceTiers.js): the price new lines are added at. Always shown; Wholesale can be chosen once
+  // some product has a wholesale price. Every new sale starts at retail. A ref, so `add` stays stable for the memoised cards.
   const [priceMode, setPriceMode] = useState('retail')
   const priceModeRef = useRef(priceMode)
   priceModeRef.current = priceMode
-  const showPriceMode = useMemo(() => catalogHasWholesale(products), [products])
   // `baseCart`: the cart the add applies to when it is not the one on screen (a scan first puts the sale back as it
   // was before the scanner typed into a field).
   const productUnits = useProductUnits(brand?.id)
+  const hasWholesale = useMemo(() => catalogHasWholesale(products, productUnits.unitsOf), [products, productUnits.unitsOf])
+  // Said only once the catalogue is known: a till still loading has no wholesale price yet either.
+  const noWholesaleKnown = !hasWholesale && products.length > 0 && productUnits.status !== 'loading'
   const unitsOfRef = useRef(productUnits.unitsOf)
   unitsOfRef.current = productUnits.unitsOf
   // Written only when a price changed: every write makes a new cart, so an unconditional one would never settle.
@@ -1440,20 +1442,24 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
         <UnpaidTests businessId={brand?.id} businessType={brand?.business_type} customerId={creditCustomer?.id} cart={cart}
           onAdd={lines => setCart(c => [...c, ...lines.filter(l => !c.some(x => x.id === l.id))])} />
 
-        {showPriceMode && (
-          <div role='group' aria-label='Price for this sale' style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 14px', borderBottom: `1px solid ${border}`, flexShrink: 0, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: gray600 }}>Price</span>
-            <div style={{ display: 'inline-flex', border: `1px solid ${border}`, borderRadius: theme.radius.full, overflow: 'hidden' }}>
-              {['retail', 'wholesale'].map(mode => (
-                <button key={mode} type='button' onClick={() => changePriceMode(mode)} aria-pressed={priceMode === mode}
-                  style={{ minHeight: 32, padding: '5px 14px', border: 'none', background: priceMode === mode ? tealDeep : 'white', color: priceMode === mode ? 'white' : gray600, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+        <div role='group' aria-label='Price for this sale' style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 14px', borderBottom: `1px solid ${border}`, flexShrink: 0, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: gray600 }}>Price</span>
+          <div style={{ display: 'inline-flex', border: `1px solid ${border}`, borderRadius: theme.radius.full, overflow: 'hidden' }}>
+            {['retail', 'wholesale'].map(mode => {
+              const on = priceMode === mode
+              const off = mode === 'wholesale' && !hasWholesale
+              return (
+                <button key={mode} type='button' onClick={() => changePriceMode(mode)} aria-pressed={on} disabled={off} aria-describedby={off ? 'pos-price-mode-hint' : undefined}
+                  style={{ minHeight: 32, padding: '5px 14px', border: 'none', background: on ? tealDeep : off ? gray100 : 'white', color: on ? 'white' : off ? gray500 : gray600, fontWeight: 700, fontSize: 12, cursor: off ? 'not-allowed' : 'pointer' }}>
                   {TIER_LABELS[mode]}
                 </button>
-              ))}
-            </div>
-            <span style={{ fontSize: 11, color: gray500 }}>Products with one price always sell at it.</span>
+              )
+            })}
           </div>
-        )}
+          <span id='pos-price-mode-hint' style={{ fontSize: 11, color: gray500 }}>
+            {hasWholesale ? 'Products with one price always sell at it.' : noWholesaleKnown ? 'Add wholesale prices in Inventory to use this.' : ''}
+          </span>
+        </div>
 
         {showRestored && (
           <div role='status' style={{ padding: '6px 14px', background: tealMist, color: tealDeep, fontSize: 12, fontWeight: 600, lineHeight: 1.45, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexShrink: 0 }}>
@@ -1621,7 +1627,8 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
 
           {/* Payment method chips */}
           <PaymentMethodPicker main={methodChips.main} more={methodChips.more} value={method} onChange={setMethod}
-            onManage={role === 'Owner' ? () => navigate('/dashboard/settings#pos-settings') : undefined} />
+            onManage={role === 'Owner' ? () => navigate('/dashboard/settings#pos-settings')
+              : perms?.canManagePaymentMethods ? () => navigate('/dashboard/pos/payment-methods') : undefined} />
 
           {/* Method-specific inputs */}
           {tenders.includes(method) && (

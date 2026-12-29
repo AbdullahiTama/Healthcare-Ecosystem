@@ -21,6 +21,8 @@ vi.mock('../../../modules/staff/repositories', () => ({
   staffRepository: { getRoles: vi.fn(() => new Promise((r) => setTimeout(() => r(roles.value), 30))) },
 }))
 vi.mock('../../../modules/dashboard-home/DashboardHome', () => ({ default: () => <div data-testid="dashboard-home" /> }))
+vi.mock('../../../modules/pos/POS', () => ({ default: () => <div data-testid="till" /> }))
+vi.mock('../../../modules/settings/PosSettings', () => ({ default: () => <div data-testid="payment-methods" /> }))
 vi.mock('../../../modules/stock/Stock', () => ({ default: () => <div data-testid="stock-page" /> }))
 vi.mock('../../../modules/live-activity/LiveActivity', () => ({ default: () => <div data-testid="field-page" /> }))
 vi.mock('../../../modules/live-activity/outbox/OutboxRunner', () => ({ default: () => null }))
@@ -84,5 +86,30 @@ describe('custom roles at a manufacturer or wholesaler', () => {
     expect(m.host.querySelector('[data-testid="field-page"]')).toBeTruthy()
     expect(paths.filter((p) => p.includes('/stock/'))).toEqual([])
     expect(paths.at(-1)).toBe('/dashboard/activity')
+  })
+})
+
+describe('payment methods page', () => {
+  let m
+  afterEach(async () => { if (m) { await m.unmount(); m = null } })
+  const open = async (role, permissions) => {
+    auth.value = { brand: { id: 'b1', name: 'Pharm', business_type: 'pharmacy' }, staff: { id: 's1', full_name: 'Ada', role } }
+    roles.value = [{ name: role, permissions }]
+    m = await mount('/dashboard/pos/payment-methods')
+  }
+  // "Cashier" is also a preset name: the page must wait for the custom role instead of judging the preset.
+  it.each(['Head Cashier', 'Cashier'])('opens for a role with the switch (%s)', async (role) => {
+    await open(role, { nav: ['pos'], canManagePaymentMethods: true })
+    expect(m.host.querySelector('[data-testid="payment-methods"]')).toBeTruthy()
+    expect(paths.at(-1)).toBe('/dashboard/pos/payment-methods')
+  })
+  it('sends a role without the switch back to the till', async () => {
+    await open('Cashier', { nav: ['pos'], canViewSettings: true })
+    expect(m.host.querySelector('[data-testid="payment-methods"]')).toBeNull()
+    expect(paths.at(-1)).toBe('/dashboard/pos')
+  })
+  it('needs the POS module too', async () => {
+    await open('Clerk', { nav: ['clients'], canManagePaymentMethods: true })
+    expect(m.host.querySelector('[data-testid="payment-methods"]')).toBeNull()
   })
 })

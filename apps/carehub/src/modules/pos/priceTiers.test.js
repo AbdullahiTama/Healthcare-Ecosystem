@@ -66,7 +66,10 @@ describe('applyPriceMode', () => {
   })
 })
 
-it('shows the switch only when some product has a wholesale price', () => {
+it('wholesale can be chosen when some product, or one of its units, has a wholesale price', () => {
   expect(catalogHasWholesale([RETAIL])).toBe(false)
   expect(catalogHasWholesale([RETAIL, WHOLESALE])).toBe(true)
+  const carton = (o) => () => [{ id: 'u1', is_base: false, for_wholesale: true, wholesale_price: 9000, ...o }]
+  expect(catalogHasWholesale([RETAIL], carton())).toBe(true)
+  expect(catalogHasWholesale([RETAIL], carton({ for_wholesale: false }))).toBe(false)
 })

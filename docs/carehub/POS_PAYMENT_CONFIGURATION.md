@@ -4,7 +4,8 @@
 Until it is applied the till works as before with its five methods, and Settings says the update is needed.
 
 ## What a business can do
-Settings → POS Settings → Payment methods (Owner). Nothing has to be set up before selling.
+Settings → POS Settings → Payment methods (Owner). A role with **Manage payment methods** (Staff → Roles, off by default)
+opens the same card from the till: More (+) → Payment method settings, `/dashboard/pos/payment-methods`. Nothing has to be set up before selling.
 
 - The default till is Cash, Transfer, POS, Split, Credit, in that order, with no rows stored.
 - Add any number of methods (USSD, mobile money, HMO...), each with a name and one of a fixed list of icons.
@@ -27,7 +28,9 @@ moving or switching off a method touches none of these. A renamed method therefo
 at the time; both names lead to one `method_id`.
 
 ## Rules the database enforces
-- `save_pos_payment_methods(business, methods)` saves the whole arrangement in one transaction. Owner or manager only.
+- `save_pos_payment_methods(business, methods)` saves the whole arrangement in one transaction. Only the Owner, or a role
+  with `canManagePaymentMethods` (`can_manage_payment_methods`, `carehub_20270450`, **not applied yet**). Until it is applied
+  the database still goes by the role's name: Owner, or a name containing "manager".
   A screen that is out of date (it would drop a method) is refused.
 - Names are unique per business, ignoring case, and cannot be one CareHub uses (Cash, Credit, Total...).
 - A new sale naming an unknown or switched-off method is refused. A sale made offline **before** the method was switched off
@@ -87,6 +90,7 @@ custom method by name. Refunds are listed by method too, in Sales & Accounts and
 
 ## Tests
 - `scripts/db-tests/posPaymentMethods.pglite.mjs`, and `correctSalePayment.pglite.mjs`, which now runs with this migration.
+- Who may change them: `scripts/db-tests/paymentMethodsPermission.pglite.mjs`, `BusinessDashboard.roles.test.jsx`, `Staff.roles.test.jsx`.
 - `modules/pos/paymentMethods.test.js`, `POS.customPayment.test.jsx`, `settings/__tests__/PosSettings.test.jsx`.
 - Repayments: `scripts/db-tests/creditRepaymentMethods.pglite.mjs`, `modules/pos/creditRepaymentMethods.test.jsx`.
 - Money paid out: `scripts/db-tests/payoutMethods.pglite.mjs`, and its part of `creditRepaymentMethods.test.jsx`.
@@ -95,5 +99,6 @@ custom method by name. Refunds are listed by method too, in Sales & Accounts and
 ## Limits
 - Debts imported from a file use the fixed methods only.
 - The debt import file accepts Cash, Transfer, POS, Cheque and Other only.
-- Settings is an Owner page in the app, so managers cannot open it although the database allows them.
+- The Settings page stays the Owner's; a role with the switch gets the payment methods card only.
+- Anyone who may edit roles (Manage staff) can turn the switch on, as with the other switches.
 - Each location (branch) has its own arrangement.
