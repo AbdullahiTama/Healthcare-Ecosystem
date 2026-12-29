@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [shared-payments, shared-email, shared-notifications, shared-payout-ui]
+        package: [shared-payments, shared-email, shared-notifications, shared-payout-ui, shared-pharmacovigilance]
     steps:
       - uses: actions/checkout@v4
 

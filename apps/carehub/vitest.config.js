@@ -42,6 +42,7 @@ export default defineConfig({
       '@care-ecosystem/design-system': path.resolve(__dirname, '../../packages/design-system/src/theme.js'),
       '@care-ecosystem/shared-documents': path.resolve(__dirname, '../../packages/shared-documents/src'),
       '@care-ecosystem/shared-website': path.resolve(__dirname, '../../packages/shared-website/src'),
+      '@care-ecosystem/shared-pharmacovigilance': path.resolve(__dirname, '../../packages/shared-pharmacovigilance/src'),
     },
   },
 })

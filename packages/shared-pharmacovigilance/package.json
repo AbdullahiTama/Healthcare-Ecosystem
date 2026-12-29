@@ -1,0 +1,17 @@
+{
+  "name": "@care-ecosystem/shared-pharmacovigilance",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Pharmacovigilance rules shared by CareFind and CareHub: the regulatory submission states and their wording, the ICSR completeness rules, seriousness, follow-up comparison and integration flags. Pure functions, no data access.",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^4.1.12"
+  }
+}
