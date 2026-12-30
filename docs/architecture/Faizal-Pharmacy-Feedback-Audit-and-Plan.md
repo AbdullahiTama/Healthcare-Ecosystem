@@ -52,3 +52,19 @@ rules ask for, does not exist in the repository.
 Blind Sales → purchase and pricing → stock validation → row menu (hosts "Price history") → external transfers (uses the pricing
 columns and the stock ledger) → notifications → integration. Migrations `carehub_20270455` to `20270459`, one per database change,
 independent of each other and safe before or after the app.
+
+## Result (2026-12-30)
+
+All eight features are on `main`. Each works, or says it is waiting, before its migration is applied.
+
+| Feature | Migration | Document |
+|---|---|---|
+| Blind Sales | `20270455` | Blind-Sales.md |
+| Purchase form width, default markups, bulk price update | `20270456` | Automatic-Prices-and-Bulk-Update.md |
+| Stock Validation order and filters | none | Stock-Validation-Order-and-Filters.md |
+| Inventory row menu | none | Inventory-Row-Menu.md |
+| External stock transfers | `20270457` | External-Stock-Transfers.md |
+| Inventory and Expiring Products notifications | `20270458` | Staff-Notification-Permissions.md |
+
+Before production: apply the four migrations in order, after a rolled-back trial on the live database; then the Owner sets role
+switches (Blind Sales, external transfers) and default markups, and one external transfer is followed end to end.
