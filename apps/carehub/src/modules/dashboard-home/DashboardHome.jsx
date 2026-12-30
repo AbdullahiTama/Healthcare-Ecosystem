@@ -67,6 +67,7 @@ export default function DashboardHome({ brand, products, catalog, role, perms, s
   const canSeeExpenses = !perms?.nav || perms.nav.includes('expenses')
   // Sales performance (business-wide trends): the same people Sales & Accounts shows every cashier's sales to
   // (SalesReport.jsx `seeAll`). Anyone else sees only their own sales there, so business-wide trends are not shown.
+  const blindSales = !!perms?.blindSales
   const canSeeSalesTrend = role === 'Owner' || !!perms?.canViewReports
 
   // "Sales today" is the Sales & Accounts report for Today: the same query, the
@@ -75,7 +76,7 @@ export default function DashboardHome({ brand, products, catalog, role, perms, s
   const businessToday = useBusinessToday()
   const todayRange = useMemo(() => periodRange('today'), [businessToday])
   const { data: todayData, isLoading: loadingToday, isError: errToday, refetch: refetchToday } =
-    useSalesReportData(brand?.id, todayRange, { refetchInterval: LIVE_REFRESH_MS })
+    useSalesReportData(blindSales ? undefined : brand?.id, todayRange, { refetchInterval: LIVE_REFRESH_MS })
   const todayView = useMemo(() => (todayData ? reportView(todayData) : null), [todayData])
   // Sales linked to a client show the client's current name (Edit Client); client_name is kept as recorded.
   const clientsQuery = useClients(brand?.id)
@@ -257,9 +258,10 @@ export default function DashboardHome({ brand, products, catalog, role, perms, s
             "Bills to pay" (owner request 2026-11-09) is a fifth card for whoever can open Expenses; with it the row
             wraps to 5 / 4+1 / 3+2 / 2+2+1 at those widths. Without Expenses access the four cards are unchanged. */}
         <MetricGrid label="Key metrics" minColumn={160}>
-          <StatCard icon={<BarChart2 />} label='Sales today' value={fmt(todayTotal)} sub={`${todaySales.length} transaction${todaySales.length === 1 ? '' : 's'}${todayRefunds > 0 ? ` · ${fmt(todayRefunds)} refunded` : ''}`} onClick={() => navigate('/dashboard/pos/report')} />
+          {/* Blind Sales: no totals. The database withholds the rows, so a figure here would be wrong as well as unwanted. */}
+          {!blindSales && <StatCard icon={<BarChart2 />} label='Sales today' value={fmt(todayTotal)} sub={`${todaySales.length} transaction${todaySales.length === 1 ? '' : 's'}${todayRefunds > 0 ? ` · ${fmt(todayRefunds)} refunded` : ''}`} onClick={() => navigate('/dashboard/pos/report')} />}
           <StatCard icon={<Pause />} label='Held sales' value={heldSales.length} sub={heldSales.length > 0 ? 'waiting at counter' : 'none on hold'} onClick={() => navigate('/dashboard/pos')} />
-          <StatCard icon={<CreditCard />} label='Owed to you' value={fmt(creditTotal)} sub={`${creditSales.length} open credit sale${creditSales.length === 1 ? '' : 's'} · all dates`} tone={creditSales.length > 0 ? 'warning' : 'default'} onClick={() => navigate('/dashboard/debts')} />
+          {!blindSales && <StatCard icon={<CreditCard />} label='Owed to you' value={fmt(creditTotal)} sub={`${creditSales.length} open credit sale${creditSales.length === 1 ? '' : 's'} · all dates`} tone={creditSales.length > 0 ? 'warning' : 'default'} onClick={() => navigate('/dashboard/debts')} />}
           {canSeeExpenses && (
             // Expenses not fully paid, any date: the same total as the Expenses page's "Still to pay" for all dates.
             // A failed or pending read shows a dash, never ₦0.
@@ -375,6 +377,7 @@ export default function DashboardHome({ brand, products, catalog, role, perms, s
 
           {/* Right column: recent sales card, then the three quick actions */}
           <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {!blindSales && (
             <SectionCard
               title="Recent sales"
               actions={
@@ -397,6 +400,7 @@ export default function DashboardHome({ brand, products, catalog, role, perms, s
                 }))}
               />
             </SectionCard>
+            )}
 
             {/* Quick actions — compact, role-aware (only actions this role can
                 actually reach, per lib/permissions.js). Kept in the app's own

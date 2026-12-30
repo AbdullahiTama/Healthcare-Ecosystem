@@ -25,7 +25,9 @@ function reasonOf(e) {
   return text.replace(/^Supabase error \(\d+\):\s*/, '').replace(/\.$/, '')
 }
 
-export default function Locations({ brand, role }) {
+export default function Locations({ brand, role, perms }) {
+  // Blind Sales: the database withholds the sales, so a total here would read as a false ₦0.
+  const blind = !!perms?.blindSales
   const navigate = useNavigate()
   const [locations, setLocations] = useState([])
   const [loading, setLoading] = useState(true)
@@ -56,7 +58,7 @@ export default function Locations({ brand, role }) {
       const entries = await Promise.all((locs || []).map(async (loc) => {
         try {
           const [today, summary] = await Promise.all([
-            saleRepository.getToday(loc.id),
+            blind ? [] : saleRepository.getToday(loc.id),
             productRepository.getStockSummary(loc.id),
           ])
           return [loc.id, {
@@ -157,7 +159,7 @@ export default function Locations({ brand, role }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', opacity: 0.6, marginBottom: '12px' }}><BarChart2 size={14} /> Combined performance across every location today</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: '16px' }}>
           <div>
-            <div style={{ fontSize: '24px', fontWeight: '900', color: tealBright }}>{fmt(totalRevenue)}</div>
+            <div style={{ fontSize: '24px', fontWeight: '900', color: tealBright }}>{blind ? '—' : fmt(totalRevenue)}</div>
             <div style={{ fontSize: '11px', opacity: 0.5 }}>Total revenue</div>
           </div>
           <div>
@@ -205,7 +207,7 @@ export default function Locations({ brand, role }) {
                         {s.failed ? (
                           <span role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: warning, fontWeight: '700' }}><AlertTriangle size={12} /> Figures unavailable. <button type="button" onClick={load} style={{ background: 'none', border: 'none', padding: 0, color: tealDeep, fontWeight: 700, fontSize: 12, cursor: 'pointer', textDecoration: 'underline' }}>Try again</button></span>
                         ) : (<>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: tealDeep, fontWeight: '700' }}><DollarSign size={12} /> {fmt(s.todayRevenue || 0)} today</span>
+                        {!blind && <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: tealDeep, fontWeight: '700' }}><DollarSign size={12} /> {fmt(s.todayRevenue || 0)} today</span>}
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: gray500 }}><Package size={12} /> {(s.productCount || 0).toLocaleString()} products</span>
                         </>)}
                         {s.lowStock > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: warning, fontWeight: '700' }}><AlertTriangle size={12} /> {s.lowStock} low stock</span>}

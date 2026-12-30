@@ -4,7 +4,7 @@ import { buildProductIndex, searchProducts, findByBarcode as findBarcodeIn, isSe
 import { registerSwitchBlocker } from '../../lib/locationSwitch'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
-  Pause, Camera, ShoppingCart,
+  Pause, Camera, Clock, ShoppingCart,
   Minus, Plus, Printer, Trash2, Play, CheckCircle,
   Search, Package, PackageX, Clipboard, ReceiptText, ChevronRight, UserPlus, UserCheck, CloudOff, Eye, EyeOff, SlidersHorizontal,
 } from 'lucide-react'
@@ -1135,7 +1135,7 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
           <ErrorState message="We couldn't load recent sales." onRetry={() => recentQuery.refetch()} />
         ) : (() => {
           const recent = withCurrentClientNames(recentQuery.data || [], byClientId, 'client_name')
-          if (recent.length === 0) return <Empty icon={<Clipboard size={40} strokeWidth={1.5} />} message="No sales yet" />
+          if (recent.length === 0) return <Empty icon={<Clipboard size={40} strokeWidth={1.5} />} message={perms?.blindSales ? 'Sales you make appear here for 10 minutes, so you can print the receipt again.' : 'No sales yet'} />
           return recent.slice(0, 50).map(s => {
             let items = []; try { items = JSON.parse(s.items || '[]') } catch (e) {}
           return (
@@ -1208,10 +1208,11 @@ function POSInner({ brand, products, setProducts, role, perms, catalog, receiptA
         <Camera size={17} />
       </button>
       {/* Sales & Accounts report. White, so the scan button stays the
-          primary action on the counter. */}
-      <button onClick={() => navigate('/dashboard/pos/report')} title='Sales & Accounts report' aria-label='Sales and accounts report'
+          primary action on the counter. A role that sells blind gets its shift here instead: no figures. */}
+      <button onClick={() => navigate(perms?.blindSales ? '/dashboard/pos/shift' : '/dashboard/pos/report')}
+        title={perms?.blindSales ? 'Your shift' : 'Sales & Accounts report'} aria-label={perms?.blindSales ? 'Your shift' : 'Sales and accounts report'}
         style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 42, borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: tealDeep, cursor: 'pointer', flexShrink: 0 }}>
-        <ReceiptText size={17} />
+        {perms?.blindSales ? <Clock size={17} /> : <ReceiptText size={17} />}
       </button>
       {canViewCost && (
         <button type='button' onClick={toggleCost} aria-pressed={showCost} title={showCost ? 'Hide cost prices (e.g. when a customer can see the screen)' : 'Show cost prices'} aria-label={showCost ? 'Hide cost prices' : 'Show cost prices'}

@@ -34,6 +34,7 @@ import { useHospitalAccess } from '../../modules/hospital/useHospitalAccess'
 const DashboardHome = lazy(() => import('../../modules/dashboard-home/DashboardHome'))
 const POS = lazy(() => import('../../modules/pos/POS'))
 const SalesReport = lazy(() => import('../../modules/pos/SalesReport'))
+const ShiftPage = lazy(() => import('../../modules/pos/ShiftPage'))
 const PaymentMethodsPage = lazy(() => import('../../modules/settings/PaymentMethodsPage'))
 const Inventory = lazy(() => import('../../modules/inventory/Inventory'))
 const StockManagement = lazy(() => import('../../modules/stock-management/StockManagement'))
@@ -339,7 +340,12 @@ function BusinessDashboardContent() {
               <Route path='pos' element={guard('pos', <POS {...pageProps} />)} />
               {/* The till's Sales & Accounts report, opened from the POS search bar. Same
                   permission as the POS itself, so it exists for every business type that sells. */}
-              <Route path='pos/report' element={bareGuard('pos', <SalesReport {...pageProps} />)} />
+              {/* Blind Sales closes it; judged only once the custom roles have loaded, as for payment methods below. */}
+              <Route path='pos/report' element={!rolesLoaded ? <Loading text='Loading your workspace...' />
+                : perms.blindSales ? <Navigate to='/dashboard/pos' replace />
+                : bareGuard('pos', <SalesReport {...pageProps} />)} />
+              {/* Opening and closing a shift without the report, for a role that sells blind. */}
+              <Route path='pos/shift' element={bareGuard('pos', <ShiftPage {...pageProps} />)} />
               {/* Payment methods for a role with "Manage payment methods"; the Owner has them in Settings too. A custom role
                   may carry a preset's name, so the switch is judged only once the custom roles have loaded. */}
               <Route path='pos/payment-methods' element={!rolesLoaded ? <Loading text='Loading your workspace...' />

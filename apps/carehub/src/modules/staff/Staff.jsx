@@ -194,6 +194,8 @@ function StaffTeam({ brand, role, perms, addRequest = 0, onAddHandled = () => {}
     // can only change through sales.
     ['canAdjustClientTotals', 'Adjust client visits and total spent', 'Can correct a client\'s number of visits and total spent in Edit Client. CareHub recalculates both from the client\'s sales at their next sale. The Owner can always do this.'],
     ['canMakeSales', 'Make sales', 'Can record sales at the POS / counter.'],
+    // Read by the database (blind_sales_business_ids, carehub_20270455). A restriction: it wins over View reports.
+    ['blindSales', 'Blind Sales', 'Hides Sales & Accounts, sales totals and Financial Reports from this role, even with "View reports" on. They can still search products, sell, hold and complete sales, collect credit, print the receipt of a sale they just made, and close their shift without seeing the expected cash. Never applies to the Owner.'],
     // Read by the database (can_manage_payment_methods, carehub_20270450).
     ['canManagePaymentMethods', 'Manage payment methods', 'Can add, rename, reorder and switch off the payment methods cashiers see at the POS. Opened from More (+) beside the payment methods. The Owner can always do this.'],
     ['canViewSettings', 'View settings', 'Can open Settings and change business configuration.'],
