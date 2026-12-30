@@ -1,4 +1,5 @@
 import React from 'react'
+import { chooseRowAction, openRowMenu } from './rowMenu.testkit'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import { MemoryRouter } from 'react-router-dom'
@@ -100,7 +101,7 @@ const stockWrites = () => calls.filter(c => c[0] === 'update' && 'stock' in c[3]
 describe('Inventory — stock is never written back from the stale page list', () => {
   it('+ Stock adds units in the database instead of writing shown stock + units', async () => {
     await render()
-    await click(button('+ Stock'))
+    await chooseRowAction('Add stock')
     await type(host.querySelector('#restock-units'), '10')
     await click(button('+ Add Stock'))
     await flush()
@@ -120,7 +121,7 @@ describe('Inventory — stock is never written back from the stale page list', (
     let release
     incrementImpl = () => new Promise(r => { release = r })
     await render()
-    await click(button('+ Stock'))
+    await chooseRowAction('Add stock')
     await type(host.querySelector('#restock-units'), '10')
     await click(button('+ Add Stock'))
     await click(button('Saving...'))
@@ -131,7 +132,7 @@ describe('Inventory — stock is never written back from the stale page list', (
 
   it('rejects a decimal quantity instead of truncating it', async () => {
     await render()
-    await click(button('+ Stock'))
+    await chooseRowAction('Add stock')
     await type(host.querySelector('#restock-units'), '2.5')
     await click(button('+ Add Stock'))
     await flush()
@@ -142,7 +143,7 @@ describe('Inventory — stock is never written back from the stale page list', (
   it('keeps the dialog and the typed quantity open when the save fails', async () => {
     incrementImpl = async () => { throw new Error('Supabase error (500): boom') }
     await render()
-    await click(button('+ Stock'))
+    await chooseRowAction('Add stock')
     await type(host.querySelector('#restock-units'), '10')
     await click(button('+ Add Stock'))
     await flush()
@@ -159,7 +160,7 @@ describe('Inventory — stock is never written back from the stale page list', (
       throw new TypeError('Failed to fetch')
     }
     await render()
-    await click(button('+ Stock'))
+    await chooseRowAction('Add stock')
     await type(host.querySelector('#restock-units'), '10')
     await click(button('+ Add Stock'))
     await flush()
@@ -179,7 +180,7 @@ describe('Inventory — stock is never written back from the stale page list', (
     const INSULIN = { ...AMOXIL, id: 'p9', name: 'Insulin Pen', stock: 4, tracking_mode: 'batch_expiry' }
     dbStock.p9 = 4
     await render(OWNER, [INSULIN])
-    await click(button('+ Stock'))
+    await chooseRowAction('Add stock')
     await type(host.querySelector('#restock-units'), '6')
     await click(button('+ Add Stock'))
     await flush()
@@ -196,12 +197,12 @@ describe('Inventory — stock is never written back from the stale page list', (
 
   it('hides + Stock from roles without stock permission', async () => {
     await render({ canEditPrice: false, canEditStock: false })
-    expect(button('+ Stock')).toBeUndefined()
+    expect((await openRowMenu()).map((b) => b.textContent)).not.toContain('Add stock')
   })
 
   it('editing only the price does not send stock back', async () => {
     await render()
-    await click(button('Edit'))
+    await chooseRowAction('Edit product')
     await type(byLabel('Retail Price'), '1600')
     await click(button('Save Changes'))
     await flush()
@@ -224,7 +225,7 @@ describe('Inventory — stock is never written back from the stale page list', (
 
   it('saves both prices, and clearing the wholesale price removes it', async () => {
     await render(OWNER, [{ ...AMOXIL, wholesale_price: 1200 }])
-    await click(button('Edit'))
+    await chooseRowAction('Edit product')
     expect(byLabel('Wholesale Price').value).toBe('1200')
     await type(byLabel('Wholesale Price'), '')
     await click(button('Save Changes'))
@@ -234,7 +235,7 @@ describe('Inventory — stock is never written back from the stale page list', (
 
   it('editing the stock count itself is still saved as a correction', async () => {
     await render()
-    await click(button('Edit'))
+    await chooseRowAction('Edit product')
     await type(byLabel('Stock Quantity'), '28')
     await click(button('Save Changes'))
     await flush()
@@ -462,7 +463,7 @@ describe('Inventory: saving keeps a cost the editor cannot see', () => {
 
   it('a pharmacist allowed to change prices but not to see costs: the price is saved, no cost is sent', async () => {
     await renderAs('Pharmacist', { canEditPrice: true, canEditStock: true, canViewCostPrice: false }, [AMOXIL_NO_COST])
-    await click(button('Edit'))
+    await chooseRowAction('Edit product')
     expect(byLabel('Cost Price')).toBeFalsy()
     await type(byLabel('Retail Price'), '1600')
     await click(button('Save Changes'))
@@ -474,7 +475,7 @@ describe('Inventory: saving keeps a cost the editor cannot see', () => {
 
   it('the Owner still saves the cost they edit', async () => {
     await renderAs('Owner', { ...OWNER, canViewCostPrice: true }, [AMOXIL])   // the Owner's real permissions (ROLES.Owner)
-    await click(button('Edit'))
+    await chooseRowAction('Edit product')
     await type(byLabel('Cost Price'), '850')
     await click(button('Save Changes'))
     await flush()
@@ -538,7 +539,7 @@ describe('Inventory — markup column', () => {
 describe('Inventory — reorder level and categories (pharmacy feedback 2026-12)', () => {
   it('a reorder level of 0 is saved as 0, not changed to 5', async () => {
     await render()
-    await click(button('Edit'))
+    await chooseRowAction('Edit product')
     expect(byLabel('Reorder Level').value).toBe('5')
     await type(byLabel('Reorder Level'), '0')
     await click(button('Save Changes'))
@@ -558,7 +559,7 @@ describe('Inventory — reorder level and categories (pharmacy feedback 2026-12)
 
   it('a reorder level that is not a whole number is refused, nothing saved', async () => {
     await render()
-    await click(button('Edit'))
+    await chooseRowAction('Edit product')
     await type(byLabel('Reorder Level'), '-2')
     await click(button('Save Changes'))
     await flush()
@@ -590,7 +591,7 @@ describe('Inventory — reorder level and categories (pharmacy feedback 2026-12)
 describe('Inventory — edits by staff without "Edit prices"', () => {
   it('send no retail, wholesale or cost price', async () => {
     await render({ canEditPrice: false, canEditStock: true, canViewCostPrice: true }, [{ ...AMOXIL, wholesale_price: 1200 }])
-    await click(button('Edit'))
+    await chooseRowAction('Edit product')
     await type(byLabel('Shelf Label'), 'B-02')
     await click(button('Save Changes'))
     await flush()
@@ -603,7 +604,7 @@ describe('Inventory — edits by staff without "Edit prices"', () => {
 
   it('the Owner\'s edit still sends them', async () => {
     await render()
-    await click(button('Edit'))
+    await chooseRowAction('Edit product')
     await type(byLabel('Retail Price'), '1600')
     await click(button('Save Changes'))
     await flush()

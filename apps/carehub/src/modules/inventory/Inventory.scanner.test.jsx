@@ -2,6 +2,7 @@
 // whichever field has focus. In Inventory that was the product form's Stock
 // Quantity or a price, the Restock dialog's Units, or the search box (which
 // did not match barcodes); a focused Save button was pressed by the Enter.
+import { chooseRowAction } from './rowMenu.testkit'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import { MemoryRouter } from 'react-router-dom'
@@ -101,7 +102,7 @@ describe('Inventory — product form: a scan goes into Barcode', () => {
 
   it('a scan into a price leaves the price as it was', async () => {
     await render()
-    await click(buttons('Edit')[0])
+    await chooseRowAction('Edit product', 0)
     await scan(byLabel('Retail Price'), '6151100001', 'Tab')
     expect(byLabel('Retail Price').value).toBe('1500')
     expect(byLabel('Barcode').value).toBe('6151100001')
@@ -109,7 +110,7 @@ describe('Inventory — product form: a scan goes into Barcode', () => {
 
   it('warns when the scanned code already belongs to another product', async () => {
     await render()
-    await click(buttons('Edit')[1]) // Insulin Pen
+    await chooseRowAction('Edit product', 1) // Insulin Pen
     await scan(byLabel('Stock Quantity'), '6151100001')
     expect(byLabel('Barcode').value).toBe('6151100001')
     expect(host.textContent).toContain('Barcode 6151100001 already belongs to Amoxil 500mg.')
@@ -131,7 +132,7 @@ describe('Inventory — product form: a scan goes into Barcode', () => {
 describe('Inventory — Restock: a scan is never added as stock', () => {
   it('a scan into Units is undone and explained', async () => {
     await render()
-    await click(buttons('+ Stock')[0])
+    await chooseRowAction('Add stock', 0)
     const units = host.querySelector('#restock-units')
     await type(units, '10')
     await scan(units, '6151100001')
@@ -142,7 +143,7 @@ describe('Inventory — Restock: a scan is never added as stock', () => {
 
   it('the scanner\'s Enter on the focused + Add Stock button does not add stock', async () => {
     await render()
-    await click(buttons('+ Stock')[0])
+    await chooseRowAction('Add stock', 0)
     const add = buttons('+ Add Stock')[0]
     let enterReachedButton = 0
     add.addEventListener('keydown', (e) => { if (e.key === 'Enter') enterReachedButton++ })
@@ -154,7 +155,7 @@ describe('Inventory — Restock: a scan is never added as stock', () => {
 
   it('a batch number scanned from a label stays in Batch', async () => {
     await render()
-    await click(buttons('+ Stock')[1]) // Insulin Pen, tracked by batch
+    await chooseRowAction('Add stock', 1) // Insulin Pen, tracked by batch
     const batch = host.querySelector('#restock-batch')
     await scan(batch, 'INS0412A', null)
     await act(async () => { await new Promise((r) => setTimeout(r, 150)) })

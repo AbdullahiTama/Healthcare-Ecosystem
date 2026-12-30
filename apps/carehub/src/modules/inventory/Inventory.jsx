@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Download, Upload, AlertTriangle, Package, Search,
-  ArrowRight, Clipboard, Plus, Loader2, Trash2, RotateCcw, Pencil, GitMerge, MoreHorizontal, Percent, SlidersHorizontal,
+  ArrowRight, Clipboard, Plus, Loader2, Trash2, RotateCcw, Pencil, GitMerge, MoreHorizontal, Percent, SlidersHorizontal, MoreVertical, History,
 } from 'lucide-react'
 import { productRepository } from './repositories'
 import { inventoryProductPayload, productFormProblem } from './productPayload'
@@ -595,15 +595,24 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
     ] : []),
   ]
 
-  // The row's actions, shared by the table's pinned Actions column and the phone card.
-  const rowActions = (p, wrap = false) => (
-    <div style={{ display: 'flex', gap: '5px', flexWrap: wrap ? 'wrap' : 'nowrap' }}>
-      {perms?.canEditStock && (p.cat || p.category || '') !== 'Services' && <button onClick={() => setShowRestock(p)} aria-label={'Add stock to ' + p.name} style={{ minHeight: 32, padding: '5px 10px', borderRadius: theme.radius.sm, border: 'none', background: tealDeep, color: 'white', fontWeight: '700', fontSize: '11px', cursor: 'pointer' }}>+ Stock</button>}
-      {(p.cat || p.category || '') !== 'Services' && <GhostBtn onClick={() => setHistoryItem(p)} aria-label={'Movement history of ' + p.name}>History</GhostBtn>}
-      <GhostBtn onClick={() => setEditItem(p)} aria-label={'Edit ' + p.name}>Edit</GhostBtn>
-      {perms?.canDelete && <RedBtn onClick={() => askDelete(p)} aria-label={'Delete ' + p.name}>Delete</RedBtn>}
-    </div>
-  )
+  // The row's three-dot menu, shared by the table's pinned last column and the phone card. Each entry follows the same
+  // permission its button always had; the database checks each again.
+  const rowActions = (p) => {
+    const stocked = (p.cat || p.category || '') !== 'Services'
+    const items = [
+      { label: 'Edit product', icon: <Pencil size={16} />, onClick: () => setEditItem(p) },
+      ...(stocked && perms?.canEditStock ? [{ label: 'Add stock', icon: <Plus size={16} />, onClick: () => setShowRestock(p) }] : []),
+      ...(stocked ? [{ label: 'View stock history', icon: <History size={16} />, onClick: () => setHistoryItem(p) }] : []),
+      ...(perms?.canDelete ? [{ separator: true }, { label: 'Delete product', icon: <Trash2 size={16} />, danger: true, onClick: () => askDelete(p) }] : []),
+    ]
+    return (
+      <ActionMenu floating items={items} triggerLabel={'Actions for ' + p.name} menuLabel={'Actions for ' + p.name}
+        triggerStyle={{ width: 40, height: 40, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy }}
+        openTriggerStyle={{ background: tealMist, borderColor: tealDeep }}>
+        <MoreVertical size={18} aria-hidden='true' />
+      </ActionMenu>
+    )
+  }
 
   return (
     <>
@@ -789,7 +798,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
             return { background: out ? dangerBg : low ? warningBg : 'white' }
           }}
           actions={p => rowActions(p)}
-          mobileCard={p => <InventoryRowCard p={p} canSelect={canSelect} selected={selected.has(p.id)} onToggle={() => toggleSelected(p.id)} canSeeCost={canSeeCost} actions={rowActions(p, true)} />}
+          mobileCard={p => <InventoryRowCard p={p} canSelect={canSelect} selected={selected.has(p.id)} onToggle={() => toggleSelected(p.id)} canSeeCost={canSeeCost} actions={rowActions(p)} />}
         />
         </>
       )}
@@ -978,7 +987,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
 
       <ConfirmDialog show={!!deleteTarget} onClose={() => setDeleteTarget(null)} onConfirm={handleDelete}
         title='Delete this product?'
-        consequence={`This permanently removes "${deleteTarget?.name || 'this product'}" and its stock history from your inventory. This cannot be undone.`}
+        consequence={`This removes "${deleteTarget?.name || 'this product'}" and its stock from your inventory. You can bring it back from More, Recently deleted.`}
         confirmLabel='Delete' />
 
       <Toast msg={toastMsg} type={toastType} actionLabel={toastActionLabel} onAction={toastOnAction} />
@@ -1034,6 +1043,7 @@ function InventoryRowCard({ p, canSelect, selected, onToggle, canSeeCost, action
           <span style={{ fontSize: 16, fontWeight: 900, color: out ? danger : low ? warning : navy }}>{service ? '∞' : p.stock}</span>
           <Pill label={label} type={type} />
         </div>
+        {actions}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: 12, color: gray600 }}>
         <span>Price <strong style={{ color: navy }}>{retailPrice(p) != null ? fmt(p.price) : 'Not set'}</strong></span>
@@ -1042,7 +1052,6 @@ function InventoryRowCard({ p, canSelect, selected, onToggle, canSeeCost, action
         {!service && <span>Reorder at {reorderLevelOf(p)}</span>}
         {!service && <span>Expiry <ExpiryText p={p} /></span>}
       </div>
-      {actions}
     </div>
   )
 }

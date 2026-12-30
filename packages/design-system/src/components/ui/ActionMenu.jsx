@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { theme } from '../../theme'
 
 // ActionMenu — a button that opens a short list of actions (role="menu").
@@ -8,17 +9,44 @@ import { theme } from '../../theme'
 //   - opening moves focus to the first item; ArrowUp/ArrowDown cycle, Home/End
 //     jump; Escape closes and returns focus to the trigger; a click outside closes.
 // `children` is the trigger's content (or a function of { open }); `items` are { label, icon?, onClick?,
-// danger?, disabled?, separator? }. An item's onClick runs after the menu closes.
-export function ActionMenu({ items = [], align = 'right', triggerLabel, menuLabel, triggerStyle, openTriggerStyle, minWidth = 210, className, style = {}, children }) {
+// danger?, disabled?, separator? }. An item's onClick runs after the menu closes, with focus back on the trigger.
+// `floating`: the list is drawn on the page itself instead of inside the trigger's parent, for a trigger in a table or any
+// box that scrolls or clips. It stays within the screen: it opens upwards when there is no room below, and follows the
+// trigger while the page scrolls.
+const EDGE = 8
+export function ActionMenu({ items = [], align = 'right', triggerLabel, menuLabel, triggerStyle, openTriggerStyle, minWidth = 210, className, style = {}, floating = false, children }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
   const triggerRef = useRef(null)
+  const menuRef = useRef(null)
   const menuId = useId()
+  const [place, setPlace] = useState(null)
+
+  useLayoutEffect(() => {
+    if (!open || !floating) return undefined
+    const update = () => {
+      const t = triggerRef.current?.getBoundingClientRect()
+      const m = menuRef.current?.getBoundingClientRect()
+      if (!t || !m) return
+      const below = t.bottom + 6
+      const fitsBelow = below + m.height <= window.innerHeight - EDGE
+      const top = fitsBelow || t.top - 6 - m.height < EDGE ? Math.max(EDGE, Math.min(below, window.innerHeight - EDGE - m.height)) : t.top - 6 - m.height
+      const left = align === 'right' ? t.right - m.width : t.left
+      setPlace({ top, left: Math.max(EDGE, Math.min(left, window.innerWidth - EDGE - m.width)) })
+    }
+    update()
+    window.addEventListener('scroll', update, true)
+    window.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('scroll', update, true)
+      window.removeEventListener('resize', update)
+    }
+  }, [open, floating, align])
 
   useEffect(() => {
     if (!open) return undefined
     const onDocMouseDown = (e) => {
-      if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false)
+      if (!rootRef.current?.contains(e.target) && !menuRef.current?.contains(e.target)) setOpen(false)
     }
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
@@ -35,12 +63,14 @@ export function ActionMenu({ items = [], align = 'right', triggerLabel, menuLabe
   }, [open])
 
   useEffect(() => {
-    if (!open || !rootRef.current) return
-    const first = rootRef.current.querySelector('[role="menuitem"]:not([disabled])')
-    if (first) first.focus()
+    if (!open) return
+    const first = menuRef.current?.querySelector('[role="menuitem"]:not([disabled])')
+    if (first) first.focus({ preventScroll: true })
   }, [open])
 
   const onMenuKeyDown = (e) => {
+    // Tab leaves the menu from its trigger, wherever the list is drawn.
+    if (e.key === 'Tab') { setOpen(false); triggerRef.current?.focus(); return }
     const nodes = [...e.currentTarget.querySelectorAll('[role="menuitem"]:not([disabled])')]
     if (!nodes.length) return
     const i = nodes.indexOf(document.activeElement)
@@ -53,6 +83,11 @@ export function ActionMenu({ items = [], align = 'right', triggerLabel, menuLabe
     e.preventDefault()
     next.focus()
   }
+
+  // React events bubble from the page back to the trigger's parents: a click in the list is not a click on the table row.
+  const inPlace = (menu) => (floating
+    ? createPortal(<div onClick={(e) => e.stopPropagation()}>{menu}</div>, document.body)
+    : menu)
 
   return (
     <div ref={rootRef} className={className} style={{ position: 'relative', ...style }}>
@@ -68,23 +103,25 @@ export function ActionMenu({ items = [], align = 'right', triggerLabel, menuLabe
       >
         {typeof children === 'function' ? children({ open }) : children}
       </button>
-      {open && (
+      {open && inPlace(
         <div
+          ref={menuRef}
           id={menuId}
           role="menu"
           aria-label={menuLabel}
           onKeyDown={onMenuKeyDown}
           style={{
-            position: 'absolute',
-            top: 'calc(100% + 6px)',
-            [align]: 0,
-            minWidth,
+            ...(floating
+              ? { position: 'fixed', top: place?.top ?? 0, left: place?.left ?? 0, maxWidth: `calc(100vw - ${2 * EDGE}px)`, maxHeight: `calc(100vh - ${2 * EDGE}px)`, overflowY: 'auto' }
+              : { position: 'absolute', top: 'calc(100% + 6px)', [align]: 0 }),
+            minWidth: floating ? `min(${minWidth}px, calc(100vw - ${2 * EDGE}px))` : minWidth,
             padding: theme.space[4],
             background: 'white',
             border: `1px solid ${theme.border}`,
             borderRadius: theme.radius.md,
             boxShadow: theme.elevation[3],
-            zIndex: 40,
+            zIndex: floating ? 1000 : 40,
+            boxSizing: 'border-box',
           }}
         >
           {items.map((item, i) => (
@@ -98,6 +135,7 @@ export function ActionMenu({ items = [], align = 'right', triggerLabel, menuLabe
                   disabled={item.disabled}
                   onClick={() => {
                     setOpen(false)
+                    triggerRef.current?.focus({ preventScroll: true })
                     if (item.onClick) item.onClick()
                   }}
                   onMouseEnter={(e) => { if (!item.disabled) e.currentTarget.style.background = theme.tealMist }}
@@ -127,7 +165,7 @@ export function ActionMenu({ items = [], align = 'right', triggerLabel, menuLabe
                 </button>
               )
           ))}
-        </div>
+        </div>,
       )}
     </div>
   )
