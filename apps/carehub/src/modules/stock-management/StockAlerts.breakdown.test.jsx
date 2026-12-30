@@ -7,6 +7,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+// The count is kept on the device as it is typed; each test starts without one.
+beforeEach(() => localStorage.clear())
 
 const sales = vi.hoisted(() => ({ getSince: vi.fn() }))
 vi.mock('../pos/repositories', () => ({ saleRepository: sales }))

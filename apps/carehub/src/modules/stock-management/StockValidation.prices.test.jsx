@@ -6,6 +6,8 @@ import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+// The count is kept on the device as it is typed; each test starts without one.
+beforeEach(() => localStorage.clear())
 
 vi.mock('../../providers/AuthProvider', () => ({
   useAuth: vi.fn(() => ({ auth: { staff: { full_name: 'Ada Owner', id: 'user-1' } } })),

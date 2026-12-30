@@ -11,6 +11,7 @@
 import { isLowStock } from '../../lib/reorderLevel'
 import { daysToExpiry, EXPIRY_SOON_DAYS } from '../../lib/expiry'
 import { isStockItem } from './inventoryStats'
+import { businessDateOf } from '../../lib/businessDay'
 
 export const STOCK_ALERTS = [
   { key: 'low', label: 'Running low', tone: 'warning' },
@@ -78,4 +79,47 @@ export function toggleAlert(alerts = [], key) {
   if (next.has(key)) next.delete(key)
   else next.add(key)
   return STOCK_ALERT_KEYS.filter(k => next.has(k))
+}
+
+// ── Date filter and the combined filter (Stock Validation) ──
+// `dateField`: which date; `dateMode`: '' (any), 'day' (from) or 'range' (from to, either end may be open).
+export const DATE_FIELDS = [
+  { key: 'expiry', label: 'Expiry date', of: (p) => String(p.expiry_date || '').slice(0, 10) },
+  { key: 'updated', label: 'Last changed', of: (p) => (p.updated_at ? businessDateOf(p.updated_at) : '') },
+]
+export const NO_PRODUCT_FILTERS = Object.freeze({ category: 'All', alerts: [], dateField: 'expiry', dateMode: '', from: '', to: '' })
+
+const dateIsSet = (f) => (f.dateMode === 'day' && !!f.from) || (f.dateMode === 'range' && !!(f.from || f.to))
+
+export function dateFilterError(f) {
+  if (f.dateMode === 'day' && !f.from) return 'Choose the date.'
+  if (f.dateMode === 'range' && !f.from && !f.to) return 'Choose at least one of the two dates.'
+  if (f.dateMode === 'range' && f.from && f.to && f.from > f.to) return 'The first date is after the second.'
+  return ''
+}
+
+export function filterByDate(products = [], f = NO_PRODUCT_FILTERS) {
+  if (!dateIsSet(f)) return products
+  const of = (DATE_FIELDS.find((d) => d.key === f.dateField) || DATE_FIELDS[0]).of
+  const from = f.from || ''
+  const to = f.dateMode === 'day' ? f.from : f.to || '9999-12-31'
+  return products.filter((p) => { const d = of(p); return !!d && d >= from && d <= to })
+}
+
+/** Every filter together; a product must pass all of them (of the stock alerts, any one). */
+export function filterProducts(products, { search = '', ...f }, now = Date.now()) {
+  return filterByAlerts(filterByDate(filterBySearchAndCategory(products, { search, category: f.category }), f), f.alerts, now)
+}
+
+/** What is applied: [{ key, label, without }], `without` being the filters with that one removed. */
+export function activeFilterChips(f) {
+  const chips = []
+  if (f.category !== 'All') chips.push({ key: 'category', label: f.category || 'No category', without: { ...f, category: 'All' } })
+  for (const key of f.alerts) chips.push({ key, label: alertLabel(key), without: { ...f, alerts: f.alerts.filter((a) => a !== key) } })
+  if (dateIsSet(f)) {
+    const name = (DATE_FIELDS.find((d) => d.key === f.dateField) || DATE_FIELDS[0]).label
+    const when = f.dateMode === 'day' ? f.from : f.from && f.to ? `${f.from} to ${f.to}` : f.from ? `from ${f.from}` : `up to ${f.to}`
+    chips.push({ key: 'date', label: `${name}: ${when}`, without: { ...f, dateMode: '', from: '', to: '' } })
+  }
+  return chips
 }

@@ -4,6 +4,8 @@ import { act } from 'react'
 import { createStockValidationRepository } from './repositories/index.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+// The count is kept on the device as it is typed; each test starts without one.
+beforeEach(() => localStorage.clear())
 
 // ── Mocks must be hoisted before component imports ────────────────────────
 vi.mock('../../lib/authClient', () => ({

@@ -6,6 +6,8 @@ import { act } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+// The count is kept on the device as it is typed; each test starts without one.
+beforeEach(() => localStorage.clear())
 
 vi.mock('../../providers/AuthProvider', () => ({
   useAuth: vi.fn(() => ({ auth: { staff: { full_name: 'Ada Owner', id: 'user-1' } } })),
@@ -79,7 +81,7 @@ describe('Stock Validation: CareFind stock check prompt', () => {
     const row = [...host.querySelectorAll('div')].find((d) => d.style.cursor === 'pointer' && d.textContent.startsWith('Amoxicillin'))
     await act(async () => { row.click() })
     await act(async () => { button('Add 1 product to this count').click() })
-    expect(lines()).toEqual(['Amoxicillin', 'Vitamin C'])
+    expect(lines()).toEqual(['Vitamin C', 'Amoxicillin']) // the newest on top
   })
 
   it('a listing that is not in this product list is counted in the total but cannot be added', async () => {
@@ -105,6 +107,8 @@ describe('Stock Validation: CareFind stock check prompt', () => {
     expect(lines()).toContain('Item 039')
     expect(lines()).not.toContain('Item 040')
     await act(async () => { button('Add 20 products to this count').click() })
+    expect(lines()).toHaveLength(100) // 100 lines are shown at a time
+    await act(async () => { button('Show more lines (100 of 120)').click() })
     expect(lines()).toHaveLength(120)
   })
 
