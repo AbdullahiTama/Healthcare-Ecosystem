@@ -182,7 +182,7 @@ describe('resultFromRecord', () => {
     expect(out.newProductsAutoPriced).toBe(true)
     const notes = purchaseResultNotes({ ...out, phone: null })
     expect(notes).toEqual([
-      '1 new product added to Inventory, priced at a 50% markup on cost (adjust in Inventory anytime).',
+      '1 new product added to Inventory, priced automatically from cost (adjust in Inventory anytime).',
       'Services carry no stock: Consultation.',
       'Recorded as an amount only, with no stock added: Freight. Add the quantity with Edit.',
       'Selling price not changed for Zinc Tablets: your role cannot change prices.',

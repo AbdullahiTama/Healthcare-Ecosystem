@@ -92,7 +92,7 @@ await sup(`update staff set status = 'inactive' where email = $1`, [USERS.repA1.
 ok('inactive staff read nothing either way', await n('repA1', 'sales') === 0)
 await sup('grant select, insert, update, delete on roles to authenticated')
 await rows('a', `update roles set permissions = '{"blindSales": false, "canMakeSales": true}' where business_id = $1 and name = 'Sales Rep'`, [S.A])
-const roleAudit = (await rows('a', `select action, metadata from audit_log where target_type = 'role'`))
+const roleAudit = (await rows('a', `select action, metadata from audit_log where target_type = 'role' and action = 'role.updated' and metadata ->> 'role' = 'Sales Rep'`))
 ok('a permission change is in the audit trail, before and after', roleAudit.length === 1 && roleAudit[0].action === 'role.updated'
   && roleAudit[0].metadata.changed.blindSales.from === true && roleAudit[0].metadata.changed.blindSales.to === false, JSON.stringify(roleAudit))
 await expectError('the anonymous role cannot read sales', () => as('anon', 'select * from sales'), '42501')

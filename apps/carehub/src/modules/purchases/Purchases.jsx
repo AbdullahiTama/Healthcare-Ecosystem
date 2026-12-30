@@ -15,6 +15,7 @@ import { PurchasePaymentModal, purchaseStatus, purchaseMoney, PURCHASE_PAYMENT_F
 import PaymentActivity from './PaymentActivity'
 import SupplierAccounts from './SupplierAccounts'
 import PurchaseDetailModal from './PurchaseDetail'
+import BulkPriceUpdateModal from '../pricing/BulkPriceUpdateModal'
 import EditPurchaseModal from './EditPurchase'
 import PurchaseHistory from './PurchaseHistory'
 import PurchaseForm, { formLineProblems } from './PurchaseForm'
@@ -91,6 +92,7 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
   const [editing, setEditing] = useState(null)
   // The purchase whose "Record payment" dialog is open.
   const [paying, setPaying] = useState(null)
+  const [repricing, setRepricing] = useState(null)
   // The purchase opened as a supplier invoice (PurchaseDetailModal).
   const [viewing, setViewing] = useState(null)
   // Opened from the Owner's activity feed: ?purchase=<id> shows that invoice,
@@ -811,14 +813,17 @@ export default function Purchases({ brand, role, perms, products = [], setProduc
       )}
 
       {viewing && !paying && !editing && <PurchaseDetailModal brand={brand} purchase={viewing} onClose={() => setViewing(null)} onPay={(p) => { setViewing(null); setPaying(p) }}
-        onEdit={canEditPurchases ? (p) => { setViewing(null); setEditing(p) } : undefined} onInventorySynced={onInventorySynced} showToast={showToast} />}
+        onEdit={canEditPurchases ? (p) => { setViewing(null); setEditing(p) } : undefined} onReprice={canReprice && perms?.canViewCostPrice ? (p) => { setViewing(null); setRepricing(p) } : undefined}
+        onInventorySynced={onInventorySynced} showToast={showToast} />}
+      {/* Bulk price update for one purchase's products only. */}
+      {repricing && <BulkPriceUpdateModal brand={brand} purchase={repricing} onClose={() => setRepricing(null)} onApplied={() => catalog?.reload?.()} />}
       {editing && <EditPurchaseModal brand={brand} purchase={editing} inventory={inventory} inventoryStatus={inventoryStatus} catalog={catalog} setProducts={setProducts}
         staffName={staffName} showToast={showToast} onClose={() => setEditing(null)} onSaved={load} canReprice={canReprice} />}
       {paying && <PurchasePaymentModal brand={brand} purchase={paying} staffName={staffName} showToast={showToast} onPaid={load} onClose={() => setPaying(null)} canReverse={canEditPurchases} />}
 
       {/* A tap outside the sheet or Escape must never cost a long entry, so the
           backdrop does not close it; Close keeps the draft, Discard is explicit. */}
-      <Modal show={showAdd} onClose={closeForm} title='Record Purchase' wide preventBackdropClose
+      <Modal show={showAdd} onClose={closeForm} title='Record Purchase' size='full' preventBackdropClose
         footer={recordedAs ? <>
           <GhostBtn onClick={closeForm} style={{ flex: 1, padding: '12px' }}>Close</GhostBtn>
           <TealBtn onClick={() => { clearDraft(); setShowErrors(false) }} style={{ flex: 2, padding: '12px' }}>Start a new purchase</TealBtn>

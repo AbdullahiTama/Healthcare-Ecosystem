@@ -1,8 +1,9 @@
-import { useEffect, useImperativeHandle, useRef, useState, forwardRef } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, forwardRef } from 'react'
 import { Plus, X, AlertTriangle, Package, ScanLine, Lock } from 'lucide-react'
 import { fmt, todayDate } from '../../lib/utils'
 import { normalize } from '../../lib/productMatches'
 import { canScanWithCamera, startCameraScan } from '../../lib/barcodeScanner'
+import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useKeyboardScanner } from '../../hooks/useKeyboardScanner'
 import { PRODUCT_CATS } from '../../config/constants'
 import CategoryField from '../inventory/components/CategoryField'
@@ -15,6 +16,9 @@ import { isValidPhone } from '../business-directory/services/normalize'
 import ProductInsight from './ProductInsight'
 import { isAmountOnly } from './purchaseInvoice'
 import { useProductUnits } from '../inventory/useProductUnits'
+import { formatPct } from '../../lib/pricingMath'
+import { useMarkupDefaults, usePriceOrigins } from '../pricing/hooks'
+import { markupFor, suggestedPrice, withAutoPrices } from './autoPrices'
 import { amountOf, formUnit, formBaseQty, purchaseChoices, quantityText, takesParts, toBase, withParts } from '../../lib/productUnits'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray100, gray50, border, danger, dangerBg, warning, success, bg } = theme
@@ -25,12 +29,13 @@ const lineInput = (invalid, readOnly) => ({
   background: readOnly ? gray50 : 'white', fontFamily: theme.fontFamily,
 })
 
-function LineField({ id, label, error, children }) {
+function LineField({ id, label, error, note, children }) {
   return (
     <div style={{ minWidth: 0 }}>
       <label htmlFor={id} style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: gray500, marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</label>
       {children}
       {error && <div id={id + '-error'} style={{ fontSize: '11px', color: danger, marginTop: '3px' }}>{error}</div>}
+      {!error && note}
     </div>
   )
 }
@@ -85,6 +90,7 @@ const PurchaseForm = forwardRef(function PurchaseForm({
   const [scanNotice, setScanNotice] = useState('')
   const editing = mode === 'edit'
   const { unitsOf } = useProductUnits(brandId)
+  const { isMobile } = useBreakpoint()
   // A saved line's unit does not say whether it can be bought in parts today: the catalogue does.
   useEffect(() => {
     setForm(p => {
@@ -97,6 +103,23 @@ const PurchaseForm = forwardRef(function PurchaseForm({
   useImperativeHandle(ref, () => ({ focusLine: (id, field) => setFocusTarget({ id, field }) }), [])
 
   const f = (k, v) => setForm(p => ({ ...p, [k]: v }))
+  // Default markups and how each product's prices were set (autoPrices.js). A recorded line keeps its prices when its cost
+  // is corrected: only lines added in this form are priced automatically.
+  const defaults = useMarkupDefaults(brandId)
+  const lineProducts = useMemo(() => form.items.map(it => it.productId), [form.items])
+  const origins = usePriceOrigins(brandId, lineProducts, canReprice && (defaults.retail != null || defaults.wholesale != null))
+  const pricing = { defaults, origins, canReprice }
+  const priced = (it) => editLines?.[it.id] ? it : withAutoPrices(it, it.productId ? inventory.find(p => p.id === it.productId) || null : null, pricing)
+  useEffect(() => {
+    if (inventoryStatus !== 'ready') return
+    setForm(p => {
+      const items = p.items.map(it => isBlankItem(it) ? it : priced(it))
+      return items.some((it, i) => it !== p.items[i]) ? { ...p, items } : p
+    })
+  }, [defaults, origins, inventoryStatus]) // eslint-disable-line react-hooks/exhaustive-deps -- when what prices depend on arrives
+  const setCost = (id, v) => setForm(p => ({ ...p, items: p.items.map(it => it.id === id ? priced({ ...it, cost: v }) : it) }))
+  // Typing a price makes that tier the person's own; the other tier is not touched.
+  const setPrice = (id, k, v) => setForm(p => ({ ...p, items: p.items.map(it => it.id === id ? { ...it, [k]: v, [k + 'Auto']: false } : it) }))
   const setItem = (id, k, v) => setForm(p => ({ ...p, items: p.items.map(it => it.id === id ? { ...it, [k]: v } : it) }))
   // Bought in another unit: the quantity typed stays, the cost is cleared. A carton's cost is on the supplier's invoice;
   // it is never worked out from the tablet's.
@@ -104,7 +127,7 @@ const PurchaseForm = forwardRef(function PurchaseForm({
     const u = purchaseChoices(unitsOf(item.productId), item).find(x => x.id === unitId)
     if (!u || (item.unit?.id || null) === (u.is_base ? null : u.id)) return
     const base = u.is_base && Number(inventory.find(p => p.id === item.productId)?.cost_price)
-    setForm(p => ({ ...p, items: p.items.map(it => it.id === item.id ? { ...it, unit: formUnit(u), cost: base > 0 ? String(base) : '' } : it) }))
+    setForm(p => ({ ...p, items: p.items.map(it => it.id === item.id ? priced({ ...it, unit: formUnit(u), cost: base > 0 ? String(base) : '' }) : it) }))
   }
   const lockedLine = (id) => !!editLines?.[id]?.locked
 
@@ -337,6 +360,19 @@ const PurchaseForm = forwardRef(function PurchaseForm({
               : -1
             const fid = (k) => (editing ? 'epi-' : 'pi-') + item.id + '-' + k
             const reg = (k) => (el) => { fieldRefs.current[item.id + ':' + k] = el }
+            const priceNote = (tier, k) => {
+              if (editLines?.[item.id] || priceLocked) return null
+              const note = { fontSize: '11px', color: gray500, marginTop: '3px' }
+              if (item[k + 'Auto'] === true) return <div style={note}>Automatic: cost + {formatPct(markupFor(tier, defaults, product))}</div>
+              const suggestion = suggestedPrice(item, product, tier, pricing)
+              if (suggestion == null) return null
+              return (
+                <div style={note}>Set by hand, so kept.{' '}
+                  <button type='button' onClick={() => setForm(p => ({ ...p, items: p.items.map(it => it.id === item.id ? { ...it, [k]: String(suggestion), [k + 'Auto']: true } : it) }))}
+                    style={{ border: 'none', background: 'none', padding: '2px 0', color: tealDeep, fontWeight: 700, fontSize: 11, cursor: 'pointer', textDecoration: 'underline' }}>Use {fmt(suggestion)}</button>
+                </div>
+              )
+            }
             const described = (k) => problems[k] ? fid(k) + '-error' : undefined
             return (
               <div key={item.id} data-line-id={item.id} role='listitem' aria-label={'Item ' + (i + 1) + (item.name ? ': ' + item.name : '')}
@@ -391,7 +427,7 @@ const PurchaseForm = forwardRef(function PurchaseForm({
                       : 'With a quantity and unit cost, saving adds this line to stock.'}
                   </p>
                 )}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '8px', marginTop: '10px', marginLeft: '32px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '10px', marginTop: '10px', marginLeft: isMobile ? 0 : '32px', alignItems: 'start' }}>
                   {amountOnly && (
                     <LineField id={fid('amount')} label='Amount (₦) *' error={problems.amount}>
                       <input id={fid('amount')} ref={reg('amount')} value={item.amount} onChange={e => setItem(item.id, 'amount', e.target.value)}
@@ -414,20 +450,20 @@ const PurchaseForm = forwardRef(function PurchaseForm({
                       style={lineInput(problems.qty, locked)} />
                   </LineField>
                   <LineField id={fid('cost')} label={unitName ? `Cost per ${unitName} (₦) *` : amountOnly ? 'Unit cost (₦)' : 'Unit cost (₦) *'} error={problems.cost}>
-                    <input id={fid('cost')} ref={reg('cost')} value={item.cost} onChange={e => setItem(item.id, 'cost', e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'cost')}
+                    <input id={fid('cost')} ref={reg('cost')} value={item.cost} onChange={e => setCost(item.id, e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'cost')}
                       type='number' inputMode='decimal' min='0' placeholder='0'
                       aria-invalid={!!problems.cost} aria-describedby={described('cost')} style={lineInput(problems.cost)} />
                   </LineField>
                   {/* Retail and wholesale prices are both optional (lib/productPricing.js). A new product with neither gets
                       the automatic retail markup. In an edit, a changed price is set on the product (roles allowed to
                       edit prices; docs/architecture/Pharmacy-Feedback-2026-12.md). */}
-                  <LineField id={fid('sell')} label='Retail price (₦)'>
-                    <input id={fid('sell')} ref={reg('sell')} value={item.sell} onChange={e => setItem(item.id, 'sell', e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'sell')}
-                      type='number' inputMode='decimal' min='0' placeholder={product || Number(item.wholesale) > 0 ? 'Optional' : 'Auto +50%'} readOnly={priceLocked}
+                  <LineField id={fid('sell')} label='Retail price (₦)' note={priceNote('retail', 'sell')}>
+                    <input id={fid('sell')} ref={reg('sell')} value={item.sell} onChange={e => setPrice(item.id, 'sell', e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'sell')}
+                      type='number' inputMode='decimal' min='0' placeholder={product || Number(item.wholesale) > 0 ? 'Optional' : 'From the cost'} readOnly={priceLocked}
                       aria-describedby={priceLocked ? fid('sell') + '-locked' : undefined} style={lineInput(false, priceLocked)} />
                   </LineField>
-                  <LineField id={fid('wholesale')} label='Wholesale price (₦)'>
-                    <input id={fid('wholesale')} ref={reg('wholesale')} value={item.wholesale || ''} onChange={e => setItem(item.id, 'wholesale', e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'wholesale')}
+                  <LineField id={fid('wholesale')} label='Wholesale price (₦)' note={priceNote('wholesale', 'wholesale')}>
+                    <input id={fid('wholesale')} ref={reg('wholesale')} value={item.wholesale || ''} onChange={e => setPrice(item.id, 'wholesale', e.target.value)} onKeyDown={e => onLineKeyDown(e, i, 'wholesale')}
                       type='number' inputMode='decimal' min='0' placeholder='Optional' readOnly={priceLocked}
                       aria-describedby={priceLocked ? fid('sell') + '-locked' : undefined} style={lineInput(false, priceLocked)} />
                   </LineField>
@@ -530,7 +566,7 @@ const PurchaseForm = forwardRef(function PurchaseForm({
       <div style={{ padding: '10px 14px', borderRadius: theme.radius.md, background: tealMist, border: `1px solid ${tealDeep}`, fontSize: '12px', color: tealDeep, lineHeight: '1.7' }}>
         {editing
           ? 'Saving moves stock by the difference on each line (removed lines give their units back, new lines add theirs), updates the supplier debt and the payment history, and records who changed what and why. A retail or wholesale price you change is set on the product; a changed unit cost becomes the product\'s cost unless a later purchase has set it since.'
-          : 'Saving adds every item to Inventory: existing products get the extra stock and the new unit cost; new products are created with the retail and wholesale prices you enter (both optional; with neither, a retail price of unit cost + 50%). A barcode entered for a product without one is saved on it. Batch and expiry details create a stock batch for expiry tracking.'}
+          : 'Saving adds every item to Inventory: existing products get the extra stock and the new unit cost; new products are created with the retail and wholesale prices you enter (filled in from the cost and your default markups, set in Inventory under More; change either one). A barcode entered for a product without one is saved on it. Batch and expiry details create a stock batch for expiry tracking.'}
       </div>
     </div>
   )

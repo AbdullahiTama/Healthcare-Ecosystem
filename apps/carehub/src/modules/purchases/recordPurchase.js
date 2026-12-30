@@ -23,7 +23,8 @@ import { productRepository } from '../inventory/repositories'
 import { debtRepository } from '../debts/repositories'
 import { todayDate, fmt } from '../../lib/utils'
 import { findByProductName } from '../../lib/productMatches'
-import { priceForMarkup } from '../../lib/pricingMath'
+import { autoSellingPrice } from '../../lib/pricingMath'
+import { FALLBACK_RETAIL_PCT } from './autoPrices'
 import { purchaseExpirySummary } from './expirySummary'
 import { isBlankItem, findProductByBarcode, groupLinesByProduct, lineAmount } from './lineItems'
 import { purchaseItemsFromForm, isAmountOnly } from './purchaseInvoice'
@@ -31,11 +32,9 @@ import { amountOf, formBaseQty } from '../../lib/productUnits'
 import { DEFAULT_REORDER_LEVEL } from '../../lib/reorderLevel'
 import { isMissingObject, refusalMessage } from '../../lib/dbErrors'
 
-// Markup applied to newly created products from a purchase so they are
-// immediately sellable. Existing products keep their own selling price.
-// 50% markup on cost (lib/pricingMath.js): ₦1,000 cost → ₦1,500.
-export const NEW_PRODUCT_MARKUP_PCT = 50
-export const NEW_PRODUCT_MARKUP = 1 + NEW_PRODUCT_MARKUP_PCT / 100
+// A new product with no price entered is priced from the business's default markup, or 50% on cost while none is set
+// (auto_selling_price in the database), so it is sellable at once.
+const allAutoPriced = (lines) => !lines.some(i => !i.productId && ((Number(i.sell) > 0 && i.sellAuto !== true) || (Number(i.wholesale) > 0 && i.wholesaleAuto !== true)))
 
 const DEFAULT_REPOS = { purchaseRepository, productRepository, debtRepository }
 
@@ -125,7 +124,7 @@ export function resultFromRecord(answer, { lines }) {
     replayed: !!r?.replayed,
     complete: r?.complete !== false,
     atomic: true,
-    newProductsAutoPriced: created > 0 && !lines.some(i => !i.productId && (Number(i.sell) > 0 || Number(i.wholesale) > 0)),
+    newProductsAutoPriced: created > 0 && allAutoPriced(lines),
   }
 }
 
@@ -201,7 +200,7 @@ export function purchaseResultNotes(r) {
   const notes = []
   if (r.created > 0) {
     notes.push(r.created + ' new product' + (r.created === 1 ? '' : 's') + ' added to Inventory' +
-      (r.newProductsAutoPriced ? ', priced at a ' + NEW_PRODUCT_MARKUP_PCT + '% markup on cost (adjust in Inventory anytime).' : '.'))
+      (r.newProductsAutoPriced ? ', priced automatically from cost (adjust in Inventory anytime).' : '.'))
   }
   if (r.services?.length) notes.push('Services carry no stock: ' + r.services.join(', ') + '.')
   if (r.amountOnly?.length) notes.push('Recorded as an amount only, with no stock added: ' + r.amountOnly.join(', ') + '. Add the quantity with Edit.')
@@ -320,7 +319,7 @@ export async function recordPurchaseLegacy({ businessId, form, inventory = [], c
         const createdRow = await products.create(businessId, {
           name,
           category: cat,
-          price: sell || (wholesale ? 0 : Math.ceil(priceForMarkup(cost, NEW_PRODUCT_MARKUP_PCT))),
+          price: sell || (wholesale ? 0 : autoSellingPrice(cost, FALLBACK_RETAIL_PCT)),
           wholesale_price: wholesale || null,
           cost_price: cost,
           stock: 0,
@@ -403,6 +402,6 @@ export async function recordPurchaseLegacy({ businessId, form, inventory = [], c
   return {
     purchaseId, total, paid, balance, created, updated, syncFailed, failedLines, costFailed, changedRows, debtFailed, phone,
     received, services: [], amountOnly: [], pricesSkipped: [], replayed: false, complete: syncFailed.length === 0, atomic: false,
-    newProductsAutoPriced: created > 0 && !lines.some(i => !i.productId && (Number(i.sell) > 0 || Number(i.wholesale) > 0)),
+    newProductsAutoPriced: created > 0 && allAutoPriced(lines),
   }
 }

@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Download, Upload, AlertTriangle, Package, Search,
-  ArrowRight, Clipboard, Plus, Loader2, Trash2, RotateCcw, Pencil, GitMerge, MoreHorizontal,
+  ArrowRight, Clipboard, Plus, Loader2, Trash2, RotateCcw, Pencil, GitMerge, MoreHorizontal, Percent, SlidersHorizontal,
 } from 'lucide-react'
 import { productRepository } from './repositories'
 import { inventoryProductPayload, productFormProblem } from './productPayload'
@@ -52,6 +52,8 @@ const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray300, border, da
 const productIcon = (p) => ((p.cat || p.category) === 'Services' ? Clipboard : Package)
 
 // Loaded when first opened: it reads sales and costs for its figures, which the inventory list itself never needs.
+const BulkPriceUpdateModal = lazy(() => import('../pricing/BulkPriceUpdateModal'))
+const MarkupDefaultsModal = lazy(() => import('../pricing/MarkupDefaultsModal'))
 const ProductMovementHistory = lazy(() => import('./components/ProductMovementHistory'))
 
 export default function Inventory({ brand, products, setProducts, role, perms, loadProducts, catalog }) {
@@ -90,6 +92,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
   const [deleteMode, setDeleteMode] = useState(null) // 'selected' | 'all' | null
   const [showDeleted, setShowDeleted] = useState(false)
   const [showMerged, setShowMerged] = useState(false)
+  const [pricing, setPricing] = useState(null) // 'bulk' | 'defaults' | null
   // Duplicate groups ticked for merging, by the id of the product each keeps. Nothing is ticked when the dialog
   // opens: each group is a decision (CODE_AUDIT A93: one "Merge all" merged 14 groups of different products).
   const [mergeChoice, setMergeChoice] = useState(() => new Set())
@@ -564,7 +567,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
   // The dialogs handle their own scans (ProductModal, RestockModal); fields
   // outside Inventory are left alone.
   const inventoryRoot = useRef(null)
-  const dialogOpen = showAdd || !!editItem || !!showRestock || !!historyItem || showUpload || showCleanup || !!duplicateWarning || !!deleteTarget || showBulkEdit || !!deleteMode || showDeleted || showMerged
+  const dialogOpen = showAdd || !!editItem || !!showRestock || !!historyItem || showUpload || showCleanup || !!duplicateWarning || !!deleteTarget || showBulkEdit || !!deleteMode || showDeleted || showMerged || !!pricing
   useKeyboardScanner({
     ignore: (e) => {
       const t = e.target
@@ -578,6 +581,9 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
 
   // The occasional actions, under "More" (each still behind its own permission).
   const moreActions = [
+    // The preview shows costs, so a bulk update needs both permissions (the database checks again).
+    ...(perms?.canEditPrice && canSeeCost ? [{ label: 'Bulk price update', icon: <Percent size={15} />, onClick: () => setPricing('bulk') }] : []),
+    ...(perms?.canEditPrice ? [{ label: 'Default markups', icon: <SlidersHorizontal size={15} />, onClick: () => setPricing('defaults') }, { separator: true }] : []),
     { label: 'Download CSV template', icon: <Download size={15} />, onClick: downloadTemplate },
     ...(canBulkDelete ? [
       { label: 'Recently deleted', icon: <RotateCcw size={15} />, onClick: () => setShowDeleted(true) },
@@ -807,6 +813,14 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
       )}
       {showMerged && (
         <RecentlyMergedModal loadMerges={() => productRepository.getMerges(brand.id)} onRestore={restoreMerge} onClose={() => setShowMerged(false)} />
+      )}
+
+      {pricing && (
+        <Suspense fallback={<Loading text='Opening…' />}>
+          {pricing === 'bulk'
+            ? <BulkPriceUpdateModal brand={brand} onClose={() => setPricing(null)} onApplied={() => catalogState.reload?.()} />
+            : <MarkupDefaultsModal brand={brand} showToast={showToast} onClose={() => setPricing(null)} />}
+        </Suspense>
       )}
 
       {historyItem && (

@@ -182,8 +182,8 @@ describe('Inventory stock list details (Phase 4)', () => {
     const more = host.querySelector('button[aria-label="More inventory actions"]')
     expect(more.getAttribute('aria-haspopup')).toBe('menu')
     await act(async () => { more.click() })
-    expect([...host.querySelectorAll('[role="menuitem"]')].map(b => b.textContent)).toEqual(['Download CSV template', 'Recently deleted', 'Recently merged', 'Delete all & re-upload'])
-    expect(document.activeElement.textContent).toBe('Download CSV template')
+    expect([...host.querySelectorAll('[role="menuitem"]')].map(b => b.textContent)).toEqual(['Bulk price update', 'Default markups', 'Download CSV template', 'Recently deleted', 'Recently merged', 'Delete all & re-upload'])
+    expect(document.activeElement.textContent).toBe('Bulk price update')
   })
 
   it('on a phone each product is a compact card: name, SKU, stock with its status in words, prices and the row actions', async () => {
