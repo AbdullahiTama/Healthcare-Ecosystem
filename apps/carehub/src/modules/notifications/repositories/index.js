@@ -1,4 +1,4 @@
-import { sbFetch } from '../../../services/supabase'
+import { sbFetchAfterUpdate } from '../../../lib/databaseUpdate'
 import { isMissingObject } from '../../../lib/dbErrors'
 import { categoryForKind, CATEGORY_LABELS } from '../../../lib/notificationCategories'
 
@@ -16,7 +16,7 @@ import { categoryForKind, CATEGORY_LABELS } from '../../../lib/notificationCateg
 //
 // `notify` writes one row per recipient and never throws — a failed notification must not break the action that
 // triggered it.
-export function createNotificationRepository(request = sbFetch) {
+export function createNotificationRepository(request = sbFetchAfterUpdate) {
   const legacyWho = (staffId) => (staffId ? 'staff_id=eq.' + staffId : 'is_owner=eq.true')
 
   const PAGE = 50

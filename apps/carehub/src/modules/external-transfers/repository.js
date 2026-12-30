@@ -1,9 +1,9 @@
-import { sbFetch } from '../../services/supabase'
+import { sbFetchAfterUpdate } from '../../lib/databaseUpdate'
 import { isMissingObject } from '../../lib/dbErrors'
 
 // External stock transfers / consignment (carehub_20270457). Every call is a database function that checks the business and the
 // permission; the tables cannot be read directly. A write carries a request key, so a retry is never applied twice.
-export function createExternalTransferRepository(request = sbFetch) {
+export function createExternalTransferRepository(request = sbFetchAfterUpdate) {
   const call = (fn, body) => request('rpc/' + fn, { method: 'POST', body: JSON.stringify(body) })
   const at = (b, id, key) => ({ p_business_id: b, p_id: id, p_request_key: key })
   return {

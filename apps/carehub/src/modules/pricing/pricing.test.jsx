@@ -6,7 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const net = vi.hoisted(() => ({ handler: null, calls: [] }))
-vi.mock('../../services/supabase', () => ({ sbFetch: vi.fn(async (path, o) => { const body = o?.body ? JSON.parse(o.body) : null; net.calls.push([path, body]); return net.handler(path, body) }), cacheData: vi.fn(), getCached: vi.fn(() => null) }))
+vi.mock('../../services/supabase', () => ({ sbFetch: vi.fn(async (path, o) => { if (path.startsWith('rpc/notification_category')) return 'expiry' // the update is installed
+   const body = o?.body ? JSON.parse(o.body) : null; net.calls.push([path, body]); return net.handler(path, body) }), cacheData: vi.fn(), getCached: vi.fn(() => null) }))
 
 import BulkPriceUpdateModal from './BulkPriceUpdateModal'
 import MarkupDefaultsModal from './MarkupDefaultsModal'

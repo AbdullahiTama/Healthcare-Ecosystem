@@ -1,9 +1,9 @@
-import { sbFetch } from '../../services/supabase'
+import { sbFetchAfterUpdate } from '../../lib/databaseUpdate'
 import { isMissingObject } from '../../lib/dbErrors'
 
 // Default markups, price origins, price history and the bulk price update (carehub_20270456). The database decides who
 // may read or change each one. Reads answer { available: false } on a database without the migration.
-export function createPricingRepository(request = sbFetch) {
+export function createPricingRepository(request = sbFetchAfterUpdate) {
   const call = async (fn, body) => {
     const r = await request('rpc/' + fn, { method: 'POST', body: JSON.stringify(body) })
     return Array.isArray(r) && fn !== 'get_bulk_price_updates' ? r[0] : r
