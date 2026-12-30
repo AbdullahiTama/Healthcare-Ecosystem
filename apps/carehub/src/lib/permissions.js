@@ -26,7 +26,13 @@ export const PLATFORM_FLAGS = [
   'canViewSms', 'canSendSms', 'canManageSmsContacts', 'canManageSmsWallet', 'canExportSms', 'canSendHealthSms',
   // carehub_20270450: arranging the till's payment methods. Read by the database (can_manage_payment_methods).
   'canManagePaymentMethods',
+  // External stock transfers / consignment (carehub_20270457). Read by the database (external_transfer_can). Any of the last
+  // three includes viewing.
+  'canViewExternalTransfers', 'canManageExternalTransfers', 'canApproveExternalTransfers', 'canRecordExternalPayments',
 ]
+
+export const canSeeExternalTransfers = (role, perms) => role === 'Owner'
+  || ['canViewExternalTransfers', 'canManageExternalTransfers', 'canApproveExternalTransfers', 'canRecordExternalPayments'].some((k) => !!perms?.[k])
 
 export const ROLES = {
   Owner: {

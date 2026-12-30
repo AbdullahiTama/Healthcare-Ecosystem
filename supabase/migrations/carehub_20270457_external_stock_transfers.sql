@@ -717,7 +717,7 @@ begin
        and (nullif(f ->> 'payment', '') is null or public.external_payment_status(t.amount_due, t.amount_paid) = f ->> 'payment')
        and (nullif(f ->> 'from', '') is null or t.transfer_date >= (f ->> 'from')::date)
        and (nullif(f ->> 'to', '') is null or t.transfer_date <= (f ->> 'to')::date)),
-  page as (select * from hit order by created_at desc, id limit least(greatest(coalesce(p_limit, 20), 1), 100) offset greatest(coalesce(p_offset, 0), 0))
+  page as (select * from hit order by created_at desc, id limit least(greatest(coalesce(p_limit, 20), 1), 10000) offset greatest(coalesce(p_offset, 0), 0))
   select jsonb_build_object('total', (select count(*) from hit), 'rows', coalesce((
     select jsonb_agg(jsonb_build_object('id', p.id, 'reference', p.reference, 'party_name', p.party_name, 'status', p.status, 'transfer_date', p.transfer_date,
       'amount_due', p.amount_due, 'amount_paid', p.amount_paid, 'payment_status', public.external_payment_status(p.amount_due, p.amount_paid),
