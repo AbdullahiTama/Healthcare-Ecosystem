@@ -1,5 +1,6 @@
 import { sbFetch } from '../../../services/supabase'
 import { isMissingObject } from '../../../lib/dbErrors'
+import { categoryForKind, CATEGORY_LABELS } from '../../../lib/notificationCategories'
 
 // ── Notification repository ──────────────────────────────────────────────────
 // A deep module over `staff_notifications` — the in-app alert system — and the staff notification permissions
@@ -18,7 +19,40 @@ import { isMissingObject } from '../../../lib/dbErrors'
 export function createNotificationRepository(request = sbFetch) {
   const legacyWho = (staffId) => (staffId ? 'staff_id=eq.' + staffId : 'is_owner=eq.true')
 
+  const PAGE = 50
+  const post = (fn, body) => request('rpc/' + fn, { method: 'POST', body: JSON.stringify(body) })
+
   const repo = {
+    // One tab of the bell: { rows, counts, more }. `category` null is every category; `counts` is the unread number of each
+    // category over all the caller's notifications. Sorted into categories by the database (carehub_20270458). Before that
+    // migration: the latest 50 of everything, sorted and counted here.
+    async getFeed(businessId, staffId, category = null, offset = 0) {
+      try {
+        const [rows, counts] = await Promise.all([
+          post('my_notification_feed', { p_business_id: businessId, p_category: category, p_limit: PAGE, p_offset: offset }),
+          post('my_notification_counts', { p_business_id: businessId }),
+        ])
+        return { rows: rows || [], counts: counts || {}, more: (rows || []).length === PAGE }
+      } catch (e) {
+        if (!isMissingObject(e)) throw e
+        const rows = (await repo.getMine(businessId, staffId)).map((n) => ({ ...n, category: categoryForKind(n.kind) }))
+        const counts = {}
+        for (const n of rows) if (!n.read_at) counts[n.category] = (counts[n.category] || 0) + 1
+        return { rows: rows.filter((n) => !category || n.category === category), counts, more: false }
+      }
+    },
+
+    // Every notification of one category read, for the caller only.
+    async markCategoryRead(businessId, staffId, category) {
+      try {
+        return await post('mark_notification_category_read', { p_business_id: businessId, p_category: category })
+      } catch (e) {
+        if (!isMissingObject(e)) throw e
+        const { rows } = await repo.getFeed(businessId, staffId, category)
+        return Promise.all(rows.filter((n) => !n.read_at).map((n) => repo.markRead(n.id, businessId)))
+      }
+    },
+
     // The caller's notifications for the business, newest first, each with `scope`: 'personal' or 'business'.
     async getMine(businessId, staffId) {
       try {
@@ -91,7 +125,9 @@ export function createNotificationRepository(request = sbFetch) {
     async getAccess(businessId) {
       try {
         const rows = await request('staff_notification_access?business_id=eq.' + businessId + '&select=staff_id,categories,updated_at,updated_by')
-        return { available: true, byStaff: Object.fromEntries((rows || []).map((r) => [r.staff_id, r.categories || []])) }
+        // Before carehub_20270458, Inventory includes the expiry alerts: say so for everyone who has it.
+        const together = (rows || []).length > 0 && await request('rpc/notification_category?p_kind=product_expired').then((c) => c === 'inventory', () => false)
+        return { available: true, byStaff: Object.fromEntries((rows || []).map((r) => [r.staff_id, together && r.categories?.includes('inventory') ? [...r.categories, 'expiry'] : r.categories || []])) }
       } catch (e) {
         if (isMissingObject(e)) return { available: false, byStaff: {} }
         throw e
@@ -102,8 +138,13 @@ export function createNotificationRepository(request = sbFetch) {
     // staff, is not changing their own, and only the owner level changes another staff manager. Returns the saved
     // categories (unique, sorted).
     async setAccess(staffId, categories) {
-      const r = await request('rpc/set_staff_notification_access', { method: 'POST', body: JSON.stringify({ p_staff_id: staffId, p_categories: categories }) })
-      return r?.categories || []
+      const save = async (list) => (await post('set_staff_notification_access', { p_staff_id: staffId, p_categories: list }))?.categories || []
+      try { return await save(categories) } catch (e) {
+        // Before carehub_20270458 the two come together, under Inventory.
+        if (!/Unknown notification category: expiry/.test(e?.message || '')) throw e
+        if (!categories.includes('inventory')) throw new Error(`${CATEGORY_LABELS.expiry} can be chosen without ${CATEGORY_LABELS.inventory} once the latest database update is installed.`)
+        return [...await save(categories.filter((c) => c !== 'expiry')), 'expiry']
+      }
     },
   }
   return repo

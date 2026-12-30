@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import { notificationRepository } from '../../modules/notifications/repositories'
@@ -8,6 +8,11 @@ import { theme } from '../../styles/theme'
 import { useToast, Toast } from '../ui'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray100, border, danger, dangerBg, bg } = theme
+
+const EMPTY = {
+  inventory: 'Low stock, out-of-stock and stock movement alerts appear here.',
+  expiry: 'Products close to their expiry date, or already expired, appear here.',
+}
 
 function timeAgo(d) {
   if (!d) return ''
@@ -28,87 +33,76 @@ export default function NotificationBell({ brand }) {
   const meStaffId = (authData && authData.staff && authData.staff.id) ? authData.staff.id : null
 
   const [items, setItems] = useState([])
+  const [counts, setCounts] = useState({})
+  const [more, setMore] = useState(false)
   // 'loading' until the first read, 'error' when it failed (shown in the panel with a retry), else 'ready'.
   const [status, setStatus] = useState('loading')
   const [open, setOpen] = useState(false)
+  // 'all' or one category. The database picks the category's notifications and counts the unread of each.
   const [tab, setTab] = useState('all')
+  const request = useRef(0)
+  const current = useRef({})
   const { msg, type, actionLabel, onAction, show: showToast } = useToast()
 
-  useEffect(function () { load() }, [brand?.id])
-
-  // New notifications land without a refresh.
-  useEffect(function () {
+  // `older`: the next page under what is shown. Otherwise the tab is read again from the top, keeping older ones already shown.
+  async function load(older) {
     if (!brand || !brand.id) return
-    const stop = watchTable('staff_notifications', brand.id, function (row) {
-      // A business row reaching a staff member: whether they may see it, and their read state, is the database's
-      // decision (Staff › Notifications), so the list is read again rather than the row trusted.
-      if (meStaffId && row.is_owner === true) { load(); return }
-      const mine = meStaffId ? row.staff_id === meStaffId : row.is_owner === true
-      if (!mine) return
-      setItems(function (prev) {
-        if (prev.some(function (n) { return n.id === row.id })) return prev
-        return [row].concat(prev)
-      })
-    })
-    return function () { stop() }
-  }, [brand?.id])
-
-  // Realtime only delivers what happens while the socket is connected. A tab
-  // that slept (laptop lid closed, tablet locked) misses those inserts, so
-  // catch up whenever the staff member comes back to it.
-  useEffect(function () {
-    function onVisible() { if (document.visibilityState === 'visible') load() }
-    document.addEventListener('visibilitychange', onVisible)
-    return function () { document.removeEventListener('visibilitychange', onVisible) }
-  }, [brand?.id])
-
-  async function load() {
-    if (!brand || !brand.id) return
+    const id = ++request.current
     try {
-      const rows = await notificationRepository.getMine(brand.id, meStaffId)
-      setItems(rows || [])
+      const r = await notificationRepository.getFeed(brand.id, meStaffId, tab === 'all' ? null : tab, older ? items.length : 0)
+      if (id !== request.current) return // a later read (another tab) replaced this one
+      setCounts(r.counts)
+      setItems(function (prev) {
+        const kept = older ? prev : r.rows
+        const seen = new Set(kept.map(function (n) { return n.id }))
+        return kept.concat((older ? r.rows : prev).filter(function (n) { return !seen.has(n.id) }))
+      })
+      if (older || items.length <= r.rows.length) setMore(r.more)
       setStatus('ready')
     } catch (e) {
+      if (id !== request.current) return
       // Never breaks the dashboard: the panel says so and offers a retry; the badge keeps what it had.
       console.error('[notifications] load failed:', e?.message || e)
+      if (older) showToast('Could not load older notifications. Please try again.', { type: 'error' })
       setStatus(function (s) { return s === 'ready' ? 'ready' : 'error' })
     }
   }
+  current.current.load = load
 
-  const unread = items.filter(function (n) { return !n.read_at })
+  useEffect(function () { setItems([]); setMore(false); setStatus('loading'); load() }, [brand?.id, tab]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Per-tab counts. 'all' plus one tab per category; unknown kinds count
-  // under General (categoryForKind's fallback), never into a wrong tab.
-  const tabCounts = useMemo(function () {
-    const counts = { all: unread.length }
-    for (const c of NOTIFICATION_CATEGORIES) counts[c] = 0
-    for (const n of unread) counts[categoryForKind(n.kind)]++
-    return counts
-  }, [items])
+  // New notifications land without a refresh. Which list a row belongs to, and whether a staff member may see it, is the
+  // database's decision, so the list is read again rather than the row trusted.
+  useEffect(function () {
+    if (!brand || !brand.id) return
+    const stop = watchTable('staff_notifications', brand.id, function (row) {
+      if (row.is_owner === true || (meStaffId && row.staff_id === meStaffId)) current.current.load()
+    })
+    // Realtime only delivers what happens while the socket is connected. A tab that slept (laptop lid closed, tablet
+    // locked) misses those inserts, so catch up whenever the staff member comes back to it.
+    function onVisible() { if (document.visibilityState === 'visible') current.current.load() }
+    document.addEventListener('visibilitychange', onVisible)
+    return function () { stop(); document.removeEventListener('visibilitychange', onVisible) }
+  }, [brand?.id, meStaffId])
 
-  const visibleItems = useMemo(function () {
-    if (tab === 'all') return items
-    return items.filter(function (n) { return categoryForKind(n.kind) === tab })
-  }, [items, tab])
+  const unreadTotal = Object.values(counts).reduce(function (n, c) { return n + c }, 0)
+  const unreadHere = tab === 'all' ? unreadTotal : (counts[tab] || 0)
+
+  // Shown read at once; put back if the server did not record it, or the badge would "come back" on the next load.
+  function setRead(n, readAt) {
+    const category = n.category || categoryForKind(n.kind)
+    setItems(function (prev) { return prev.map(function (x) { return x.id === n.id ? { ...x, read_at: readAt } : x }) })
+    setCounts(function (prev) { return { ...prev, [category]: Math.max(0, (prev[category] || 0) + (readAt ? -1 : 1)) } })
+  }
 
   async function openItem(n) {
     if (!n.read_at) {
-      // Optimistic update, but reverted if the PATCH fails — silently
-      // swallowing the error left rows marked read in the UI that were still
-      // unread on the server, so the badge "came back" on next load.
-      setItems(function (prev) {
-        return prev.map(function (x) {
-          if (x.id !== n.id) return x
-          return { ...x, read_at: new Date().toISOString() }
-        })
-      })
+      setRead(n, new Date().toISOString())
       try {
         await notificationRepository.markRead(n.id, brand.id)
       } catch (e) {
         console.error('Mark-as-read failed:', e)
-        setItems(function (prev) {
-          return prev.map(function (x) { return x.id === n.id ? { ...x, read_at: n.read_at } : x })
-        })
+        setRead(n, null)
         showToast('Could not mark as read. Please try again.', { type: 'error' })
       }
     }
@@ -117,18 +111,18 @@ export default function NotificationBell({ brand }) {
     if (path) navigate(path)
   }
 
+  // The tab in view only: reading Inventory leaves Expiring Products unread.
   async function clearAll() {
     try {
-      await notificationRepository.markAllRead(brand.id, meStaffId)
-      setItems(function (prev) {
-        const stamp = new Date().toISOString()
-        return prev.map(function (x) {
-          return x.read_at ? x : { ...x, read_at: stamp }
-        })
-      })
+      if (tab === 'all') await notificationRepository.markAllRead(brand.id, meStaffId)
+      else await notificationRepository.markCategoryRead(brand.id, meStaffId, tab)
+      const stamp = new Date().toISOString()
+      setItems(function (prev) { return prev.map(function (x) { return x.read_at ? x : { ...x, read_at: stamp } }) })
+      setCounts(function (prev) { return tab === 'all' ? {} : { ...prev, [tab]: 0 } })
+      load()
     } catch (e) {
-      // Nothing was optimistically changed here, so only the error surfaces.
-      showToast('Could not mark all as read: ' + e.message, { type: 'error' })
+      // Nothing was changed here first, so only the error surfaces.
+      showToast('Could not mark these as read: ' + e.message, { type: 'error' })
     }
   }
 
@@ -136,13 +130,13 @@ export default function NotificationBell({ brand }) {
     <div style={{ position: 'relative' }}>
       <button onClick={function () { setOpen(!open) }}
         style={{ position: 'relative', width: '100%', display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 10px', borderRadius: theme.radius.md, border: 'none', cursor: 'pointer', fontWeight: '600', fontSize: '12px', textAlign: 'left',
-          background: unread.length > 0 ? dangerBg : gray100,
-          color: unread.length > 0 ? danger : gray600 }}>
+          background: unreadTotal > 0 ? dangerBg : gray100,
+          color: unreadTotal > 0 ? danger : gray600 }}>
         <Bell size={15} />
         Notifications
-        {unread.length > 0 && (
+        {unreadTotal > 0 && (
           <span style={{ marginLeft: 'auto', background: danger, color: 'white', fontSize: '10px', fontWeight: '900', minWidth: '18px', height: '18px', borderRadius: '9px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 5px' }}>
-            {unread.length > 99 ? '99+' : unread.length}
+            {unreadTotal > 99 ? '99+' : unreadTotal}
           </span>
         )}
       </button>
@@ -157,7 +151,7 @@ export default function NotificationBell({ brand }) {
               <div>
                 <div style={{ fontSize: '16px', fontWeight: '900', color: navy }}>Notifications</div>
                 <div style={{ fontSize: '11.5px', color: gray400, marginTop: '2px' }}>
-                  {unread.length > 0 ? unread.length + ' unread' : 'All caught up'}
+                  {unreadTotal > 0 ? unreadTotal + ' unread' : 'All caught up'}
                 </div>
               </div>
               <button onClick={function () { setOpen(false) }}
@@ -166,10 +160,10 @@ export default function NotificationBell({ brand }) {
               </button>
             </div>
 
-            {unread.length > 0 && (
+            {unreadHere > 0 && (
               <button onClick={clearAll}
                 style={{ padding: '10px 18px', background: bg, border: 'none', borderBottom: `1px solid ${border}`, textAlign: 'left', fontSize: '12px', fontWeight: '700', color: tealDeep, cursor: 'pointer' }}>
-                Mark all as read
+                {tab === 'all' ? 'Mark all as read' : `Mark ${CATEGORY_LABELS[tab]} as read`}
               </button>
             )}
 
@@ -180,7 +174,7 @@ export default function NotificationBell({ brand }) {
                 return [c, CATEGORY_LABELS[c]]
               })).map(function (t) {
                 const on = tab === t[0]
-                const count = tabCounts[t[0]] || 0
+                const count = t[0] === 'all' ? unreadTotal : (counts[t[0]] || 0)
                 return (
                   <button key={t[0]} role='tab' aria-selected={on} onClick={function () { setTab(t[0]) }}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap', fontSize: '11.5px', fontWeight: '700', padding: '6px 11px', borderRadius: '20px', cursor: 'pointer',
@@ -211,16 +205,16 @@ export default function NotificationBell({ brand }) {
                   </button>
                 </div>
               )}
-              {status === 'ready' && visibleItems.length === 0 && (
+              {status === 'ready' && items.length === 0 && (
                 <div style={{ padding: '40px 20px', textAlign: 'center' }}>
                   <div style={{ fontSize: '13px', fontWeight: '700', color: navy }}>{tab === 'all' ? 'Nothing yet' : 'Nothing here yet'}</div>
                   <div style={{ fontSize: '12px', color: gray400, marginTop: '4px' }}>
-                    You will be told here when an order needs you, or someone sends you correspondence.
+                    {EMPTY[tab] || 'You will be told here when an order needs you, or someone sends you correspondence.'}
                   </div>
                 </div>
               )}
 
-              {visibleItems.map(function (n) {
+              {items.map(function (n) {
                 const isNew = !n.read_at
                 return (
                   <button key={n.id} onClick={function () { openItem(n) }}
@@ -235,9 +229,9 @@ export default function NotificationBell({ brand }) {
                           <span style={{ marginLeft: '6px', padding: '1px 6px', borderRadius: '8px', background: gray100, color: gray600, fontSize: '9.5px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em', verticalAlign: '1px' }}>Business</span>
                         )}
                       </span>
-                      <span style={{ fontSize: '10px', color: gray400, flexShrink: 0, whiteSpace: 'nowrap' }}>
+                      <time dateTime={n.created_at || undefined} title={n.created_at ? new Date(n.created_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' }) : undefined} style={{ fontSize: '10px', color: gray500, flexShrink: 0, whiteSpace: 'nowrap' }}>
                         {timeAgo(n.created_at)}
-                      </span>
+                      </time>
                     </div>
                     {n.body && (
                       <div style={{ fontSize: '12px', color: gray500, marginTop: '3px', lineHeight: '1.45' }}>
@@ -247,6 +241,12 @@ export default function NotificationBell({ brand }) {
                   </button>
                 )
               })}
+              {more && (
+                <button type='button' onClick={function () { load(true) }}
+                  style={{ width: '100%', minHeight: 44, border: 'none', background: bg, color: tealDeep, fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>
+                  Show older
+                </button>
+              )}
             </div>
           </div>
         </div>

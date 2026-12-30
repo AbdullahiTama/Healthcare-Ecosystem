@@ -78,3 +78,34 @@ describe('notification access', () => {
     await expect(createNotificationRepository(request).setAccess('S1', [])).rejects.toThrow('your own')
   })
 })
+
+// carehub_20270458: inventory and expiring products are separate categories.
+describe('categories', () => {
+  const old = (path) => { if (/my_notification_|category_read|rpc\/my_notifications/.test(path)) throw missingFn(); return [{ id: 'a', kind: 'low_stock', read_at: null }, { id: 'b', kind: 'product_expired', read_at: null }, { id: 'c', kind: 'product_expired', read_at: 'x' }] }
+  it('the database picks the list and counts all unread', async () => {
+    const { calls, request } = recorder((path) => (path.includes('counts') ? { expiry: 70 } : Array(50).fill({ id: 'n' })))
+    expect(await createNotificationRepository(request).getFeed('B1', null, 'expiry', 50)).toMatchObject({ counts: { expiry: 70 }, more: true })
+    expect(JSON.parse(calls[0].opts.body)).toEqual({ p_business_id: 'B1', p_category: 'expiry', p_limit: 50, p_offset: 50 })
+  })
+  it('before the migration the latest 50 are sorted here, and marking a category marks only its rows', async () => {
+    const { calls, request } = recorder(old); const repo = createNotificationRepository(request)
+    const r = await repo.getFeed('B1', null, 'expiry')
+    expect(r.rows.map((n) => n.id)).toEqual(['b', 'c']); expect(r.counts).toEqual({ inventory: 1, expiry: 1 })
+    calls.length = 0; await repo.markCategoryRead('B1', null, 'expiry')
+    expect(calls.filter((c) => c.path === 'rpc/mark_notifications_read').map((c) => JSON.parse(c.opts.body).p_ids)).toEqual([['b']])
+  })
+  it('before the migration, access to Inventory includes expiry and says so', async () => {
+    const { calls, request } = recorder((path, opts) => {
+      if (path.startsWith('rpc/notification_category')) return 'inventory'
+      if (!opts) return [{ staff_id: 'S1', categories: ['inventory'] }]
+      const list = JSON.parse(opts.body).p_categories
+      if (list.includes('expiry')) throw new Error('Unknown notification category: expiry')
+      return { categories: list }
+    })
+    const repo = createNotificationRepository(request)
+    expect((await repo.getAccess('B1')).byStaff.S1).toEqual(['inventory', 'expiry'])
+    expect(await repo.setAccess('S1', ['inventory', 'expiry'])).toEqual(['inventory', 'expiry'])
+    await expect(repo.setAccess('S1', ['expiry'])).rejects.toThrow('without Inventory once')
+    expect(calls.length).toBeGreaterThan(3)
+  })
+})

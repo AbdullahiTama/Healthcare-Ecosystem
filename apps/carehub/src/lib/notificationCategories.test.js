@@ -10,10 +10,9 @@ describe('categoryForKind', () => {
     expect(categoryForKind('booking_paid')).toBe('appointments')
   })
 
-  it('routes stock and expiry kinds to inventory', () => {
-    for (const kind of ['product_expiring_soon', 'product_expired', 'low_stock', 'out_of_stock']) {
-      expect(categoryForKind(kind)).toBe('inventory')
-    }
+  it('routes stock kinds to inventory and expiry kinds to expiry', () => {
+    for (const kind of ['low_stock', 'out_of_stock', 'stock_transfer_sent', 'external_transfer_received']) expect(categoryForKind(kind)).toBe('inventory')
+    for (const kind of ['product_expiring_soon', 'product_expired']) expect(categoryForKind(kind)).toBe('expiry')
   })
 
   it('routes CareFind social kinds to social', () => {
@@ -36,8 +35,8 @@ describe('categoryForKind', () => {
 
   // Owner review 2026-12-01, item 3: orders and ADR cases are their own categories, so an owner can grant stock
   // alerts without payments or safety reports.
-  it('exposes the six categories, each with a label and a description', () => {
-    expect(NOTIFICATION_CATEGORIES).toEqual(['appointments', 'inventory', 'orders', 'safety', 'social', 'general'])
+  it('exposes the seven categories, each with a label and a description', () => {
+    expect(NOTIFICATION_CATEGORIES).toEqual(['inventory', 'expiry', 'appointments', 'orders', 'safety', 'social', 'general'])
     for (const c of NOTIFICATION_CATEGORIES) {
       expect(CATEGORY_LABELS[c]).toMatch(/\w/)
       expect(CATEGORY_DESCRIPTIONS[c]).toMatch(/\w/)
@@ -76,10 +75,10 @@ describe('notificationPath', () => {
   })
 })
 
-// The database decides what a staff member may read with notification_category() (carehub_20270225). If it and
+// The database decides what a staff member may read with notification_category() (carehub_20270458). If it and
 // KIND_TO_CATEGORY drift apart, the bell would file a notification under a category the staff member was not given.
 describe('the database mapping matches', () => {
-  const sql = readFileSync(resolve(__dirname, '../../../../supabase/migrations/carehub_20270225_staff_notification_access.sql'), 'utf8')
+  const sql = readFileSync(resolve(__dirname, '../../../../supabase/migrations/carehub_20270458_expiry_notifications.sql'), 'utf8')
   const fn = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.notification_category'), sql.indexOf('COMMENT ON FUNCTION public.notification_category'))
   const fromSql = {}
   for (const m of fn.matchAll(/WHEN p_kind IN \(([^)]*)\) THEN '(\w+)'/g)) {

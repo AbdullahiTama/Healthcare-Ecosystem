@@ -30,7 +30,8 @@ The bell's tabs and the permissions share one mapping (`lib/notificationCategori
 | Category | Kinds |
 |---|---|
 | Appointments | `booking_created`, `booking_confirmed`, `booking_paid`, `booking_completed`, `booking_interest` |
-| Inventory & Expiry | `low_stock`, `out_of_stock`, `product_expiring_soon`, `product_expired`, `sales_velocity` |
+| Inventory | `low_stock`, `out_of_stock`, `sales_velocity`, `stock_transfer_sent`, `stock_transfer_short`, `external_transfer_received` |
+| Expiring Products | `product_expiring_soon`, `product_expired` |
 | **Orders & Payments** (new) | `shop_order`, `shop_order_paid`, `shop_order_status` |
 | **Safety Reports** (new) | `adr_case_routed`, `adr_routing_review_needed` |
 | CareFind Social | `contact_lead`, `review_created`, `facility_review` |
@@ -79,7 +80,7 @@ until then.
 ### Screens
 
 - **Staff page:** each card says what the person sees ("Personal notifications only", "Business notifications:
-  Inventory & Expiry, Orders & Payments", "All business notifications"). **Notifications** opens a dialog: an "All
+  Inventory, Orders & Payments", "All business notifications"). **Notifications** opens a dialog: an "All
   business notifications" checkbox (mixed when some are chosen), one checkbox per category with what it covers, a count,
   Save. Shown to the Owner and to roles with "Manage staff", never for your own card. The database's refusal is shown
   as worded. Until the migration is applied the button is disabled with an explanation; a failed load offers Try again.
@@ -107,7 +108,7 @@ until then.
 1. Deploy the app. Before the migration it falls back to the earlier reads (`isMissingObject`): everyone sees exactly
    what they saw before, and the Staff page says the setting becomes available after the database update.
 2. With owner approval, apply `carehub_20270225`. Probe: as a staff member with no grant, `select count(*) from
-   staff_notifications where is_owner` is 0; after granting Inventory & Expiry, only those kinds; their mark leaves the
+   staff_notifications where is_owner` is 0; after granting Inventory, only those kinds; their mark leaves the
    owner's unread; TRUNCATE refused; anon refused.
 
 Rollback is in the migration header.
@@ -124,10 +125,24 @@ Rollback is in the migration header.
 
 ## 6. Manual check (after the migration)
 
-1. As the Owner, Staff › a cashier › Notifications: tick Inventory & Expiry, Save. The card says so.
+1. As the Owner, Staff › a cashier › Notifications: tick Inventory, Save. The card says so.
 2. Sign in as the cashier: the bell lists the low-stock and expiry alerts with a Business tag, not orders or ADR cases.
    Open one: it is read for the cashier; the Owner's bell still shows it unread.
 3. As the Owner, untick it. The cashier opens the bell again: the business alerts are gone.
 4. As a staff member whose role has Manage staff: the Notifications button appears on others' cards, not on your own;
    changing another staff manager's access is refused with "Only the business owner…".
 5. Phone width: the dialog's checkboxes and descriptions wrap; nothing scrolls sideways.
+
+## Inventory and Expiring Products (carehub_20270458)
+
+They were one category. The database now puts each kind in its own (`notification_category`), so existing notifications moved
+without being rewritten and kept their read state. Staff who had Inventory were given Expiring Products too.
+
+- `my_notification_feed(business, category, limit, offset)`: one tab of the bell, 50 at a time ("Show older").
+- `my_notification_counts(business)`: unread per category over all the caller's notifications, not only the latest 50.
+- `mark_notification_category_read(business, category)`: "Mark Expiring Products as read" leaves Inventory alone.
+- Repeats: a stock or expiry alert that repeats one sent the same day (Lagos), word for word, is not stored. The dashboard's
+  once-a-day rule is kept per browser, so each device used to send its own copy.
+- Expiry alerts still start 60 days before the date (`EXPIRY_SOON_DAYS`).
+
+Before the migration is applied the bell shows both tabs, sorted from the latest 50, and access to Inventory includes expiry.
