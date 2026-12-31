@@ -43,21 +43,21 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); do
 describe('Staff › Notifications', () => {
   it('each card says what the staff member sees', async () => {
     await mount()
-    expect(document.body.textContent).toContain('Business notifications: Inventory & Expiry')
+    expect(document.body.textContent).toContain('Business notifications: Inventory')
     expect(document.body.textContent).toContain('Personal notifications only')
   })
 
   it('the Owner grants categories; the card and the saved value follow', async () => {
     await mount()
     await act(async () => button('Notifications for Ada Cashier').click())
-    expect(checkbox('Inventory & Expiry').checked).toBe(true)
+    expect(checkbox('Inventory').checked).toBe(true)
     expect(checkbox('Orders & Payments').checked).toBe(false)
     await act(async () => checkbox('Orders & Payments').click())
     await act(async () => button('Save').click())
     await settle()
     expect(notif.setAccess).toHaveBeenCalledWith('s1', ['inventory', 'orders'])
     expect(document.querySelector('[role="dialog"]')).toBeNull()
-    expect(document.body.textContent).toContain('Business notifications: Inventory & Expiry, Orders & Payments')
+    expect(document.body.textContent).toContain('Business notifications: Inventory, Orders & Payments')
     expect(document.body.textContent).toContain('Notification access saved for Ada Cashier.')
   })
 
@@ -65,7 +65,7 @@ describe('Staff › Notifications', () => {
     await mount()
     await act(async () => button('Notifications for Bisi HR').click())
     await act(async () => checkbox('All business notifications').click())
-    expect(document.querySelector('[role="dialog"]').textContent).toContain('6 of 6 categories')
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('7 of 7 categories')
     await act(async () => checkbox('All business notifications').click())
     expect(document.querySelector('[role="dialog"]').textContent).toContain('personal ones only')
   })
@@ -107,7 +107,7 @@ describe('Staff › Notifications', () => {
     expect(document.body.textContent).toContain('Could not load who sees which notifications.')
     await act(async () => button('Try again').click())
     await settle()
-    expect(document.body.textContent).toContain('Business notifications: Inventory & Expiry')
+    expect(document.body.textContent).toContain('Business notifications: Inventory')
     err.mockRestore()
   })
 })

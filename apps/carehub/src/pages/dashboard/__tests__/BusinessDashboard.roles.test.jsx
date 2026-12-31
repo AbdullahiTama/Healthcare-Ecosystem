@@ -22,6 +22,8 @@ vi.mock('../../../modules/staff/repositories', () => ({
 }))
 vi.mock('../../../modules/dashboard-home/DashboardHome', () => ({ default: () => <div data-testid="dashboard-home" /> }))
 vi.mock('../../../modules/pos/POS', () => ({ default: () => <div data-testid="till" /> }))
+vi.mock('../../../modules/pos/SalesReport', () => ({ default: () => <div data-testid="sales-report" /> }))
+vi.mock('../../../modules/pos/ShiftPage', () => ({ default: () => <div data-testid="shift-page" /> }))
 vi.mock('../../../modules/settings/PosSettings', () => ({ default: () => <div data-testid="payment-methods" /> }))
 vi.mock('../../../modules/stock/Stock', () => ({ default: () => <div data-testid="stock-page" /> }))
 vi.mock('../../../modules/live-activity/LiveActivity', () => ({ default: () => <div data-testid="field-page" /> }))
@@ -111,5 +113,33 @@ describe('payment methods page', () => {
   it('needs the POS module too', async () => {
     await open('Clerk', { nav: ['clients'], canManagePaymentMethods: true })
     expect(m.host.querySelector('[data-testid="payment-methods"]')).toBeNull()
+  })
+})
+
+// Blind Sales (carehub_20270455). The database refuses the rows as well; these pin what the app offers.
+describe('Blind Sales', () => {
+  let m
+  afterEach(async () => { if (m) { await m.unmount(); m = null } })
+  const open = async (path, permissions, role = 'Cashier') => {
+    auth.value = { brand: { id: 'b1', name: 'Pharm', business_type: 'pharmacy' }, staff: { id: 's1', full_name: 'Ada', role } }
+    roles.value = [{ name: role, permissions }]
+    m = await mount(path)
+  }
+  it('a typed report address goes back to the till', async () => {
+    await open('/dashboard/pos/report', { nav: ['pos'], blindSales: true, canViewReports: true })
+    expect(m.host.querySelector('[data-testid="sales-report"]')).toBeNull()
+    expect(paths.at(-1)).toBe('/dashboard/pos')
+  })
+  it('without the switch the report opens as before', async () => {
+    await open('/dashboard/pos/report', { nav: ['pos'], blindSales: false })
+    expect(m.host.querySelector('[data-testid="sales-report"]')).toBeTruthy()
+  })
+  it('Financial Reports is closed even when its menu item is ticked', async () => {
+    await open('/dashboard/reports', { nav: ['dashboard', 'pos', 'reports'], blindSales: true, canViewReports: true })
+    expect(paths.at(-1)).toBe('/dashboard/dashboard')
+  })
+  it('the shift page opens', async () => {
+    await open('/dashboard/pos/shift', { nav: ['pos'], blindSales: true })
+    expect(m.host.querySelector('[data-testid="shift-page"]')).toBeTruthy()
   })
 })

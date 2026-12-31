@@ -62,6 +62,9 @@ export function applyProduct(item, product) {
     cost: Number(product.cost_price) > 0 ? String(product.cost_price) : '',
     sell: Number(product.price) > 0 ? String(product.price) : '',
     wholesale: Number(product.wholesale_price) > 0 ? String(product.wholesale_price) : '',
+    // The product's own prices: not worked out here, not typed (autoPrices.js).
+    sellAuto: undefined,
+    wholesaleAuto: undefined,
     cat: product.category || product.cat || item.cat || 'Medicines',
     // An existing barcode is retrieved; one typed on the line is kept only for
     // a product that has none yet (it is saved onto the product).

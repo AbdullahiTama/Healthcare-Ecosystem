@@ -1,5 +1,6 @@
 // Inventory bulk actions: mark products, edit them together, delete the marked ones or everything (to re-upload),
 // and restore. The database function decides what is deleted; the page reflects exactly that.
+import { chooseRowAction } from './rowMenu.testkit'
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
@@ -159,8 +160,7 @@ describe('Inventory: single delete and Recently deleted', () => {
   it('Del goes through the safe delete: a linked product is kept with the reason', async () => {
     h.deleteProducts.mockResolvedValue({ deletion_id: null, deleted: 0, not_found: 0, kept: [{ id: 'p3', name: 'Reviewed cream', reasons: ['shop_listing'] }] })
     await render()
-    const row = [...document.querySelectorAll('tr')].find((r) => r.textContent.includes('Reviewed cream'))
-    await click([...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Delete'))
+    await chooseRowAction('Delete product', 'Reviewed cream')
     await click(btn((b) => b.textContent.trim() === 'Delete' && b.closest('[role="dialog"], [role="alertdialog"]')))
     expect(text()).toContain('"Reviewed cream" was kept: it is listed in your online shop.')
     expect(current).toHaveLength(3)
@@ -170,8 +170,7 @@ describe('Inventory: single delete and Recently deleted', () => {
   it('without delete_products there is no plain-delete fallback: nothing is removed and the user is told', async () => {
     h.deleteProducts.mockRejectedValue(Object.assign(new Error('needs update'), { code: 'DELETE_UNAVAILABLE' }))
     await render()
-    const row = [...document.querySelectorAll('tr')].find((r) => r.textContent.includes('Vitamin C'))
-    await click([...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Delete'))
+    await chooseRowAction('Delete product', 'Vitamin C')
     await click(btn((b) => b.textContent.trim() === 'Delete' && b.closest('[role="dialog"], [role="alertdialog"]')))
     expect(h.del).not.toHaveBeenCalled()
     expect(current.map((p) => p.id)).toEqual(['p1', 'p2', 'p3'])
@@ -234,8 +233,7 @@ describe('Inventory: deleting keeps the current page', () => {
     await render({ initial: MANY })
     await click(btn((b) => b.getAttribute('aria-label') === 'Next page'))
     expect(range()).toBe('51 to 100 of 120')
-    const row = [...document.querySelectorAll('tr')].find((r) => r.textContent.includes('PRODUCT 060') || r.textContent.includes('Product 060'))
-    await click([...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Delete'))
+    await chooseRowAction('Delete product', 'Product 060')
     await click(btn((b) => b.textContent.trim() === 'Delete' && b.closest('[role="dialog"], [role="alertdialog"]')))
     expect(current).toHaveLength(119)
     expect(range()).toBe('51 to 100 of 119')

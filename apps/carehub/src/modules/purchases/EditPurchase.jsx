@@ -134,7 +134,7 @@ export default function EditPurchaseModal({ brand, purchase: row, inventory = []
 
   return (
     <>
-      <Modal show onClose={requestClose} title={'Edit purchase from ' + (row?.supplier_name || 'supplier')} wide preventBackdropClose
+      <Modal show onClose={requestClose} title={'Edit purchase from ' + (row?.supplier_name || 'supplier')} size='full' preventBackdropClose
         footer={form && canEdit ? (<>
           <GhostBtn onClick={requestClose} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn>
           <TealBtn onClick={submit} disabled={save.isPending || inventoryStatus === 'loading'} aria-busy={save.isPending}

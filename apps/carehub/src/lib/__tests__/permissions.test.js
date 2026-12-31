@@ -628,3 +628,23 @@ describe('canViewPersonnelCosts', () => {
     expect(buildCustomPerms({ nav: ['reports'], canViewPersonnelCosts: true }).canViewPersonnelCosts).toBe(true)
   })
 })
+
+describe('Blind Sales', () => {
+  const role = { nav: ['dashboard', 'pos', 'reports', 'overview', 'inventory'], canViewReports: true, canExportReports: true, canMakeSales: true, canEditPrice: true }
+  it('takes the sales figures away and nothing else', () => {
+    const p = buildCustomPerms({ ...role, blindSales: true })
+    expect(p).toMatchObject({ blindSales: true, canViewReports: false, canExportReports: false, canMakeSales: true, canEditPrice: true })
+    expect(p.nav).toEqual(['dashboard', 'pos', 'inventory'])
+  })
+  it('only an explicit true turns it on, and off gives everything back', () => {
+    for (const v of [undefined, false, 'true', 1]) {
+      const p = buildCustomPerms({ ...role, blindSales: v })
+      expect(p.blindSales).toBe(false)
+      expect(p.canViewReports).toBe(true)
+      expect(p.nav).toEqual(role.nav)
+    }
+  })
+  it('never applies to the Owner', () => {
+    expect(getPerms('Owner', { Owner: { blindSales: true } }).blindSales).toBe(false)
+  })
+})

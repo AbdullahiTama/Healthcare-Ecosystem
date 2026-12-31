@@ -5,6 +5,7 @@
 //    visible, and the four stock alerts (running low, out of stock, expired, expiring soon) are chosen under Filters.
 // 5. On laptops Edit / Delete were off the right edge (14 columns). Now related values share columns and the Actions
 //    column is pinned to the right edge of the table.
+import { openRowMenu } from './rowMenu.testkit'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
@@ -141,7 +142,8 @@ describe('Inventory fits a laptop (item 5)', () => {
     expect(actionsHead.className).toContain('ds-actions-cell')
     const firstRowActions = host.querySelector('tbody tr td:last-child')
     expect(firstRowActions.className).toContain('ds-actions-cell')
-    expect([...firstRowActions.querySelectorAll('button')].map(b => b.textContent.trim())).toEqual(['+ Stock', 'History', 'Edit', 'Delete'])   // History: Product Movement History (CAREHUB_PRODUCT_MOVEMENT_HISTORY.md)
+    expect([...firstRowActions.querySelectorAll('button')].map(b => b.textContent.trim())).toEqual([''])
+    expect((await openRowMenu()).map((b) => b.textContent)).toEqual(['Edit product', 'Add stock', 'View stock history', 'Delete product'])
     // The pinning rule itself (injected once by DataTable).
     expect(document.getElementById('ds-data-row-styles').textContent).toMatch(/\.ds-actions-cell \{ position: sticky; right: 0;/)
   })
@@ -156,7 +158,7 @@ describe('Inventory fits a laptop (item 5)', () => {
     // The pinned cell carries the row's tint so it covers cells scrolled under it.
     const out = [...host.querySelectorAll('tbody tr')].find(r => r.textContent.includes('Ferrous tonic'))
     expect(out.querySelector('td:last-child').style.getPropertyValue('--ds-row-bg')).not.toBe('')
-    expect(out.querySelector('button[aria-label="Delete Ferrous tonic"]')).toBeTruthy()
+    expect(out.querySelector('button[aria-label="Actions for Ferrous tonic"]')).toBeTruthy()
   })
 })
 
@@ -182,8 +184,8 @@ describe('Inventory stock list details (Phase 4)', () => {
     const more = host.querySelector('button[aria-label="More inventory actions"]')
     expect(more.getAttribute('aria-haspopup')).toBe('menu')
     await act(async () => { more.click() })
-    expect([...host.querySelectorAll('[role="menuitem"]')].map(b => b.textContent)).toEqual(['Download CSV template', 'Recently deleted', 'Recently merged', 'Delete all & re-upload'])
-    expect(document.activeElement.textContent).toBe('Download CSV template')
+    expect([...host.querySelectorAll('[role="menuitem"]')].map(b => b.textContent)).toEqual(['Bulk price update', 'Default markups', 'Download CSV template', 'Recently deleted', 'Recently merged', 'Delete all & re-upload'])
+    expect(document.activeElement.textContent).toBe('Bulk price update')
   })
 
   it('on a phone each product is a compact card: name, SKU, stock with its status in words, prices and the row actions', async () => {
@@ -196,7 +198,6 @@ describe('Inventory stock list details (Phase 4)', () => {
     expect(amox.textContent).toContain('In Stock')
     expect(amox.textContent).toContain('Price ₦1,500')
     expect(amox.textContent).toContain('Reorder at 5')
-    expect(amox.querySelector('button[aria-label="Edit Amoxil 500"]')).not.toBeNull()
-    expect(amox.querySelector('button[aria-label="Delete Amoxil 500"]')).not.toBeNull()
+    expect(amox.querySelector('button[aria-label="Actions for Amoxil 500"]')).not.toBeNull()
   })
 })

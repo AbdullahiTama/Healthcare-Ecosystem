@@ -26,7 +26,13 @@ export const PLATFORM_FLAGS = [
   'canViewSms', 'canSendSms', 'canManageSmsContacts', 'canManageSmsWallet', 'canExportSms', 'canSendHealthSms',
   // carehub_20270450: arranging the till's payment methods. Read by the database (can_manage_payment_methods).
   'canManagePaymentMethods',
+  // External stock transfers / consignment (carehub_20270457). Read by the database (external_transfer_can). Any of the last
+  // three includes viewing.
+  'canViewExternalTransfers', 'canManageExternalTransfers', 'canApproveExternalTransfers', 'canRecordExternalPayments',
 ]
+
+export const canSeeExternalTransfers = (role, perms) => role === 'Owner'
+  || ['canViewExternalTransfers', 'canManageExternalTransfers', 'canApproveExternalTransfers', 'canRecordExternalPayments'].some((k) => !!perms?.[k])
 
 export const ROLES = {
   Owner: {
@@ -55,6 +61,7 @@ export const ROLES = {
     canViewSettings: true,
     canManageRepLedger: true,
     canViewRepLedger: true,
+    blindSales: false,
     // CareHub platform programme (carehub_20270328 → carehub_20270331, carehub_20270335, carehub_20270336). The database
     // reads each of these from a custom role's permissions; the Owner holds them all.
     ...Object.fromEntries(PLATFORM_FLAGS.map((k) => [k, true])),
@@ -269,6 +276,7 @@ export const DEFAULT_STAFF_PERMS = {
   canViewSettings: false,
   canManageRepLedger: false,
   canViewRepLedger: false,
+  blindSales: false,
   ...Object.fromEntries(PLATFORM_FLAGS.map((k) => [k, k === 'canUseSelfService'])),
   label: 'Staff',
 }
@@ -297,10 +305,19 @@ export function legacyStoreFlags(p) {
   }
 }
 
+// Blind Sales (carehub_20270455): the one switch that takes something away. The person sells as usual but sees no sales
+// report or total. Read by the database (blind_sales_business_ids), which refuses the rows whatever the screen offers.
+// It wins over "View reports" and "Export reports", and closes the pages that are made of sales figures. Not a
+// PLATFORM_FLAG: the Owner holds all of those and is never blind.
+const SALES_FIGURE_MODULES = ['overview', 'reports']
+
 export function buildCustomPerms(permissions) {
   const p = permissions || {}
+  const blindSales = p.blindSales === true
+  const nav = Array.isArray(p.nav) ? p.nav : DEFAULT_STAFF_PERMS.nav
   return {
-    nav: Array.isArray(p.nav) ? p.nav : DEFAULT_STAFF_PERMS.nav,
+    nav: blindSales ? nav.filter((k) => !SALES_FIGURE_MODULES.includes(k)) : nav,
+    blindSales,
     canEditPrice: !!p.canEditPrice,
     canEditStock: !!p.canEditStock,
     canAddProducts: typeof p.canAddProducts === 'boolean' ? p.canAddProducts : defaultCanAddProducts(p),
@@ -310,8 +327,8 @@ export function buildCustomPerms(permissions) {
     canProcessRefunds: p.canProcessRefunds === true,
     canEditSales: p.canEditSales === true,
     canDeleteSales: p.canDeleteSales === true,
-    canViewReports: !!p.canViewReports,
-    canExportReports: !!p.canExportReports,
+    canViewReports: !blindSales && !!p.canViewReports,
+    canExportReports: !blindSales && !!p.canExportReports,
     canManageStaff: !!p.canManageStaff,
     canManageDirectory: !!p.canManageDirectory,
     // Read by the database too (can_edit_purchases), so a custom role's switch

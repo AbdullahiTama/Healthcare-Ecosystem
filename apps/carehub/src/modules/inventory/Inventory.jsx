@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Download, Upload, AlertTriangle, Package, Search,
-  ArrowRight, Clipboard, Plus, Loader2, Trash2, RotateCcw, Pencil, GitMerge, MoreHorizontal,
+  ArrowRight, Clipboard, Plus, Loader2, Trash2, RotateCcw, Pencil, GitMerge, MoreHorizontal, Percent, SlidersHorizontal, MoreVertical, History,
 } from 'lucide-react'
 import { productRepository } from './repositories'
 import { inventoryProductPayload, productFormProblem } from './productPayload'
@@ -52,6 +52,8 @@ const { tealDeep, tealMist, navy, gray600, gray500, gray400, gray300, border, da
 const productIcon = (p) => ((p.cat || p.category) === 'Services' ? Clipboard : Package)
 
 // Loaded when first opened: it reads sales and costs for its figures, which the inventory list itself never needs.
+const BulkPriceUpdateModal = lazy(() => import('../pricing/BulkPriceUpdateModal'))
+const MarkupDefaultsModal = lazy(() => import('../pricing/MarkupDefaultsModal'))
 const ProductMovementHistory = lazy(() => import('./components/ProductMovementHistory'))
 
 export default function Inventory({ brand, products, setProducts, role, perms, loadProducts, catalog }) {
@@ -90,6 +92,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
   const [deleteMode, setDeleteMode] = useState(null) // 'selected' | 'all' | null
   const [showDeleted, setShowDeleted] = useState(false)
   const [showMerged, setShowMerged] = useState(false)
+  const [pricing, setPricing] = useState(null) // 'bulk' | 'defaults' | null
   // Duplicate groups ticked for merging, by the id of the product each keeps. Nothing is ticked when the dialog
   // opens: each group is a decision (CODE_AUDIT A93: one "Merge all" merged 14 groups of different products).
   const [mergeChoice, setMergeChoice] = useState(() => new Set())
@@ -564,7 +567,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
   // The dialogs handle their own scans (ProductModal, RestockModal); fields
   // outside Inventory are left alone.
   const inventoryRoot = useRef(null)
-  const dialogOpen = showAdd || !!editItem || !!showRestock || !!historyItem || showUpload || showCleanup || !!duplicateWarning || !!deleteTarget || showBulkEdit || !!deleteMode || showDeleted || showMerged
+  const dialogOpen = showAdd || !!editItem || !!showRestock || !!historyItem || showUpload || showCleanup || !!duplicateWarning || !!deleteTarget || showBulkEdit || !!deleteMode || showDeleted || showMerged || !!pricing
   useKeyboardScanner({
     ignore: (e) => {
       const t = e.target
@@ -578,6 +581,9 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
 
   // The occasional actions, under "More" (each still behind its own permission).
   const moreActions = [
+    // The preview shows costs, so a bulk update needs both permissions (the database checks again).
+    ...(perms?.canEditPrice && canSeeCost ? [{ label: 'Bulk price update', icon: <Percent size={15} />, onClick: () => setPricing('bulk') }] : []),
+    ...(perms?.canEditPrice ? [{ label: 'Default markups', icon: <SlidersHorizontal size={15} />, onClick: () => setPricing('defaults') }, { separator: true }] : []),
     { label: 'Download CSV template', icon: <Download size={15} />, onClick: downloadTemplate },
     ...(canBulkDelete ? [
       { label: 'Recently deleted', icon: <RotateCcw size={15} />, onClick: () => setShowDeleted(true) },
@@ -589,15 +595,24 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
     ] : []),
   ]
 
-  // The row's actions, shared by the table's pinned Actions column and the phone card.
-  const rowActions = (p, wrap = false) => (
-    <div style={{ display: 'flex', gap: '5px', flexWrap: wrap ? 'wrap' : 'nowrap' }}>
-      {perms?.canEditStock && (p.cat || p.category || '') !== 'Services' && <button onClick={() => setShowRestock(p)} aria-label={'Add stock to ' + p.name} style={{ minHeight: 32, padding: '5px 10px', borderRadius: theme.radius.sm, border: 'none', background: tealDeep, color: 'white', fontWeight: '700', fontSize: '11px', cursor: 'pointer' }}>+ Stock</button>}
-      {(p.cat || p.category || '') !== 'Services' && <GhostBtn onClick={() => setHistoryItem(p)} aria-label={'Movement history of ' + p.name}>History</GhostBtn>}
-      <GhostBtn onClick={() => setEditItem(p)} aria-label={'Edit ' + p.name}>Edit</GhostBtn>
-      {perms?.canDelete && <RedBtn onClick={() => askDelete(p)} aria-label={'Delete ' + p.name}>Delete</RedBtn>}
-    </div>
-  )
+  // The row's three-dot menu, shared by the table's pinned last column and the phone card. Each entry follows the same
+  // permission its button always had; the database checks each again.
+  const rowActions = (p) => {
+    const stocked = (p.cat || p.category || '') !== 'Services'
+    const items = [
+      { label: 'Edit product', icon: <Pencil size={16} />, onClick: () => setEditItem(p) },
+      ...(stocked && perms?.canEditStock ? [{ label: 'Add stock', icon: <Plus size={16} />, onClick: () => setShowRestock(p) }] : []),
+      ...(stocked ? [{ label: 'View stock history', icon: <History size={16} />, onClick: () => setHistoryItem(p) }] : []),
+      ...(perms?.canDelete ? [{ separator: true }, { label: 'Delete product', icon: <Trash2 size={16} />, danger: true, onClick: () => askDelete(p) }] : []),
+    ]
+    return (
+      <ActionMenu floating items={items} triggerLabel={'Actions for ' + p.name} menuLabel={'Actions for ' + p.name}
+        triggerStyle={{ width: 40, height: 40, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: theme.radius.md, border: `1px solid ${border}`, background: 'white', color: navy }}
+        openTriggerStyle={{ background: tealMist, borderColor: tealDeep }}>
+        <MoreVertical size={18} aria-hidden='true' />
+      </ActionMenu>
+    )
+  }
 
   return (
     <>
@@ -783,7 +798,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
             return { background: out ? dangerBg : low ? warningBg : 'white' }
           }}
           actions={p => rowActions(p)}
-          mobileCard={p => <InventoryRowCard p={p} canSelect={canSelect} selected={selected.has(p.id)} onToggle={() => toggleSelected(p.id)} canSeeCost={canSeeCost} actions={rowActions(p, true)} />}
+          mobileCard={p => <InventoryRowCard p={p} canSelect={canSelect} selected={selected.has(p.id)} onToggle={() => toggleSelected(p.id)} canSeeCost={canSeeCost} actions={rowActions(p)} />}
         />
         </>
       )}
@@ -807,6 +822,14 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
       )}
       {showMerged && (
         <RecentlyMergedModal loadMerges={() => productRepository.getMerges(brand.id)} onRestore={restoreMerge} onClose={() => setShowMerged(false)} />
+      )}
+
+      {pricing && (
+        <Suspense fallback={<Loading text='Opening…' />}>
+          {pricing === 'bulk'
+            ? <BulkPriceUpdateModal brand={brand} onClose={() => setPricing(null)} onApplied={() => catalogState.reload?.()} />
+            : <MarkupDefaultsModal brand={brand} showToast={showToast} onClose={() => setPricing(null)} />}
+        </Suspense>
       )}
 
       {historyItem && (
@@ -964,7 +987,7 @@ export default function Inventory({ brand, products, setProducts, role, perms, l
 
       <ConfirmDialog show={!!deleteTarget} onClose={() => setDeleteTarget(null)} onConfirm={handleDelete}
         title='Delete this product?'
-        consequence={`This permanently removes "${deleteTarget?.name || 'this product'}" and its stock history from your inventory. This cannot be undone.`}
+        consequence={`This removes "${deleteTarget?.name || 'this product'}" and its stock from your inventory. You can bring it back from More, Recently deleted.`}
         confirmLabel='Delete' />
 
       <Toast msg={toastMsg} type={toastType} actionLabel={toastActionLabel} onAction={toastOnAction} />
@@ -1020,6 +1043,7 @@ function InventoryRowCard({ p, canSelect, selected, onToggle, canSeeCost, action
           <span style={{ fontSize: 16, fontWeight: 900, color: out ? danger : low ? warning : navy }}>{service ? '∞' : p.stock}</span>
           <Pill label={label} type={type} />
         </div>
+        {actions}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: 12, color: gray600 }}>
         <span>Price <strong style={{ color: navy }}>{retailPrice(p) != null ? fmt(p.price) : 'Not set'}</strong></span>
@@ -1028,7 +1052,6 @@ function InventoryRowCard({ p, canSelect, selected, onToggle, canSeeCost, action
         {!service && <span>Reorder at {reorderLevelOf(p)}</span>}
         {!service && <span>Expiry <ExpiryText p={p} /></span>}
       </div>
-      {actions}
     </div>
   )
 }

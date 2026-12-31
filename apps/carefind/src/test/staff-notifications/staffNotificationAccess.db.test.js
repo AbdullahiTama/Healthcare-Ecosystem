@@ -294,3 +294,80 @@ describe('after carehub_20270225', () => {
     expect(err).toMatch(/does not expect/)
   })
 })
+
+// Faizal Pharmacy feedback, feature 8: inventory and expiring products are separate categories.
+describe('after carehub_20270458', () => {
+  const SPLIT = repoFile('supabase/migrations/carehub_20270458_expiry_notifications.sql')
+  const access = async () => Object.fromEntries((await db.query('select staff_id, categories from staff_notification_access')).rows.map((r) => [r.staff_id, r.categories]))
+  const counts = async (who, biz = BIZ) => (await as(who, 'select my_notification_counts($1) c', [biz])).rows[0].c
+  const EXPIRED = 'e0000000-0000-4000-8000-0000000000a1'
+  const alert = (kind, title, body) => ['owner', `insert into staff_notifications (business_id, is_owner, kind, title, body) values ($1, true, $2, $3, $4)`, [BIZ, kind, title, body]]
+
+  beforeAll(async () => {
+    await db.exec(`delete from staff_notification_access; delete from staff_notification_reads; update staff_notifications set read_at = null;
+      insert into staff_notification_access (staff_id, business_id, categories) values ('${STAFF.cashier}', '${BIZ}', '{inventory}'), ('${STAFF.pharmacist}', '${BIZ}', '{orders}');
+      insert into staff_notifications (id, business_id, is_owner, kind, title, body) values ('${EXPIRED}', '${BIZ}', true, 'product_expired', '1 product has expired', 'Old syrup')`)
+    await db.exec(SPLIT)
+  })
+
+  it('whoever had inventory also gets expiry; others are unchanged; running it again adds nothing back', async () => {
+    expect(await access()).toEqual({ [STAFF.cashier]: ['expiry', 'inventory'], [STAFF.pharmacist]: ['orders'] })
+    await db.exec(`update staff_notification_access set categories = '{inventory}' where staff_id = '${STAFF.cashier}'`)
+    await db.exec(SPLIT)
+    expect((await access())[STAFF.cashier]).toEqual(['inventory'])
+    expect((await counts('cashier')).expiry).toBeUndefined()
+    expect(ids(await as('cashier', `select id from staff_notifications where kind = 'product_expired'`))).toEqual([])
+    await db.exec(`update staff_notification_access set categories = '{expiry,inventory}' where staff_id = '${STAFF.cashier}'`)
+  })
+
+  it('existing notifications are in the right list, each with its own count', async () => {
+    expect(await counts('owner')).toEqual({ inventory: 1, expiry: 1, orders: 1, safety: 1 })
+    expect(await counts('cashier')).toEqual({ inventory: 1, expiry: 1, general: 1 })
+    expect((await as('owner', `select id, category from my_notification_feed($1, 'expiry')`, [BIZ])).rows).toEqual([{ id: EXPIRED, category: 'expiry' }])
+    expect(ids(await as('owner', `select id from my_notification_feed($1, 'inventory')`, [BIZ]))).toEqual([N.low])
+    expect((await as('owner', `select id from my_notification_feed($1, null, 2, 2)`, [BIZ])).rows).toHaveLength(2)
+  })
+
+  it('reading one category leaves the other unread, and a staff mark leaves the owner unread', async () => {
+    const out = await session([
+      ['cashier', `select mark_notification_category_read($1, 'expiry') n`, [BIZ]], ['cashier', 'select my_notification_counts($1) c', [BIZ]], ['owner', 'select my_notification_counts($1) c', [BIZ]],
+      ['owner', `select mark_notification_category_read($1, 'inventory') n`, [BIZ]], ['owner', 'select my_notification_counts($1) c', [BIZ]], ['owner', `select mark_notification_category_read($1, 'inventory') n`, [BIZ]],
+    ])
+    expect(out.map((o) => o.rows[0].n ?? o.rows[0].c)).toEqual([1, { inventory: 1, general: 1 }, { inventory: 1, expiry: 1, orders: 1, safety: 1 }, 1, { expiry: 1, orders: 1, safety: 1 }, 0])
+  })
+
+  it('counts everything unread, not only the latest page', async () => {
+    await db.exec('begin')
+    await db.exec(`insert into staff_notifications (business_id, is_owner, kind, title) select '${BIZ}', true, 'low_stock', 'n' || g from generate_series(1, 120) g`)
+    expect((await as('owner', 'select my_notification_counts($1) c', [BIZ], { keep: true })).rows[0].c.inventory).toBe(121)
+    expect((await as('owner', `select id from my_notification_feed($1, 'inventory')`, [BIZ], { keep: true })).rows).toHaveLength(50)
+    await db.exec('rollback')
+  })
+
+  it('another business, anon and the internal function stay closed', async () => {
+    expect(await counts('rival')).toEqual({})
+    expect((await as('rival', 'select id from my_notification_feed($1)', [BIZ])).rows).toEqual([])
+    expect((await as('rival', `select mark_notification_category_read($1, 'expiry')`, [BIZ])).code).toBe('42501')
+    expect((await as(null, 'select my_notification_counts($1)', [BIZ])).code).toBe('42501')
+    expect((await as('owner', 'select * from notifications_of_caller($1)', [BIZ])).code).toBe('42501')
+  })
+
+  it('an owner can grant one without the other', async () => {
+    const out = await session([grant(['expiry'], STAFF.pharmacist), ['pharmacist', 'select my_notification_counts($1) c', [BIZ]]])
+    expect(out[1].rows[0].c).toEqual({ expiry: 1 })
+    expect((await as(...grant(['expired']))).code).toBe('22023')
+  })
+
+  it('the same alert on the same day is stored once; a changed one, another day and other kinds are stored', async () => {
+    const out = await session([
+      alert('low_stock', '2 products running low', 'A, B'), alert('low_stock', '2 products running low', 'A, B'), alert('low_stock', '3 products running low', 'A, B, C'),
+      alert('product_expired', '1 product has expired', 'New'), alert('shop_order', 'Order', 'x'), alert('shop_order', 'Order', 'x'),
+      ['owner', `select kind, count(*)::int n from staff_notifications where body is not null and id <> '${EXPIRED}' group by kind order by kind`],
+    ])
+    expect(out.at(-1).rows).toEqual([{ kind: 'low_stock', n: 2 }, { kind: 'product_expired', n: 1 }, { kind: 'shop_order', n: 2 }])
+    await db.exec('begin')
+    await db.exec(`update staff_notifications set created_at = now() - interval '1 day' where id = '${EXPIRED}'; insert into staff_notifications (business_id, is_owner, kind, title, body) values ('${BIZ}', true, 'product_expired', '1 product has expired', 'Old syrup')`)
+    expect((await db.query(`select count(*)::int n from staff_notifications where kind = 'product_expired'`)).rows[0].n).toBe(2)
+    await db.exec('rollback')
+  })
+})

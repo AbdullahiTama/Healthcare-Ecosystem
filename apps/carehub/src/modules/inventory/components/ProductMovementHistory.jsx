@@ -11,6 +11,7 @@ import { saleRepository } from '../../pos/repositories'
 import { profitRepository } from '../../reports/repositories'
 import { periodRange, validatePeriod, periodLabel } from '../../reports/periodFilter'
 import { productSalesMetrics, refundedSaleIds, returnsBySale } from '../../reports/profit'
+import PriceHistory from '../../pricing/PriceHistory'
 import { MOVEMENT_FILTERS, filterTypes, movementTypeLabel, summaryTiles, pageRange, ledgerStartNote } from '../movementHistory'
 
 const { navy, gray600, gray500, gray400, gray50, border, danger, success, tealDeep } = theme
@@ -95,6 +96,7 @@ export default function ProductMovementHistory({ brand, product, role, perms, on
     <Modal show onClose={onClose} title={`Movement history: ${product?.name || ''}`} size='lg'
       footer={<GhostBtn onClick={onClose} style={{ flex: 1, padding: 12 }}>Close</GhostBtn>}>
       <ProductBatches product={product} />
+      <PriceHistory businessId={brand?.id} product={product} />
       <div role='group' aria-label='Movement history filters' style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 }}>
         <label style={{ fontSize: 12, color: gray600, display: 'inline-flex', gap: 6, alignItems: 'center' }}>Period
           <select value={period} onChange={(e) => choose(setPeriod)(e.target.value)} style={control}>

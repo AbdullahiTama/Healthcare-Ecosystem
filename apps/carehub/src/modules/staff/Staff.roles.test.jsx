@@ -57,6 +57,17 @@ describe('Staff ▸ roles', () => {
     expect(repo.updateRole.mock.calls[0][2].permissions.canAddProducts).toBe(false)
   })
 
+  it('"Blind Sales" can be turned on and off per role', async () => {
+    await mount({ id: 'biz-1', name: 'Pharm Tama', business_type: 'pharmacy' })
+    await act(async () => buttons('Edit').at(-1).click())
+    expect(switchFor('Blind Sales').checked).toBe(false)
+    await act(async () => switchFor('Blind Sales').click())
+    await act(async () => buttons('Save Role').concat(buttons('Update Role'), buttons('Save')).find(Boolean).click())
+    await settle()
+    expect(repo.updateRole.mock.calls[0][2].permissions.blindSales).toBe(true)
+    expect(repo.updateRole.mock.calls[0][2].permissions.canEditStock).toBe(true)
+  })
+
   it('"Manage payment methods" is offered, off until turned on, and saved', async () => {
     await mount({ id: 'biz-1', name: 'Pharm Tama', business_type: 'pharmacy' })
     await act(async () => buttons('Edit').at(-1).click())

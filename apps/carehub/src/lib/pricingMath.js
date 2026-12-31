@@ -43,3 +43,11 @@ export function formatPct(pct) {
   if (pct == null || !Number.isFinite(Number(pct))) return 'Not set'
   return String(round2(Number(pct))) + '%'
 }
+
+/** The automatic selling price: cost plus `pct` markup, up to the next whole naira (auto_selling_price in the database,
+ * carehub_20270456). Null without a cost or a markup. */
+export function autoSellingPrice(costPrice, pct) {
+  const cost = positive(costPrice)
+  if (cost == null || pct == null || pct === '' || !Number.isFinite(Number(pct))) return null
+  return Math.ceil(priceForMarkup(cost, pct))
+}

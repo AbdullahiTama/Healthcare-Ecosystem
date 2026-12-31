@@ -11,6 +11,9 @@ const num = (v) => {
   return Number.isFinite(n) ? n : 0
 }
 
+// Which prices of a line were worked out from its cost (autoPrices.js); the database checks before believing it.
+const autoFlags = (i) => ({ ...(i.sellAuto === true ? { sell_auto: true } : {}), ...(i.wholesaleAuto === true ? { wholesale_auto: true } : {}) })
+
 // The lines as Purchases.jsx saves them (one per item entered on the form).
 // `id` is the line's stock-receipt key and `product_id` the product it stocks,
 // so an edit can find exactly what each line added (carehub_20261229).
@@ -37,6 +40,7 @@ export function purchaseItemsFromForm(validItems) {
     ...purchaseUnitFields(i),
     sell: num(i.sell) > 0 ? num(i.sell) : null,
     wholesale: num(i.wholesale) > 0 ? num(i.wholesale) : null,
+    ...autoFlags(i),
     batch: i.batch ? String(i.batch).trim() : null,
     expiry: i.expiry || null,
     barcode: String(i.barcode || '').trim() || null,
@@ -130,6 +134,7 @@ export function editItemsFromForm(items, { repriced = new Set() } = {}) {
     sell: Number(i.sell) > 0 ? Number(i.sell) : null,
     wholesale: Number(i.wholesale) > 0 ? Number(i.wholesale) : null,
     ...(repriced.has(i.id) ? { apply_price: true } : {}),
+    ...autoFlags(i),
     batch: String(i.batch || '').trim() || null,
     expiry: i.expiry || null,
     barcode: String(i.barcode || '').trim() || null,

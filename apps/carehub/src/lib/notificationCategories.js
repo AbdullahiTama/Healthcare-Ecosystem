@@ -1,14 +1,15 @@
 // Notification tab categories (issue #4). Pure mapping so the bell's tabs, the staff notification permissions
 // (owner review 2026-12-01, item 3) and the database share one source of truth for which kind lands where.
-// The database mirrors KIND_TO_CATEGORY in notification_category() (carehub_20270225); notificationCategories.test.js
+// The database mirrors KIND_TO_CATEGORY in notification_category() (carehub_20270458); notificationCategories.test.js
 // fails when the two differ.
 
-export const NOTIFICATION_CATEGORIES = ['appointments', 'inventory', 'orders', 'safety', 'social', 'general']
+export const NOTIFICATION_CATEGORIES = ['inventory', 'expiry', 'appointments', 'orders', 'safety', 'social', 'general']
 
 // Tab label, and what granting the category lets a staff member see (Staff › Notifications).
 export const CATEGORY_LABELS = {
   appointments: 'Appointments',
-  inventory: 'Inventory & Expiry',
+  inventory: 'Inventory',
+  expiry: 'Expiring Products',
   orders: 'Orders & Payments',
   safety: 'Safety Reports',
   social: 'CareFind Social',
@@ -16,7 +17,8 @@ export const CATEGORY_LABELS = {
 }
 export const CATEGORY_DESCRIPTIONS = {
   appointments: 'Bookings made, confirmed, paid or completed, and booking requests from CareFind.',
-  inventory: 'Low and out-of-stock alerts, products expiring or expired, and the sales velocity digest.',
+  inventory: 'Low and out-of-stock alerts, stock arriving on a transfer, and the sales velocity digest.',
+  expiry: 'Products close to their expiry date and products already expired.',
   orders: 'CareFind shop orders: placed, paid, and status changes.',
   safety: 'Adverse drug reaction (ADR) cases routed to the business or needing routing review.',
   social: 'Contact requests and reviews from CareFind.',
@@ -30,12 +32,16 @@ const KIND_TO_CATEGORY = {
   booking_paid: 'appointments',
   booking_completed: 'appointments',
   booking_interest: 'appointments',
-  // Inventory & expiry
-  product_expiring_soon: 'inventory',
-  product_expired: 'inventory',
+  // Expiring products
+  product_expiring_soon: 'expiry',
+  product_expired: 'expiry',
+  // Inventory
   low_stock: 'inventory',
   out_of_stock: 'inventory',
   sales_velocity: 'inventory',
+  stock_transfer_sent: 'inventory',
+  stock_transfer_short: 'inventory',
+  external_transfer_received: 'inventory',
   // Orders & payments (CareFind shop)
   shop_order: 'orders',
   shop_order_paid: 'orders',

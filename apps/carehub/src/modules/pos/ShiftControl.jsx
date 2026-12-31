@@ -18,7 +18,10 @@ const timeOnly = (v) => parseDbTime(v)?.toLocaleTimeString('en-NG', { timeZone: 
 //
 // Props: brand, userId (auth user id; undefined while resolving), showToast,
 // onChange() after an open or close so the report reloads.
-export default function ShiftControl({ brand, userId, showToast, onChange }) {
+//
+// `blind`: the role sells without seeing sales figures (Blind Sales). The cash is counted without being told what is
+// expected; the database keeps the expected amount and the difference for the owner and does not send them here.
+export default function ShiftControl({ brand, userId, showToast, onChange, blind = false }) {
   const [state, setState] = useState({ loading: true, available: true, shift: null })
   const [mode, setMode] = useState(null) // null | 'open' | 'close' | 'closed'
   const [float, setFloat] = useState('')
@@ -42,6 +45,7 @@ export default function ShiftControl({ brand, userId, showToast, onChange }) {
 
   async function startClose() {
     setMode('close'); setCounted(''); setNote(''); setPreview(null)
+    if (blind) return
     try {
       const rows = await paymentRepository.getForShift(brand.id, state.shift.id)
       setPreview(expectedCash(state.shift, rows))
@@ -111,8 +115,12 @@ export default function ShiftControl({ brand, userId, showToast, onChange }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ padding: 12, borderRadius: theme.radius.md, background: bg, fontSize: 13, color: gray600, lineHeight: 1.6 }}>
             Opened at {timeOnly(state.shift?.opened_at)} with {fmt(state.shift?.opening_float)}.<br />
-            Expected cash in the drawer: <strong style={{ color: navy }}>{preview == null ? 'calculating…' : fmt(preview)}</strong>
-            <div style={{ fontSize: 11.5, color: gray500 }}>Opening cash + cash taken − cash refunded during this shift.</div>
+            {blind ? 'Count the cash in the drawer and enter the amount. The owner compares it with the sales.' : (
+              <>
+                Expected cash in the drawer: <strong style={{ color: navy }}>{preview == null ? 'calculating…' : fmt(preview)}</strong>
+                <div style={{ fontSize: 11.5, color: gray500 }}>Opening cash + cash taken − cash refunded during this shift.</div>
+              </>
+            )}
           </div>
           <Inp label='Cash counted in the drawer (₦)' type='number' min='0' value={counted} onChange={setCounted} placeholder='0' required />
           <Inp label='Note (optional)' value={note} onChange={setNote} placeholder='e.g. ₦500 paid out for fuel' />
@@ -123,10 +131,10 @@ export default function ShiftControl({ brand, userId, showToast, onChange }) {
         footer={<TealBtn onClick={() => setMode(null)} style={{ flex: 1, padding: 12 }}>Done</TealBtn>}>
         {result && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 14 }}>
-            <Line label='Expected cash' value={fmt(result.expected_cash)} />
+            {!blind && <Line label='Expected cash' value={fmt(result.expected_cash)} />}
             <Line label='Counted cash' value={fmt(result.counted_cash)} />
-            <Line label={diff === 0 ? 'Balanced' : diff > 0 ? 'Over by' : 'Short by'} value={fmt(Math.abs(diff))}
-              color={diff === 0 ? success : danger} strong />
+            {!blind && <Line label={diff === 0 ? 'Balanced' : diff > 0 ? 'Over by' : 'Short by'} value={fmt(Math.abs(diff))}
+              color={diff === 0 ? success : danger} strong />}
           </div>
         )}
       </Modal>

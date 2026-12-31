@@ -6,14 +6,22 @@ import { intentKey } from '../../lib/intentKey'
 import { useAuth } from '../../providers/AuthProvider'
 import { SessionUnavailableError } from '../../lib/sessionFetch'
 import { theme } from '../../styles/theme'
-import { Pill, Modal, GhostBtn, TealBtn, Empty, useToast, Toast } from '../../components/ui'
+import { Pill, Modal, ConfirmDialog, GhostBtn, TealBtn, Empty, useToast, Toast } from '../../components/ui'
 import { fmt } from '../../lib/utils'
 import { findProductByBarcode } from '../../lib/barcodeScanner'
 import { useProductUnits } from '../inventory/useProductUnits'
 import { quantityText, breakdown } from '../../lib/productUnits'
 import { useKeyboardScanner } from '../../hooks/useKeyboardScanner'
+import { usePersistentDraft } from '../../hooks/usePersistentDraft'
+import { NO_PRODUCT_FILTERS, activeFilterChips, filterProducts } from '../inventory/inventoryFilters'
+import StockValidationFilters from './StockValidationFilters'
+import { worksheetFromDraft, worksheetToDraft } from './worksheetDraft'
 import { useCarefindStockCheck } from './useCarefindStockCheck'
 import CarefindStockCheckBanner from './CarefindStockCheckBanner'
+
+// How many products the list and how many lines the count show at a time.
+const LIST_STEP = 20
+const LINES_STEP = 100
 
 const REASONS = [
   'Physical stock discrepancy',
@@ -139,6 +147,12 @@ export function worksheetLine(product, { withCost = false } = {}) {
   }
 }
 
+// Gives lines being added the next numbers of the count (`seq`: the order they were counted in).
+function numbered(lines, base) {
+  const last = base.reduce((n, w) => Math.max(n, w.seq || 0), 0)
+  return lines.map((l, i) => ({ ...l, seq: last + i + 1 }))
+}
+
 export function buildValidationItems(worksheet) {
   return worksheet.map(w => {
     const { prev, qty, next: newStock } = previewStock(w)
@@ -173,7 +187,10 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
   const { msg: toastMsg, type: toastType, show: showToast } = useToast()
   const [worksheet, setWorksheet] = useState([])
   const [search, setSearch] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('All')
+  const [filters, setFilters] = useState(NO_PRODUCT_FILTERS)
+  const [listed, setListed] = useState(LIST_STEP)
+  const [shownLines, setShownLines] = useState(LINES_STEP)
+  const [confirmClear, setConfirmClear] = useState(false)
   const [showSummary, setShowSummary] = useState(false)
   const [saving, setSaving] = useState(false)
   const [inlineError, setInlineError] = useState('')
@@ -185,32 +202,41 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
   const carefindCheck = useCarefindStockCheck(brand?.id)
 
   const categories = useMemo(() => {
-    const cats = new Set(products.map(p => p.cat || p.category))
-    return ['All', ...Array.from(cats).sort()]
+    const cats = new Set(products.map(p => p.cat || p.category || ''))
+    return ['All', ...Array.from(cats).filter(Boolean).sort()]
   }, [products])
 
-  const filteredProducts = useMemo(() => {
-    return products.filter(p => {
-      const pCat = p.cat || p.category || ''
-      if (categoryFilter !== 'All' && pCat !== categoryFilter) return false
-      if (search) {
-        const q = search.toLowerCase()
-        const inName = (p.name || '').toLowerCase().includes(q)
-        const inGeneric = (p.generic_name || '').toLowerCase().includes(q)
-        const inBarcode = (p.barcode || '').toLowerCase().includes(q)
-        if (!inName && !inGeneric && !inBarcode) return false
-      }
-      return true
-    })
-  }, [products, categoryFilter, search])
+  const filteredProducts = useMemo(() => filterProducts(products, { ...filters, search }), [products, filters, search])
+  const filtering = activeFilterChips(filters).length > 0
+  useEffect(() => { setListed(LIST_STEP) }, [filters, search])
+
+  // The count is kept on this device as it is typed, per business and person, in screen order (newest first), so a
+  // refresh or a discarded tab does not lose it. The save reference is kept with it: a count whose answer was lost is
+  // recognised by the server after a refresh too, and never applied twice.
+  const draftKey = brand?.id ? 'stock_count_' + brand.id + '_' + (auth?.staff?.id || 'owner') : null
+  const [draft, setDraft, { restoredAt }] = usePersistentDraft(draftKey, () => ({ lines: [], requestKey: null }), { isEmpty: d => !d?.lines?.length })
+  const [restoredKey, setRestoredKey] = useState(null)
+  // While switching branch the previous branch's products can still be here: they must not be matched to this count.
+  const catalogLoaded = products.length > 0 && (!products[0].business_id || products[0].business_id === brand?.id)
+  useEffect(() => {
+    if (!draftKey || restoredKey === draftKey) return
+    if (!catalogLoaded) { if (restoredKey) { setWorksheet([]); setRestoredKey(null) } return }
+    requestKey.current = draft?.requestKey || null
+    setWorksheet(worksheetFromDraft(draft?.lines, products, newLine))
+    setRestoredKey(draftKey)
+  }, [draftKey, catalogLoaded, restoredKey]) // eslint-disable-line react-hooks/exhaustive-deps -- once per business and person
+  useEffect(() => {
+    if (restoredKey && restoredKey === draftKey) setDraft({ lines: worksheetToDraft(worksheet, w => costChange(w) !== null), requestKey: requestKey.current })
+  }, [worksheet, restoredKey, draftKey, setDraft])
 
   // `base`: the worksheet to add to (a scan passes the worksheet as it was
-  // before the scanner's keys). Returns the product's row index.
+  // before the scanner's keys). The newest line goes on top. Returns the product's row index.
   function addProduct(product, base = worksheet) {
     const alreadyExists = base.some(w => w.product.id === product.id)
     if (alreadyExists) {
       showToast('This product is already on the validation screen', { type: 'warning' })
       const rowIndex = base.findIndex(w => w.product.id === product.id)
+      setShownLines(n => Math.max(n, rowIndex + 1))
       const rowEl = rowRefs.current[rowIndex]
       if (rowEl) {
         rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -221,8 +247,8 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
       return rowIndex
     }
     requestKey.current = null
-    setWorksheet([...base, newLine(product)])
-    return base.length
+    setWorksheet([...numbered([newLine(product)], base), ...base])
+    return 0
   }
 
   // A USB scanner types into whichever field has focus and presses Enter. On
@@ -269,20 +295,20 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
     const newItems = list.filter(p => !worksheet.some(w => w.product.id === p.id)).map(newLine)
     if (newItems.length === 0) return
     requestKey.current = null
-    setWorksheet([...worksheet, ...newItems])
+    setWorksheet([...numbered(newItems, worksheet), ...worksheet])
     showToast(`Added ${newItems.length} product(s) to check`, { type: 'success' })
   }
 
-  function addAllInCategory() {
+  function addAllFiltered() {
     const newItems = filteredProducts.filter(p =>
       !worksheet.some(w => w.product.id === p.id)
     ).map(newLine)
     if (newItems.length === 0) {
-      showToast('All products in this category are already on the worksheet', { type: 'info' })
+      showToast('All of these products are already on the count', { type: 'info' })
       return
     }
     requestKey.current = null
-    setWorksheet([...worksheet, ...newItems])
+    setWorksheet([...numbered(newItems, worksheet), ...worksheet])
     showToast(`Added ${newItems.length} product(s)`, { type: 'success' })
   }
 
@@ -323,9 +349,13 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
     // (stock_validation_items -> product_stock_freshness, carefind_20270319). The server writes no stock movement for
     // a line without an adjustment. Unchanged lines used to be dropped here, so a count that found everything right
     // left no trace.
-    const items = buildValidationItems(worksheet)
+    // The record lists products in the order they were counted, as every earlier count does; only the screen is newest first.
+    const items = buildValidationItems([...worksheet].sort((a, b) => a.seq - b.seq))
     const applyPrices = items.some(it => 'new_price' in it || 'new_cost_price' in it)
-    if (!requestKey.current) requestKey.current = intentKey('stock-count:' + brand.id)
+    if (!requestKey.current) {
+      requestKey.current = intentKey('stock-count:' + brand.id)
+      setDraft(d => ({ ...d, requestKey: requestKey.current }))
+    }
 
     // No session check here: the save goes through sbFetch, which renews a token the server refuses and retries
     // once, and never sends a signed-in user's request as anon (lib/sessionFetch.js). This used to check and refresh
@@ -386,25 +416,21 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder='Search name, generic name or barcode...' aria-label='Search products'
               style={{ flex: 1, padding: '10px 0', border: 'none', fontSize: '13px', outline: 'none', background: 'transparent', color: theme.navy, minWidth: 0 }} />
           </div>
-          {categoryFilter !== 'All' && (
-            <TealBtn onClick={addAllInCategory}>Add All in {categoryFilter}</TealBtn>
+          {filtering && filteredProducts.length > 0 && (
+            <TealBtn onClick={addAllFiltered}>Add all {filteredProducts.length.toLocaleString()} filtered</TealBtn>
           )}
         </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
-          {categories.map(c => {
-            const on = categoryFilter === c
-            return (
-              <button key={c} onClick={() => setCategoryFilter(c)}
-                style={{ padding: '8px 14px', borderRadius: theme.radius.full, border: `1px solid ${on ? theme.tealDeep : theme.border}`, cursor: 'pointer', fontSize: '12px', fontWeight: '700', background: on ? theme.tealDeep : 'white', color: on ? 'white' : theme.gray600 }}>
-                {c}
-              </button>
-            )
-          })}
-        </div>
+        <StockValidationFilters categories={categories} value={filters} onChange={setFilters} />
+        {products.length > 0 && filteredProducts.length === 0 && (
+          <div role='status' style={{ padding: 16, border: `1px solid ${theme.border}`, borderRadius: theme.radius.md, background: 'white', fontSize: 13, color: theme.gray600 }}>
+            No product matches{filtering ? ' these filters' : ' your search'}{filtering && search ? ' and your search' : ''}.{' '}
+            <button type='button' onClick={() => { setFilters(NO_PRODUCT_FILTERS); setSearch('') }} style={{ border: 'none', background: 'none', padding: 0, color: theme.tealDeep, fontWeight: 700, cursor: 'pointer' }}>Show all products</button>
+          </div>
+        )}
         {filteredProducts.length > 0 && (
           <div style={{ maxHeight: '300px', overflowY: 'auto', border: `1px solid ${theme.border}`, borderRadius: theme.radius.md, background: 'white' }}>
-            {filteredProducts.slice(0, 20).map(p => (
-              <div key={p.id} onClick={() => addProduct(p)}
+            {filteredProducts.slice(0, listed).map(p => (
+              <div key={p.id} role='button' tabIndex={0} onClick={() => addProduct(p)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); addProduct(p) } }}
                 style={{ padding: '12px', borderBottom: `1px solid ${theme.gray100}`, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontWeight: '700', fontSize: '13px', color: theme.navy }}>{p.name}</div>
@@ -416,16 +442,25 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
                 </div>
               </div>
             ))}
+            {filteredProducts.length > listed && (
+              <button type='button' onClick={() => setListed(n => n + LIST_STEP)} style={{ width: '100%', minHeight: 44, border: 'none', background: theme.gray50, color: theme.tealDeep, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
+                Show more ({listed} of {filteredProducts.length.toLocaleString()})
+              </button>
+            )}
           </div>
         )}
       </div>
 
       {worksheet.length === 0 ? (
-        <Empty icon={<Package size={80} />} message="Search or choose a category to start your stock validation" />
+        <Empty icon={<Package size={80} />} message="Search or filter to start your stock validation" />
       ) : (
         <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10, fontSize: 12.5, color: theme.gray500 }}>
+            <span><strong style={{ color: theme.navy }}>{worksheet.length.toLocaleString()} product{worksheet.length === 1 ? '' : 's'} on this count</strong>, newest first. {restoredAt ? 'Picked up where you left off.' : 'Kept on this device as you type.'}</span>
+            <button type='button' onClick={() => setConfirmClear(true)} style={{ border: 'none', background: 'none', color: theme.danger, fontWeight: 700, fontSize: 12.5, cursor: 'pointer', padding: '6px 0' }}>Clear count</button>
+          </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '20px' }}>
-            {worksheet.map((item, index) => {
+            {worksheet.slice(0, shownLines).map((item, index) => {
               const hasChange = parseAdjustmentQty(item.adjustmentQty) > 0
               const expiryChanged = expiryChange(item) !== null
               const newPrice = priceChange(item)
@@ -531,6 +566,9 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
               )
             })}
           </div>
+          {worksheet.length > shownLines && (
+            <GhostBtn onClick={() => setShownLines(n => n + LINES_STEP)} style={{ width: '100%', padding: 12, marginBottom: 20 }}>Show more lines ({shownLines} of {worksheet.length.toLocaleString()})</GhostBtn>
+          )}
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <TealBtn onClick={() => setShowSummary(true)} style={{ padding: '12px 24px', fontSize: '14px' }}>Save Validation</TealBtn>
           </div>
@@ -575,6 +613,9 @@ export default function StockValidation({ brand, products, loadProducts, perms, 
         </div>
       </Modal>
 
+      <ConfirmDialog show={confirmClear} onClose={() => setConfirmClear(false)} title='Clear this count?' confirmLabel='Clear count'
+        consequence={`The ${worksheet.length} product${worksheet.length === 1 ? '' : 's'} on this count and everything entered are removed from this device. Nothing has been saved to stock.`}
+        onConfirm={() => { setConfirmClear(false); requestKey.current = null; setWorksheet([]); setInlineError('') }} />
       <Toast msg={toastMsg} type={toastType} />
     </div>
   )

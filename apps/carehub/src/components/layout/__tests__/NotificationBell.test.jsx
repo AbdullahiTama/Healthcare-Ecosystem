@@ -9,12 +9,9 @@ import NotificationBell from '../NotificationBell'
 // item marks it read (badge decrements, server PATCH issued) and a FAILED
 // patch reverts the optimistic state instead of silently losing the unread.
 
-const notificationRepository = vi.hoisted(() => ({
-  getMine: vi.fn(),
-  markRead: vi.fn(),
-  markAllRead: vi.fn(),
-}))
-vi.mock('../../../modules/notifications/repositories', () => ({ notificationRepository }))
+// The feed is the repository's own reading of a database without carehub_20270458 unless a test stubs getFeed.
+import { notificationRepository } from '../../../modules/notifications/repositories'
+vi.mock('../../../services/supabase', () => ({ sbFetch: vi.fn(async (path) => { throw new Error('Could not find the function public.' + path + ' in the schema cache') }) }))
 vi.mock('../../../lib/realtime', () => ({ watchTable: vi.fn(() => () => {}) }))
 const navigate = vi.fn()
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }))
@@ -31,10 +28,9 @@ describe('NotificationBell', () => {
 
   beforeEach(() => {
     localStorage.setItem('carehub_auth', JSON.stringify({ staff: { id: 'staff-1' } }))
-    notificationRepository.getMine.mockReset()
-    notificationRepository.getMine.mockResolvedValue(ROWS.map(r => ({ ...r })))
-    notificationRepository.markRead.mockReset()
-    notificationRepository.markRead.mockResolvedValue({})
+    vi.restoreAllMocks()
+    vi.spyOn(notificationRepository, 'getMine').mockResolvedValue(ROWS.map(r => ({ ...r })))
+    vi.spyOn(notificationRepository, 'markRead').mockResolvedValue({})
     navigate.mockReset()
     host = document.createElement('div')
     document.body.appendChild(host)
@@ -101,7 +97,7 @@ describe('NotificationBell', () => {
     await renderBell()
     await act(async () => { bellButton().click() })
 
-    const inventoryTab = buttonByText('Inventory & Expiry')
+    const inventoryTab = buttonByText('Inventory')
     const appointmentsTab = buttonByText('Appointments')
     expect(inventoryTab.textContent).toContain('1')
     expect(appointmentsTab.textContent).toContain('1')
@@ -150,5 +146,29 @@ describe('NotificationBell', () => {
     notificationRepository.getMine.mockClear()
     await act(async () => { onRow({ id: 'new', is_owner: true, staff_id: null, kind: 'shop_order_paid', title: 'Order paid' }) })
     expect(notificationRepository.getMine).toHaveBeenCalledTimes(1)
+  })
+
+  // Faizal Pharmacy feedback, feature 8.
+  it('Inventory and Expiring Products are separate lists with their own count and read state', async () => {
+    const feeds = {
+      inventory: [{ id: 'i', kind: 'low_stock', category: 'inventory', title: '2 products running low', body: 'Amoxil', read_at: null, created_at: NOW }],
+      expiry: [{ id: 'e', kind: 'product_expired', category: 'expiry', title: '1 product has expired', body: 'Old syrup', read_at: null, created_at: NOW }],
+    }
+    const counts = { inventory: 130, expiry: 1 }
+    vi.spyOn(notificationRepository, 'getFeed').mockImplementation(async (b, s, c) => ({ rows: c ? feeds[c] : [...feeds.inventory, ...feeds.expiry], counts: { ...counts }, more: c === 'inventory' }))
+    const mark = vi.spyOn(notificationRepository, 'markCategoryRead').mockImplementation(async (b, s, c) => { counts[c] = 0; feeds[c][0].read_at = NOW })
+    await renderBell()
+    expect(bellButton().textContent).toContain('99+') // 131 unread, not the number on the page
+    await act(async () => { bellButton().click() })
+    const tab = (t) => [...host.querySelectorAll('[role=tab]')].find(x => x.textContent.startsWith(t))
+    await act(async () => { tab('Expiring Products').click() })
+    expect(buttonByText('1 product has expired')).toBeDefined(); expect(buttonByText('2 products running low')).toBeUndefined()
+    await act(async () => { buttonByText('Mark Expiring Products as read').click() })
+    expect(mark).toHaveBeenCalledWith('b1', 'staff-1', 'expiry')
+    expect(tab('Expiring Products').textContent).toBe('Expiring Products'); expect(tab('Inventory').textContent).toContain('99+')
+    await act(async () => { tab('Inventory').click() })
+    expect(buttonByText('1 product has expired')).toBeUndefined(); expect(buttonByText('Show older')).toBeDefined()
+    await act(async () => { buttonByText('Show older').click() })
+    expect(notificationRepository.getFeed).toHaveBeenLastCalledWith('b1', 'staff-1', 'inventory', 1)
   })
 })

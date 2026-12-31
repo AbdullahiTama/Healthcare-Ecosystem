@@ -606,6 +606,9 @@ export default function Clients({ brand, role, perms }) {
                 </div>
               )}
 
+              {perms?.blindSales && (historyTab === 'sales' || historyTab === 'timeline') && (
+                <div role='note' style={{ marginBottom: '8px', fontSize: '12px', color: gray500 }}>Your role does not show past sales. Only credit still owed by this client is listed.</div>
+              )}
               {historyLoading ? <Loading /> : filteredHistory.length === 0 ? (
                 <div style={{ padding: '24px 14px', borderRadius: '10px', background: bg, textAlign: 'center', fontSize: '12px', color: gray500 }}>
                   {history.length > 0 ? 'No history matches your filters.' : historyTab === 'timeline' ? 'No activity yet. Sales and consultations for this client will appear here.' : historyTab === 'sales' ? 'No sales recorded for this client yet. Charge them at the POS and link their name to build history.' : historyTab === 'appointments' ? 'No appointments yet. Book one from Appointments and pick this client.' : historyTab === 'consultations' ? 'No consultations yet. Start one from the Consultations page for this client.' : 'No debts for this client yet. Credit sales and manual debts will appear here.'}
