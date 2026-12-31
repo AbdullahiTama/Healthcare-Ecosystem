@@ -24,7 +24,7 @@
 -- ORDER: after carehub_20270432. The app works without it (50% rule, no bulk update).
 -- ROLLBACK: drop the triggers, functions, tables and two columns; re-run the function bodies of carehub_20270410, 20270430
 --   and 20270432.
--- STATUS: NOT APPLIED. Tested by scripts/db-tests/pricing.pglite.mjs.
+-- STATUS: APPLIED 2026-12-31 (version 20261231193704) at the owner's request, after a rolled-back trial on live data. Live function bodies md5-match this file. Tested by scripts/db-tests/pricing.pglite.mjs.
 
 create table if not exists public.business_markup_defaults (
   business_id uuid primary key references public.businesses(id) on delete cascade,

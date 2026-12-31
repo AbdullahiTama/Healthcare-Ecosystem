@@ -145,4 +145,4 @@ without being rewritten and kept their read state. Staff who had Inventory were 
   once-a-day rule is kept per browser, so each device used to send its own copy.
 - Expiry alerts still start 60 days before the date (`EXPIRY_SOON_DAYS`).
 
-Before the migration is applied the bell shows both tabs, sorted from the latest 50, and access to Inventory includes expiry.
+Applied 2026-12-31. Without the migration the bell shows both tabs, sorted from the latest 50, and access to Inventory includes expiry.

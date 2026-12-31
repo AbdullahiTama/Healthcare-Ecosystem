@@ -188,7 +188,8 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A175 | High | ADR (company identification) | A facility report whose company field was left untouched saved no answer, so it reached neither a company nor a reviewer; nobody was told when a company typed by hand later registered, and its name was matched only as an exact fragment | **Fixed 2026-12-28; `carehub_20270447_adr_company_registration_match` applied (version 20261228140005)**. Follow-up `carehub_20270448_adr_short_company_names` (two-letter names) applied (version 20261228143640). No submitted report was affected in production. See ADR-Facility-Company-Routing.md § When the company registers later |
 | A176 | Medium | ADR (company routing reliability) | A failed company save closed the product form and lost the choice; a double click on Save product added the product twice; if saved selections failed to load, an untouched edit replaced the company with "I don't know"; company names came from the first 50 of the search; a second product of one report for the same company was never alerted and stayed "not confirmed" | **Fixed 2026-12-28; `carehub_20270449_adr_company_names_and_route_alerts` applied (version 20261228153604)**. See ADR-Facility-Company-Routing.md § Company names and alerts per product |
 | A177 | High | ADR (submitted reports, exports, seriousness) | A submitted report could still be edited, and set to submitted without the completeness check, through the API; an archived one opened for editing in the app; the XML export swapped male and female, invented a reaction end date and named NAFDAC as receiver; "not sure" was shown, counted and exported as not serious; a second reaction with unanswered seriousness was saved as "no"; an item removed from a resumed CareFind draft stayed on the report | **Fixed 2026-12-29; `carehub_20270451` to `20270453` applied and probed live**. CareHub evidence photos had public addresses that anyone could list: private since 2026-12-29 (`carehub_20270454`, applied), with links that expire. See docs/carehub/NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md |
-| A178 | Medium | Faizal Pharmacy feedback, eight features (2026-12-30) | Blind Sales, wider purchase form, automatic prices and bulk price update, Stock Validation order and filters, inventory row menu, external stock transfers, Inventory and Expiring Products notifications. Found on the way: 674 of 2,520 stock and expiry alerts repeated the same text on the same day, because the once-a-day rule was kept per browser; the database now skips them. Plan and links: docs/architecture/Faizal-Pharmacy-Feedback-Audit-and-Plan.md | Code on main; migrations `carehub_20270455` to `20270458` **not applied** |
+| A178 | Medium | Faizal Pharmacy feedback, eight features (2026-12-30) | Blind Sales, wider purchase form, automatic prices and bulk price update, Stock Validation order and filters, inventory row menu, external stock transfers, Inventory and Expiring Products notifications. Found on the way: 674 of 2,520 stock and expiry alerts repeated the same text on the same day, because the once-a-day rule was kept per browser; the database now skips them. Plan and links: docs/architecture/Faizal-Pharmacy-Feedback-Audit-and-Plan.md | Closed: code on main; migrations `carehub_20270455` to `20270458` applied 2026-12-31 |
+| A179 | High | Production outage 2026-12-30, about 16:15 to 16:48 UTC | A release called database functions before their migration was applied; each such call took 4 to 44 s and the database stopped accepting connections. App fixed (`databaseUpdate.js`). The database was already short of capacity | App fixed; capacity open |
 
 ## 2. Items
 
@@ -2035,3 +2036,26 @@ module kept the open campaign in memory. Its tests had no such remount. The open
 the same remounting routes. Any page that keeps its place in React state needs the same care.
 
 **Needs the owner.** Provider choice, prices, legal review, then the steps in docs/bulk-sms/BULK_SMS_PRODUCTION_CHECKLIST.md.
+
+### A179. Production outage on 2026-12-30: calls to functions that did not exist yet (High), capacity open
+
+**What happened (UTC).** The release at about 15:52 made the bell call `my_notification_feed` and `my_notification_counts` on every
+page, before `carehub_20270458` was applied. The app handled the 404 as designed, but PostgREST looks for similar names across the
+whole schema (about 1,560 functions) before it answers, and on this database that took 4 to 44 s a call. The slowest 5% of requests
+went from about 0.5 s to 11 to 29 s, requests failed from about 16:15, and from 16:22 no connection was accepted. A first restart
+had no effect; the second brought the database up at 16:45:19, and responses were normal from about 16:49.
+
+**Fix.** `apps/carehub/src/lib/databaseUpdate.js`: new functions are not called until a cheap call to a function that already exists
+says the last migration is in. **Rule:** falling back on a 404 is not enough. Never release code that calls a missing function on
+every page; apply the migration first, or ask with a function that exists.
+
+**Not caused by the release, still open.** Statement timeouts also occurred at 12:00 to 14:45 the same day, before the release, and
+in four separate hours in the day after the restart. The instance is small (60 connections, 224 MB shared buffers); the slow reads
+are held and credit `sales`, `products` and `carefind_products`. Next: a larger compute size (owner), then lighter queries.
+
+**Smaller findings while applying the migrations.**
+* One till repeatedly sends an offline sale that `guard_sale_item_prices` refuses, because the signed-in account is not staff of the
+  sale's business (since 2026-12-30 or earlier). The sale is only on that computer. Needs the owner.
+* With Blind Sales on, a blind person's read of all `sale_payments` of a large business took about 1.5 s in the trial.
+* The security advisor names `external_payment_status` for having no fixed `search_path`. It reads no table and is not callable
+  through the API.

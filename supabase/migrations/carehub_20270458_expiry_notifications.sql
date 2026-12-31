@@ -2,7 +2,7 @@
 -- Inventory and expiring-product notifications are two categories (Faizal Pharmacy feedback, feature 8)
 -- Docs: docs/architecture/Staff-Notification-Permissions.md
 --
--- STATUS: NOT APPLIED. Tested on PGlite (apps/carefind/src/test/staff-notifications/staffNotificationAccess.db.test.js). Apply after 20270457.
+-- STATUS: APPLIED 2026-12-31 (version 20261231194611) at the owner's request, after a rolled-back trial on live data. Live function bodies md5-match this file. Tested on PGlite (apps/carefind/src/test/staff-notifications/staffNotificationAccess.db.test.js). Apply after 20270457.
 --
 -- WHY (read live 2026-12-30)
 -- One category held stock and expiry alerts together. The bell read the latest 50 rows of everything and counted unread

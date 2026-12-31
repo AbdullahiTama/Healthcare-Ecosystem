@@ -26,7 +26,7 @@
 --     transfer, never costs, selling prices, stock, notes or staff names, and can acknowledge receipt. The sender can end it.
 -- EXISTING DATA: none touched. ORDER: any time after carehub_20270302. The app hides the screen's data until this is applied.
 -- ROLLBACK: drop the functions, then the seven tables. Stock already moved keeps its stock_movements rows.
--- STATUS: NOT APPLIED. Tested by scripts/db-tests/externalTransfers.pglite.mjs.
+-- STATUS: APPLIED 2026-12-31 (version 20261231194338) at the owner's request, after a rolled-back trial on live data. Live function bodies md5-match this file. Tested by scripts/db-tests/externalTransfers.pglite.mjs.
 
 create table if not exists public.external_businesses (
   id uuid primary key default gen_random_uuid(),

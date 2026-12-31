@@ -66,5 +66,10 @@ All eight features are on `main`. Each works, or says it is waiting, before its 
 | External stock transfers | `20270457` | External-Stock-Transfers.md |
 | Inventory and Expiring Products notifications | `20270458` | Staff-Notification-Permissions.md |
 
-Before production: apply the four migrations in order, after a rolled-back trial on the live database; then the Owner sets role
-switches (Blind Sales, external transfers) and default markups, and one external transfer is followed end to end.
+The four migrations were applied to production on 2026-12-31, in order, each after a trial on live data that was rolled back.
+Trial results: a blind staff member read 14 of 6,707 sales and the owner all of them; a bulk update of 285 products took 0.5 s and
+a repeated request changed nothing; one transfer went from draft to fully reconciled with stock 193, 183, 186; other businesses
+and staff without the switches were refused. No existing price changed.
+
+Left for each Owner: set role switches (Blind Sales, external transfers) and default markups, and follow one external transfer end
+to end on the screens. Outage during the release: CODE_AUDIT A179.

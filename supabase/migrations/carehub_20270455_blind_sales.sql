@@ -31,7 +31,7 @@
 -- ORDER: safe before or after the app. App first: the switch hides the screens but the API is not restricted until this is applied.
 -- ROLLBACK: drop the "blind sales:" policies, sales_stamp_recorded_at and its function, sales.recorded_at,
 --   blind_sales_business_ids(), roles_audit_changes and its function, and restore close_pos_shift from carehub_20270411.
--- STATUS: NOT APPLIED. Tested on PGlite (scripts/db-tests/blindSales.pglite.mjs).
+-- STATUS: APPLIED 2026-12-31 (version 20261231193342) at the owner's request, after a rolled-back trial on live data. Live function bodies md5-match this file. Tested on PGlite (scripts/db-tests/blindSales.pglite.mjs).
 -- =============================================================================================
 
 create or replace function public.blind_sales_business_ids()
