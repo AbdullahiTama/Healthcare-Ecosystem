@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
-  DEFAULT_DESTINATION, NAFDAC_GUIDANCE_URL, NAFDAC_HANDOFF_COPY as COPY, NAFDAC_PORTAL_URL, latestSubmission, regulatoryStatusInfo,
+  DEFAULT_DESTINATION, NAFDAC_GUIDANCE_URL, NAFDAC_HANDOFF_COPY as COPY, NAFDAC_PORTAL_URL, isInHand, latestSubmission, regulatoryStatusInfo,
 } from '@care-ecosystem/shared-pharmacovigilance'
 import { reportSummaryDocument } from './reportDocument.js'
 import { s, Field, TextInput } from './ui.jsx'
@@ -35,6 +35,8 @@ export default function NafdacHandoff({ reportId, repository, open = openTab, do
   const latest = latestSubmission(state.submissions)
   if (!state.enabled && !latest) return null
   const info = regulatoryStatusInfo(latest?.status)
+  // CareFindHub is sending it, or NAFDAC has it: a second report would be a duplicate case.
+  const inHand = isInHand(latest?.status)
 
   // The tab opens first, inside the tap: after a wait the browser would block it.
   async function go() {
@@ -72,8 +74,10 @@ export default function NafdacHandoff({ reportId, repository, open = openTab, do
   return (
     <section style={s.card} aria-labelledby="sr-nafdac-h">
       <h2 id="sr-nafdac-h" style={s.h2}>{COPY.title}</h2>
-      <p style={s.body}>{COPY.why}</p>
-      <p style={{ ...s.body, fontWeight: 700 }}>{COPY.notSent}</p>
+      {!inHand && <>
+        <p style={s.body}>{COPY.why}</p>
+        <p style={{ ...s.body, fontWeight: 700 }}>{COPY.notSent}</p>
+      </>}
       <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginBottom: 10 }}>
         <p style={{ ...s.muted, margin: 0 }}>With NAFDAC</p>
         <p style={{ ...s.body, fontWeight: 700, margin: 0 }}>{info.label}</p>
@@ -83,7 +87,8 @@ export default function NafdacHandoff({ reportId, repository, open = openTab, do
         {latest?.follow_up_reason && <p style={{ ...s.muted, margin: 0 }}>What is needed: {latest.follow_up_reason}</p>}
       </div>
 
-      {state.enabled && (leaving ? (
+      {inHand && <button type="button" style={s.btnGhost} onClick={summary} disabled={busy}>Report summary to keep</button>}
+      {state.enabled && !inHand && (leaving ? (
         <div style={s.banner} role="group" aria-label="Leave CareFind">
           <p style={{ margin: '0 0 8px' }}>{leaving === DEFAULT_DESTINATION ? COPY.leaving : 'NAFDAC’s guidance page opens in a new tab, on a website we do not run. Nothing from this report is sent.'}</p>
           <div style={s.row}>

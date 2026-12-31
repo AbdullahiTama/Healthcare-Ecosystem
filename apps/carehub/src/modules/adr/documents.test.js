@@ -57,3 +57,16 @@ describe('adrAnalyticsDocument', () => {
     expect(html).toContain('Most reported reactions: no data.')
   })
 })
+
+describe('the fields of NAFDAC’s form in the document', () => {
+  it('shows them, with an age never assumed to be in years', () => {
+    const html = (report, rest = {}) => renderDocumentHtml(adrCaseDocument({ report: { ...REPORT, ...report }, ...rest }))
+    const full = html({ patient_age: 6, patient_age_unit: 'month', reaction_country: 'NG', case_narrative_summary: 'Told in full', additional_comments: 'One more thing' }, {
+      products: [{ product_brand_name: 'A', duration_value: 3, duration_unit: 'day', action_taken: 'stopped' }],
+      meds: [{ name: 'B', dose: '1', manufacturer: 'Maker', batch_lot_number: 'L9' }],
+      reactions: [{ reaction_description: 'Rash', end_date: '2026-02-03' }],
+    })
+    for (const t of ['6 months', 'Nigeria', 'Told in full', 'One more thing', '3 days', 'Stopped taking the medicine', 'Batch L9', '2026-02-03']) expect(full).toContain(t)
+    expect(html({ patient_age: 6 })).toContain('6 (unit not recorded)')
+  })
+})

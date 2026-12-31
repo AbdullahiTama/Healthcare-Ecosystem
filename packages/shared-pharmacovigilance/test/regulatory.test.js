@@ -24,8 +24,8 @@ describe('regulatory states', () => {
     expect(latestSubmission([...list, { destination: 'b', submission_version: 2, status: 'accepted' }]).status).toBe('accepted')
   })
   it('the portal link carries no case data, and the wording never says it was sent', () => {
-    expect(NAFDAC_PORTAL_URL).toBe('https://primaryreporting.who-umc.org/Reporting/Reporter?OrganizationID=NG')
-    expect(NAFDAC_HANDOFF_COPY.notSent).toMatch(/does not send/)
+    expect(NAFDAC_PORTAL_URL).toBe('https://vigiflow-eforms.who-umc.org/ng/adr')
+    expect(NAFDAC_HANDOFF_COPY.notSent).toMatch(/has not sent/)
   })
 })
 

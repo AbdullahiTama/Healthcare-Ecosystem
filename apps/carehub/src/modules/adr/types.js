@@ -1,3 +1,5 @@
+import { ALL_PROFESSIONS } from '@care-ecosystem/shared-pharmacovigilance'
+
 export const ADR_MODULE_TYPES = {
   COMMUNITY_PHARMACY: 'community_pharmacy',
   HOSPITAL: 'hospital',
@@ -158,15 +160,8 @@ export const QUALIFICATIONS = {
   LAWYER: 'lawyer',
 }
 
-export const QUALIFICATION_LABELS = {
-  [QUALIFICATIONS.PHYSICIAN]: 'Physician',
-  [QUALIFICATIONS.PHARMACIST]: 'Pharmacist',
-  [QUALIFICATIONS.NURSE]: 'Nurse',
-  [QUALIFICATIONS.OTHER_HCP]: 'Other HCP',
-  [QUALIFICATIONS.CONSUMER]: 'Consumer',
-  [QUALIFICATIONS.CAREGIVER]: 'Caregiver',
-  [QUALIFICATIONS.LAWYER]: 'Lawyer',
-}
+// NAFDAC's four professions, and what earlier forms stored (shared with CareFind).
+export const QUALIFICATION_LABELS = Object.fromEntries(ALL_PROFESSIONS.map((o) => [o.value, o.label]))
 
 export const PATIENT_GENDER = {
   MALE: 'male',

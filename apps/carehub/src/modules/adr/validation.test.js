@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { adrValidation, normalizeChildRow } from './validation.js'
+import { adrValidation, childRowProblem, normalizeChildRow } from './validation.js'
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
@@ -81,6 +81,21 @@ describe('adrValidation.validateForSubmit', () => {
     const result = await adrValidation.validateForSubmit({ ...validReport, patient_age: 0 })
     expect(result.valid).toBe(true)
     expect(result.missing).not.toContain('Patient age or DOB or age group')
+  })
+
+  it('with the columns of NAFDAC’s form: an age needs its unit, and an age group alone is not enough', async () => {
+    const check = async (over) => (await adrValidation.validateForSubmit({ ...validReport, patient_age_unit: null, ...over })).missing
+    expect(await check({})).toContain('Age unit')
+    expect(await check({ patient_age_unit: 'year' })).toEqual([])
+    expect(await check({ patient_age: null, patient_age_group: 'adult' })).toContain('Patient age or date of birth')
+    expect(await check({ patient_age: null, patient_dob: '1990-01-01' })).toEqual([])
+  })
+
+  it('a row with its dates the wrong way round, or a duration without its unit, is not saved', () => {
+    expect(childRowProblem({ start_date: '2026-01-02', stop_date: '2026-01-01' })).toMatch(/end date/)
+    expect(childRowProblem({ onset_date: '2026-01-02', end_date: '2026-01-01' })).toMatch(/end date/)
+    expect(childRowProblem({ duration_value: '3', duration_unit: '' })).toMatch(/unit/)
+    expect(childRowProblem({ start_date: '2026-01-02', stop_date: '', duration_value: '', duration_unit: null })).toBe('')
   })
 
   it('requires age, DOB or age group', async () => {

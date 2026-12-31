@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ExternalLink, FileText } from 'lucide-react'
 import { Button, ConfirmDialog, Input, Loading, Textarea } from '../../../components/ui'
 import {
-  DEFAULT_DESTINATION, DESTINATIONS, NAFDAC_GUIDANCE_URL, NAFDAC_HANDOFF_COPY as COPY, NAFDAC_PORTAL_URL, latestSubmission, regulatoryStatusInfo,
+  DEFAULT_DESTINATION, DESTINATIONS, NAFDAC_GUIDANCE_URL, NAFDAC_HANDOFF_COPY as COPY, NAFDAC_PORTAL_URL, canTransitionRegulatory, isInHand, latestSubmission, regulatoryStatusInfo,
 } from '@care-ecosystem/shared-pharmacovigilance'
 import { pvRepository } from '../repositories/pharmacovigilance'
 import { Panel, Problem, failure, fmtTime, linkButton, muted, strong } from './ui'
@@ -48,7 +48,9 @@ export default function NafdacReporting({ report, mode = 'reporter', industry = 
   const latest = latestSubmission(submissions)
   const info = regulatoryStatusInfo(latest?.status)
   const draft = report.status === 'draft'
-  const canAct = mode === 'reporter' && enabled && !draft
+  // Once CareFindHub is sending it, or NAFDAC has it, a second report would make a second case.
+  const inHand = isInHand(latest?.status)
+  const canAct = mode === 'reporter' && enabled && !draft && !inHand
   if (!enabled && !latest) return null
 
   // The tab opens first, inside the click: after an await the browser would block it.
@@ -129,6 +131,8 @@ export default function NafdacReporting({ report, mode = 'reporter', industry = 
           </>
         )}
 
+        {mode === 'reporter' && inHand && onSummary && <div><Button variant="ghost" size="md" onClick={onSummary}><FileText size={14} aria-hidden="true" /> Report summary to keep</Button></div>}
+
         {canAct && latest?.status === 'handoff_opened' && (confirming ? (
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <Input label="Reference NAFDAC gave you (optional)" value={reference} onChange={setReference} maxLength={120} helperText={COPY.confirmHint} />
@@ -139,7 +143,7 @@ export default function NafdacReporting({ report, mode = 'reporter', industry = 
           </div>
         ) : <p style={muted}>Finished the form there? <button type="button" style={linkButton} onClick={() => setConfirming(true)}>Tell us you submitted it</button></p>)}
 
-        {mode === 'reviewer' && latest && latest.status !== 'follow_up_required' && (asking ? (
+        {mode === 'reviewer' && latest && canTransitionRegulatory(latest.status, 'follow_up_required') && (asking ? (
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <Textarea label="What does the regulator still need?" rows={2} maxLength={500} value={need} onChange={setNeed} required />
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

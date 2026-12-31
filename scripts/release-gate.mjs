@@ -17,7 +17,7 @@ const arg = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) || '
 const only = arg('only')
 const skip = new Set(arg('skip') || [])
 
-const PACKAGES = ['shared-payments', 'shared-email', 'shared-notifications', 'shared-payout-ui']
+const PACKAGES = ['shared-payments', 'shared-email', 'shared-notifications', 'shared-payout-ui', 'shared-pharmacovigilance']
 const APPS = ['carefind', 'carehub']
 
 // ---- the migration copy rule ------------------------------------------------------------------------------------------------
@@ -56,6 +56,8 @@ const steps = [
   { id: 'migrations', label: 'migration copies identical, names unique', run: () => migrationCopies() },
   ...PACKAGES.map((p) => ({ id: 'packages', label: `package tests: ${p}`, ...sh(`packages/${p}`, 'npm test') })),
   ...PACKAGES.map((p) => ({ id: 'audit', label: `audit (production deps, high): ${p}`, ...sh(`packages/${p}`, 'npm audit --omit=dev --audit-level=high') })),
+  { id: 'packages', label: 'NAFDAC worker: all tests (needs Chromium)', ...sh('services/nafdac-worker', 'npm test') },
+  { id: 'audit', label: 'audit (production deps, high): NAFDAC worker', ...sh('services/nafdac-worker', 'npm audit --omit=dev --audit-level=high') },
   { id: 'apps', label: 'CareFind: all tests (PGlite; the *.pg suites skip here)', ...sh('apps/carefind', 'npm test') },
   { id: 'apps', label: 'CareHub: all tests', ...sh('apps/carehub', 'npm test') },
   { id: 'realpg', label: 'CareFind: real-Postgres concurrency suites', ...sh('apps/carefind', 'npm run test:finance:pg'), needs: 'PG_CONCURRENCY_URL' },

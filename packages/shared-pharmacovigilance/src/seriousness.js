@@ -20,6 +20,21 @@ export function criterionAnswer(reaction, criterion) {
   return 'not_answered'
 }
 
+// Forms ask "Was it serious?" first and the criteria only after Yes. The answers stay the six above: `answers` is
+// { criterion key: 'yes' | 'no' | 'not_sure' | '' }, and the first question is read back from them.
+export function seriousnessChoice(answers) {
+  const all = SERIOUSNESS_CRITERIA.map((c) => answers?.[c.key] || '')
+  if (all.includes('yes')) return 'yes'
+  if (all.includes('')) return ''
+  return all.includes('not_sure') ? 'not_sure' : 'no'
+}
+// No: every criterion is no. Not sure: every one is unknown, never no. Yes: none is assumed; the person picks at least one.
+export function answersForChoice(choice, answers) {
+  const every = (v) => Object.fromEntries(SERIOUSNESS_CRITERIA.map((c) => [c.key, v]))
+  if (choice === 'no' || choice === 'not_sure') return every(choice)
+  return choice === 'yes' ? { ...every('no'), ...(seriousnessChoice(answers) === 'yes' ? answers : {}) } : every('')
+}
+
 const RANK = { yes: 3, not_sure: 2, not_answered: 1, no: 0 }
 
 // serious: true (a criterion is met), false (every criterion answered "no" for every reaction) or null (not known).

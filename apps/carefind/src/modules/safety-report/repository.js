@@ -1,7 +1,7 @@
 import { supabase as defaultClient } from '../../config/supabaseClient'
 import { readPvFlags } from '@care-ecosystem/shared-pharmacovigilance'
-import { isMissingFunction } from '../../lib/dbErrors'
-import { blankToNull, emptyToNull, productRowFromDraft, reactionRowFromDraft, reportRowFromDraft } from './rows.js'
+import { isMissingColumn, isMissingFunction } from '../../lib/dbErrors'
+import { blankToNull, medRowFromDraft, productRowFromDraft, reactionRowFromDraft, reportRowFromDraft, withoutNewColumns } from './rows.js'
 
 // ── Safety-report repository (CareFind public channel, Phase 2) ────────────
 // Reads/writes ONLY the confidential ADR tables + adr-private storage.
@@ -19,7 +19,20 @@ export function createSafetyReportRepository(client = defaultClient) {
     return user
   }
 
+  // Asked once. A failure that is not "no such column" is not an answer: it is thrown, and asked again next time.
+  let extended = null
+  async function supportsNafdacFields() {
+    if (extended !== null) return extended
+    const { error } = await client.from('adr_reports').select('patient_age_unit').limit(1)
+    if (error && !isMissingColumn(error)) throw error
+    extended = !error
+    return extended
+  }
+  const columns = async (kind, row) => ((await supportsNafdacFields()) ? row : withoutNewColumns(kind, row))
+
   return {
+    supportsNafdacFields,
+
     async getMyProfile() {
       const user = await mustAuth()
       const { data, error } = await client.from('profiles').select('display_name').eq('id', user.id).single()
@@ -31,7 +44,7 @@ export function createSafetyReportRepository(client = defaultClient) {
       const user = await mustAuth()
       const { data, error } = await client
         .from('adr_reports')
-        .insert({ ...reportRowFromDraft(initial), report_source: 'public', module_type: 'public', status: 'draft', business_id: null, reporter_auth_user_id: user.id, origin_channel_detail: 'carefind-web' })
+        .insert({ ...(await columns('report', reportRowFromDraft(initial))), report_source: 'public', module_type: 'public', status: 'draft', business_id: null, reporter_auth_user_id: user.id, origin_channel_detail: 'carefind-web' })
         .select()
         .single()
       if (error) throw error
@@ -70,7 +83,7 @@ export function createSafetyReportRepository(client = defaultClient) {
     async updateDraft(reportId, draft) {
       const { data, error } = await client
         .from('adr_reports')
-        .update(reportRowFromDraft(draft))
+        .update(await columns('report', reportRowFromDraft(draft)))
         .eq('report_id', reportId)
         .select()
         .single()
@@ -84,7 +97,7 @@ export function createSafetyReportRepository(client = defaultClient) {
     },
 
     async saveProduct(reportId, product) {
-      const row = { ...productRowFromDraft(product), report_id: reportId }
+      const row = { ...(await columns('product', productRowFromDraft(product))), report_id: reportId }
       if (product.product_id) {
         const { data, error } = await client.from('adr_report_products').update(row).eq('product_id', product.product_id).eq('report_id', reportId).select().single()
         if (error) throw error
@@ -101,7 +114,7 @@ export function createSafetyReportRepository(client = defaultClient) {
     },
 
     async saveReaction(reportId, reaction) {
-      const row = { ...reactionRowFromDraft(reaction), report_id: reportId }
+      const row = { ...(await columns('reaction', reactionRowFromDraft(reaction))), report_id: reportId }
       if (reaction.reaction_id) {
         const { data, error } = await client.from('adr_report_reactions').update(row).eq('reaction_id', reaction.reaction_id).eq('report_id', reportId).select().single()
         if (error) throw error
@@ -118,7 +131,7 @@ export function createSafetyReportRepository(client = defaultClient) {
     },
 
     async saveMed(reportId, med) {
-      const row = { name: med.name, dose: blankToNull(med.dose), start_date: emptyToNull(med.startDate), end_date: emptyToNull(med.endDate), report_id: reportId }
+      const row = { ...(await columns('med', medRowFromDraft(med))), report_id: reportId }
       if (med.med_id) {
         const { data, error } = await client.from('adr_report_concomitant_meds').update(row).eq('med_id', med.med_id).eq('report_id', reportId).select().single()
         if (error) throw error

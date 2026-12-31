@@ -40,6 +40,12 @@ const tally = (values) => Object.entries(values.reduce((m, v) => { const k = v |
 const average = (list) => { const v = list.filter((x) => x !== null && x >= 0); return v.length ? { value: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : null }
 const once = (list) => [...new Set((list || []).map((x) => String(x || '').trim()).filter(Boolean))]
 
+// The last twelve months with a report, oldest first. A report belongs to the month it was submitted in.
+const byMonth = (list) => {
+  const months = Object.entries(list.reduce((m, f) => { const k = String(f.submitted_at || f.created_at || '').slice(0, 7); if (k) m[k] = (m[k] || 0) + 1; return m }, {}))
+  return months.sort((a, b) => a[0].localeCompare(b[0])).slice(-12)
+}
+
 // Counts of reports, never of patients at risk. A case a reviewer confirmed as a duplicate is counted with its primary.
 export function pvFigures(facts, { suppressSmall = false } = {}) {
   const all = facts || []
@@ -49,8 +55,14 @@ export function pvFigures(facts, { suppressSmall = false } = {}) {
   const answered = regs.filter((r) => r.acknowledged_at || r.transmitted_at)
   const rejected = regs.filter((r) => r.status === 'rejected')
   // A group small enough to point at someone keeps its name and loses its number.
-  const group = (rows) => rows.slice(0, 10).map(([label, n]) => ({ label, count: suppressSmall && n < SMALL_GROUP_THRESHOLD ? null : n }))
+  const group = (rows, most = 10) => rows.slice(0, most).map(([label, n]) => ({ label, count: suppressSmall && n < SMALL_GROUP_THRESHOLD ? null : n }))
+  // What came of the reports CareFindHub tried to submit, or an administrator recorded as submitted.
+  const at = (...states) => count((f) => states.includes(f.regulatoryStatus))
+  const confirmed = at('submitted', 'accepted')
+  const notConfirmed = at('failed', 'requires_attention', 'unconfirmed')
   return {
+    confirmed, notConfirmed, waiting: at('pending', 'processing'),
+    confirmedRate: confirmed + notConfirmed ? { value: confirmed / (confirmed + notConfirmed), n: confirmed + notConfirmed } : null,
     total: list.length,
     duplicatesLeftOut: all.length - list.length,
     serious: count((f) => f.serious === true),
@@ -70,6 +82,8 @@ export function pvFigures(facts, { suppressSmall = false } = {}) {
     byQualification: group(tally(list.map((f) => f.reporter_qualification))),
     byFacility: list.some((f) => f.facility) ? group(tally(list.map((f) => f.facility))) : [],
     byMedicine: group(tally(list.flatMap((f) => once(f.products)))),
+    byMonth: group(byMonth(list), 12),
+    byOutcome: group(tally(list.flatMap((f) => (f.reactions || []).map((r) => r.outcome)))),
     byReaction: group(tally(list.flatMap((f) => once((f.reactions || []).map((r) => r.reaction_description))))),
   }
 }

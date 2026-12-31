@@ -10,18 +10,18 @@ export const FOLLOW_UP_KINDS = {
 export const versionLabel = (n) => (n ? `Follow-up ${n}` : 'Initial report')
 
 export const FIELD_LABELS = {
-  reporter_name: 'Reporter name', reporter_qualification: 'Reporter qualification', reporter_facility_name: 'Reporter facility',
+  reporter_name: 'Reporter name', reporter_given_name: 'Reporter given name', reporter_family_name: 'Reporter family name', reporter_email_receipt: 'Receipt by e-mail', reporter_qualification: 'Reporter qualification', reporter_facility_name: 'Reporter facility',
   reporter_phone: 'Reporter phone', reporter_email: 'Reporter e-mail', reporter_license_number: 'Reporter licence number', reporter_consent_followup: 'Consent to follow-up',
-  patient_identifier: 'Patient identifier', patient_age: 'Patient age', patient_dob: 'Patient date of birth', patient_age_group: 'Patient age group', patient_gender: 'Patient sex',
+  patient_identifier: 'Patient identifier', patient_age: 'Patient age', patient_age_unit: 'Age unit', patient_pregnant: 'Pregnant', patient_lactating: 'Lactating', reaction_country: 'Country where the reaction started', additional_comments: 'Additional comments', patient_dob: 'Patient date of birth', patient_age_group: 'Patient age group', patient_gender: 'Patient sex',
   patient_weight_kg: 'Patient weight (kg)', patient_medical_history: 'Medical history', comorbidities: 'Other conditions', reaction_expected: 'Expectedness', new_safety_signal: 'New safety signal',
   batch_lot_number: 'Batch/lot number', causality_assessment: 'Causality assessment', case_narrative_summary: 'Case narrative', naranjo_score: 'Naranjo score',
   distribution_batch_trace_notes: 'Distribution notes', ward_department: 'Ward/department', attending_physician: 'Attending physician', lab_investigation_notes: 'Laboratory notes',
   application_site: 'Application site', cosmetic_reaction_type: 'Cosmetic reaction type', onset_timing: 'Onset timing', discontinued_use: 'Discontinued use', resolution_status: 'Resolution status',
   product_brand_name: 'Brand name', product_generic_name: 'Generic name', active_ingredients: 'Active ingredients', strength: 'Strength', dosage_form: 'Dosage form', manufacturer: 'Manufacturer',
   country_of_authorisation: 'Country of authorisation', expiry_date: 'Expiry date', dose: 'Dose', route: 'Route', frequency: 'Frequency', start_date: 'Start date', stop_date: 'Stop date', end_date: 'End date',
-  indication: 'Indication', name: 'Name', reaction_description: 'Description', onset_date: 'Onset date', duration: 'Duration', severity: 'Severity', outcome: 'Outcome', action_taken: 'Action taken',
+  indication: 'Indication', name: 'Name', reaction_description: 'Description', onset_date: 'Onset date', duration: 'Duration', duration_value: 'Duration (number)', duration_unit: 'Duration unit', severity: 'Severity', outcome: 'Outcome', action_taken: 'Action taken',
   dechallenge_result: 'Dechallenge', rechallenge_result: 'Rechallenge', seriousness_death: 'Death', seriousness_life_threatening: 'Life-threatening', seriousness_hospitalization: 'Hospitalisation',
-  seriousness_disability: 'Disability', seriousness_congenital_anomaly: 'Congenital anomaly', seriousness_other_medically_important: 'Other medically important', seriousness_unknown: 'Seriousness: not sure',
+  seriousness_disability: 'Disability', seriousness_congenital_anomaly: 'Congenital anomaly', seriousness_other_medically_important: 'Other medically important', seriousness_other_detail: 'Other medically important: description', seriousness_unknown: 'Seriousness: not sure',
 }
 
 const norm = (v) => (v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0) ? null : v)

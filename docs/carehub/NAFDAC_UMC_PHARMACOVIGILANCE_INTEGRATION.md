@@ -7,6 +7,8 @@ the Uppsala Monitoring Centre (UMC), and no enquiry has been sent: templates are
 The official sites could not be opened from the development environment. What is said about them below comes from search results, marked
 "to confirm", and must be read at the source before anyone relies on it.
 
+**Added 2026-12-31**: NAFDAC's form fields, a submission register, the manual submission workflow and a locked worker. See [NAFDAC_EREPORTING.md](NAFDAC_EREPORTING.md).
+
 ## 1. Architecture
 
 | Layer | Where |
@@ -37,7 +39,7 @@ copied from the version before get no second route, and the company is alerted w
 1. The reporter completes and submits the report here. The completeness panel lists what is missing.
 2. "Report this to NAFDAC" explains why it matters and that CareFindHub sends nothing. A summary can be printed or saved.
 3. "Continue to NAFDAC Reporting" warns that they are leaving, then opens
-   `https://primaryreporting.who-umc.org/Reporting/Reporter?OrganizationID=NG` in a new tab. No case data is in the address or passed on.
+   `https://vigiflow-eforms.who-umc.org/ng/adr` (until 2026-12-31 the older portal, primaryreporting.who-umc.org) in a new tab. No case data is in the address or passed on.
 4. The opening is recorded as `handoff_opened`. The reporter may later say they submitted it, with an optional reference: `reporter_confirmed`,
    always shown as not verified.
 
@@ -46,9 +48,9 @@ copied from the version before get no second route, and the company is alerted w
 | `not_started` | no record | – |
 | `handoff_opened`, `reporter_confirmed` | the reporting side, through functions | No |
 | `follow_up_required` | a platform reviewer, with a reason; or a destination's response | No |
-| `submitted`, `accepted`, `rejected` | `record_adr_regulatory_acknowledgement`, service role only, with evidence | Yes |
+| `submitted`, `accepted`, `rejected` | `record_adr_regulatory_acknowledgement`, service role only, with evidence. After `carehub_20270460` also a platform administrator who records what they saw, and the worker | Yes |
 
-No code calls the service-role function today, and it refuses while both integration flags are off, so no report can show a verified state. Users cannot write either table.
+No code calls the service-role function today, and it refuses while both integration flags are off. Users cannot write either table.
 
 **Med Safety App.** Named, with a link to NAFDAC's guidance page. No app-store address is given: none was confirmed.
 
@@ -172,7 +174,7 @@ certification → one pilot company → production.
 
 A future transmission would run on the server only: a queue, one submission version per attempt, a stable idempotency key, the destination's acknowledgement stored through
 `record_adr_regulatory_acknowledgement`, retries for transport errors only, and a rejection answered by a person with a new version. The tables hold the version, references and response already;
-the queue and the sender are not built.
+the queue and a locked sender for the public form were added on 2026-12-31 ([NAFDAC_EREPORTING.md](NAFDAC_EREPORTING.md)).
 
 ## 15. Flags, rollback and incidents
 
@@ -185,6 +187,8 @@ Flags are in `feature_flags` and off unless exactly true.
 | `vigiaccess_api_enabled` | off | needs credentials and a provider as well |
 | `e2b_r3_validated_export_enabled` | off | needs a profile and a validator as well |
 | `vigimobile_integration_enabled`, `vigiflow_integration_enabled` | off | no connection is built; while both are off, the database records no acknowledgement |
+
+`nafdac_automated_submission_enabled` comes with `carehub_20270460`, off: nothing can be queued or claimed until it is on.
 
 Server variables: `VIGIACCESS_API_BASE_URL`, `VIGIACCESS_API_KEY` (never `VITE_`).
 

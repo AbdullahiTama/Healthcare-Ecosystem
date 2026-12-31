@@ -32,6 +32,9 @@ const SERIOUSNESS_FIELDS = [
   'seriousness_other_medically_important',
 ]
 
+// Whether the report row has the columns of NAFDAC's form (carehub_20270459): a row read with select=* shows it.
+export const hasNafdacFields = (report) => !!report && 'patient_age_unit' in report
+
 // The canonical submission validator, shared by both entry points below.
 //
 // Every gate records its gap twice: as a human-readable label in `missing`
@@ -91,9 +94,12 @@ function validateReportSubmit(report) {
   const hasPatientDob = report.patient_dob && String(report.patient_dob).trim().length > 0
   const hasPatientAgeGroup = report.patient_age_group && String(report.patient_age_group).trim().length > 0
 
-  if (!hasPatientAge && !hasPatientDob && !hasPatientAgeGroup) {
-    flag('patient_age', 'Patient age or DOB or age group')
+  // Once the columns of NAFDAC's form are there (carehub_20270459), an age group alone is not enough and an age needs its unit.
+  const extended = hasNafdacFields(report)
+  if (!hasPatientAge && !hasPatientDob && (extended || !hasPatientAgeGroup)) {
+    flag('patient_age', extended ? 'Patient age or date of birth' : 'Patient age or DOB or age group')
   }
+  if (extended && hasPatientAge && !report.patient_age_unit) flag('patient_age_unit', 'Age unit')
 
   // 6. Patient gender must be set (case-insensitive)
   const normalizedPatientGender = report.patient_gender
@@ -215,8 +221,8 @@ function validateReportSubmit(report) {
 // Date and DB-CHECK enum keys on the child rows (products / reactions). The
 // drafts hold '' while the form is empty; Postgres rejects '' for date columns
 // and CHECK enums alike, so both families coerce to null before persistence.
-const CHILD_DATE_KEYS = ['expiry_date', 'start_date', 'stop_date', 'onset_date']
-const CHILD_ENUM_KEYS = ['severity', 'outcome', 'causality_assessment', 'action_taken', 'dechallenge_result', 'rechallenge_result']
+const CHILD_DATE_KEYS = ['expiry_date', 'start_date', 'stop_date', 'onset_date', 'end_date']
+const CHILD_ENUM_KEYS = ['severity', 'outcome', 'causality_assessment', 'action_taken', 'dechallenge_result', 'rechallenge_result', 'duration_unit']
 
 /**
  * Normalises a child-row draft (suspect product / adverse reaction) for
@@ -230,7 +236,20 @@ export function normalizeChildRow(row) {
   for (const key of [...CHILD_DATE_KEYS, ...CHILD_ENUM_KEYS]) {
     if (out[key] === '') out[key] = null
   }
+  if ('duration_value' in out) out.duration_value = out.duration_value === '' || out.duration_value === null ? null : Number(out.duration_value)
   return out
+}
+
+const blankValue = (v) => v === null || v === undefined || String(v).trim() === ''
+
+/** What cannot be saved about a medicine or reaction row, in words, or '' when nothing is wrong. */
+export function childRowProblem(row) {
+  const start = row.start_date || row.onset_date
+  const end = row.stop_date || row.end_date
+  if (start && end && end < start) return 'The end date is before the start date'
+  if (blankValue(row.duration_value) !== blankValue(row.duration_unit)) return 'Give the duration as a number with its unit'
+  if (!blankValue(row.duration_value) && !(Number(row.duration_value) >= 0)) return 'The duration must be a number'
+  return ''
 }
 
 export const adrValidation = {

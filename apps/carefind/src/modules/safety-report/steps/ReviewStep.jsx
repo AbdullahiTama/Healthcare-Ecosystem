@@ -1,5 +1,5 @@
-import { assessIcsrQuality } from '@care-ecosystem/shared-pharmacovigilance'
-import { draftAsRows } from '../rows.js'
+import { ageText, assessIcsrQuality, assessSeriousness, countryName, durationText, seriousnessLabel } from '@care-ecosystem/shared-pharmacovigilance'
+import { draftAsRows, reporterName } from '../rows.js'
 import { STEPS, STEP_LABELS } from '../constants.js'
 import { s } from '../ui.jsx'
 
@@ -17,10 +17,11 @@ export function helpfulAdditions(draft) {
   return [...q.missingClinical, ...q.missingRegulatory, ...q.warnings].map((x) => ({ text: x.message, step: stepOf(x.field) }))
 }
 
-export default function ReviewStep({ draft, missing, onEdit, onSubmit, submitting, submitError }) {
+export default function ReviewStep({ draft, missing, onEdit, onSubmit, submitting, submitError, extended = false }) {
   const { reporter, patient, products, reactions, meds } = draft
 
   const additions = missing.length === 0 ? helpfulAdditions(draft) : []
+  const rows = draftAsRows(draft)
 
   const section = (step, title, children) => (
     <div style={s.card}>
@@ -67,7 +68,7 @@ export default function ReviewStep({ draft, missing, onEdit, onSubmit, submittin
       )}
 
       {section(STEPS.REPORTER, 'About you', <>
-        {line('Name', reporter.anonymousConfirmed ? `Withheld (via ${reporter.facilityName || 'facility'})` : reporter.name)}
+        {line('Name', reporter.anonymousConfirmed ? `Withheld (via ${reporter.facilityName || 'facility'})` : reporterName(reporter))}
         {line('Contact', [reporter.phone, reporter.email].filter(Boolean).join(' · '))}
         {line('Follow-up contact', reporter.consentFollowup === true ? 'Yes' : reporter.consentFollowup === false ? 'No' : 'Not recorded')}
       </>)}
@@ -75,7 +76,8 @@ export default function ReviewStep({ draft, missing, onEdit, onSubmit, submittin
       {section(STEPS.PATIENT, 'Person affected', <>
         {line('Identifier', patient.identifier)}
         {line('Gender', patient.gender)}
-        {line('Age', patient.age || patient.dob || patient.ageGroup)}
+        {line('Age', (extended ? ageText(rows.report) : patient.age) || patient.dob || patient.ageGroup)}
+        {extended && line('Country where the reaction started', countryName(patient.country))}
       </>)}
 
       {section(STEPS.PRODUCTS, `Suspect products (${products.length})`, <>
@@ -88,16 +90,19 @@ export default function ReviewStep({ draft, missing, onEdit, onSubmit, submittin
       </>)}
 
       {section(STEPS.REACTIONS, `Reactions (${reactions.length})`, <>
+        {extended && line('What happened', draft.extra?.narrative)}
         {reactions.map((r, i) => (
           <p key={r.reaction_id || i} style={{ ...s.muted, margin: '2px 0' }}>
             <span style={{ fontWeight: 700, color: 'var(--fg)' }}>{r.description || 'Undescribed reaction'}</span>
             {` · ${r.severity || 'Not recorded'} / ${r.outcome || 'Not recorded'}`}
+            {` · ${seriousnessLabel(assessSeriousness([rows.reactions[i]]).serious)}`}
+            {durationText(rows.reactions[i]) && ` · lasted ${durationText(rows.reactions[i])}`}
           </p>
         ))}
       </>)}
 
       {section(STEPS.ADDITIONAL, 'Additional information', <>
-        {line('Other medicines', meds.length > 0 ? meds.map((m) => m.name).filter(Boolean).join(', ') : 'None added')}
+        {line('Other medicines', meds.length > 0 ? meds.map((m) => m.brandName).filter(Boolean).join(', ') : 'None added')}
         {line('Attachments', `${draft.attachments.length} photo(s)`, )}
       </>)}
 

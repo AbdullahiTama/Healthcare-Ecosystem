@@ -1,9 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createSafetyReportRepository } from './repository.js'
+import { reactionRowFromDraft, withoutNewColumns } from './rows.js'
+import { blankReaction } from './useSafetyDraft.js'
 
 const USER = { id: 'user-1', email: 'a@example.com' }
 
-function makeClient({ single = null, list = [], rpcData = {}, profile = { display_name: 'Ada' } } = {}) {
+function makeClient({ single = null, newFields = true, list = [], rpcData = {}, profile = { display_name: 'Ada' } } = {}) {
   const calls = []
   const builder = (table) => {
     const b = { _table: table, _op: 'select', _payload: null, _filters: [], _order: null }
@@ -12,6 +14,7 @@ function makeClient({ single = null, list = [], rpcData = {}, profile = { displa
     b.update = (payload) => { b._op = 'update'; b._payload = payload; return b }
     b.delete = () => { b._op = 'delete'; return b }
     b.eq = (col, val) => { b._filters.push([col, val]); return b }
+    b.limit = async () => ({ data: [], error: newFields ? null : { code: '42703', message: 'column adr_reports.patient_age_unit does not exist' } })
     b.order = (col, opts) => { b._order = [col, opts]; return b }
     b.single = async () => {
       calls.push({ table, op: b._op, payload: b._payload, filters: b._filters })
@@ -174,5 +177,37 @@ describe('safetyReportRepository', () => {
   it('a failed lookup rejects instead of looking like "not found"', async () => {
     const client = { ...makeClient(), rpc: async () => ({ data: null, error: new Error('too_many_attempts') }) }
     await expect(createSafetyReportRepository(client).trackReport('ADR-2026-000007')).rejects.toThrow(/too_many_attempts/)
+  })
+
+  it('saves the fields of NAFDAC’s form when the database has them, and leaves them out when it does not', async () => {
+    const full = { ...draft, reporter: { ...draft.reporter, givenName: 'Ada', familyName: 'Obi', emailReceipt: true }, patient: { ...draft.patient, ageUnit: 'month', pregnant: true, country: 'NG' }, extra: { conditions: '', narrative: 'The story', notes: 'A note' } }
+    const save = async (newFields) => {
+      const client = makeClient({ single: { report_id: 'r1', med_id: 'm1' }, newFields })
+      const repo = createSafetyReportRepository(client)
+      await repo.updateDraft('r1', full)
+      await repo.saveMed('r1', { brandName: 'Herbal tea', dose: '1 cup', stopDate: '2026-01-02', actionTaken: 'unknown' })
+      return client.calls.filter((c) => c.payload).map((c) => c.payload)
+    }
+    const [report, med] = await save(true)
+    expect(report).toMatchObject({ reporter_name: 'Ada Obi', reporter_given_name: 'Ada', reporter_email_receipt: true, patient_age_unit: 'month', patient_pregnant: true, reaction_country: 'NG', case_narrative_summary: 'The story', additional_comments: 'A note' })
+    expect(med).toMatchObject({ name: 'Herbal tea', end_date: '2026-01-02', action_taken: 'unknown' })
+    const [before, medBefore] = await save(false)
+    expect(before).toMatchObject({ reporter_name: 'Ada Obi', case_narrative_summary: 'A note' })
+    for (const k of ['patient_age_unit', 'reporter_given_name', 'additional_comments', 'reaction_country']) expect(before).not.toHaveProperty(k)
+    expect(Object.keys(medBefore).sort()).toEqual(['dose', 'end_date', 'name', 'report_id', 'start_date'])
+  })
+
+  it('a failed question about the fields is not taken for “no”', async () => {
+    const client = { ...makeClient(), from: () => ({ select: () => ({ limit: async () => ({ error: { message: 'Failed to fetch' } }) }) }) }
+    await expect(createSafetyReportRepository(client).supportsNafdacFields()).rejects.toMatchObject({ message: 'Failed to fetch' })
+  })
+})
+
+describe('the other medically important condition', () => {
+  it('is saved only while that reason is chosen, and never before its column exists', () => {
+    const r = { ...blankReaction(), description: 'Fit', otherDetail: 'Seizure', seriousness: { other_medically_important: 'yes' } }
+    expect(reactionRowFromDraft(r).seriousness_other_detail).toBe('Seizure')
+    expect(reactionRowFromDraft({ ...r, seriousness: { other_medically_important: 'no' } }).seriousness_other_detail).toBeNull()
+    expect(withoutNewColumns('reaction', reactionRowFromDraft(r))).not.toHaveProperty('seriousness_other_detail')
   })
 })

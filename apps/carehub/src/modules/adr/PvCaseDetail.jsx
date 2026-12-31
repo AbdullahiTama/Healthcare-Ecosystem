@@ -11,7 +11,7 @@ import Completeness from './pv/Completeness'
 import CaseHistory from './pv/CaseHistory'
 import { CaseReviews, DuplicateReview } from './pv/ReviewPanels'
 import E2bReadiness from './pv/E2bReadiness'
-import { assessSeriousness, seriousnessLabel, NAFDAC_GUIDANCE_URL } from '@care-ecosystem/shared-pharmacovigilance'
+import { ageText, assessSeriousness, durationText, seriousnessLabel, NAFDAC_GUIDANCE_URL } from '@care-ecosystem/shared-pharmacovigilance'
 import { useNavigate } from 'react-router-dom'
 import DocumentPreview from '../../components/documents/DocumentPreview'
 import { CaseHeader, WorkflowActions } from './PvTracker.jsx'
@@ -177,7 +177,7 @@ export default function PvCaseDetail({ brand, reportId, documentActions }) {
   }
 
   function exportE2b() {
-    downloadTextFile(exportFilename(kase, 'xml'), buildE2bXml({ report: kase, products: kase.adr_products, reactions: kase.adr_reactions }))
+    downloadTextFile(exportFilename(kase, 'xml'), buildE2bXml({ report: kase, products: kase.adr_products, meds: kase.adr_concomitant_meds, reactions: kase.adr_reactions }))
     adrReportRepository.logEvent(reportId, 'exported', { format: 'e2b-xml', via: 'pv-tracker' }).catch(() => {})
   }
 
@@ -244,7 +244,7 @@ export default function PvCaseDetail({ brand, reportId, documentActions }) {
           <div key={r.reaction_id} style={{ marginBottom: 6 }}>
             <p style={{ fontSize: 13, fontWeight: 700, color: theme.textDark, margin: 0 }}>{r.reaction_description}</p>
             <p style={{ fontSize: 12.5, color: theme.textLight, margin: 0 }}>
-              Severity: {r.severity || 'Not recorded'} · Outcome: {r.outcome || 'Not recorded'} ·
+              Severity: {r.severity || 'Not recorded'} · Outcome: {r.outcome || 'Not recorded'}{durationText(r) ? ` · Lasted ${durationText(r)}` : ''} ·
               {seriousnessLabel(assessSeriousness([r]).serious)}
               {(r.seriousness_unknown || []).length > 0 ? ` (unknown: ${r.seriousness_unknown.join(', ')})` : ''}
             </p>
@@ -255,7 +255,7 @@ export default function PvCaseDetail({ brand, reportId, documentActions }) {
       <Section title="Patient (clinical only)">
         {line('Identifier', kase.patient_identifier)}
         {line('Gender', kase.patient_gender)}
-        {line('Age', kase.patient_age ?? kase.patient_dob ?? kase.patient_age_group)}
+        {line('Age', ageText(kase) || kase.patient_dob || kase.patient_age_group)}
         {line('Weight', kase.patient_weight_kg)}
         {line('Medical history', kase.patient_medical_history)}
       </Section>

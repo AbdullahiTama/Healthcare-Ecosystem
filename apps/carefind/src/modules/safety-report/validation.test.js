@@ -152,4 +152,30 @@ describe('validatePublicReport', () => {
     const ids = result.missingFields.map((f) => f.step)
     expect(ids).toContain(STEPS.PRODUCTS)
   })
+
+  describe('with the fields of NAFDAC’s form', () => {
+    const draft = (over = {}) => ({ ...validDraft, reporter: { ...validDraft.reporter, givenName: 'A', ...over.reporter }, patient: { ...validDraft.patient, ageUnit: 'year', ...over.patient },
+      products: [{ ...validDraft.products[0], ...over.product }], reactions: [{ ...validDraft.reactions[0], ...over.reaction }], meds: over.meds || [] })
+    const missing = (over) => validatePublicReport(draft(over), { extended: true }).missing
+    it('passes a complete one', () => { expect(missing()).toEqual([]) })
+    it.each([
+      [{ patient: { ageUnit: '' } }, 'Age unit'],
+      [{ patient: { age: '3.5' } }, 'Age as a whole number'],
+      [{ patient: { age: '', ageUnit: '', ageGroup: 'adult' } }, 'Patient age or date of birth'],
+      [{ patient: { dob: '2999-01-01' } }, 'A date of birth that is not in the future'],
+      [{ patient: { weightKg: 'heavy' } }, 'Weight as a number'],
+      [{ reporter: { givenName: '', familyName: '' } }, 'Reporter name'],
+      [{ reporter: { email: 'nope' } }, 'A valid e-mail address'],
+      [{ reporter: { emailReceipt: true } }, 'An e-mail address for the receipt'],
+      [{ product: { durationValue: '3' } }, 'Medicine duration as a number with its unit'],
+      [{ product: { startDate: '2026-02-02', stopDate: '2026-02-01' } }, 'A medicine stop date that is not before its start'],
+      [{ meds: [{ brandName: '' }] }, 'A name for every medicine'],
+      [{ reaction: { durationUnit: 'day' } }, 'Reaction duration as a number with its unit'],
+      [{ reaction: { onsetDate: '2026-02-02', endDate: '2026-02-01' } }, 'A reaction end date that is not before its start'],
+      [{ reaction: { serious: 'yes' } }, 'What made the reaction serious'],
+    ])('%j needs %s', (over, label) => { expect(missing(over)).toEqual([label]) })
+    it('a medicine still being taken needs no stop date, and no range is put on an age', () => {
+      expect(missing({ product: { startDate: '2026-02-02' }, patient: { age: '900', ageUnit: 'hour' } })).toEqual([])
+    })
+  })
 })

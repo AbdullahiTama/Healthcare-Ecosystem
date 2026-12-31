@@ -4,7 +4,7 @@ import { regulatoryStatusInfo, seriousnessLabel } from '@care-ecosystem/shared-p
 import { pvRepository } from '../repositories/pharmacovigilance'
 import { ADR_FORM } from '../formEngine'
 import { QUEUES, pvFigures, queueCases, readCaseFact } from '../pvFacts'
-import { QUALIFICATION_LABELS } from '../types'
+import { QUALIFICATION_LABELS, REACTION_OUTCOME_LABELS } from '../types'
 import { SMALL_GROUP_THRESHOLD } from '../analytics'
 import { sourceBadge } from '../pvWorkflow'
 import { Panel, fmtDay, linkButton, muted, strong } from './ui'
@@ -126,6 +126,8 @@ export function PvFigures({ businessId = null, repository = pvRepository }) {
     ['Cases', f.total], ['Serious', f.serious], ['Not serious', f.notSerious], ['Seriousness not established', f.notEstablished],
     ['Follow-up required', f.followUpRequired], ['Incomplete', f.incomplete], ['Possible duplicates', f.possibleDuplicates],
     platform && ['Routed to a company', f.routed], ['NAFDAC channel opened', f.handoffOpened], ['Acknowledged by the regulator (verified)', f.acknowledged],
+    ['Confirmed as submitted to NAFDAC', f.confirmed], platform && ['Waiting to be submitted', f.waiting], platform && ['Submission failed or not confirmed', f.notConfirmed],
+    platform && ['Confirmed, of finished submissions', f.confirmedRate ? pct(f.confirmedRate) : 'No submission yet'],
     ['Average time to first review', time(f.daysToReview)], ['Average time to answer a follow-up request', time(f.daysToFollowUp)],
     ['Rejected, of verified responses', pct(f.rejectionRate)], ['Taken to NAFDAC again after a rejection', f.resubmissionRate ? pct(f.resubmissionRate) : 'No rejection recorded'],
   ].filter(Boolean)
@@ -149,6 +151,8 @@ export function PvFigures({ businessId = null, repository = pvRepository }) {
         <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
           <Bars title="Most reported medicines" rows={f.byMedicine} total={f.total} />
           <Bars title="Most reported reactions" rows={f.byReaction} total={f.total} />
+          <Bars title="Reaction outcomes" rows={f.byOutcome} total={f.byOutcome.reduce((n, r) => n + (r.count || 0), 0)} name={(o) => REACTION_OUTCOME_LABELS[o] || o} />
+          <Bars title="Reports by month" rows={f.byMonth} total={f.total} name={(m) => new Date(`${m}-01T12:00:00`).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })} />
           <Bars title="Report source" rows={f.bySource} total={f.total} name={(s) => sourceBadge(s).label} />
           <Bars title="Reporter qualification" rows={f.byQualification} total={f.total} name={(q) => QUALIFICATION_LABELS[q] || q} />
           <Bars title="Reporting facility" rows={f.byFacility} total={f.total} />

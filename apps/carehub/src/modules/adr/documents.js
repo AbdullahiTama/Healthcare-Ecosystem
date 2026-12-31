@@ -5,7 +5,7 @@
 // reporter typed (including on the public, unauthenticated form) can never become markup.
 // Reporter identity is included as given: callers pass only rows the reader may see (masked view data for
 // companies, own rows for the Hub), as before.
-import { assessSeriousness, seriousnessLabel } from '@care-ecosystem/shared-pharmacovigilance'
+import { MEDICINE_ACTIONS, ageText, assessSeriousness, countryName, durationText, optionLabel, seriousnessLabel } from '@care-ecosystem/shared-pharmacovigilance'
 import { ADR_FORM } from './formEngine'
 import { sourceBadge } from './pvWorkflow'
 import { pdfFileName } from '../../lib/documents/model'
@@ -30,6 +30,9 @@ export function exportDate(value) {
   return d.toLocaleDateString('en-NG', { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
+const medDetails = (m) => [m.product_generic_name, m.manufacturer, m.batch_lot_number && `Batch ${m.batch_lot_number}`, m.expiry_date && `Expires ${m.expiry_date}`, m.frequency, m.route,
+  m.start_date && `Started ${m.start_date}`, m.end_date && `Stopped ${m.end_date}`, durationText(m), m.indication && `For ${m.indication}`, optionLabel(MEDICINE_ACTIONS, m.action_taken)].filter(Boolean).join('; ')
+
 const numbered = (title, i, n) => (n > 1 ? title + ' ' + (i + 1) : title)
 
 // The case's sections, in the order of the NAFDAC form. Empty values are left out by the renderers; a section with
@@ -41,30 +44,35 @@ export function adrCaseBlocks({ report, products = [], meds = [], reactions = []
   const none = (what) => ({ type: 'text', tone: 'muted', text: what + ': none recorded.' })
   return [
     { type: 'fields', title: 'Reporter', rows: [
-      ['Name', report.reporter_name], ['Qualification', label(QUALIFICATION_LABELS, report.reporter_qualification)],
+      ['Name', report.reporter_name], ['Given name', report.reporter_given_name], ['Family name', report.reporter_family_name], ['Profession', label(QUALIFICATION_LABELS, report.reporter_qualification)],
       ['Facility', report.reporter_facility_name], ['Phone', report.reporter_phone], ['Email', report.reporter_email],
-      ['License', report.reporter_license_number],
+      ['License', report.reporter_license_number], ['Receipt by e-mail', report.reporter_email_receipt ? 'Yes' : ''],
     ] },
     { type: 'fields', title: 'Patient', rows: [
-      ['Identifier', report.patient_identifier], ['Age', report.patient_age], ['DOB', report.patient_dob],
+      ['Identifier', report.patient_identifier], ['Age', ageText(report)], ['DOB', report.patient_dob],
       ['Age group', label(PATIENT_AGE_GROUP_LABELS, report.patient_age_group)], ['Gender', label(PATIENT_GENDER_LABELS, report.patient_gender)],
-      ['Weight (kg)', report.patient_weight_kg], ['Medical history', report.patient_medical_history],
+      ['Pregnant', yesNo(report.patient_pregnant)], ['Lactating', yesNo(report.patient_lactating)],
+      ['Weight (kg)', report.patient_weight_kg], ['Country where the reaction started', countryName(report.reaction_country)], ['Medical history', report.patient_medical_history],
     ] },
+    // An industry report shows its narrative under its regulatory details.
+    report.case_narrative_summary && moduleType !== ADR_MODULE_TYPES.INDUSTRY ? { type: 'fields', title: 'What happened', rows: [['Description', report.case_narrative_summary]] } : null,
     ...(products.length ? products.map((p, i) => ({ type: 'fields', title: numbered('Suspect product', i, products.length), rows: [
       ['Brand', p.product_brand_name], ['Generic', p.product_generic_name], ['Manufacturer', p.manufacturer],
       ['Active ingredients', p.active_ingredients], ['Strength', p.strength], ['Dosage form', p.dosage_form],
       ['Batch/lot', p.batch_lot_number], ['Expiry', p.expiry_date], ['Dose', p.dose], ['Route', p.route], ['Frequency', p.frequency],
-      ['Started', p.start_date], ['Stopped', p.stop_date], ['Indication', p.indication],
+      ['Started', p.start_date], ['Stopped', p.stop_date], ['Duration', durationText(p)], ['Indication', p.indication],
+      ['Action taken', optionLabel(MEDICINE_ACTIONS, p.action_taken)],
     ] })) : [none('Suspect products')]),
-    meds.length ? { type: 'table', title: 'Concomitant medications', head: ['Medicine', 'Dose'], rows: meds.map((m) => [m.name, m.dose]) } : none('Concomitant medications'),
+    meds.length ? { type: 'table', title: 'Concomitant medications', head: ['Medicine', 'Dose', 'Details'], rows: meds.map((m) => [m.name, m.dose, medDetails(m)]) } : none('Concomitant medications'),
     reactionExpected === null ? null : { type: 'fields', title: adrLabel, rows: [['Expected / Unexpected', reactionExpected ? 'Expected' : 'Unexpected']] },
     ...(reactions.length ? reactions.map((r, i) => ({ type: 'fields', title: numbered(adrLabel, i, reactions.length), rows: [
-      ['Reaction', r.reaction_description], ['Onset', r.onset_date], ['Duration', r.duration],
+      ['Reaction', r.reaction_description], ['Onset', r.onset_date], ['Ended', r.end_date], ['Duration', durationText(r)],
       ['Severity', label(REACTION_SEVERITY_LABELS, r.severity)], ['Outcome', label(REACTION_OUTCOME_LABELS, r.outcome)],
       ['Action taken', label(ACTION_TAKEN_LABELS, r.action_taken)], ['Causality', label(CAUSALITY_LABELS, r.causality_assessment)],
       ['De-challenge', label(DECHALLENGE_LABELS, r.dechallenge_result)], ['Re-challenge', label(RECHALLENGE_LABELS, r.rechallenge_result)],
-      ['Seriousness', seriousnessOf(r)],
+      ['Seriousness', seriousnessOf(r)], ['Medically important condition', r.seriousness_other_detail],
     ] })) : [none(adrLabel)]),
+    report.additional_comments ? { type: 'fields', title: 'Additional comments', rows: [['Comments', report.additional_comments]] } : null,
     moduleType === ADR_MODULE_TYPES.INDUSTRY ? { type: 'fields', title: 'Regulatory details', rows: [
       ['Batch/lot', report.batch_lot_number], ['Causality', label(CAUSALITY_LABELS, report.causality_assessment)],
       ['Naranjo', report.naranjo_score], ['Case narrative', report.case_narrative_summary],

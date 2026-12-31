@@ -8,6 +8,7 @@ export const PV_FLAGS = {
   VIGIACCESS_API_ENABLED: 'vigiaccess_api_enabled',
   MEDDRA_TERMINOLOGY_ENABLED: 'meddra_terminology_enabled',
   WHODRUG_TERMINOLOGY_ENABLED: 'whodrug_terminology_enabled',
+  NAFDAC_AUTOMATED_SUBMISSION_ENABLED: 'nafdac_automated_submission_enabled',
 }
 
 export function readPvFlags(raw) {

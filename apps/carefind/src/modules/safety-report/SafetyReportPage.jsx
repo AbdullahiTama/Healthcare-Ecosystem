@@ -23,6 +23,8 @@ const SERVER_LABEL_TO_STEP = {
   'Patient identifier': STEPS.PATIENT,
   'Patient gender': STEPS.PATIENT,
   'Patient age or DOB or age group': STEPS.PATIENT,
+  'Patient age or date of birth': STEPS.PATIENT,
+  'Age unit': STEPS.PATIENT,
   'At least one suspect product': STEPS.PRODUCTS,
   'Product brand name': STEPS.PRODUCTS,
   'At least one adverse reaction': STEPS.REACTIONS,
@@ -59,7 +61,7 @@ export default function SafetyReportPage() {
   const [reference, setReference] = useState(null)
   const headingRef = useRef(null)
 
-  const { draft, setDraft, reportId, status, error, lastSavedAt, start, saveNow } =
+  const { draft, setDraft, extended, reportId, status, error, lastSavedAt, start, saveNow } =
     useSafetyDraft(repository, prefill)
   const serverIds = useRef({ products: [], reactions: [], meds: [] })
 
@@ -86,7 +88,7 @@ export default function SafetyReportPage() {
     window.scrollTo(0, 0)
   }, [view])
 
-  const validation = useMemo(() => validatePublicReport(draft), [draft])
+  const validation = useMemo(() => validatePublicReport(draft, { extended }), [draft, extended])
   const missingFor = useCallback((step) => validation.missingFields.filter((f) => f.step === step), [validation])
 
   const persistProducts = useCallback(async (snapshot) => {
@@ -125,7 +127,8 @@ export default function SafetyReportPage() {
     }
     for (const id of serverIds.current.products.filter((id) => !seen.includes(id))) {
       const prod = snapshot.products.find((p) => p.product_id === id)
-      if (!prod) await repository.deleteProduct(id, reportId).catch(() => {})
+      // Not swallowed: a medicine moved to the other list would stay in both.
+      if (!prod) await repository.deleteProduct(id, reportId)
     }
     serverIds.current.products = seen
   }, [reportId, repository, setDraft])
@@ -144,7 +147,7 @@ export default function SafetyReportPage() {
     }
     for (const id of serverIds.current.reactions.filter((id) => !seen.includes(id))) {
       if (!snapshot.reactions.some((r) => r.reaction_id === id)) {
-        await repository.deleteReaction(id, reportId).catch(() => {})
+        await repository.deleteReaction(id, reportId)
       }
     }
     serverIds.current.reactions = seen
@@ -153,7 +156,7 @@ export default function SafetyReportPage() {
   const persistMeds = useCallback(async (snapshot) => {
     const seen = []
     for (const m of snapshot.meds) {
-      if (!m.name.trim() && !m.med_id) continue
+      if (!m.brandName.trim() && !m.med_id) continue
       const saved = await repository.saveMed(reportId, m)
       seen.push(saved.med_id)
       setDraft((prev) => ({
@@ -163,7 +166,7 @@ export default function SafetyReportPage() {
     }
     for (const id of serverIds.current.meds.filter((id) => !seen.includes(id))) {
       if (!snapshot.meds.some((m) => m.med_id === id)) {
-        await repository.deleteMed(id, reportId).catch(() => {})
+        await repository.deleteMed(id, reportId)
       }
     }
     serverIds.current.meds = seen
@@ -187,7 +190,7 @@ export default function SafetyReportPage() {
     }
     try {
       await saveNow()
-      if (step === STEPS.PRODUCTS) await persistProducts(draft)
+      if (step === STEPS.PRODUCTS) { await persistProducts(draft); if (extended) await persistMeds(draft) }
       if (step === STEPS.REACTIONS) await persistReactions(draft)
       if (step === STEPS.ADDITIONAL) await persistMeds(draft)
       setView(STEP_ORDER[idx + 1])
@@ -316,18 +319,23 @@ export default function SafetyReportPage() {
       )}
 
       <div style={s.card}>
-        {view === STEPS.REPORTER && <ReporterStep value={draft.reporter} onChange={(reporter) => setDraft((p) => ({ ...p, reporter }))} />}
-        {view === STEPS.PATIENT && <PatientStep value={draft.patient} onChange={(patient) => setDraft((p) => ({ ...p, patient }))} />}
+        {view === STEPS.REPORTER && <ReporterStep extended={extended} value={draft.reporter} onChange={(reporter) => setDraft((p) => ({ ...p, reporter }))} />}
+        {view === STEPS.PATIENT && <PatientStep extended={extended} value={draft.patient} onChange={(patient) => setDraft((p) => ({ ...p, patient }))} />}
         {view === STEPS.PRODUCTS && (
           <ProductsStep
             value={draft.products}
             onChange={(products) => setDraft((p) => ({ ...p, products }))}
+            meds={draft.meds}
+            onMeds={(meds) => setDraft((p) => ({ ...p, meds }))}
+            onMove={(products, meds) => setDraft((p) => ({ ...p, products, meds }))}
+            extended={extended}
             searchCompanies={(q, l) => repository.searchCompanies(q, l)}
           />
         )}
-        {view === STEPS.REACTIONS && <ReactionsStep value={draft.reactions} onChange={(reactions) => setDraft((p) => ({ ...p, reactions }))} />}
+        {view === STEPS.REACTIONS && <ReactionsStep extended={extended} narrative={draft.extra.narrative} onNarrative={(narrative) => setDraft((p) => ({ ...p, extra: { ...p.extra, narrative } }))} value={draft.reactions} onChange={(reactions) => setDraft((p) => ({ ...p, reactions }))} />}
         {view === STEPS.ADDITIONAL && (
           <AdditionalStep
+            extended={extended}
             value={draft.extra}
             meds={draft.meds}
             attachments={draft.attachments}
@@ -340,6 +348,7 @@ export default function SafetyReportPage() {
         )}
         {view === STEPS.REVIEW && (
           <ReviewStep
+            extended={extended}
             draft={draft}
             missing={[...validation.missingFields, ...serverMissing]}
             onEdit={setView}

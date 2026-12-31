@@ -11,7 +11,7 @@ import { PvFigures, PvReviewQueue } from './PvWorkspace'
 import MedicineSafety from './MedicineSafety'
 import { createPvRepository } from '../repositories/pharmacovigilance'
 
-const PORTAL = 'https://primaryreporting.who-umc.org/Reporting/Reporter?OrganizationID=NG'
+const PORTAL = 'https://vigiflow-eforms.who-umc.org/ng/adr'
 let host, root
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)) })
 async function show(el) { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); await act(async () => root.render(el)); await settle() }
@@ -57,6 +57,18 @@ describe('NAFDAC handoff', () => {
     repo.getRegulatoryStatus.mockResolvedValue([sub()])
     await show(<NafdacReporting report={REPORT} repository={repo} mode="readonly" />)
     expect(button(/Continue to NAFDAC|Tell us you submitted/)).toBeUndefined()
+  })
+  it.each(['pending', 'processing', 'failed', 'requires_attention', 'unconfirmed', 'submitted'])('%s: the reporter keeps the summary and is not sent to report it again', async (status) => {
+    repo.getRegulatoryStatus.mockResolvedValue([sub({ status })])
+    await show(<NafdacReporting report={REPORT} repository={repo} onSummary={vi.fn()} />)
+    expect(button(/Continue to NAFDAC|Tell us you submitted/)).toBeUndefined()
+    expect(button(/Report summary to keep/)).toBeDefined()
+    expect(text()).not.toContain('has not sent this report')
+  })
+  it('a reviewer cannot ask for more while a submission is under way', async () => {
+    repo.getRegulatoryStatus.mockResolvedValue([sub({ status: 'unconfirmed' })])
+    await show(<NafdacReporting report={REPORT} repository={repo} mode="reviewer" />)
+    expect(button(/The regulator needs more information/)).toBeUndefined()
   })
   it('a failed record keeps the page open and says so; not deployed says it is not recorded', async () => {
     repo.openHandoff.mockRejectedValue(new Error('network'))

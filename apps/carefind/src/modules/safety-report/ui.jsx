@@ -3,6 +3,8 @@
 // for the wizard so steps stay consistent without depending on component
 // library prop shapes.
 
+import { DURATION_UNITS, withStored } from '@care-ecosystem/shared-pharmacovigilance'
+
 export const s = {
   page: { maxWidth: 640, margin: '0 auto', padding: '16px 16px 96px' },
   card: {
@@ -102,6 +104,30 @@ export function RadioRow({ name, value, onChange, options, legend }) {
         ))}
       </div>
     </fieldset>
+  )
+}
+
+export function CheckRow({ id, checked, onChange, label, help }) {
+  return (
+    <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, color: 'var(--fg)', cursor: 'pointer', padding: '4px 0' }}>
+      <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: 3 }} />
+      <span>
+        <span style={{ fontWeight: 650 }}>{label}</span>
+        {help && <span style={{ display: 'block', ...s.help, marginTop: 1 }}>{help}</span>}
+      </span>
+    </label>
+  )
+}
+
+// A length of time as a number and its unit.
+export function DurationField({ id, label, value, unit, onChange, recorded }) {
+  return (
+    <Field label={label} htmlFor={id} help={recorded && !value ? `Recorded before: “${recorded}”. Enter it as a number and a unit.` : undefined}>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <TextInput id={id} value={value} onChange={(e) => onChange({ durationValue: e.target.value })} inputMode="decimal" maxLength={6} placeholder="e.g. 3" style={{ flex: 1, minWidth: 0 }} />
+        <SelectInput aria-label={`${label}: unit`} value={unit} onChange={(e) => onChange({ durationUnit: e.target.value })} options={withStored(DURATION_UNITS, unit)} style={{ flex: 1, minWidth: 0 }} />
+      </div>
+    </Field>
   )
 }
 

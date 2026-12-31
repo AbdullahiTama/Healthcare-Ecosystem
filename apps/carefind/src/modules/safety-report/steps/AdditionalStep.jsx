@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { ADDITIONAL_INFO_LABEL } from '../constants.js'
+import { blankProduct } from '../useSafetyDraft.js'
 import { Field, TextInput, TextArea, s } from '../ui.jsx'
 
-export default function AdditionalStep({ value, meds, attachments, onExtra, onMeds, onUpload, onRemoveAttachment, resolveUrl }) {
+export default function AdditionalStep({ value, meds, attachments, onExtra, onMeds, onUpload, onRemoveAttachment, resolveUrl, extended = false }) {
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState(null)
 
   const patchMed = (index, next) => onMeds(meds.map((m, i) => (i === index ? { ...m, ...next } : m)))
-  const addMed = () => onMeds([...meds, { name: '', dose: '', startDate: '', endDate: '' }])
+  const addMed = () => onMeds([...meds, { ...blankProduct() }])
   const removeMed = (index) => onMeds(meds.filter((_, i) => i !== index))
 
   const handleFiles = async (files) => {
@@ -40,12 +41,12 @@ export default function AdditionalStep({ value, meds, attachments, onExtra, onMe
       <details open={false} style={{ ...s.card, padding: 0 }}>
         <summary style={{ fontSize: 15, fontWeight: 800, cursor: 'pointer', padding: 16 }}>{ADDITIONAL_INFO_LABEL}</summary>
         <div style={{ padding: '0 16px 16px' }}>
-          <h3 style={{ ...s.h2, fontSize: 14 }}>Other medicines being taken</h3>
-          {meds.map((m, i) => (
+          {!extended && <h3 style={{ ...s.h2, fontSize: 14 }}>Other medicines being taken</h3>}
+          {!extended && meds.map((m, i) => (
             <div key={m.med_id || `new-${i}`} style={{ ...s.row, alignItems: 'flex-end', marginBottom: 8 }}>
               <div style={{ flex: 2, minWidth: 140 }}>
                 <Field label={i === 0 ? 'Medicine name' : `Medicine ${i + 1}`} htmlFor={`sr-med-${i}`}>
-                  <TextInput id={`sr-med-${i}`} value={m.name} onChange={(e) => patchMed(i, { name: e.target.value })} maxLength={160} autoComplete="off" />
+                  <TextInput id={`sr-med-${i}`} value={m.brandName} onChange={(e) => patchMed(i, { brandName: e.target.value })} maxLength={160} autoComplete="off" />
                 </Field>
               </div>
               <div style={{ flex: 1, minWidth: 100 }}>
@@ -56,13 +57,13 @@ export default function AdditionalStep({ value, meds, attachments, onExtra, onMe
               <button type="button" onClick={() => removeMed(i)} style={s.btnGhost} aria-label={`Remove medicine ${i + 1}`}>Remove</button>
             </div>
           ))}
-          <button type="button" onClick={addMed} style={s.btnGhost}>+ Add another medicine</button>
+          {!extended && <button type="button" onClick={addMed} style={s.btnGhost}>+ Add another medicine</button>}
 
-          <Field label="Other health conditions" htmlFor="sr-conditions" help="Optional. Conditions the person already lives with.">
+          {(!extended || value.conditions) && <Field label="Other health conditions" htmlFor="sr-conditions" help="Optional. Conditions the person already lives with.">
             <TextArea id="sr-conditions" value={value.conditions} onChange={(e) => onExtra({ ...value, conditions: e.target.value })} maxLength={2000} />
-          </Field>
+          </Field>}
 
-          <Field label="Anything else for the reviewers" htmlFor="sr-notes" help="Optional. Test results, what the doctor said, or anything that did not fit above.">
+          <Field label={extended ? 'Additional comments' : 'Anything else for the reviewers'} htmlFor="sr-notes" help="Optional. Test results, what the doctor said, or anything that did not fit above.">
             <TextArea id="sr-notes" value={value.notes} onChange={(e) => onExtra({ ...value, notes: e.target.value })} maxLength={4000} />
           </Field>
 

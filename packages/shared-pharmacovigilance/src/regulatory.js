@@ -7,7 +7,9 @@
 //
 // The database (carehub_20270451) enforces the transitions. This copy only decides what a screen offers and says.
 
-export const NAFDAC_PORTAL_URL = 'https://primaryreporting.who-umc.org/Reporting/Reporter?OrganizationID=NG'
+import { NAFDAC_FORM_URL } from './nafdac/checklist.js'
+
+export const NAFDAC_PORTAL_URL = NAFDAC_FORM_URL
 export const NAFDAC_GUIDANCE_URL = 'https://nafdac.gov.ng/about-nafdac/nafdac-organisation/directorates/pharmacovigilance-pv-directorate/pharmacovigilance-faqs/'
 export const NAFDAC_HOME_URL = 'https://nafdac.gov.ng/'
 export const VIGIACCESS_PUBLIC_URL = 'https://www.vigiaccess.org/'
@@ -27,6 +29,11 @@ export const REGULATORY_STATUS = {
   ACCEPTED: 'accepted',
   REJECTED: 'rejected',
   FOLLOW_UP_REQUIRED: 'follow_up_required',
+  PENDING: 'pending',
+  PROCESSING: 'processing',
+  FAILED: 'failed',
+  REQUIRES_ATTENTION: 'requires_attention',
+  UNCONFIRMED: 'unconfirmed',
 }
 
 // verified: the state rests on evidence from the destination, recorded by the trusted backend only.
@@ -34,16 +41,27 @@ export const REGULATORY_STATUS_INFO = {
   not_started: { label: 'Not reported to NAFDAC yet', tone: 'gray', verified: false, text: 'This report is saved in CareFindHub. It has not been sent to NAFDAC from here.' },
   handoff_opened: { label: 'NAFDAC reporting opened', tone: 'amber', verified: false, text: 'NAFDAC’s reporting channel, or its guidance, was opened from here. We do not know whether a report was submitted.' },
   reporter_confirmed: { label: 'Reporter says it was submitted (not verified)', tone: 'amber', verified: false, text: 'The reporter told us they submitted a report to NAFDAC. NAFDAC has not confirmed this to CareFindHub.' },
-  submitted: { label: 'Submitted (verified)', tone: 'blue', verified: true, text: 'An authorised integration confirmed that the report was transmitted.' },
+  submitted: { label: 'Submitted (verified)', tone: 'blue', verified: true, text: 'A confirmation from NAFDAC’s form was seen and recorded for this report.' },
   accepted: { label: 'Accepted (acknowledged)', tone: 'green', verified: true, text: 'The receiving organisation returned an acknowledgement for this report.' },
   rejected: { label: 'Rejected by the destination', tone: 'red', verified: true, text: 'The receiving organisation returned a rejection. Correct the report and submit it again.' },
   follow_up_required: { label: 'Follow-up required', tone: 'amber', verified: false, text: 'More information is needed for the regulator before this report is complete.' },
+  // Set while CareFindHub submits the report itself (carehub_20270460).
+  pending: { label: 'Waiting to be sent to NAFDAC', tone: 'amber', verified: false, text: 'CareFindHub will send this report to NAFDAC. You do not need to report it again.' },
+  processing: { label: 'Being sent to NAFDAC', tone: 'amber', verified: false, text: 'CareFindHub is sending this report to NAFDAC now. You do not need to report it again.' },
+  failed: { label: 'Not sent: the attempt failed', tone: 'red', verified: false, text: 'This report did not reach NAFDAC. CareFindHub will look into it. You do not need to report it again.' },
+  requires_attention: { label: 'Being checked before it is sent', tone: 'amber', verified: false, text: 'Somebody at CareFindHub has to check this report before it goes to NAFDAC. You do not need to report it again.' },
+  unconfirmed: { label: 'Sent, not confirmed', tone: 'amber', verified: false, text: 'We tried to send this report and saw no confirmation. CareFindHub is checking with NAFDAC. Please do not report it again.' },
 }
 
 export const REGULATORY_TRANSITIONS = {
-  not_started: ['handoff_opened', 'submitted', 'rejected'],
-  handoff_opened: ['reporter_confirmed', 'submitted', 'rejected', 'follow_up_required'],
-  reporter_confirmed: ['submitted', 'rejected', 'follow_up_required'],
+  not_started: ['handoff_opened', 'pending', 'submitted', 'rejected'],
+  handoff_opened: ['reporter_confirmed', 'pending', 'submitted', 'rejected', 'follow_up_required'],
+  reporter_confirmed: ['pending', 'submitted', 'rejected', 'follow_up_required'],
+  pending: ['processing', 'requires_attention', 'submitted'],
+  processing: ['pending', 'submitted', 'failed', 'requires_attention', 'unconfirmed'],
+  failed: ['pending', 'requires_attention', 'submitted'],
+  requires_attention: ['pending', 'submitted'],
+  unconfirmed: ['requires_attention', 'submitted'],
   submitted: ['accepted', 'rejected', 'follow_up_required'],
   accepted: ['follow_up_required'],
   rejected: ['follow_up_required'],
@@ -52,6 +70,16 @@ export const REGULATORY_TRANSITIONS = {
 
 // States only the trusted backend may set, from evidence.
 export const BACKEND_ONLY_STATUSES = ['submitted', 'accepted', 'rejected']
+
+// How the register and its cards name each state.
+export const REGISTER_LABELS = {
+  not_started: 'Received', handoff_opened: 'NAFDAC opened', reporter_confirmed: 'Reporter says sent', pending: 'Pending', processing: 'Processing', submitted: 'Submitted successfully',
+  accepted: 'Acknowledged', failed: 'Failed', requires_attention: 'Requires attention', unconfirmed: 'Unconfirmed', rejected: 'Rejected', follow_up_required: 'Follow-up required',
+}
+
+// CareFindHub has the report in hand, or NAFDAC has it: reporting it again would make a second case.
+export const IN_HAND_STATUSES = ['pending', 'processing', 'failed', 'requires_attention', 'unconfirmed', 'submitted', 'accepted']
+export const isInHand = (status) => IN_HAND_STATUSES.includes(status)
 
 export function canTransitionRegulatory(from, to) {
   return (REGULATORY_TRANSITIONS[from || 'not_started'] || []).includes(to)
@@ -78,7 +106,7 @@ export function latestSubmission(submissions, destination = null) {
 export const NAFDAC_HANDOFF_COPY = {
   title: 'Report this to NAFDAC',
   why: 'Your report is saved in CareFindHub. For NAFDAC to monitor the safety of this medicine across Nigeria, the case also needs to reach NAFDAC through one of its own reporting channels.',
-  notSent: 'CareFindHub does not send your report to NAFDAC.',
+  notSent: 'CareFindHub has not sent this report to NAFDAC.',
   leaving: 'You are about to leave CareFindHub. The NAFDAC reporting form opens in a new tab, on a website we do not run. Nothing from this report is filled in or sent for you, so keep your summary at hand.',
   medSafety: 'You can also report with the Med Safety App, NAFDAC’s mobile reporting app. NAFDAC’s guidance page explains its reporting channels.',
   confirmHint: 'Only tell us this if you finished the form on the NAFDAC website or app. We record it as your own confirmation, not as proof from NAFDAC.',

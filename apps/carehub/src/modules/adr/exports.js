@@ -44,6 +44,9 @@ function isoDateTime(value) {
 // Patient sex: 1 male, 2 female. Unknown is left out.
 const E2B_SEX = { male: '1', female: '2' }
 
+// Age units of the older message
+const E2B_AGE_UNIT = { year: '801', month: '802', week: '803', day: '804', hour: '805' }
+
 // Outcome codes that go with the older element names used below (6 unknown; E2B(R3) uses 0)
 const E2B_OUTCOME = {
   recovered: '1',
@@ -87,9 +90,10 @@ const SERIOUS_TAGS = {
 }
 
 /** Never throws on missing data, and never emits unescaped user content. */
-export function buildE2bXml({ report, products = [], reactions = [] }) {
+export function buildE2bXml({ report, products = [], meds = [], reactions = [] }) {
   if (!report) return ''
   const { serious, met } = assessSeriousness(reactions)
+  const named = report.reporter_given_name || report.reporter_family_name
   const reporterParts = (report.reporter_name || '').split(/\s+/).filter(Boolean)
   const causality = CAUSALITY_LABELS[report.causality_assessment || reactions.find(r => r.causality_assessment)?.causality_assessment]
 
@@ -99,14 +103,16 @@ export function buildE2bXml({ report, products = [], reactions = [] }) {
       tag('primarysourcereaction', r.reaction_description) +
       tag('reactionoutcome', E2B_OUTCOME[r.outcome]) +
       tag('reactionstartdate', isoDate(r.onset_date)) +
+      tag('reactionenddate', isoDate(r.end_date)) +
       `  </reaction>\n`
     )
     .join('')
 
-  const drugXml = products
+  // 1: suspected, 2: taken at the same time
+  const drugXml = [...products.map(p => ({ ...p, role: '1' })), ...meds.map(m => ({ ...m, role: '2', product_brand_name: m.name, stop_date: m.end_date }))]
     .map(p =>
       `  <drug>\n` +
-      tag('drugcharacterization', '1') +
+      tag('drugcharacterization', p.role) +
       tag('medicinalproduct', p.product_brand_name) +
       tag('drugbatchnumb', p.batch_lot_number) +
       // The route is a word here and a code in the standard: it stays with the dosage text.
@@ -139,8 +145,8 @@ export function buildE2bXml({ report, products = [], reactions = [] }) {
     tag('serious', serious === null ? '' : serious ? '1' : '2') +
     met.map(c => tag(SERIOUS_TAGS[c.key], '1')).join('') +
     `      <primarysource>\n` +
-    tag('reportergivenname', reporterParts[0]) +
-    tag('reporterfamilyname', reporterParts.slice(1).join(' ')) +
+    tag('reportergivenname', named ? report.reporter_given_name : reporterParts[0]) +
+    tag('reporterfamilyname', named ? report.reporter_family_name : reporterParts.slice(1).join(' ')) +
     tag('reporterorganization', report.reporter_facility_name) +
     tag('reportercountry', 'NG') +
     tag('qualification', E2B_QUALIFICATION[report.reporter_qualification]) +
@@ -154,6 +160,7 @@ export function buildE2bXml({ report, products = [], reactions = [] }) {
     tag('patientinitial', report.patient_identifier) +
     tag('patientbirthdate', isoDate(report.patient_dob)) +
     tag('patientage', report.patient_age != null ? String(report.patient_age) : '') +
+    tag('patientonsetageunit', report.patient_age != null ? E2B_AGE_UNIT[report.patient_age_unit] : '') +
     tag('patientsex', E2B_SEX[report.patient_gender]) +
     tag('patientmedicalhistorytext', report.patient_medical_history) +
     reactionXml +
@@ -200,6 +207,7 @@ export function csvRowsFromCases(cases) {
           outcome: r.outcome || '',
           serious: assessSeriousness([r]).serious,
           patient_age: kase.patient_age ?? '',
+          patient_age_unit: kase.patient_age_unit || '',
           patient_gender: kase.patient_gender || '',
         })
       })
@@ -218,7 +226,7 @@ export function buildAdrCsv(rows, { includeReporter = false } = {}) {
     ...(includeReporter ? ['reporter_name', 'reporter_phone'] : []),
     'product_brand', 'product_generic', 'batch_lot',
     'reaction', 'severity', 'outcome', 'serious',
-    'patient_age', 'patient_gender',
+    'patient_age', 'patient_age_unit', 'patient_gender',
   ]
   const lines = [csvLine(header)]
   rows.forEach(r => {
@@ -235,6 +243,7 @@ export function buildAdrCsv(rows, { includeReporter = false } = {}) {
       r.outcome || '',
       r.serious === true ? 'yes' : r.serious === false ? 'no' : 'not established',
       r.patient_age ?? '',
+      r.patient_age_unit || '',
       r.patient_gender || '',
     ]))
   })

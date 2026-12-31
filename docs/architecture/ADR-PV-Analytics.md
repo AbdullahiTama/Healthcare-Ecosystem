@@ -32,6 +32,10 @@ authorized routed cases. The Hub analytics tab is untouched.
 - Drill-down needs no separate permission: it only re-filters authorized rows;
   per-report access is logged at detail open.
 
+## Added 2026-12-31
+
+PV review also counts reports by month and by outcome, and submissions confirmed, waiting and not confirmed. Not confirmed is failed, needs attention or unconfirmed: it does not mean NAFDAC refused.
+
 ## Test evidence
 
 - New: 6 helper tests (RED observed) + 5 section tests (RED observed:

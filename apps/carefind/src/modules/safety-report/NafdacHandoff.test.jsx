@@ -13,7 +13,7 @@ vi.mock('../../config/supabaseClient', () => ({ supabase: {} }))
 const nav = vi.hoisted(() => vi.fn())
 vi.mock('react-router-dom', async (orig) => ({ ...(await orig()), useNavigate: () => nav }))
 
-const PORTAL = 'https://primaryreporting.who-umc.org/Reporting/Reporter?OrganizationID=NG'
+const PORTAL = 'https://vigiflow-eforms.who-umc.org/ng/adr'
 let repo, open
 const row = (over = {}) => ({ submission_id: 's1', destination: 'nafdac_public_ereporting', submission_version: 1, status: 'handoff_opened', ...over })
 const show = () => render(<NafdacHandoff reportId="r1" repository={repo} open={open} />)
@@ -30,7 +30,7 @@ describe('NAFDAC handoff', () => {
   it('explains, asks before leaving, opens the portal without case data, then records it', async () => {
     show()
     expect(await screen.findByText('Not reported to NAFDAC yet')).toBeTruthy()
-    expect(screen.getByText(/does not send your report to NAFDAC/)).toBeTruthy()
+    expect(screen.getByText(/has not sent this report to NAFDAC/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Continue to NAFDAC Reporting' }))
     expect(open).not.toHaveBeenCalled()
     expect(repo.openHandoff).not.toHaveBeenCalled()
@@ -40,6 +40,14 @@ describe('NAFDAC handoff', () => {
     expect(await screen.findByText('NAFDAC reporting opened')).toBeTruthy()
     expect(repo.openHandoff).toHaveBeenCalledWith('r1', 'nafdac_public_ereporting')
     expect(screen.queryByText(/^Submitted/)).toBeNull()
+  })
+
+  it.each(['pending', 'processing', 'failed', 'requires_attention', 'unconfirmed', 'submitted', 'accepted'])('%s: the reporter is not sent to report it a second time', async (status) => {
+    repo.getRegulatoryState.mockResolvedValue({ enabled: true, submissions: [row({ status })] })
+    show()
+    expect(await screen.findByRole('button', { name: 'Report summary to keep' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Continue to NAFDAC/ })).toBeNull()
+    expect(screen.queryByText(/has not sent this report/)).toBeNull()
   })
 
   it('staying opens and records nothing', async () => {

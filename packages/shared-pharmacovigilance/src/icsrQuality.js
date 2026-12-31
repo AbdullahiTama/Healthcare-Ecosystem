@@ -56,6 +56,7 @@ export function assessIcsrQuality({ report = {}, products = [], reactions = [] }
   const need = (list, met, field, label, message) => { if (!met) list.push({ field, label, message }) }
 
   need(missingClinical, anyOf(r, ['patient_age', 'patient_dob', 'patient_age_group']), 'patient_age', 'Patient age', 'Add the patient’s age or age group.')
+  if (isMeaningful(r.patient_age) && !isMeaningful(r.patient_age_unit) && 'patient_age_unit' in r) need(missingClinical, false, 'patient_age_unit', 'Age unit', 'Say whether the age is in years, months, weeks, days or hours.')
   need(missingClinical, ['male', 'female'].includes(gender(r)), 'patient_gender', 'Patient sex', 'Add the patient’s sex if you know it.')
   need(missingClinical, reacts.length === 0 || reacts.every((x) => isMeaningful(x.onset_date)), 'reaction_onset', 'Reaction start date', 'Add the date the reaction started.')
   need(missingClinical, reacts.length === 0 || reacts.every((x) => x.outcome && x.outcome !== 'unknown'), 'outcome', 'Outcome', 'Tell us how the patient is now.')
@@ -82,6 +83,9 @@ export function assessIcsrQuality({ report = {}, products = [], reactions = [] }
         warnings.push({ code: 'onset_before_start', field: 'reaction_onset', message: `${name} started before ${p.product_brand_name || 'the medicine'} was started. Check the dates.` })
       }
     }
+  }
+  for (const x of reacts) {
+    if (x.onset_date && x.end_date && String(x.end_date) < String(x.onset_date)) warnings.push({ code: 'end_before_onset', field: 'reaction_onset', message: 'A reaction ended before it started. Check the dates.' })
   }
   for (const p of prods) {
     if (p.start_date && p.stop_date && String(p.stop_date) < String(p.start_date)) warnings.push({ code: 'stop_before_start', field: 'product_start_date', message: `${p.product_brand_name || 'A medicine'} was stopped before it was started. Check the dates.` })

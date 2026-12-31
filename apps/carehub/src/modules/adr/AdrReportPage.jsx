@@ -8,7 +8,7 @@ import { companySelectionProblem } from './routing'
 import EvidenceFile from './EvidenceFile'
 import CompanySelector, { describeRoute, routeTone } from './CompanySelector'
 import { sourceBadge } from './pvWorkflow'
-import { adrValidation, normalizeChildRow } from './validation'
+import { adrValidation, childRowProblem, hasNafdacFields, normalizeChildRow } from './validation'
 import { ADR_FORM } from './formEngine'
 import { buildE2bXml, downloadTextFile, exportFilename, buildAdrCsv, csvRowsFromCases, E2B_FORMAT_NOTE } from './exports'
 import { adrCaseDocument } from './documents'
@@ -19,18 +19,18 @@ import Completeness from './pv/Completeness'
 import CaseHistory, { FollowUpDialog } from './pv/CaseHistory'
 import { pvRepository } from './repositories/pharmacovigilance'
 import { isMissingObject } from '../../lib/dbErrors'
-import { SERIOUSNESS_CRITERIA, seriousnessLabel, assessSeriousness } from '@care-ecosystem/shared-pharmacovigilance'
-import { ADR_MODULE_TYPES, REPORT_STATUS, REACTION_SEVERITY_LABELS, REACTION_OUTCOME_LABELS, ACTION_TAKEN_LABELS, DECHALLENGE_LABELS, RECHALLENGE_LABELS, CAUSALITY_LABELS, EVIDENCE_PHOTO_TYPE_LABELS, QUALIFICATION_LABELS, PATIENT_GENDER_LABELS, PATIENT_AGE_GROUP_LABELS } from './types'
+import {
+  AGE_UNITS, COUNTRIES, DURATION_UNITS, MEDICINE_ACTIONS, PROFESSIONS, ROUTES, SERIOUSNESS_CRITERIA, SERIOUSNESS_LABELS,
+  answersForChoice, assessSeriousness, criterionAnswer, durationText, optionLabel, seriousnessChoice, seriousnessLabel, withStored,
+} from '@care-ecosystem/shared-pharmacovigilance'
+import { ADR_MODULE_TYPES, REPORT_STATUS, REACTION_SEVERITY_LABELS, REACTION_OUTCOME_LABELS, ACTION_TAKEN_LABELS, DECHALLENGE_LABELS, RECHALLENGE_LABELS, CAUSALITY_LABELS, EVIDENCE_PHOTO_TYPE_LABELS, PATIENT_GENDER_LABELS, PATIENT_AGE_GROUP_LABELS } from './types'
 import { theme } from '../../styles/theme'
 
-const SERIOUSNESS_OPTIONS = [
-  { key: 'seriousness_death', label: 'Death' },
-  { key: 'seriousness_life_threatening', label: 'Life-threatening' },
-  { key: 'seriousness_hospitalization', label: 'Required hospitalisation' },
-  { key: 'seriousness_disability', label: 'Persistent disability / incapacity' },
-  { key: 'seriousness_congenital_anomaly', label: 'Congenital anomaly / birth defect' },
-  { key: 'seriousness_other_medically_important', label: 'Other medically important condition' },
-]
+// In the order of NAFDAC's form.
+const CRITERIA = Object.keys(SERIOUSNESS_LABELS).map((key) => ({ ...SERIOUSNESS_CRITERIA.find((c) => c.key === key), label: SERIOUSNESS_LABELS[key] }))
+const YES_NO = [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]
+const yesNoValue = (v) => (v === true ? 'yes' : v === false ? 'no' : '')
+const yesNoAnswer = (v) => (v === 'yes' ? true : v === 'no' ? false : null)
 
 const severityOptions = () => Object.entries(REACTION_SEVERITY_LABELS).map(([value, label]) => ({ value, label }))
 const outcomeOptions = () => Object.entries(REACTION_OUTCOME_LABELS).map(([value, label]) => ({ value, label }))
@@ -38,7 +38,6 @@ const actionTakenOptions = () => Object.entries(ACTION_TAKEN_LABELS).map(([value
 const dechallengeOptions = () => Object.entries(DECHALLENGE_LABELS).map(([value, label]) => ({ value, label }))
 const rechallengeOptions = () => Object.entries(RECHALLENGE_LABELS).map(([value, label]) => ({ value, label }))
 const causalityOptions = () => Object.entries(CAUSALITY_LABELS).map(([value, label]) => ({ value, label }))
-const qualificationOptions = () => Object.entries(QUALIFICATION_LABELS).map(([value, label]) => ({ value, label }))
 const genderOptions = () => Object.entries(PATIENT_GENDER_LABELS).map(([value, label]) => ({ value, label }))
 const ageGroupOptions = () => Object.entries(PATIENT_AGE_GROUP_LABELS).map(([value, label]) => ({ value, label }))
 
@@ -101,6 +100,8 @@ export default function AdrReportPage({ reportId, documentActions }) {
   const wasSubmitted = report && (report.status === REPORT_STATUS.SUBMITTED || report.status === REPORT_STATUS.EXPORTED || !!report.gate_validated_at)
   const isLocked = wasSubmitted
   const terminology = ADR_FORM.getTerminology(moduleType)
+  // The fields of NAFDAC's form. Without their columns the form stays as it was.
+  const extended = hasNafdacFields(report)
 
   useEffect(() => { load() }, [reportId])
 
@@ -413,6 +414,10 @@ export default function AdrReportPage({ reportId, documentActions }) {
     const created = await adrReportRepository.addConcomitantMed(report.report_id, m)
     setMeds(prev => [...prev, ...(created || [])])
   }
+  async function updateMed(mid, patch) {
+    await adrReportRepository.updateConcomitantMed(mid, report.report_id, patch)
+    setMeds(prev => prev.map(x => (x.med_id === mid ? { ...x, ...patch } : x)))
+  }
   async function removeMed(mid) {
     await adrReportRepository.deleteConcomitantMed(mid, report.report_id)
     setMeds(prev => prev.filter(x => x.med_id !== mid))
@@ -550,8 +555,14 @@ export default function AdrReportPage({ reportId, documentActions }) {
       <Completeness report={report} products={products} reactions={reactions} onField={isLocked ? undefined : focusMissingField} />
       <CaseHistory reportId={report.report_id} onOpen={(id) => navigate(`/dashboard/adr-reports/${id}/detail`)} />
 
-      <ReporterSection report={report} setField={setField} disabled={isLocked} />
-      <PatientSection report={report} setField={setField} disabled={isLocked} />
+      <ReporterSection report={report} setField={setField} disabled={isLocked} extended={extended} />
+      <PatientSection report={report} setField={setField} disabled={isLocked} extended={extended} />
+      {/* Industry reports have their narrative under Regulatory details. */}
+      {extended && !isIndustry && (
+        <Section title="What happened" sub="The full story in the reporter's words. It is kept exactly as written.">
+          <Textarea label="Description" rows={6} value={report.case_narrative_summary || ''} onChange={v => setField('case_narrative_summary', v)} placeholder="What was taken, what happened and when, tests, treatment and how it went on" disabled={isLocked} maxLength={10000} data-adr-field="case_narrative_summary" />
+        </Section>
+      )}
 
       <ProductsSection
         products={products}
@@ -566,9 +577,10 @@ export default function AdrReportPage({ reportId, documentActions }) {
         routeDelivery={routeDelivery}
         companyNames={companyNames}
         onSaveRoute={handleSaveRoute}
+        extended={extended}
       />
 
-      <ConcomitantSection meds={meds} onAdd={addMed} onRemove={removeMed} disabled={isLocked} />
+      <ConcomitantSection meds={meds} onAdd={addMed} onUpdate={updateMed} onRemove={removeMed} disabled={isLocked} extended={extended} showToast={showToast} />
 
       <ReactionsSection
         reactions={reactions}
@@ -580,7 +592,14 @@ export default function AdrReportPage({ reportId, documentActions }) {
         reactionExpected={reactionExpected}
         onExpectedChange={setReactionExpected}
         showToast={showToast}
+        extended={extended}
       />
+
+      {extended && (
+        <Section title="Additional comments" sub="Anything else NAFDAC should know. Illnesses and habits belong with the patient.">
+          <Textarea label="Comments" rows={3} value={report.additional_comments || ''} onChange={v => setField('additional_comments', v)} disabled={isLocked} maxLength={10000} />
+        </Section>
+      )}
 
       {isIndustry && <IndustrySection report={report} setField={setField} newSafetySignal={newSafetySignal} setNewSafetySignal={setNewSafetySignal} disabled={isLocked} />}
       {isSkincare && <SkincareSection report={report} setField={setField} disabled={isLocked} />}
@@ -706,22 +725,33 @@ function AuditTrailSection({ events, loading }) {
   )
 }
 
-function ReporterSection({ report, setField, disabled }) {
+function ReporterSection({ report, setField, disabled, extended }) {
   const r = report
+  // The whole name follows its two parts; one saved in one piece stays until a part is typed, and is never split.
+  const setName = (part, v) => {
+    setField(part, v)
+    const parts = { reporter_given_name: r.reporter_given_name, reporter_family_name: r.reporter_family_name, [part]: v }
+    setField('reporter_name', [parts.reporter_given_name, parts.reporter_family_name].map(x => (x || '').trim()).filter(Boolean).join(' '))
+  }
+  const inOnePiece = r.reporter_name && !r.reporter_given_name && !r.reporter_family_name
   return (
     <Section title="Reporter" sub="Who is reporting this event. Name may be blank when the facility confirms anonymity.">
       <div style={grid}>
-        <Input label="Name" value={r.reporter_name || ''} onChange={v => setField('reporter_name', v)} placeholder="Reporter name" disabled={disabled} data-adr-field="reporter_name" />
-        <Select label="Qualification" value={r.reporter_qualification || ''} onChange={v => setField('reporter_qualification', v)} options={qualificationOptions()} disabled={disabled} data-adr-field="reporter_qualification" />
-        <Input label="Facility" value={r.reporter_facility_name || ''} onChange={v => setField('reporter_facility_name', v)} placeholder="Facility name" disabled={disabled} />
-        <Input label="Phone (Nigeria)" value={r.reporter_phone || ''} onChange={v => setField('reporter_phone', v)} placeholder="+234..." disabled={disabled} />
+        {extended ? <>
+          <Input label="Given name" value={r.reporter_given_name || ''} onChange={v => setName('reporter_given_name', v)} disabled={disabled} maxLength={120} data-adr-field="reporter_name" helperText={inOnePiece ? `Saved as “${r.reporter_name}”. NAFDAC asks for the two names separately.` : undefined} />
+          <Input label="Family name" value={r.reporter_family_name || ''} onChange={v => setName('reporter_family_name', v)} disabled={disabled} maxLength={120} />
+        </> : <Input label="Name" value={r.reporter_name || ''} onChange={v => setField('reporter_name', v)} placeholder="Reporter name" disabled={disabled} data-adr-field="reporter_name" />}
+        <Select label="Profession" value={r.reporter_qualification || ''} onChange={v => setField('reporter_qualification', v)} options={withStored(PROFESSIONS, r.reporter_qualification)} disabled={disabled} data-adr-field="reporter_qualification" />
+        <Input label="Health facility" value={r.reporter_facility_name || ''} onChange={v => setField('reporter_facility_name', v)} placeholder="Facility name" disabled={disabled} />
+        <Input label="Phone, with the country code" value={r.reporter_phone || ''} onChange={v => setField('reporter_phone', v)} placeholder="+234..." disabled={disabled} />
         <Input label="Email" type="email" value={r.reporter_email || ''} onChange={v => setField('reporter_email', v)} placeholder="reporter@example.com" disabled={disabled} />
+        {extended && <Select label="Send me a receipt by e-mail" value={r.reporter_email_receipt ? 'yes' : 'no'} onChange={v => setField('reporter_email_receipt', v === 'yes')} options={YES_NO} disabled={disabled} helperText="NAFDAC's form can send the reporter a receipt." />}
         <Input label="License number" value={r.reporter_license_number || ''} onChange={v => setField('reporter_license_number', v)} placeholder="License number" disabled={disabled} />
         <Select
           label="Consent for follow-up"
-          value={r.reporter_consent_followup === true ? 'yes' : r.reporter_consent_followup === false ? 'no' : ''}
-          onChange={v => setField('reporter_consent_followup', v === 'yes' ? true : v === 'no' ? false : null)}
-          options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]}
+          value={yesNoValue(r.reporter_consent_followup)}
+          onChange={v => setField('reporter_consent_followup', yesNoAnswer(v))}
+          options={YES_NO}
           disabled={disabled}
           data-adr-field="reporter_consent_followup"
         />
@@ -737,19 +767,25 @@ function ReporterSection({ report, setField, disabled }) {
   )
 }
 
-function PatientSection({ report, setField, disabled }) {
+function PatientSection({ report, setField, disabled, extended }) {
   const r = report
   return (
-    <Section title="Patient" sub="An identifier (initials or internal ID) plus age, DOB or age group. No full name is stored.">
+    <Section title="Patient" sub={extended ? 'Initials or an internal ID, with a date of birth or an age. No full name is stored.' : 'An identifier (initials or internal ID) plus age, DOB or age group. No full name is stored.'}>
       <div style={grid}>
         <Input label="Identifier (initials or internal ID)" value={r.patient_identifier || ''} onChange={v => setField('patient_identifier', v)} placeholder="J.S. or patient-001" disabled={disabled} data-adr-field="patient_identifier" />
-        <Input label="Age" type="number" value={r.patient_age != null ? String(r.patient_age) : ''} onChange={v => setField('patient_age', v === '' ? null : Number(v))} placeholder="e.g. 45" disabled={disabled} data-adr-field="patient_age" />
+        <Input label={extended ? 'Age at the time of the reaction' : 'Age'} type="number" min="0" value={r.patient_age != null ? String(r.patient_age) : ''} onChange={v => setField('patient_age', v === '' ? null : Number(v))} placeholder="e.g. 45" disabled={disabled} data-adr-field="patient_age" />
+        {extended && <Select label="Age unit" value={r.patient_age_unit || ''} onChange={v => setField('patient_age_unit', v || null)} options={AGE_UNITS} disabled={disabled} data-adr-field="patient_age_unit" />}
         <Input label="Date of birth" type="date" value={r.patient_dob || ''} onChange={v => setField('patient_dob', v || null)} disabled={disabled} />
         <Select label="Age group" value={r.patient_age_group || ''} onChange={v => setField('patient_age_group', v)} options={ageGroupOptions()} disabled={disabled} />
         <Select label="Gender" value={r.patient_gender || ''} onChange={v => setField('patient_gender', v)} options={genderOptions()} disabled={disabled} data-adr-field="patient_gender" />
+        {extended && r.patient_gender !== 'male' && <>
+          <Select label="Pregnant" value={yesNoValue(r.patient_pregnant)} onChange={v => setField('patient_pregnant', yesNoAnswer(v))} options={YES_NO} placeholder="Not known" disabled={disabled} />
+          <Select label="Lactating" value={yesNoValue(r.patient_lactating)} onChange={v => setField('patient_lactating', yesNoAnswer(v))} options={YES_NO} placeholder="Not known" disabled={disabled} />
+        </>}
+        {extended && <Select label="Country where the reaction started" value={r.reaction_country || ''} onChange={v => setField('reaction_country', v || null)} options={COUNTRIES} disabled={disabled} data-adr-field="reaction_country" />}
         <Input label="Weight (kg)" type="number" value={r.patient_weight_kg != null ? String(r.patient_weight_kg) : ''} onChange={v => setField('patient_weight_kg', v === '' ? null : Number(v))} placeholder="e.g. 70" disabled={disabled} />
         <div style={{ gridColumn: '1 / -1' }}>
-          <Textarea label="Medical history (relevant)" rows={3} value={r.patient_medical_history || ''} onChange={v => setField('patient_medical_history', v)} placeholder="Allergies, chronic conditions, pregnancy status, relevant comorbidities…" disabled={disabled} />
+          <Textarea label={extended ? 'Current and previous illnesses' : 'Medical history (relevant)'} rows={3} value={r.patient_medical_history || ''} onChange={v => setField('patient_medical_history', v)} placeholder={extended ? 'Medical history, allergies, diets, smoking, alcohol, recreational drugs…' : 'Allergies, chronic conditions, pregnancy status, relevant comorbidities…'} disabled={disabled} />
         </div>
       </div>
     </Section>
@@ -757,7 +793,9 @@ function PatientSection({ report, setField, disabled }) {
 }
 
 // ── Products ─────────────────────────────────────────────────────────────────
-const emptyProduct = (details = false) => ({
+const NAFDAC_MEDICINE = { duration_value: '', duration_unit: '', action_taken: '' }
+const emptyProduct = (details = false, extended = false) => ({
+  ...(extended ? NAFDAC_MEDICINE : {}),
   ...(details ? { active_ingredients: '', strength: '', dosage_form: '', country_of_authorisation: '' } : {}),
   product_brand_name: '',
   product_generic_name: '',
@@ -779,8 +817,6 @@ const PRODUCT_DETAILS = [
   { key: 'dosage_form', label: 'Dosage form', placeholder: 'e.g. Capsule', max: 120 },
   { key: 'country_of_authorisation', label: 'Country of authorisation', placeholder: 'e.g. Nigeria', max: 80 },
 ]
-
-const ROUTE_OPTIONS = ['Oral', 'Topical', 'IV', 'IM', 'Subcutaneous', 'Inhalation', 'Ophthalmic', 'Other']
 
 const BLANK_COMPANY = { kind: 'unknown', businessId: '', businessName: '', candidateName: '', candidateEmail: '' }
 
@@ -807,7 +843,7 @@ function routeToSelection(route, companyNames = {}) {
   return { ...BLANK_COMPANY }
 }
 
-function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, industry, showToast, routes, routesLoaded, routeDelivery = {}, companyNames, onSaveRoute }) {
+function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, industry, showToast, routes, routesLoaded, routeDelivery = {}, companyNames, onSaveRoute, extended }) {
   const [editing, setEditing] = useState(null)
   const [draft, setDraft] = useState(emptyProduct())
   const [company, setCompany] = useState({ ...BLANK_COMPANY })
@@ -829,7 +865,7 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
   }
   function startNew() {
     setEditing('__new__')
-    setDraft(emptyProduct(details))
+    setDraft(emptyProduct(details, extended))
     setCompany({ ...BLANK_COMPANY })
     setCompanyTouched(false)
   }
@@ -844,6 +880,8 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
       showToast(companyProblem, { type: 'warning' })
       return
     }
+    const problem = childRowProblem(draft)
+    if (problem) { showToast(problem, { type: 'warning' }); return }
     // Blank date/enum inputs must persist as null — the raw '' draft trips the
     // database CHECK constraints and used to fail silently.
     const row = normalizeChildRow(draft)
@@ -887,7 +925,7 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
   return (
     <Section
       title="Suspect products"
-      sub="At least one product with a brand name is required before submission. Each product also asks for the company responsible for marketing it, so the report can reach that company."
+      sub="The medicines that probably caused the reaction. At least one, with its name as on the package, is required before submission. Each product also asks for the company responsible for marketing it, so the report can reach that company."
       badge={!disabled && <Button variant="ghost" size="sm" onClick={startNew} disabled={saving}><Plus size={14} /> Add product</Button>}
     >
       <div data-adr-field="products_section">
@@ -904,7 +942,7 @@ function ProductsSection({ products, onAdd, onUpdate, onRemove, disabled, indust
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 800, fontSize: 13.5, color: theme.navy }}>{p.product_brand_name || 'Unnamed product'}</div>
                   <div style={{ fontSize: 12, color: theme.textLight, marginTop: 2, lineHeight: 1.6 }}>
-                    {[p.product_generic_name, p.manufacturer, p.batch_lot_number, p.dose, p.route, p.indication].filter(Boolean).join(' · ') || 'No details yet'}
+                    {[p.product_generic_name, p.manufacturer, p.batch_lot_number, p.dose, p.route, durationText(p), p.indication, optionLabel(MEDICINE_ACTIONS, p.action_taken)].filter(Boolean).join(' · ') || 'No details yet'}
                   </div>
                   {p.source_row_id ? null : <ProductRouteChips routes={routesByProduct[p.product_id] || []} delivery={routeDelivery} companyNames={companyNames} submitted={disabled} loaded={routesLoaded && !saving} />}
                 </div>
@@ -957,21 +995,43 @@ function ProductRouteChips({ routes, delivery = {}, companyNames, submitted, loa
   )
 }
 
+// What a suspected medicine and another one share. The last three are shown where the table has them (carehub_20270459).
+function MedicineFields({ draft, set, endKey, batchRequired }) {
+  return (
+    <>
+      <Input label="Generic name" value={draft.product_generic_name} onChange={v => set('product_generic_name', v)} />
+      <Input label="Manufacturer" value={draft.manufacturer} onChange={v => set('manufacturer', v)} />
+      <Input label={batchRequired ? 'Batch / lot number *' : 'Batch / lot number'} value={draft.batch_lot_number} onChange={v => set('batch_lot_number', v)} placeholder="Batch/lot" />
+      <Input label="Expiry date" type="date" value={draft.expiry_date} onChange={v => set('expiry_date', v)} />
+      <Input label="Dose" value={draft.dose} onChange={v => set('dose', v)} placeholder="e.g. 500mg 3x daily" />
+      <Select label="Route" value={draft.route} onChange={v => set('route', v)} options={withStored(ROUTES, draft.route)} />
+      <Input label="Frequency" value={draft.frequency} onChange={v => set('frequency', v)} />
+      <Input label="Start date" type="date" value={draft.start_date} onChange={v => set('start_date', v)} />
+      <Input label="Stop date" type="date" value={draft[endKey]} onChange={v => set(endKey, v)} helperText="Leave empty if it is still being taken." />
+      <DurationFields draft={draft} set={set} label="Duration of use" />
+      <Input label="Indication" value={draft.indication} onChange={v => set('indication', v)} placeholder="Why it was given" />
+      {'action_taken' in draft && <Select label="Action taken with this medicine" value={draft.action_taken} onChange={v => set('action_taken', v)} options={MEDICINE_ACTIONS} />}
+    </>
+  )
+}
+
+function DurationFields({ draft, set, label }) {
+  if (!('duration_value' in draft)) return null
+  return (
+    <>
+      <Input label={label} type="number" min="0" step="any" value={draft.duration_value != null ? String(draft.duration_value) : ''} onChange={v => set('duration_value', v)}
+        helperText={draft.duration ? `Recorded before in words: “${draft.duration}”` : undefined} />
+      <Select label={`${label}: unit`} value={draft.duration_unit} onChange={v => set('duration_unit', v)} options={withStored(DURATION_UNITS, draft.duration_unit)} />
+    </>
+  )
+}
+
 function ProductForm({ draft, set, industry, onSave, onCancel, company, setCompany, searchCompanies, disabled, saving }) {
   return (
     <div>
       <div style={grid}>
         <Input label="Brand name *" value={draft.product_brand_name} onChange={v => set('product_brand_name', v)} placeholder="e.g. Ampiclox" required data-adr-field="product_brand_name" />
-        <Input label="Generic name" value={draft.product_generic_name} onChange={v => set('product_generic_name', v)} />
-        <Input label="Manufacturer" value={draft.manufacturer} onChange={v => set('manufacturer', v)} />
-        <Input label={industry ? 'Batch / lot number *' : 'Batch / lot number'} value={draft.batch_lot_number} onChange={v => set('batch_lot_number', v)} placeholder="Batch/lot" />
-        <Input label="Expiry date" type="date" value={draft.expiry_date} onChange={v => set('expiry_date', v)} />
-        <Input label="Dose" value={draft.dose} onChange={v => set('dose', v)} placeholder="e.g. 500mg 3x daily" />
-        <Select label="Route" value={draft.route} onChange={v => set('route', v)} options={ROUTE_OPTIONS} />
-        <Input label="Frequency" value={draft.frequency} onChange={v => set('frequency', v)} />
-        <Input label="Start date" type="date" value={draft.start_date} onChange={v => set('start_date', v)} />
-        <Input label="Stop date" type="date" value={draft.stop_date} onChange={v => set('stop_date', v)} />
-        <Input label="Indication" value={draft.indication} onChange={v => set('indication', v)} placeholder="Why it was given" />
+        <MedicineFields draft={draft} set={set} batchRequired={industry} endKey="stop_date" />
         {PRODUCT_DETAILS.filter(f => f.key in draft).map(f => (
           <Input key={f.key} label={f.label} value={draft[f.key]} onChange={v => set(f.key, v)} placeholder={f.placeholder} maxLength={f.max} />
         ))}
@@ -989,41 +1049,74 @@ function ProductForm({ draft, set, industry, onSave, onCancel, company, setCompa
 }
 
 // ── Concomitant meds ─────────────────────────────────────────────────────────
-function ConcomitantSection({ meds, onAdd, onRemove, disabled }) {
-  const [name, setName] = useState('')
-  const [dose, setDose] = useState('')
+const emptyMed = (extended) => (extended
+  ? { name: '', product_generic_name: '', manufacturer: '', batch_lot_number: '', expiry_date: '', dose: '', route: '', frequency: '', start_date: '', end_date: '', indication: '', ...NAFDAC_MEDICINE }
+  : { name: '', dose: '' })
 
-  async function add() {
-    if (!name.trim()) return
-    await onAdd({ name, dose: dose || null })
-    setName('')
-    setDose('')
+function ConcomitantSection({ meds, onAdd, onUpdate, onRemove, disabled, extended, showToast }) {
+  const [editing, setEditing] = useState(null) // a med_id, or '__new__'
+  const [draft, setDraft] = useState(emptyMed(false))
+  const [saving, setSaving] = useState(false)
+  const set = (field, value) => setDraft(prev => ({ ...prev, [field]: value }))
+  const start = (m) => { setDraft(m ? { ...m } : emptyMed(extended)); setEditing(m ? m.med_id : '__new__') }
+
+  async function save() {
+    if (saving) return
+    const problem = draft.name.trim() ? childRowProblem(draft) : 'Give the medicine a name'
+    if (problem) { showToast(problem, { type: 'warning' }); return }
+    const row = normalizeChildRow(draft)
+    setSaving(true)
+    try {
+      if (editing === '__new__') await onAdd(row)
+      else await onUpdate(editing, row)
+      setEditing(null)
+    } catch (e) {
+      showToast('Could not save the medicine. Check its values and try again', { type: 'error' })
+    } finally {
+      setSaving(false)
+    }
   }
 
-  return (
-    <Section title="Concomitant medications" sub="Other medicines taken at the same time (optional).">
+  const form = (
+    <div style={{ padding: '12px 0' }}>
       <div style={grid}>
-        <Input label="Medicine name" value={name} onChange={setName} placeholder="e.g. Metformin" disabled={disabled} />
-        <Input label="Dose" value={dose} onChange={setDose} placeholder="e.g. 850mg daily" disabled={disabled} />
+        <Input label="Medicine name" value={draft.name} onChange={v => set('name', v)} placeholder="e.g. Metformin" required />
+        {extended ? <MedicineFields draft={draft} set={set} endKey="end_date" /> : <Input label="Dose" value={draft.dose} onChange={v => set('dose', v)} placeholder="e.g. 850mg daily" />}
       </div>
-      {!disabled && <Button variant="ghost" size="sm" onClick={add} style={{ marginTop: 12 }}><Plus size={14} /> Add medication</Button>}
+      <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+        <Button variant="primary" size="sm" onClick={save} loading={saving} loadingText="Saving…">Save medication</Button>
+        <Button variant="ghost" size="sm" onClick={() => setEditing(null)} disabled={saving}>Cancel</Button>
+      </div>
+    </div>
+  )
 
-      {meds.length > 0 && (
-        <div style={{ marginTop: 12 }}>
-          {meds.map(m => (
-            <div key={m.med_id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 0', borderBottom: `1px solid ${theme.gray100}` }}>
-              <div style={{ fontSize: 13, color: theme.textDark }}><strong>{m.name}</strong>{m.dose ? ` · ${m.dose}` : ''}</div>
-              {!disabled && <Button variant="ghost" size="sm" onClick={() => onRemove(m.med_id)}><Trash2 size={13} /></Button>}
+  return (
+    <Section title="Concomitant medications" sub="Other medicines taken at the same time that are not suspected, herbal and over-the-counter ones included (optional)."
+      badge={!disabled && <Button variant="ghost" size="sm" onClick={() => start(null)} disabled={saving}><Plus size={14} /> Add medication</Button>}>
+      {meds.length === 0 && !editing && <Empty icon={<AlertTriangle size={20} />} message="No other medicines recorded." />}
+      {meds.map(m => (
+        <div key={m.med_id} style={{ borderBottom: `1px solid ${theme.gray100}` }}>
+          {editing === m.med_id ? form : (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '10px 0' }}>
+              <div style={{ fontSize: 13, color: theme.textDark, minWidth: 0 }}><strong>{m.name}</strong>{[m.manufacturer, m.batch_lot_number, m.dose, m.route, durationText(m), m.indication, optionLabel(MEDICINE_ACTIONS, m.action_taken)].filter(Boolean).map(x => ` · ${x}`).join('')}</div>
+              {!disabled && (
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <Button variant="ghost" size="sm" onClick={() => start(m)} disabled={saving} aria-label={`Edit ${m.name}`}>Edit</Button>
+                  <Button variant="ghost" size="sm" onClick={() => onRemove(m.med_id)} disabled={saving} aria-label={`Remove ${m.name}`}><Trash2 size={13} /></Button>
+                </div>
+              )}
             </div>
-          ))}
+          )}
         </div>
-      )}
+      ))}
+      {editing === '__new__' && form}
     </Section>
   )
 }
 
 // ── Reactions ────────────────────────────────────────────────────────────────
-const emptyReaction = () => ({
+const emptyReaction = (extended = false) => ({
+  ...(extended ? { end_date: '', seriousness_other_detail: '', duration_value: '', duration_unit: '' } : {}),
   reaction_description: '',
   onset_date: '',
   duration: '',
@@ -1043,21 +1136,30 @@ const emptyReaction = () => ({
   rechallenge_result: '',
 })
 
-function ReactionsSection({ reactions, onAdd, onUpdate, onRemove, disabled, terminology, reactionExpected, onExpectedChange, showToast }) {
+function ReactionsSection({ reactions, onAdd, onUpdate, onRemove, disabled, terminology, reactionExpected, onExpectedChange, showToast, extended }) {
   const [editing, setEditing] = useState(null)
   const [draft, setDraft] = useState(emptyReaction())
+  // What was answered to "Was it serious?": Yes with nothing picked yet is not a No.
+  const [serious, setSerious] = useState('')
 
-  function startEdit(r) { setEditing(r.reaction_id); setDraft({ ...r }) }
-  function startNew() { setEditing('__new__'); setDraft(emptyReaction()) }
+  function startEdit(r) { setEditing(r.reaction_id); setDraft({ ...r }); setSerious(seriousnessChoice(answersOf(r))) }
+  function startNew() { setEditing('__new__'); setDraft(emptyReaction(extended)); setSerious('') }
   async function save() {
     if (!draft.reaction_description || !draft.reaction_description.trim()) return
-    if (SERIOUSNESS_OPTIONS.some(o => typeof draft[o.key] !== 'boolean')) {
-      showToast('Answer each seriousness question. Choose Not sure if you do not know', { type: 'warning' })
+    if (!serious || CRITERIA.some(c => typeof draft[c.column] !== 'boolean')) {
+      showToast('Say whether the reaction was serious. Choose Not sure if you do not know', { type: 'warning' })
       return
     }
+    if (serious === 'yes' && !isSeriousRow(draft)) {
+      showToast('Choose what made the reaction serious', { type: 'warning' })
+      return
+    }
+    const problem = childRowProblem(draft)
+    if (problem) { showToast(problem, { type: 'warning' }); return }
     // Blank date/enum inputs must persist as null — the raw '' draft trips the
     // database CHECK constraints and used to fail silently.
     const row = normalizeChildRow(draft)
+    if ('seriousness_other_detail' in row && !row.seriousness_other_medically_important) row.seriousness_other_detail = null
     try {
       if (editing === '__new__') await onAdd(row)
       else await onUpdate(editing, row)
@@ -1067,11 +1169,16 @@ function ReactionsSection({ reactions, onAdd, onUpdate, onRemove, disabled, term
     }
   }
   function set(field, value) { setDraft(prev => ({ ...prev, [field]: value })) }
+  function chooseSerious(choice) {
+    setSerious(choice)
+    setDraft(prev => ({ ...prev, ...columnsOf(answersForChoice(choice, answersOf(prev))) }))
+  }
+  function setCriterion(key, answer) { setDraft(prev => ({ ...prev, ...columnsOf({ ...answersOf(prev), [key]: answer }) })) }
 
   return (
     <Section
       title={terminology.adrLabel}
-      sub="Describe the reaction(s). At least one is required; the six seriousness flags and outcome decide the reporting deadline."
+      sub="Describe the reaction(s). At least one is required; its seriousness and outcome decide the reporting deadline."
       badge={!disabled && <Button variant="ghost" size="sm" onClick={startNew}><Plus size={14} /> Add reaction</Button>}
     >
       <div data-adr-field="reactions_section">
@@ -1092,14 +1199,14 @@ function ReactionsSection({ reactions, onAdd, onUpdate, onRemove, disabled, term
         {reactions.map(r => (
           <div key={r.reaction_id} style={{ borderBottom: `1px solid ${theme.gray100}`, padding: '12px 0' }}>
             {editing === r.reaction_id ? (
-              <ReactionForm draft={draft} set={set} onSave={save} onCancel={() => setEditing(null)} />
+              <ReactionForm draft={draft} set={set} serious={serious} chooseSerious={chooseSerious} setCriterion={setCriterion} onSave={save} onCancel={() => setEditing(null)} />
             ) : (
               <div>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontWeight: 800, fontSize: 13.5, color: theme.navy }}>{r.reaction_description}</div>
                     <div style={{ fontSize: 12, color: theme.textLight, marginTop: 2, lineHeight: 1.6 }}>
-                      {[r.severity ? REACTION_SEVERITY_LABELS[r.severity] : null, r.outcome ? `Outcome: ${REACTION_OUTCOME_LABELS[r.outcome]}` : null, r.onset_date ? `Onset ${r.onset_date}` : null].filter(Boolean).join(' · ')}
+                      {[r.severity ? REACTION_SEVERITY_LABELS[r.severity] : null, r.outcome ? `Outcome: ${REACTION_OUTCOME_LABELS[r.outcome]}` : null, r.onset_date ? `Onset ${r.onset_date}` : null, r.end_date ? `Ended ${r.end_date}` : null, durationText(r) ? `Lasted ${durationText(r)}` : null].filter(Boolean).join(' · ')}
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
@@ -1108,7 +1215,7 @@ function ReactionsSection({ reactions, onAdd, onUpdate, onRemove, disabled, term
                   </div>
                 </div>
                 <div style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {SERIOUSNESS_OPTIONS.filter(o => r[o.key]).map(o => <Pill key={o.key} label={o.label} type="red" />)}
+                  {CRITERIA.filter(c => r[c.column]).map(c => <Pill key={c.key} label={c.label} type="red" />)}
                   {!isSeriousRow(r) && <Pill label={seriousnessLabel(assessSeriousness([r]).serious)} type={assessSeriousness([r]).serious === null ? 'amber' : 'gray'} />}
                 </div>
               </div>
@@ -1118,7 +1225,7 @@ function ReactionsSection({ reactions, onAdd, onUpdate, onRemove, disabled, term
 
         {editing === '__new__' && (
           <div style={{ borderTop: `1px solid ${theme.gray100}`, paddingTop: 14 }}>
-            <ReactionForm draft={draft} set={set} onSave={save} onCancel={() => setEditing(null)} />
+            <ReactionForm draft={draft} set={set} serious={serious} chooseSerious={chooseSerious} setCriterion={setCriterion} onSave={save} onCancel={() => setEditing(null)} />
           </div>
         )}
       </div>
@@ -1126,11 +1233,16 @@ function ReactionsSection({ reactions, onAdd, onUpdate, onRemove, disabled, term
   )
 }
 
-function isSeriousRow(r) {
-  return SERIOUSNESS_OPTIONS.some(o => r[o.key])
-}
+const isSeriousRow = (r) => CRITERIA.some(c => r[c.column])
 
-function ReactionForm({ draft, set, onSave, onCancel }) {
+// A reaction row's six answers, and answers as its columns. "Not sure" is stored as false with the key kept apart, never as a No.
+const answersOf = (row) => Object.fromEntries(CRITERIA.map(c => { const a = criterionAnswer(row, c); return [c.key, a === 'not_answered' ? '' : a] }))
+const columnsOf = (answers) => ({
+  ...Object.fromEntries(CRITERIA.map(c => [c.column, answers[c.key] ? answers[c.key] === 'yes' : null])),
+  seriousness_unknown: CRITERIA.filter(c => answers[c.key] === 'not_sure').map(c => c.key),
+})
+
+function ReactionForm({ draft, set, serious, chooseSerious, setCriterion, onSave, onCancel }) {
   return (
     <div>
       <div style={grid}>
@@ -1138,33 +1250,38 @@ function ReactionForm({ draft, set, onSave, onCancel }) {
           <Textarea label="Reaction description *" rows={2} value={draft.reaction_description} onChange={v => set('reaction_description', v)} placeholder="e.g. Anaphylactic reaction, rash, nausea…" required data-adr-field="reaction_description" />
         </div>
         <Input label="Onset date" type="date" value={draft.onset_date} onChange={v => set('onset_date', v)} />
-        <Input label="Duration" value={draft.duration} onChange={v => set('duration', v)} placeholder="e.g. 2 hours, 3 days" />
+        {'duration_value' in draft ? <>
+          <Input label="End date" type="date" value={draft.end_date} onChange={v => set('end_date', v)} helperText="Leave empty if it has not ended." />
+          <DurationFields draft={draft} set={set} label="Duration" />
+        </> : <Input label="Duration" value={draft.duration} onChange={v => set('duration', v)} placeholder="e.g. 2 hours, 3 days" />}
         <Select label="Severity *" value={draft.severity} onChange={v => set('severity', v)} options={severityOptions()} data-adr-field="severity" />
         <Select label="Outcome *" value={draft.outcome} onChange={v => set('outcome', v)} options={outcomeOptions()} data-adr-field="outcome" />
-        <Select label="Action taken" value={draft.action_taken} onChange={v => set('action_taken', v)} options={actionTakenOptions()} />
+        {/* Asked for each medicine once its column is there; an answer given here before stays. */}
+        {(!('duration_value' in draft) || draft.action_taken) && <Select label="Action taken" value={draft.action_taken} onChange={v => set('action_taken', v)} options={actionTakenOptions()} />}
         <Select label="Causality assessment" value={draft.causality_assessment} onChange={v => set('causality_assessment', v)} options={causalityOptions()} />
         <Select label="De-challenge result" value={draft.dechallenge_result} onChange={v => set('dechallenge_result', v)} options={dechallengeOptions()} />
         <Select label="Re-challenge result" value={draft.rechallenge_result} onChange={v => set('rechallenge_result', v)} options={rechallengeOptions()} />
       </div>
 
       <div style={{ marginTop: 14 }} data-adr-field="seriousness_fields">
-        <div style={{ fontSize: 11.5, fontWeight: 700, color: theme.gray600 }}>Seriousness</div>
-        <p style={{ fontSize: 12, color: theme.textLight, margin: '3px 0 8px' }}>Did the reaction lead to any of these? This is not the same as severity: a severe reaction may not be serious.</p>
-        <Button variant="ghost" size="sm" style={{ marginBottom: 8 }} onClick={() => { SERIOUSNESS_OPTIONS.forEach(o => set(o.key, false)); set('seriousness_unknown', []) }}>None of these</Button>
-        <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-          {SERIOUSNESS_CRITERIA.map(c => {
-            const label = SERIOUSNESS_OPTIONS.find(o => o.key === c.column).label
-            const unsure = (draft.seriousness_unknown || []).includes(c.key)
-            return (
-              <Select key={c.key} label={label} placeholder="Choose" value={draft[c.column] ? 'yes' : unsure ? 'not_sure' : draft[c.column] === false ? 'no' : ''} options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }, { value: 'not_sure', label: 'Not sure' }]}
-                onChange={v => {
-                  const others = (draft.seriousness_unknown || []).filter(k => k !== c.key)
-                  set(c.column, v === '' ? null : v === 'yes')
-                  set('seriousness_unknown', v === 'not_sure' ? [...others, c.key] : others)
-                }} />
-            )
-          })}
-        </div>
+        <Select label="Was it serious? *" placeholder="Choose" value={serious} onChange={chooseSerious} style={{ maxWidth: 320 }}
+          options={[...YES_NO, { value: 'not_sure', label: 'Not sure' }]} helperText="Not the same as severity: a severe reaction may not be serious." />
+        {serious === 'yes' && (
+          <fieldset style={{ border: `1px solid ${theme.gray200}`, borderRadius: theme.radius.md, margin: '12px 0 0', padding: '10px 14px' }}>
+            <legend style={{ fontSize: 12, fontWeight: 700, color: theme.gray600, padding: '0 6px' }}>What made it serious? Choose all that apply.</legend>
+            <div style={{ display: 'grid', gap: 4, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+              {CRITERIA.map(c => (
+                <label key={c.key} style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 40, fontSize: 13, color: theme.textDark, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={draft[c.column] === true} onChange={e => setCriterion(c.key, e.target.checked ? 'yes' : 'no')} style={{ width: 18, height: 18, accentColor: theme.tealDeep }} />
+                  {c.label}
+                </label>
+              ))}
+            </div>
+            {'seriousness_other_detail' in draft && draft.seriousness_other_medically_important === true && (
+              <Input label="Describe the medically important condition" value={draft.seriousness_other_detail || ''} onChange={v => set('seriousness_other_detail', v)} maxLength={500} />
+            )}
+          </fieldset>
+        )}
       </div>
 
       <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
@@ -1373,7 +1490,18 @@ function calculateDeadlineFrom(report, isSerious, reactionExpected, newSafetySig
 }
 
 function scalarFields(r) {
+  const nafdac = hasNafdacFields(r) ? {
+    reporter_given_name: r.reporter_given_name || null,
+    reporter_family_name: r.reporter_family_name || null,
+    reporter_email_receipt: r.reporter_email_receipt === true,
+    patient_age_unit: r.patient_age === null || r.patient_age === undefined ? null : r.patient_age_unit || null,
+    patient_pregnant: r.patient_gender === 'male' ? null : r.patient_pregnant ?? null,
+    patient_lactating: r.patient_gender === 'male' ? null : r.patient_lactating ?? null,
+    reaction_country: r.reaction_country || null,
+    additional_comments: r.additional_comments || null,
+  } : {}
   return {
+    ...nafdac,
     reporter_name: r.reporter_name,
     reporter_qualification: r.reporter_qualification,
     reporter_facility_name: r.reporter_facility_name,

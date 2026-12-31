@@ -30,6 +30,8 @@ const BEFORE = [
 export const REGULATORY = 'carehub_20270451_adr_regulatory_submissions'
 export const FOLLOW_UPS = 'carehub_20270452_adr_follow_up_versions'
 export const PV_REVIEW = 'carehub_20270453_adr_pv_review'
+export const NAFDAC_FIELDS = 'carehub_20270459_adr_nafdac_form_fields'
+export const NAFDAC_QUEUE = 'carehub_20270460_adr_nafdac_submission_queue'
 
 export const ID = {
   FAC: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', FAC_MGR: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -79,6 +81,8 @@ export async function pvHarness(migrations) {
     await db.query(`set role ${role}`)
     try { return await fn((s, p) => db.query(s, p).then((r) => r.rows)) } finally { await db.query('reset role') }
   }
+  // From carehub_20270459 an age needs its unit, and an age group alone is not enough.
+  const units = migrations.includes(NAFDAC_FIELDS)
   const h = {
     db, act,
     rows: async (sql, p) => (await db.query(sql, p)).rows,
@@ -96,6 +100,7 @@ export async function pvHarness(migrations) {
       const rep = (await h.one(`insert into adr_reports (business_id, module_type, status, report_source, created_by_user_id,
           reporter_name, reporter_qualification, reporter_phone, reporter_consent_followup, patient_identifier, patient_gender, patient_age)
         values ($1,'community_pharmacy','draft','business_facility',$2,'Pharm A','pharmacist','08010000001',true,$3,$4,$5) returning report_id`, [business, by, patient, gender, age])).report_id
+      if (units) await db.query(`update adr_reports set patient_age_unit='year' where report_id=$1`, [rep])
       const prod = (await h.one(`insert into adr_report_products (report_id, product_brand_name, product_generic_name, batch_lot_number) values ($1,$2,$3,$4) returning product_id`, [rep, brand, generic, batch])).product_id
       await db.query(`insert into adr_report_reactions (report_id,reaction_description,onset_date,severity,outcome,seriousness_unknown${serious ? `,seriousness_${serious}` : ''})
         values ($1,$2,$3,'mild','recovering',$4${serious ? ',true' : ''})`, [rep, reaction, onset, unknown])
@@ -114,6 +119,7 @@ export async function pvHarness(migrations) {
       const rep = (await h.one(`insert into adr_reports (module_type, status, report_source, reporter_auth_user_id, reporter_name, reporter_qualification, reporter_email,
           reporter_consent_followup, patient_identifier, patient_gender, patient_age_group)
         values ('public','draft','public',$1,'Ada','consumer','ada@home.com',true,'A.B.','female','adult') returning report_id`, [reporter])).report_id
+      if (units) await db.query(`update adr_reports set patient_age=30, patient_age_unit='year' where report_id=$1`, [rep])
       const prod = (await h.one(`insert into adr_report_products (report_id, product_brand_name) values ($1,'Coartem') returning product_id`, [rep])).product_id
       await db.query(`insert into adr_report_reactions (report_id,reaction_description,severity,outcome,seriousness_unknown) values ($1,'Dizziness','mild','unknown','{disability}')`, [rep])
       if (submit) {

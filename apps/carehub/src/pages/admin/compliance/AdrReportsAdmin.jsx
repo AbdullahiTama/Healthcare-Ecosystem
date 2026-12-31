@@ -13,6 +13,8 @@ import CaseHistory from '../../../modules/adr/pv/CaseHistory'
 import { CaseReviews, DuplicateReview, TermCoding } from '../../../modules/adr/pv/ReviewPanels'
 import E2bReadiness from '../../../modules/adr/pv/E2bReadiness'
 import MedicineSafety from '../../../modules/adr/pv/MedicineSafety'
+import SubmissionRegister from '../../../modules/adr/pv/SubmissionRegister'
+import SubmissionPanel from '../../../modules/adr/pv/SubmissionPanel'
 import { PvReviewQueue, PvFigures } from '../../../modules/adr/pv/PvWorkspace'
 import { ADR_FORM } from '../../../modules/adr/formEngine'
 import { ADR_MODULE_TYPES, ADR_MODULE_TYPE_LABELS } from '../../../modules/adr/types'
@@ -87,6 +89,8 @@ function ReportDetail({ summary, businessName, repository, pv, onOpen, onReviewe
   const [full, setFull] = useState(null)
   const [preview, setPreview] = useState(null)
   const [error, setError] = useState('')
+  // Counts the changes made in the submission panel, so the status above it is read again.
+  const [sent, setSent] = useState(0)
 
   const load = useCallback(async () => {
     if (!summary) return
@@ -102,9 +106,10 @@ function ReportDetail({ summary, businessName, repository, pv, onOpen, onReviewe
   }, [repository, summary?.report_id])
   useEffect(() => { load() }, [load])
 
+  const bundle = useMemo(() => (full ? bundleOf(full) : null), [full])
+
   if (!summary) return null
   const report = full || summary
-  const bundle = full ? bundleOf(full, summary) : null
   const number = numberOf(report)
   const logCase = (format, extra = {}) => logBulkExport((id, t, meta) => repository.logEvent(id, t, meta), [report.report_id], { format, via: 'platform-admin', ...extra })
     .then(({ failed }) => { if (failed) showToast('The file was produced, but the case timeline could not record the export.', { type: 'warning' }) })
@@ -159,7 +164,8 @@ function ReportDetail({ summary, businessName, repository, pv, onOpen, onReviewe
           : !full ? <Loading text="Loading the full report…" />
           : (
             <>
-              <NafdacReporting report={report} mode="reviewer" repository={pv} />
+              <NafdacReporting key={sent} report={report} mode="reviewer" repository={pv} />
+              <SubmissionPanel bundle={bundle} repository={pv} onChanged={() => { setSent(n => n + 1); onReviewed() }} />
               <CaseReviews reportId={report.report_id} repository={pv} onChanged={onReviewed} />
               <DuplicateReview report={report} repository={pv} onOpen={onOpen} onChanged={onReviewed} />
               <Completeness report={report} products={bundle.products} reactions={bundle.reactions} audience="reviewer" />
@@ -193,7 +199,7 @@ function ReportDetail({ summary, businessName, repository, pv, onOpen, onReviewe
 }
 
 // documentActions: the document preview's PDF and device actions (tests replace them).
-const VIEWS = [{ key: 'reports', label: 'Reports' }, { key: 'review', label: 'Review queue' }, { key: 'figures', label: 'Reporting figures' }, { key: 'medicine', label: 'Medicine safety' }]
+const VIEWS = [{ key: 'reports', label: 'Reports' }, { key: 'review', label: 'Review queue' }, { key: 'nafdac', label: 'NAFDAC submissions' }, { key: 'figures', label: 'Reporting figures' }, { key: 'medicine', label: 'Medicine safety' }]
 
 export default function AdrReportsAdmin({ repository = defaultRepository, pv = defaultPvRepository, businesses = [], documentActions }) {
   const [view, setView] = useState('reports')
@@ -266,6 +272,7 @@ export default function AdrReportsAdmin({ repository = defaultRepository, pv = d
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Tabs tabs={VIEWS} value={view} onChange={setView} label="Safety report views" idPrefix="adr-admin" marginBottom={0} />
       {view === 'review' && <PvReviewQueue repository={pv} onOpen={setSelectedId} version={reviewed} />}
+      {view === 'nafdac' && <SubmissionRegister repository={pv} onOpen={setSelectedId} version={reviewed} requestExport={requestExport} />}
       {view === 'figures' && <PvFigures repository={pv} />}
       {view === 'medicine' && <MedicineSafety />}
       {view === 'reports' && <>

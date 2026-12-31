@@ -46,6 +46,11 @@ represented as a filing.
   (see `docs/architecture/Linting.md`); CSV opens in Excel and covers the
   analysis need until a safe writer is approved.
 
+## Added 2026-12-31
+
+The case CSV has the age unit; the XML has it as a code, and the other medicines with their details. The NAFDAC submissions register has its own CSV
+(`admin.adr_nafdac_submissions.csv`, recorded like every admin export) without patient or reporter details.
+
 ## Status: no migration in this phase; Phases 1–8 migrations APPLIED live 2026-10-15 and verified (see phase notes)
 
 ## Test evidence

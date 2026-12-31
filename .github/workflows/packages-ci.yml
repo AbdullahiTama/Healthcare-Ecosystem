@@ -10,10 +10,12 @@ on:
     branches: [main, master]
     paths:
       - 'packages/**'
+      - 'services/**'
       - '.github/workflows/packages-ci.yml'
   pull_request:
     paths:
       - 'packages/**'
+      - 'services/**'
       - '.github/workflows/packages-ci.yml'
 
 concurrency:
@@ -49,4 +51,33 @@ jobs:
 
       - name: Run tests
         working-directory: packages/${{ matrix.package }}
+        run: npm test
+
+  # The worker that would submit reports on NAFDAC's form. CI tests it, on a made-up form and without any secret. It never runs it.
+  nafdac-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/nafdac-worker/package-lock.json
+
+      - name: Install dependencies
+        working-directory: services/nafdac-worker
+        run: npm ci
+
+      - name: Install Chromium
+        working-directory: services/nafdac-worker
+        run: npx playwright install --with-deps chromium
+
+      - name: Security audit (production dependencies)
+        working-directory: services/nafdac-worker
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Run tests
+        working-directory: services/nafdac-worker
         run: npm test

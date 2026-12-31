@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- A made-up form for the worker's tests. It is NOT a copy of NAFDAC's: nobody has inspected that one yet. -->
+<html lang="en"><head><meta charset="utf-8"><title>Synthetic report form</title></head><body>
+<main id="adr-form">
+  <label>Initials <input id="initials"></label>
+  <label for="sex">Sex</label><select id="sex"><option value="">-</option><option>Male</option><option>Female</option><option>Unknown</option></select>
+  <label>Weight <input id="weight"></label><label>Birth <input id="dob" placeholder="DD/MM/YYYY"></label>
+  <label>Age <input id="age"></label>
+  <label>Age unit <select id="ageUnit"><option value="">-</option><option>Year</option><option>Month</option></select></label>
+  <label>Pregnant<input type="checkbox" id="preg"></label><label>Country <select id="country"><option>Nigeria</option><option>Ghana</option></select></label>
+  <label>Story <textarea id="story"></textarea></label>
+  <section id="reactions"></section><button type="button" id="add-reaction">Add</button>
+  <section id="medicines"></section><button type="button" id="add-medicine">Add</button>
+  <label>History <textarea id="history"></textarea></label><label>Comments <textarea id="comments"></textarea></label>
+  <label>Profession <select id="profession"><option value="">-</option><option>Physician</option><option>Pharmacist</option></select></label>
+  <label>Given <input id="given"></label><label>Family <input id="family"></label><label>Facility <input id="facility"></label>
+  <label>Mail <input id="mail"></label><label>Phone <input id="phone"></label><label>Receipt <input type="checkbox" id="receipt"></label>
+  <p class="error" hidden>Not accepted</p>
+  <button type="button" id="send">Submit</button>
+</main>
+<p id="done" hidden></p>
+<script>
+const q = new URLSearchParams(location.search), mode = q.get('mode') || 'ok', $ = (id) => document.getElementById(id)
+const units = '<option value="">-</option><option>Year</option><option>Month</option><option>Week</option><option>Day</option>'
+const reaction = () => { const d = document.createElement('div'); d.className = 'reaction'
+  d.innerHTML = `<input class="text"><input class="start"><input class="end"><input class="n"><select class="unit">${units}</select><select class="outcome"><option value="">-</option><option>Recovered/Resolved</option></select>
+    <input type="radio" class="yes" name="s${document.querySelectorAll('.reaction').length}"><input type="radio" class="no" name="s${document.querySelectorAll('.reaction').length}"><span class="criteria"></span>`
+  d.querySelector('.yes').onchange = () => { d.querySelector('.criteria').innerHTML = '<input type="checkbox" class="death"><input type="checkbox" class="life">' }
+  $('reactions').append(d) }
+const medicine = () => { const d = document.createElement('div'); d.className = 'medicine'
+  d.innerHTML = `<input class="name"><input type="checkbox" class="cause" checked><input class="producer"><input class="batch"><input class="dosage">
+    <select class="route"><option value="">-</option><option>Oral</option></select><input class="start"><input class="end"><input class="n"><select class="unit">${units}</select><input class="reason">
+    <select class="action"><option value="">-</option><option>Stopped taking the medicine</option></select>`
+  $('medicines').append(d) }
+reaction(); medicine(); $('add-reaction').onclick = reaction; $('add-medicine').onclick = medicine
+if (mode === 'changed') $('history').remove()
+if (mode === 'captcha') { const c = document.createElement('div'); c.className = 'g-recaptcha'; c.textContent = 'I am not a robot'; document.body.append(c) }
+if (mode === 'short') $('story').maxLength = 5, $('story').addEventListener('input', (e) => { e.target.value = e.target.value.slice(0, 5) })
+window.presses = 0
+$('send').onclick = () => {
+  window.presses += 1; fetch('/pressed', { method: 'POST' })
+  if (mode === 'refused') { document.querySelector('.error').hidden = false; return }
+  if (mode === 'silent') return
+  if (mode === 'loading') { $('send').disabled = true; $('done').textContent = 'Please wait'; $('done').hidden = false; return }
+  setTimeout(() => { $('adr-form').hidden = true; $('done').textContent = `Thank you. Your report was received. Reference: SYN-42. Patient ${$('initials').value}`; $('done').hidden = false }, 100)
+}
+</script></body></html>

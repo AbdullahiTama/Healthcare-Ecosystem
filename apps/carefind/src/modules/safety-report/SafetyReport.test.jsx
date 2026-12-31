@@ -4,12 +4,18 @@ import { MemoryRouter } from 'react-router-dom'
 import SafetyReportPage from './SafetyReportPage.jsx'
 import ReviewStep from './steps/ReviewStep.jsx'
 import ReporterStep from './steps/ReporterStep.jsx'
+import PatientStep from './steps/PatientStep.jsx'
+import ProductsStep from './steps/ProductsStep.jsx'
+import ReactionsStep from './steps/ReactionsStep.jsx'
+import { blankDraft, blankProduct, blankReaction } from './useSafetyDraft.js'
+import { useState } from 'react'
 import CompanyPicker from './CompanyPicker.jsx'
 import { WELCOME_HEADING, STEPS } from './constants.js'
 
 const { mockRepo } = vi.hoisted(() => ({
   mockRepo: {
     getMyProfile: vi.fn(),
+    supportsNafdacFields: vi.fn(),
     getMyDrafts: vi.fn(),
     createDraft: vi.fn(),
     getDraftWithDetails: vi.fn(),
@@ -62,6 +68,7 @@ const validDraft = {
 beforeEach(() => {
   vi.clearAllMocks()
   window.scrollTo = vi.fn()
+  mockRepo.supportsNafdacFields.mockResolvedValue(true)
   mockRepo.getMyProfile.mockResolvedValue({ display_name: 'Ada' })
   mockRepo.getMyDrafts.mockResolvedValue([])
   mockRepo.createDraft.mockResolvedValue({ report_id: 'r1', report_number: 'ADR-2026-000001' })
@@ -109,8 +116,9 @@ describe('SafetyReportPage welcome', () => {
     fireEvent.click(await screen.findByRole('button', { name: /start report/i }))
     await screen.findByText('About you (the reporter)')
     expect(mockRepo.updateDraft).not.toHaveBeenCalled()
-    // The name is prefilled from the profile ('Ada'), so type a different one: an unchanged value is not a change.
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Ada Obi' } })
+    // The profile’s name is offered, not split for the reporter.
+    expect(screen.getByText(/We have “Ada” for you/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(/given name/i), { target: { value: 'Ada' } })
     await waitFor(() => expect(mockRepo.updateDraft).toHaveBeenCalledTimes(1), { timeout: 8000 })
     await new Promise((r) => setTimeout(r, 2500))
     expect(mockRepo.updateDraft).toHaveBeenCalledTimes(1)
@@ -144,8 +152,8 @@ describe('ReviewStep', () => {
 describe('a company entered by hand is saved with its reviewer-only contact (carehub_20270422)', () => {
   const resumable = (route) => ({
     report_id: 'd9', report_number: 'ADR-2026-000009',
-    reporter_name: 'Ada', reporter_qualification: 'consumer', reporter_phone: '0801', reporter_consent_followup: true,
-    patient_identifier: 'AB', patient_gender: 'female', patient_age: 34,
+    reporter_name: 'Ada', reporter_given_name: 'Ada', reporter_qualification: 'consumer', reporter_phone: '0801', reporter_consent_followup: true,
+    patient_identifier: 'AB', patient_gender: 'female', patient_age: 34, patient_age_unit: 'year',
     products: [{ product_id: 'p1', product_brand_name: 'Ampiclox' }],
     reactions: [], meds: [], photos: [],
     routes: route ? [{ route_id: 'rt1', product_id: 'p1', ...route }] : [],
@@ -246,5 +254,74 @@ describe('ReporterStep anonymous facility', () => {
     expect(screen.getByLabelText(/facility name/i)).toBeTruthy()
     expect(screen.getByText(/only your name is withheld/i)).toBeTruthy()
     expect(screen.queryByText(/their contact above is used/i)).toBeNull()
+  })
+})
+
+describe('the fields of NAFDAC’s form (carehub_20270459)', () => {
+  // A step with the state its page keeps for it.
+  function Medicines({ first, others = [], seen }) {
+    const [v, setV] = useState({ products: first, meds: others })
+    seen.current = v
+    return <ProductsStep extended value={v.products} meds={v.meds} searchCompanies={mockRepo.searchCompanies}
+      onChange={(products) => setV((x) => ({ ...x, products }))} onMeds={(meds) => setV((x) => ({ ...x, meds }))} onMove={(products, meds) => setV({ products, meds })} />
+  }
+  function Reactions({ seen }) {
+    const [v, setV] = useState([blankReaction()])
+    seen.current = v
+    return <ReactionsStep extended value={v} onChange={setV} narrative="" onNarrative={() => {}} />
+  }
+
+  it('unticking “Probably causing the reaction” moves the medicine, with its answers and without its saved id', () => {
+    const seen = {}
+    render(<Medicines seen={seen} first={[{ ...blankProduct(), product_id: 'p1', brandName: 'A', dose: '5 ml' }, { ...blankProduct(), brandName: 'B' }]} />)
+    const boxes = () => screen.getAllByRole('checkbox', { name: /probably causing the reaction/i })
+    expect(boxes().map((b) => b.checked)).toEqual([true, true])
+    fireEvent.click(boxes()[0])
+    expect(seen.current.products.map((p) => p.brandName)).toEqual(['B'])
+    expect(seen.current.meds[0]).toMatchObject({ brandName: 'A', dose: '5 ml' })
+    expect(seen.current.meds[0]).not.toHaveProperty('product_id')
+    fireEvent.click(boxes()[0]) // B: none is suspected now
+    expect(screen.getByRole('alert').textContent).toMatch(/at least one medicine/)
+    fireEvent.click(boxes()[0])
+    expect(seen.current.products).toHaveLength(1)
+  })
+
+  it('offers the exact actions, and keeps a route typed before the list existed', () => {
+    render(<Medicines seen={{}} first={[{ ...blankProduct(), brandName: 'A', route: 'by mouth' }]} />)
+    expect([...screen.getByLabelText(/what was done with this medicine/i).options].slice(1).map((o) => o.text))
+      .toEqual(['Stopped taking the medicine', 'Dose reduced', 'Dose increased', 'Dose not changed', 'Unknown', 'Not applicable'])
+    expect(screen.getByLabelText(/how it was taken/i).value).toBe('by mouth')
+  })
+
+  it('shows the seriousness criteria only after Yes, and clears them on No', () => {
+    const seen = {}
+    render(<Reactions seen={seen} />)
+    expect(screen.queryByText(/what made it serious/i)).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: /^yes/i }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /life threatening/i }))
+    expect(seen.current[0].seriousness).toMatchObject({ life_threatening: 'yes', death: 'no' })
+    fireEvent.click(screen.getByRole('radio', { name: /^no$/i }))
+    expect(screen.queryByText(/what made it serious/i)).toBeNull()
+    expect(new Set(Object.values(seen.current[0].seriousness))).toEqual(new Set(['no']))
+    fireEvent.click(screen.getByRole('radio', { name: /not sure/i }))
+    expect(new Set(Object.values(seen.current[0].seriousness))).toEqual(new Set(['not_sure']))
+  })
+
+  it('asks for an age unit and a country, and about pregnancy unless the person is male', () => {
+    const patient = blankDraft().patient
+    const { rerender } = render(<PatientStep extended value={patient} onChange={() => {}} />)
+    expect([...screen.getByLabelText('Age unit').options].slice(1).map((o) => o.text)).toEqual(['Year', 'Month', 'Week', 'Day', 'Hour'])
+    expect(screen.getByLabelText(/country where the reaction started/i).value).toBe('')
+    expect(screen.getByText(/was the person pregnant/i)).toBeTruthy()
+    rerender(<PatientStep extended value={{ ...patient, gender: 'male' }} onChange={() => {}} />)
+    expect(screen.queryByText(/was the person pregnant/i)).toBeNull()
+  })
+
+  it('before the migration the earlier form is shown', async () => {
+    mockRepo.supportsNafdacFields.mockResolvedValue(false)
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /start report/i }))
+    expect(await screen.findByLabelText(/your name/i)).toBeTruthy()
+    expect(screen.queryByLabelText(/given name/i)).toBeNull()
   })
 })

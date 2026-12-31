@@ -1,0 +1,7 @@
+*
+!packages/shared-pharmacovigilance/package.json
+!packages/shared-pharmacovigilance/src
+!services/nafdac-worker/package.json
+!services/nafdac-worker/package-lock.json
+!services/nafdac-worker/src
+!services/nafdac-worker/scripts
