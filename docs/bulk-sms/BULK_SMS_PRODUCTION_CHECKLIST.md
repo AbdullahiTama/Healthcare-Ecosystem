@@ -2,7 +2,7 @@
 
 Status 2026-12-27: **Development only. Not ready for a pilot.** Tick an item only with evidence.
 
-Read again on 2027-01-01: Sendozi is now **live**, recharges and wallet payments are on, still one pilot business; prices are marked test only, and the shared sender expires 2027-01-01 23:00 UTC.
+Read again on 2027-01-01: Sendozi is now **live**, recharges and wallet payments are on, still one pilot business; prices are marked test only, and the shared sender was a test entry, approved the same day on the owner's word that Sendozi confirmed it.
 
 Checked in production on 2026-12-27 (read only): sending is switched on, recharges off (switched on for the pilot business later that day at the owner's request, before a Paystack test payment), pilot only, one pilot business; Sendozi in **test mode**;
 2 draft campaigns; no batch, message, delivery report or recharge has ever existed. The setup of 2026-12-26 was test configuration: its price
