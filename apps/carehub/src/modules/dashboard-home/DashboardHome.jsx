@@ -26,6 +26,7 @@ import FieldTeamToday from './FieldTeamToday.jsx'
 import OwnerActivity from './OwnerActivity.jsx'
 import SalesPerformance from './SalesPerformance.jsx'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
+import NewYearGreeting from '@care-ecosystem/design-system/components/festive/NewYearGreeting'
 import { useOpenSales, useAppointments, useSettings, useInvalidateSales, useUnpaidExpenses, useClients } from '../../hooks/queries'
 import { clientsById, withCurrentClientNames } from '../../lib/clientNames'
 // Bills to pay: the Expenses module's own rules and totals, so the dashboard and the Expenses page agree.
@@ -252,6 +253,8 @@ export default function DashboardHome({ brand, products, catalog, role, perms, s
         {failed.length > 0 && (
           <ErrorState message='Some dashboard data failed to load. Retry to fetch it again.' onRetry={() => failed.forEach(fn => fn())} />
         )}
+
+        <NewYearGreeting message='Here’s to a healthy, successful year for you and your team.' />
 
         {/* KPI row — minColumn 160 pins today's minmax(160px,1fr) floor so the
             wrap sequence stays 4/4/3/2 at 1280/1024/768/375 (human decision B).

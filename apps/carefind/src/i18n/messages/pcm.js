@@ -913,4 +913,9 @@ export default {
   'ui.wallet.choosePackage': "Choose package",
   'ui.wallet.loadingHistory': "E dey load transactions…",
   'ui.wallet.noHistory': "No transaction yet",
+  'ui.newYear.title': "Happy New Year {year}!",
+  'ui.newYear.message': "We dey wish you and your family strong heart and good health.",
+  'ui.newYear.light': "Light firework",
+  'ui.newYear.region': "New Year greeting",
+  'ui.newYear.dismiss': "Close New Year greeting",
 }

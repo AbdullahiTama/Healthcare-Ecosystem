@@ -46,6 +46,7 @@ import VideoFeed from './VideoFeed.jsx'
 import { TealBtn, Avatar, Modal, ConfirmDialog, CardSkeleton, Empty, ErrorState, Toast, useToast } from '../../components/ui'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import AppShell from '../../components/layout/AppShell.jsx'
+import NewYearGreeting from '@care-ecosystem/design-system/components/festive/NewYearGreeting'
 import RightSidebar from '../../components/layout/RightSidebar.jsx'
 import { validateVideoFile, probeVideoDuration, MAX_POST_IMAGES } from './mediaLimits.js'
 import { useFeedProfile, useLatestNews, useUnreadNotifs, useLiveSessions, useSeriesList, usePlatformLive, useNewsStories } from '../../hooks/queries'
@@ -1253,6 +1254,17 @@ function Feed() {
           }}>{t('ui.feed.watch')}</span>
         </Link>
       )}
+
+      <NewYearGreeting
+        message={t('ui.newYear.message')}
+        labels={{
+          title: (year) => t('ui.newYear.title', { year }),
+          region: text('ui.newYear.region'),
+          light: t('ui.newYear.light'),
+          dismiss: text('ui.newYear.dismiss'),
+        }}
+        style={{ marginTop: 14 }}
+      />
 
       {/* #7 In-feed post search. Distinct from the provider/business search
           in the app bar: this filters the posts themselves. */}

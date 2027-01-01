@@ -913,4 +913,9 @@ export default {
   'ui.wallet.choosePackage': "Yan àpò kan",
   'ui.wallet.loadingHistory': "Ó ń gbé àwọn ìdúnàádúrà wá…",
   'ui.wallet.noHistory': "Kò sí ìdúnàádúrà síbẹ̀",
+  'ui.newYear.title': "Ẹ kú ọdún tuntun {year}!",
+  'ui.newYear.message': "A fẹ́ kí ìwọ àti ìdílé rẹ ní ìlera tó dára.",
+  'ui.newYear.light': "Tan iṣẹ́ iná",
+  'ui.newYear.region': "Ìkíni ọdún tuntun",
+  'ui.newYear.dismiss': "Pa ìkíni ọdún tuntun dé",
 }

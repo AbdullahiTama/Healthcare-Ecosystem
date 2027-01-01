@@ -913,4 +913,9 @@ export default {
   'ui.wallet.choosePackage': "Họrọ ngwugwu",
   'ui.wallet.loadingHistory': "Ọ na-ebuli azụmahịa…",
   'ui.wallet.noHistory': "Enweghị azụmahịa ugbu a",
+  'ui.newYear.title': "Obi ụtọ Afọ Ọhụrụ {year}!",
+  'ui.newYear.message': "Anyị na-achọrọ gị na ezinụlọ gị ezi ahụ ike.",
+  'ui.newYear.light': "Gbaa ọkụ ụtọ",
+  'ui.newYear.region': "Ekele Afọ Ọhụrụ",
+  'ui.newYear.dismiss': "Mechie ekele Afọ Ọhụrụ",
 }

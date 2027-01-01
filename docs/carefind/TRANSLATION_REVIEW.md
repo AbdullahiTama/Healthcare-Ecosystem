@@ -944,6 +944,11 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.wallet.choosePackage` | Choose a package | Zaɓi kunshi |  |
 | `ui.wallet.loadingHistory` | Loading transactions… | Ana lodo mu'amaloli… |  |
 | `ui.wallet.noHistory` | No transactions yet | Babu mu'amala tukuna |  |
+| `ui.newYear.title` | Happy New Year {year}! | Barka da Sabuwar Shekara {year}! |  |
+| `ui.newYear.message` | Here’s to strong hearts and good health for you and your family. | Muna muku fatan ƙoshin lafiya, kai da iyalinka. |  |
+| `ui.newYear.light` | Light a firework | Kunna wasan wuta |  |
+| `ui.newYear.region` | New Year greeting | Gaisuwar Sabuwar Shekara |  |
+| `ui.newYear.dismiss` | Dismiss New Year greeting | Rufe gaisuwar Sabuwar Shekara |  |
 
 ## Yoruba (`yo`)
 
@@ -1864,6 +1869,11 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.wallet.choosePackage` | Choose a package | Yan àpò kan |  |
 | `ui.wallet.loadingHistory` | Loading transactions… | Ó ń gbé àwọn ìdúnàádúrà wá… |  |
 | `ui.wallet.noHistory` | No transactions yet | Kò sí ìdúnàádúrà síbẹ̀ |  |
+| `ui.newYear.title` | Happy New Year {year}! | Ẹ kú ọdún tuntun {year}! |  |
+| `ui.newYear.message` | Here’s to strong hearts and good health for you and your family. | A fẹ́ kí ìwọ àti ìdílé rẹ ní ìlera tó dára. |  |
+| `ui.newYear.light` | Light a firework | Tan iṣẹ́ iná |  |
+| `ui.newYear.region` | New Year greeting | Ìkíni ọdún tuntun |  |
+| `ui.newYear.dismiss` | Dismiss New Year greeting | Pa ìkíni ọdún tuntun dé |  |
 
 ## Igbo (`ig`)
 
@@ -2784,6 +2794,11 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.wallet.choosePackage` | Choose a package | Họrọ ngwugwu |  |
 | `ui.wallet.loadingHistory` | Loading transactions… | Ọ na-ebuli azụmahịa… |  |
 | `ui.wallet.noHistory` | No transactions yet | Enweghị azụmahịa ugbu a |  |
+| `ui.newYear.title` | Happy New Year {year}! | Obi ụtọ Afọ Ọhụrụ {year}! |  |
+| `ui.newYear.message` | Here’s to strong hearts and good health for you and your family. | Anyị na-achọrọ gị na ezinụlọ gị ezi ahụ ike. |  |
+| `ui.newYear.light` | Light a firework | Gbaa ọkụ ụtọ |  |
+| `ui.newYear.region` | New Year greeting | Ekele Afọ Ọhụrụ |  |
+| `ui.newYear.dismiss` | Dismiss New Year greeting | Mechie ekele Afọ Ọhụrụ |  |
 
 ## Nigerian Pidgin (`pcm`)
 
@@ -3704,3 +3719,8 @@ Reviewer: ______________________  Role: ______________________  Date: __________
 | `ui.wallet.choosePackage` | Choose a package | Choose package |  |
 | `ui.wallet.loadingHistory` | Loading transactions… | E dey load transactions… |  |
 | `ui.wallet.noHistory` | No transactions yet | No transaction yet |  |
+| `ui.newYear.title` | Happy New Year {year}! | Happy New Year {year}! |  |
+| `ui.newYear.message` | Here’s to strong hearts and good health for you and your family. | We dey wish you and your family strong heart and good health. |  |
+| `ui.newYear.light` | Light a firework | Light firework |  |
+| `ui.newYear.region` | New Year greeting | New Year greeting |  |
+| `ui.newYear.dismiss` | Dismiss New Year greeting | Close New Year greeting |  |
