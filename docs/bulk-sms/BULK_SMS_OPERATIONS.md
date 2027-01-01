@@ -24,6 +24,8 @@ Going live: [production checklist](BULK_SMS_PRODUCTION_CHECKLIST.md).
 |---|---|
 | Everything | Admin ▸ Bulk SMS ▸ Switches ▸ Sending off. Unfinished campaigns wait or pause. |
 | Real messages at the server | Remove `SMS_LIVE_SENDING` and redeploy |
+
+Until `carehub_20270464` is applied, *Switches and health* cannot save in production (Supabase refuses its update, CODE_AUDIT A167).
 | One campaign | Pause or Cancel in Campaign History |
 | Payments from the business wallet | Admin ▸ Bulk SMS ▸ Switches ▸ *Payments from the business wallet* off |
 | The timer | `select cron.unschedule('sms-worker-tick')` |
@@ -59,6 +61,8 @@ and are audited.
 | Number | Meaning | Action |
 |---|---|---|
 | Batches waiting, with an old due time | The worker is not running | `select public.sms_tick()` says `off`, `idle`, `not_configured` or `requested`. Check Vault, `CRON_SECRET`, CareHub logs `[cron/sms-worker]` |
+| Messages stay *Queued*, the worker answers 200 with `batches: 0` | `SMS_LIVE_SENDING` is not `on` on the server | Set it to `on` in Vercel (CareHub, Production) with the live `SMS_SENDOZI_API_KEY`, then redeploy |
+| A Paystack purchase is *needs refund* with `amount_mismatch`, paid about 1.5% more than asked | Paystack adds its own fee to what the customer pays | In Paystack, turn off passing fees to customers; refund or settle the payment |
 | Without an answer | The provider may have taken these | Look them up in the provider's records, then *Settle*. Never guess |
 | Unmatched reports | Reports for messages CareHub does not know | A few are normal for minutes; growth means a wrong webhook address |
 | Wallet mismatches | Balance differs from its ledger | **Must be 0.** Turn sending off and investigate `sms_wallet_mismatches()` |
