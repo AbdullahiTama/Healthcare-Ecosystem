@@ -72,7 +72,8 @@ The existing switches cover the list: *View Bulk SMS* (history and balance toget
 Production, read on 2027-01-01: provider **live**, sending and buying on, limited to one pilot business, 41 approved businesses.
 Of those, 17 have a current plan and 24 have a plan that ended, so 17 have Bulk SMS. **Buying credit is already open to those 17**;
 it has its own switches (*Recharges*, *Payments from the business wallet*). Turning *Sending* on opens sending to them, so first:
-- [ ] Set real prices. Both are ₦10 a part with the note "Test only. Not an approved selling price."
+- [x] Real prices: ₦12 a part, VAT included, for both routes, approved by the owner 2027-01-01.
+- [ ] Check the recorded provider cost (₦7 plus 7.5% VAT, Sendozi's published price) against the account, and the VAT treatment with an accountant.
 - [x] Shared sender "CareHub": was a test entry. Approved for both routes on 2027-01-01 on the owner's word that Sendozi confirmed it, with no expiry date.
 - [ ] Record what Sendozi confirmed for it: message types, networks, expiry date and reference.
 - [ ] Legal review ([compliance](BULK_SMS_COMPLIANCE.md)).
