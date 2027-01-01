@@ -65,7 +65,7 @@ closed the gaps the probes found.
 Regulatory submission records, fixed submitted content, case versions and review records. Access rules and private evidence files (`carehub_20270454`, applied 2026-12-29) are in
 [the integration document](../carehub/NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md), sections 11 and 12.
 
-## Added 2026-12-31 (`carehub_20270459` and `460`, NOT applied)
+## Added 2026-12-31 (`carehub_20270459` and `460`, applied 2027-01-01)
 
 The reporter's given and family names are masked for companies like the full name. Write rights on `adr_pv_case_view` are taken back from signed-in users. The submission queue, its
 rights and the worker's key are in [NAFDAC_EREPORTING.md](../carehub/NAFDAC_EREPORTING.md), section 8.

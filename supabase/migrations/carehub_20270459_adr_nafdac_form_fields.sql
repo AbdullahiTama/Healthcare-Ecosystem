@@ -1,7 +1,7 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- ADR: the fields of NAFDAC's e-Reporting form that a report could not hold. 2026-12-31.
 -- Docs: docs/carehub/NAFDAC_EREPORTING.md
--- Status: NOT APPLIED. Needs the owner's approval. Tested on PGlite (apps/carefind/src/test/adr/nafdacFormFields.db.test.js).
+-- Status: APPLIED to production 2027-01-01 with the owner's approval. Tested on PGlite (apps/carefind/src/test/adr/nafdacFormFields.db.test.js).
 -- Apply after carehub_20270454_adr_evidence_private, once the apps that write these columns are live.
 -- ─────────────────────────────────────────────────────────────────────────────
 --

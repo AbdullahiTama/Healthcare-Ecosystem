@@ -1,10 +1,10 @@
 # NAFDAC e-Reporting: preparing, submitting and following up ADR reports
 
-Status on 2026-12-31. **No report is sent to NAFDAC automatically.** What works once the two migrations are applied: a report holds the known fields of NAFDAC's form,
+Status on 2027-01-01. **No report is sent to NAFDAC automatically.** What works: a report holds the known fields of NAFDAC's form,
 an administrator sees its answers in the order of the form, submits it by hand, and records the confirmation. The worker that would do this is built and
 tested on a made-up form, and locked.
 
-Migrations `carehub_20270459` and `carehub_20270460` are **not applied**; the apps work as before without them. Background, data protection and the other
+Migrations `carehub_20270459` and `carehub_20270460` were **applied to production on 2027-01-01** with the owner's approval. Automated submission stays switched off. Background, data protection and the other
 channels: [NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md](NAFDAC_UMC_PHARMACOVIGILANCE_INTEGRATION.md).
 
 Form: `https://vigiflow-eforms.who-umc.org/ng/adr`. On 2026-12-31 it was opened to its terms page and no further. The definition it loads for itself was read there: its fields, options, required

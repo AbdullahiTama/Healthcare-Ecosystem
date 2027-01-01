@@ -51,7 +51,7 @@ engine, Tracker/analytics/exports, live-DB RLS probe tests (required at first
 staging apply), PG-backed RPC tests (repo has a `*.pg.test.js` pattern worth
 reusing when a test database is available).
 
-## Changed 2026-12-31 (`carehub_20270459`, NOT applied)
+## Changed 2026-12-31 (`carehub_20270459`, applied 2027-01-01)
 
 A new submission needs a date of birth, or an age with its unit. An age group alone no longer passes. See [NAFDAC_EREPORTING.md](../carehub/NAFDAC_EREPORTING.md).
 
