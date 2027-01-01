@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildReceiptHtml, buildReceiptQrDataUrl, computeTax, fmtReceiptDate, saleToReceipt } from './receiptPrint.js'
+import { businessDate } from '../../lib/businessDay.js'
 
 const base = {
   receipt: {
@@ -36,7 +37,7 @@ describe('fmtReceiptDate', () => {
   })
 
   it('falls back to the current time when no date is given', () => {
-    expect(fmtReceiptDate(null)).toMatch(/2026/)
+    expect(fmtReceiptDate(null)).toContain(businessDate().slice(0, 4))
   })
 })
 

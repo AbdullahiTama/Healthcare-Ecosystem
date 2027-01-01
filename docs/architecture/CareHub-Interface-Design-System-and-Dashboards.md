@@ -85,6 +85,14 @@ All in `packages/design-system/src/components/`, exported from its `ui` and `das
   error and helper text ids follow the field's id (`<id>-error`, `<id>-help`). Code that needs to find a field by id
   passes its own `id`; tests find fields by their label (`byLabel` in `apps/carehub/src/test/dom.jsx`).
 
+### Seasonal: `festive/NewYearGreeting`
+
+A dismissible New Year card on the CareHub dashboard and the CareFind feed. It shows 1–7 January by the device's
+calendar, every year, so no release is needed to add or remove it. Dismissing it is remembered per browser for that
+year (`localStorage`); nothing is sent to a server. Rules for this or a later greeting card: home screens only, never
+POS, clinical or payment screens; the opening animation (about two seconds) plays once per visit and never blocks the
+page; with reduced motion the finished picture is shown still. CareFind passes its words from `ui.newYear.*`.
+
 ## 4. Dashboard: Sales performance (`apps/carehub/src/modules/dashboard-home/`)
 
 Order on the dashboard home: header, today's KPI tiles (unchanged), **Sales performance**, then attention list, recent

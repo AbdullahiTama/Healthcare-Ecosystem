@@ -449,3 +449,15 @@ describe('mobile app bar (Part G)', () => {
     expect(search).toHaveAttribute('placeholder', 'Search')
   })
 })
+
+describe('New Year greeting', () => {
+  // Labels are attributes: t() returns an element, which would be announced as "[object Object]".
+  it('gives the card and its dismiss button readable names', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 9) })
+    try {
+      renderFeed()
+      expect(await screen.findByRole('region', { name: 'New Year greeting' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Dismiss New Year greeting' })).toBeTruthy()
+    } finally { vi.useRealTimers() }
+  })
+})

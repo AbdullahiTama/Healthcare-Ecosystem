@@ -899,6 +899,11 @@ export default {
   'ui.wallet.choosePackage': "Choose a package",
   'ui.wallet.loadingHistory': "Loading transactions…",
   'ui.wallet.noHistory': "No transactions yet",
+  'ui.newYear.title': "Happy New Year {year}!",
+  'ui.newYear.message': "Here’s to strong hearts and good health for you and your family.",
+  'ui.newYear.light': "Light a firework",
+  'ui.newYear.region': "New Year greeting",
+  'ui.newYear.dismiss': "Dismiss New Year greeting",
 
   // Emergency help (safety text: reviewed translations only).
   'emergency.title': 'Emergency help',

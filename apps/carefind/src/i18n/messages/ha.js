@@ -913,4 +913,9 @@ export default {
   'ui.wallet.choosePackage': "Zaɓi kunshi",
   'ui.wallet.loadingHistory': "Ana lodo mu'amaloli…",
   'ui.wallet.noHistory': "Babu mu'amala tukuna",
+  'ui.newYear.title': "Barka da Sabuwar Shekara {year}!",
+  'ui.newYear.message': "Muna muku fatan ƙoshin lafiya, kai da iyalinka.",
+  'ui.newYear.light': "Kunna wasan wuta",
+  'ui.newYear.region': "Gaisuwar Sabuwar Shekara",
+  'ui.newYear.dismiss': "Rufe gaisuwar Sabuwar Shekara",
 }
