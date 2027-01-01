@@ -4,7 +4,7 @@ import { measure } from '../services/segments'
 import { buildMessages, examples, formatAppointmentDate, formatAppointmentTime, looksPromotional, optOutFooter, placeholdersFor, render, templateProblems } from '../services/compose'
 import { detectColumns, readContacts, toImportPayload } from '../services/contactImport'
 import { formatKobo, parseNaira } from '../services/money'
-import { campaignStatus, purposesFor, reasonText, smsCapabilities, zonedToUtc } from '../services/labels'
+import { campaignStatus, nobodyReason, purposesFor, reasonText, smsCapabilities, zonedToUtc } from '../services/labels'
 import { parseCsv, readSheetRows } from '../../../lib/spreadsheet'
 import { DEFAULT_STAFF_PERMS } from '../../../lib/permissions'
 
@@ -110,5 +110,12 @@ describe('money, times and permissions', () => {
     expect(Object.values({ ...smsCapabilities('Cashier', DEFAULT_STAFF_PERMS) }).some(Boolean)).toBe(false)
     expect(smsCapabilities('X', { canSendSms: true })).toMatchObject({ view: true, health: false }); expect(purposesFor(smsCapabilities('X', { canSendSms: true }))).toEqual(['marketing', 'appointment', 'service'])
     expect(reasonText('something_new')).toBe('something new')
+  })
+})
+
+describe('why nobody can receive a message', () => {
+  it('names each cause and what to do', () => {
+    expect(nobodyReason({ matched: 0 }, true)).toBe('Nobody matches this selection. Choose other people.')
+    expect(nobodyReason({ matched: 6, no_consent: 2, invalid_phone: 1, missing_phone: 1, suppressed: 1 }, true)).toBe('Nobody you chose can receive this message. 2 people have no SMS permission on record. If they already agreed, record it, then send. 2 people have no valid phone number. Correct it in their details. 1 person opted out and cannot be sent this.')
   })
 })

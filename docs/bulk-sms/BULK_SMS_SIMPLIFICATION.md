@@ -58,6 +58,8 @@ Still required. Most customers have none on record, so most businesses will firs
 declaration, keeps the person's name and is audited. It never includes anyone who withdrew or opted out. **It relies on the business telling
 the truth**, as the one-by-one version did.
 
+When nobody in a message's audience can receive it, *Send Now* says why (permission, number, opted out) and opens *Record permission*.
+
 ## Statuses
 
 *Sent* means the provider took it. *Delivered* means the networks confirmed every recipient. *Partially delivered* means at least one is

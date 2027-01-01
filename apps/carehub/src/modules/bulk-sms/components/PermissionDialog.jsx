@@ -11,7 +11,7 @@ export default function PermissionDialog({ businessId, repo, segment, purpose, c
   const [f, setF] = useState({})
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }))
   return (
-    <FormDialog show title={`Record permission for ${count.toLocaleString()} people`} submitLabel='Record permission' onClose={onClose} onSubmit={async () => {
+    <FormDialog show title={`Record permission for ${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}`} submitLabel='Record permission' onClose={onClose} onSubmit={async () => {
       if (!f.method) throw new Error('Say how these people told you.')
       if ((f.source || '').trim().length < 10) throw new Error('Say where the records are kept (at least 10 characters).')
       if (!f.declared) throw new Error('Confirm that each of these people agreed.')

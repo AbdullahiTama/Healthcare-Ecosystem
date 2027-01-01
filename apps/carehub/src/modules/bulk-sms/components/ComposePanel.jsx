@@ -173,7 +173,7 @@ function Composer({ options, reloadOptions, businessId, repo, caps, initial, tz,
       {dialog === 'permission' && <PermissionDialog businessId={businessId} repo={repo} segment={segment} purpose={purpose} count={found?.counts.no_consent || 0} settings={options.settings} tz={tz} onClose={() => setDialog('')}
         onDone={(r) => { showToast(r.skipped ? `Recorded for ${r.recorded}. ${r.skipped} withdrew before and were left out.` : `Recorded for ${r.recorded}`); setVersion((v) => v + 1) }} />}
       {quote && <ReviewDialog quote={quote} later={quote.later} sender={sender?.sender} campaignId={id.current} repo={repo} tz={tz} promo={purpose === 'marketing' ? options : null} onClose={() => setQuote(null)} onRequote={async () => { const q = await repo.quote(id.current); setQuote((old) => ({ ...q, later: old.later })) }}
-        onRecharge={caps.wallet ? onBuy : undefined} onSent={(r) => { reloadOptions(); onDone(id.current, r) }} />}
+        onRecharge={caps.wallet ? onBuy : undefined} onPermission={options.access && caps.contacts ? () => { setQuote(null); setDialog('permission') } : undefined} onSent={(r) => { reloadOptions(); onDone(id.current, r) }} />}
     </>
   )
 }

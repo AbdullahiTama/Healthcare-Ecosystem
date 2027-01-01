@@ -78,6 +78,16 @@ export const REASONS = {
   delivery_failed: 'The network did not deliver it.', permanent_delivery_failure: 'The network did not deliver it.', delivery_rejected: 'The network refused the message.', network_unavailable: 'The network was not available.', worker_timeout: 'The provider stopped before sending it.', delivery_temporarily_unavailable: 'The provider could not send it.',
   not_delivered: 'The network did not deliver it.', not_sent: 'Confirmed as not sent.', confirmed_by_carehub: 'Confirmed as sent by CareHub.',
 }
+// Why nobody in an audience can receive a message, and what to do about it. canRecord: this person may record permission here.
+export function nobodyReason(counts, canRecord) {
+  const c = counts || {}, people = (k, one, many) => `${k.toLocaleString()} ${k === 1 ? one : many}`
+  if (!c.matched) return 'Nobody matches this selection. Choose other people.'
+  const numbers = (c.invalid_phone || 0) + (c.missing_phone || 0)
+  return ['Nobody you chose can receive this message.',
+    c.no_consent > 0 && `${people(c.no_consent, 'person has', 'people have')} no SMS permission on record. ${canRecord ? 'If they already agreed, record it, then send.' : 'If they already agreed, ask someone who manages SMS contacts to record it.'}`,
+    numbers > 0 && `${people(numbers, 'person has', 'people have')} no valid phone number. Correct it in their details.`,
+    c.suppressed > 0 && `${people(c.suppressed, 'person', 'people')} opted out and cannot be sent this.`].filter(Boolean).join(' ')
+}
 export const reasonText = (code) => (code ? REASONS[code] || String(code).replace(/_/g, ' ') : '')
 
 export function formatWhen(iso, timeZone = 'Africa/Lagos') {
