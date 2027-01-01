@@ -25,7 +25,8 @@ Going live: [production checklist](BULK_SMS_PRODUCTION_CHECKLIST.md).
 | Everything | Admin ▸ Bulk SMS ▸ Switches ▸ Sending off. Unfinished campaigns wait or pause. |
 | Real messages at the server | Remove `SMS_LIVE_SENDING` and redeploy |
 
-Until `carehub_20270464` is applied, *Switches and health* cannot save in production (Supabase refuses its update, CODE_AUDIT A167).
+*Switches and health* could not save in production before `carehub_20270464` (applied 2027-01-01, CODE_AUDIT A167).
+Paystack purchases of SMS credit (*Recharges*) are paused since 2027-01-01 (audit entry 19): turn them on once Paystack no longer adds its fee to the customer.
 | One campaign | Pause or Cancel in Campaign History |
 | Payments from the business wallet | Admin ▸ Bulk SMS ▸ Switches ▸ *Payments from the business wallet* off |
 | The timer | `select cron.unschedule('sms-worker-tick')` |

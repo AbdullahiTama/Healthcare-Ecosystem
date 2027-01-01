@@ -73,7 +73,7 @@ The existing switches cover the list: *View Bulk SMS* (history and balance toget
 ## Before turning sending on
 
 Production, read on 2027-01-01: provider **live**, sending and buying on, limited to one pilot business, 41 approved businesses.
-Of those, 17 have a current plan and 24 have a plan that ended, so 17 have Bulk SMS. **Buying credit is already open to those 17**;
+Of those, 17 have a current plan and 24 have a plan that ended, so 17 have Bulk SMS. Buying with Paystack was paused later on 2027-01-01; buying from the business wallet is open to those 17;
 it has its own switches (*Recharges*, *Payments from the business wallet*). Turning *Sending* on opens sending to them, so first:
 - [x] Real prices: ₦12 a part, VAT included, for both routes, approved by the owner 2027-01-01.
 - [ ] Check the recorded provider cost (₦7 plus 7.5% VAT, Sendozi's published price) against the account, and the VAT treatment with an accountant.

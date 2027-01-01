@@ -1,5 +1,5 @@
 -- carehub_20270464_sms_single_row_updates.sql
--- Status: NOT applied to production. Apply only with the owner's go-ahead, after carehub_20270463. Safe to run again.
+-- Status: applied to production 2027-01-01 with the owner's go-ahead. Needs carehub_20270463. Safe to run again.
 -- Tests: apps/carefind/src/test/sms/smsSingleRow.db.test.js
 --
 -- WHY: Supabase loads "safeupdate" for everything that comes through its API: an UPDATE without WHERE is refused, also inside a function.

@@ -2044,9 +2044,9 @@ administrators. An uploaded list used to leave out people who were already custo
 
 **First real campaign, 2027-01-01.** It stayed queued. Found: (1) the worker ran and was given nothing, which happens when the server lacks
 `SMS_LIVE_SENDING=on`; (2) Supabase's `safeupdate` refuses an UPDATE without WHERE from its API, so the worker's heartbeat, *Check now* and
-every save of the SMS switches, Sending included, failed in production while all tests passed (fix: `carehub_20270464`, **not applied**;
+every save of the SMS switches, Sending included, failed in production while all tests passed (fix: `carehub_20270464`, applied the same day;
 `smsSingleRow.db.test.js` now reads every SMS function for this); (3) the first Paystack purchase of SMS credit was paid with N1.68 more than
-asked, which is Paystack's fee added to the customer, so it was held for a refund. Any other Paystack payment with that setting on fails the same way.
+asked, which is Paystack's fee added to the customer, so it was held for a refund. Paystack purchases of SMS credit are paused until that setting is off. Any other Paystack payment with that setting on fails the same way.
 
 **Needs the owner.** Legal review. *Sending* was switched on 2027-01-01 at the owner's request, with a live provider, for every approved
 business with a current plan (17 of 41 that day). Not yet confirmed: `SMS_LIVE_SENDING` on the server, provider credit, a first real delivery.
