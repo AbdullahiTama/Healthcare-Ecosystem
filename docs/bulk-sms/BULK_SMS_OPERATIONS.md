@@ -6,7 +6,7 @@
    Also `carehub_20270427` (Sendozi's hours, safe repeats for marketing, and which failures are refunded).
    Done 2026-12-27: `carehub_20270440` (permission wording) and `carehub_20270441` (monitoring).
    Done 2026-12-27: `carehub_20270446` (paying from the business wallet), then switched on for the pilot business (audit entry 11).
-   Waiting for the owner: `carehub_20270463` (automatic access for every approved business). Do the list in [BULK_SMS_SIMPLIFICATION](BULK_SMS_SIMPLIFICATION.md) first. From then on the pilot list only means "may use test mode", *Wallets* is called *Businesses*, and the switches are under *Switches and health*.
+   Done 2027-01-01: `carehub_20270463` (automatic access for every approved business), with sending switched off first (audit entry 13). Do the list in [BULK_SMS_SIMPLIFICATION](BULK_SMS_SIMPLIFICATION.md) before turning it on. From now on the pilot list only means "may use test mode", *Wallets* is called *Businesses*, and the switches are under *Switches and health*.
 2. Deploy CareHub with `SMS_SENDOZI_API_KEY` (a `sk_test_` key), `SMS_SENDOZI_WEBHOOK_SECRET` and `CRON_SECRET`.
 3. Done 2026-12-26 (one test call answered 200 with nothing to send): in Supabase Vault add `sms_worker_url` (`https://<carehub>/api/cron/sms-worker`) and `sms_worker_secret` (the value of `CRON_SECRET`).
    If `CRON_SECRET` changes, change `sms_worker_secret` and `email_outbox_cron_secret` too, and redeploy both projects.

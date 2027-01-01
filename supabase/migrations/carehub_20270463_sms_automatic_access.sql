@@ -1,6 +1,6 @@
 -- carehub_20270463_sms_automatic_access.sql
--- Status: NOT applied to production. Apply only with the owner's go-ahead, after carehub_20270446. Safe to run again.
---         Applying it opens Bulk SMS to EVERY approved business at once, at the prices in force: see BULK_SMS_SIMPLIFICATION.md first.
+-- Status: applied to production 2027-01-01 with the owner's go-ahead, with Sending switched off first. Needs carehub_20270446. Safe to run again.
+--         Turning Sending on opens it to every approved business with a current plan: see BULK_SMS_SIMPLIFICATION.md first.
 -- Docs:  docs/bulk-sms/BULK_SMS_SIMPLIFICATION.md
 -- Tests: apps/carefind/src/test/sms/smsAccess.db.test.js
 --

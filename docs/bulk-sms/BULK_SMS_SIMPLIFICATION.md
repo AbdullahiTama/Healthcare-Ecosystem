@@ -1,7 +1,7 @@
 # Bulk SMS: simpler workflow and automatic access (2027-01-01)
 
-Migration: `supabase/migrations/carehub_20270463_sms_automatic_access.sql`. **Not applied to production.** The app works before it is
-applied, as it did before. Read "Before applying it" first: applying it opens Bulk SMS to every approved business.
+Migration: `supabase/migrations/carehub_20270463_sms_automatic_access.sql`. **Applied to production 2027-01-01,
+with *Sending* switched off first.** Read "Before turning sending on": that opens it to every approved business with a current plan.
 
 ## Audit: what was found
 
@@ -67,19 +67,23 @@ confirmed. Also: Scheduled, Queued, Sending, Failed, Cancelled, Paused, On hold 
 The existing switches cover the list: *View Bulk SMS* (history and balance together), *Send SMS campaigns*, *Manage SMS contacts*,
 *Buy SMS credit*, *Export*, *Send refill reminders*. The owner has all; every other role has none until given.
 
-## Before applying it
+## Before turning sending on
 
 Production, read on 2027-01-01: provider **live**, sending and buying on, limited to one pilot business, 41 approved businesses.
-Applying the migration opens sending and buying to all 41 at once, so first:
+Of those, 17 have a current plan and 24 have a plan that ended, so 17 have Bulk SMS. **Buying credit is already open to those 17**;
+it has its own switches (*Recharges*, *Payments from the business wallet*). Turning *Sending* on opens sending to them, so first:
 - [ ] Set real prices. Both are ₦10 a part with the note "Test only. Not an approved selling price."
 - [ ] Renew the shared sender "CareHub" for both routes. It expires 2027-01-01 23:00 UTC; after that nobody without their own name can send.
 - [ ] Legal review ([compliance](BULK_SMS_COMPLIANCE.md)).
 - [ ] Confirm `SMS_LIVE_SENDING` on the server, and that the provider account holds enough credit.
 
-To open it more slowly: turn *Sending* off in Admin first, apply, check, then turn it on. To stop everything: turn *Sending* off.
+To stop all sending again: turn *Sending* off.
+
+Checked after applying: the functions match this file, strangers cannot call them, an owner who was never on the pilot list has access and
+can buy, is refused another business and the administrator's figures, and the SMS wallets agree with their ledger (rolled-back trial).
 
 ## Tests
 
 `smsAccess.db.test.js` (access, no approval, holds, one-business stop, saved messages, permission, uploaded lists, usage, isolation), the earlier
-SMS database suites, and `bulkSms.test.jsx`, `smsServices.test.js`. By hand after applying: send one message from a business that was never
+SMS database suites, and `bulkSms.test.jsx`, `smsServices.test.js`. By hand once sending is on: send one message from a business that was never
 on the pilot list, and read it on a phone. Not tested: real delivery through the provider.

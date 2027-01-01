@@ -47,4 +47,5 @@ reference "12345". Nothing was sent. That is not a real approval reference. `SMS
 - [ ] Alerts on the worker, unanswered messages, payments and mismatches working in production (running since 2026-12-27; no real alert or e-mail yet)
 - [ ] An uptime check outside Supabase
 - [ ] Health messages reviewed; retention periods set
-- [ ] Support staff trained with [operations](BULK_SMS_OPERATIONS.md); `carehub_20270463` applied, which replaces the pilot list ([what to do first](BULK_SMS_SIMPLIFICATION.md))
+- [x] `carehub_20270463` applied 2027-01-01 with sending off; it replaces the pilot list
+- [ ] Support staff trained with [operations](BULK_SMS_OPERATIONS.md); sending turned on ([what to do first](BULK_SMS_SIMPLIFICATION.md))
