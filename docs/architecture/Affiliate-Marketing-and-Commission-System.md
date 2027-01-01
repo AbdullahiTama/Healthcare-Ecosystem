@@ -148,6 +148,7 @@ adjust it with the existing subscription tools if the access should end.
 2. `admin_affiliate_approve_payout` (a second administrator when dual approval is on).
 3. `admin_affiliate_mark_payout_paid(payout, method, reference, paid_on)` — the reference is required and unique; the
    entries become `paid` in the same transaction. A payout can be paid once.
+   The date sent may not be after today **in Lagos** (`carehub_20270462`; before it the UTC day was used).
 4. `admin_affiliate_cancel_payout` before payment releases the entries.
 
 Opening a screen or creating a payout never pays anything; only step 3 records money as paid.
