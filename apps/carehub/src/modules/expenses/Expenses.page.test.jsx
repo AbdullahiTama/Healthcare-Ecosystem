@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import { MemoryRouter } from 'react-router-dom'
+import { currentMonth } from '../../lib/utils'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -56,7 +57,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   // Dated this month: the page opens on the current month.
-  repo.getAll.mockResolvedValue([{ id: 'e1', category: 'Rent', description: 'Shop', amount: 1000, date: new Date().toISOString().slice(0, 7) + '-05', staff_name: '' }])
+  repo.getAll.mockResolvedValue([{ id: 'e1', category: 'Rent', description: 'Shop', amount: 1000, date: currentMonth() + '-05', staff_name: '' }])
   repo.create.mockResolvedValue({ id: 'x' })
   repo.getBudget.mockResolvedValue(null)
   repo.getBudgetMonths.mockResolvedValue([])
@@ -156,7 +157,7 @@ describe('opened from the Owner\'s business activity', () => {
 })
 
 describe('Expenses: filters and totals', () => {
-  const month = new Date().toISOString().slice(0, 7)
+  const month = currentMonth()
   const ROWS = [
     { id: 'a', category: 'Rent', description: 'Shop', amount: 50000, date: month + '-01', staff_name: 'Ada' },
     { id: 'b', category: 'Transport', description: 'Fuel', amount: 3000, date: month + '-02', staff_name: 'Musa' },
@@ -190,7 +191,7 @@ describe('Expenses: filters and totals', () => {
 // Owner review 2026-12-01, item 2: the list pages with 25, 50, 100, 200, a custom number or All (it only had
 // "Show more", 50 at a time).
 describe('Expenses list pages', () => {
-  const month = new Date().toISOString().slice(0, 7)
+  const month = currentMonth()
   const many = Array.from({ length: 120 }, (_, i) => ({ id: 'e' + i, category: 'Rent', description: 'Row ' + String(i).padStart(3, '0'), amount: 10, date: month + '-05', staff_name: '' }))
   const bodyRows = () => host.querySelectorAll('tbody tr').length
   const sizeSelect = () => host.querySelector('nav[aria-label="Pagination"] select')

@@ -4,11 +4,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { currentMonth } from '../../lib/utils'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const now = new Date()
-const ym = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0')
+const ym = currentMonth() // the month in Lagos, as the page counts it: not this computer's
 const h = vi.hoisted(() => ({ expenses: [] }))
 
 vi.mock('../pos/repositories', () => ({

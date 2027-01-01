@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ConfirmDialog, DataTable, Empty, GhostBtn, Input, Select, TealBtn } from '../../../components/ui'
 import { FormDialog, Section, useResource } from '../../hr/components/common'
-import { hrErrorMessage } from '../../hr/services/hrService'
+import { hrErrorMessage, todayIn } from '../../hr/services/hrService'
 import { CONSENT_METHODS, CONSENT_PURPOSES, PURPOSES, SEGMENTS, formatWhen } from '../services/labels'
 import Audience, { personId } from './Audience'
 import SegmentFields, { newSegment, segmentReady } from './SegmentFields'
@@ -80,7 +80,7 @@ export default function RecipientsPanel({ businessId, repo, caps, showToast, onC
       {dialog === 'import' && <ImportDialog businessId={businessId} repo={repo} settings={setup?.data?.settings} onClose={close} onDone={() => changed('Contacts imported', false)} />}
       <FormDialog show={dialog === 'consent'} title={`Record permission for ${picked.size}`} onClose={close} onSubmit={async () => {
         need(f.method, 'Say how the customer told you.'); need((f.source || '').trim().length >= 5, 'Say where the record is kept.')
-        const r = await repo.recordConsent(businessId, { clientIds, contactIds, purpose: f.purpose, status: f.status, method: f.method, source: f.source, obtainedOn: f.date || null }); changed(`Recorded for ${r.recorded}`)
+        const r = await repo.recordConsent(businessId, { clientIds, contactIds, purpose: f.purpose, status: f.status, method: f.method, source: f.source, obtainedOn: f.date || todayIn(tz) }); changed(`Recorded for ${r.recorded}`)
       }}>
         <Notice>Record only what each person really told you. A purchase or a phone number on file is not permission.</Notice>
         {f.status !== 'withdrawn' && <WordingNotice settings={setup?.data?.settings} />}

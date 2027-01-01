@@ -96,7 +96,8 @@ describe('who may read and write it', () => {
     for (const f of ['sms_consent_wording_versions(uuid)', 'sms_consent_records(uuid,text,integer,integer)']) expect((await h.one(`select has_function_privilege('anon', 'public.${f}', 'execute') x`)).x).toBe(false)
   })
   it('says when a permission was given before the words it is filed under were saved', async () => {
-    const b = await h.business(), c = await h.client(b); await save(b, { consent_wording: 'New words' }); await record(b, c, { on: '2020-01-05' }); await record(b, c)
+    const b = await h.business(), c = await h.client(b); await save(b, { consent_wording: 'New words' }); await record(b, c, { on: '2020-01-05' })
+    await record(b, c, { on: new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' }) }) // the app sends the business's own date
     expect((await records(b)).rows.map((r) => r.before_wording)).toEqual([false, true])
   })
 })

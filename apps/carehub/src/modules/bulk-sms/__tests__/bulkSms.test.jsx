@@ -3,6 +3,7 @@ import { act } from 'react-dom/test-utils'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { mount, byRole, queryByRole, allByRole, byLabel, hasText, click, type, waitFor } from '../../../test/dom'
 import { DEFAULT_STAFF_PERMS, getNavItems } from '../../../lib/permissions'
+import { todayIn } from '../../hr/services/hrService'
 import BulkSms from '../BulkSms'
 import OptOutPage from '../OptOutPage'
 import SmsAdmin from '../admin/SmsAdmin'
@@ -85,7 +86,9 @@ describe('recipients', () => {
     const p = await open('recipients'); await waitFor(() => hasText(p.host, '1 without permission'))
     await click(byLabel(p.host, 'Choose Person 2')); await click(byRole(p.host, 'button', 'Record permission')); await click(byRole(document.body, 'button', 'Save')); expect(p.repo.recordConsent).not.toHaveBeenCalled()
     await type(byLabel(document.body, 'How they told you'), 'written_form'); await type(byLabel(document.body, 'Where is the record kept?'), 'Front desk file'); await click(byRole(document.body, 'button', 'Save'))
-    expect(p.repo.recordConsent.mock.calls[0][1]).toMatchObject({ clientIds: ['c2'], contactIds: [], purpose: 'marketing', status: 'granted', method: 'written_form' }); await p.unmount()
+    expect(p.repo.recordConsent.mock.calls[0][1]).toMatchObject({ clientIds: ['c2'], contactIds: [], purpose: 'marketing', status: 'granted', method: 'written_form',
+      obtainedOn: todayIn() }) // no date given: today where the business is, never the server's date
+    await p.unmount()
   })
   it('imports only after the columns, source and declaration are given', async () => {
     const p = await open('recipients'); await waitFor(() => hasText(p.host, '3 matched')); await click(byRole(p.host, 'button', 'Import contacts'))

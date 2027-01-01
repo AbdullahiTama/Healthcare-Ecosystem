@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { todayDate } from '../../lib/utils'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -45,8 +46,8 @@ const sale = (o) => ({ business_id: 'biz-1', status: 'completed', is_on_hold: fa
 beforeEach(() => {
   vi.clearAllMocks()
   h.costsFail = false
-  h.expenses = [{ id: 'e', category: 'Rent', amount: 300, amount_paid: 300, date: today.slice(0, 10) }]
-  h.purchases = [{ id: 'pu', total_cost: 50000, created_at: today, supply_date: today.slice(0, 10) }]
+  h.expenses = [{ id: 'e', category: 'Rent', amount: 300, amount_paid: 300, date: todayDate() }]
+  h.purchases = [{ id: 'pu', total_cost: 50000, created_at: today, supply_date: todayDate() }]
   // The owner's example (₦1,800 sold, ₦1,350 cost) plus a discounted, part-refunded sale recorded by the database.
   h.sales = [
     sale({ id: 's1', total: 1800, items: JSON.stringify([{ id: 'p1', qty: 1, price: 1800, cost_price: 1350 }]) }),
