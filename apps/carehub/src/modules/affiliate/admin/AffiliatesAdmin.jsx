@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw, Users, Wallet, AlertTriangle, CheckCircle2, ArrowLeft, Copy } from 'lucide-react'
 import { Card, Pill, StatCard, DataTable, Loading, ErrorState, Empty, Input, Select, TealBtn, GhostBtn, Toast, useToast } from '../../../components/ui/index'
 import { theme } from '../../../styles/theme'
+import { todayDate } from '../../../lib/utils'
 import { affiliateRepository } from '../repositories'
 import {
   AFFILIATE_STATUS, COMMISSION_STATUS, PAYOUT_STATUS, REASON_LABELS, CHANNELS,
@@ -21,7 +22,6 @@ const REVIEW = { clear: { label: 'Clear', tone: 'green' }, flagged: { label: 'Fl
 const STATUS_OPTIONS = Object.entries(AFFILIATE_STATUS).map(([value, m]) => ({ value, label: m.label }))
 const COMMISSION_OPTIONS = [...Object.entries(COMMISSION_STATUS).map(([value, m]) => ({ value, label: m.label })), { value: 'clawback', label: 'Clawbacks' }]
 const channelLabel = (v) => CHANNELS.find((c) => c.value === v)?.label || v
-const today = () => new Date().toISOString().slice(0, 10)
 const StatusPill = ({ table, value }) => { const m = meta(table, value); return <Pill label={m.label} type={m.tone} /> }
 
 // ── Affiliate list ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -219,7 +219,7 @@ function payoutColumns({ open, notify, reload, withAffiliate = false }) {
           fields: [
             { name: 'method', label: 'Method', type: 'select', required: true, options: [{ value: 'bank_transfer', label: 'Bank transfer' }, { value: 'mobile_money', label: 'Mobile money' }, { value: 'other', label: 'Other' }], initial: 'bank_transfer' },
             { name: 'reference', label: 'Transfer reference', required: true, minLength: 3 },
-            { name: 'paidOn', label: 'Date sent', type: 'date', required: true, initial: today() },
+            { name: 'paidOn', label: 'Date sent', type: 'date', required: true, initial: todayDate() },
             { name: 'note', label: 'Note (optional)', type: 'textarea' },
           ],
           onSubmit: run((v) => affiliateRepository.markPayoutPaid(r.id, v), notify, 'Payout marked paid', reload) })}>Mark paid</GhostBtn>}
