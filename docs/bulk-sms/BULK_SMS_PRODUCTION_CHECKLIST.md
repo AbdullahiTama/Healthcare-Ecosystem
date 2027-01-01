@@ -48,4 +48,5 @@ reference "12345". Nothing was sent. That is not a real approval reference. `SMS
 - [ ] An uptime check outside Supabase
 - [ ] Health messages reviewed; retention periods set
 - [x] `carehub_20270463` applied 2027-01-01 with sending off; it replaces the pilot list
-- [ ] Support staff trained with [operations](BULK_SMS_OPERATIONS.md); sending turned on ([what to do first](BULK_SMS_SIMPLIFICATION.md))
+- [ ] Support staff trained with [operations](BULK_SMS_OPERATIONS.md)
+- [x] Sending turned on 2027-01-01 at the owner's request, before the legal review and the server's `SMS_LIVE_SENDING` were confirmed ([open items](BULK_SMS_SIMPLIFICATION.md))

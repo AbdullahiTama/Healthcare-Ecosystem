@@ -2042,8 +2042,8 @@ the business now decides, read live. No campaign needs an administrator, and thr
 one-page composer with the cost, saved messages, permission for a whole audience, a stop for one business's SMS, and usage for
 administrators. An uploaded list used to leave out people who were already customers. See docs/bulk-sms/BULK_SMS_SIMPLIFICATION.md.
 
-**Needs the owner.** Legal review, then *Sending* on: it opens sending, with a live
-provider, to every approved business with a current plan (17 of 41 on 2027-01-01). Buying credit is already open to them.
+**Needs the owner.** Legal review. *Sending* was switched on 2027-01-01 at the owner's request, with a live provider, for every approved
+business with a current plan (17 of 41 that day). Not yet confirmed: `SMS_LIVE_SENDING` on the server, provider credit, a first real delivery.
 
 ### A179. Production outage on 2026-12-30: calls to functions that did not exist yet (High), capacity open
 

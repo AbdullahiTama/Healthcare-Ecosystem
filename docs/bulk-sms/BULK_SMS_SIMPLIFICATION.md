@@ -1,7 +1,8 @@
 # Bulk SMS: simpler workflow and automatic access (2027-01-01)
 
 Migration: `supabase/migrations/carehub_20270463_sms_automatic_access.sql`. **Applied to production 2027-01-01,
-with *Sending* switched off first.** Read "Before turning sending on": that opens it to every approved business with a current plan.
+with *Sending* switched off first. *Sending* was switched on later that day at the owner's request** (audit entry 18), for every approved
+business with a current plan. The open items under "Before turning sending on" were not confirmed as done.
 
 ## Audit: what was found
 
