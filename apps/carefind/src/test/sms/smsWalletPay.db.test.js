@@ -86,11 +86,11 @@ describe('only money that is really there', () => {
 })
 
 describe('who and when', () => {
-  it('starts off, needs the pilot while it is on, and an active business', async () => {
+  it('starts off, needs a test business while the provider is in test mode, and an active business', async () => {
     const b = await ready(1_000_000), fresh = await h.fund(await h.business(), 1_000_000)
     expect((await h.one(`select column_default d from information_schema.columns where table_name = 'sms_platform_settings' and column_name = 'wallet_pay_enabled'`)).d).toBe('false')
-    await setting('wallet_pay_enabled = false'); expect(await pay(b)).toEqual({ ok: false, reason: 'not_open' }); await setting('wallet_pay_enabled = true, pilot_only = true'); expect(await pay(fresh)).toEqual({ ok: false, reason: 'not_open' }); expect((await view(b)).recharge.wallet.enabled).toBe(true)
-    await setting('pilot_only = false'); await h.q(`update businesses set status = 'suspended' where id = $1`, [b.id]); expect(await pay(b)).toEqual({ ok: false, reason: 'not_open' }); await untouched(b, 1_000_000)
+    await setting('wallet_pay_enabled = false'); expect(await pay(b)).toEqual({ ok: false, reason: 'not_open' }); await setting('wallet_pay_enabled = true'); expect(await pay(fresh)).toEqual({ ok: false, reason: 'not_open' }); expect((await view(b)).recharge.wallet.enabled).toBe(true)
+    await h.q(`update businesses set status = 'suspended' where id = $1`, [b.id]); expect(await pay(b)).toEqual({ ok: false, reason: 'not_open' }); await untouched(b, 1_000_000)
   })
   it('only the login that owns the account: not another owner, not staff, not a staff member called Owner; a branch\'s owner is its parent\'s', async () => {
     const b = await ready(1_000_000), other = await h.business(), staff = await h.staff(b, { canViewSms: true, canManageSmsWallet: true }), co = 'co_owner@x.test'
@@ -123,7 +123,7 @@ describe('when something goes wrong', () => {
     await h.q(`insert into business_wallet_transactions (business_id, type, amount, reference, status) values ($1,'sms_credit',-5000,'ch_smsbw_lost','confirmed')`, [b.id]); expect(await kinds()).toEqual(['wallet_payment_mismatch:critical']); await h.q(`delete from business_wallet_transactions where reference = 'ch_smsbw_lost'`)
   })
   it('the migration can be run again without changing a setting', async () => {
-    await setting('wallet_pay_daily_cap_kobo = 700000'); await db.exec(M('carehub_20270446_sms_wallet_pay')); expect(await h.one('select wallet_pay_enabled e, wallet_pay_daily_cap_kobo::int c from sms_platform_settings')).toEqual({ e: true, c: 700_000 }); await setting('wallet_pay_daily_cap_kobo = 10000000')
+    await setting('wallet_pay_daily_cap_kobo = 700000'); await db.exec(M('carehub_20270446_sms_wallet_pay')); await db.exec(M('carehub_20270463_sms_automatic_access')); expect(await h.one('select wallet_pay_enabled e, wallet_pay_daily_cap_kobo::int c from sms_platform_settings')).toEqual({ e: true, c: 700_000 }); await setting('wallet_pay_daily_cap_kobo = 10000000')
   })
 })
 

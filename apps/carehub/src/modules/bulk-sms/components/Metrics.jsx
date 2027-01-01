@@ -9,7 +9,7 @@ export function MessageMetrics({ d }) {
   const reported = d.delivered + d.undelivered
   return (
     <MetricGrid label='Messages'>
-      <StatCard icon={<Send />} label='Accepted by provider' value={n(d.accepted)} sub='Handed over for delivery' />
+      <StatCard icon={<Send />} label='Sent' value={n(d.accepted)} sub='Accepted by the SMS provider' />
       <StatCard icon={<CheckCircle2 />} label='Delivered' value={n(d.delivered)} sub={reported ? `${Math.round((d.delivered / reported) * 100)}% of ${n(reported)} with a final report` : 'No delivery reports yet'} />
       <StatCard icon={<Clock />} label='No report yet' value={n(d.awaiting_report)} sub='Accepted, delivery not confirmed' />
       <StatCard icon={<AlertTriangle />} label='Failed' value={n(d.failed)} tone={d.failed ? 'danger' : undefined} sub='Refused or not delivered' />
@@ -22,10 +22,10 @@ export function MessageMetrics({ d }) {
 export function CampaignMetrics({ d }) {
   return (
     <MetricGrid label='Campaigns'>
-      <StatCard icon={<ListChecks />} label='Completed' value={n(d.campaigns_completed)} />
+      <StatCard icon={<ListChecks />} label='Finished' value={n(d.campaigns_completed)} />
       <StatCard icon={<Clock />} label='In progress' value={n(d.campaigns_pending)} />
       <StatCard icon={<CalendarClock />} label='Scheduled' value={n(d.campaigns_scheduled)} />
-      <StatCard icon={<AlertTriangle />} label='Not sent' value={n(d.campaigns_failed)} tone={d.campaigns_failed ? 'danger' : undefined} />
+      <StatCard icon={<AlertTriangle />} label='Failed' value={n(d.campaigns_failed)} tone={d.campaigns_failed ? 'danger' : undefined} />
     </MetricGrid>
   )
 }

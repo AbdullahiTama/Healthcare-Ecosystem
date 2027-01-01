@@ -47,7 +47,7 @@ const LIVE_TABLES = `
   create or replace function public.plan_state(p_expires_at timestamptz) returns text language sql stable as $$
     select case when p_expires_at is null or p_expires_at > now() then 'active' when p_expires_at > now() - interval '14 days' then 'grace' else 'restricted' end $$;`
 
-export const SMS_MIGRATIONS = ['carehub_20270423_sms_foundation', 'carehub_20270424_sms_wallet', 'carehub_20270425_sms_campaign_engine', 'carehub_20270426_sms_admin', 'carehub_20270427_sms_provider_facts', 'carehub_20270440_sms_consent_wordings', 'carehub_20270441_sms_monitoring', 'carehub_20270446_sms_wallet_pay'].map(M)
+export const SMS_MIGRATIONS = ['carehub_20270423_sms_foundation', 'carehub_20270424_sms_wallet', 'carehub_20270425_sms_campaign_engine', 'carehub_20270426_sms_admin', 'carehub_20270427_sms_provider_facts', 'carehub_20270440_sms_consent_wordings', 'carehub_20270441_sms_monitoring', 'carehub_20270446_sms_wallet_pay', 'carehub_20270463_sms_automatic_access'].map(M)
 
 const WRITERS = M('carefind_20261005_coin_writers_use_ledger')
 export const ALL_SQL = [

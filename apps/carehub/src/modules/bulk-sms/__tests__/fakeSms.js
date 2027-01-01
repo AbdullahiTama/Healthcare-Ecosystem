@@ -3,7 +3,7 @@ import { vi } from 'vitest'
 
 export const person = (n, over = {}) => ({ client_id: `c${n}`, contact_id: null, appointment_id: null, full_name: `Person ${n}`, phone_raw: `0803000000${n}`, phone: `+23480300000${n}0`, status: 'eligible', ...over })
 export const options = (over = {}) => ({
-  business_name: 'Hope Pharmacy', timezone: 'Africa/Lagos', health_body: 'Hello {{customer_name}}, this is a reminder from {{business_name}}. Please contact us.', max_recipients: 5000, promo_start: '08:00', promo_end: '20:00', available_kobo: 100_000, test_mode: false, problem: null,
+  business_name: 'Hope Pharmacy', timezone: 'Africa/Lagos', health_body: 'Hello {{customer_name}}, this is a reminder from {{business_name}}. Please contact us.', max_recipients: 5000, promo_start: '08:00', promo_end: '20:00', available_kobo: 100_000, test_mode: false, problem: null, access: 'active', templates: [{ id: 't1', name: 'Saturday', body: 'We are open on Saturday.' }],
   settings: { opt_out_method: 'link', opt_out_contact: null, consent_wording: 'May we send you offers by SMS?', consent_version: 2, wording_history: true, wording_saved_at: '2027-01-04T08:00:00Z', wording_saved_by: 'Ada', wording_origin: 'saved' }, prices: { promotional: 1000, transactional: 1000 },
   senders: [{ id: 's1', sender: 'HopePharm', route: 'promotional', status: 'approved', usable: true, networks: ['mtn'] }, { id: 's2', sender: 'HopeNew', route: 'transactional', status: 'submitted', usable: false, networks: [] }], ...over,
 })
@@ -19,7 +19,7 @@ export function fakeSms(over = {}) {
     dashboard: vi.fn(async () => dashboard), options: vi.fn(async () => options()),
     audience: vi.fn(async () => ({ counts: quote().counts, found: 3, rows: people })),
     contacts: vi.fn(async () => ({ groups: [{ id: 'g1', name: 'Regulars', members: 2 }], imports: [], suppressions: [{ id: 'x1', phone: '+2348030000099', scope: 'all', source: 'opt_out_link', created_at: '2027-01-01T08:00:00Z' }] })),
-    recordConsent: vi.fn(async () => ({ recorded: 1 })), importContacts: vi.fn(async () => ({ rows_added: 1, rows_updated: 0, rows_existing_customer: 0, rows_duplicate: 0, rows_invalid: 1, consents_recorded: 1 })),
+    recordConsent: vi.fn(async () => ({ recorded: 1 })), recordConsentFor: vi.fn(async () => ({ recorded: 1, skipped: 0 })), peopleByPhone: vi.fn(async () => ({ client_ids: ['c1'], contact_ids: ['x9'] })), saveTemplate: vi.fn(async (b, id, name, body) => ({ id, name, body })), deleteTemplate: vi.fn(async () => {}), importContacts: vi.fn(async () => ({ rows_added: 1, rows_updated: 0, rows_existing_customer: 0, rows_duplicate: 0, rows_invalid: 1, consents_recorded: 1 })),
     saveDraft: vi.fn(async (b, id) => ({ id, version: 3 })), quote: vi.fn(async () => quote()), confirm: vi.fn(async () => ({ ok: true, status: 'queued' })),
     campaigns: vi.fn(async () => ({ total: 1, rows: [campaign()] })), campaign: vi.fn(async () => ({ campaign: campaign(), found: 1, recipients: [{ id: 'r1', name: 'Al', phone: '+2348030000001', status: 'failed', reason: 'not_delivered', segments: 1, charged_kobo: 1000, refunded_kobo: 0 }] })),
     campaignAction: vi.fn(async () => ({ ok: true })), deleteDraft: vi.fn(async () => {}), senders: vi.fn(async () => options().senders), requestSender: vi.fn(async () => 'n'), saveSettings: vi.fn(async () => ({})),
@@ -32,9 +32,12 @@ export function fakeSms(over = {}) {
     ...over,
   }
 }
-export const adminOverview = { settings: { sending_enabled: false, recharge_enabled: false, pilot_only: true, pilot: [{ id: 'b1', name: 'Hope Pharmacy' }], default_provider: 'sendozi', allow_custom_amount: true, max_recipients: 5000, promo_start: '08:00:00', promo_end: '20:00:00' },
+export const adminOverview = { settings: { sending_enabled: false, recharge_enabled: false, pilot_only: true, pilot: [{ id: 'b1', name: 'Hope Pharmacy' }], default_provider: 'sendozi', allow_custom_amount: true, max_recipients: 5000, review_daily_messages: 10_000, promo_start: '08:00:00', promo_end: '20:00:00' },
   providers: [{ key: 'sendozi', name: 'Sendozi', status: 'disabled', base_url: null, secret_name: 'SMS_SENDOZI_API_KEY', webhook_secret_name: 'SMS_SENDOZI_WEBHOOK_SECRET', requests_per_minute: 240, batch_size: 20, charges_undelivered: true }], prices: [], packages: [], senders: [{ id: 's2', sender: 'HopeNew', business: 'Hope Pharmacy', route: 'transactional', status: 'submitted', use_case: 'Reminders', networks: [] }],
   health: { queued: 0, in_progress: 0, oldest_waiting: null, unknown: 3, unmatched_reports: 0, wallet_mismatches: 0, recharges_to_refund: 0 }, failures: [], unresolved: [{ id: 'k9', title: 'Offer', business: 'Hope Pharmacy', recipients: 3, held_kobo: 3000, confirmed_at: '2027-01-05T08:00:00Z' }], audit: [] }
+
+export const usage = (over = {}) => ({ messages: 40, delivered: 30, failed: 5, awaiting_report: 5, revenue_kobo: 40_000, active_businesses: 2, approved_businesses: 41, campaigns: 3, campaigns_failed: 0, purchases: 1, purchased_kobo: 100_000, providers: [{ id: 'sendozi', name: 'Sendozi', accepted: 40, delivered: 30, undelivered: 5, awaiting: 5 }], businesses: [{ id: 'b1', name: 'Hope Pharmacy', messages: 40, delivered: 30, failed: 5, paid_kobo: 40_000 }], failures: [],
+  stopped: [{ id: 'b2', name: 'Bad Shop', access: 'restricted', reason: 'Sent scam messages', created_by: 'admin', created_at: '2027-01-05T08:00:00Z' }], held: [{ id: 'k5', title: 'Refund', business: 'Hope Pharmacy', business_id: 'b1', body: 'Reply with your PIN', recipients: 9, estimated_kobo: 9000, review_reason: 'asks_for_secret', confirmed_at: '2027-01-05T08:00:00Z', confirmed_by: 'Ada', scheduled_at: null }], ...over })
 
 export const alert = (over = {}) => ({ id: 'a1', category: 'worker', kind: 'worker_unreachable', severity: 'critical', status: 'active', title: 'The SMS worker does not answer', description: 'The last three requests to the worker failed.', action: 'Check that CareHub is deployed.', is_event: false, business_id: null, campaign_id: null, provider_key: null, business: null, campaign: null, details: {},
   first_detected_at: '2027-01-05T08:00:00Z', last_detected_at: '2027-01-05T08:10:00Z', occurrences: 3, acknowledged_at: null, acknowledged_by: null, ...over })

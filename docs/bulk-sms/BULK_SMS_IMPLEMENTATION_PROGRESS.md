@@ -32,6 +32,7 @@ has been used, no credit bought and no price published.
 | Clock, router, worker, webhook as one path | Tested with stand-ins for pg_net, the Vault and Sendozi's servers | `smsWorkerRoute.db` |
 | Recharge: paid, failed, pending, wrong amount or currency, bad reference, forged or repeated webhook, database failure, recovery sweep | Tested with a stand-in for Paystack's servers | `smsRecharge.db` |
 | Paying from the business wallet | Done; `carehub_20270446` applied and switched on for the pilot business 2026-12-27; a rolled-back trial passed in production, no real purchase yet | `smsWalletPay.db`, `smsConcurrency.pg` (racing purchases and withdrawals), `bulkSms` |
+| Automatic access and the shorter workflow | Code done 2027-01-01; `carehub_20270463` **not applied** | `smsAccess.db`, `bulkSms`, `smsServices` |
 
 Corrected on the way:
 - An older screen could wipe the saved permission wording by saving other settings. A missing value now changes nothing.

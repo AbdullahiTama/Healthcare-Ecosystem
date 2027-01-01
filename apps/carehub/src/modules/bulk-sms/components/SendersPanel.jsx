@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DataTable, Empty, GhostBtn, Input, Select, TealBtn, Textarea } from '../../../components/ui'
+import { DataTable, Empty, GhostBtn, Input, Select, Textarea } from '../../../components/ui'
 import { FormDialog, Muted, Section, StatusPill, useResource } from '../../hr/components/common'
 import { hrErrorMessage } from '../../hr/services/hrService'
 import { ROUTES, SENDER_STATUS, formatWhen } from '../services/labels'
@@ -11,18 +11,18 @@ export default function SendersPanel({ businessId, repo, caps, tz, showToast, on
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }))
   const done = (m) => { showToast(m); res.reload(); onChanged() }
   return (
-    <Section title='Sender IDs' description='The name customers see instead of a number. Each name is approved by the networks for one type of message, so ask for both if you need both.'
-      actions={caps.send && <TealBtn onClick={() => setF({ route: 'promotional', submit: 'yes' })}>Request a sender ID</TealBtn>}>
+    <Section title='Sender name' description='The name customers see instead of a number. CareHub chooses it for you when you send. Having your own is optional: you ask once, and the networks decide.'
+      actions={caps.send && <GhostBtn onClick={() => setF({ route: 'promotional', submit: 'yes' })}>Request your own name</GhostBtn>}>
       <View resource={res}>
         {(rows) => (
-          <DataTable rows={rows} empty={<Empty title='No sender IDs yet' description='Request one to start sending. Approval is decided by the networks and can take days.' />} columns={[
+          <DataTable rows={rows} empty={<Empty title='No sender name yet' description='Request one. The networks decide, and it can take days.' />} columns={[
             { key: 'sender', label: 'Sender ID', render: (s) => <span><strong>{s.sender}</strong>{s.shared && <><br /><Muted>Shared by CareHub</Muted></>}</span> }, { key: 'route', label: 'For', render: (s) => ROUTES[s.route] },
             { key: 'status', label: 'Status', render: (s) => <span><StatusPill map={SENDER_STATUS} value={s.status} />{s.admin_note && <><br /><small>{s.admin_note}</small></>}</span> },
             { key: 'networks', label: 'Networks', render: (s) => (s.networks?.length ? s.networks.join(', ') : 'Not confirmed') }, { key: 'expires_at', label: 'Expires', render: (s) => (s.expires_at ? formatWhen(s.expires_at, tz) : 'No date set') },
           ]} actions={caps.send ? (s) => (s.status === 'draft' ? <GhostBtn aria-label={`Submit ${s.sender}`} onClick={async () => { try { await repo.submitSender(businessId, s.id); done('Submitted to CareHub') } catch (e) { showToast(hrErrorMessage(e), { type: 'error' }) } }}>Submit</GhostBtn> : null) : undefined} />
         )}
       </View>
-      <FormDialog show={!!f} title='Request a sender ID' submitLabel={f?.submit === 'yes' ? 'Submit request' : 'Save draft'} onClose={() => setF(null)} onSubmit={async () => {
+      <FormDialog show={!!f} title='Request your own sender name' submitLabel={f?.submit === 'yes' ? 'Submit request' : 'Save draft'} onClose={() => setF(null)} onSubmit={async () => {
         await repo.requestSender(businessId, { sender: f.sender || '', route: f.route, useCase: f.useCase || '', submit: f.submit === 'yes' }); done(f.submit === 'yes' ? 'Submitted to CareHub' : 'Draft saved')
       }}>
         <div style={{ display: 'grid', gap: 12 }}>

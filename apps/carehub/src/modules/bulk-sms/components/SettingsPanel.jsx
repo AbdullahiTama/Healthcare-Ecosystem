@@ -44,7 +44,7 @@ function Form({ o, repo, businessId, caps, showToast, tz, onSaved }) {
       <Section title='How customers opt out' description='Added to the end of every marketing message. Customers cannot reply to these messages, so do not ask them to reply STOP.'>
         <Row style={{ alignItems: 'flex-start' }}>
           <Select label='Opt out by' required value={f.opt_out_method} onChange={(v) => v && set('opt_out_method')(v)} options={[{ value: 'link', label: 'A link in the message' }, { value: 'contact', label: 'Calling or messaging us' }]} disabled={!caps.send} style={{ flex: '1 1 220px' }} />
-          {f.opt_out_method === 'contact' && <Input label='Phone number to contact' type='tel' required value={f.opt_out_contact} onChange={set('opt_out_contact')} readOnly={!caps.send} style={{ flex: '1 1 220px' }} helperText='Record each request in Recipients, under Opted out.' />}
+          {f.opt_out_method === 'contact' && <Input label='Phone number to contact' type='tel' required value={f.opt_out_contact} onChange={set('opt_out_contact')} readOnly={!caps.send} style={{ flex: '1 1 220px' }} helperText='Record each request in Contacts, under Opted out.' />}
         </Row>
         <h3 style={{ fontSize: 13, margin: '14px 0 6px' }}>What is added</h3>
         <MessageText>{optOutFooter({ purpose: 'marketing', settings: f, token: 'abcdefghijkm', origin: window.location.origin }).trim()}</MessageText>
@@ -57,7 +57,7 @@ function Form({ o, repo, businessId, caps, showToast, tz, onSaved }) {
       {o.settings.wording_history && <EarlierWording repo={repo} businessId={businessId} current={o.settings.consent_version} tz={tz} />}
       <Section title='Do Not Disturb'>
         <Notice>Customers control Do Not Disturb with their network by texting 2442. CareHub cannot look up a number&apos;s setting in advance. The first marketing message that meets the block is charged, because the provider charges for it. When the provider skips the number, nothing is charged.</Notice>
-        <p style={{ fontSize: 12.5, margin: 0 }}>Marketing messages go out between {o.promo_start} and {o.promo_end}, for up to {o.max_recipients.toLocaleString()} people in one campaign.</p>
+        <p style={{ fontSize: 12.5, margin: 0 }}>Marketing messages go out between {o.promo_start} and {o.promo_end}, for up to {o.max_recipients.toLocaleString()} people in one message.</p>
       </Section>
     </>
   )

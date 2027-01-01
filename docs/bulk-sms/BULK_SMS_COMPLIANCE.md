@@ -39,7 +39,7 @@ for the lawyer.
 ## Marketing disguised as service messages
 
 Purpose decides both route and segment; "service" allows only people chosen one by one. Text that reads like an offer is refused outside
-marketing. The word check cannot catch everything, so review campaigns during the pilot.
+marketing. The word check cannot catch everything, so a few kinds of campaign are held for a person (see [BULK_SMS_SIMPLIFICATION](BULK_SMS_SIMPLIFICATION.md)).
 
 ## Before launch
 

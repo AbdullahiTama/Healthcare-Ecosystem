@@ -10,9 +10,9 @@ export default function SegmentFields({ types, value, onChange, overview, label 
   const meta = SEGMENTS[value?.type]
   return (
     <Grid>
-      <Select label={label} required value={value?.type} onChange={(t) => t && onChange(newSegment(t))} options={types.map((t) => ({ value: t, label: SEGMENTS[t].label }))} />
-      {value?.type === 'group' && <Select label='Customer group' required value={value.group_id} onChange={(group_id) => onChange({ ...value, group_id })} placeholder='Choose a group' options={(overview?.groups || []).map((g) => ({ value: g.id, label: `${g.name} (${g.members})` }))} helperText={overview?.groups.length === 0 ? 'Create groups in Recipients.' : undefined} />}
-      {value?.type === 'imported' && <Select label='Import' value={value.import_id} onChange={(import_id) => onChange({ ...value, import_id: import_id || undefined })} placeholder='Every import' options={(overview?.imports || []).map((i) => ({ value: i.id, label: `${i.file_name}, ${formatWhen(i.created_at)}` }))} />}
+      {types && <Select label={label} required value={value?.type} onChange={(t) => t && onChange(newSegment(t))} options={types.map((t) => ({ value: t, label: SEGMENTS[t].label }))} />}
+      {value?.type === 'group' && <Select label='Customer group' required value={value.group_id} onChange={(group_id) => onChange({ ...value, group_id })} placeholder='Choose a group' options={(overview?.groups || []).map((g) => ({ value: g.id, label: `${g.name} (${g.members})` }))} helperText={overview?.groups.length === 0 ? 'Create groups in Contacts.' : undefined} />}
+      {value?.type === 'imported' && <Select label='Upload' value={value.import_id} onChange={(import_id) => onChange({ ...value, import_id: import_id || undefined })} placeholder='Every upload' options={(overview?.imports || []).map((i) => ({ value: i.id, label: `${i.file_name}, ${formatWhen(i.created_at)}` }))} />}
       {meta?.days && <Input label={meta.days} type='number' min={0} value={value.days === 0 ? '0' : value.days} onChange={(d) => onChange({ ...value, days: /^\d{1,4}$/.test(d) ? Number(d) : '' })} />}
     </Grid>
   )

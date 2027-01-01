@@ -125,9 +125,9 @@ describe('confirming', () => {
     expect((await draftAndConfirm(h, b, { ids })).result.reason).toBe('sender_not_approved')
     b.sender.promotional = real
     await h.q(`update businesses set status = 'suspended' where id = $1`, [b.id])
-    expect((await draftAndConfirm(h, b, { ids })).result.reason).toBe('business_inactive')
+    expect((await draftAndConfirm(h, b, { ids })).result.reason).toBe('business_suspended')
     await h.q(`update businesses set status = 'active', plan_expires_at = '2020-01-01' where id = $1`, [b.id])
-    expect((await draftAndConfirm(h, b, { ids })).result.reason).toBe('business_inactive')
+    expect((await draftAndConfirm(h, b, { ids })).result.reason).toBe('plan_ended')
     await h.q(`update businesses set plan_expires_at = null where id = $1`, [b.id])
     await h.q('update sms_platform_settings set sending_enabled = false')
     expect((await draftAndConfirm(h, b, { ids })).result.reason).toBe('sending_disabled')

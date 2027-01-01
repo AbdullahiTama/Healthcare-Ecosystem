@@ -2,6 +2,8 @@
 
 Status 2026-12-27: **Development only. Not ready for a pilot.** Tick an item only with evidence.
 
+Read again on 2027-01-01: Sendozi is now **live**, recharges and wallet payments are on, still one pilot business; prices are marked test only, and the shared sender expires 2027-01-01 23:00 UTC.
+
 Checked in production on 2026-12-27 (read only): sending is switched on, recharges off (switched on for the pilot business later that day at the owner's request, before a Paystack test payment), pilot only, one pilot business; Sendozi in **test mode**;
 2 draft campaigns; no batch, message, delivery report or recharge has ever existed. The setup of 2026-12-26 was test configuration: its price
 and shared sender ID are marked test only and approve nothing below.
@@ -45,4 +47,4 @@ reference "12345". Nothing was sent. That is not a real approval reference. `SMS
 - [ ] Alerts on the worker, unanswered messages, payments and mismatches working in production (running since 2026-12-27; no real alert or e-mail yet)
 - [ ] An uptime check outside Supabase
 - [ ] Health messages reviewed; retention periods set
-- [ ] Support staff trained with [operations](BULK_SMS_OPERATIONS.md); pilot-only switched off
+- [ ] Support staff trained with [operations](BULK_SMS_OPERATIONS.md); `carehub_20270463` applied, which replaces the pilot list ([what to do first](BULK_SMS_SIMPLIFICATION.md))

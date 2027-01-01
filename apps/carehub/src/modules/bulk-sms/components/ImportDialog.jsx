@@ -48,28 +48,28 @@ export default function ImportDialog({ businessId, repo, settings, onClose, onDo
     if (source.trim().length < 10) { setError('Say where these contacts came from (at least 10 characters).'); return }
     if (!declared) { setError('Confirm that you may hold and use these contacts.'); return }
     setBusy(true); setError('')
-    try { setResult(await repo.importContacts(businessId, id.current, { fileName: file.name, source, method: needsMethod ? method : null, rows: toImportPayload(read.rows) })); onDone() } catch (err) { setError(hrErrorMessage(err)) } finally { setBusy(false) }
+    try { setResult(await repo.importContacts(businessId, id.current, { fileName: file.name, source, method: needsMethod ? method : null, rows: toImportPayload(read.rows) })); onDone({ id: id.current, phones: read.rows.filter((r) => r.status === 'ready').map((r) => r.phone) }) } catch (err) { setError(hrErrorMessage(err)) } finally { setBusy(false) }
   }
   const bad = read?.rows?.filter((r) => r.status !== 'ready') || []
   const report = () => csv(buildRowsToFixCsv(IMPORT_FIELDS, bad.map((r) => ({ cells: r.cells, problem: `Row ${r.rowNumber}: ${r.problem}` }))), 'contacts-to-fix.csv')
 
   return (
-    <Modal show wide title='Import contacts' onClose={busy ? () => {} : onClose} preventClose={busy}
+    <Modal show wide title='Upload contacts' onClose={busy ? () => {} : onClose} preventClose={busy}
       footer={(
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           <GhostBtn onClick={onClose} disabled={busy}>{result ? 'Close' : 'Cancel'}</GhostBtn>
-          {file && !result && <TealBtn onClick={run} disabled={busy || !read?.counts?.ready}>{busy ? 'Importing…' : `Import ${read?.counts?.ready || 0} contacts`}</TealBtn>}
+          {file && !result && <TealBtn onClick={run} disabled={busy || !read?.counts?.ready}>{busy ? 'Uploading…' : `Upload ${read?.counts?.ready || 0} contacts`}</TealBtn>}
         </div>
       )}>
       {result ? (
         <>
-          <Notice tone='success'>Import finished.</Notice>
+          <Notice tone='success'>Upload finished.</Notice>
           <Details items={[['Added', String(result.rows_added)], ['Put back after removal', String(result.rows_updated)], ['Already customers', String(result.rows_existing_customer)], ['Repeated', String(result.rows_duplicate)], ['Not valid', String(result.rows_invalid)], ['Marketing permission recorded', String(result.consents_recorded)]]} />
           {bad.length > 0 && <p><GhostBtn onClick={report}>Download the rows not imported</GhostBtn></p>}
         </>
       ) : (
         <div style={{ display: 'grid', gap: 14 }}>
-          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>Use an Excel (.xlsx) or CSV file with a name and a phone number on each row. A column called Marketing consent with yes records permission; without it, imported people cannot receive marketing until you record it. Imported people are kept apart from your customer list.</p>
+          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>Use an Excel (.xlsx) or CSV file with a name and a phone number on each row. A column called Marketing consent with yes records permission; without it, these people cannot receive marketing until you record it. Uploaded people are kept apart from your customer list.</p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <label style={{ fontSize: 13, fontWeight: 700 }}>Contact file<br /><input type='file' accept='.csv,.xlsx' onChange={choose} disabled={busy} style={{ marginTop: 6, maxWidth: '100%' }} /></label>
             <GhostBtn onClick={() => csv('Name,Phone,Marketing consent\r\nAda Obi,08030000001,yes\r\n', 'contacts-template.csv')}>Download a template</GhostBtn>

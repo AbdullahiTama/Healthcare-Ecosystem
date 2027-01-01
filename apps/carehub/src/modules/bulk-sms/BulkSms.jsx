@@ -9,8 +9,8 @@ import { TabBar, TabPanel, useResource } from '../hr/components/common'
 import { useTabParam } from '../../hooks/useTabParam'
 import RouteNotice from '../clinical-care/components/RouteNotice'
 import { smsRepository } from './repositories/smsRepository'
-import { canEditCampaign, smsCapabilities } from './services/labels'
-import { View } from './components/shared'
+import { NEVER_OPEN, canEditCampaign, reasonText, smsCapabilities } from './services/labels'
+import { AccessNotice, View } from './components/shared'
 import DashboardPanel from './components/DashboardPanel'
 import ComposePanel from './components/ComposePanel'
 import RecipientsPanel from './components/RecipientsPanel'
@@ -31,34 +31,38 @@ function EditDraft({ id, onOpen, ...rest }) {
     <View resource={res} loadingText='Loading draft…'>
       {({ campaign: c }) => (c.status === 'draft' && canEditCampaign(c, caps)
         ? <ComposePanel {...rest} initial={{ id, ...toForm(c) }} />
-        : <Card><Empty title='This campaign cannot be edited' description={c.status === 'draft' ? 'Your role does not include reading or writing this message.' : 'It is no longer a draft.'} action='Open campaign' onAction={() => onOpen(id)} /></Card>)}
+        : <Card><Empty title='This message cannot be edited' description={c.status === 'draft' ? 'Your role does not include reading or writing this message.' : 'It is no longer a draft.'} action='Open message' onAction={() => onOpen(id)} /></Card>)}
     </View>
   )
 }
+
+// Older addresses (an e-mail, a bookmark) still open: reports are part of History, sender names part of Settings.
+const PARENT = { reports: 'history', senders: 'settings' }
 
 export default function BulkSms({ brand, role, perms, showToast = () => {}, repo = smsRepository, redirect }) {
   const caps = smsCapabilities(role, perms)
   const businessId = brand?.id
   const tabs = [
-    { key: 'dashboard', label: 'SMS Dashboard' },
-    caps.send && { key: 'compose', label: 'Compose Campaign' },
-    (caps.send || caps.contacts) && { key: 'recipients', label: 'Recipients' },
-    { key: 'wallet', label: 'SMS Wallet' },
-    { key: 'history', label: 'Campaign History' },
-    { key: 'reports', label: 'SMS Reports' },
-    { key: 'senders', label: 'Sender IDs' },
-    { key: 'settings', label: 'SMS Settings' },
+    { key: 'dashboard', label: 'Overview' },
+    caps.send && { key: 'compose', label: 'New SMS' },
+    { key: 'history', label: 'History' },
+    (caps.send || caps.contacts) && { key: 'recipients', label: 'Contacts' },
+    { key: 'wallet', label: 'Credit' },
+    { key: 'settings', label: 'Settings' },
   ].filter(Boolean)
-  const [tab] = useTabParam(tabs.map((t) => t.key))
+  const [view] = useTabParam([...tabs.map((t) => t.key), ...Object.keys(PARENT)])
+  const tab = PARENT[view] || view
   const [params, setParams] = useSearchParams()
   const { state, key } = useLocation()
   const open = params.get('campaign')
   const allowed = !!businessId && caps.view
   const options = useResource(() => (allowed ? repo.options(businessId) : Promise.resolve(null)), [allowed, businessId, repo])
 
-  const intro = <SectionHead title='Bulk SMS' sub='Message customers who agreed to hear from you, and see what was delivered' />
+  const intro = <SectionHead title='Bulk SMS' sub='Choose people, write a message, see the cost and send' />
   if (!businessId) return <div>{intro}<Card><Empty title='No business selected' description='Choose a business to see its SMS.' /></Card></div>
   if (!caps.view) return <div>{intro}<Card><Empty title='No Bulk SMS access' description='Your role does not include Bulk SMS. The owner can change this in Staff.' /></Card></div>
+
+  if (NEVER_OPEN.includes(options.data?.access)) return <div>{intro}<Card><Empty title='Bulk SMS is not available yet' description={reasonText(options.data.problem)} /></Card></div>
 
   // One navigation for the tab, the campaign and what travels with them.
   const show = (tabKey, { campaign, ...carried } = {}) => {
@@ -68,11 +72,14 @@ export default function BulkSms({ brand, role, perms, showToast = () => {}, repo
   const go = (tabKey) => show(tabKey)
   const openCampaign = (id, notice) => show('history', { campaign: id, notice })
   const common = { businessId, repo, caps, showToast, options, tz: options.data?.timezone || brand.timezone || 'Africa/Lagos', onTab: go, onOpen: (id) => openCampaign(id), onChanged: options.reload }
-  const composer = { ...common, onDone: (id, r) => openCampaign(id, r.repeated ? 'This campaign was already confirmed' : r.status === 'scheduled' ? 'Campaign scheduled' : 'Campaign confirmed. Sending starts shortly.') }
+  const composer = { ...common, onDone: (id, r) => openCampaign(id, r.repeated ? 'This message was already confirmed' : r.status === 'paused' ? 'CareHub is checking your message before it goes out. Its cost is held until then.' : r.status === 'scheduled' ? 'Your message is scheduled' : 'Your message is queued. Sending starts shortly.'),
+    onBuy: () => show('wallet', { notice: 'Your message is saved. Buy credit here, then open it from History to send it.' }) }
+  const reuse = (c) => show('compose', { start: { ...toForm(c), title: '' } })
   return (
     <div>
       {intro}
       <RouteNotice />
+      <AccessNotice options={options.data} />
       <TabBar label='Bulk SMS' idPrefix='sms' tabs={tabs} value={tab} onChange={go} />
       <TabPanel id={tab} idPrefix='sms'>
         {tab === 'dashboard' && <DashboardPanel {...common} />}
@@ -80,10 +87,8 @@ export default function BulkSms({ brand, role, perms, showToast = () => {}, repo
         {tab === 'recipients' && <RecipientsPanel {...common} onCompose={(ids) => show('compose', { start: { segment: { type: 'selected', ...ids } } })} />}
         {tab === 'wallet' && <WalletPanel {...common} redirect={redirect} />}
         {tab === 'history' && (open ? <CampaignDetail key={open} id={open} {...common} onBack={(notice) => show('history', { notice })}
-          onEdit={() => show('compose', { campaign: open })} onCopy={(c) => show('compose', { start: { ...toForm(c), title: `${c.title.slice(0, 95)} copy` } })} /> : <HistoryPanel {...common} />)}
-        {tab === 'reports' && <ReportsPanel {...common} />}
-        {tab === 'senders' && <SendersPanel {...common} />}
-        {tab === 'settings' && <SettingsPanel {...common} />}
+          onEdit={() => show('compose', { campaign: open })} onCopy={reuse} /> : view === 'reports' ? <ReportsPanel {...common} /> : <HistoryPanel {...common} onReuse={reuse} />)}
+        {tab === 'settings' && <><SendersPanel {...common} /><SettingsPanel {...common} /></>}
       </TabPanel>
     </div>
   )

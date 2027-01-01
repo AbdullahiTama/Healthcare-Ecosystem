@@ -4,7 +4,7 @@ import { measure } from '../services/segments'
 import { buildMessages, examples, formatAppointmentDate, formatAppointmentTime, looksPromotional, optOutFooter, placeholdersFor, render, templateProblems } from '../services/compose'
 import { detectColumns, readContacts, toImportPayload } from '../services/contactImport'
 import { formatKobo, parseNaira } from '../services/money'
-import { purposesFor, reasonText, smsCapabilities, zonedToUtc } from '../services/labels'
+import { campaignStatus, purposesFor, reasonText, smsCapabilities, zonedToUtc } from '../services/labels'
 import { parseCsv, readSheetRows } from '../../../lib/spreadsheet'
 import { DEFAULT_STAFF_PERMS } from '../../../lib/permissions'
 
@@ -86,6 +86,14 @@ describe('reading a contact file', () => {
     const raw = await readSheetRows({ name: 'x.xlsx', size: 10, arrayBuffer: async () => buf })
     expect(detectColumns(raw).mapping).toEqual({ name: -1, phone: -1, consent: -1 })
     expect(readContacts(raw, { name: 1, phone: 0, consent: -1 }).counts).toMatchObject({ ready: 2, consent: 0 })
+  })
+})
+
+describe('what a campaign is called', () => {
+  const c = (over) => campaignStatus({ status: 'completed', recipients: 10, accepted: 10, delivered: 0, awaiting_report: 0, failed: 0, ...over })[0]
+  it('accepted is never called delivered', () => {
+    expect([c({ awaiting_report: 10 }), c({ delivered: 10 }), c({ delivered: 4, awaiting_report: 6 }), c({ delivered: 9, failed: 1 }), c({ failed: 10 })]).toEqual(['Sent', 'Delivered', 'Partially delivered', 'Partially delivered', 'Failed'])
+    expect([c({ status: 'scheduled' }), c({ status: 'queued' }), c({ status: 'sending' }), c({ status: 'cancelled' }), c({ status: 'paused' }), c({ status: 'paused', status_reason: 'under_review' })]).toEqual(['Scheduled', 'Queued', 'Sending', 'Cancelled', 'Paused', 'On hold'])
   })
 })
 

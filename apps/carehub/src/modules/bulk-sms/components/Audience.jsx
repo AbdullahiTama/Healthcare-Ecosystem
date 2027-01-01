@@ -12,16 +12,15 @@ const LIMIT = 50
 export const personId = (r) => r.client_id || r.contact_id || r.appointment_id
 
 export function Counts({ counts }) {
-  const parts = [['eligible', 'can receive'], ['no_consent', 'without permission'], ['suppressed', 'opted out'], ['duplicate', 'repeated numbers'], ['invalid_phone', 'invalid numbers'], ['missing_phone', 'without a number']]
+  const left = [['no_consent', 'without permission'], ['suppressed', 'opted out'], ['duplicate', 'repeated numbers'], ['invalid_phone', 'invalid numbers'], ['missing_phone', 'without a number']].filter(([k]) => counts[k]).map(([k, t]) => `${counts[k].toLocaleString()} ${t}`)
   return (
     <p role='status' style={{ margin: '10px 0', fontSize: 13 }}>
-      <strong>{counts.matched.toLocaleString()} matched.</strong>{' '}
-      {parts.filter(([k]) => k === 'eligible' || counts[k]).map(([k, t]) => `${counts[k].toLocaleString()} ${t}`).join(', ')}.
+      <strong>{counts.eligible.toLocaleString()} can receive it.</strong>{' '}{counts.matched.toLocaleString()} matched{left.length ? `, left out: ${left.join(', ')}` : ''}.
     </p>
   )
 }
 
-export default function Audience({ businessId, repo, segment, purpose, picked, onPick, onRemove, onLoaded, version = 0 }) {
+export default function Audience({ businessId, repo, segment, purpose, picked, onPick, onRemove, onLoaded, version = 0, folded = false, hideCounts = false }) {
   const [text, setText] = useState('')
   const [search, setSearch] = useState('')
   const [offset, setOffset] = useState(0)
@@ -42,21 +41,31 @@ export default function Audience({ businessId, repo, segment, purpose, picked, o
     /appointments/.test(segment.type) && { key: 'appointment_date', label: 'Appointment', render: (r) => `${formatAppointmentDate(r.appointment_date)} ${formatAppointmentTime(r.appointment_time)}` },
     { key: 'status', label: 'Can receive', render: (r) => <StatusPill map={ELIGIBILITY} value={r.status} /> },
   ].filter(Boolean)
-  return (
-    <div>
+  const list = (
+    <>
       <Row><Input label='Search by name or phone' type='search' value={text} onChange={setText} style={{ flex: '1 1 240px', maxWidth: 360 }} />
         {onPick && res.data?.rows.length > 0 && <GhostBtn onClick={() => { const rows = res.data.rows.filter(canPick); onPick(rows, !rows.every((r) => picked.has(personId(r)))) }}>{res.data.rows.filter(canPick).every((r) => picked.has(personId(r))) ? 'Clear this page' : 'Choose this page'}</GhostBtn>}
       </Row>
       <View resource={res} loadingText='Loading people…'>
         {(d) => (
           <div aria-busy={res.refreshing || undefined}>
-            <Counts counts={d.counts} />
+            {!folded && !hideCounts && <Counts counts={d.counts} />}
             <DataTable rows={d.rows} columns={columns} actions={onRemove ? (r) => <GhostBtn aria-label={`Remove ${r.full_name || r.phone_raw}`} onClick={() => onRemove(r)}>Remove</GhostBtn> : undefined}
               empty={<Empty cause={search ? 'filter' : 'none'} title={search ? 'Nobody matches your search' : 'Nobody here yet'} description={search ? 'Try another name or number.' : 'Choose another group of people, or add customers first.'} />} />
             <Pages label='People' offset={offset} limit={LIMIT} total={d.found} onChange={setOffset} />
           </div>
         )}
       </View>
+    </>
+  )
+  if (!folded) return <div>{list}</div>
+  return (
+    <div>
+      {res.data && <Counts counts={res.data.counts} />}
+      <details open={res.status === 'error' || undefined}>
+        <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700, marginBottom: 10 }}>See these people, or leave someone out</summary>
+        {list}
+      </details>
     </div>
   )
 }

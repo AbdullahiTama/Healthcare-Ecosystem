@@ -2037,7 +2037,13 @@ module kept the open campaign in memory. Its tests had no such remount. The open
 (`?tab=history&campaign=`), a draft is read again when edited, and confirmations travel in the router's state. The tests now run inside
 the same remounting routes. Any page that keeps its place in React state needs the same care.
 
-**Needs the owner.** Provider choice, prices, legal review, then the steps in docs/bulk-sms/BULK_SMS_PRODUCTION_CHECKLIST.md.
+**Simplified 2027-01-01 (code on main; migration `carehub_20270463` NOT applied).** The pilot list was the only manual activation; approval of
+the business now decides, read live. No campaign needs an administrator, and three kinds are held for one. Six tabs instead of eight, a
+one-page composer with the cost, saved messages, permission for a whole audience, a stop for one business's SMS, and usage for
+administrators. An uploaded list used to leave out people who were already customers. See docs/bulk-sms/BULK_SMS_SIMPLIFICATION.md.
+
+**Needs the owner.** Real prices, a renewed shared sender, legal review, then the go-ahead for `carehub_20270463`: it opens sending, with a
+live provider, to every approved business.
 
 ### A179. Production outage on 2026-12-30: calls to functions that did not exist yet (High), capacity open
 

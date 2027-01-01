@@ -8,13 +8,13 @@ import { MessageText, Notice } from './shared'
 
 const n = (v) => Number(v || 0).toLocaleString()
 
-export default function ReviewDialog({ quote: q, campaignId, repo, tz, promo, onClose, onRequote, onSent, onRecharge }) {
-  const [later, setLater] = useState(false)
+export default function ReviewDialog({ quote: q, later, sender, campaignId, repo, tz, promo, onClose, onRequote, onSent, onRecharge }) {
   const [at, setAt] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [stale, setStale] = useState(false)
-  const c = q.counts
+  const c = q.counts, [first, ...others] = q.examples
+  const left = [[c.no_consent, 'without permission'], [c.suppressed, 'opted out'], [c.duplicate, 'repeated numbers'], [c.missing_phone + c.invalid_phone, 'with no valid number']].filter(([k]) => k > 0).map(([k, t]) => `${n(k)} ${t}`)
   const after = q.cost_kobo == null ? null : q.available_kobo - q.cost_kobo
 
   async function confirm() {
@@ -36,39 +36,33 @@ export default function ReviewDialog({ quote: q, campaignId, repo, tz, promo, on
   }
 
   return (
-    <Modal show wide title='Review your campaign' onClose={busy ? () => {} : onClose} preventClose={busy}
+    <Modal show title={later ? 'Schedule this message' : 'Send this message?'} onClose={busy ? () => {} : onClose} preventClose={busy}
       footer={(
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           <GhostBtn onClick={onClose} disabled={busy}>Back to editing</GhostBtn>
           {stale ? <TealBtn onClick={refresh} disabled={busy}>{busy ? 'Checking…' : 'Show the new summary'}</TealBtn>
-            : <TealBtn onClick={confirm} disabled={busy || !!q.blocked}>{busy ? 'Confirming…' : `${later ? 'Schedule' : 'Send'} to ${n(q.recipients)} for ${formatKobo(q.cost_kobo)}`}</TealBtn>}
+            : <TealBtn onClick={confirm} disabled={busy || !!q.blocked}>{busy ? 'Working…' : `${later ? 'Schedule' : 'Send'} to ${n(q.recipients)} for ${formatKobo(q.cost_kobo)}`}</TealBtn>}
         </div>
       )}>
-      {q.blocked && <Notice tone='warning' action={q.blocked === 'insufficient_balance' && onRecharge ? 'Recharge' : undefined} onAction={onRecharge}>{q.blocked_text}</Notice>}
+      {q.blocked && <Notice tone='warning' action={q.blocked === 'insufficient_balance' && onRecharge ? 'Buy credit' : undefined} onAction={onRecharge}>{q.blocked_text}</Notice>}
+      {later && <Input label={`Date and time (${tz.replace(/_/g, ' ')})`} type='datetime-local' value={at} onChange={setAt} required style={{ maxWidth: 280, marginBottom: 14 }} />}
       <Details items={[
-        ['People matched', n(c.matched)], ['Will receive it', n(q.recipients)], ['No permission', n(c.no_consent)], ['Opted out', n(c.suppressed)], ['Repeated numbers', n(c.duplicate)], ['Missing or invalid number', n(c.missing_phone + c.invalid_phone)],
-        ['SMS parts', n(q.segments)], ['Total cost', q.cost_kobo == null ? 'Price not set' : formatKobo(q.cost_kobo)], ['Balance now', formatKobo(q.available_kobo)], after != null && ['Balance after', after < 0 ? `Short by ${formatKobo(-after)}` : formatKobo(after)],
+        ['Recipients', n(q.recipients)], sender && ['From', sender], ['SMS parts', n(q.segments)], ['Total cost', q.cost_kobo == null ? 'Price not set' : formatKobo(q.cost_kobo)], ['Balance now', formatKobo(q.available_kobo)], after != null && ['Balance after', after < 0 ? `Short by ${formatKobo(-after)}` : formatKobo(after)],
       ]} />
-      {q.encodings.ucs2 > 0 && <p style={{ fontSize: 12.5 }}>{n(q.encodings.ucs2)} messages contain special characters, which use more SMS parts.</p>}
+      {left.length > 0 && <p style={{ fontSize: 12.5 }}>Left out: {left.join(', ')}.</p>}
       {q.needs_correction_count > 0 && (
         <div style={{ marginTop: 14 }}>
           <h3 style={{ fontSize: 13, margin: '0 0 6px' }}>{n(q.needs_correction_count)} cannot be completed</h3>
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5 }}>{q.needs_correction.map((r) => <li key={r.id}>{r.name || r.phone}: {r.reason}</li>)}</ul>
         </div>
       )}
-      <h3 style={{ fontSize: 13, margin: '16px 0 6px' }}>What people will read</h3>
-      <div style={{ display: 'grid', gap: 8 }}>
-        {q.examples.map((m) => <div key={m.phone}><MessageText>{m.body}</MessageText><small>{m.name || 'No name'}: {m.characters} characters, {m.segments} part{m.segments === 1 ? '' : 's'}, {formatKobo(m.cost_kobo)}</small></div>)}
-      </div>
-      <fieldset style={{ border: 0, padding: 0, margin: '16px 0 0', display: 'grid', gap: 8, fontSize: 13.5 }}>
-        <legend style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>When to send</legend>
-        <label><input type='radio' name='sms-when' checked={!later} onChange={() => setLater(false)} /> Send now</label>
-        <label><input type='radio' name='sms-when' checked={later} onChange={() => setLater(true)} /> Schedule for later</label>
-        {later && <Input label={`Date and time (${tz.replace(/_/g, ' ')})`} type='datetime-local' value={at} onChange={setAt} required style={{ maxWidth: 280 }} />}
-      </fieldset>
-      {promo && <p style={{ fontSize: 12.5 }}>Marketing messages go out only between {promo.promo_start} and {promo.promo_end}. Anything left waits until the next day.</p>}
-      <p style={{ fontSize: 12.5 }}>The cost is held from your SMS balance now. You are charged only for messages the provider accepts, and the rest comes back.</p>
+      {first && <><h3 style={{ fontSize: 13, margin: '16px 0 6px' }}>What people will read</h3><Example m={first} /></>}
+      {others.length > 0 && <details style={{ marginTop: 10 }}><summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>See it for other people</summary><div style={{ display: 'grid', gap: 8, marginTop: 8 }}>{others.map((m) => <Example key={m.phone} m={m} />)}</div></details>}
+      {promo && <p style={{ fontSize: 12.5 }}>Messages like this go out only between {promo.promo_start} and {promo.promo_end}. Anything left waits until the next day.</p>}
+      <p style={{ fontSize: 12.5 }}>The cost is held from your SMS balance now. You pay only for messages the SMS provider accepts, and the rest comes back.</p>
       <FormError message={error} />
     </Modal>
   )
 }
+
+const Example = ({ m }) => <div><MessageText>{m.body}</MessageText><small>{m.name || 'No name'}: {n(m.characters)} characters, {m.segments} part{m.segments === 1 ? '' : 's'}, {formatKobo(m.cost_kobo)}</small></div>

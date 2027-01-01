@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { GhostBtn, Input, Empty } from '../../../components/ui'
+import { DetailHeader, GhostBtn, Input, Empty } from '../../../components/ui'
 import ExportFormatModal from '../../../components/ExportFormatModal'
 import { Section, useResource } from '../../hr/components/common'
 import { addDays, hrErrorMessage, todayIn } from '../../hr/services/hrService'
 import { exportRows } from '../../business-directory/services/exportService'
-import { CAMPAIGN_STATUS, PURPOSES, ROUTES, formatWhen } from '../services/labels'
+import { PURPOSES, campaignStatus, ROUTES, formatWhen } from '../services/labels'
 import CampaignTable from './CampaignTable'
 import { CampaignMetrics, MessageMetrics } from './Metrics'
 import { toFilters } from './HistoryPanel'
@@ -15,7 +15,7 @@ const COLUMNS = [
   { key: 'recipients', header: 'Recipients' }, { key: 'accepted', header: 'Accepted' }, { key: 'delivered', header: 'Delivered' }, { key: 'awaiting', header: 'No report yet' }, { key: 'failed', header: 'Failed' }, { key: 'segments', header: 'SMS parts charged' }, { key: 'cost', header: 'Cost (NGN)', numFmt: '#,##0.00' },
 ]
 
-export default function ReportsPanel({ businessId, repo, tz, caps, showToast, onOpen }) {
+export default function ReportsPanel({ businessId, repo, tz, caps, showToast, onOpen, onTab }) {
   const today = todayIn(tz)
   const [range, setRange] = useState({ from: addDays(today, -29), to: today })
   const [exporting, setExporting] = useState(false)
@@ -25,13 +25,14 @@ export default function ReportsPanel({ businessId, repo, tz, caps, showToast, on
     try {
       const rows = []
       for (let offset = 0, total = 1; offset < total; offset += 100) { const d = await repo.campaigns(businessId, f, 100, offset); total = d.total; rows.push(...d.rows) }
-      await exportRows(format, rows.map((c) => ({ title: c.title, type: PURPOSES[c.purpose]?.label, route: ROUTES[c.route], sender: c.sender || '', status: CAMPAIGN_STATUS[c.status]?.[0], created: formatWhen(c.created_at, tz), recipients: c.recipients, accepted: c.accepted, delivered: c.delivered, awaiting: c.awaiting_report, failed: c.failed, segments: c.billed_segments, cost: (c.charged_kobo - c.refunded_kobo) / 100 })), { baseName: 'sms-report', columns: COLUMNS })
+      await exportRows(format, rows.map((c) => ({ title: c.title, type: PURPOSES[c.purpose]?.label, route: ROUTES[c.route], sender: c.sender || '', status: campaignStatus(c)[0], created: formatWhen(c.created_at, tz), recipients: c.recipients, accepted: c.accepted, delivered: c.delivered, awaiting: c.awaiting_report, failed: c.failed, segments: c.billed_segments, cost: (c.charged_kobo - c.refunded_kobo) / 100 })), { baseName: 'sms-report', columns: COLUMNS })
       return true
     } catch (e) { showToast(hrErrorMessage(e), { type: 'error' }); return false }
   }
   return (
     <>
-      <Section title='Reports' actions={caps.export && <GhostBtn onClick={() => setExporting(true)}>Export campaigns</GhostBtn>}>
+      <DetailHeader onBack={() => onTab('history')} title='Reports' sub='Totals for any period' />
+      <Section title='Period' actions={caps.export && <GhostBtn onClick={() => setExporting(true)}>Export campaigns</GhostBtn>}>
         <Row>
           <Input label='From' type='date' value={range.from} onChange={(from) => setRange((r) => ({ ...r, from }))} />
           <Input label='To' type='date' value={range.to} onChange={(to) => setRange((r) => ({ ...r, to }))} />

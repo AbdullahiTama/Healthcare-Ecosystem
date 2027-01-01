@@ -12,6 +12,8 @@ import { parseNaira } from '../services/money'
 import { Notice, Row, View } from './shared'
 
 const RECHARGE = { created: ['Not completed', 'gray'], pending: ['Waiting for payment', 'amber'], settled: ['Credited', 'green'], failed: ['Failed', 'red'], expired: ['Expired', 'gray'], verified: ['Being credited', 'blue'], needs_refund: ['Being checked', 'amber'], refunded: ['Refunded', 'gray'] }
+// One price when both kinds of message cost the same, which is the usual case.
+const priceText = (p) => (!p || (!p.promotional && !p.transactional) ? '' : p.promotional === p.transactional ? `One SMS part costs ${formatKobo(p.promotional)}. ` : `${[p.promotional && `One SMS part costs ${formatKobo(p.promotional)} for offers and news`, p.transactional && `${formatKobo(p.transactional)} for reminders and service messages`].filter(Boolean).join(', ')}. `)
 const signed = (v) => (v > 0 ? `+${formatKobo(v)}` : formatKobo(v))
 
 export default function WalletPanel({ businessId, repo, tz, showToast, onChanged, redirect = goToPaystack }) {
@@ -40,7 +42,7 @@ export default function WalletPanel({ businessId, repo, tz, showToast, onChanged
     try { const d = await repo.wallet(businessId, rows.at(-1).id); setOlder((o) => ({ rows: [...o.rows, ...d.transactions], done: d.transactions.length < 50, busy: false })) } catch (e) { setOlder((o) => ({ ...o, busy: false })); showToast(hrErrorMessage(e), { type: 'error' }) }
   }
   return (
-    <View resource={res} loadingText='Loading your SMS wallet…'>
+    <View resource={res} loadingText='Loading your SMS credit…'>
       {(w) => {
         const rows = [...w.transactions, ...older.rows]
         return (
@@ -49,25 +51,25 @@ export default function WalletPanel({ businessId, repo, tz, showToast, onChanged
             {verify?.state === 'done' && <Notice tone='success'>{verify.message}</Notice>}
             {verify?.state === 'waiting' && <Notice tone='warning' action='Check again' onAction={() => check(verify.reference)}>{verify.message} If you paid, it is added automatically once Paystack confirms it.</Notice>}
             {bought && <Notice tone='success'>{formatKobo(bought.paid_kobo)} was paid from your business wallet, and {formatKobo(bought.credited_kobo)} was added to your SMS balance. Reference {bought.reference}.</Notice>}
-            <Section title='SMS balance' description='Prepaid credit for Bulk SMS only. It is separate from your business wallet and cannot be withdrawn or used for your subscription.'>
-              <MetricGrid label='SMS balance'>
-                <StatCard icon={<Wallet />} label='Available' value={formatKobo(w.available_kobo)} />
-                <StatCard icon={<Lock />} label='Held for campaigns' value={formatKobo(w.reserved_kobo)} />
-                <StatCard icon={<Wallet />} label='Recharged' value={formatKobo(w.totals.recharged)} sub='All time' />
-                <StatCard icon={<Wallet />} label='Spent' value={formatKobo(w.totals.charged)} sub='All time' />
-                <StatCard icon={<RotateCcw />} label='Refunded' value={formatKobo(w.totals.refunded)} sub='All time' />
+            <Section title='SMS credit' description={`${priceText(w.prices)}Credit is for Bulk SMS only. It is separate from your business wallet and cannot be withdrawn.`}>
+              <MetricGrid label='SMS credit'>
+                <StatCard icon={<Wallet />} label='Available balance' value={formatKobo(w.available_kobo)} />
+                <StatCard icon={<Lock />} label='Held for messages' value={formatKobo(w.reserved_kobo)} sub='Unused amounts come back' />
+                <StatCard icon={<Wallet />} label='Bought' value={formatKobo(w.totals.recharged)} sub='All time' />
+                <StatCard icon={<Wallet />} label='Used' value={formatKobo(w.totals.charged)} sub='All time' />
+                <StatCard icon={<RotateCcw />} label='Given back' value={formatKobo(w.totals.refunded)} sub='All time' />
               </MetricGrid>
             </Section>
             <Recharge businessId={businessId} repo={repo} config={w.recharge} redirect={redirect} onPaid={paid} key={bought?.reference || 'new'} />
-            <Section title='Recharge history'>
-              <DataTable pageSize={25} rows={w.recharges} empty={<Empty title='No recharges yet' />} columns={[
+            <Section title='Purchases'>
+              <DataTable pageSize={25} rows={w.recharges} empty={<Empty title='Nothing bought yet' />} columns={[
                 { key: 'created_at', label: 'Date', render: (r) => formatWhen(r.created_at, tz) }, { key: 'package_name', label: 'Package', render: (r) => r.package_name || 'Custom amount' }, { key: 'amount_kobo', label: 'Paid', render: (r) => (r.source === 'business_wallet' ? `${formatKobo(r.amount_kobo)} from business wallet` : `${formatKobo(r.amount_kobo)} plus ${formatKobo(r.fee_kobo)} fee`) },
                 { key: 'credit_kobo', label: 'SMS credit', render: (r) => formatKobo(r.credit_kobo) }, { key: 'status', label: 'Status', render: (r) => <StatusPill map={RECHARGE} value={r.credited_at ? 'settled' : r.status} /> }, { key: 'reference', label: 'Reference', render: (r) => <code style={{ fontSize: 11.5, overflowWrap: 'anywhere' }}>{r.reference}</code> },
               ]} actions={(r) => (w.recharge.allowed && r.source !== 'business_wallet' && !r.credited_at && ['created', 'pending'].includes(r.status) ? <GhostBtn aria-label={`Check payment ${r.reference}`} onClick={() => check(r.reference)}>Check payment</GhostBtn> : null)} />
             </Section>
-            <Section title='Transactions' description='Every change to your SMS balance. Entries are never edited or deleted.'>
-              <DataTable rows={rows} empty={<Empty title='No transactions yet' />} columns={[
-                { key: 'created_at', label: 'Date', render: (t) => formatWhen(t.created_at, tz) }, { key: 'type', label: 'What', render: (t) => <span>{TRANSACTION_TYPES[t.type] || t.type}{t.type === 'adjustment' && t.reason ? <><br /><small>{t.reason}</small></> : null}</span> },
+            <Section title='Where your credit went' description='Every change to your SMS balance. Entries are never edited or deleted.'>
+              <DataTable rows={rows} empty={<Empty title='Nothing yet' />} columns={[
+                { key: 'created_at', label: 'Date', render: (t) => formatWhen(t.created_at, tz) }, { key: 'type', label: 'What', render: (t) => <span>{TRANSACTION_TYPES[t.type] || t.type}{t.campaign && <><br /><small>{t.campaign}</small></>}{t.type === 'adjustment' && t.reason ? <><br /><small>{t.reason}</small></> : null}</span> },
                 { key: 'available_delta_kobo', label: 'Available', render: (t) => signed(t.available_delta_kobo) }, { key: 'reserved_delta_kobo', label: 'Held', render: (t) => signed(t.reserved_delta_kobo) }, { key: 'available_after_kobo', label: 'Balance after', render: (t) => formatKobo(t.available_after_kobo) }, { key: 'actor', label: 'By', render: (t) => t.actor || 'System' },
               ]} />
               {rows.length >= 50 && !older.done && <Row style={{ justifyContent: 'center', marginTop: 12 }}><GhostBtn disabled={older.busy} onClick={() => more(rows)}>{older.busy ? 'Loading…' : 'Show older'}</GhostBtn></Row>}
@@ -93,8 +95,8 @@ function Recharge({ businessId, repo, config, redirect, onPaid }) {
   const wallet = config.wallet?.enabled && config.wallet.allowed ? config.wallet : null // the account owner only
   useEffect(() => { if (paystack) repo.feeRate(businessId).then((r) => setRate(r.fee_rate)).catch(() => setRate(null)) }, [paystack, businessId, repo])
   if (!config.allowed) return null
-  if (!paystack && !wallet) return <Section title='Recharge' description='SMS recharges are not open for your business yet. CareHub will let you know when they are.' />
-  if (!config.packages.length && !config.custom) return <Section title='Recharge' description='No SMS packages are available yet.' />
+  if (!paystack && !wallet) return <Section title='Buy SMS credit' description='Credit cannot be bought right now.' />
+  if (!config.packages.length && !config.custom) return <Section title='Buy SMS credit' description='No SMS packages are available yet.' />
 
   const pack = config.packages.find((p) => p.id === choice)
   const amount = pack ? pack.price_kobo : choice === 'custom' ? parseNaira(custom) : null
@@ -121,7 +123,7 @@ function Recharge({ businessId, repo, config, redirect, onPaid }) {
     } catch (e) { setNeedsPin(e.code === 'pin_not_set'); setError(e.message); setPin(''); setBusy(false) }
   }
   return (
-    <Section title='Recharge' description={wallet ? 'Credit is added after your payment is confirmed. It can only be used for Bulk SMS and cannot be moved back.' : 'You pay on Paystack. Credit is added only after Paystack confirms the payment.'}>
+    <Section title='Buy SMS credit' description={wallet ? 'Credit is added after your payment is confirmed. It can only be used for Bulk SMS and cannot be moved back.' : 'You pay on Paystack. Credit is added only after Paystack confirms the payment.'}>
       <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 8 }}>
         <legend style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>SMS package</legend>
         {config.packages.map((p) => <label key={p.id} style={{ fontSize: 13.5 }}><input type='radio' name='sms-package' checked={choice === p.id} onChange={() => setChoice(p.id)} /> <strong>{p.name}</strong>: pay {formatKobo(p.price_kobo)}, get {formatKobo(p.credit_kobo)} of SMS credit</label>)}

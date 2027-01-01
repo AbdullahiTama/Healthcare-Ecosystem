@@ -11,6 +11,7 @@
 | Permission wording versions, permission records | `carehub_20270440_sms_consent_wordings.sql` (applied 2026-12-27) |
 | Monitoring and alerts | `carehub_20270441_sms_monitoring.sql` (applied 2026-12-27) |
 | Paying from the business wallet | `carehub_20270446_sms_wallet_pay.sql` (applied 2026-12-27) |
+| Automatic access, holds, saved messages, usage | `carehub_20270463_sms_automatic_access.sql` (**not applied**); see [BULK_SMS_SIMPLIFICATION](BULK_SMS_SIMPLIFICATION.md) |
 | Pricing, confirming, recharging, opt-out endpoint | `apps/carehub/api/_handlers/sms.js` (`POST /api/sms`) |
 | Worker | `api/_handlers/cron-sms-worker.js`, `api/_lib/sms/worker.js` (`/api/cron/sms-worker`) |
 | Delivery reports | `api/_handlers/webhooks-sms.js` (`POST /api/webhooks/sms/<provider>`) |
@@ -65,7 +66,8 @@ reference, once. Nothing touches the business wallet or subscription tables.
 ### Paying from the business wallet
 
 The account owner can also buy credit with money already in the business wallet (`/api/sms` action `pay_wallet`, then
-`sms_pay_from_business_wallet`). It is off until *Payments from the business wallet* is switched on, and follows the pilot list
+`sms_pay_from_business_wallet`). It is off until *Payments from the business wallet* is switched on, and follows the pilot list until
+`carehub_20270463` is applied, then the approval of the business
 (switched on for the pilot business on 2026-12-27).
 
 - **One step.** The debit, the business wallet's ledger row (`sms_credit`), the recharge row and the SMS credit are written in one transaction

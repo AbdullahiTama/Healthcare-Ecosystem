@@ -5,11 +5,12 @@ import { Banknote, Clock, Layers, Wallet } from 'lucide-react'
 import { DataTable, Empty, GhostBtn, Input, MetricGrid, StatCard, TealBtn, Toast, useToast } from '../../../components/ui'
 import { Details, Section, StatusPill, TabBar, TabPanel, useResource } from '../../hr/components/common'
 import { addDays, hrErrorMessage, todayIn } from '../../hr/services/hrService'
+import UsagePanel, { restoreSms, stopSms } from './UsagePanel'
 import AlertsPanel, { CampaignDialog } from './AlertsPanel'
 import ActionDialog from '../../affiliate/admin/ActionDialog'
 import { newUuid } from '../../../lib/uuid'
 import { smsRepository } from '../repositories/smsRepository'
-import { ROUTES, SENDER_STATUS, TRANSACTION_TYPES, formatKobo, formatWhen } from '../services/labels'
+import { ACCESS, ROUTES, SENDER_STATUS, TRANSACTION_TYPES, formatKobo, formatWhen } from '../services/labels'
 import { parseNaira } from '../services/money'
 import { toFilters } from '../components/HistoryPanel'
 import { Notice, Row, View } from '../components/shared'
@@ -21,11 +22,11 @@ const yn = (b) => (b ? 'yes' : 'no')
 const REASON = { name: 'reason', label: 'Reason', type: 'textarea', required: true, minLength: 10, helperText: 'Kept in the audit log.' }
 const naira = (text, label) => { const v = parseNaira(text); if (v == null) throw new Error(`${label}: enter an amount in naira.`); return v }
 const percent = (text) => { const v = parseNaira(text || '0'); if (v == null || v < 0) throw new Error('Enter the VAT as a percentage, such as 7.5.'); return v } // 7.5% = 750 basis points
-const TABS = [['overview', 'Overview'], ['alerts', 'Alerts'], ['providers', 'Providers'], ['pricing', 'Prices and packages'], ['senders', 'Sender IDs'], ['wallets', 'Wallets'], ['finance', 'Finance'], ['audit', 'Audit']].map(([key, label]) => ({ key, label }))
+const TABS = [['usage', 'Overview'], ['alerts', 'Alerts'], ['wallets', 'Businesses'], ['pricing', 'Prices and packages'], ['senders', 'Sender IDs'], ['providers', 'Providers'], ['finance', 'Finance'], ['overview', 'Switches and health'], ['audit', 'Audit']].map(([key, label]) => ({ key, label }))
 
 export default function SmsAdmin({ repo = smsRepository }) {
   const api = repo.admin
-  const [tab, setTab] = useState('overview')
+  const [tab, setTab] = useState('usage')
   const [dialog, setDialog] = useState(null)
   const { msg, type, show } = useToast()
   const res = useResource(() => api.overview(), [repo])
@@ -46,13 +47,15 @@ export default function SmsAdmin({ repo = smsRepository }) {
     <div>
       <TabBar label='Bulk SMS administration' idPrefix='smsa' tabs={tabs} value={tab} onChange={setTab} />
       <TabPanel id={tab} idPrefix='smsa'>
+        {['usage', 'overview'].includes(tab) && <AlertsNotice alerts={alerts} onAlerts={() => setTab('alerts')} />}
         <View resource={res} loadingText='Loading Bulk SMS…'>
           {(d) => {
             const p = { d, api, change }
             const alertsPanel = tab === 'alerts' && <AlertsPanel {...{ alerts, api, change, checking }} onCheck={checkNow} offset={past} onOffset={setPast} onCampaign={setCampaign} onProviders={() => setTab('providers')} onSettle={() => setTab('overview')} onWallet={(b) => { setWallet(b); setTab('wallets') }} />
             return {
               alerts: alertsPanel,
-              overview: <Overview {...p} server={server} alerts={alerts} onAlerts={() => setTab('alerts')} />, providers: <Providers {...p} server={server} />, pricing: <Pricing {...p} />, senders: <Senders {...p} />, wallets: <Wallets {...p} repo={repo} initial={wallet} />, finance: <Finance api={api} />,
+              usage: <UsagePanel {...p} onBusiness={(b) => { setWallet(b); setTab('wallets') }} />,
+              overview: <Overview {...p} server={server} />, providers: <Providers {...p} server={server} />, pricing: <Pricing {...p} />, senders: <Senders {...p} />, wallets: <Wallets {...p} repo={repo} initial={wallet} />, finance: <Finance api={api} />,
               audit: <Section title='Audit log'><DataTable pageSize={25} rows={d.audit} empty={<Empty title='No changes yet' />} columns={[{ key: 'created_at', label: 'When', render: (a) => formatWhen(a.created_at) }, { key: 'actor_email', label: 'Who' }, { key: 'action', label: 'Change', render: (a) => a.action.replace(/_/g, ' ') }, { key: 'reason', label: 'Reason' }]} /></Section>,
             }[tab]
           }}
@@ -65,29 +68,39 @@ export default function SmsAdmin({ repo = smsRepository }) {
   )
 }
 
-function Overview({ d, change, api, server, alerts, onAlerts }) {
-  const s = d.settings, h = d.health
-  const edit = () => change('Bulk SMS switches', [
-    { name: 'sending_enabled', label: 'Sending on', type: 'select', options: YES_NO, initial: yn(s.sending_enabled), required: true }, { name: 'recharge_enabled', label: 'Paystack recharges on', type: 'select', options: YES_NO, initial: yn(s.recharge_enabled), required: true, helperText: 'Takes real money. Needs the owner\'s approval of prices and packages.' },
-    { name: 'wallet_pay_enabled', label: 'Payments from the business wallet on', type: 'select', options: YES_NO, initial: yn(s.wallet_pay_enabled), required: true, helperText: 'The account owner buys credit with money in their CareHub wallet, using their withdrawal PIN.' }, { name: 'wallet_pay_daily_cap', label: 'Most a business can pay that way in 24 hours (naira)', initial: String((s.wallet_pay_daily_cap_kobo ?? 10_000_000) / 100), required: true },
-    { name: 'pilot_only', label: 'Pilot businesses only', type: 'select', options: YES_NO, initial: yn(s.pilot_only), required: true }, { name: 'default_provider', label: 'Provider', type: 'select', options: d.providers.map((p) => ({ value: p.key, label: p.name })), initial: s.default_provider || '' },
-    { name: 'allow_custom_amount', label: 'Allow custom recharge amounts', type: 'select', options: YES_NO, initial: yn(s.allow_custom_amount), required: true }, { name: 'max_recipients', label: 'Most recipients in one campaign', type: 'number', initial: String(s.max_recipients), required: true },
-    { name: 'promo_start', label: 'Marketing starts at', type: 'time', initial: s.promo_start.slice(0, 5), required: true }, { name: 'promo_end', label: 'Marketing ends at', type: 'time', initial: s.promo_end.slice(0, 5), required: true },
-  ], (v) => api.saveSettings({ sending_enabled: v.sending_enabled === 'yes', recharge_enabled: v.recharge_enabled === 'yes', wallet_pay_enabled: v.wallet_pay_enabled === 'yes', wallet_pay_daily_cap_kobo: naira(v.wallet_pay_daily_cap, 'Daily limit'), pilot_only: v.pilot_only === 'yes', default_provider: v.default_provider || null, allow_custom_amount: v.allow_custom_amount === 'yes', max_recipients: Number(v.max_recipients), promo_start: v.promo_start, promo_end: v.promo_end }, v.reason))
-  const pilot = (ids) => (v) => api.saveSettings({ pilot_business_ids: ids }, v.reason)
+function AlertsNotice({ alerts, onAlerts }) {
   const a = alerts.data
   return (
     <>
       {a?.critical > 0 && <Notice tone='danger' action='Open alerts' onAction={onAlerts}>{a.critical === 1 ? 'One critical alert needs' : `${a.critical} critical alerts need`} attention: {a.open.find((x) => x.severity === 'critical')?.title}.</Notice>}
       {alerts.status === 'unavailable' && <Notice tone='warning'>Nothing is watching Bulk SMS yet: the database update for alerts has not been applied to this environment.</Notice>}
       {alerts.status === 'error' && <Notice tone='warning' action='Try again' onAction={alerts.reload}>The alerts could not be loaded.</Notice>}
+    </>
+  )
+}
+
+// What decides whether anything is sent at all. Approved businesses need nothing here (carehub_20270463).
+function Overview({ d, change, api, server }) {
+  const s = d.settings, h = d.health
+  const automatic = s.review_daily_messages != null // false until the database update is applied
+  const edit = () => change('Bulk SMS switches', [
+    { name: 'sending_enabled', label: 'Sending on', type: 'select', options: YES_NO, initial: yn(s.sending_enabled), required: true }, { name: 'recharge_enabled', label: 'Paystack recharges on', type: 'select', options: YES_NO, initial: yn(s.recharge_enabled), required: true, helperText: 'Takes real money. Needs the owner\'s approval of prices and packages.' },
+    { name: 'wallet_pay_enabled', label: 'Payments from the business wallet on', type: 'select', options: YES_NO, initial: yn(s.wallet_pay_enabled), required: true, helperText: 'The account owner buys credit with money in their CareHub wallet, using their withdrawal PIN.' }, { name: 'wallet_pay_daily_cap', label: 'Most a business can pay that way in 24 hours (naira)', initial: String((s.wallet_pay_daily_cap_kobo ?? 10_000_000) / 100), required: true },
+    { name: 'default_provider', label: 'Provider', type: 'select', options: d.providers.map((p) => ({ value: p.key, label: p.name })), initial: s.default_provider || '' },
+    { name: 'allow_custom_amount', label: 'Allow custom recharge amounts', type: 'select', options: YES_NO, initial: yn(s.allow_custom_amount), required: true }, { name: 'max_recipients', label: 'Most recipients in one campaign', type: 'number', initial: String(s.max_recipients), required: true },
+    ...(automatic ? [{ name: 'review_daily_messages', label: 'Hold a campaign that takes a business over this many messages in 24 hours', type: 'number', initial: String(s.review_daily_messages), required: true, helperText: 'From 100 to 1,000,000. Someone here then releases or refuses it.' }] : []),
+    { name: 'promo_start', label: 'Marketing starts at', type: 'time', initial: s.promo_start.slice(0, 5), required: true }, { name: 'promo_end', label: 'Marketing ends at', type: 'time', initial: s.promo_end.slice(0, 5), required: true },
+  ], (v) => api.saveSettings({ sending_enabled: v.sending_enabled === 'yes', recharge_enabled: v.recharge_enabled === 'yes', wallet_pay_enabled: v.wallet_pay_enabled === 'yes', wallet_pay_daily_cap_kobo: naira(v.wallet_pay_daily_cap, 'Daily limit'), default_provider: v.default_provider || null, allow_custom_amount: v.allow_custom_amount === 'yes', max_recipients: Number(v.max_recipients), ...(automatic ? { review_daily_messages: Number(v.review_daily_messages) } : {}), promo_start: v.promo_start, promo_end: v.promo_end }, v.reason))
+  const pilot = (ids) => (v) => api.saveSettings({ pilot_business_ids: ids }, v.reason)
+  return (
+    <>
       <Section title='Switches' actions={<TealBtn onClick={edit}>Change</TealBtn>}>
-        <Details items={[['Sending', s.sending_enabled ? 'On' : 'Off'], ['Recharges', s.recharge_enabled ? 'On' : 'Off'], ['Business wallet payments', s.wallet_pay_enabled ? `On, up to ${formatKobo(s.wallet_pay_daily_cap_kobo)} a day` : 'Off'], ['Open to', s.pilot_only ? 'Pilot businesses only' : 'Every business'], ['Provider', d.providers.find((p) => p.key === s.default_provider)?.name || 'None chosen'], ['Marketing hours', `${s.promo_start.slice(0, 5)} to ${s.promo_end.slice(0, 5)}`], ['Largest campaign', s.max_recipients.toLocaleString()],
+        <Details items={[['Sending', s.sending_enabled ? 'On' : 'Off'], ['Recharges', s.recharge_enabled ? 'On' : 'Off'], ['Business wallet payments', s.wallet_pay_enabled ? `On, up to ${formatKobo(s.wallet_pay_daily_cap_kobo)} a day` : 'Off'], ['Open to', automatic || !s.pilot_only ? 'Every approved business' : 'Test businesses only'], ['Provider', d.providers.find((p) => p.key === s.default_provider)?.name || 'None chosen'], ['Marketing hours', `${s.promo_start.slice(0, 5)} to ${s.promo_end.slice(0, 5)}`], ['Largest campaign', s.max_recipients.toLocaleString()], automatic && ['Held for review over', `${s.review_daily_messages.toLocaleString()} messages a day`],
           ['Live sending on the server', server.data ? (server.data.live_sending ? 'Allowed' : 'Not allowed') : 'Checking'], ['Worker secret', server.data ? (server.data.worker_secret ? 'Set' : 'Missing') : 'Checking']]} />
         {server.status === 'error' && <Notice tone='warning' action='Try again' onAction={server.reload}>The server settings could not be checked.</Notice>}
       </Section>
-      <Section title='Pilot businesses' description='Add a business from the Wallets tab.'>
-        <DataTable rows={s.pilot} columns={[{ key: 'name', label: 'Business' }]} empty={<Empty title='No pilot businesses' />} actions={(b) => <GhostBtn aria-label={`Remove ${b.name}`} onClick={() => change(`Remove ${b.name} from the pilot`, [], pilot(s.pilot.filter((x) => x.id !== b.id).map((x) => x.id)), { danger: true })}>Remove</GhostBtn>} />
+      <Section title='Test businesses' description='They can send while the provider is in test mode. Other businesses wait, so nobody pays for messages that reach no phone. Add one from Businesses.'>
+        <DataTable rows={s.pilot} columns={[{ key: 'name', label: 'Business' }]} empty={<Empty title='No test businesses' />} actions={(b) => <GhostBtn aria-label={`Remove ${b.name}`} onClick={() => change(`Remove ${b.name} from the test businesses`, [], pilot(s.pilot.filter((x) => x.id !== b.id).map((x) => x.id)), { danger: true })}>Remove</GhostBtn>} />
       </Section>
       <Section title='Health'>
         <MetricGrid label='Health'>
@@ -171,13 +184,14 @@ function Wallets({ d, repo, api, change, initial = null }) {
   const res = useResource(() => api.wallets(search), [repo, search])
   const detail = useResource(() => (open ? repo.wallet(open.id) : Promise.resolve(null)), [repo, open?.id])
   const adjust = (b) => { const request = newUuid(); change(`Adjust ${b.name}`, [{ name: 'amount', label: 'Amount (naira)', required: true, helperText: 'Use a minus sign to take credit away.' }], (v) => api.adjust(request, b.id, naira(v.amount, 'Amount'), v.reason), { intro: `Available now: ${formatKobo(b.available_kobo)}. The change is added to the ledger and the business sees the reason.`, after: () => { res.reload(); detail.reload() } }) }
+  const after = () => res.reload()
   const inPilot = new Set(d.settings.pilot.map((p) => p.id))
   return (
     <>
-      <Section title='SMS wallets'>
+      <Section title='Businesses' description='Every approved business can send without being added here. Stop SMS for one when something is wrong.'>
         <form onSubmit={(e) => { e.preventDefault(); setSearch(text.trim()) }}><Row style={{ marginBottom: 12 }}><Input label='Business name' type='search' value={text} onChange={setText} style={{ flex: '1 1 240px', maxWidth: 360 }} /><TealBtn type='submit'>Search</TealBtn></Row></form>
-        <View resource={res}>{(w) => <DataTable pageSize={25} rows={w.rows} empty={<Empty title={search ? 'No business matches' : 'No SMS wallets yet'} description='Search to find any business.' />} columns={[{ key: 'name', label: 'Business' }, { key: 'available_kobo', label: 'Available', render: (b) => formatKobo(b.available_kobo) }, { key: 'reserved_kobo', label: 'Held', render: (b) => formatKobo(b.reserved_kobo) }, { key: 'pilot', label: 'Pilot', render: (b) => (inPilot.has(b.id) ? 'Yes' : 'No') }]}
-          actions={(b) => <><GhostBtn aria-label={`Transactions of ${b.name}`} onClick={() => setOpen(b)}>Transactions</GhostBtn> <GhostBtn aria-label={`Adjust ${b.name}`} onClick={() => adjust(b)}>Adjust</GhostBtn> {!inPilot.has(b.id) && <GhostBtn aria-label={`Add ${b.name} to the pilot`} onClick={() => change(`Add ${b.name} to the pilot`, [], (v) => api.saveSettings({ pilot_business_ids: [...inPilot, b.id] }, v.reason))}>Add to pilot</GhostBtn>}</>} />}</View>
+        <View resource={res}>{(w) => <DataTable pageSize={25} rows={w.rows} empty={<Empty title={search ? 'No business matches' : 'No SMS wallets yet'} description='Search to find any business.' />} columns={[{ key: 'name', label: 'Business' }, { key: 'available_kobo', label: 'Available', render: (b) => formatKobo(b.available_kobo) }, { key: 'reserved_kobo', label: 'Held', render: (b) => formatKobo(b.reserved_kobo) }, { key: 'sent_30_days', label: 'Sent in 30 days', render: (b) => (b.sent_30_days ?? 0).toLocaleString() }, { key: 'access', label: 'SMS', render: (b) => (b.access ? <span><StatusPill map={ACCESS} value={b.access} />{b.restricted_reason && <><br /><small>{b.restricted_reason}</small></>}</span> : 'Not known yet') }]}
+          actions={(b) => <><GhostBtn aria-label={`Transactions of ${b.name}`} onClick={() => setOpen(b)}>Transactions</GhostBtn> <GhostBtn aria-label={`Adjust ${b.name}`} onClick={() => adjust(b)}>Adjust</GhostBtn> {!inPilot.has(b.id) && <GhostBtn aria-label={`Make ${b.name} a test business`} onClick={() => change(`Make ${b.name} a test business`, [], (v) => api.saveSettings({ pilot_business_ids: [...inPilot, b.id] }, v.reason))}>Make a test business</GhostBtn>} {b.access && (b.restricted ? <GhostBtn aria-label={`Restore SMS for ${b.name}`} onClick={() => restoreSms(change, api, b, after)}>Restore SMS</GhostBtn> : <GhostBtn aria-label={`Stop SMS for ${b.name}`} onClick={() => stopSms(change, api, b, after)}>Stop SMS</GhostBtn>)}</>} />}</View>
       </Section>
       {open && <Section title={`Transactions of ${open.name}`} actions={<GhostBtn onClick={() => setOpen(null)}>Close</GhostBtn>}><View resource={detail}>{(w) => (w ? <DataTable pageSize={25} rows={w.transactions} empty={<Empty title='No transactions' />} columns={[{ key: 'created_at', label: 'When', render: (t) => formatWhen(t.created_at) }, { key: 'type', label: 'Type', render: (t) => TRANSACTION_TYPES[t.type] || t.type }, { key: 'available_delta_kobo', label: 'Available', render: (t) => formatKobo(t.available_delta_kobo) }, { key: 'reserved_delta_kobo', label: 'Held', render: (t) => formatKobo(t.reserved_delta_kobo) }, { key: 'available_after_kobo', label: 'After', render: (t) => formatKobo(t.available_after_kobo) }, { key: 'reason', label: 'Reason', render: (t) => t.reason || 'None' }, { key: 'actor', label: 'By', render: (t) => t.actor || 'System' }]} /> : null)}</View></Section>}
     </>

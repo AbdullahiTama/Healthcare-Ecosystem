@@ -13,7 +13,7 @@ export const PURPOSES = {
 export const SEGMENTS = {
   all: { label: 'All customers' }, group: { label: 'A customer group' },
   inactive: { label: 'Customers who have not visited recently', days: 'Not seen for at least (days)', defaultDays: 90 },
-  selected: { label: 'People I choose' }, imported: { label: 'Imported contacts' },
+  selected: { label: 'Customers you chose' }, imported: { label: 'Uploaded contacts' },
   upcoming_appointments: { label: 'Upcoming appointments', days: 'In the next (days)', defaultDays: 7 },
   missed_appointments: { label: 'Missed appointments', days: 'In the last (days)', defaultDays: 14 },
   outstanding_balance: { label: 'Customers with an outstanding balance' },
@@ -24,9 +24,26 @@ export const CONSENT_FOR = { marketing: 'marketing', appointment: 'service', ser
 export const CONSENT_METHODS = { written_form: 'Signed form', in_person: 'In person', phone_call: 'Phone call', online_form: 'Online form' }
 
 export const CAMPAIGN_STATUS = {
-  draft: ['Draft', 'gray'], scheduled: ['Scheduled', 'blue'], queued: ['Waiting to send', 'blue'], sending: ['Sending', 'blue'], paused: ['Paused', 'amber'],
-  needs_reconciliation: ['Being checked', 'amber'], completed: ['Completed', 'green'], failed: ['Not sent', 'red'], cancelled: ['Cancelled', 'gray'],
+  draft: ['Draft', 'gray'], scheduled: ['Scheduled', 'blue'], queued: ['Queued', 'blue'], sending: ['Sending', 'blue'], paused: ['Paused', 'amber'],
+  needs_reconciliation: ['Being checked', 'amber'], completed: ['Sent', 'blue'], failed: ['Failed', 'red'], cancelled: ['Cancelled', 'gray'],
 }
+/** -> [words, colour]. A sent campaign is called delivered only as far as the networks have confirmed it. */
+export function campaignStatus(c) {
+  if (c.status === 'paused' && c.status_reason === 'under_review') return ['On hold', 'amber']
+  if (c.status !== 'completed') return CAMPAIGN_STATUS[c.status] || [c.status, 'gray']
+  if (c.delivered > 0) return c.delivered >= c.recipients ? ['Delivered', 'green'] : ['Partially delivered', 'amber']
+  return c.awaiting_report > 0 ? CAMPAIGN_STATUS.completed : CAMPAIGN_STATUS.failed
+}
+// The kind of message an audience may be sent, so nobody has to choose it. People picked by hand can also get a service message.
+const AUDIENCE_PURPOSE = { upcoming_appointments: 'appointment', missed_appointments: 'appointment', outstanding_balance: 'billing', refill_due: 'health' }
+export const audiencePurpose = (type) => AUDIENCE_PURPOSE[type] || 'marketing'
+// Whether this business has Bulk SMS (_sms_access). Undefined, before carehub_20270463, means nothing is known to be wrong.
+export const ACCESS = {
+  pending: ['Waiting for approval', 'amber'], rejected: ['Not approved', 'red'], suspended: ['Account suspended', 'red'], restricted: ['SMS stopped', 'red'], plan_ended: ['Plan ended', 'amber'], active: ['On', 'green'],
+}
+export const NEVER_OPEN = ['pending', 'rejected']
+export const canSendNow = (options) => !options?.access || options.access === 'active'
+export const REVIEW_REASONS = { asks_for_secret: 'It may ask people for a PIN, password or card detail', many_failures: 'Most of this business\'s recent messages failed', unusual_volume: 'Far more messages in a day than usual' }
 export const RECIPIENT_STATUS = {
   queued: ['Waiting', 'gray'], submitted: ['Being sent', 'blue'], accepted: ['Accepted, no report yet', 'blue'], delivered: ['Delivered', 'green'], failed: ['Failed', 'red'],
   rejected: ['Refused by provider', 'red'], skipped: ['Skipped', 'amber'], unknown: ['Being checked', 'amber'], cancelled: ['Cancelled', 'gray'],
@@ -39,15 +56,19 @@ export const SENDER_STATUS = {
   draft: ['Draft', 'gray'], submitted: ['Submitted', 'blue'], pending_approval: ['With the networks', 'blue'], approved: ['Approved', 'green'], rejected: ['Rejected', 'red'], suspended: ['Suspended', 'red'], expired: ['Expired', 'amber'],
 }
 export const ROUTES = { promotional: 'Marketing', transactional: 'Service messages' }
-export const TRANSACTION_TYPES = { recharge: 'Recharge', reserve: 'Held for a campaign', charge: 'Campaign charge', release: 'Unused amount returned', refund: 'Refund', adjustment: 'Adjustment by CareHub' }
+export const TRANSACTION_TYPES = { recharge: 'Credit bought', reserve: 'Held for a message', charge: 'Messages sent', release: 'Unused amount returned', refund: 'Refund', adjustment: 'Adjustment by CareHub' }
 
 // Why something stopped, was refused or did not reach one person.
 export const REASONS = {
-  sending_disabled: 'SMS sending is not switched on yet. You can prepare and save campaigns.', not_in_pilot: 'Your business is not in the SMS pilot yet. You can prepare and save campaigns.',
+  sending_disabled: 'SMS sending is switched off for everyone right now. You can prepare and save messages.', not_in_pilot: 'SMS sending is not open to your business yet. You can prepare and save messages.',
+  provider_testing: 'CareHub is testing its SMS service, so nothing can be sent yet. You can prepare and save messages.',
+  business_pending: 'Bulk SMS starts when CareHub approves your business.', business_rejected: 'Bulk SMS is for approved businesses.', business_suspended: 'Your business account is suspended, so nothing can be sent. Contact support@carehub.ng.',
+  sms_restricted: 'CareHub has stopped SMS for your business. Contact support@carehub.ng.', plan_ended: 'Your CareHub plan has ended. Renew it to send again.',
+  under_review: 'CareHub is checking this message before it goes out. Nothing has been sent, and its cost is held. You can cancel it or change it.', refused_by_carehub: 'CareHub did not allow this message, and its cost was returned. Contact support@carehub.ng.',
   business_inactive: 'Your business account is not active, or its plan has ended.', provider_unavailable: 'The SMS service is not available right now.', route_unavailable: 'This type of message is not available right now.',
-  sender_missing: 'Choose an approved sender ID.', sender_not_approved: 'This sender ID is not approved for this type of message.', price_missing: 'SMS prices have not been set yet.', no_recipients: 'Nobody in this selection can receive the message.',
-  too_many_recipients: 'There are too many recipients for one campaign. Choose a smaller group.', audience_changed: 'The list of recipients changed while you were reviewing. Check the new summary.',
-  quote_changed: 'The cost changed while you were reviewing. Check the new summary.', insufficient_balance: 'Your SMS balance is too low for this campaign. Recharge it, or choose fewer people.', invalid_schedule: 'Choose a time at least a minute from now and within 180 days.',
+  sender_missing: 'No approved sender name is ready for this type of message yet.', sender_not_approved: 'This sender ID is not approved for this type of message.', price_missing: 'SMS prices have not been set yet.', no_recipients: 'Nobody in this selection can receive the message.',
+  too_many_recipients: 'There are too many recipients for one message. Choose a smaller group.', audience_changed: 'The list of recipients changed while you were reviewing. Check the new summary.',
+  quote_changed: 'The cost changed while you were reviewing. Check the new summary.', insufficient_balance: 'Your SMS balance is too low for this message. Buy credit, or choose fewer people.', invalid_schedule: 'Choose a time at least a minute from now and within 180 days.',
   needs_correction: 'Some messages cannot be completed. Add a fallback name, or remove those people.', paused_by_user: 'Paused by your team.', cancelled: 'Cancelled', too_late: 'It could not start within a day of its time, so it was not sent.',
   no_answer: 'The provider did not confirm this message. CareHub is checking it.', retry_limit: 'The provider could not take it after several tries.', dnd: 'The number is on Do Not Disturb.', suppressed: 'Opted out before sending.', no_consent: 'No permission at the time of sending.',
   invalid_phone: 'Number not valid', phone_changed: 'The phone number changed before sending.', appointment_changed: 'The appointment changed before sending.', balance_paid: 'The balance was paid before sending.', no_longer_due: 'The refill is no longer due.',
