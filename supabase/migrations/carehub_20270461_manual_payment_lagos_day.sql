@@ -1,7 +1,7 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Manual plan payments: "not in the future" is judged by the day in Lagos. 2027-01-01.
 -- Docs: docs/architecture/Referral-Attribution-and-Payment-Settlement.md, section 5
--- Status: NOT APPLIED. Needs the owner's approval. Tested on PGlite (apps/carefind/src/test/affiliate/manualPaymentDay.db.test.js).
+-- Status: APPLIED to production 2027-01-01 with the owner's approval. Tested on PGlite (apps/carefind/src/test/affiliate/manualPaymentDay.db.test.js).
 -- Apply after carehub_20270402_manual_plan_payments_and_reversals.
 -- ─────────────────────────────────────────────────────────────────────────────
 --
