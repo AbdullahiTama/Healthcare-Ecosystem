@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { validateTransferNotice } from './BankTransferNotice'
+
+afterEach(() => { vi.useRealTimers() })
 
 describe('validateTransferNotice', () => {
   const ok = { months: '1', amount: '15000', reference: 'TRF-123', paidOn: '2026-01-05' }
@@ -12,5 +14,10 @@ describe('validateTransferNotice', () => {
     expect(validateTransferNotice({ ...ok, reference: 'ab' }).reference).toBeTruthy()
     expect(validateTransferNotice({ ...ok, paidOn: '' }).paidOn).toBeTruthy()
     expect(validateTransferNotice({ ...ok, paidOn: '2999-01-01' }).paidOn).toBeTruthy()
+  })
+  it('just after midnight in Lagos, today is accepted and tomorrow is not', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T23:20:00Z') })
+    expect(validateTransferNotice({ ...ok, paidOn: '2027-01-01' })).toEqual({})
+    expect(validateTransferNotice({ ...ok, paidOn: '2027-01-02' }).paidOn).toBeTruthy()
   })
 })

@@ -109,6 +109,8 @@ payment nor a commission. A business referred by a legacy agent earns only the a
 
 1. The business Owner reports a transfer (Settings › Plan › "Tell us about the transfer") →
    `submit_manual_payment_notice` stores a `submitted` notice. **Nothing is activated** and no commission exists.
+   The date may not be after today **in Lagos**, here and at confirmation (`carehub_20270461`; before it the UTC day was used,
+   which refused today's date from 00:00 to 01:00).
 2. A platform administrator checks the bank account, then confirms in Admin console › Manual payments. The browser
    sends `POST /api/manual-plan-payments` with the months, the **amount actually received**, the date, the bank
    reference and a fresh **idempotency key** (UUID per dialog).

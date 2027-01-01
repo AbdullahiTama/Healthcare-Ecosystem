@@ -10,6 +10,7 @@ import { useCallback, useState, useEffect } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Card, Pill, DataTable, Loading, ErrorState, Empty, Input, Select, TealBtn, GhostBtn, Toast, useToast } from '../../../components/ui/index'
 import { theme } from '../../../styles/theme'
+import { todayDate } from '../../../lib/utils'
 import { affiliateRepository } from '../repositories'
 import { meta, formatNaira, formatDate, readableError, COMMISSION_STATUS } from '../services/affiliate'
 import ActionDialog from './ActionDialog'
@@ -21,7 +22,6 @@ const NOTICE_STATUS = {
   rejected: { label: 'Rejected', tone: 'red' },
 }
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-const today = () => new Date().toISOString().slice(0, 10)
 const newKey = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : null)
 
 export default function ManualPaymentsAdmin() {
@@ -56,7 +56,7 @@ export default function ManualPaymentsAdmin() {
       fields: [
         { name: 'months', label: 'Months paid for', type: 'select', required: true, options: [{ value: '1', label: '1 month' }, { value: '12', label: '12 months' }], initial: String(row.claimed_months || 1) },
         { name: 'amount', label: 'Amount received (₦, whole naira)', type: 'number', required: true, initial: row.claimed_amount ? String(row.claimed_amount) : '' },
-        { name: 'paidOn', label: 'Date received', type: 'date', required: true, initial: row.paid_on || today() },
+        { name: 'paidOn', label: 'Date received', type: 'date', required: true, initial: row.paid_on || todayDate() },
         { name: 'overrideReason', label: 'Why the amount differs from the list price (if it does)', type: 'textarea' },
         { name: 'note', label: 'Internal note (optional)', type: 'textarea' },
       ],

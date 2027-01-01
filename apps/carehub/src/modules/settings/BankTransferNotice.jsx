@@ -5,11 +5,11 @@
 import { useState } from 'react'
 import { Input, Select, Textarea, TealBtn, GhostBtn } from '../../components/ui/index'
 import { theme } from '../../styles/theme'
+import { todayDate } from '../../lib/utils'
 import { affiliateRepository } from '../affiliate/repositories'
 import { readableError } from '../affiliate/services/affiliate'
 
 const { gray600, border } = theme
-const today = () => new Date().toISOString().slice(0, 10)
 const EMPTY = { months: '1', amount: '', reference: '', paidOn: '', payerName: '', note: '' }
 
 export function validateTransferNotice(form) {
@@ -19,7 +19,7 @@ export function validateTransferNotice(form) {
   const ref = String(form.reference || '').trim()
   if (ref.length < 3 || ref.length > 80) errors.reference = 'Enter the transfer reference from your bank (3 to 80 characters).'
   if (!form.paidOn) errors.paidOn = 'Enter the date of the transfer.'
-  else if (form.paidOn > today()) errors.paidOn = 'The date cannot be in the future.'
+  else if (form.paidOn > todayDate()) errors.paidOn = 'The date cannot be in the future.'
   return errors
 }
 
@@ -67,7 +67,7 @@ export default function BankTransferNotice({ businessId, repository = affiliateR
         <Select label="Paying for" id="btn-months" value={form.months} onChange={set('months')} options={[{ value: '1', label: '1 month' }, { value: '12', label: '12 months' }]} />
         <Input label="Amount sent (₦)" id="btn-amount" type="number" inputMode="numeric" value={form.amount} onChange={set('amount')} error={errors.amount} required />
         <Input label="Transfer reference" id="btn-ref" value={form.reference} onChange={set('reference')} error={errors.reference} required />
-        <Input label="Date of transfer" id="btn-date" type="date" value={form.paidOn} onChange={set('paidOn')} error={errors.paidOn} max={today()} required />
+        <Input label="Date of transfer" id="btn-date" type="date" value={form.paidOn} onChange={set('paidOn')} error={errors.paidOn} max={todayDate()} required />
         <Input label="Name on the sending account (optional)" id="btn-payer" value={form.payerName} onChange={set('payerName')} />
       </div>
       <div style={{ marginTop: 12 }}><Textarea label="Anything we should know (optional)" id="btn-note" value={form.note} onChange={set('note')} rows={2} /></div>
