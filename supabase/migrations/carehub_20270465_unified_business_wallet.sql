@@ -1,5 +1,5 @@
 -- carehub_20270465_unified_business_wallet.sql
--- Status: NOT APPLIED. Applying it changes no balance and no behaviour: everything new waits for business_wallet_cutover(false).
+-- Status: applied 2027-01-02; the switch-over has not been run. Applying it changes no balance and no behaviour: everything new waits for business_wallet_cutover(false).
 --         Needs carehub_20270464. Safe to run again, before and after the switch-over.
 -- Docs:  docs/architecture/Unified-Business-Wallet.md (audit, design, switch-over, undo)
 -- Tests: apps/carefind/src/test/wallet/unifiedWallet.db.test.js, unifiedWalletCutover.db.test.js, unifiedWallet.pg.test.js

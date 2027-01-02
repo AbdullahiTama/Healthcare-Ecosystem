@@ -1,6 +1,6 @@
 # One Business Wallet for every CareHub service
 
-Status (2027-01-02): built and tested. **Migration `carehub_20270465` is not applied to production and the switch-over has not been run.**
+Status (2027-01-02): built and tested. **Migration `carehub_20270465` was applied to production on 2027-01-02. The switch-over has not been run, so every business still uses the old wallets.** The trial report that day: ready, no blockers, three wallets. One would have N5,100 to spend (N100 SMS credit, N5,000 unspent top-up); nothing else moves.
 Until both happen the app behaves as before. No real payment or SMS has been made through the new path.
 
 Part A is the audit. It was read from the code and, read-only, from the production database. Part B is the design. Part C is the rollout.
