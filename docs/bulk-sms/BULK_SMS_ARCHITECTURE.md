@@ -55,6 +55,10 @@ the provider forgets the key at 24. Otherwise its messages become "Being checked
 
 ## Money
 
+> After the switch-over to one Business Wallet (`carehub_20270465`, not run yet) the same reserve, charge, release and refund steps act on
+> `business_wallets`, `sms_wallets` is closed history, and credit is no longer bought: the owner adds money to the one wallet. See
+> [Unified-Business-Wallet.md](../architecture/Unified-Business-Wallet.md).
+
 All amounts are whole kobo. `sms_wallets` holds *available* and *held*. `sms_wallet_transactions` is append-only with a unique
 reference, and the balance changes only through `_sms_wallet_post`. Confirming reserves; provider acceptance charges; refusal releases.
 A message accepted and later reported undelivered is refunded only when the provider does not charge for it

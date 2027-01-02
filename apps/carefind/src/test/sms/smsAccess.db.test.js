@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Automatic access, the few campaigns that wait for a person, saved messages, permission for an audience, and usage (carehub_20270463).
 import { describe, it, expect, beforeAll, afterEach } from 'vitest'
-import { createSmsDatabase, helpers, draftAndConfirm, M } from './smsHarness.js'
+import { UNIFIED, createSmsDatabase, helpers, draftAndConfirm, M } from './smsHarness.js'
 
 let db, h
 const ADMIN = 'admin@platform.test', WHY = 'Checked with the business by phone'
@@ -59,7 +59,7 @@ describe('access follows the approval of the business', () => {
     expect(await claim()).toEqual([]); expect(await camp(c.id)).toMatchObject({ status: 'paused', status_reason: 'business_suspended' }); expect((await h.wallet(b)).reserved).toBe(2000)
     await status(b, 'active'); expect(await as(b.email, `sms_campaign_action($1,$2,'resume')`, [b.id, c.id])).toMatchObject({ ok: true }); expect((await claim()).length).toBe(1)
   })
-  it('in test mode only named test businesses send or buy: nobody else is charged for messages that reach no phone', async () => {
+  it.skipIf(UNIFIED)('in test mode only named test businesses send or buy: nobody else is charged for messages that reach no phone', async () => {
     const { b, ids } = await newcomer(); await live(false)
     try {
       expect(await options(b)).toMatchObject({ problem: 'provider_testing' }); expect((await draftAndConfirm(h, b, { ids })).result.reason).toBe('provider_testing')

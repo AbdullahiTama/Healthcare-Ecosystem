@@ -2,7 +2,7 @@
 // REAL concurrency for the SMS wallet and queue: many connections at the same instant. Runs only with PG_CONCURRENCY_URL.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { createTestDatabase, hasRealPostgres } from '../payments/fixtures/realPostgres.js'
-import { ALL_SQL, beforeFile, helpers, draftAndConfirm } from './smsHarness.js'
+import { ALL_SQL, UNIFIED, beforeFile, helpers, draftAndConfirm } from './smsHarness.js'
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 600_000 })
 let pool, drop, h
@@ -32,13 +32,13 @@ describe.skipIf(!hasRealPostgres)('Bulk SMS under real concurrency', () => {
     expect(await h.wallet(b)).toEqual({ available: 98_000, reserved: 2000 })
     await h.q(`update sms_campaigns set status = 'paused' where id = $1`, [c.id])
   })
-  it('12 webhooks and callbacks for one recharge credit once', async () => {
+  it.skipIf(UNIFIED)('12 webhooks and callbacks for one recharge credit once', async () => {
     const b = await h.ready(await h.business(), 0); const r = (await h.one(`select sms_start_recharge($1,'ch_sms_race0001',null,200000,0.1,'O') r`, [b.id])).r
     await h.q(`insert into payment_intents (reference, application, purpose, business_id, entity_type, entity_id, expected_amount, provider) values ('ch_sms_race0001','carehub','sms_wallet_recharge',$1,'sms_recharge',$2,220000,'paystack')`, [b.id, r.id])
     const out = await Promise.all(Array.from({ length: 12 }, () => h.one(`select settle_payment_intent('ch_sms_race0001','paystack','T1',220000,'NGN') r`).then((x) => x.r.outcome)))
     expect(out.filter((o) => o === 'settled').length).toBe(1); expect((await h.wallet(b)).available).toBe(200_000)
   })
-  it('purchases from the business wallet racing each other and a withdrawal: no money is spent twice', async () => {
+  it.skipIf(UNIFIED)('purchases from the business wallet racing each other and a withdrawal: no money is spent twice', async () => {
     await h.q('update sms_platform_settings set wallet_pay_enabled = true'); const b = await h.fund(await h.ready(await h.business(), 0), 1_000_000), actor = h.uid()
     const buy = (request) => h.one('select sms_pay_from_business_wallet($1,$2,null,200000,$3,$4) r', [request, b.id, actor, b.email]).then((x) => x.r)
     const same = h.uid(), repeated = await Promise.all(Array.from({ length: 12 }, () => buy(same))); expect(repeated.every((r) => r.ok)).toBe(true); expect(repeated.filter((r) => !r.repeated).length).toBe(1); expect(await h.businessWallet(b)).toBe(800_000)

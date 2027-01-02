@@ -9,9 +9,12 @@ import BankPicker from './BankPicker.jsx'
 import { createPayoutManager, rankBanks } from '@care-ecosystem/shared-payout-ui'
 import { startBusinessWithdrawal, withdrawalErrorMessage } from './withdrawalApi'
 import { postWithSession, payoutClientOptions } from './walletRequest'
-import { initiateWalletTopup, verifyWalletTopup, goToPaystack, fetchTopupFeeRate, MIN_TOPUP_KOBO, MAX_TOPUP_KOBO } from './topupApi'
+import { verifyWalletTopup, fetchWalletState } from './topupApi'
+import AddMoneyDialog from './AddMoneyDialog'
+import BusinessWallet from './BusinessWallet'
+import { safeNext } from './walletView'
 import { theme } from '../../styles/theme'
-import { Card, StatCard, SectionHead, Pill, Inp, GhostBtn, TealBtn, Loading, Empty, DataTable, useToast, Toast } from '../../components/ui'
+import { Card, StatCard, SectionHead, Pill, Inp, GhostBtn, TealBtn, Loading, Empty, ErrorState, DataTable, useToast, Toast } from '../../components/ui'
 
 const { tealDeep, tealMist, navy, gray600, gray500, gray400, border, success, danger, warning, bg } = theme
 
@@ -35,10 +38,8 @@ export default function Wallet({ brand, role, perms }) {
   const [withdrawOtp, setWithdrawOtp] = useState('')
   const [needsPin, setNeedsPin] = useState(false)
   const [showTopup, setShowTopup] = useState(false)
-  const [topupAmount, setTopupAmount] = useState('')
-  const [topupStarting, setTopupStarting] = useState(false)
-  // The processing fee rate on top-ups as the server reports it (null until known; the server decides the charge).
-  const [topupFeeRate, setTopupFeeRate] = useState(null)
+  // Which wallet this business has: null while asking, 'error', or the server's answer ({ unified, min_kobo, max_kobo }).
+  const [mode, setMode] = useState(null)
   const [banks, setBanks] = useState([])
   const [banksStatus, setBanksStatus] = useState('loading')
   // Saved, identity-verified payout accounts (the safe way to say where the money goes).
@@ -54,6 +55,10 @@ export default function Wallet({ brand, role, perms }) {
   const [searchParams] = useSearchParams()
   const { msg, type, actionLabel, onAction, show: showToast } = useToast()
 
+  const branchId = brand?.parent_business_id ? brand.id : undefined
+  const next = safeNext(searchParams.get('next'))
+  const askMode = useCallback(() => { setMode(null); fetchWalletState().then(setMode, () => setMode('error')) }, [])
+  useEffect(() => { askMode() }, [askMode])
   useEffect(() => { load() }, [brand?.id])
 
   // Return from Paystack. Confirm the opaque reference server-side before
@@ -64,9 +69,9 @@ export default function Wallet({ brand, role, perms }) {
   useEffect(() => {
     async function handleTopupReturn() {
       const ref = searchParams.get('reference') || searchParams.get('trxref')
-      if (!ref || role !== 'Owner') return
+      if (!ref || role !== 'Owner' || mode?.unified !== false) return // the one wallet checks the payment itself (BusinessWallet.jsx)
       try {
-        const out = await verifyWalletTopup(ref)
+        const out = await verifyWalletTopup(ref, branchId)
         window.history.replaceState({}, '', '/dashboard/wallet')
         if (out.sessionExpired) return
         if (out.networkError) {
@@ -86,7 +91,7 @@ export default function Wallet({ brand, role, perms }) {
     }
     handleTopupReturn()
     // eslint-disable-next-line
-  }, [searchParams])
+  }, [searchParams, mode])
 
   async function loadBanks() {
     setBanksStatus('loading')
@@ -237,33 +242,6 @@ export default function Wallet({ brand, role, perms }) {
     setWithdrawing(false)
   }
 
-  // Ask the server for the current fee rate when the top-up dialog opens (nothing is created).
-  useEffect(() => {
-    if (!showTopup || topupFeeRate !== null) return undefined
-    let cancelled = false
-    fetchTopupFeeRate().then((out) => {
-      const rate = out?.data?.fee_rate
-      if (!cancelled && out?.ok && typeof rate === 'number' && rate >= 0 && rate <= 1) setTopupFeeRate(rate)
-    })
-    return () => { cancelled = true }
-  }, [showTopup, topupFeeRate])
-
-  async function handleTopup() {
-    const amountKobo = Math.round(parseFloat(topupAmount) * 100)
-    if (!Number.isSafeInteger(amountKobo) || amountKobo < MIN_TOPUP_KOBO || amountKobo > MAX_TOPUP_KOBO) {
-      showToast('Enter an amount between ₦100 and ₦100,000.', { type: 'warning' }); return
-    }
-    setTopupStarting(true)
-    const out = await initiateWalletTopup({ amountKobo, callbackUrl: `${window.location.origin}/dashboard/wallet` })
-    if (out.sessionExpired) { showToast('Please log in again.', { type: 'warning' }); setTopupStarting(false); return }
-    if (out.networkError) { showToast('Network error. Please check your connection.', { type: 'error' }); setTopupStarting(false); return }
-    if (!out.ok || !out.data.authorization_url) {
-      showToast(out.data.error || 'Could not start payment.', { type: 'error' })
-      setTopupStarting(false); return
-    }
-    goToPaystack(out.data.authorization_url)
-  }
-
   function exportCsv() {
     const rows = [['Date', 'Type', 'Amount', 'Reference']]
     txs.forEach(tx => rows.push([tx.created_at?.split('T')[0] || '', tx.type || '', naira(tx.amount), tx.reference || '']))
@@ -283,14 +261,8 @@ export default function Wallet({ brand, role, perms }) {
   // authorises the verified owner, then requires the owner's PIN and a fresh emailed code). The predicate is the
   // same one the route guard uses (perms.nav), so the page can never open for a role the guard would bounce.
   const canView = isOwner || (Array.isArray(perms?.nav) && perms.nav.includes('wallet'))
-  // Guidance while the owner types (validation on submit, not keystroke —
-  // UX_PATTERNS): the Continue button stays disabled until the amount is
-  // inside the server's bounds.
-  const topupKobo = Math.round((parseFloat(topupAmount) || 0) * 100)
-  const topupValid = topupAmount !== '' && Number.isSafeInteger(topupKobo) && topupKobo >= MIN_TOPUP_KOBO && topupKobo <= MAX_TOPUP_KOBO
-  const topupHint = topupAmount !== '' && !topupValid ? 'Enter an amount between ₦100 and ₦100,000.' : undefined
 
-  if (loading) return <Loading text="Loading wallet..." />
+  if (loading || !mode) return <Loading text="Loading wallet..." />
   if (!canView) return (
     <div style={{ padding: '32px', textAlign: 'center', color: gray400 }}>
       <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}><WalletIcon size={40} /></div>
@@ -299,8 +271,11 @@ export default function Wallet({ brand, role, perms }) {
     </div>
   )
 
+  if (mode === 'error') return <ErrorState message="Your wallet could not be loaded. Check your connection and try again." onRetry={askMode} />
+
   return (
     <div>
+      {mode.unified ? <BusinessWallet brand={brand} isOwner={isOwner} branchId={branchId} next={next} withdrawals={withdrawals} onAdd={() => setShowTopup(true)} onWithdraw={() => setShowWithdraw(true)} /> : <>
       <SectionHead title="Wallet" sub="Payments received through CareFindHub" extraBtn={{ label: 'Export CSV', icon: <Download size={14} />, onClick: exportCsv }} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '12px', marginBottom: '20px' }}>
@@ -332,7 +307,7 @@ export default function Wallet({ brand, role, perms }) {
               <div style={{ fontSize: '12px', color: gray500 }}>Top up your wallet by card. Minimum ₦100.</div>
             </div>
           </div>
-          <TealBtn onClick={() => { setTopupAmount(''); setShowTopup(true) }}><PlusCircle size={14} style={{ marginRight: 6 }} />Top Up</TealBtn>
+          <TealBtn onClick={() => { setShowTopup(true) }}><PlusCircle size={14} style={{ marginRight: 6 }} />Top Up</TealBtn>
         </Card>
       )}
 
@@ -381,6 +356,7 @@ export default function Wallet({ brand, role, perms }) {
           />
         </>
       )}
+      </>}
 
       {isOwner && showWithdraw && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' }}>
@@ -459,46 +435,7 @@ export default function Wallet({ brand, role, perms }) {
         </div>
       )}
 
-      {isOwner && showTopup && (
-        <div role="dialog" aria-modal="true" aria-label="Top up wallet" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' }}>
-          <Card style={{ maxWidth: '420px', width: '100%', padding: '24px' }}>
-            <div style={{ fontSize: '16px', fontWeight: '800', color: navy, marginBottom: '12px' }}>Top Up Wallet</div>
-            <div style={{ fontSize: '12px', color: gray500, marginBottom: '16px' }}>Pay with your card via Paystack. The wallet is credited only after Paystack confirms the exact amount.</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <Inp
-                id="topup-amount"
-                label="Amount (₦)"
-                type="number"
-                inputMode="decimal"
-                value={topupAmount}
-                onChange={setTopupAmount}
-                placeholder="e.g. 5000"
-                min={MIN_TOPUP_KOBO / 100}
-                max={MAX_TOPUP_KOBO / 100}
-                helperText={topupHint}
-                required
-              />
-              {topupValid && topupFeeRate !== null && topupFeeRate > 0 && (() => {
-                const feeKobo = Math.round(topupKobo * topupFeeRate)
-                return (
-                  <div role="status" aria-live="polite" style={{ fontSize: '12px', color: gray500, background: tealMist, borderRadius: '10px', padding: '10px 12px', lineHeight: 1.7 }}>
-                    <div>Wallet receives: <strong>{naira(topupKobo)}</strong></div>
-                    <div>Processing fee ({Math.round(topupFeeRate * 1000) / 10}%): <strong>{naira(feeKobo)}</strong></div>
-                    <div>You pay: <strong>{naira(topupKobo + feeKobo)}</strong></div>
-                  </div>
-                )
-              })()}
-              {topupFeeRate !== null && topupFeeRate > 0 && !topupValid && (
-                <div style={{ fontSize: '12px', color: gray500 }}>A {Math.round(topupFeeRate * 1000) / 10}% processing fee is added to the amount at checkout.</div>
-              )}
-              <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
-                <GhostBtn onClick={() => { setShowTopup(false); setTopupAmount(''); setTopupStarting(false) }} style={{ flex: 1, padding: '12px' }}>Cancel</GhostBtn>
-                <TealBtn onClick={handleTopup} disabled={!topupValid || topupStarting} style={{ flex: 1, padding: '12px', opacity: (!topupValid || topupStarting) ? 0.6 : 1 }}>{topupStarting ? 'Opening Paystack...' : 'Continue'}</TealBtn>
-              </div>
-            </div>
-          </Card>
-        </div>
-      )}
+      {isOwner && showTopup && <AddMoneyDialog limits={mode} branchId={branchId} next={next} suggestedKobo={Number(searchParams.get('need')) || 0} showToast={showToast} onClose={() => setShowTopup(false)} />}
 
       <Toast msg={msg} type={type} actionLabel={actionLabel} onAction={onAction} />
     </div>

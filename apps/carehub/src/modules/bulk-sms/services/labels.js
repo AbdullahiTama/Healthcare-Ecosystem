@@ -68,7 +68,7 @@ export const REASONS = {
   business_inactive: 'Your business account is not active, or its plan has ended.', provider_unavailable: 'The SMS service is not available right now.', route_unavailable: 'This type of message is not available right now.',
   sender_missing: 'No approved sender name is ready for this type of message yet.', sender_not_approved: 'This sender ID is not approved for this type of message.', price_missing: 'SMS prices have not been set yet.', no_recipients: 'Nobody in this selection can receive the message.',
   too_many_recipients: 'There are too many recipients for one message. Choose a smaller group.', audience_changed: 'The list of recipients changed while you were reviewing. Check the new summary.',
-  quote_changed: 'The cost changed while you were reviewing. Check the new summary.', insufficient_balance: 'Your SMS balance is too low for this message. Buy credit, or choose fewer people.', invalid_schedule: 'Choose a time at least a minute from now and within 180 days.',
+  quote_changed: 'The cost changed while you were reviewing. Check the new summary.', insufficient_balance: 'There is not enough money for this message. Add money, or choose fewer people.', wallet_suspended: 'CareHub has paused spending from your Business Wallet. Contact support@carehub.ng.', invalid_schedule: 'Choose a time at least a minute from now and within 180 days.',
   needs_correction: 'Some messages cannot be completed. Add a fallback name, or remove those people.', paused_by_user: 'Paused by your team.', cancelled: 'Cancelled', too_late: 'It could not start within a day of its time, so it was not sent.',
   no_answer: 'The provider did not confirm this message. CareHub is checking it.', retry_limit: 'The provider could not take it after several tries.', dnd: 'The number is on Do Not Disturb.', suppressed: 'Opted out before sending.', no_consent: 'No permission at the time of sending.',
   invalid_phone: 'Number not valid', phone_changed: 'The phone number changed before sending.', appointment_changed: 'The appointment changed before sending.', balance_paid: 'The balance was paid before sending.', no_longer_due: 'The refill is no longer due.',
@@ -110,6 +110,8 @@ export function zonedToUtc(local, timeZone = 'Africa/Lagos') {
   return new Date(t).toISOString()
 }
 
+/** One Business Wallet pays for SMS (carehub_20270465, after the switch-over). Until the database says so, SMS credit is separate. */
+export const oneWallet = (options) => options?.unified_wallet === true
 /** What this person may do. The database checks every one of these again. */
 export function smsCapabilities(role, perms) {
   const has = (k) => role === 'Owner' || !!perms?.[k]

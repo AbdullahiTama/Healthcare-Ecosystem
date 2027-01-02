@@ -3,6 +3,7 @@ import { EMPTY_SERVICE_FORM, servicePayload, serviceFormFromRow, servicePriceTex
 import ServiceCareFields from './ServiceCareFields.jsx'
 import { Lock } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
+import PlanFromWallet from '../wallet/PlanFromWallet'
 import { settingsRepository } from './repositories'
 import BillingHistory from './BillingHistory'
 import BankTransferNotice from './BankTransferNotice'
@@ -408,6 +409,7 @@ export default function Settings({ brand, role, perms }) {
               <GhostBtn onClick={() => handleRenew(12)} disabled={renewing} style={{ padding: '12px 20px' }}>
                 {renewing ? 'Redirecting…' : `Renew 12 months (₦${yearlyPrice.toLocaleString()})`}
               </GhostBtn>
+              <PlanFromWallet brand={brand} monthly={monthlyPrice} yearly={yearlyPrice} disabled={renewing} onPaid={(expiry) => { applyNewExpiry(expiry); setBillingReload(k => k + 1); showToast('Plan renewed from your Business Wallet. Your receipt is in Billing history.', { type: 'success' }) }} />
             </div>
           ) : (
             <div style={{ padding: '14px', borderRadius: theme.radius.md, background: theme.gray50, border: `1px solid ${border}`, fontSize: '13px', color: gray600 }}>

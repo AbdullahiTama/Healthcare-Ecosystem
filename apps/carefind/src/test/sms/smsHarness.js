@@ -47,6 +47,20 @@ const LIVE_TABLES = `
   create or replace function public.plan_state(p_expires_at timestamptz) returns text language sql stable as $$
     select case when p_expires_at is null or p_expires_at > now() then 'active' when p_expires_at > now() - interval '14 days' then 'grace' else 'restricted' end $$;`
 
+// What carehub_20270465 reads from outside the SMS module: the live renew_business_plan, with the affiliate step stubbed.
+const RENEW = M('carehub_20270401_affiliate_programme').match(/create or replace function public\.renew_business_plan\([\s\S]*?\$function\$;/)[0]
+const WALLET_TABLES = `
+  alter table public.plan_payments add column if not exists plan text, add column if not exists period_start timestamptz, add column if not exists period_end timestamptz, add column if not exists payment_method text,
+    add column if not exists provider_transaction_id text, add column if not exists paid_at timestamptz;
+  alter table public.businesses add column if not exists plan text;
+  create or replace function public._record_affiliate_commission(p uuid) returns jsonb language sql as $$ select '{}'::jsonb $$;
+  create function public.confirm_appointment(p_appointment_id uuid) returns text language sql as $$ select 'legacy'::text $$;
+  ${RENEW}`
+
+/** Set SMS_UNIFIED=1 to run the Bulk SMS suites with every business on the one business wallet. */
+export const UNIFIED = process.env.SMS_UNIFIED === '1'
+export const UNIFIED_WALLET = 'carehub_20270465_unified_business_wallet'
+
 export const SMS_MIGRATIONS = ['carehub_20270423_sms_foundation', 'carehub_20270424_sms_wallet', 'carehub_20270425_sms_campaign_engine', 'carehub_20270426_sms_admin', 'carehub_20270427_sms_provider_facts', 'carehub_20270440_sms_consent_wordings', 'carehub_20270441_sms_monitoring', 'carehub_20270446_sms_wallet_pay', 'carehub_20270463_sms_automatic_access', 'carehub_20270464_sms_single_row_updates'].map(M)
 
 const WRITERS = M('carefind_20261005_coin_writers_use_ledger')
@@ -57,14 +71,17 @@ export const ALL_SQL = [
   ...['carefind_20261005_lock_wallets_to_ledger', 'carefind_20261006_settle_plan_and_carehub_appointments', 'carefind_20261007_commission_engine', 'carefind_20261009_refund_engine',
     'carefind_20261010_central_settlement', 'carefind_20261020_wallet_spend_and_topup', 'carefind_20261030_topup_processing_fee'].map(M),
   LIVE_TABLES, read('../adr/fixtures/emailEnqueue.sql'), ...SMS_MIGRATIONS,
+  WALLET_TABLES, M('carefind_20261115_business_wallet_reconciliation'), M(UNIFIED_WALLET), ...(UNIFIED ? ['select public.business_wallet_cutover(false)'] : []),
 ]
 export const beforeFile = async (i, db) => { if (ALL_SQL[i] === WRITERS) await createLegacyStubs(db) }
 
-export async function createSmsDatabase() {
+/** `upTo`: leave out everything from the named migration on. */
+export async function createSmsDatabase({ upTo } = {}) {
   const { PGlite } = await import('@electric-sql/pglite')
   const db = new PGlite()
   await db.exec(ROLES)
-  for (let i = 0; i < ALL_SQL.length; i++) { await beforeFile(i, db); await db.exec(ALL_SQL[i]) }
+  const end = upTo ? ALL_SQL.indexOf(M(upTo)) : ALL_SQL.length
+  for (let i = 0; i < end; i++) { await beforeFile(i, db); await db.exec(ALL_SQL[i]) }
   return db
 }
 
@@ -110,7 +127,7 @@ export function helpers(query, block = 1) {
     if (kobo) await q(`select _sms_wallet_post($1,'adjustment',$2,0,$3,null,null,null,'test','Opening test balance')`, [b.id, kobo, `seed_${++n}_${b.id}`])
     return b
   }
-  const wallet = async (b) => { const w = await one('select available_kobo a, reserved_kobo r from sms_wallets where business_id = $1', [b.id]); return { available: Number(w?.a ?? 0), reserved: Number(w?.r ?? 0) } }
+  const wallet = async (b) => { const w = await one('select available_kobo a, reserved_kobo r from _bw_sms_balances where business_id = $1', [b.id]); return { available: Number(w?.a ?? 0), reserved: Number(w?.r ?? 0) } }
   /** Business wallet money with the ledger rows that explain it (`unexplained` has none, as two live wallets do). */
   async function fund(b, kobo, { held = 0, unexplained = 0 } = {}) {
     await q('insert into business_wallets (business_id, available_balance, held_balance) values ($1,$2,$3)', [b.id, kobo + unexplained, held])
@@ -118,7 +135,13 @@ export function helpers(query, block = 1) {
     return b
   }
   const businessWallet = async (b) => Number((await one('select available_balance a from business_wallets where business_id = $1', [b.id])).a)
-  return { fund, businessWallet, uid, q, one, phone, business, client, staff, consent, openPlatform, idempotent, ready, wallet }
+  /** Breaks a balance the way no code path can, for the checks that must notice it. */
+  async function tamper(b, kobo) {
+    const table = UNIFIED ? 'business_wallets' : 'sms_wallets'
+    await q(`alter table ${table} disable trigger user`)
+    try { await q(`update ${table} set ${UNIFIED ? 'spendable_balance' : 'available_kobo'} = $2 where business_id = $1`, [b.id, kobo]) } finally { await q(`alter table ${table} enable trigger user`) }
+  }
+  return { tamper, fund, businessWallet, uid, q, one, phone, business, client, staff, consent, openPlatform, idempotent, ready, wallet }
 }
 
 /** The API server's part (render + confirm) for tests that start at the database. */

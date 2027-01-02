@@ -3,13 +3,14 @@
 // The dashboard remounts on every navigation (App.jsx keys <Routes> on location.key), so nothing here may live only in memory across a
 // tab change: the campaign being read or edited is in the address (?campaign=), and what starts a new one, and the line that
 // confirms an action, travel in the router's state.
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Empty, SectionHead } from '../../components/ui'
 import { TabBar, TabPanel, useResource } from '../hr/components/common'
 import { useTabParam } from '../../hooks/useTabParam'
 import RouteNotice from '../clinical-care/components/RouteNotice'
 import { smsRepository } from './repositories/smsRepository'
-import { NEVER_OPEN, canEditCampaign, reasonText, smsCapabilities } from './services/labels'
+import { NEVER_OPEN, canEditCampaign, oneWallet, reasonText, smsCapabilities } from './services/labels'
+import { addMoneyUrl } from '../wallet/walletView'
 import { AccessNotice, View } from './components/shared'
 import DashboardPanel from './components/DashboardPanel'
 import ComposePanel from './components/ComposePanel'
@@ -42,12 +43,16 @@ const PARENT = { reports: 'history', senders: 'settings' }
 export default function BulkSms({ brand, role, perms, showToast = () => {}, repo = smsRepository, redirect }) {
   const caps = smsCapabilities(role, perms)
   const businessId = brand?.id
+  const allowed = !!businessId && caps.view
+  const options = useResource(() => (allowed ? repo.options(businessId) : Promise.resolve(null)), [allowed, businessId, repo])
+  const unified = oneWallet(options.data)
+  const navigate = useNavigate()
   const tabs = [
     { key: 'dashboard', label: 'Overview' },
     caps.send && { key: 'compose', label: 'New SMS' },
     { key: 'history', label: 'History' },
     (caps.send || caps.contacts) && { key: 'recipients', label: 'Contacts' },
-    { key: 'wallet', label: 'Credit' },
+    !unified && { key: 'wallet', label: 'Credit' },
     { key: 'settings', label: 'Settings' },
   ].filter(Boolean)
   const [view] = useTabParam([...tabs.map((t) => t.key), ...Object.keys(PARENT)])
@@ -55,8 +60,6 @@ export default function BulkSms({ brand, role, perms, showToast = () => {}, repo
   const [params, setParams] = useSearchParams()
   const { state, key } = useLocation()
   const open = params.get('campaign')
-  const allowed = !!businessId && caps.view
-  const options = useResource(() => (allowed ? repo.options(businessId) : Promise.resolve(null)), [allowed, businessId, repo])
 
   const intro = <SectionHead title='Bulk SMS' sub='Choose people, write a message, see the cost and send' />
   if (!businessId) return <div>{intro}<Card><Empty title='No business selected' description='Choose a business to see its SMS.' /></Card></div>
@@ -72,8 +75,12 @@ export default function BulkSms({ brand, role, perms, showToast = () => {}, repo
   const go = (tabKey) => show(tabKey)
   const openCampaign = (id, notice) => show('history', { campaign: id, notice })
   const common = { businessId, repo, caps, showToast, options, tz: options.data?.timezone || brand.timezone || 'Africa/Lagos', onTab: go, onOpen: (id) => openCampaign(id), onChanged: options.reload }
+  // The one Add Money page, and back: to this message when there is one. Adding money is the owner's, as everywhere in the wallet.
+  const canFund = unified ? role === 'Owner' : caps.wallet
+  const addMoney = (id, needKobo) => navigate(addMoneyUrl({ next: `/dashboard/bulk-sms?tab=${id ? `compose&campaign=${id}` : 'dashboard'}`, needKobo }))
+  Object.assign(common, { unified, canFund, onAddMoney: () => addMoney() })
   const composer = { ...common, onDone: (id, r) => openCampaign(id, r.repeated ? 'This message was already confirmed' : r.status === 'paused' ? 'CareHub is checking your message before it goes out. Its cost is held until then.' : r.status === 'scheduled' ? 'Your message is scheduled' : 'Your message is queued. Sending starts shortly.'),
-    onBuy: () => show('wallet', { notice: 'Your message is saved. Buy credit here, then open it from History to send it.' }) }
+    onBuy: (id, needKobo) => unified ? addMoney(id, needKobo) : show('wallet', { notice: 'Your message is saved. Buy credit here, then open it from History to send it.' }) }
   const reuse = (c) => show('compose', { start: { ...toForm(c), title: '' } })
   return (
     <div>

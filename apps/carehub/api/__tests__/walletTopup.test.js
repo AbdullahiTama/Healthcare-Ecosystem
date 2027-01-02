@@ -17,7 +17,7 @@ import verifyTopup from '../_handlers/verify-wallet-topup.js'
 import { createFakeSupabase, createFakeProvider, createRes, verifiedPayment } from '@care-ecosystem/shared-payments/testing'
 
 const post = (handler, body, headers = { host: 'carehub.test' }) => { const res = createRes(); return handler({ method: 'POST', body, headers }, res).then(() => res) }
-const BIZ = { id: 'biz-1', email: 'owner@clinic.com', plan: 'growth', plan_expires_at: null, parent_business_id: null }
+const BIZ = { id: 'biz-1', email: 'owner@clinic.com', status: 'active', plan: 'growth', plan_expires_at: null, parent_business_id: null }
 const rpc = (answer) => ({ settle_payment_intent: async (args, data) => (typeof answer === 'function' ? answer(args, data) : answer) })
 
 beforeEach(() => {
@@ -42,7 +42,7 @@ describe('initiate-wallet-topup', () => {
   })
 
   it('ignores any purpose, business, application or amount the client tries to supply', async () => {
-    await post(initiateTopup, { amount: 500_000, callback_url: 'https://carehub.test/cb', purpose: 'plan_renewal', business_id: 'someone-else', application: 'carefind', expected_amount: 1 })
+    await post(initiateTopup, { amount: 500_000, callback_url: 'https://carehub.test/cb', purpose: 'plan_renewal', businessId: 'someone-else', application: 'carefind', expected_amount: 1 })
     expect(h.db.data.payment_intents[0]).toMatchObject({ purpose: 'business_wallet_topup', application: 'carehub', business_id: 'biz-1', expected_amount: 550_000 })
   })
 
@@ -51,6 +51,34 @@ describe('initiate-wallet-topup', () => {
     expect(res.statusCode).toBe(400)
     expect(h.db.data.payment_intents || []).toHaveLength(0)
     expect(h.provider.initializePayment).not.toHaveBeenCalled()
+  })
+
+  it('a branch has its own wallet: only a branch of this owner is accepted, here and on return', async () => {
+    const BRANCH = '11111111-1111-4111-8111-111111111111', OTHER = '22222222-2222-4222-8222-222222222222'
+    const businesses = [{ id: BRANCH, email: 'owner@clinic.com', status: 'active', parent_business_id: 'biz-1' }, { id: OTHER, email: 'x@y.com', status: 'active', parent_business_id: 'biz-9' }]
+    h.db = createFakeSupabase({ tables: { businesses } })
+    expect((await post(initiateTopup, { amount: 50_000, business_id: BRANCH, callback_url: 'https://carehub.test/cb' })).statusCode).toBe(200)
+    expect(h.db.data.payment_intents[0].business_id).toBe(BRANCH)
+    for (const business_id of [OTHER, 'not-an-id', "x' or 1=1"]) {
+      expect((await post(initiateTopup, { amount: 50_000, business_id, callback_url: 'https://carehub.test/cb' })).statusCode).toBe(403)
+      expect((await post(verifyTopup, { reference: 'ch_topup_biz9_aaaaaaaaaaaa', business_id })).statusCode).toBe(403)
+    }
+    expect(h.db.data.payment_intents).toHaveLength(1)
+  })
+
+  it('refuses a business that is not approved', async () => {
+    h.auth = { business: { ...BIZ, status: 'suspended' } }
+    expect((await post(initiateTopup, { amount: 50_000, callback_url: 'https://carehub.test/cb' })).statusCode).toBe(403)
+    expect(h.db.data.payment_intents || []).toHaveLength(0)
+  })
+
+  it('uses the administrator\'s limits once the one wallet is in use, and never asks for them before', async () => {
+    h.db = createFakeSupabase({ tables: { financial_config: [{ key: 'business_wallet_cutover_epoch', value: 1_790_000_000 }], business_wallet_settings: [{ id: true, min_topup_kobo: 50_000, max_topup_kobo: 20_000_000 }] } })
+    expect((await post(initiateTopup, { amount: 20_000, callback_url: 'https://carehub.test/cb' })).body.error).toContain('N500 and N200,000')
+    expect((await post(initiateTopup, { amount: 20_000_000, callback_url: 'https://carehub.test/cb' })).statusCode).toBe(200)
+    h.db = createFakeSupabase()
+    await post(initiateTopup, { amount: 50_000, callback_url: 'https://carehub.test/cb' })
+    expect(h.db.calls.some((c) => c.table === 'business_wallet_settings')).toBe(false)
   })
 
   it('refuses a missing callback, a non-POST method and an unverified caller', async () => {

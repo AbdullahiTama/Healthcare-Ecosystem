@@ -223,10 +223,10 @@ function StaffTeam({ brand, role, perms, addRequest = 0, onAddHandled = () => {}
     ['canManagePerformance', 'Performance and training', 'Can run review periods, record appraisals, objectives, training, certifications and recognition.'],
     ['canManageRecruitment', 'Recruitment', 'Can manage vacancies, applicants, interviews and hiring decisions.'],
     // Bulk SMS (carehub_20270423). Read by the database (sms_can).
-    ['canViewSms', 'View Bulk SMS', 'Can see SMS history, results, the SMS balance and its transactions. Message text and full phone numbers need Send SMS campaigns.'],
-    ['canSendSms', 'Send SMS campaigns', 'Can write, send, schedule, pause and cancel SMS, which spends the SMS balance, keep saved messages, and request a sender name.'],
+    ['canViewSms', 'View Bulk SMS', 'Can see SMS history, results, the balance and SMS transactions. Message text and full phone numbers need Send SMS campaigns.'],
+    ['canSendSms', 'Send SMS campaigns', 'Can write, send, schedule, pause and cancel SMS, which spends the business money kept for SMS, keep saved messages, and request a sender name.'],
     ['canManageSmsContacts', 'Manage SMS contacts', 'Can upload contacts, make groups, record permission and opt outs.'],
-    ['canManageSmsWallet', 'Buy SMS credit', 'Can pay for SMS credit with Paystack. This is separate from the business wallet.'],
+    ['canManageSmsWallet', 'Buy SMS credit', 'Can pay for SMS credit with Paystack. Once one Business Wallet pays for everything, only the owner adds money.'],
     ['canExportSms', 'Export SMS reports', 'Can download recipients\' names, phone numbers and results.'],
     ['canSendHealthSms', 'Send refill reminders', 'Can record refill dates and send refill reminders to customers who agreed to health messages. Also needs Send SMS campaigns to send.'],
     ['canUseSelfService', 'Employee self-service', 'Can open My HR: their own employment record, attendance, shifts, leave balances and requests. On for every role unless turned off.'],

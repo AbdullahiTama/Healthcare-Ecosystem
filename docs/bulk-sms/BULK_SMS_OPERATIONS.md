@@ -27,6 +27,7 @@ Going live: [production checklist](BULK_SMS_PRODUCTION_CHECKLIST.md).
 
 *Switches and health* could not save in production before `carehub_20270464` (applied 2027-01-01, CODE_AUDIT A167).
 Paystack purchases of SMS credit (*Recharges*) are paused since 2027-01-01 (audit entry 19): turn them on once Paystack no longer adds its fee to the customer.
+After the switch-over to one Business Wallet both purchase switches have no effect; balances are adjusted and spending is paused in Admin ▸ Business wallets.
 | One campaign | Pause or Cancel in Campaign History |
 | Payments from the business wallet | Admin ▸ Bulk SMS ▸ Switches ▸ *Payments from the business wallet* off |
 | The timer | `select cron.unschedule('sms-worker-tick')` |

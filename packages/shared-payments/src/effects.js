@@ -185,8 +185,11 @@ export function createSettlementEffects({ supabase, send, logger = { error() {} 
       if (!biz || !ownerEmail) return
       let newBalance = ''
       try {
-        const { data: wallet } = await supabase.from('business_wallets').select('available_balance').eq('business_id', intent.business_id).maybeSingle()
-        if (wallet?.available_balance != null) newBalance = (wallet.available_balance / 100).toLocaleString('en-NG', { style: 'currency', currency: 'NGN' })
+        // Since carehub_20270465 top-ups are kept apart from earnings (spendable_balance), once the switch-over has been run.
+        const { data: cutover } = await supabase.from('financial_config').select('value').eq('key', 'business_wallet_cutover_epoch').maybeSingle()
+        const column = Number(cutover?.value) > 0 ? 'spendable_balance' : 'available_balance'
+        const { data: wallet } = await supabase.from('business_wallets').select(column).eq('business_id', intent.business_id).maybeSingle()
+        if (wallet?.[column] != null) newBalance = (wallet[column] / 100).toLocaleString('en-NG', { style: 'currency', currency: 'NGN' })
       } catch {
         // best-effort: the confirmation still goes out without the balance line
       }

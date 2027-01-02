@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Bulk SMS parts 2 to 4: the prepaid wallet, Paystack recharge settlement, the queue, delivery reports, reports and admin.
 import { describe, it, expect, beforeAll, afterEach } from 'vitest'
-import { createSmsDatabase, helpers, draftAndConfirm } from './smsHarness.js'
+import { UNIFIED, createSmsDatabase, helpers, draftAndConfirm } from './smsHarness.js'
 
 let db, h
 const ADMIN = 'admin@platform.test'
@@ -43,13 +43,15 @@ describe('wallet', () => {
     expect(await h.wallet(a)).toEqual({ available: 1000, reserved: 4000 })
     await expect(post(1001, 'ref_b')).rejects.toThrow(/insufficient_sms_balance/)
     await expect(h.one(`select _sms_wallet_post($1,'reserve',-1,1,'ref_a')`, [b.id])).rejects.toThrow(/already used/)
-    await expect(db.query(`update sms_wallet_transactions set available_delta_kobo = 1`)).rejects.toThrow(/append-only/)
-    await expect(db.query(`delete from sms_wallet_transactions`)).rejects.toThrow(/append-only/)
+    const ledger = UNIFIED ? ['business_wallet_transactions', 'spendable_delta'] : ['sms_wallet_transactions', 'available_delta_kobo']
+    await expect(db.query(`update ${ledger[0]} set ${ledger[1]} = 1`)).rejects.toThrow(/append-only/)
+    await expect(db.query(`delete from ${ledger[0]}`)).rejects.toThrow(/append-only/)
     await h.one(`select _sms_wallet_post($1,'release',4000,-4000,'ref_c')`, [a.id])
   })
 })
 
-describe('Paystack recharge settlement', () => {
+// Closed once the business wallet is the one balance: money is then added there (wallet/unifiedWallet.db.test.js).
+describe.skipIf(UNIFIED)('Paystack recharge settlement', () => {
   const start = async (b, { pkg = null, amount = 200_000 } = {}) => {
     const ref = `ch_sms_${h.uid().slice(-10)}`
     const r = (await h.one(`select sms_start_recharge($1,$2,$3,$4,0.1,'Owner') r`, [b.id, ref, pkg, pkg ? null : amount])).r
@@ -183,7 +185,7 @@ describe('the queue', () => {
     await draftAndConfirm(h, b, { ids }); const [x] = await claim(); await begin(x); await finish(x, accept(x))
     await report(x.recipients[0].id, 'failed', 'r1'); await report(x.recipients[0].id, 'failed', 'r2')
     expect(await h.wallet(b)).toEqual({ available: 100_000, reserved: 0 })
-    expect(Number((await h.one(`select count(*) n from sms_wallet_transactions where business_id = $1 and type = 'refund'`, [b.id])).n)).toBe(1)
+    expect(Number((await h.one(`select count(*) n from _bw_sms_ledger where business_id = $1 and type = 'refund'`, [b.id])).n)).toBe(1)
     await h.q(`update sms_providers set charges_undelivered = true`)
   })
   it('refunds a failure the provider says it did not charge for, and no other', async () => {
@@ -379,7 +381,7 @@ describe('reports and tenant isolation', () => {
 })
 
 describe('platform admin', () => {
-  it('is closed to businesses; every change needs a reason and is recorded', async () => {
+  it.skipIf(UNIFIED)('is closed to businesses; every change needs a reason and is recorded', async () => {
     const b = await h.ready(await h.business(), 1000)
     for (const [s, p] of [['sms_admin_overview()', []], ['sms_admin_wallets()', []], ['sms_admin_finance(now(),now())', []], [`sms_admin_adjust_wallet($1,$2,5,'because because')`, [h.uid(), b.id]], [`sms_admin_save_settings('{}','because because')`, []], [`sms_admin_save_provider('sendozi','{}','because because')`, []], [`sms_admin_add_price('{}','because because')`, []]]) await expect(as(b.email, s, p), s).rejects.toThrow(/Platform admin/)
     const adj = (id, n, why = 'Payment dispute settled') => as(ADMIN, 'sms_admin_adjust_wallet($1,$2,$3,$4)', [id, b.id, n, why])
@@ -411,7 +413,7 @@ describe('platform admin', () => {
     const f = await as(ADMIN, `sms_admin_finance(now() - interval '1 day', now() + interval '1 day')`)
     expect(f.net_revenue_kobo).toBe(f.charges_kobo - f.output_vat_kobo)
     expect(f.gross_margin_kobo).toBe(f.net_revenue_kobo - f.provider_cost_kobo)
-    expect(f.fees_kobo).toBeGreaterThan(0)
+    if (!UNIFIED) expect(f.fees_kobo).toBeGreaterThan(0)
     expect(Number((await h.one(`select _sms_provider_cost(id, 2) n from sms_prices limit 1`)).n)).toBe(1505)
   })
 })

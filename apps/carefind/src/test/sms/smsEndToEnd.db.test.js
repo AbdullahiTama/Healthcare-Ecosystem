@@ -2,7 +2,7 @@
 // The CareHub API handler, worker and webhook against the real database functions, with a fake SMS provider and a fake Paystack that
 // exist only in this file. This is the "automated fixtures" level of proof: nothing here has touched a real provider.
 import { describe, it, expect, beforeAll, vi } from 'vitest'
-import { createSmsDatabase, helpers } from './smsHarness.js'
+import { UNIFIED, createSmsDatabase, helpers } from './smsHarness.js'
 import { smsClient } from './smsClient.js'
 
 const h = vi.hoisted(() => ({ service: null, paystack: null }))
@@ -104,7 +104,7 @@ describe('who may use the endpoint', () => {
   })
 })
 
-describe('recharging with Paystack', () => {
+describe.skipIf(UNIFIED)('recharging with Paystack', () => {
   it('starts, verifies with Paystack, credits once, and a webhook replay adds nothing', async () => {
     const b = await t.ready(await t.business(), 0)
     const paid = { status: 'success' }

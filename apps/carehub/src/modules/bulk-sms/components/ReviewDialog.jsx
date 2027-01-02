@@ -8,7 +8,7 @@ import { MessageText, Notice } from './shared'
 
 const n = (v) => Number(v || 0).toLocaleString()
 
-export default function ReviewDialog({ quote: q, later, sender, campaignId, repo, tz, promo, onClose, onRequote, onSent, onRecharge, onPermission }) {
+export default function ReviewDialog({ quote: q, later, sender, campaignId, repo, tz, promo, onClose, onRequote, onSent, onRecharge, onPermission, unified = false }) {
   const [at, setAt] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -46,11 +46,11 @@ export default function ReviewDialog({ quote: q, later, sender, campaignId, repo
         </div>
       )}>
       {nobody && <Notice tone='warning' action={canRecord ? 'Record permission' : undefined} onAction={onPermission}>{nobodyReason(q.counts, canRecord)}</Notice>}
-      {q.blocked && !nobody && <Notice tone='warning' action={q.blocked === 'insufficient_balance' && onRecharge ? 'Buy credit' : undefined} onAction={onRecharge}>{q.blocked_text}</Notice>}
+      {q.blocked && !nobody && <Notice tone='warning' action={q.blocked === 'insufficient_balance' && onRecharge ? (unified ? 'Add Money' : 'Buy credit') : undefined} onAction={onRecharge}>{q.blocked_text}</Notice>}
       {!nobody && <>
       {later && <Input label={`Date and time (${tz.replace(/_/g, ' ')})`} type='datetime-local' value={at} onChange={setAt} required style={{ maxWidth: 280, marginBottom: 14 }} />}
       <Details items={[
-        ['Recipients', n(q.recipients)], sender && ['From', sender], ['SMS parts', n(q.segments)], ['Total cost', q.cost_kobo == null ? 'Price not set' : formatKobo(q.cost_kobo)], ['Balance now', formatKobo(q.available_kobo)], after != null && ['Balance after', after < 0 ? `Short by ${formatKobo(-after)}` : formatKobo(after)],
+        ['Recipients', n(q.recipients)], sender && ['From', sender], ['SMS parts', n(q.segments)], ['Total cost', q.cost_kobo == null ? 'Price not set' : formatKobo(q.cost_kobo)], [unified ? 'Business Wallet balance' : 'Balance now', formatKobo(q.available_kobo)], after != null && ['Balance after', after < 0 ? `Short by ${formatKobo(-after)}` : formatKobo(after)],
       ]} />
       {left.length > 0 && <p style={{ fontSize: 12.5 }}>Left out: {left.join(', ')}.</p>}
       {q.needs_correction_count > 0 && (
@@ -62,7 +62,7 @@ export default function ReviewDialog({ quote: q, later, sender, campaignId, repo
       {first && <><h3 style={{ fontSize: 13, margin: '16px 0 6px' }}>What people will read</h3><Example m={first} /></>}
       {others.length > 0 && <details style={{ marginTop: 10 }}><summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>See it for other people</summary><div style={{ display: 'grid', gap: 8, marginTop: 8 }}>{others.map((m) => <Example key={m.phone} m={m} />)}</div></details>}
       {promo && <p style={{ fontSize: 12.5 }}>Messages like this go out only between {promo.promo_start} and {promo.promo_end}. Anything left waits until the next day.</p>}
-      <p style={{ fontSize: 12.5 }}>The cost is held from your SMS balance now. You pay only for messages the SMS provider accepts, and the rest comes back.</p>
+      <p style={{ fontSize: 12.5 }}>The cost is held from your {unified ? 'Business Wallet' : 'SMS balance'} now. You pay only for messages the SMS provider accepts, and the rest comes back.</p>
       </>}
       <FormError message={error} />
     </Modal>

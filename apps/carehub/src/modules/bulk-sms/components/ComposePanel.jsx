@@ -29,7 +29,7 @@ export default function ComposePanel({ options, ...rest }) {
   )
 }
 
-function Composer({ options, reloadOptions, businessId, repo, caps, initial, tz, showToast, onTab, onDone, onBuy }) {
+function Composer({ options, reloadOptions, businessId, repo, caps, initial, tz, showToast, onTab, onDone, onBuy, unified, canFund }) {
   const [form, setForm] = useState(() => start(initial))
   const id = useRef(initial?.id || newUuid())
   const [people, setPeople] = useState(null)
@@ -100,7 +100,7 @@ function Composer({ options, reloadOptions, businessId, repo, caps, initial, tz,
     try {
       await save()
       if (kind === 'save') showToast('Draft saved')
-      else if (kind === 'buy') onBuy()
+      else if (kind === 'buy') onBuy(id.current, after < 0 ? -after : 0)
       else setQuote({ ...(await repo.quote(id.current)), later: kind === 'later' })
     } catch (e) {
       console.error('[sms] compose failed', e)
@@ -154,9 +154,9 @@ function Composer({ options, reloadOptions, businessId, repo, caps, initial, tz,
       <Section title='3. What it costs' description='An estimate. The exact cost is shown before anything is sent, because names change the length.'>
         <Details items={[
           ['Recipients', eligible == null ? 'Counting' : n(eligible)], ['SMS parts each', n(preview.segments)], ['Price of one part', price ? formatKobo(price) : 'Not set yet'], ['Estimated cost', cost == null ? 'Nothing yet' : formatKobo(cost)],
-          ['Your SMS balance', formatKobo(options.available_kobo)], after != null && ['Balance after', after < 0 ? `Short by ${formatKobo(-after)}` : formatKobo(after)],
+          [unified ? 'Business Wallet balance' : 'Your SMS balance', formatKobo(options.available_kobo)], after != null && ['Balance after', after < 0 ? `Short by ${formatKobo(-after)}` : formatKobo(after)],
         ]} />
-        {after < 0 && <div style={{ marginTop: 12 }}><Notice tone='warning' action={caps.wallet ? 'Buy credit' : undefined} onAction={() => run('buy')}>Your balance is {formatKobo(-after)} short of this message. {caps.wallet ? 'Your message is saved while you buy credit.' : 'Ask someone who can buy SMS credit, or choose fewer people.'}</Notice></div>}
+        {after < 0 && <div style={{ marginTop: 12 }}><Notice tone='warning' action={canFund ? (unified ? 'Add Money' : 'Buy credit') : undefined} onAction={() => run('buy')}>Your balance is {formatKobo(-after)} short of this message. {canFund ? `Your message is saved while you ${unified ? 'add money' : 'buy credit'}.` : unified ? 'Ask the business owner to add money, or choose fewer people.' : 'Ask someone who can buy SMS credit, or choose fewer people.'}</Notice></div>}
         <details style={{ marginTop: 12 }}>
           <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>Name this message (optional)</summary>
           <Input label='Name' value={form.title} onChange={(t) => set({ title: t })} maxLength={100} placeholder={title} helperText='Only your team sees it, in History.' style={{ maxWidth: 360, marginTop: 10 }} />
@@ -173,7 +173,7 @@ function Composer({ options, reloadOptions, businessId, repo, caps, initial, tz,
       {dialog === 'permission' && <PermissionDialog businessId={businessId} repo={repo} segment={segment} purpose={purpose} count={found?.counts.no_consent || 0} settings={options.settings} tz={tz} onClose={() => setDialog('')}
         onDone={(r) => { showToast(r.skipped ? `Recorded for ${r.recorded}. ${r.skipped} withdrew before and were left out.` : `Recorded for ${r.recorded}`); setVersion((v) => v + 1) }} />}
       {quote && <ReviewDialog quote={quote} later={quote.later} sender={sender?.sender} campaignId={id.current} repo={repo} tz={tz} promo={purpose === 'marketing' ? options : null} onClose={() => setQuote(null)} onRequote={async () => { const q = await repo.quote(id.current); setQuote((old) => ({ ...q, later: old.later })) }}
-        onRecharge={caps.wallet ? onBuy : undefined} onPermission={options.access && caps.contacts ? () => { setQuote(null); setDialog('permission') } : undefined} onSent={(r) => { reloadOptions(); onDone(id.current, r) }} />}
+        unified={unified} onRecharge={canFund ? () => onBuy(id.current, Math.max(0, (quote.cost_kobo || 0) - quote.available_kobo)) : undefined} onPermission={options.access && caps.contacts ? () => { setQuote(null); setDialog('permission') } : undefined} onSent={(r) => { reloadOptions(); onDone(id.current, r) }} />}
     </>
   )
 }

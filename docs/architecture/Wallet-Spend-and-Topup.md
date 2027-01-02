@@ -2,6 +2,9 @@
 
 Status: implemented and tested. **Migration `carefind_20261020_wallet_spend_and_topup` is applied to production (2026-10-10, in seven parts; the `run_db_reconciliation` staleness comparisons were corrected to `<` first).** After applying, the ACLs were re-read (the nine private `_settle_*_wallet` / `_pay_*_for` functions are executable by nobody; `reconcile_coin_provenance`, `create_withdrawal`, `settle_payment_intent` and `run_db_reconciliation` are service_role only; the two `pay_*` wrappers are authenticated + service_role) and `run_db_reconciliation()` returned 0 critical findings and no `untraceable_credit` rows. (Authored by Joepuils; merged onto the payout-accounts branch with the payout-account and PIN-code parts left out, since `Payout-Accounts-and-KYC.md` covers those.)
 
+> Since `carehub_20270465` there is a switch-over to one wallet for every CareHub service, in which top-ups are kept apart from earnings:
+> [Unified-Business-Wallet.md](Unified-Business-Wallet.md). Until it is run, this document describes what happens.
+
 ## 1. The shape
 
 ```

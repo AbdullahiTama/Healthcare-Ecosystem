@@ -316,3 +316,22 @@ describe('the admin alerts', () => {
     await click(byRole(p.host, 'button', 'Change')); expect(byLabel(document.body, /approval reference/).value).toBe(''); expect(hasText(document.body, 'Last recorded: OLD-REF')).toBe(true); await p.unmount()
   })
 })
+
+describe('one Business Wallet (after the switch-over)', () => {
+  const one = (over = {}) => fakeSms({ options: vi.fn(async () => options({ unified_wallet: true, ...over })) })
+  it('has no SMS credit page, shows the Business Wallet balance, and adds money in the one place', async () => {
+    const repo = one(), o = await open('dashboard', { repo }); await waitFor(() => hasText(o.host, 'Business Wallet balance'))
+    expect(queryByRole(o.host, 'tab', 'Credit')).toBeNull(); expect(hasText(o.host, /SMS credit|Buy credit/)).toBe(false)
+    await click(byRole(o.host, 'button', 'Add Money')); expect(where.pathname).toBe('/dashboard/wallet'); expect(new URLSearchParams(where.search).get('next')).toBe('/dashboard/bulk-sms?tab=dashboard'); await o.unmount()
+    const old = await open('wallet', { repo }); await waitFor(() => hasText(old.host, 'Business Wallet balance')); expect(byRole(old.host, 'tab', 'Overview').getAttribute('aria-selected')).toBe('true'); await old.unmount()
+  })
+  it('saves the message, asks for what is missing, and knows the way back to it', async () => {
+    const p = await open('compose', { repo: one({ available_kobo: 500 }) }); await waitFor(() => hasText(p.host, 'Preview')); await type(byLabel(p.host, 'Message'), 'Hello'); await waitFor(() => hasText(p.host, '₦15 short of this message'))
+    await click(byRole(p.host, 'button', 'Add Money')); await waitFor(() => where.pathname === '/dashboard/wallet')
+    const q = new URLSearchParams(where.search), draft = p.repo.saveDraft.mock.calls[0][1]
+    expect([q.get('add'), q.get('need'), q.get('next')]).toEqual(['1', '1500', `/dashboard/bulk-sms?tab=compose&campaign=${draft}`]); await p.unmount()
+  })
+  it('a member of staff is told to ask the owner, whatever their SMS switches', async () => {
+    const p = await open('compose', { repo: one({ available_kobo: 500 }), role: 'Clerk', perms: { canSendSms: true, canManageSmsWallet: true } }); await waitFor(() => hasText(p.host, 'Preview')); await type(byLabel(p.host, 'Message'), 'Hello'); await waitFor(() => hasText(p.host, 'Ask the business owner to add money')); expect(queryByRole(p.host, 'button', 'Add Money')).toBeNull(); await p.unmount()
+  })
+})

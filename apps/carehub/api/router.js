@@ -41,6 +41,7 @@ import supportStaffInviteHandler from './_handlers/support-staff-invite.js'
 import supportGuestHandler from './_handlers/support-guest.js'
 import websiteDomainHandler from './_handlers/website-domain.js'
 import smsHandler from './_handlers/sms.js'
+import businessWalletHandler from './_handlers/business-wallet.js'
 import medicineSafetyHandler from './_handlers/medicine-safety.js'
 
 export const config = { api: { bodyParser: false } }
@@ -120,6 +121,7 @@ const HANDLERS = {
   'support-guest':                supportGuestHandler,
   'website-domain':               websiteDomainHandler,
   'sms':                          smsHandler,
+  'business-wallet':              businessWalletHandler,
   'medicine-safety':              medicineSafetyHandler,
 }
 

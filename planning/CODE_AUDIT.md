@@ -192,6 +192,7 @@ Last full review: 2026-11-02, against `main` at `c52f666` and the live Supabase 
 | A179 | High | Production outage 2026-12-30, about 16:15 to 16:48 UTC | A release called database functions before their migration was applied; each such call took 4 to 44 s and the database stopped accepting connections. App fixed (`databaseUpdate.js`). The database was already short of capacity | App fixed; capacity open |
 | A180 | High | ADR (NAFDAC form, rights) | An age had no unit, so a baby of six months read as six years; several answers of NAFDAC's form had no place; an age group alone passed the completeness check; signed-in users had INSERT, UPDATE and DELETE on `adr_pv_case_view` through Supabase's default privileges, so a routed company could write to a case through the view | **Fixed 2027-01-01 (`carehub_20270459` and `20270460` applied with the owner's approval).** The view is read only for signed-in users. The NAFDAC worker is built and locked: four of twelve checks are open, NAFDAC's written permission among them. See docs/carehub/NAFDAC_EREPORTING.md |
 | A181 | Low | Manual plan payments (the day of a transfer) | Both screens and both database functions took "today" from UTC, so from 00:00 to 01:00 in Lagos a transfer dated today was refused, and the administrator's form offered yesterday | **Fixed 2027-01-01 (screens, and `carehub_20270461` applied with the owner's approval).** Affiliate payouts (`admin_affiliate_mark_payout_paid`) had the same fault: **fixed 2027-01-01 (screen, and `carehub_20270462` applied with the owner's approval)** |
+| A182 | High | Business wallet, Bulk SMS | SMS had its own wallet, ledger and Paystack purchase beside a business wallet that mixed customers' earnings with top-ups | **Built 2027-01-02, not switched on**: one Business Wallet (`carehub_20270465`, not applied) |
 
 ## 2. Items
 
@@ -2073,3 +2074,19 @@ are held and credit `sales`, `products` and `carefind_products`. Next: a larger 
 * With Blind Sales on, a blind person's read of all `sale_payments` of a large business took about 1.5 s in the trial.
 * The security advisor names `external_payment_status` for having no fixed `search_path`. It reads no table and is not callable
   through the API.
+
+### A182. Two prepaid balances and two Paystack purchases for one business (High), built, not switched on (2027-01-02)
+
+**Found.** SMS credit had its own wallet, ledger, Paystack purchase and administrator adjustment beside the business wallet, whose one balance
+mixed customers' earnings with the owner's top-ups. Nothing could charge a wallet for another service in a common way.
+
+**Built.** `carehub_20270465`: prepaid and reserved money in `business_wallets`, apart from earnings; one writer (`_bw_post`); one charge
+function; SMS and plan renewal on it; history, administrator page and a switch-over that reports, proves its totals and can be undone.
+It changes nothing until `business_wallet_cutover(false)` is run. Design, risks and steps: docs/architecture/Unified-Business-Wallet.md.
+
+**Found on the way.** (1) A reference already used by one service was accepted for another; now refused. (2) A branch's Wallet page added
+money to the main business's wallet; it now goes to the branch. (3) A pending or suspended business could add money; now refused.
+
+**Needs the owner.** Approval to apply and to switch over; top-ups stop being withdrawable; Paystack must stop adding its fee to the
+customer; two wallets hold N5,000 each that no record explains; one payment of N111.68 is waiting for a refund. No real top-up or SMS has
+gone through the new path yet.

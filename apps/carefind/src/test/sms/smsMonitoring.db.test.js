@@ -3,7 +3,7 @@
 // The e-mail functions are production's own (adr/fixtures/emailEnqueue.sql); nothing is delivered.
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'
 import { getTemplate } from '../../../../../packages/shared-email/src/templates/index.js'
-import { createSmsDatabase, draftAndConfirm, helpers } from './smsHarness.js'
+import { UNIFIED, createSmsDatabase, draftAndConfirm, helpers } from './smsHarness.js'
 
 let db, h
 const ADMIN = 'admin@platform.test'
@@ -135,10 +135,10 @@ describe('deliveries', () => {
 
 describe('wallets and recharges', () => {
   it('a wallet that differs from its ledger is critical, names the business, and cannot be closed while it is true', async () => {
-    const b = await h.ready(await h.business(), 5000); await h.q('update sms_wallets set available_kobo = 9000 where business_id = $1', [b.id])
+    const b = await h.ready(await h.business(), 5000); await h.tamper(b, 9000)
     await run(); const [a] = Object.values(await open()); expect(a).toMatchObject({ kind: 'wallet_mismatch', severity: 'critical', business_id: b.id })
     await expect(act(a.id, 'resolve')).rejects.toThrow(/still there/); expect((await as(ADMIN, 'sms_admin_alerts()')).wallet_mismatches).toBe(1)
-    await h.q('update sms_wallets set available_kobo = 5000 where business_id = $1', [b.id]); await act(a.id, 'resolve', 'Balance corrected and checked')
+    await h.tamper(b, 5000); await act(a.id, 'resolve', 'Balance corrected and checked')
     expect(await h.one('select resolution, resolved_by, resolution_reason from sms_alerts where id = $1', [a.id])).toEqual({ resolution: 'by_hand', resolved_by: ADMIN, resolution_reason: 'Balance corrected and checked' })
     expect(await h.one(`select action, reason from sms_admin_audit order by id desc limit 1`)).toEqual({ action: 'alert_resolve', reason: 'Balance corrected and checked' })
   })
@@ -153,7 +153,7 @@ describe('wallets and recharges', () => {
     await recharge('needs_refund'); await recharge('verified', { verified: `now() - interval '31 minutes'` }); await recharge('settled'); await recharge(null, { credit: true }); await recharge('pending', { expires: `now() - interval '7 hours'` })
     await run(); expect(await kinds()).toEqual(['credit_without_payment', 'recharge_needs_refund', 'recharge_not_credited', 'recharge_not_settled', 'recharges_unresolved'])
     expect(Object.values(await open()).filter((a) => a.severity === 'critical').length).toBe(4)
-    await unguarded(() => db.exec(`delete from payment_intents where reference like 'ch_sms_mon_%'; delete from sms_wallet_transactions where business_id = '${b.id}'; delete from sms_wallet_recharges where business_id = '${b.id}'; update sms_wallets set available_kobo = 0 where business_id = '${b.id}'`))
+    await unguarded(() => db.exec(`delete from payment_intents where reference like 'ch_sms_mon_%'; delete from ${UNIFIED ? 'business_wallet_transactions' : 'sms_wallet_transactions'} where business_id = '${b.id}'; delete from sms_wallet_recharges where business_id = '${b.id}'; update ${UNIFIED ? 'business_wallets set spendable_balance' : 'sms_wallets set available_kobo'} = 0 where business_id = '${b.id}'`))
   })
   it('findings of the payment money checks about SMS recharges are pointed to', async () => {
     await db.exec(`create table reconciliation_findings (subject_id text, severity text, status text)`)
@@ -183,10 +183,10 @@ describe('the provider', () => {
 
 describe('when the monitoring itself fails', () => {
   it('a check that cannot run is an alert, and the alerts it covers stay open', async () => {
-    const b = await h.ready(await h.business(), 5000); await h.q('update sms_wallets set available_kobo = 9000 where business_id = $1', [b.id]); await run()
+    const b = await h.ready(await h.business(), 5000); await h.tamper(b, 9000); await run()
     await db.exec('alter table sms_wallet_recharges rename to hidden'); expect(await run()).toMatchObject({ ok: false, failed_checks: ['wallet'] }); expect(await kinds()).toEqual(['check_failed', 'wallet_mismatch'])
     await expect(act((await open())['monitor:wallet'].id, 'resolve')).rejects.toThrow(/closes by itself/)
-    await db.exec('alter table hidden rename to sms_wallet_recharges'); await run(); expect(await kinds()).toEqual(['wallet_mismatch']); await h.q('update sms_wallets set available_kobo = 5000 where business_id = $1', [b.id])
+    await db.exec('alter table hidden rename to sms_wallet_recharges'); await run(); expect(await kinds()).toEqual(['wallet_mismatch']); await h.tamper(b, 5000)
   })
   it('an e-mail that cannot be queued loses no alert, is shown, and is tried again', async () => {
     await h.q(`update email_event_catalog set enabled = false where event_key = 'sms_ops_alert'`); await answers(500, 500, 500); expect(await run()).toMatchObject({ ok: true, open: 1, emails: 0 }); expect((await as(ADMIN, 'sms_admin_alerts()')).monitor.email_error).toMatch(/switched off/)

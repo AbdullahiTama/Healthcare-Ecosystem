@@ -22,7 +22,7 @@ export const PLATFORM_FLAGS = [
   // carehub_20270421: the personnel cost total (paid salary payments) in Financial Reports, never anyone's pay. Read by
   // the database (can_view_personnel_costs); like payroll, only the Owner can switch it on or off for a role.
   'canViewPersonnelCosts',
-  // Bulk SMS (carehub_20270423). Read by the database (sms_can). Sending spends the business's SMS balance.
+  // Bulk SMS (carehub_20270423). Read by the database (sms_can). Sending spends the business's money (SMS balance, or the one Business Wallet).
   'canViewSms', 'canSendSms', 'canManageSmsContacts', 'canManageSmsWallet', 'canExportSms', 'canSendHealthSms',
   // carehub_20270450: arranging the till's payment methods. Read by the database (can_manage_payment_methods).
   'canManagePaymentMethods',
